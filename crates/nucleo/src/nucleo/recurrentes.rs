@@ -1,9 +1,3 @@
-//! Las misiones recurrentes y el tablón en el núcleo (mecánica 55, `Docs/Mechanics/Misiones_Recurrentes.md`): la renovación de las 00:00, de dónde sale cada avance, aceptar, elegir,
-//! fijar el catálogo y reclamar. Lo puro (el catálogo, los tablones, el periodo de cada misión y la foto) es de `crate::recurrentes`.
-//!
-//! La renovación es un plazo **global** de la cola (`Carga::Tablon`, entidad `entidad_tablon`, prioridad 10) a las próximas 00:00, que solo está en la cola mientras hay algún tablón. El
-//! avance se suma **en origen**, con el de las misiones únicas del héroe ([`Nucleo::avance`]): va al tablón de la plaza donde reside y al de su Facción.
-
 use super::misiones::id_de_dueno;
 use super::recompensas::{Cobro, Destino};
 use super::*;
@@ -14,27 +8,19 @@ use crate::recurrentes::{Aceptacion, Ambito, Catalogo, Duracion, EnTablon, Estad
 use militar::heroe::Residencia;
 use std::sync::Arc;
 
-/// Los dueños que tienen tablón en el estado `e`: cada plaza y cada Facción que existe.
 fn duenos_con_tablon(e: &crate::estado::Estado) -> Vec<Dueno> {
     e.asentamientos.keys().map(|&a| Dueno::Asentamiento(a)).chain(e.politica.facciones.iter().map(|f| Dueno::Faccion(f.id))).collect()
 }
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// El tablón de una plaza o de una Facción.
     pub fn tablon_de(&self, d: Dueno) -> Option<&Tablon> {
         self.estado.recurrentes.tablones.get(&d)
     }
 
-    /// El catálogo vigente, el origen de las semanas y la renovación en la cola.
     pub fn recurrentes(&self) -> &EstadoRecurrentes {
         &self.estado.recurrentes
     }
 
-    // ───────────────────────────── El tablón y su renovación ─────────────────────────────
-
-    /// Da su tablón a una plaza recién fundada o a una Facción recién nacida (si no lo tiene): sale ya, hasta el fin del día o de la semana en curso (§2).
     pub(super) fn asegurar_tablon(&mut self, t: Instante, d: Dueno) {
         if self.estado.recurrentes.tablones.contains_key(&d) {
             return;
@@ -46,7 +32,6 @@ impl Nucleo {
         }
     }
 
-    /// Mete la renovación en la cola, a las próximas 00:00, si no está y hay algún tablón.
     pub(super) fn armar_tablon(&mut self, t: Instante) {
         let r = &self.estado.recurrentes;
         if r.renovacion_en.is_some() || r.tablones.is_empty() {
@@ -58,7 +43,6 @@ impl Nucleo {
         self.estado.recurrentes.renovacion_en = Some(en);
     }
 
-    /// Las 00:00 (§2): cada tablón se renueva (en la semanal, con lo elegido), el de un dueño que ya no existe se va, el que falta sale, y se arma la siguiente.
     pub(super) fn renovar_tablones(&mut self, t: Instante) {
         let t0 = t.div_euclid(DIA) * DIA;
         self.estado.recurrentes.renovacion_en = None;
@@ -92,16 +76,10 @@ impl Nucleo {
         self.armar_tablon(t);
     }
 
-    // ───────────────────────────── Avanzar ─────────────────────────────
-
-    /// Lo que hizo el héroe `h` (un contador del héroe o de la participación, §7), en el tablón de la plaza donde reside y en el de su Facción: a sus individuales aceptadas y a las grupales.
-    /// Un mercenario contratado (marcado) no avanza las individuales y cuenta para las grupales de su Facción, de la plaza donde reside y de la plaza de su contrato, sin contar dos
-    /// veces la misma (Mercenarios_Por_Contrato §11, decisión 15).
     pub(super) fn avance_recurrente(&mut self, t: Instante, h: u64, contador: &str, n: u64) {
         if n == 0 || !CONTADORES.contains(&contador) || self.estado.recurrentes.tablones.is_empty() {
             return;
         }
-        // El mercenario personal no es de la Facción de su comandante ni de ninguna plaza: no cuenta como miembro en sus misiones colectivas (Mercenarios_Por_Contrato §3.4).
         if self.es_personal(h) {
             return;
         }
@@ -137,7 +115,6 @@ impl Nucleo {
         }
     }
 
-    /// El hecho de un tablón lo oyen su plaza (y quien está dentro) o su Facción.
     fn hecho_de_tablon(&self, d: Dueno, base: EventoNucleo) -> EventoNucleo {
         match d {
             Dueno::Asentamiento(a) => EventoNucleo { asentamientos: vec![a], punto: self.estado.asentamientos.get(&a).map(|x| x.posicion), ..base },
@@ -146,15 +123,11 @@ impl Nucleo {
         }
     }
 
-    // ───────────────────────────── Órdenes ─────────────────────────────
-
-    /// El tablón de `dueno`, o el rechazo.
     fn tablon_o_rechazo(&self, dueno: Dueno) -> Result<&Tablon, Respuesta> {
         let v = self.estado.version;
         self.estado.recurrentes.tablones.get(&dueno).ok_or_else(|| Respuesta::rechazo(rechazos::TABLON_DESCONOCIDO, format!("{} no tiene tablón", id_de_dueno(dueno)), v))
     }
 
-    /// ¿Es `h` del ámbito del tablón: residente de la plaza o ciudadano de la Facción?
     fn del_ambito(&self, h: u64, dueno: Dueno) -> bool {
         match dueno {
             Dueno::Asentamiento(a) => self.reside_como_miembro(h, a as u32),
@@ -163,7 +136,6 @@ impl Nucleo {
         }
     }
 
-    /// ¿Es `h` titular del cargo `c` (su clave) en el ámbito del tablón?
     fn tiene_cargo(&self, h: u64, dueno: Dueno, c: &str) -> bool {
         match dueno {
             Dueno::Asentamiento(a) => {
@@ -179,7 +151,6 @@ impl Nucleo {
         }
     }
 
-    /// `aceptarMision` (§3): el héroe del ámbito acepta una individual vigente del tablón, si su cargo, su periodo y el tope semanal lo dejan.
     pub(super) fn aceptar_mision(&mut self, t: Instante, p: &Peticion, heroe: u64, dueno: Dueno, mision: &str) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -222,7 +193,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// `elegirTablon` (§4): el Gobernador de la plaza o el Rey de la Facción elige lo que sale desde la próxima renovación semanal. `Ok(false)`: es lo que ya estaba elegido.
     pub(super) fn elegir_tablon(&mut self, p: &Peticion, heroe: u64, dueno: Dueno, diarias: &[String], semanales: &[String]) -> Result<bool, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -262,7 +232,6 @@ impl Nucleo {
         Ok(true)
     }
 
-    /// `fijar_catalogo_misiones` (§6): el catálogo entero, validado, vale desde la siguiente renovación. `Ok(false)`: es el que ya estaba.
     pub(super) fn fijar_catalogo_misiones(&mut self, texto: &str) -> Result<bool, Respuesta> {
         let v = self.estado.version;
         let unicas: Vec<&str> = self.estado.misiones.catalogo.misiones.iter().map(|m| m.id.as_str()).collect();
@@ -271,7 +240,6 @@ impl Nucleo {
             return Ok(false);
         }
         self.estado.recurrentes.catalogo = Arc::new(nuevo);
-        // El catálogo de su ámbito viaja con cada tablón (para elegir).
         let duenos: Vec<Dueno> = self.estado.recurrentes.tablones.keys().copied().collect();
         for d in duenos {
             self.tocar_dueno(d);
@@ -279,17 +247,10 @@ impl Nucleo {
         Ok(true)
     }
 
-    // ───────────────────────────── Reclamar ─────────────────────────────
-
-    /// ¿Es `mision` una recurrente que está (vigente o vencida) en el tablón de `dueno`? Entonces `reclamarRecompensa` es de [`Nucleo::reclamar_recurrente`].
     pub(super) fn es_del_tablon(&self, dueno: Dueno, mision: &str) -> bool {
         self.estado.recurrentes.tablones.get(&dueno).is_some_and(|t| t.misiones.iter().any(|m| m.def.id == mision))
     }
 
-    /// `reclamarRecompensa` de una recurrente (§5): la individual, el héroe que la cumplió (recursos, oro y tropa a él; la participación, si es de plaza); la grupal, el Gobernador (o un
-    /// residente) o el Rey (a la plaza o a la capital de la Facción; la participación, a partes iguales entre los que aportaron). La `xp` va a la Facción del tablón, salvo en la individual de una plaza,
-    /// que va a la del héroe. Reparte todo o nada ([`Nucleo::repartir`]). Se reclama la más antigua cumplida; la vencida sin nada más por reclamar se va del tablón. Una diaria individual
-    /// da además la tabla `misionDiaria` de BOTIN_OBJETOS al héroe (D5).
     pub(super) fn reclamar_recurrente(&mut self, t: Instante, p: &Peticion, heroe: u64, dueno: Dueno, mision: &str) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -333,7 +294,6 @@ impl Nucleo {
         valores.extend(dado.valores);
         let evento = EventoNucleo { valores, heroes: vec![heroe], ..EventoNucleo::nuevo("mision.reclamada", t, dado.datos) };
         self.tr.emitir(&self.estado, self.hecho_de_tablon(dueno, evento));
-        // Una diaria individual da además su tabla de objetos al héroe que la cumplió (D5).
         if individual && def.duracion == Duracion::Dia {
             self.botin_de_objetos(t, heroe, Fuente::Diaria);
         }

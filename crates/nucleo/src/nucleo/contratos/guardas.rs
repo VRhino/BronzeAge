@@ -1,19 +1,9 @@
-//! Lo que el motor hace con su mercenario solo si su orden se lo permite, en una sola función antes del despacho (Mercenarios_Por_Contrato §6.1; decisiones 10 a 16 del plan). Tarea T4 del plan.
-//!
-//! [`Nucleo::rechazo_por_contrato`] es a los contratos lo que `rechazo_por_batalla` a las batallas: un `match` exhaustivo sobre [`Comando`], sin `_`, para que toda orden nueva obligue a
-//! decidir si un mercenario puede darla. Un marcado, que es un ciudadano más de la Facción que le paga, solo pierde lo que el diseño le quita: atacar, perseguir, unirse a un ejército, a una
-//! convocatoria o a una batalla, escoltar y guarnecer una avanzada (solo con la orden que se lo permite), y recibir el mando de un ejército. Quien da esas órdenes es el motor, por la conducta
-//! (`conducta.rs`); un mercenario no tiene cuenta que dé otras. Lo que no es una orden, o no cabe antes del despacho, vive en su sitio: la avanzada que se guarnece sin residir en su madre
-//! ([`Nucleo::guarda_la_avanzada`], que llama `avanzadas.rs`), la sucesión automática del Líder (`columnas.rs`) y la Participación (`participacion.rs`), que preguntan
-//! [`Nucleo::es_marcado`], y las misiones recurrentes (`recurrentes.rs`), que miran el contrato.
-
 use super::*;
 use crate::comando::ObjetivoAtaque;
 use ::mercenarios::Orden;
 use combate::resolucion::Lado;
 use militar::inspeccion::Objetivo as Perseguido;
 
-/// El objetivo de un `Atacar` visto como el de una orden de mando.
 fn objetivo_de_ataque(o: ObjetivoAtaque) -> Objetivo {
     match o {
         ObjetivoAtaque::Ejercito(x) => Objetivo::Ejercito(x),
@@ -25,7 +15,6 @@ fn objetivo_de_ataque(o: ObjetivoAtaque) -> Objetivo {
     }
 }
 
-/// El objetivo de un `Perseguir` visto como el de una orden de mando.
 fn objetivo_de_persecucion(o: Perseguido) -> Objetivo {
     match o {
         Perseguido::Ejercito(x) => Objetivo::Ejercito(x),
@@ -35,15 +24,10 @@ fn objetivo_de_persecucion(o: Perseguido) -> Objetivo {
 }
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// La orden vigente de `heroe`, si es un mercenario contratado y tiene una.
     pub(super) fn orden_de(&self, heroe: u64) -> Option<&Orden> {
         self.estado.contratos.contratos.get(&heroe)?.orden.as_ref()
     }
 
-    /// El bando en que está `objetivo` en la batalla `b`, si es parte de ella: lo que se ataca (una plaza, un pueblo, una avanzada, una caravana, unos bandidos) está en el bando que
-    /// defiende, y una columna en el de sus héroes.
     pub(super) fn lado_del_objetivo(&self, b: &Batalla, objetivo: &Objetivo) -> Option<Lado> {
         let k = &b.bloqueo;
         let atacado = match *objetivo {
@@ -58,24 +42,17 @@ impl Nucleo {
         atacado.then_some(Lado::Defensor)
     }
 
-    // ───────────────────────────── Los rechazos ─────────────────────────────
-
-    /// Lo que un marcado solo hace con una orden `tipo` sobre `objetivo` (`mercenario.sin_orden`, §6.1).
     fn pide_orden(&self, heroe: u64, tipo: TipoOrden, objetivo: Objetivo) -> Option<Respuesta> {
         let contrato = self.estado.contratos.contratos.get(&heroe)?;
-        // El Séquito se une a la columna de su comandante: `unirse` a él vale para el ejército o la convocatoria donde va (Mercenarios_Por_Contrato §3.4).
         let con_su_comandante = |o: &Orden| matches!(o.objetivo, Objetivo::Heroe(h) if self.va_dentro_de(h, &objetivo));
         let permitido = contrato.orden.as_ref().is_some_and(|o| o.tipo == tipo && (o.objetivo == objetivo || con_su_comandante(o)));
         (!permitido).then(|| self.rechazo_sin_orden())
     }
 
-    /// El rechazo de lo que un marcado solo hace con la orden que se lo permite.
     fn rechazo_sin_orden(&self) -> Respuesta {
         Respuesta::rechazo(rechazos::MERCENARIO_SIN_ORDEN, "un mercenario contratado solo hace eso con la orden que se lo permite", self.estado.version)
     }
 
-    /// `UnirseABatalla` de un marcado (decisión 12): con `guardar(x)` solo en el bando que defiende `x`, y con `atacar(x)` solo en el que lo ataca; sin orden, el disponible de una plaza solo en el que defiende la suya. El bando que le tocaría lo dice
-    /// [`Nucleo::elegibilidad`]; si no le toca ninguno, o la batalla no existe, lo rechaza la orden misma.
     fn pide_orden_en_batalla(&self, t: Instante, heroe: u64, batalla: u64, pedido: Option<Lado>) -> Option<Respuesta> {
         let contrato = self.estado.contratos.contratos.get(&heroe)?;
         let (tipo, objetivo) = match contrato.orden.as_ref() {
@@ -90,9 +67,6 @@ impl Nucleo {
         (con_x != Some(lado)).then(|| self.rechazo_sin_orden())
     }
 
-    /// Se mira justo después de `rechazo_por_batalla`, antes de despachar cualquier orden. El héroe que se mira es el que nombra la orden, el Líder de la columna en las que nombran
-    /// una columna y, al ceder el liderazgo, el sucesor. Se sale pronto cuando no hay contratos y, en cada orden, cuando ese héroe no tiene contrato: esto se llama en todas las órdenes
-    /// de la partida.
     pub(super) fn rechazo_de_guardas(&self, t: Instante, p: &Peticion) -> Option<Respuesta> {
         if p.admin || self.estado.contratos.contratos.is_empty() {
             return None;

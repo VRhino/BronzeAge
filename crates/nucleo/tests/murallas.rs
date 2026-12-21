@@ -1,8 +1,3 @@
-//! Los recintos de muralla en el núcleo (Docs/Mechanics/Murallas.md, fase de Murallas, segunda tanda): comprometer, levantar celda a celda con fines
-//! exactos, la falta de materiales y el reintento del paso de minuto, la mejora sin perder defensa, la ampliación con arrabal, abandonar, los rechazos
-//! sin rastro, la foto a mitad de obra, el determinismo y el hash. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas
-//! se omiten si no está.
-
 mod comun;
 use asentamiento::catalogo::Tipo;
 use asentamiento::recintos::{self, Mejora, Recinto};
@@ -20,7 +15,6 @@ const UNO: i64 = 1_000_000;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
     comun::real::mundo()
 }
@@ -37,8 +31,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// Las reglas por defecto sin bandidos (miden otra cosa). Con `rico`, un almacén de 100.000 por recurso: un anillo entero cuesta más de lo que cabe en el de
-/// partida (400). `ajustar` toca las cifras de la economía.
 fn reglas(rico: bool, ajustar: fn(&mut asentamiento::Reglas)) -> Reglas {
     let mut economia = ReglasEconomia::cargar();
     let datos = Arc::make_mut(&mut economia.datos);
@@ -94,7 +86,6 @@ fn fundar(n: &mut Nucleo, t: Instante, nombre: &str, dueno: &str, faccion: u32, 
     r.creadas[0]
 }
 
-/// Una plaza viva de «ana» (Facción 1) sin auto-construcción: solo se construye lo que se pide.
 struct Escenario {
     n: Nucleo,
     a: u64,
@@ -105,7 +96,6 @@ impl Escenario {
     fn ord(&mut self, actor: &str, c: Comando) -> Respuesta {
         self.cuenta += 1;
         let p = Peticion::nueva(actor, &format!("o{}", self.cuenta), c);
-        // Andamiaje (5E): una orden de plaza de quien mandaba en ella antes del sistema 5 se da como administración (`comun::mandaba`).
         let p = if actor == "admin" || comun::mandaba(&self.n, actor, &p.comando) { p.de_admin() } else { p };
         let t = self.n.ahora();
         self.n.aplicar_en(t, p)
@@ -115,7 +105,6 @@ impl Escenario {
         assert!(r.aceptada(), "{r:?}");
         r
     }
-    /// Una orden que se rechaza: devuelve su código y comprueba que no dejó rastro (ni versión ni estado).
     fn rechazada(&mut self, actor: &str, c: Comando) -> &'static str {
         let (hash, version) = (self.n.hash_estado(), self.n.version());
         let r = self.ord(actor, c);
@@ -135,7 +124,6 @@ impl Escenario {
         let r = self.ord("admin", Comando::DarRecursos { asentamiento: a, recurso, cantidad });
         assert!(r.aceptada() || r.resultado == Resultado::SinCambios, "{r:?}");
     }
-    /// Nivel de la plaza (la administración lo fija; sube también el operativo).
     fn nivel(&mut self, nivel: u32) {
         let a = self.a;
         self.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel });
@@ -163,13 +151,10 @@ impl Escenario {
     fn presupuesto(&self, nivel: u8) -> Result<Presupuesto, ErrorPresupuesto> {
         self.n.presupuesto_de_recinto(self.a, nivel)
     }
-    /// Los recintos que esperan una celda con su cita en el futuro (uno parado por falta de materiales conserva el instante que le tocaba, ya pasado, y no tiene cita).
     fn citas_de_recintos(&self) -> usize {
         let ahora = self.n.ahora();
         self.recintos().iter().filter(|r| r.siguiente_celda_en.is_some_and(|f| f > ahora)).count()
     }
-    /// Las citas de fin de obras de la plaza que hay en la cola son exactamente las de lo que está en curso: las obras, las mejoras, el ascenso y la celda que espera
-    /// cada recinto. Ni falta ninguna ni sobra una (un recinto parado por falta de materiales no deja cita).
     fn las_citas_cuadran(&self) {
         let (e, ahora, eco) = (self.n.estado(), self.n.ahora(), self.eco());
         let mut esperadas: Vec<Instante> = eco.edificios.iter().filter_map(|x| x.completa_en.filter(|_| x.estado == asentamiento::edificio::Estado::EnConstruccion)).collect();
@@ -184,7 +169,6 @@ impl Escenario {
         citas.dedup();
         assert_eq!(citas, esperadas, "las citas de fin de la cola no cuadran con lo que está en curso");
     }
-    /// Avanza hasta que el recinto `i` (índice) se cierra.
     fn terminar(&mut self, i: usize) {
         for _ in 0..5_000 {
             if self.recintos()[i].completo() && self.recintos()[i].mejora.is_none() {
@@ -195,7 +179,6 @@ impl Escenario {
         }
         panic!("el recinto {i} no termina");
     }
-    /// Añade edificios (de uno en uno, esperando a que se levanten) hasta que `parar` lo diga con el presupuesto de la empalizada.
     fn crecer_hasta(&mut self, parar: impl Fn(&Presupuesto) -> bool) -> Presupuesto {
         let a = self.a;
         for k in 0..60 {
@@ -211,7 +194,6 @@ impl Escenario {
     }
 }
 
-/// Una plaza nueva de «ana». Con `regalo`, sus almacenes caben el coste de un anillo y se le dan ese número de unidades de madera, piedra y oro.
 fn escenario(m: &M, semilla: u64, regalo: Option<i64>) -> Escenario {
     let mut n = Nucleo::nuevo(arranque(m, semilla, regalo.is_some()));
     let p = sitio_rico(&n, &m.0, 0, 1);
@@ -224,7 +206,6 @@ fn escenario(m: &M, semilla: u64, regalo: Option<i64>) -> Escenario {
     e
 }
 
-/// El coste de una celda en `nivel`, sumado como números para comparar con lo que bajó un almacén.
 fn gasto(c: &Costo, r: Recurso) -> i64 {
     c.iter().find(|&&(x, _)| x == r).map_or(0, |&(_, n)| n)
 }
@@ -232,8 +213,6 @@ fn gasto(c: &Costo, r: Recurso) -> i64 {
 fn posiciones(celdas: &[CeldaMuro]) -> Vec<(i32, i32)> {
     celdas.iter().map(|c| (c.celda.col, c.celda.row)).collect()
 }
-
-// ───────────────────────────── El presupuesto ─────────────────────────────
 
 #[test]
 fn el_presupuesto_ensena_el_trazo_y_su_coste_sin_tocar_nada() {
@@ -248,7 +227,6 @@ fn el_presupuesto_ensena_el_trazo_y_su_coste_sin_tocar_nada() {
         assert_eq!(p.nivel, nivel);
         assert!(puertas >= 1 && p.trazo.area_encerrada > 0, "{celdas} celdas, {puertas} puertas");
         assert_eq!((p.extramuros, p.envuelve), (0, true), "sin recintos no hay arrabal ni nada que envolver");
-        // El coste es la tarifa acumulada del nivel × (muros + 4 por puerta + 3 por torre).
         let unidades = (celdas - puertas - torres + 4 * puertas + 3 * torres) as i64;
         assert_eq!(p.coste, muralla.coste_de_trazo(&p.trazo.celdas, nivel));
         for &(r, n) in &muralla.tarifa_por_celda[nivel as usize - 1] {
@@ -256,7 +234,6 @@ fn el_presupuesto_ensena_el_trazo_y_su_coste_sin_tocar_nada() {
         }
         assert_eq!(torres > 0, nivel > 1, "la empalizada no tiene torres");
         if let Some(a) = &anterior {
-            // El mismo anillo y las mismas puertas en todos los niveles: solo cambian las torres y el coste.
             assert_eq!(posiciones(&a.trazo.celdas), posiciones(&p.trazo.celdas));
             assert!(p.coste.iter().all(|&(r, n)| n > gasto(&a.coste, r)), "cada nivel cuesta más");
         }
@@ -269,14 +246,10 @@ fn el_presupuesto_ensena_el_trazo_y_su_coste_sin_tocar_nada() {
     assert_eq!((e.n.hash_estado(), e.n.version()), (hash, version), "preguntar no toca nada");
 }
 
-// ───────────────────────────── Comprometer y levantar ─────────────────────────────
-
-/// Las celdas de calle y camino de la ciudad.
 fn red_de(c: &Ciudad) -> Vec<Celda> {
     c.calles().into_iter().chain(c.caminos()).collect()
 }
 
-/// ¿Es una celda del anillo que no cae en la red de antes (ni puerta ni cruce cortado)?
 fn fuera_de_la_red(x: &CeldaMuro, red: &[Celda]) -> bool {
     x.clase != ClaseCelda::Puerta && !red.contains(&x.celda)
 }
@@ -286,11 +259,10 @@ fn comprometer_es_gratis_congela_el_trazo_ocupa_suelo_y_levanta_la_primera_celda
     let m = con_mundo!();
     let mut e = escenario(m, 7, Some(5_000));
     e.nivel(2);
-    e.hasta(HORA + 30_000); // fuera de un paso de minuto
+    e.hasta(HORA + 30_000);
     let a = e.a;
     let p = e.presupuesto(1).unwrap();
     let c = e.n.ciudad(a).unwrap();
-    // El anillo solo pisa la red en sus puertas y en los cruces que corta (Cal-6, y el enderezado de las puertas del 2026-11-08): fuera de ellos, el suelo está libre.
     let red = red_de(c);
     assert!(p.trazo.celdas.iter().filter(|x| fuera_de_la_red(x, &red)).all(|x| !c.esta_ocupada(x.celda)), "antes de comprometer el suelo del anillo está libre");
     let t0 = e.n.ahora();
@@ -304,19 +276,16 @@ fn comprometer_es_gratis_congela_el_trazo_ocupa_suelo_y_levanta_la_primera_celda
     assert_eq!((rec.id, rec.nivel, rec.avance, rec.comprometido_en, rec.completado_en, rec.mejora), (1, 1, 0, t0, None, None));
     assert_eq!(rec.celdas, p.trazo.celdas, "el anillo se congela tal como lo enseñó el presupuesto");
     assert_eq!(rec.siguiente_celda_en, Some(t0 + 15 * MIN));
-    // La primera celda es la puerta principal (×4) y se paga en el instante de la orden; comprometer en sí no cobra nada.
     assert_eq!(rec.celdas[0].clase, ClaseCelda::Puerta);
     let coste = e.muralla().coste_de_celda(ClaseCelda::Puerta, 1);
     assert_eq!(antes[0] - e.almacen(Recurso::Madera), gasto(&coste, Recurso::Madera));
     assert_eq!(antes[1] - e.almacen(Recurso::Piedra), gasto(&coste, Recurso::Piedra));
     assert_eq!(antes[2] - e.almacen(Recurso::Oro), gasto(&coste, Recurso::Oro));
     assert_eq!((gasto(&coste, Recurso::Madera), gasto(&coste, Recurso::Oro)), (80_000, 16_000), "la puerta de la empalizada, ×4: 16 de oro");
-    // Desde el compromiso las celdas de muro (levantadas o no) ocupan suelo, y la ciudad guarda la proyección.
     let c = e.n.ciudad(a).unwrap();
     assert_eq!(c.recintos(), recintos::proyeccion(e.recintos()));
     assert!(rec.celdas.iter().filter(|x| x.clase != ClaseCelda::Puerta).all(|x| c.esta_ocupada(x.celda)));
     assert!(!c.recintos()[0].completo);
-    // Una sola cita viva, la de la siguiente celda, y sus hechos.
     assert_eq!(e.citas_de_recintos(), 1);
     e.las_citas_cuadran();
     let comprometido = hechos(&e.n, "construccion.recinto_comprometido");
@@ -351,7 +320,6 @@ fn cada_celda_se_levanta_en_su_cita_exacta_y_cobra_su_clase_hasta_cerrar_el_anil
         let coste = muralla.coste_de_celda(celdas[k].clase, 1);
         assert_eq!(antes[0] - e.almacen(Recurso::Madera), gasto(&coste, Recurso::Madera), "celda {k} ({:?})", celdas[k].clase);
         assert_eq!(antes[1] - e.almacen(Recurso::Piedra), gasto(&coste, Recurso::Piedra));
-        // El mantenimiento cuenta las celdas en pie: 0,02 de madera por cada una.
         let actual = e.eco().coste_mantenimiento(&e.n.estado().reglas.economia.datos, 0);
         assert_eq!(gasto(&actual, Recurso::Madera) - gasto(&base, Recurso::Madera), 20 * (k as i64 + 1));
         assert_eq!(e.citas_de_recintos(), usize::from(k < n - 1), "una sola cita viva mientras quedan celdas, ninguna al cerrar");
@@ -366,7 +334,6 @@ fn cada_celda_se_levanta_en_su_cita_exacta_y_cobra_su_clase_hasta_cerrar_el_anil
     assert_eq!(hecho.len(), 1);
     assert_eq!((hecho[0].0, dato(&hecho[0], "recinto"), dato(&hecho[0], "celdas"), dato(&hecho[0], "puertas")), (t0 + (n as i64 - 1) * 15 * MIN, 1, n as i64, 1));
     assert_eq!(hechos(&e.n, "construccion.recinto_celda").len(), n);
-    // Cerrado, ya no hay obra: ni citas ni nada que reintentar.
     e.avanzar(5 * HORA);
     e.las_citas_cuadran();
     assert_eq!((e.citas_de_recintos(), e.recintos()[0].avance), (0, n as i32 - 1));
@@ -375,7 +342,6 @@ fn cada_celda_se_levanta_en_su_cita_exacta_y_cobra_su_clase_hasta_cerrar_el_anil
 #[test]
 fn sin_materiales_no_avanza_ni_programa_nada_y_el_paso_de_minuto_reintenta() {
     let m = con_mundo!();
-    // La partida trae 150 de madera y 60 de piedra: dos Almacenes (50 cada uno) la dejan sin lo que pide la puerta (80 de madera), y todavía hay que dejar la reserva del mantenimiento.
     let mut e = escenario(m, 7, None);
     e.nivel(2);
     let a = e.a;
@@ -386,11 +352,10 @@ fn sin_materiales_no_avanza_ni_programa_nada_y_el_paso_de_minuto_reintenta() {
     let r = e.comprometer(1);
     assert!(r.aceptada(), "comprometer no cobra: {r:?}");
     assert_eq!((e.recintos()[0].avance, e.recintos()[0].siguiente_celda_en), (-1, None), "no avanza ni se cancela");
-    e.las_citas_cuadran(); // y no deja ninguna cita
+    e.las_citas_cuadran();
     e.avanzar(3 * HORA);
     assert_eq!(e.recintos()[0].avance, -1, "tres horas de pasos de minuto sin materiales: nada");
     e.las_citas_cuadran();
-    // Llegan los materiales a mitad de minuto: la celda sale en el paso de minuto siguiente, no antes.
     let t_dar = e.n.ahora() + 20_000;
     e.hasta(t_dar);
     e.dar(Recurso::Madera, 1_000_000);
@@ -416,7 +381,6 @@ fn la_reserva_de_mantenimiento_frena_la_obra_y_al_bajarla_el_paso_de_minuto_la_r
     e.comprometer(1);
     e.hasta(t0 + 5 * 15 * MIN);
     assert_eq!(e.recintos()[0].avance, 5);
-    // El Tesorero reserva más madera de la que queda: la celda que toca no se paga y no se programa otra cita.
     e.ok("ana", Comando::CalibrarReserva { asentamiento: a, recurso: Recurso::Madera, valor: 999_000 });
     assert!(e.almacen(Recurso::Madera) < 999_000);
     e.hasta(t0 + 6 * 15 * MIN);
@@ -426,7 +390,6 @@ fn la_reserva_de_mantenimiento_frena_la_obra_y_al_bajarla_el_paso_de_minuto_la_r
     let madera = e.almacen(Recurso::Madera);
     e.avanzar(3 * HORA);
     assert_eq!((e.recintos()[0].avance, e.almacen(Recurso::Madera)), (5, madera), "no se cancela ni cobra nada");
-    // Se baja la reserva en mitad de un minuto: la obra sigue en el paso de minuto siguiente y la cadencia de 15 minutos cuenta desde ahí.
     let t_baja = e.n.ahora() + 45_000;
     e.hasta(t_baja);
     e.ok("ana", Comando::CalibrarReserva { asentamiento: a, recurso: Recurso::Madera, valor: 0 });
@@ -440,8 +403,6 @@ fn la_reserva_de_mantenimiento_frena_la_obra_y_al_bajarla_el_paso_de_minuto_la_r
     assert_eq!(e.recintos()[0].avance, 7, "y de ahí en adelante, por cita");
 }
 
-// ───────────────────────────── Mejorar ─────────────────────────────
-
 #[test]
 fn mejorar_no_quita_multiplicador_ni_cupo_ni_requisito_y_cobra_la_diferencia() {
     let m = con_mundo!();
@@ -450,7 +411,6 @@ fn mejorar_no_quita_multiplicador_ni_cupo_ni_requisito_y_cobra_la_diferencia() {
     e.nivel(3);
     e.hasta(HORA + 30_000);
     let muralla = e.muralla();
-    // Un Barracón (cupo de guarnición de 7) y la empalizada (+10 al completarla).
     e.ok("admin", Comando::AnadirEdificio { asentamiento: a, tipo: Tipo::Barracon });
     e.ok("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 });
     e.terminar(0);
@@ -467,7 +427,6 @@ fn mejorar_no_quita_multiplicador_ni_cupo_ni_requisito_y_cobra_la_diferencia() {
     let (mult0, upkeep0, proyeccion0) = (multiplicador(&e), recintos::upkeep(&muralla, e.recintos()), e.n.ciudad(a).unwrap().recintos().to_vec());
     let coste0 = e.eco().coste_mantenimiento(&e.n.estado().reglas.economia.datos, 0);
 
-    // Mejorar a piedra: el anillo en pie sigue defendiendo con su nivel de antes.
     e.hasta(e.n.ahora() + 17_000);
     let (t1, madera, piedra) = (e.n.ahora(), e.almacen(Recurso::Madera), e.almacen(Recurso::Piedra));
     let r = e.mejorar(1);
@@ -491,15 +450,12 @@ fn mejorar_no_quita_multiplicador_ni_cupo_ni_requisito_y_cobra_la_diferencia() {
     intacto(&e);
     e.hasta(t1 + 10 * 30 * MIN);
     assert_eq!(e.recintos()[0].mejora.map(|m| m.avance), Some(10));
-    // El contrato dice cuántas celdas son ya del nivel nuevo (paridad P7): las once primeras.
     let r0 = nucleo::proyeccion::interior::asentamiento(&e.n, a).unwrap().recintos.remove(0);
     assert_eq!((r0.mejorando_a, r0.mejoradas), (Some(2), Some(11)));
     intacto(&e);
     assert_eq!(e.rechazada("ana", Comando::MejorarRecinto { asentamiento: a, cargo: Cargo::MaestroObras, recinto: 1 }), rechazos::MURALLAS_YA_MEJORANDO);
-    // Todos los anillos están completos, así que comprometer otro pasa a pedir el arrabal.
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_ARRABAL);
 
-    // Al cerrarse la mejora: nivel nuevo, torres recalculadas sobre el mismo anillo y el cupo y el mantenimiento del nivel nuevo.
     e.terminar(0);
     let rec = &e.recintos()[0];
     assert_eq!((rec.nivel, rec.mejora, rec.siguiente_celda_en, rec.avance), (2, None, None, rec.celdas.len() as i32 - 1));
@@ -514,11 +470,8 @@ fn mejorar_no_quita_multiplicador_ni_cupo_ni_requisito_y_cobra_la_diferencia() {
     let mejorado = hechos(&e.n, "construccion.recinto_mejorado");
     assert_eq!((mejorado.len(), dato(&mejorado[0], "recinto"), dato(&mejorado[0], "nivel")), (1, 1, 2));
     assert_eq!(hechos(&e.n, "construccion.recinto_mejora_iniciada").len(), 1);
-    // A adarve hace falta una plaza de nivel 4.
     assert_eq!(e.rechazada("ana", Comando::MejorarRecinto { asentamiento: a, cargo: Cargo::MaestroObras, recinto: 1 }), rechazos::MURALLAS_NIVEL_DE_PLAZA);
 }
-
-// ───────────────────────────── Ampliar ─────────────────────────────
 
 #[test]
 fn ampliar_exige_arrabal_y_envolver_y_mientras_el_nuevo_esta_en_obra_defiende_el_anterior() {
@@ -531,10 +484,8 @@ fn ampliar_exige_arrabal_y_envolver_y_mientras_el_nuevo_esta_en_obra_defiende_el
     e.terminar(0);
     let interior = e.recintos()[0].clone();
     let (mult0, upkeep_interior) = (recintos::multiplicador_defensivo(&e.muralla(), e.recintos()), recintos::upkeep(&e.muralla(), e.recintos()));
-    // Con solo el anillo no hay ampliación posible: ni arrabal ni nada que envolver.
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_ARRABAL);
 
-    // La ciudad crece (primero dentro del anillo, luego fuera): con pocos edificios extramuros todavía no, con 6 y envolviendo sí.
     let p = e.crecer_hasta(|p| p.extramuros >= 3);
     assert!((3..6).contains(&p.extramuros), "{} extramuros", p.extramuros);
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_ARRABAL);
@@ -548,7 +499,6 @@ fn ampliar_exige_arrabal_y_envolver_y_mientras_el_nuevo_esta_en_obra_defiende_el
     assert_eq!(viejo, &interior, "el anillo interior no se toca");
     assert_eq!((nuevo.id, nuevo.nivel, nuevo.comprometido_en), (2, 1, ahora));
     assert!(trazado::contiene_a(&nuevo.celdas, &viejo.celdas), "el anillo nuevo envuelve estrictamente al viejo");
-    // Q1: mientras el nuevo está en obra, defiende el interior (multiplicador, cupo y requisito), y el mantenimiento suma las celdas de los dos.
     assert!(!nuevo.completo() && nuevo.levantadas() >= 1 && nuevo.completado_en.is_none());
     assert_eq!(recintos::de_referencia(e.recintos()).map(|r| r.id), Some(1));
     assert_eq!(recintos::multiplicador_defensivo(&e.muralla(), e.recintos()), mult0);
@@ -558,10 +508,8 @@ fn ampliar_exige_arrabal_y_envolver_y_mientras_el_nuevo_esta_en_obra_defiende_el
     assert_eq!(upkeep_interior, vec![(Recurso::Madera, 20 * viejo.celdas.len() as i64)]);
     let c = e.n.ciudad(a).unwrap();
     assert_eq!((c.recintos().len(), c.recintos()[0].completo, c.recintos()[1].completo), (2, true, false));
-    // Uno en obra bloquea comprometer otro; abandonarlo es posible porque nunca se cerró; el interior, completo, no.
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_EN_OBRA);
     assert_eq!(e.rechazada("ana", Comando::AbandonarRecinto { asentamiento: a, recinto: 1 }), rechazos::MURALLAS_YA_CERRADO);
-    // Al cerrarse, el nuevo pasa a ser el que defiende.
     e.terminar(1);
     assert!(e.recintos()[1].completo() && e.recintos()[1].completado_en.is_some());
     assert_eq!(recintos::de_referencia(e.recintos()).map(|r| r.id), Some(2));
@@ -569,7 +517,6 @@ fn ampliar_exige_arrabal_y_envolver_y_mientras_el_nuevo_esta_en_obra_defiende_el
     assert_eq!(recintos::multiplicador_defensivo(&e.muralla(), e.recintos()), UNO + 300_000 / puertas2);
     assert_eq!(hechos(&e.n, "construccion.recinto_completado").len(), 2);
     assert!(e.n.ciudad(a).unwrap().recintos().iter().all(|r| r.completo));
-    // Con los dos anillos completos y sin edificios nuevos fuera del segundo, ya no hay arrabal para un tercero.
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_ARRABAL);
 }
 
@@ -582,14 +529,12 @@ fn una_ampliacion_que_no_envuelve_al_anillo_viejo_se_rechaza_sin_rastro() {
     e.hasta(HORA + 30_000);
     e.comprometer(1);
     e.terminar(0);
-    // Con un solo edificio fuera basta de arrabal, pero el anillo nuevo todavía coincide con el viejo por algún lado.
     let p = e.crecer_hasta(|p| p.extramuros >= 1 && !p.envuelve);
     assert!(!p.envuelve);
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_NO_ENVUELVE);
     assert_eq!(e.recintos().len(), 1);
 }
 
-/// Como [`escenario`] rico, pero con un solo edificio extramuros de arrabal para ampliar (la cifra del bloque es 6): así se llega al rechazo de «no envuelve».
 fn escenario_con_arrabal(m: &M) -> Escenario {
     let arranque = Arranque { reglas: reglas(true, |d| d.muralla.arrabal_minimo = 1), ajustes: Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
     let mut n = Nucleo::nuevo(arranque);
@@ -603,8 +548,6 @@ fn escenario_con_arrabal(m: &M) -> Escenario {
     e
 }
 
-// ───────────────────────────── Abandonar ─────────────────────────────
-
 #[test]
 fn abandonar_borra_un_recinto_que_nunca_se_cerro_sin_devolver_nada_y_libera_el_suelo() {
     let m = con_mundo!();
@@ -612,7 +555,6 @@ fn abandonar_borra_un_recinto_que_nunca_se_cerro_sin_devolver_nada_y_libera_el_s
     let a = e.a;
     e.nivel(2);
     e.hasta(HORA + 30_000);
-    // Desde fuera solo se ve si tiene muralla, sin detalle; un recinto recién comprometido ya cuenta (2026-11-07).
     let de_fuera = |e: &Escenario| nucleo::proyeccion::vista::plaza_avistada(&e.n, a);
     assert!(!de_fuera(&e).tiene_muralla);
     let red = red_de(e.n.ciudad(a).unwrap());
@@ -635,17 +577,13 @@ fn abandonar_borra_un_recinto_que_nunca_se_cerro_sin_devolver_nada_y_libera_el_s
     assert!(celdas.iter().filter(|x| fuera_de_la_red(x, &red)).all(|x| !c.esta_ocupada(x.celda)), "el suelo queda libre");
     assert_eq!(hechos(&e.n, "construccion.recinto_abandonado").len(), 1);
     assert_eq!(recintos::upkeep(&e.muralla(), e.recintos()), vec![]);
-    // La cita que quedaba en la cola no encuentra nada que cumplir.
     e.avanzar(2 * HORA);
     assert!(e.recintos().is_empty());
-    // Y el id queda libre para el siguiente.
     let r = e.comprometer(1);
     assert_eq!(r.creadas, vec![1]);
     e.terminar(0);
     assert_eq!(e.rechazada("ana", Comando::AbandonarRecinto { asentamiento: a, recinto: 1 }), rechazos::MURALLAS_YA_CERRADO, "uno que se cerró no se abandona");
 }
-
-// ───────────────────────────── Rechazos ─────────────────────────────
 
 #[test]
 fn los_rechazos_tienen_su_codigo_y_no_dejan_rastro() {
@@ -654,7 +592,6 @@ fn los_rechazos_tienen_su_codigo_y_no_dejan_rastro() {
     let a = e.a;
     let comprometer = |cargo, nivel| Comando::ComprometerRecinto { asentamiento: a, cargo, nivel };
     let mejorar = |recinto| Comando::MejorarRecinto { asentamiento: a, cargo: Cargo::Gobernador, recinto };
-    // En el orden en que se comprueban: la plaza, la autorización, el cargo, el nivel de recinto, el nivel de plaza.
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: 9_999, cargo: Cargo::Gobernador, nivel: 1 }), rechazos::ASENTAMIENTO_DESCONOCIDO);
     assert_eq!(e.rechazada("beto", comprometer(Cargo::Gobernador, 1)), rechazos::NO_AUTORIZADO);
     for cargo in [Cargo::Tesorero, Cargo::General] {
@@ -668,7 +605,6 @@ fn los_rechazos_tienen_su_codigo_y_no_dejan_rastro() {
     e.nivel(2);
     assert_eq!(e.rechazada("ana", comprometer(Cargo::Gobernador, 2)), rechazos::MURALLAS_NIVEL_DE_PLAZA, "el muro de piedra, de nivel 3");
     assert_eq!(e.rechazada("ana", comprometer(Cargo::Gobernador, 3)), rechazos::MURALLAS_NIVEL_DE_PLAZA, "y el adarve, de nivel 4");
-    // Mejorar lo que no existe, lo que no está completo y lo que no cabe.
     assert_eq!(e.rechazada("ana", mejorar(1)), rechazos::MURALLAS_RECINTO_DESCONOCIDO);
     e.nivel(3);
     e.hasta(HORA + 30_000);
@@ -677,7 +613,6 @@ fn los_rechazos_tienen_su_codigo_y_no_dejan_rastro() {
     assert_eq!(e.rechazada("ana", comprometer(Cargo::Gobernador, 1)), rechazos::MURALLAS_EN_OBRA);
     e.terminar(0);
     assert_eq!(e.rechazada("ana", Comando::AbandonarRecinto { asentamiento: a, recinto: 1 }), rechazos::MURALLAS_YA_CERRADO);
-    // Ya mejorando, y en el máximo (un adarve directo, con una plaza de nivel 4).
     e.ok("ana", mejorar(1));
     assert_eq!(e.rechazada("ana", mejorar(1)), rechazos::MURALLAS_YA_MEJORANDO);
     e.terminar(0);
@@ -686,12 +621,9 @@ fn los_rechazos_tienen_su_codigo_y_no_dejan_rastro() {
     e.terminar(0);
     assert_eq!(e.recintos()[0].nivel, 3);
     assert_eq!(e.rechazada("ana", mejorar(1)), rechazos::MURALLAS_EN_EL_MAXIMO);
-    // Sin arrabal tampoco se amplía.
     assert_eq!(e.rechazada("ana", comprometer(Cargo::Gobernador, 3)), rechazos::MURALLAS_ARRABAL);
     assert_eq!(hechos(&e.n, "construccion.recinto_mejorado").len(), 2);
 }
-
-// ───────────────────────────── Foto, recuperación, determinismo ─────────────────────────────
 
 #[test]
 fn la_foto_a_mitad_de_obra_conserva_la_cita() {
@@ -703,7 +635,7 @@ fn la_foto_a_mitad_de_obra_conserva_la_cita() {
     e.comprometer(1);
     e.terminar(0);
     e.mejorar(1);
-    e.hasta(e.n.ahora() + 4 * HORA + 17_000); // a mitad de la mejora
+    e.hasta(e.n.ahora() + 4 * HORA + 17_000);
     let mitad = e.recintos()[0].mejora.unwrap().avance;
     assert!(mitad > 0 && (mitad as usize) < e.recintos()[0].celdas.len() - 1);
     e.las_citas_cuadran();
@@ -717,11 +649,9 @@ fn la_foto_a_mitad_de_obra_conserva_la_cita() {
     assert_eq!(vuelta.asentamientos[&a].economia.recintos, e.recintos());
     assert_eq!(vuelta.asentamientos[&a].urbe.ciudad().recintos(), recintos::proyeccion(e.recintos()), "la ciudad se deriva de los recintos al leerla");
     assert_eq!(vuelta.hash(), e.n.hash_estado());
-    // La cola vuelve con la cita de la celda siguiente.
     let siguiente = e.recintos()[0].siguiente_celda_en.unwrap();
     assert!(vuelta.cola.volcar().iter().any(|ev| ev.instante == siguiente && matches!(ev.carga, Carga::FinDeObras) && ev.clave.entidad == a));
 
-    // Un recinto con el avance fuera del anillo es una foto corrupta.
     let mut mala = Estado::deserializar(&bytes, &reglas, &m.0.hash().to_string()).unwrap();
     mala.asentamientos.get_mut(&a).unwrap().economia.recintos[0].avance = 9_999;
     assert!(Estado::deserializar(&mala.serializar(), &reglas, &m.0.hash().to_string()).is_err());
@@ -733,7 +663,6 @@ fn recuperar_a_mitad_de_obra_de_una_muralla_no_cambia_el_mundo() {
     let dir = tempfile::tempdir().unwrap();
     let ajustes = Ajustes { foto_cada: 0, latido_ms: 0, ..Ajustes::default() };
     let con = |ajustes: Ajustes| Arranque { ajustes, ..arranque(m, 9, true) };
-    // Las mismas órdenes en instantes que no son de minuto: una muralla de empalizada que se cierra y se mejora a piedra; la foto cae a mitad de la mejora.
     let arrancar = |n: &mut Nucleo| {
         let p = sitio_rico(n, &m.0, 0, 1);
         let id = fundar(n, 0, "a", "ana", 1, p);
@@ -782,19 +711,14 @@ fn recuperar_a_mitad_de_obra_de_una_muralla_no_cambia_el_mundo() {
     n.apagar().unwrap();
 }
 
-/// Una partida de muralla con las órdenes en instantes que no son de minuto: se cierra la empalizada y se intenta mejorarla a piedra cada hora. Con `escaso`, la plaza
-/// solo tiene lo justo, el Tesorero reserva más madera de la que queda a la hora 3 y la libera a la 5 (la obra se frena y la retoma el paso de minuto) y la partida acaba
-/// antes de que termine la gracia del mantenimiento (24 h); sin él, la plaza es rica y llega a la mejora completa. Devuelve el resumen que tiene que ser igual en los tres
-/// modos de avanzar y, aparte, el avance del anillo en las horas 4 a 6 (solo comparable en el modo normal).
 fn correr(m: &M, escaso: bool, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> (Resumen, Vec<i32>) {
     let mut n = Nucleo::nuevo(arranque(m, 5, true));
     let p = sitio_rico(&n, &m.0, 0, 1);
     let id = fundar(&mut n, 31_000, "a", "ana", 1, p);
     let admin = |i: &str, c| Peticion::nueva("admin", i, c).de_admin();
     let ana = |i: &str, c| comun::como_dueno(Peticion::nueva("ana", i, c));
-    // La auto-construcción, pausada desde la fundación: con el arranque rápido (2026-10-28) en una hora levantaría Leñeras que suben la madera por encima de cualquier reserva.
     n.aplicar_en(31_000, admin("pausa", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true }));
-    let t = HORA + 13_579; // nunca coincide con un paso de minuto de la plaza
+    let t = HORA + 13_579;
     avanzar(&mut n, t);
     n.aplicar_en(t, admin("nivel", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 3 }));
     let regalo = if escaso { 800_000 } else { 60_000_000 };
@@ -815,7 +739,6 @@ fn correr(m: &M, escaso: bool, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> (Resu
             (5, true) => drop(n.aplicar_en(t + 2, ana("sin-reserva", Comando::CalibrarReserva { asentamiento: id, recurso: Recurso::Madera, valor: 0 }))),
             _ => {}
         }
-        // Cada hora lo intenta: se rechaza hasta que el anillo está completo y sin mejora, y entonces empieza la mejora.
         n.aplicar_en(t + 3, ana(&format!("mejora-{hora}"), Comando::MejorarRecinto { asentamiento: id, cargo: Cargo::MaestroObras, recinto: 1 }));
     }
     avanzar(&mut n, (horas + 1) * HORA);
@@ -824,7 +747,6 @@ fn correr(m: &M, escaso: bool, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> (Resu
     ((n.hash_estado(), rec.nivel, rec.completo(), hechos(&n, "construccion.recinto_celda").len()), avances)
 }
 
-/// El hash del mundo, el nivel del recinto, si está completo y cuántas celdas se levantaron.
 type Resumen = ([u8; 32], u8, bool, usize);
 
 #[test]
@@ -833,7 +755,6 @@ fn con_ordenes_fuera_de_minuto_el_modo_normal_el_acelerado_y_a_trozos_dan_el_mis
     for escaso in [false, true] {
         let (normal, avances) = correr(m, escaso, &|n, t| n.avanzar_hasta(t));
         if escaso {
-            // Entre la hora 3 y la 5 la obra está parada (la reserva pide más madera de la que queda); al bajarla, el paso de minuto la retoma.
             let [h4, h5, h6] = avances[..] else { panic!("{avances:?}") };
             assert!(h4 > 0 && h4 == h5 && h6 > h5, "parada de la hora 3 a la 5 y retomada después: {avances:?}");
             assert!(normal.2 && normal.3 >= 28, "el anillo se cierra: {normal:?}");
@@ -851,8 +772,6 @@ fn con_ordenes_fuera_de_minuto_el_modo_normal_el_acelerado_y_a_trozos_dan_el_mis
         assert_eq!(normal, a_trozos.0);
     }
 }
-
-// ───────────────────────────── Rendimiento ─────────────────────────────
 
 #[test]
 #[ignore = "mide el coste de set_recintos y del trazo sobre una ciudad crecida; en release"]

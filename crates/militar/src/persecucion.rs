@@ -1,22 +1,13 @@
-//! Perseguir (Doc 5.12.3, Movimiento_Ejercitos §7): las condiciones para empezar y para cerrar una persecución. El plan de quien persigue (el
-//! punto de intercepción contra el plan de la presa) es geometría del núcleo; aquí, las reglas.
-//!
-//! **Solo se persigue lo que se ve desde la propia columna** (decidido el 2026-10-19): la persecución se inicia con la presa dentro del
-//! alcance de vista y se cancela si la presa sale de él, porque si no la trayectoria de quien persigue delataría dónde está bajo la niebla. No
-//! hay umbral de recálculo: el plan se rehace cada vez que la presa cambia el suyo.
-
 use crate::columna::TipoColumna;
 use crate::datos::Reglas;
 use base::Mil;
 
-/// Quien persigue: una columna con la clase con la que salió y si lleva algún héroe sano.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Perseguidor {
     pub tipo: TipoColumna,
     pub hay_heroe_sano: bool,
 }
 
-/// Lo perseguible. Una caravana que no está en el mapa (`disponible`, `preparando` o `aparcada` en una plaza) no es presa.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Presa {
     Columna { tipo: TipoColumna, hay_heroe_sano: bool, propia_o_aliada: bool },
@@ -25,34 +16,21 @@ pub enum Presa {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorPersecucion {
-    /// Todos los héroes de la columna están heridos: un herido no persigue.
     SinHeroeSano,
-    /// Todos los héroes de la presa están heridos: a un herido no se le persigue.
     PresaSinHeroeSano,
-    /// Un ejército solo persigue a otro ejército, y una columna personal a otra o a una caravana.
     ClaseDistinta,
-    /// No se persigue a los tuyos ni a un aliado.
     PropiaOAliada,
-    /// Una caravana adjunta es parte de un ejército: se ataca al ejército.
     CaravanaAdjunta,
-    /// Un ejército no persigue caravanas: las persigue una columna personal.
     UnEjercitoNoPersigueCaravanas,
-    /// La presa no está en el mapa: entró en una plaza o un campamento, va adjunta a un ejército, está en una batalla o es una caravana que no viaja.
     ACubierto,
-    /// Una columna no se persigue a sí misma (lo comprueba quien conoce las ids: `validar` no las ve).
     ASiMisma,
-    /// La presa no está a la vista de quien persigue.
     FueraDeVista,
 }
 
-/// ¿Está la presa a la vista? A ≤ `alcance` (el de [`crate::columna::alcance_de_vista`]).
 pub fn a_la_vista(distancia: Mil, alcance: Mil) -> bool {
     distancia <= alcance
 }
 
-/// `perseguir`: las condiciones para empezar, en este orden. `en_el_mapa`: la presa se puede ver y alcanzar (no está a cubierto). `distancia` es la
-/// de la presa a la columna en este instante y `alcance`, el de vista del perseguidor. Fuera de vista va justo después del héroe sano: lo que no se ve no
-/// dice nada de sí (decisión del autor del 2026-11-29).
 pub fn validar(perseguidor: &Perseguidor, presa: &Presa, en_el_mapa: bool, distancia: Mil, alcance: Mil) -> Result<(), ErrorPersecucion> {
     if !perseguidor.hay_heroe_sano {
         return Err(ErrorPersecucion::SinHeroeSano);
@@ -90,8 +68,6 @@ pub fn validar(perseguidor: &Perseguidor, presa: &Presa, en_el_mapa: bool, dista
     Ok(())
 }
 
-/// ¿Se alcanzó a la presa? A ≤ `radioEncuentro`, enemiga, con héroe sano (una columna) o no adjunta (una caravana). Se cierra la persecución
-/// y se ofrece atacar; **no hay combate**: atacar es una orden aparte.
 pub fn alcanzada(r: &Reglas, presa: &Presa, distancia: Mil) -> bool {
     let perseguible = match *presa {
         Presa::Columna { hay_heroe_sano, propia_o_aliada, .. } => hay_heroe_sano && !propia_o_aliada,
@@ -147,14 +123,12 @@ mod pruebas {
     fn una_presa_a_cubierto_no_se_persigue_aunque_este_cerca() {
         assert_eq!(validar(&YO, &ELLA, false, 0, 15_000), Err(ErrorPersecucion::ACubierto));
         assert_eq!(validar(&YO, &CARAVANA, false, 0, 15_000), Err(ErrorPersecucion::ACubierto));
-        // Lo que se comprueba antes (la clase, los tuyos) sigue mandando sobre «a cubierto».
         let propia = Presa::Caravana { adjunta: false, propia_o_aliada: true };
         assert_eq!(validar(&YO, &propia, false, 0, 15_000), Err(ErrorPersecucion::PropiaOAliada));
     }
 
     #[test]
     fn la_vista_se_comprueba_antes_que_nada_de_la_presa() {
-        // Decisión del autor del 2026-11-29 (hallazgo 47): lo que no se ve no dice si es propio, de otra clase, herido o a cubierto; solo manda antes el héroe sano.
         let propia = Presa::Caravana { adjunta: false, propia_o_aliada: true };
         let herida = Presa::Columna { tipo: TipoColumna::Personal, hay_heroe_sano: false, propia_o_aliada: false };
         let ejercito = Presa::Columna { tipo: TipoColumna::Ejercito, hay_heroe_sano: true, propia_o_aliada: false };

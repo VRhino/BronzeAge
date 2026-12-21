@@ -1,7 +1,3 @@
-//! La retención del contrato personal (Mercenarios_Por_Contrato §3.5, diseño «mercenarios al motor» §6): al vencer sin renovación, el mercenario se queda junto a su comandante de 6 h (lealtad 0) a 48 h
-//! (lealtad 100), lineal; sigue en el Séquito y el comandante puede renovarlo; pasado el tiempo, acaba por plazo. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas
-//! se omiten si no está.
-
 mod comun;
 
 use base::{Instante, MS_POR_MINUTO};
@@ -27,7 +23,6 @@ macro_rules! con_mundo {
 
 const HORA: Instante = 60 * MS_POR_MINUTO;
 
-/// La Facción 1 con su plaza y un comandante «cmd» con monedas, que lleva un Séquito de un día con un bot.
 struct E {
     n: Nucleo,
     rey: u64,
@@ -37,7 +32,6 @@ struct E {
 }
 
 impl E {
-    /// Con la lealtad de la pareja en `lealtad` y las monedas que le quedan al comandante.
     fn nuevo(m: &M, lealtad: u8, monedas: i64) -> Self {
         let mut n = mc::nucleo(m);
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
@@ -75,12 +69,10 @@ fn al_vencer_sin_renovacion_se_queda_retenido_de_6_h_a_48_h_segun_la_lealtad_de_
         assert_eq!(e.retenido_hasta(), Some(vence + horas * HORA), "lealtad {lealtad}");
         let c = mc::contrato(&e.n, e.bot).expect("sigue con contrato");
         assert_eq!(c.vence, Some(vence), "el vencimiento no se mueve");
-        // Sigue en el Séquito, ocupando su plaza y con su marca.
         assert_eq!(e.n.sequito_de(e.cmd), vec![e.bot]);
         let hecho = &mc::hechos(&e.n, "mercenarios.retenido")[0];
         assert_eq!((hecho.dato("mercenario"), hecho.dato("comandante"), hecho.dato("hasta")), (Some(e.bot as i64), Some(e.cmd as i64), Some(vence + horas * HORA)));
         assert!(hecho.heroes.contains(&e.bot) && hecho.heroes.contains(&e.cmd) && hecho.facciones.is_empty());
-        // Un instante antes de que se acabe, sigue; al acabarse, acaba por plazo y cuenta como completado.
         e.n.avanzar_hasta(vence + horas * HORA - 1);
         assert!(mc::contrato(&e.n, e.bot).is_some());
         e.n.avanzar_hasta(vence + horas * HORA);
@@ -101,10 +93,8 @@ fn renovarlo_durante_la_retencion_lo_mantiene_con_un_plazo_nuevo_desde_hoy_y_la_
     mc::ok(&mut e.n, "cmd", Comando::ProrrogarContrato { heroe: e.cmd, mercenario: e.bot, plazo: 1, pagar_con: Some(PagarCon::Monedas) });
     let c = mc::contrato(&e.n, e.bot).unwrap();
     assert_eq!((c.retenido_hasta, c.vence), (None, Some(vence + 2 * HORA + 24 * HORA)), "el plazo nuevo cuenta desde la renovación");
-    // Pasa la hora a la que habría acabado la retención: sigue.
     e.n.avanzar_hasta(vieja + HORA);
     assert!(mc::contrato(&e.n, e.bot).is_some());
-    // Y al volver a vencer se retiene otra vez.
     let nuevo = e.vence();
     e.n.avanzar_hasta(nuevo);
     assert!(e.retenido_hasta().is_some());
@@ -113,13 +103,11 @@ fn renovarlo_durante_la_retencion_lo_mantiene_con_un_plazo_nuevo_desde_hoy_y_la_
 #[test]
 fn la_renovacion_automatica_se_intenta_antes_y_sin_fondos_empieza_la_retencion() {
     let m = con_mundo!();
-    // Con fondos se renueva sola y no hay retención.
     let mut e = E::nuevo(m, 0, 100_000);
     mc::ok(&mut e.n, "cmd", Comando::ConfigurarRenovacion { heroe: e.cmd, mercenario: e.bot, plazo: Some(1) });
     let vence = e.vence();
     e.n.avanzar_hasta(vence);
     assert_eq!((e.retenido_hasta(), e.vence()), (None, vence + 24 * HORA));
-    // Sin monedas no puede: vence y empieza la retención.
     let mut e = E::nuevo(m, 0, 0);
     mc::ok(&mut e.n, "cmd", Comando::ConfigurarRenovacion { heroe: e.cmd, mercenario: e.bot, plazo: Some(1) });
     let vence = e.vence();

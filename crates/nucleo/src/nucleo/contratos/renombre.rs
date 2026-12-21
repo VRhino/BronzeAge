@@ -1,35 +1,14 @@
-//! Los hechos que dan renombre y cuentan medallas, la valoración y la medalla Leal (Mercenarios_Por_Contrato §8.2 y §9). Tarea T9 del plan.
-//!
-//! # Cuándo se apunta (duda 2 del plan)
-//! - **Temporal**: lo que gana bajo contrato se guarda en el `renombre` de su contrato ([`Nucleo::ganar`]) y se apunta a la ficha al acabar ([`Nucleo::apuntar_al_acabar`]); con despido se
-//!   pierde. Una valoración posterior ([`Nucleo::valorar_mercenario`]) suma la mitad otra vez si es buena o quita lo apuntado si es mala.
-//! - **Permanente**: solo acaba por despido y entonces nunca sumaría, así que apunta en el momento.
-//! - **Medallas**: su renombre (el del grado que cruzan) se apunta siempre en el momento, por [`Nucleo::apuntar_medalla`].
-//!
-//! # Quién gana qué
-//! Solo un marcado, y por lo que hace con la orden que tiene. Al resolverse una batalla ([`Nucleo::renombre_de_batalla`], que llama `tras_batalla` antes de cerrar las órdenes):
-//! quien ataca con su orden `atacar` y gana el ataque, el renombre de lo atacado; quien destruye unos bandidos, Cazador de bandidos (con o sin esa orden); quien defiende con su orden
-//! `guardar` lo atacado y lo defiende, `defensaGanada` y Muralla. Al llegar una caravana a su destino ([`Nucleo::ganar_por_escolta`]), quien la escoltaba con su orden `guardar`: `escoltaLlegada` y
-//! Buen camino. Quien acompañaba a un ejército o a una convocatoria con su orden `unirse` y siguió hasta que se deshizo o se canceló ([`Nucleo::campana`]), Campaña. Y el permanente cuenta
-//! los días que lleva firmado ([`Nucleo::cita_leal`]), con una cita en la cola por cada umbral de Leal.
-//!
-//! Los hechos de rango y de medalla los cuentan `apuntar_renombre` y `apuntar_medalla`; el único hecho propio es `mercenarios.valorado`.
-
 use super::puerta::Desenlace;
 use super::*;
 use ::mercenarios::contrato::duracion;
 use ::mercenarios::progresion::{extra_por_buena, quita_por_mala, renombre_de_ataque};
 use ::mercenarios::{Contrato, Fin, Medalla};
 
-/// Cuánto después de su firma cumple `dias` días un permanente: la distancia a la que se cita cada umbral de Leal.
 fn leal_a_los(dias: u32) -> Instante {
     Instante::from(dias) * duracion(1)
 }
 
 impl Nucleo {
-    // ───────────────────────────── Ayudas ─────────────────────────────
-
-    /// Renombre ganado bajo contrato (§8.2, duda 2): el temporal lo guarda en su contrato, que lo apunta al acabar; el permanente lo apunta en el momento. Quien no tiene contrato no gana nada.
     fn ganar(&mut self, t: Instante, heroe: u64, n: u32) {
         let Some(c) = self.estado.contratos.contratos.get_mut(&heroe) else { return };
         if c.trabajo == Trabajo::Permanente {
@@ -42,18 +21,11 @@ impl Nucleo {
         }
     }
 
-    // ───────────────────────────── Los hechos ─────────────────────────────
-
-    /// ¿Defiende `heroe` lo que nombra `objetivo` por contrato? Con su orden `guardar` de ello o, si es un disponible (sin orden), con su propia plaza (Mercenarios_Por_Contrato §6.3).
     fn guarda(&self, heroe: u64, objetivo: &Objetivo) -> bool {
         let su_plaza = self.estado.contratos.contratos.get(&heroe).and_then(Contrato::disponible_en).map(Objetivo::Plaza);
         self.ordenado(heroe, TipoOrden::Guardar, objetivo) || su_plaza == Some(*objetivo)
     }
 
-    /// Lo que da una batalla resuelta a los mercenarios que estuvieron en ella (§8.2 y §9), antes de que [`Nucleo::tras_batalla`] cierre sus órdenes. Solo se mira a los héroes del
-    /// desenlace y su contrato.
-    /// - Si ganó el atacante: quien atacaba unos bandidos con su orden `atacar` gana el renombre de ese ataque; quien los atacaba, con o sin esa orden, cuenta Cazador de bandidos.
-    /// - Si no ganó: quien defendía con `guardar` de lo atacado, o el disponible (sin orden) que defiende su propia plaza, gana `defensaGanada` y cuenta Muralla.
     pub(super) fn renombre_de_batalla(&mut self, t: Instante, d: &Desenlace) {
         let defensa_ganada = self.estado.reglas.economia.contratos.renombre.defensa_ganada;
         if d.gana_atacante {
@@ -80,8 +52,6 @@ impl Nucleo {
         }
     }
 
-    /// La caravana `caravana` llega a su destino (§8.2 y §9): quienes la escoltan con su orden `guardar` de ella ganan `escoltaLlegada` y cuentan Buen camino. Escoltan los héroes de las
-    /// escuadras que le han cedido; la que va adjunta a una columna no viaja sola y no llega. Devuelve a quienes la guardaban: la XP de Mando de sus comandantes es del Séquito.
     pub(super) fn ganar_por_escolta(&mut self, t: Instante, caravana: u64) -> Vec<u64> {
         if self.estado.comercio.caravana(caravana).is_none() {
             return Vec::new();
@@ -97,10 +67,6 @@ impl Nucleo {
         guardaban
     }
 
-    // ───────────────────────────── El fin del contrato ─────────────────────────────
-
-    /// Lo que el contrato `c`, que acaba por `fin`, apunta a la ficha (§8.2, duda 2): devuelve el renombre apuntado y si contó Palabra cumplida. El temporal que acaba sin despido apunta el
-    /// renombre de su contrato (que ya trae el de sus plazos) y, si acaba por su plazo, cuenta Palabra cumplida. Con despido no apunta nada, y el permanente tampoco: ya lo apuntó al ganarlo.
     pub(super) fn apuntar_al_acabar(&mut self, t: Instante, c: &Contrato, fin: Fin) -> (u32, bool) {
         if c.trabajo == Trabajo::Permanente || fin == Fin::Despido {
             return (0, false);
@@ -113,11 +79,6 @@ impl Nucleo {
         (c.renombre, palabra)
     }
 
-    // ───────────────────────────── La valoración ─────────────────────────────
-
-    /// `valorar_mercenario` (§8.2, duda 2): quien firmó un contrato o el Rey de su Facción lo valora mientras queda abierto, una sola vez; el de un Séquito, su comandante (Mercenarios_Por_Contrato §3.4). Una buena suma lo que añade `buenaPct` a lo apuntado
-    /// y cuenta Bien valorado; una mala le quita a la ficha lo que el contrato dejó de valer y la Palabra cumplida que contó, si la contó (el grado ganado se queda). Un despido apuntó
-    /// 0: valorarlo no cambia el renombre.
     pub(super) fn valorar_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, buena: bool) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
@@ -156,18 +117,12 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    // ───────────────────────────── Leal ─────────────────────────────
-
-    /// Al firmar un permanente en `firmado_en` se citan los días de Leal: una cita por cada umbral de la medalla, a ese número de días de la firma (§9).
     pub(super) fn citar_leal(&mut self, mercenario: u64, firmado_en: Instante) {
         for dias in self.estado.reglas.economia.contratos.umbrales(Medalla::Leal) {
             self.citar_contrato(mercenario, SucesoContrato::Leal, firmado_en + leal_a_los(dias));
         }
     }
 
-    /// Llega una cita de Leal (`SucesoContrato::Leal`): si el contrato sigue siendo un permanente y es el mismo que la citó (su firma está a justo un umbral de días), cuenta los días que
-    /// falten hasta ese umbral. El contador guarda la racha más larga y nunca baja: una racha anterior ya contada no se suma otra vez, y una cita vieja de un contrato que acabó (o que
-    /// otro firmó después, a otra distancia) no encuentra su umbral y no cuenta nada (§9).
     pub(super) fn cita_leal(&mut self, mercenario: u64, t: Instante) {
         let Some(c) = self.estado.contratos.contratos.get(&mercenario).filter(|c| c.trabajo == Trabajo::Permanente) else { return };
         let firmado = t - c.firmado_en;

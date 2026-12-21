@@ -1,7 +1,3 @@
-//! Encuentros, persecución e inspección en el núcleo (fase 4C; Movimiento_Ejercitos §5, §7 y §12, Combate §2). La mayoría de las pruebas corren sobre la
-//! retícula sintética de `comun` (columnas de administración, sin mundo); las de plazas, sobre el artefacto de mundo real
-//! (`generador/salida/mundo/mundo-*.bin`) y se omiten si no está.
-
 mod comun;
 
 use asentamiento::Recurso;
@@ -66,9 +62,6 @@ fn distancia_en(n: &Nucleo, a: u64, b: u64, t: Instante) -> i64 {
     n.ejercito(a).unwrap().posicion_en(t).dist(n.ejercito(b).unwrap().posicion_en(t))
 }
 
-// ───────────────────────────── 1. Encuentros entre columnas ─────────────────────────────
-
-/// Dos columnas de Facciones distintas frente a frente en la fila 2 de una retícula de 40 × 5, a 500 milésimas por segundo (30 unidades por minuto).
 fn frente_a_frente() -> (Nucleo, u64, u64) {
     let mut n = nucleo(40, 5);
     let a = n.crear_ejercito(0, "ana", 1, c(0, 2), 500, 350_000).unwrap();
@@ -88,7 +81,6 @@ fn la_misma_faccion_y_los_aliados_no_se_cruzan_y_la_alianza_se_mira_al_vencer() 
         n.aplicar_en(0, marchar("ana", "m1", a, c(39, 2)));
         n.aplicar_en(0, marchar("beto", "m2", b, c(0, 2)));
         if alianza_a_mitad {
-            // Se firma después de programar el cruce y antes de que venza: el filtro se aplica con el estado de ese instante.
             assert!(n.aplicar_en(100_000, admin("r2", Comando::FijarRelacion { a: 2, b: 1, relacion: Some(Relacion::Alianza) })).aceptada());
         }
         n.avanzar_hasta(30 * MIN);
@@ -109,7 +101,6 @@ fn una_columna_acampada_tambien_se_encuentra_y_una_sola_vez() {
     let e: Vec<_> = hechos(&n, "ejercito.encuentro").into_iter().filter(|h| h.1.contains(&quieta) && h.1.contains(&a)).collect();
     assert_eq!(e.len(), 1, "{e:?}");
     assert_eq!(e[0].0, (c(20, 2).x - c(0, 2).x - 2_000) * 2, "instante exacto: 2 ms por milésima a 500 mil/s");
-    // Un cambio de ritmo de la quieta (le llega carga) ni repite el encuentro ni lo pierde.
     let antes = hechos(&n, "ejercito.encuentro").len();
     assert!(n.aplicar_en(n.ahora(), admin("pv", Comando::DarSuministro { ejercito: quieta, recurso: Recurso::Trigo, cantidad: 1_000 })).aceptada());
     n.avanzar_hasta(n.ahora() + 10 * MIN);
@@ -125,13 +116,11 @@ fn solo_la_alianza_es_de_los_tuyos_y_la_relacion_la_fija_la_administracion() {
     assert!(!n.estado().aliadas(Some(1), Some(2)), "el vasallaje no es una alianza");
     assert!(n.aplicar_en(1, admin("r2", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Alianza) })).aceptada());
     assert!(n.estado().aliadas(Some(1), Some(2)) && !n.estado().aliadas(None, Some(2)));
-    // Mismo valor: sin cambios; se quita; consigo misma o sin ser administración, no.
     assert_eq!(n.aplicar_en(2, admin("r3", Comando::FijarRelacion { a: 2, b: 1, relacion: Some(Relacion::Alianza) })).resultado, Resultado::SinCambios);
     assert!(n.aplicar_en(3, admin("r4", Comando::FijarRelacion { a: 1, b: 2, relacion: None })).aceptada());
     assert_eq!(n.relacion(1, 2), None);
     assert_eq!(codigo(&n.aplicar_en(4, admin("r5", Comando::FijarRelacion { a: 1, b: 1, relacion: Some(Relacion::Guerra) }))), rechazos::RELACION_CONSIGO_MISMA);
     assert_eq!(codigo(&n.aplicar_en(4, Peticion::nueva("ana", "r6", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) }))), rechazos::NO_AUTORIZADO);
-    // Desde 5D la administración crea o rompe relaciones reales (decisión 9): la de r1 tiene a F2 de señora; r2 rompe el vasallaje y crea la alianza; r4 la rompe.
     assert_eq!((hechos(&n, "diplomacia.relacion_aceptada").len(), hechos(&n, "diplomacia.relacion_rota").len()), (2, 2));
     let r1 = n.relacion_politica(n.estado().politica.relaciones.iter().next().unwrap().id).unwrap();
     assert_eq!((r1.a, r1.b, r1.activa()), (2, 1, false), "a es la señora; la rota se conserva");
@@ -140,14 +129,12 @@ fn solo_la_alianza_es_de_los_tuyos_y_la_relacion_la_fija_la_administracion() {
 #[test]
 fn quien_pide_salir_del_mundo_perseguido_o_en_batalla_no_sale_hasta_que_toca() {
     let fuera = |n: &Nucleo, h: u64| n.heroe(h).unwrap().heroe.presencia.fuera;
-    // Sin nadie detrás, sale a los 2 min 30 s.
     let (mut n, _, q) = cazador_y_presa();
     let hq = heroe(&n, q);
     assert!(n.aplicar_en(0, Peticion::nueva("beto", "d", Comando::Desconectarse { heroe: hq })).aceptada());
     n.avanzar_hasta(150_000);
     assert!(fuera(&n, hq));
 
-    // Perseguido (a la misma velocidad: ni lo alcanza ni lo pierde de vista) no sale hasta pedido + 5 min: quien huye desconectándose no gana nada.
     let mut n = nucleo(40, 5);
     let p = n.crear_ejercito(0, "ana", 1, c(0, 2), 500, 3_500_000).unwrap();
     let q = n.crear_ejercito(0, "beto", 2, c(1, 2), 500, 3_500_000).unwrap();
@@ -161,7 +148,6 @@ fn quien_pide_salir_del_mundo_perseguido_o_en_batalla_no_sale_hasta_que_toca() {
     assert!(fuera(&n, hq));
     assert_eq!(hechos(&n, "columna.presa_a_cubierto").len(), 1, "su columna se disuelve y la persecución termina");
 
-    // En batalla espera al fin de la batalla, y entonces sale.
     let (mut n, _, q) = cazador_y_presa();
     let hq = heroe(&n, q);
     assert!(n.aplicar_en(0, Peticion::nueva("beto", "d", Comando::Desconectarse { heroe: hq })).aceptada());
@@ -177,7 +163,6 @@ fn quien_pide_salir_del_mundo_perseguido_o_en_batalla_no_sale_hasta_que_toca() {
 fn cerrar_sesion_saca_del_mundo_ya_aunque_le_persigan_y_en_batalla_al_acabarla() {
     let fuera = |n: &Nucleo, h: u64| n.heroe(h).unwrap().heroe.presencia.fuera;
     let cerrar = |n: &mut Nucleo, t: Instante, id: &str, h: u64| n.aplicar_en(t, Peticion::nueva("beto", id, Comando::CerrarSesion { heroe: h }));
-    // Sin nadie detrás: sale en el instante de la orden, sin los 2 min 30 s, y reaparecerá donde estaba su columna.
     let (mut n, _, q) = cazador_y_presa();
     let hq = heroe(&n, q);
     let donde = n.ejercito(q).unwrap().posicion;
@@ -187,7 +172,6 @@ fn cerrar_sesion_saca_del_mundo_ya_aunque_le_persigan_y_en_batalla_al_acabarla()
     assert_eq!(hechos(&n, "heroe.sale_del_mundo")[0].0, 1_000);
     assert_eq!(codigo(&cerrar(&mut n, 2_000, "x2", hq)), rechazos::HEROE_FUERA_DEL_MUNDO);
 
-    // Perseguido también sale ya (decisión del autor del 2026-11-02): cerrar sesión no espera ni se aplaza.
     let mut n = nucleo(40, 5);
     let p = n.crear_ejercito(0, "ana", 1, c(0, 2), 500, 3_500_000).unwrap();
     let q = n.crear_ejercito(0, "beto", 2, c(1, 2), 500, 3_500_000).unwrap();
@@ -198,7 +182,6 @@ fn cerrar_sesion_saca_del_mundo_ya_aunque_le_persigan_y_en_batalla_al_acabarla()
     assert!(fuera(&n, hq));
     assert_eq!(hechos(&n, "columna.presa_a_cubierto").len(), 1);
 
-    // En batalla queda anotada para su fin, sin retardo: sale en cuanto acaba.
     let (mut n, _, q) = cazador_y_presa();
     let hq = heroe(&n, q);
     assert!(n.columna_entra_en_batalla(1_000, q));
@@ -212,7 +195,6 @@ fn cerrar_sesion_saca_del_mundo_ya_aunque_le_persigan_y_en_batalla_al_acabarla()
     assert!(fuera(&n, hq));
     assert_eq!(hechos(&n, "heroe.sale_del_mundo")[0].0, 10 * MIN);
 
-    // Con una caída pendiente, cerrar sesión la sustituye: el evento de la caída vieja no le saca antes de tiempo si vuelve y se cae otra vez.
     let (mut n, _, q) = cazador_y_presa();
     let hq = heroe(&n, q);
     assert!(n.aplicar_en(0, Peticion::nueva("beto", "d1", Comando::Desconectarse { heroe: hq })).aceptada());
@@ -232,7 +214,6 @@ fn un_herido_y_una_columna_en_batalla_no_tienen_encuentros() {
         n.aplicar_en(0, marchar("ana", "m1", a, c(39, 2)));
         n.aplicar_en(0, marchar("beto", "m2", b, c(0, 2)));
         if herir {
-            // Herido a los 250 s, vale 2 minutos: sigue herido en el cruce (309 s).
             let hb = heroe(&n, b);
             assert!(n.aplicar_en(250_000, admin("h", Comando::HerirHeroe { heroe: hb })).aceptada());
         }
@@ -262,16 +243,13 @@ fn una_columna_en_batalla_sale_del_espacio_no_come_no_admite_ordenes_de_movimien
     assert_eq!((n.cosas_en_el_espacio(), n.en_el_mapa(a), n.en_el_mapa(b)), (1, false, true));
     let e = n.ejercito(a).unwrap();
     assert!(e.en_batalla && !e.marchando() && e.posicion == donde, "se queda donde está");
-    // No se la toca con órdenes de movimiento, de persecución ni de inspección.
     let (v, hash) = (n.version(), n.hash_estado());
     assert_eq!(codigo(&n.aplicar_en(60_000, marchar("ana", "m2", a, c(0, 0)))), rechazos::COLUMNA_EN_BATALLA);
     assert_eq!(codigo(&n.aplicar_en(60_000, Peticion::nueva("ana", "e", Comando::Estacionar { ejercito: a }))), rechazos::COLUMNA_EN_BATALLA);
     assert_eq!(codigo(&perseguir(&mut n, 60_000, "ana", "p", a, Objetivo::Ejercito(b))), rechazos::COLUMNA_EN_BATALLA);
     assert_eq!(codigo(&inspeccionar(&mut n, 60_000, "ana", "i", a, Objetivo::Ejercito(b))), rechazos::COLUMNA_EN_BATALLA);
     assert_eq!((n.version(), n.hash_estado()), (v, hash), "los rechazos no dejan rastro");
-    // Apartada no come: los víveres no bajan mientras dura.
     assert_eq!(n.ejercito(a).unwrap().columna.viveres.valor_en(90_000), viveres);
-    // Al acabar vuelve al espacio y retoma el plan que llevaba, desplazado lo que duró la batalla (30 s).
     assert!(n.columna_sale_de_batalla(90_000, a));
     assert!(!n.columna_sale_de_batalla(90_000, a));
     assert_eq!((n.cosas_en_el_espacio(), n.en_el_mapa(a)), (2, true));
@@ -284,9 +262,6 @@ fn una_columna_en_batalla_sale_del_espacio_no_come_no_admite_ordenes_de_movimien
     assert!(n.aplicar_en(91_000, marchar("ana", "m3", a, c(39, 2))).aceptada());
 }
 
-// ───────────────────────────── 2. Persecución ─────────────────────────────
-
-/// `p` (ana, Facción 1, 1 unidad por segundo) y `q` (beto, Facción 2, a 8 unidades, 0,5 unidades por segundo) en la fila 2.
 fn cazador_y_presa() -> (Nucleo, u64, u64) {
     let mut n = nucleo(40, 5);
     let p = n.crear_ejercito(0, "ana", 1, c(0, 2), 1_000, 350_000).unwrap();
@@ -303,17 +278,14 @@ fn perseguir_empieza_con_la_presa_a_la_vista_la_alcanza_en_un_instante_exacto_y_
     assert_eq!(n.persiguiendo(p), Some(Objetivo::Ejercito(q)));
     assert_eq!(n.perseguidores_de(Objetivo::Ejercito(q)), vec![p]);
     assert!(n.ejercito(p).unwrap().marchando(), "sale en marcha hacia la intercepción");
-    // El contrato dice adónde va: el punto de intercepción, el final de su plan (paridad P7).
     let x = nucleo::proyeccion::propios::ejercito(&n, n.ejercito(p).unwrap()).persiguiendo.expect("persigue");
     let fin = n.ejercito(p).unwrap().plan.vertices.last().unwrap().p;
     assert_eq!((x.presa_id, x.presa_es_caravana, x.destino.map(|d| (d.x, d.y))), (format!("ej-{q}"), false, Some((fin.x, fin.y))));
     let iniciada = hechos(&n, "columna.persecucion_iniciada");
     assert_eq!((iniciada.len(), iniciada[0].1.clone(), dato(&iniciada[0], "presa")), (1, vec![p], q as i64));
     assert!(iniciada[0].3.iter().all(|(k, _)| *k != "caravana"), "la presa es una columna");
-    // Misma orden otra vez: sin cambios.
     assert_eq!(perseguir(&mut n, 0, "ana", "p2", p, Objetivo::Ejercito(q)).resultado, Resultado::SinCambios);
 
-    // Ella va a 1 u/s y él a 0,5: la ventaja de 8 unidades baja a 2 (`radioEncuentro`, desde el 2026-11-29) en 12 s, y justo antes todavía la persigue.
     n.avanzar_hasta(11_999);
     assert_eq!(n.persiguiendo(p), Some(Objetivo::Ejercito(q)));
     n.avanzar_hasta(12_000);
@@ -324,10 +296,8 @@ fn perseguir_empieza_con_la_presa_a_la_vista_la_alcanza_en_un_instante_exacto_y_
     assert!(distancia_en(&n, p, q, t) <= 2_000 + 1 && distancia_en(&n, p, q, t - 1) > 2_000 - 2, "a ≤ radioEncuentro exacto: {}", distancia_en(&n, p, q, t));
     assert_eq!(n.persiguiendo(p), None, "alcanzar termina la persecución");
     assert!(n.perseguidores_de(Objetivo::Ejercito(q)).is_empty());
-    // El encuentro hostil también deja su hecho (el mismo instante), pero ningún combate.
     assert!(hechos(&n, "ejercito.encuentro").iter().any(|h| h.0 == t));
     assert!(hechos(&n, "combate.resuelto").is_empty());
-    // Quien persigue sigue su plan hasta el final y acampa.
     n.avanzar_hasta(30 * MIN);
     assert!(!n.ejercito(p).unwrap().marchando());
 }
@@ -339,7 +309,6 @@ fn el_perseguidor_rehace_su_plan_cada_vez_que_la_presa_cambia_el_suyo_y_al_llega
     assert!(perseguir(&mut n, 0, "ana", "p", p, Objetivo::Ejercito(q)).aceptada());
     let destino_antes = n.ejercito(p).unwrap().plan.vertices.last().unwrap().p;
     let gen_antes = n.ejercito(p).unwrap().plan.generacion;
-    // A los 3 s la presa da media vuelta hacia otra fila: el plan del perseguidor se rehace desde donde está, hacia el punto nuevo.
     n.avanzar_hasta(3_000);
     n.aplicar_en(3_000, marchar("beto", "m2", q, c(1, 0)));
     let e = n.ejercito(p).unwrap();
@@ -349,7 +318,6 @@ fn el_perseguidor_rehace_su_plan_cada_vez_que_la_presa_cambia_el_suyo_y_al_llega
     assert_eq!(n.persiguiendo(p), Some(Objetivo::Ejercito(q)));
     n.avanzar_hasta(30 * MIN);
     assert_eq!(hechos(&n, "columna.presa_alcanzada").len(), 1);
-    // `marcharA` suelta la presa sin avisar, y `dejarDePerseguir` avisa, también sin presa (como el TypeScript, paridad P3).
     let (mut n, p, q) = cazador_y_presa();
     n.aplicar_en(0, marchar("beto", "m1", q, c(39, 2)));
     assert!(dejar(&mut n, 0, "ana", "d0", p).aceptada());
@@ -378,7 +346,6 @@ fn la_presa_que_sale_del_mapa_se_da_por_puesta_a_cubierto_y_dos_que_se_persiguen
     assert_eq!((n.persiguiendo(p), n.perseguidores_de(Objetivo::Ejercito(q))), (None, vec![]));
     assert_eq!(codigo(&perseguir(&mut n, 2_001, "ana", "p2", p, Objetivo::Ejercito(q))), rechazos::PERSECUCION_A_CUBIERTO, "no se persigue lo que no está en el mapa");
 
-    // Dos columnas que se persiguen entre sí: la cascada de re-planes termina.
     let mut n = nucleo(40, 5);
     let a = n.crear_ejercito(0, "ana", 1, c(0, 2), 800, 350_000).unwrap();
     let b = n.crear_ejercito(0, "beto", 2, c(1, 2), 800, 350_000).unwrap();
@@ -399,22 +366,18 @@ fn perseguir_se_rechaza_sin_vista_con_los_tuyos_y_con_lo_que_las_reglas_prohiben
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(lejos))), rechazos::PERSECUCION_FUERA_DE_VISTA, "a 32 unidades, con la vista en 15");
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(propia))), rechazos::PERSECUCION_PROPIA_O_ALIADA);
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(p))), rechazos::PERSECUCION_A_SI_MISMA);
-    // Lo que no existe se contesta como lo que no se ve (decisión del autor del 2026-11-29).
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(9_999))), rechazos::PERSECUCION_FUERA_DE_VISTA);
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Caravana(9_999))), rechazos::PERSECUCION_FUERA_DE_VISTA);
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Asentamiento(1))), rechazos::OBJETIVO_NO_SOPORTADO);
     assert_eq!(codigo(&orden(&mut n, "beto", Objetivo::Ejercito(q))), rechazos::NO_AUTORIZADO, "la columna no es de beto");
     assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "x", Comando::Perseguir { heroe: 99_999, objetivo: Objetivo::Ejercito(q) }))), rechazos::HEROE_DESCONOCIDO);
     assert_eq!((n.version(), n.hash_estado(), n.estado().siguiente_id), (v, hash, ids), "los rechazos no dejan rastro");
-    // Un aliado tampoco: la alianza se mira al ordenar.
     n.aplicar_en(0, admin("r", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Alianza) }));
     assert_eq!(codigo(&orden(&mut n, "ana", Objetivo::Ejercito(q))), rechazos::PERSECUCION_PROPIA_O_ALIADA);
     n.aplicar_en(0, admin("r2", Comando::FijarRelacion { a: 1, b: 2, relacion: None }));
-    // Un herido ni persigue ni es perseguido.
     let hq = heroe(&n, q);
     n.aplicar_en(1, admin("h1", Comando::HerirHeroe { heroe: hq }));
     let r = orden(&mut n, "ana", Objetivo::Ejercito(q));
-    // Sin informe de la presa, el rechazo no dice que van heridos; con él, sí (decisión del autor del 2026-12-14).
     assert_eq!((codigo(&r), mensaje(&r)), (rechazos::PERSECUCION_PRESA_SIN_HEROE_SANO, "esa columna no se puede perseguir ahora"));
     assert!(inspeccionar(&mut n, 1, "ana", "i", p, Objetivo::Ejercito(q)).aceptada());
     assert!(mensaje(&orden(&mut n, "ana", Objetivo::Ejercito(q))).contains("solo lleva héroes heridos"));
@@ -425,7 +388,6 @@ fn perseguir_se_rechaza_sin_vista_con_los_tuyos_y_con_lo_que_las_reglas_prohiben
 
 #[test]
 fn lo_que_no_se_ve_da_siempre_el_mismo_rechazo_al_perseguir_y_al_inspeccionar() {
-    // Hallazgo 47 (decisión del autor del 2026-11-29): bajo la niebla, una columna herida, una de los tuyos y un id que no existe se contestan igual.
     let (mut n, p, _) = cazador_y_presa();
     let herida = n.crear_ejercito(0, "gus", 3, c(5, 2), 500, 350_000).unwrap();
     let hh = heroe(&n, herida);
@@ -441,7 +403,6 @@ fn lo_que_no_se_ve_da_siempre_el_mismo_rechazo_al_perseguir_y_al_inspeccionar() 
 
 #[test]
 fn la_presa_que_sale_de_la_vista_cancela_la_persecucion_en_el_instante_exacto() {
-    // Él huye a 1 u/s y ella lo sigue a 0,5: la distancia crece 0,5 u/s desde 8 y supera 15 a los 14 s (en el siguiente milisegundo).
     let mut n = nucleo(40, 5);
     let p = n.crear_ejercito(0, "ana", 1, c(0, 2), 500, 350_000).unwrap();
     let q = n.crear_ejercito(0, "beto", 2, c(1, 2), 1_000, 350_000).unwrap();
@@ -454,18 +415,14 @@ fn la_presa_que_sale_de_la_vista_cancela_la_persecucion_en_el_instante_exacto() 
     let perdida = hechos(&n, "columna.presa_perdida");
     assert_eq!((perdida.len(), perdida[0].0, perdida[0].1.clone()), (1, 14_001, vec![p, q]));
     assert!(hechos(&n, "columna.presa_alcanzada").is_empty());
-    // Quien persigue no se detiene por ello: termina el rumbo que llevaba.
     assert!(n.ejercito(p).unwrap().marchando());
 }
 
-// ───────────────────────────── 3. Determinismo y fotos ─────────────────────────────
-
-/// Un escenario con persecuciones, encuentros, inspecciones y relaciones. `avanzar` decide cómo se mueve el reloj entre órdenes.
 fn escenario_con_persecuciones(n: &mut Nucleo, avanzar: &dyn Fn(&mut Nucleo, Instante)) {
     let mut rng = Rng::derivado(5, "persecuciones");
     let ids: Vec<u64> = (0..24)
         .map(|i| {
-            let p = c(rng.por_debajo(6) as i64, rng.por_debajo(3) as i64); // todas cerca: se ven, se cruzan y se persiguen
+            let p = c(rng.por_debajo(6) as i64, rng.por_debajo(3) as i64);
             n.crear_ejercito(0, &format!("c{i}"), (i % 3) as u32, p, 400 + rng.por_debajo(700) as i64, 350_000).unwrap()
         })
         .collect();
@@ -517,7 +474,6 @@ fn las_persecuciones_son_deterministas_da_igual_como_se_trocee_el_reloj_y_el_has
         .0,
         "a trozos"
     );
-    // El hash cambia con la persecución: la misma historia sin una orden de perseguir da otro mundo.
     let (mut n, p, q) = cazador_y_presa();
     n.aplicar_en(0, marchar("beto", "m", q, c(39, 2)));
     let sin = n.hash_estado();
@@ -528,7 +484,6 @@ fn las_persecuciones_son_deterministas_da_igual_como_se_trocee_el_reloj_y_el_has
     assert_ne!(n.hash_estado(), con, "soltar la presa también es estado");
 }
 
-/// El escenario de la foto: una persecución viva con un informe y una relación, a los 4 s de mundo.
 fn persecucion_viva(n: &mut Nucleo) -> (u64, u64) {
     let p = n.crear_ejercito(0, "ana", 1, c(0, 2), 1_000, 350_000).unwrap();
     let q = n.crear_ejercito(0, "beto", 2, c(1, 2), 500, 350_000).unwrap();
@@ -552,7 +507,6 @@ fn la_foto_con_una_persecucion_viva_conserva_la_presa_los_informes_las_relacione
     assert_eq!(vuelta.militar.heroes[&heroe(&n, p)].informes.len(), 1);
     assert_eq!(vuelta.relacion(7, 2), Some(Relacion::Guerra));
 
-    // Seguir desde una caída da lo mismo que no parar: se rehace el espacio y la persecución acaba igual, una sola vez.
     let alcanzadas = |n: &Nucleo, desde: u64| n.cambios_desde(desde).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == "columna.presa_alcanzada").count();
     let v0 = n.version();
     n.avanzar_hasta(30 * MIN);
@@ -576,8 +530,6 @@ fn la_foto_con_una_persecucion_viva_conserva_la_presa_los_informes_las_relacione
     assert_eq!(alcanzadas(&n, v0), 1);
     assert_eq!((a_continuo, n.hash_estado()), (1, continuo), "el mundo sigue igual que si no hubiera caído");
 }
-
-// ───────────────────────────── 4. Inspeccionar ─────────────────────────────
 
 #[test]
 fn inspeccionar_guarda_un_informe_diez_minutos_avisa_al_observado_y_se_comprueba_antes_de_guardar() {
@@ -606,10 +558,8 @@ fn inspeccionar_guarda_un_informe_diez_minutos_avisa_al_observado_y_se_comprueba
     let hb = heroe(&n, b);
     let visto = HeroeVisto { heroe: hb, nivel: n.heroe(hb).unwrap().heroe.nivel, herido_hasta: None, mercenario: Some(MercenarioVisto { contratado: None, ficha: None }) };
     assert_eq!(i.contenido, Contenido::Columna { faccion: Some(2), heroes: vec![visto], escuadras: vec![] });
-    // El aviso es del observado.
     let aviso = hechos(&n, "columna.observada");
     assert_eq!((aviso.len(), aviso[0].1.clone(), dato(&aviso[0], "observador")), (1, vec![b], ha as i64));
-    // Mirar otra vez lo renueva (uno por objetivo) y a los diez minutos caduca.
     assert!(inspeccionar(&mut n, 5 * MIN, "ana", "i8", a, Objetivo::Ejercito(b)).aceptada());
     assert_eq!(n.informes_de_inspeccion(ha).len(), 1);
     n.avanzar_hasta(15 * MIN - 1);
@@ -617,16 +567,12 @@ fn inspeccionar_guarda_un_informe_diez_minutos_avisa_al_observado_y_se_comprueba
     n.avanzar_hasta(15 * MIN);
     assert!(n.informes_de_inspeccion(ha).is_empty());
     assert_eq!(hechos(&n, "columna.observada").len(), 2);
-    // Una columna a cubierto no se mira.
     assert!(n.columna_entra_en_batalla(15 * MIN, b));
     assert_eq!(codigo(&inspeccionar(&mut n, 15 * MIN, "ana", "i9", a, Objetivo::Ejercito(b))), rechazos::INSPECCION_A_CUBIERTO);
 }
 
-// ───────────────────────────── 5. Plazas e inspección de plazas (mundo real) ─────────────────────────────
-
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
     comun::real::mundo()
 }
@@ -643,7 +589,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// Las reglas por defecto sin acoso ni anillo de bandidos: estos tests miden otra cosa y se calibraron sin ellos (los de `combate.rs` miden los bandidos).
 fn sin_bandidos() -> Reglas {
     let mut r = Reglas::default();
     let b = &mut std::sync::Arc::make_mut(&mut r.economia.combate).bandidos;
@@ -655,7 +600,6 @@ fn arranque(m: &M, semilla: u64) -> Arranque {
     Arranque { reglas: sin_bandidos(), ajustes: Ajustes::default(), semilla, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) }
 }
 
-/// Un sitio verde con mucho bosque cerca del campamento `i`: una plaza que no cae en ruinas por falta de madera.
 fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let p = m.campamentos()[i].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
@@ -677,7 +621,6 @@ fn fundar(n: &mut Nucleo, t: Instante, dueno: &str, faccion: u32, p: Punto) -> u
     r.creadas[0]
 }
 
-/// Una columna de otra Facción a unos 14 unidades de la plaza, a la que se puede ir por tierra: el primer ángulo con ruta.
 fn columna_cerca_de(n: &mut Nucleo, plaza: Punto, faccion: u32, cuenta: &str) -> u64 {
     for g in (0..360).step_by(15) {
         let p = comun::real::hacia(plaza, 14_000, g as i32);
@@ -695,13 +638,10 @@ fn una_plaza_ajena_es_una_cosa_fija_del_espacio_y_una_columna_hostil_que_llega_d
     let m = con_mundo!();
     let mut n = Nucleo::nuevo(arranque(m, 7));
     let p = sitio_rico(&n, &m.0, 0, 1);
-    // Los campamentos de bandidos de las vetas ya están en el espacio desde el arranque.
     let bandidos = n.campamentos_de_bandidos().count();
     assert_eq!(n.cosas_en_el_espacio(), bandidos);
     let plaza = fundar(&mut n, 0, "ana", 1, p);
-    // La columna que fundó entra en la plaza (Fundacion_Y_Refundacion §5.5): se suman la plaza y sus tres campamentos fundacionales.
     assert_eq!(n.cosas_en_el_espacio(), bandidos + 1 + 3);
-    // Una de la propia Facción pasa por la puerta sin dejar nada; una hostil, sí.
     let amiga = columna_cerca_de(&mut n, p, 1, "gus");
     let hostil = columna_cerca_de(&mut n, p, 2, "beto");
     n.avanzar_hasta(30 * MIN);
@@ -727,18 +667,12 @@ fn inspeccionar_una_plaza_ajena_guarda_su_defensa_y_avisa_a_la_plaza() {
     let ho = heroe(&n, obs);
     let informes = n.informes_de_inspeccion(ho);
     assert_eq!(informes.len(), 1);
-    // Dentro está quien la fundó (su columna entró al fundarla).
     let fundador: Vec<u64> = n.estado().militar.residentes_de(plaza).map(|h| h.heroe.id).collect();
     assert_eq!(informes[0].contenido, Contenido::Plaza { faccion: 1, heroes: fundador, guarnicion: vec![], recintos: vec![] });
     let aviso = hechos(&n, "asentamiento.observado");
     assert_eq!((aviso.len(), aviso[0].2.clone()), (1, vec![plaza]));
 }
 
-// ───────────────────────────── 6. Coste de la rejilla con muchas columnas ─────────────────────────────
-
-/// Mide el coste de la rejilla con muchas columnas a la vez: dar de alta columnas quietas, ordenar la marcha de un tercio (descontando el A\* de la ruta,
-/// que se mide aparte con las mismas rutas) y dejar correr 2 h de mundo con sus encuentros.
-/// `cargo test --release -p nucleo --test encuentros rendimiento -- --ignored --nocapture`.
 fn medir(columnas: u64, lado: i64) {
     let mut n = nucleo(lado, lado);
     let mut rng = Rng::derivado(9, "medir");
@@ -750,7 +684,6 @@ fn medir(columnas: u64, lado: i64) {
         })
         .collect();
     let altas = t0.elapsed();
-    // Un tercio sale a marchar; el resto, acampado: la rejilla lleva las dos cosas.
     let marchan: Vec<(usize, u64, Punto, Punto)> = ids.iter().enumerate().filter(|(k, _)| k % 3 == 0).map(|(k, &(id, p))| (k, id, p, c(rng.por_debajo(lado as u64) as i64, rng.por_debajo(lado as u64) as i64))).collect();
     let t1 = std::time::Instant::now();
     for &(_, _, desde, hasta) in &marchan {

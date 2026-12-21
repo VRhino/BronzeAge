@@ -1,21 +1,11 @@
-//! La resolución numérica (Combate §3.3 y §4): el motor común de un choque que el servidor calcula con números (sin
-//! servidores de batalla). Dos tiradas del generador, **atacante primero**; las ramas sin combate no tocan el generador.
-//!
-//! Todo en enteros: poder en milésimas (`Escuadra::poder`), factores en ppm. Las bajas se aplican **en el sitio**, sobre las escuadras que el
-//! llamador presta; el informe dice qué le pasó a cada una y la experiencia que ganó, que da el núcleo por su único punto de entrada (Ejército
-//! permanente y `escuadras.veteranas` miran el estado).
-
 use crate::datos::Reglas;
 use asentamiento::datos::UNO;
 use base::{Mil, Rng};
 use militar::escuadra::Escuadra;
 use militar::{Carga, EscuadraId, HeroeId, Tropa};
 
-/// El dueño de una escuadra que no es de ningún héroe (carreteros, mineros del pueblo, guarniciones de serie): la maneja la IA del juego.
-// DUDA: `Escuadra.heroe` no admite «sin dueño»; se usa el id 0, que el contador de ids de mundo no debe dar a un héroe.
 pub const SIN_DUENO: HeroeId = 0;
 
-/// Los dos bandos de un combate. El atacante es quien lo inicia.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lado {
     Atacante,
@@ -31,8 +21,6 @@ impl Lado {
     }
 }
 
-/// Un bando: las escuadras que combaten (se les aplican bajas) y los héroes **sanos** que combaten con ellas, que suman
-/// `poderPorHeroe` cada uno aunque no lleven ninguna escuadra.
 pub struct Bando<'a> {
     pub escuadras: &'a mut [Escuadra],
     pub heroes: &'a [HeroeId],
@@ -40,25 +28,20 @@ pub struct Bando<'a> {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CombateInvalido {
-    /// Un bando sin una escuadra con soldados y sin un héroe sano: no hay con quién combatir.
     BandoVacio(Lado),
 }
 
-/// Cómo acabó una escuadra.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Baja {
     pub escuadra: EscuadraId,
     pub tropa: Tropa,
     pub antes: i64,
     pub despues: i64,
-    /// La experiencia de combate que gana (milésimas): `experienciaGanadaPorVictoria` si su bando gana y `…PorDerrota` si pierde. No se le suma aquí.
     pub experiencia: Mil,
 }
 
-/// Lo que le pasó a un bando.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InformeBando {
-    /// Poder con el que entró, ya con su tirada (y la cohesión y las ventajas si defendía).
     pub poder: Mil,
     pub heroes: Vec<HeroeId>,
     pub bajas: Vec<Baja>,
@@ -69,9 +52,7 @@ pub struct Informe {
     pub ganador: Lado,
     pub atacante: InformeBando,
     pub defensor: InformeBando,
-    /// `min(poder) / max(poder)` en ppm. Un combate es **digno** si llega a `NIVEL_FACCION.ratioCombateDigno` (sistema 5): ver [`Informe::digno`].
     pub ratio: i64,
-    /// La chatarra de las bajas de los dos bandos: se la queda quien gana.
     pub chatarra: Carga,
 }
 
@@ -87,23 +68,19 @@ impl Informe {
         }
     }
 
-    /// ¿Combate digno? El más débil tiene al menos `ratio_digno` (ppm) del poder del más fuerte. Solo uno digno da experiencia de Facción.
     pub fn digno(&self, ratio_digno: i64) -> bool {
         self.ratio >= ratio_digno
     }
 
-    /// Los héroes del bando que pierde: en el combate con números quedan heridos (Doc 5.16.4).
     pub fn heroes_del_perdedor(&self) -> &[HeroeId] {
         &self.bando(self.perdedor()).heroes
     }
 }
 
-/// Número de escuadras con soldados.
 fn con_soldados(escuadras: &[Escuadra]) -> impl Iterator<Item = &Escuadra> {
     escuadras.iter().filter(|e| e.con_soldados())
 }
 
-/// Suma del poder de las escuadras con soldados, con la cohesión del defensor si se pide (`1 + bonus × (n − 1)` con más de una).
 pub fn poder_total(r: &Reglas, escuadras: &[Escuadra], con_cohesion: bool) -> Mil {
     let suma: Mil = con_soldados(escuadras).map(|e| e.poder(&r.militar)).sum();
     let n = con_soldados(escuadras).count() as i64;
@@ -114,12 +91,10 @@ pub fn poder_total(r: &Reglas, escuadras: &[Escuadra], con_cohesion: bool) -> Mi
     }
 }
 
-/// Poder de un bando antes de la cohesión y de la tirada: sus escuadras más los héroes sanos que combaten.
 pub fn poder_de_bando(r: &Reglas, escuadras: &[Escuadra], heroes: usize) -> Mil {
     poder_total(r, escuadras, false) + heroes as i64 * r.poder.poder_por_heroe
 }
 
-/// La tirada de un bando: `1 + (2t − 1) × varianza`, con `t` uniforme en `[0, 1)`. **Una** llamada al generador.
 pub fn tirada(r: &Reglas, rng: &mut Rng) -> i64 {
     let t = rng.por_debajo(UNO as u64) as i64;
     UNO + (2 * t - UNO) * r.poder.varianza / UNO
@@ -129,8 +104,6 @@ fn redondear(cantidad: i64, fraccion: i64) -> i64 {
     (cantidad * fraccion + UNO / 2) / UNO
 }
 
-/// Aplica a las escuadras con soldados una fracción de bajas (`round(cantidad × fracción)`, sin bajar de 0) y anota en cada [`Baja`] la experiencia
-/// del resultado. La escuadra **persiste** a `cantidad` 0. La chatarra de los caídos se suma a `chatarra`.
 pub fn aplicar_bajas(r: &Reglas, escuadras: &mut [Escuadra], fraccion: i64, victoria: bool, chatarra: &mut Carga) -> Vec<Baja> {
     let xp = if victoria { r.poder.xp_victoria } else { r.poder.xp_derrota };
     let mut v = vec![];
@@ -150,7 +123,6 @@ fn bando_vacio(b: &Bando) -> bool {
     con_soldados(b.escuadras).next().is_none() && b.heroes.is_empty()
 }
 
-/// Gana el atacante solo si saca **más** que el defensor: el empate exacto es del defensor.
 pub fn ganador_de(poder_atacante: Mil, poder_defensor: Mil) -> Lado {
     if poder_atacante > poder_defensor {
         Lado::Atacante
@@ -159,19 +131,6 @@ pub fn ganador_de(poder_atacante: Mil, poder_defensor: Mil) -> Lado {
     }
 }
 
-/// `resolverCombate`: el motor de encuentro, asedio, saqueo y avanzada.
-///
-/// ```text
-/// jitterA = 1 + (rng·2 − 1) · varianza           // primero el atacante
-/// jitterD = 1 + (rng·2 − 1) · varianza
-/// poderA  = poderBando(A) × jitterA
-/// poderD  = poderBando(D) × (1 + cohesión·(nD − 1)) × jitterD × multiplicadorDefensor × ventajaDefensor
-/// gana A solo si poderA > poderD (el empate es del defensor)
-/// ```
-///
-/// `multiplicador_defensor` (ppm) es el del recinto de la plaza asediada (`asentamiento::recintos::multiplicador_defensivo`), 1,0 donde no hay recinto que valga, o la ventaja del
-/// aguante en el saqueo de un pueblo. El poder de los héroes entra en la suma antes de la cohesión, la tirada y las ventajas, y la cohesión cuenta solo
-/// escuadras: el héroe no cuenta para ella (Combate §3.3).
 pub fn resolver_combate(r: &Reglas, atacante: Bando, defensor: Bando, multiplicador_defensor: i64, rng: &mut Rng) -> Result<Informe, CombateInvalido> {
     if bando_vacio(&atacante) {
         return Err(CombateInvalido::BandoVacio(Lado::Atacante));
@@ -192,7 +151,6 @@ pub fn resolver_combate(r: &Reglas, atacante: Bando, defensor: Bando, multiplica
     let (menor, mayor) = (poder_a.min(poder_d), poder_a.max(poder_d).max(1_000));
     let ratio = (menor as i128 * u / mayor as i128) as i64;
     let n = &r.numericas;
-    // Cuanto más ajustado el combate, más bajas sufre también el ganador; el perdedor siempre pierde más.
     let bajas_ganador = n.bajas_ganador_base + n.bajas_ganador_por_ratio * ratio / UNO;
     let bajas_perdedor = n.bajas_perdedor_base + n.bajas_perdedor_por_ratio * (UNO - ratio) / UNO;
     let fraccion = |lado| if lado == ganador { bajas_ganador } else { bajas_perdedor };
@@ -200,7 +158,6 @@ pub fn resolver_combate(r: &Reglas, atacante: Bando, defensor: Bando, multiplica
     let mut chatarra = Carga::new();
     let bajas_a = aplicar_bajas(r, atacante.escuadras, fraccion(Lado::Atacante), ganador == Lado::Atacante, &mut chatarra);
     let bajas_d = aplicar_bajas(r, defensor.escuadras, fraccion(Lado::Defensor), ganador == Lado::Defensor, &mut chatarra);
-    // La chatarra de los dos bandos se suma exacta y queda en unidades enteras, hacia abajo (C3b): la fracción no la coge nadie.
     chatarra.values_mut().for_each(|n| *n = base::entero(*n));
     chatarra.retain(|_, n| *n > 0);
     Ok(Informe {
@@ -216,13 +173,11 @@ pub fn resolver_combate(r: &Reglas, atacante: Bando, defensor: Bando, multiplica
 pub(crate) mod apoyo {
     use super::*;
 
-    /// Las reglas, cargadas una sola vez para todas las pruebas.
     pub fn r() -> &'static Reglas {
         static R: std::sync::OnceLock<Reglas> = std::sync::OnceLock::new();
         R.get_or_init(Reglas::cargar)
     }
 
-    /// Una escuadra completa de `tropa` (cantidad de catálogo), nivel 1, de un héroe.
     pub fn escuadra(id: EscuadraId, heroe: HeroeId, tropa: Tropa) -> Escuadra {
         let r = r();
         Escuadra::nueva(&r.militar, id, heroe, tropa, r.militar.tropas.tropa(tropa).unidades, Some(1), 0)
@@ -307,7 +262,6 @@ mod pruebas {
         assert_eq!(resolver_combate(&r, Bando { escuadras: &mut [], heroes: &[] }, Bando { escuadras: &mut a, heroes: &[] }, UNO, &mut rng).unwrap_err(), CombateInvalido::BandoVacio(Lado::Atacante));
         assert_eq!(rng.estado(), antes);
         assert_eq!(a[0].cantidad, 25);
-        // Un héroe sin escuadras sí es un bando.
         assert!(resolver_combate(&r, Bando { escuadras: &mut [], heroes: &[1] }, Bando { escuadras: &mut a, heroes: &[] }, UNO, &mut rng).is_ok());
     }
 
@@ -333,7 +287,6 @@ mod pruebas {
     #[test]
     fn las_bajas_del_ganador_y_del_perdedor_salen_del_ratio() {
         let r = r();
-        // 200 contra 50: gana con holgura el atacante; el ratio es bajo y el perdedor pierde casi el 70 %.
         let mut a = [escuadra(1, 1, Tropa::ArquerosCompuesto), escuadra(2, 1, Tropa::ArquerosCompuesto)];
         let mut d = [escuadra(3, 2, Tropa::MiliciaLanceros)];
         let inf = resolver(&r, &mut a, &[], &mut d, &[], UNO, 3).unwrap();
@@ -431,7 +384,6 @@ mod pruebas {
     #[test]
     fn simetria_los_bandos_iguales_dan_el_mismo_poder_salvo_ventaja_y_tirada() {
         let r = r();
-        // Sin tirada de por medio (varianza 0 simulada con la misma tirada en los dos): el defensor vale exactamente la ventaja más.
         let (mut a, mut d) = ([escuadra(1, 1, Tropa::Shardana)], [escuadra(2, 2, Tropa::Shardana)]);
         let base = poder_de_bando(&r, &a, 0);
         let inf = resolver(&r, &mut a, &[], &mut d, &[], UNO, 4).unwrap();

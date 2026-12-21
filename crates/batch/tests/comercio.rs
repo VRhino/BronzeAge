@@ -1,5 +1,3 @@
-//! El batch de «economía y comercio» sobre el artefacto real; se omite si no está generado.
-
 use batch::{artefacto_en, cargar, carpeta_por_defecto, comercio, semaforo, Cargado, EscenarioComercio, Informe, Semaforo};
 use std::sync::OnceLock;
 
@@ -28,7 +26,6 @@ fn medida(i: &Informe, id: &str) -> f64 {
     i.metricas.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("falta «{id}»")).medido.unwrap_or_else(|| panic!("«{id}» sin medir"))
 }
 
-/// El informe sin lo que depende del reloj de pared (fecha y tiempos), para comparar dos ejecuciones.
 fn sin_tiempos(mut i: Informe) -> String {
     i.fecha.clear();
     for m in i.metricas.iter_mut().filter(|m| ["pared_total", "pared_corrida", "pared_control", "us_por_evento_de_comercio"].contains(&m.id.as_str())) {

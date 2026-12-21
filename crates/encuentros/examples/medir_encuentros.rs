@@ -1,15 +1,12 @@
-//! Medición: 10.000 móviles con planes de 20 tramos en el mundo real (2.667.000 × 2.000.000 milésimas).
-//! `CARGO_TARGET_DIR=... cargo run --release -p encuentros --example medir_encuentros [lado_zona_en_milesimas]`
 use base::{Plan, Punto, Rng, Vertice};
 use encuentros::{Entradas, Rejilla};
 use std::time::Instant;
 
 fn plan(rng: &mut Rng, zona: (i64, i64), tramos: usize) -> Plan {
-    let mut t = rng.por_debajo(600_000) as i64; // arrancan en la próxima hora
+    let mut t = rng.por_debajo(600_000) as i64;
     let mut p = Punto::new(rng.por_debajo(zona.0 as u64) as i64, rng.por_debajo(zona.1 as u64) as i64);
     let mut v = vec![Vertice { p, en: t }];
     for _ in 0..tramos {
-        // ~0,5 mil/ms (velocidad 30), tramos de 5.000 a 60.000 milésimas en cualquier dirección, sin salirse de la zona
         let (dx, dy) = (rng.por_debajo(110_000) as i64 - 55_000, rng.por_debajo(110_000) as i64 - 55_000);
         p = Punto::new((p.x + dx).clamp(0, zona.0 - 1), (p.y + dy).clamp(0, zona.1 - 1));
         t += (v.last().unwrap().p.dist(p) * 2).max(1);
@@ -33,7 +30,6 @@ fn main() {
     }
     println!("indexar los 10.000 planes: {:?} ({:?} por plan)", t.elapsed(), t.elapsed() / 10_000);
 
-    // 1.000 planes nuevos: reapuntar (quitar + meter) y calcular sus encuentros
     let (mut n_ap, mut n_enc, mut cands) = (std::time::Duration::ZERO, std::time::Duration::ZERO, 0usize);
     let mut total_enc = 0usize;
     for e in 0..1_000u64 {

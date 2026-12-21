@@ -1,7 +1,3 @@
-//! La reposición pagada del Séquito (entrada 86; Mercenarios_Por_Contrato §3.6): el comandante paga con sus monedas para dejar completas las escuadras propias de su mercenario, juntos en su residencia;
-//! cuánto cuesta (la tabla por escalón), todo o nada, y lo que no se puede reponer (no es de su Séquito, no están juntos, escuadras completas o en batalla). Sobre el artefacto de mundo real
-//! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 
 use comun::mercenarios as mc;
@@ -29,7 +25,6 @@ macro_rules! con_mundo {
 
 const MONEDAS: i64 = 1_000;
 
-/// El comandante «cmd» y su mercenario personal «bot», juntos en el campamento 0 donde residen, con `MONEDAS` en el bolsillo de él y dos escuadras del mercenario (lanceros y arqueros) con un solo soldado cada una.
 struct E {
     n: Nucleo,
     cmd: u64,
@@ -55,7 +50,6 @@ impl E {
         e
     }
 
-    /// Cambia el estado por la foto retocada: `f(estado, m, comandante, mercenario)`.
     fn retocar(&mut self, m: &M, f: impl FnOnce(&mut Estado, &M, u64, u64)) {
         let (cmd, bot) = (self.cmd, self.bot);
         let (n, dir) = mc::retocado(m, &self.n, |s| f(s, m, cmd, bot));
@@ -74,7 +68,6 @@ impl E {
         self.n.heroe(self.cmd).unwrap().heroe.monedas
     }
 
-    /// Las escuadras del mercenario: (id, soldados que le faltan, lo que cuesta reponerlas).
     fn faltas(&self) -> Vec<(u64, i64, i64)> {
         let r = &self.n.estado().reglas.economia;
         self.n.heroe(self.bot).unwrap().heroe.escuadras.iter().map(|s| {
@@ -116,7 +109,6 @@ fn sin_escuadra_repone_todas_y_el_hecho_lo_oyen_los_dos() {
     assert_eq!(h.datos, vec![("comandante", e.cmd as i64), ("mercenario", e.bot as i64), ("monedas", total)]);
     let Some((_, Dato::Lista(lineas))) = h.valores.iter().find(|(k, _)| *k == "escuadras") else { panic!("{h:?}") };
     assert_eq!(lineas.len(), antes.len());
-    // Lo que quedó por reponer ahora es nada: repetirlo se rechaza.
     assert_eq!(e.rechazo(None), rechazos::SEQUITO_NADA_QUE_REPONER);
 }
 
@@ -169,8 +161,6 @@ fn sin_monedas_para_el_total_no_repone_ninguna() {
     assert_eq!((e.monedas(), e.faltas()), (total - 1, antes));
 }
 
-/// El comandante reside en una plaza y su mercenario lo visita con su columna: se repone lo que va en ella, y nada de lo que dejó en su campamento base. La columna es la de verdad (sale con su
-/// comandante, que lo acompaña); la plaza y la residencia se ponen a mano, que la regla solo mira que los dos estén dentro de aquella donde reside el comandante.
 #[test]
 fn de_visita_en_su_plaza_repone_lo_que_va_en_su_columna() {
     let m = con_mundo!();

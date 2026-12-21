@@ -1,20 +1,3 @@
-//! El equipo y el loadout de un mercenario del Séquito que elige su comandante (Mercenarios_Por_Contrato §3.7), personal o cedido.
-//!
-//! # Qué hace cada orden
-//! El comandante presta al mercenario una pieza de su mochila ([`Nucleo::equipar_a_mercenario`]); elige su loadout entre las escuadras que el mercenario ya tiene
-//! ([`Nucleo::fijar_loadout_de_mercenario`]), y suelta lo que fijó ([`Nucleo::soltar_equipo_de_mercenario`], [`Nucleo::soltar_loadout_de_mercenario`]). Todo con las funciones con que un héroe
-//! se equipa y guarda loadouts él mismo (`Equipo::equipar_pieza`, `Heroe::guardar_loadout`), así que valen sus validaciones y sus rechazos. El mercenario no tiene mochila: la pieza propia que
-//! la prestada desplaza queda apartada en `Fijado::prestadas`, y un arma que sacaría armaduras del mercenario se rechaza.
-//!
-//! # Lo fijado
-//! Cada hueco que presta el comandante y el loadout que elige quedan fijados en `EstadoContratos::fijado` hasta que el comandante los suelte o acabe el contrato. Lo que no fijó lo sigue llevando el
-//! mercenario como lo gana (`equipo_propio`). Una pieza prestada nunca sale del hueco por otra vía: el mercenario no tiene mochila ni casilla desde la que venderla, forjarla o pasarla a otro héroe,
-//! y un arma nueva que cambie su clase no la desplaza.
-//!
-//! # La devolución
-//! Las piezas prestadas vuelven a la mochila del comandante cuando acaba el contrato personal (por cualquier causa) o el cedido vuelve al pool ([`Nucleo::soltar_lo_fijado`]), y cuando las suelta el
-//! comandante o las sustituye por otra; el mercenario se pone de nuevo la propia que apartó. Si la mochila no tiene sitio, la pieza va a su consigna ([`Nucleo::recoger_de_la_consigna`]): nunca se pierde.
-
 use super::*;
 use crate::estado::Dato;
 use crate::nucleo::equipo::{rechazo_de_equipo, rechazo_de_inventario};
@@ -26,13 +9,9 @@ use objetos::datos::Hueco;
 use objetos::equipo::ErrorEquipo;
 use objetos::{Equipo, Inventario, Pieza};
 
-/// El nombre del loadout que crea el comandante cuando el mercenario aún no tiene uno fijado.
 const NOMBRE_DEL_LOADOUT: &str = "Séquito";
 
 impl Nucleo {
-    // ───────────────────────────── Ayudas ─────────────────────────────
-
-    /// Autoriza al comandante `heroe` y exige que `mercenario` vaya en su Séquito, personal o cedido.
     pub(super) fn exigir_en_su_sequito(&self, p: &Peticion, heroe: u64, mercenario: u64) -> Result<(), Respuesta> {
         self.autorizar_heroe(p, heroe, false)?;
         match self.estado.contratos.contratos.get(&mercenario) {
@@ -41,7 +20,6 @@ impl Nucleo {
         }
     }
 
-    /// El comandante y el mercenario están juntos dentro de una plaza, un pueblo o un campamento y ninguno tiene tropa en batalla: lo que pide cambiar el equipo o el loadout del mercenario.
     fn exigir_juntos(&self, heroe: u64, mercenario: u64) -> Result<(), Respuesta> {
         self.lugar_de_equipar(heroe)?;
         self.lugar_de_equipar(mercenario)?;
@@ -52,7 +30,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Lo fijado de `mercenario` tras un cambio: sin nada fijado no queda entrada.
     fn guardar_fijado(&mut self, mercenario: u64, fijado: Fijado) {
         if fijado == Fijado::default() {
             self.estado.contratos.fijado.remove(&mercenario);
@@ -61,19 +38,16 @@ impl Nucleo {
         }
     }
 
-    /// El hecho de que el comandante fija o suelta `que` (un hueco del equipo o `loadout`) de `mercenario`; lo oyen los dos.
     fn hecho_de_fijado(&mut self, t: Instante, mercenario: u64, comandante: u64, que: &'static str, fijado: bool) {
         let datos = vec![("mercenario", mercenario as i64), ("comandante", comandante as i64), ("fijado", i64::from(fijado))];
         let valores = vec![("que", Dato::Texto(que.into()))];
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![mercenario, comandante], valores, ..EventoNucleo::nuevo("mercenarios.fijado", t, datos) });
     }
 
-    /// El equipo de `mercenario` cambió: lo oyen él y su comandante.
     fn hecho_de_equipo(&mut self, t: Instante, mercenario: u64, comandante: u64) {
         self.emitir_nombrando(t, "heroe.equipo_cambiado", vec![], vec![comandante], vec![("heroe", mercenario as i64)]);
     }
 
-    /// Una pieza prestada sale del equipo de `mercenario` y vuelve a la mochila de su comandante; si no cabe, a su consigna. El hecho dice adónde fue.
     fn devolver_pieza(&mut self, t: Instante, mercenario: u64, comandante: u64, hueco: Hueco, pieza: Pieza) {
         let mr = self.estado.reglas.economia.militar.clone();
         let h = &mut self.heroe_mut(comandante).heroe;
@@ -88,11 +62,6 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![mercenario, comandante], valores, ..EventoNucleo::nuevo("mercenarios.prestamo_devuelto", t, datos) });
     }
 
-    // ───────────────────────────── Órdenes del comandante ─────────────────────────────
-
-    /// `equipar_a_mercenario` (§3.7): el comandante, junto al mercenario en una plaza, un pueblo o un campamento y sin tropa de ninguno de los dos en batalla, le presta la pieza de la casilla `casilla` de su
-    /// mochila (también el arma). Fija el hueco. Lo que el mercenario llevaba en él queda apartado hasta que acabe el préstamo; una pieza ya prestada ahí vuelve al comandante. Un arma que sacaría armaduras
-    /// del mercenario (su clase no las admite) se rechaza: no hay mochila donde ponerlas (`equipo.incompatible`).
     pub(super) fn equipar_a_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, casilla: u32) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.exigir_en_su_sequito(p, heroe, mercenario)?;
@@ -105,7 +74,6 @@ impl Nucleo {
         let pieza = mochila_del_comandante.sacar(casilla, 1).map_err(|e| rechazo(rechazo_de_inventario(e, MOCHILA_LLENA)))?;
         let hueco = Equipo::hueco_de(&mr.objetos, &pieza).map_err(|e| rechazo(rechazo_de_equipo(e)))?;
         let antes = equipo.pieza_en(hueco).cloned();
-        // Lo que la pieza desplaza cae en un inventario de paso: una armadura o la montura dejan ahí la vieja (que ya está en `antes`); un arma, las armaduras que su clase no admite.
         let mut sobras = Inventario::vacio(16);
         let puesta = if hueco == Hueco::Arma { equipo.cambiar_arma(&mut sobras, &mr.objetos, pieza).map(|_| ()) } else { equipo.equipar_pieza(&mut sobras, &mr.objetos, pieza) };
         puesta.map_err(|e| rechazo(rechazo_de_equipo(e)))?;
@@ -113,7 +81,6 @@ impl Nucleo {
             return Err(rechazo(rechazo_de_equipo(ErrorEquipo::Incompatible)));
         }
         let mut fijado = self.estado.contratos.fijado.get(&mercenario).cloned().unwrap_or_default();
-        // Lo que había en un hueco ya prestado es la pieza prestada antes: vuelve a su dueño; en uno libre, es la del mercenario: se aparta.
         let devuelta = match fijado.prestadas.entry(hueco) {
             Entry::Occupied(_) => antes,
             Entry::Vacant(libre) => {
@@ -133,8 +100,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `fijar_loadout_de_mercenario` (§3.7): el comandante, junto al mercenario como en `equipar_a_mercenario`, elige el loadout del mercenario entre las escuadras que éste ya tiene y dentro de su Liderazgo, con las reglas de `guardar_loadout`: lo
-    /// escribe como el loadout activo del mercenario (el que ya tenía fijado o uno nuevo) y lo fija.
     pub(super) fn fijar_loadout_de_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, escuadras: &[u64]) -> Result<Vec<u64>, Respuesta> {
         self.exigir_en_su_sequito(p, heroe, mercenario)?;
         self.exigir_juntos(heroe, mercenario)?;
@@ -165,8 +130,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `soltar_equipo_de_mercenario` (§3.7): el comandante suelta un hueco que fijó: la pieza prestada vuelve a su mochila (o a su consigna) y el mercenario se pone de nuevo la suya. Soltar lo que no está
-    /// fijado no cambia nada.
     pub(super) fn soltar_equipo_de_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, hueco: Hueco) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.exigir_en_su_sequito(p, heroe, mercenario)?;
@@ -176,7 +139,6 @@ impl Nucleo {
         let mr = self.estado.reglas.economia.militar.clone();
         let mut equipo = self.heroe(mercenario).expect("tiene contrato").heroe.equipo.clone();
         let prestada = if hueco == Hueco::Arma {
-            // Vuelve su arma, y la clase puede sacar armaduras: no hay mochila donde ponerlas, así que se rechaza.
             let mut sobras = Inventario::vacio(16);
             let vieja = equipo.cambiar_arma(&mut sobras, &mr.objetos, propia.expect("un arma prestada guarda la del mercenario")).map_err(|e| {
                 let (c, m) = rechazo_de_equipo(e);
@@ -201,7 +163,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `soltar_loadout_de_mercenario` (§3.7): el comandante suelta el loadout que fijó: el mercenario vuelve a elegirlo y el loadout se queda como está. Sin loadout fijado no cambia nada.
     pub(super) fn soltar_loadout_de_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64) -> Result<Vec<u64>, Respuesta> {
         self.exigir_en_su_sequito(p, heroe, mercenario)?;
         let mut fijado = self.estado.contratos.fijado.get(&mercenario).cloned().unwrap_or_default();
@@ -215,22 +176,17 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    // ───────────────────────────── Al acabar ─────────────────────────────
-
-    /// Acaba lo que `comandante` tenía fijado de `mercenario` porque su contrato personal acaba o el cedido vuelve al pool: las piezas prestadas vuelven a su mochila (a su consigna si no caben; también si el
-    /// comandante ya no es jugador), el mercenario se pone de nuevo las suyas y lo fijado deja de estarlo. Sin nada fijado, no hace nada.
     pub(super) fn soltar_lo_fijado(&mut self, t: Instante, mercenario: u64, comandante: u64) {
         self.estado.contratos.contigo.remove(&mercenario);
         let Some(fijado) = self.estado.contratos.fijado.remove(&mercenario) else { return };
         let mr = self.estado.reglas.economia.militar.clone();
-        // Primero las armaduras y la montura y al final el arma: así la clase de la suya se mide contra lo que de verdad le queda puesto.
         let mut huecos: Vec<_> = fijado.prestadas.into_iter().collect();
         huecos.sort_by_key(|(h, _)| *h == Hueco::Arma);
         let hay = !huecos.is_empty();
         for (hueco, propia) in huecos {
             let equipo = &mut self.heroe_mut(mercenario).heroe.equipo;
             let prestada = if hueco == Hueco::Arma {
-                // shortcut: una armadura suya que la clase de su arma no admite se descarta (no hay mochila donde ponerla); cuando duela, a la consigna del comandante.
+                // shortcut: una armadura suya que la clase de su arma no admite se descarta, llevarla a la consigna del comandante cuando duela.
                 let mut sobras = Inventario::vacio(16);
                 Some(equipo.cambiar_arma(&mut sobras, &mr.objetos, propia.expect("un arma prestada guarda la del mercenario")).expect("era el arma que llevaba"))
             } else {
@@ -247,7 +203,6 @@ impl Nucleo {
         self.tr.tocar(Clase::Heroe, comandante);
     }
 
-    /// `recoger_de_la_consigna`: el héroe pasa a su mochila la pieza de la casilla `casilla` de su consigna. Sin sitio en la mochila no cambia nada (`mochila.llena`).
     pub(super) fn recoger_de_la_consigna(&mut self, p: &Peticion, heroe: u64, casilla: u32) -> Result<Vec<u64>, Respuesta> {
         self.autorizar_heroe(p, heroe, false)?;
         let v = self.estado.version;

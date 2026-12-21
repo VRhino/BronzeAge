@@ -1,8 +1,3 @@
-//! La niebla en el núcleo (4H T3d, Niebla_De_Guerra §2-§5): lo que graba cada ojo en la memoria de su Facción al cerrar las versiones (lo explorado por una columna, las fichas de lo ajeno con
-//! el último instante en que se vio, lo de un héroe sin bandera), la foto (`BAN36`) y que todo es lo mismo con sesiones y sin ellas; y lo que proyecta la vista de una Facción
-//! (`proyeccion::vista::Mirada`): lo propio entero, lo ajeno redactado, lo recordado como ficha, lo que ven los aliados y el tramo ajeno que se renueva. Sobre el artefacto de mundo real
-//! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 use base::{Instante, Mil, Plan, Punto, MS_POR_MINUTO};
 use contrato::v1::{self as pb, entidad::Cuerpo, TipoEntidad};
@@ -21,7 +16,6 @@ const U: Mil = 1_000;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
     comun::real::mundo()
 }
@@ -49,13 +43,10 @@ fn nucleo(m: &M) -> Nucleo {
     Nucleo::nuevo(Arranque { reglas: reglas(), ajustes: Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) })
 }
 
-/// Un sitio verde y rico a unas decenas de unidades del campamento `i`.
 fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
-    // El de `comun::real`: con campo abierto al este, por donde se alejan estas pruebas.
     comun::real::sitio_rico(n, m, i, faccion)
 }
 
-/// Un punto en tierra junto a `centro + (dx, dy)` (busca en espiral, de 2 en 2 unidades).
 fn en_tierra(m: &Mundo, centro: Punto, dx: Mil, dy: Mil) -> Punto {
     let p = Punto::new(centro.x + dx, centro.y + dy);
     (0..20i64).flat_map(|r| (0..8i64).map(move |k| (r, k))).map(|(r, k)| {
@@ -73,7 +64,6 @@ impl Esc {
         self.peticiones += 1;
         let p = Peticion::nueva(actor, &format!("p{}", self.peticiones), c);
         let t = self.n.ahora();
-        // 5I (5E-10): sin el andamiaje de `comun::mandaba`; cada cuenta da sus órdenes de plaza con la matriz real.
         self.n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p })
     }
 
@@ -83,7 +73,6 @@ impl Esc {
         r
     }
 
-    /// Una plaza de `faccion` fundada por la cuenta `cuenta` en `p`, con la construcción automática parada.
     fn plaza(&mut self, cuenta: &str, faccion: u32, p: Punto) -> u64 {
         let t = self.n.ahora();
         let col = self.n.crear_ejercito(t, cuenta, faccion, p, 500, 100_000).unwrap();
@@ -93,7 +82,6 @@ impl Esc {
         plaza
     }
 
-    /// Una columna de `faccion` en `p` (a 0,5 u/s).
     fn columna(&mut self, cuenta: &str, faccion: u32, p: Punto) -> u64 {
         let t = self.n.ahora();
         self.n.crear_ejercito(t, cuenta, faccion, p, 500, 100_000).unwrap()
@@ -114,9 +102,6 @@ impl Esc {
     }
 }
 
-/// De dónde sale y adónde va la columna que pasa junto a la plaza de `sitio`: sale a 18 u (fuera de su vista de 15; en el primer punto en tierra), pasa a la
-/// vista y se va a 70 u al otro lado. El lado se busca (oeste primero) con la ruta por tierra hasta que pase a 10 u o menos de la plaza: según el mundo, el
-/// relieve puede hacer que la ruta la rodee lejos (con el del 2026-11-26, de 60 u al oeste a 70 al este pasaba a 24 u).
 fn de_paso(m: &M, sitio: Punto) -> (Punto, Punto) {
     let a_10 = |a: Punto, b: Punto| {
         let (dx, dy) = ((b.x - a.x) as f64, (b.y - a.y) as f64);
@@ -141,7 +126,6 @@ fn ultimo_visto(plan: &Plan, quieto: Punto, desde: Instante, hasta: Instante, p:
     })
 }
 
-/// Lo que se ve desde cada punto del plan entre dos instantes (muestreado cada 100 ms), con el alcance dado.
 fn discos(m: &Mascara, plan: &Plan, desde: Instante, hasta: Instante, radio: Mil) -> Mascara {
     let mut d = Mascara::nueva(m.columnas(), m.filas(), m.tamano());
     for t in (desde..=hasta).step_by(100) {
@@ -156,12 +140,10 @@ fn contiene(grande: &Mascara, pequena: &Mascara) -> bool {
     &u == grande
 }
 
-/// Todo el mapa.
 fn todo() -> Rect {
     Rect { min: Punto::new(0, 0), max: Punto::new(2_667_000, 2_000_000) }
 }
 
-/// Las entidades de la vista de `p` desde `viewer` (con lo que ya tiene el cliente), proyectadas: `(clase, id, cuerpo)`.
 fn vista(n: &Nucleo, p: Perspectiva, viewer: Option<u64>, rect: Rect) -> Vec<(TipoEntidad, String, Cuerpo)> {
     let m = Mirada::de(n, p);
     m.contenido(viewer, rect, &BTreeMap::new()).into_iter().filter_map(|x| x.cuerpo()).filter_map(|c| Some((TipoEntidad::try_from(contrato::almacen::clave(&c).0).ok()?, contrato::almacen::clave(&c).1, c))).collect()
@@ -170,8 +152,6 @@ fn vista(n: &Nucleo, p: Perspectiva, viewer: Option<u64>, rect: Rect) -> Vec<(Ti
 fn de_vista(v: &[(TipoEntidad, String, Cuerpo)], tipo: TipoEntidad, id: &str) -> Option<Cuerpo> {
     v.iter().find(|(t, i, _)| *t == tipo && i == id).map(|(_, _, c)| c.clone())
 }
-
-// ───────────────────────────── 1. Lo que explora una columna ─────────────────────────────
 
 #[test]
 fn la_columna_graba_lo_que_barrio_su_plan_al_tocarla_y_hasta_entonces_la_vista_lo_suma_sin_grabarlo() {
@@ -184,7 +164,6 @@ fn la_columna_graba_lo_que_barrio_su_plan_al_tocarla_y_hasta_entonces_la_vista_l
     assert_eq!(e.n.estado().memoria.vigias[&col].desde, t0, "marchar toca la columna: graba desde ahí");
     let quieta = e.explorado(1);
 
-    // A media marcha nada ha tocado la columna: la memoria sigue como estaba, pero la vista ya suma lo andado.
     e.avanzar((fin - t0) / 2);
     let mitad = e.n.ahora();
     assert_eq!(e.explorado(1), quieta, "lo andado sin tocarla no se graba");
@@ -196,7 +175,6 @@ fn la_columna_graba_lo_que_barrio_su_plan_al_tocarla_y_hasta_entonces_la_vista_l
     let radio = e.n.alcance_de_vista(col).unwrap();
     assert!(contiene(&vista_mitad, &discos(&quieta, &plan, t0, mitad, radio)), "la vista ya enseña lo que lleva andado");
 
-    // Al llegar (la llegada la toca) queda grabado justo lo que barrió: lo que se veía desde cada punto, y nada a más de su alcance.
     e.avanzar(fin - mitad + MIN);
     let grabado = e.explorado(1);
     assert!(contiene(&grabado, &discos(&grabado, &plan, t0, fin, radio)), "todo lo visto por el camino queda explorado");
@@ -206,8 +184,6 @@ fn la_columna_graba_lo_que_barrio_su_plan_al_tocarla_y_hasta_entonces_la_vista_l
     assert_eq!(e.n.estado().memoria.vigias[&col].desde, fin);
 }
 
-// ───────────────────────────── 2. Las fichas de lo ajeno ─────────────────────────────
-
 #[test]
 fn la_ficha_de_una_plaza_ajena_es_lo_ultimo_que_se_vio_de_ella_y_cuando_y_nunca_lo_que_cambio_despues() {
     let m = con_mundo!();
@@ -215,7 +191,6 @@ fn la_ficha_de_una_plaza_ajena_es_lo_ultimo_que_se_vio_de_ella_y_cuando_y_nunca_
     let sitio = sitio_rico(&e.n, &m.0, 1, 2);
     let plaza = e.plaza("gus", 2, sitio);
     let nivel_antes = e.n.estado().asentamientos[&plaza].nivel();
-    // Una columna de F1 (un héroe solo: ve 15) pasa junto a la plaza de F2 ([`de_paso`]) y se aleja.
     let (desde, hasta) = de_paso(m, sitio);
     let col = e.columna("ana", 1, desde);
     e.avanzar(MIN);
@@ -226,7 +201,6 @@ fn la_ficha_de_una_plaza_ajena_es_lo_ultimo_que_se_vio_de_ella_y_cuando_y_nunca_
     assert!(visto < fin, "y la deja atrás");
     e.n.avanzar_hasta(visto + 30_000);
 
-    // Mientras la columna anda, la plaza se ve primero (entera, como ficha avistada) y luego se recuerda: la vista la da como `FichaConocida` con lo que la columna vio, sin grabarlo aún.
     let as_ = nucleo::proyeccion::ids::asentamiento(plaza);
     let v = vista(&e.n, Perspectiva::Faccion(1), None, todo());
     assert!(de_vista(&v, TipoEntidad::Asentamiento, &as_).is_none(), "fuera del alcance ya no se ve");
@@ -235,7 +209,6 @@ fn la_ficha_de_una_plaza_ajena_es_lo_ultimo_que_se_vio_de_ella_y_cuando_y_nunca_
     assert_eq!((f.faccion_id.as_str(), f.nivel, f.tipo), ("f-2", nivel_antes, TipoEntidad::Asentamiento as i32));
     assert!(!e.n.estado().memoria.fichas.contains_key(&1), "lo andado no está grabado: nada tocó la columna");
 
-    // La plaza sube de nivel sin que nadie de F1 la vea: al grabarse lo que vio la columna, la ficha conserva el nivel de antes.
     e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 3 });
     let ficha = e.n.estado().memoria.fichas[&1][&Sitio::Plaza(plaza)].clone();
     assert_eq!(ficha.datos.nivel, nivel_antes, "lo que cambió después no se ve");
@@ -245,7 +218,6 @@ fn la_ficha_de_una_plaza_ajena_es_lo_ultimo_que_se_vio_de_ella_y_cuando_y_nunca_
     let Some(Cuerpo::FichaConocida(f)) = de_vista(&v, TipoEntidad::FichaConocida, &as_) else { panic!() };
     assert_eq!(f.nivel, nivel_antes);
 
-    // Al llegar, la llegada toca la columna y nada cambia en la ficha (no volvió a ver la plaza). Volver a pasar sí la pone al día.
     e.n.avanzar_hasta(fin + MIN);
     assert_eq!(e.n.estado().memoria.fichas[&1][&Sitio::Plaza(plaza)], ficha);
     let plan = e.marchar("ana", col, en_tierra(&m.0, sitio, 0, 12 * U));
@@ -256,8 +228,6 @@ fn la_ficha_de_una_plaza_ajena_es_lo_ultimo_que_se_vio_de_ella_y_cuando_y_nunca_
     assert!(de_vista(&v, TipoEntidad::FichaConocida, &as_).is_none(), "lo que se ve gana a lo que se recuerda: nunca las dos");
     assert_eq!(e.n.estado().memoria.fichas[&1][&Sitio::Plaza(plaza)].datos.nivel, 3, "la llegada grabó lo que vio");
 }
-
-// ───────────────────────────── 3. Sin bandera ─────────────────────────────
 
 #[test]
 fn sin_bandera_lo_explorado_es_del_heroe_y_pasa_a_su_faccion_cuando_entra_en_una() {
@@ -281,15 +251,12 @@ fn sin_bandera_lo_explorado_es_del_heroe_y_pasa_a_su_faccion_cuando_entra_en_una
     assert!(contiene(&mem.exploracion[&3], &personal), "...porque pasa a su Facción");
 }
 
-// ───────────────────────────── 4. Aliados ─────────────────────────────
-
 #[test]
 fn lo_que_ven_los_aliados_se_ve_pero_no_se_explora_y_desaparece_al_romper_la_alianza() {
     let m = con_mundo!();
     let mut e = Esc { n: nucleo(m), peticiones: 0 };
     let sitio = sitio_rico(&e.n, &m.0, 0, 1);
     e.plaza("ana", 1, sitio);
-    // Lejos de F1, una columna de F2 (aliada) junto a una de F3.
     let lejos = en_tierra(&m.0, sitio, 300 * U, 0);
     let de_f2 = e.columna("beto", 2, lejos);
     let de_f3 = e.columna("gus", 3, en_tierra(&m.0, lejos, 8 * U, 0));
@@ -320,8 +287,6 @@ fn lo_que_ven_los_aliados_se_ve_pero_no_se_explora_y_desaparece_al_romper_la_ali
     assert_eq!(ids_(&ver(&e.n)).len(), 2, "el vasallaje también comparte la visión, en cualquier dirección");
 }
 
-// ───────────────────────────── 5. Lo ajeno, redactado ─────────────────────────────
-
 #[test]
 fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_menos_de_10_s_sin_revelar_el_destino() {
     let m = con_mundo!();
@@ -329,9 +294,7 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     let sitio = sitio_rico(&e.n, &m.0, 0, 1);
     let plaza = e.plaza("ana", 1, sitio);
     let radio = e.n.estado().asentamientos[&plaza].radio;
-    // Una columna de F1 a la puerta (la que funda entra en la plaza): sus ojos alargan lo que se ve de la que pasa.
     e.columna("ana", 1, sitio);
-    // Una columna de F2 cruza la zona de F1 de punta a punta: la plaza la ve mientras está en su disco.
     let col = e.columna("gus", 2, en_tierra(&m.0, sitio, -radio + 2 * U, 0));
     let h_gus = e.n.ejercito(col).unwrap().columna.lider;
     e.ok("admin", Comando::DarEscuadra { heroe: h_gus, tropa: militar::catalogo::Tropa::MiliciaLanceros, cantidad: 10 });
@@ -350,20 +313,16 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     assert!(hasta <= t + vision::radios::HORIZONTE_MS && hasta > t, "el tramo acaba en el horizonte: {hasta} desde {t}");
     assert!(tramo.iter().all(|v| v.p.as_ref().unwrap().x < destino.x - 100 * U), "y no revela el destino");
     assert_eq!(x.sello, Sello(e.n.ejercito(col).unwrap().version, hasta));
-    // El héroe que va en ella, solo con lo público: la tropa de sus escuadras, no si es bot ni su campamento. Es de otra Facción: ni cuántos, ni su nivel, ni el suyo (2026-12-14).
     let Some(Cuerpo::Heroe(hp)) = contenido.iter().find(|v| v.clave == (TipoEntidad::Heroe as i32, h_gus)).and_then(|v| v.cuerpo()) else { panic!("el héroe ajeno se ve") };
     assert_eq!((hp.jugador_id.clone(), hp.ubicacion.clone(), hp.escuadrones_ids.len(), hp.escuadras_que_lleva.len()), (None, None, 0, 1));
     assert_eq!((hp.escuadras_que_lleva[0].tropa_id.is_empty(), hp.escuadras_que_lleva[0].cantidad, hp.escuadras_que_lleva[0].nivel, hp.nivel), (false, 0, 0, 0));
-    // Lo que lleva puesto es público (canon 5.16), con su clase; la mochila y el almacén de objetos no (2026-11-12). Un héroe de campo nace con la primera clase por id.
     let arma = hp.equipamiento.as_ref().and_then(|x| x.arma.as_ref()).map(|p| p.item_definition_id.as_str());
     assert_eq!((hp.class_definition_id.as_str(), arma), ("arco_lanza", Some("arco_lanza_inicio")));
     assert!(hp.equipamiento.as_ref().is_some_and(|x| x.montura.is_some()) && hp.inventario.is_empty() && hp.almacen_objetos.is_empty() && hp.atributos_base.is_none());
-    // De cada pieza, solo cuál es (tanda 5 de tráfico, 2026-12-07): ni su tipo ni su precio.
     let pieza = hp.equipamiento.as_ref().and_then(|x| x.arma.clone()).unwrap();
     assert_eq!(pieza, pb::ItemInstancia { item_definition_id: "arco_lanza_inicio".into(), ..Default::default() });
     assert!(hp.faccion_id.is_some() && hp.faccion_id == e.n.heroe(h_gus).unwrap().faccion.map(nucleo::proyeccion::ids::faccion), "su Facción es pública (2026-10-27)");
 
-    // Con el tramo que tiene el cliente aún le quedan más de 10 s: no se renueva (mismo sello). Cuando le quedan menos, sí, y sigue sin enseñar el destino.
     let tiene = BTreeMap::from([(x.clave.clone(), x.sello)]);
     drop(contenido);
     e.n.avanzar_hasta(hasta - vision::radios::RENOVAR_MS - 1);
@@ -376,7 +335,6 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     assert!(nuevo.1 > hasta && nuevo.1 <= e.n.ahora() + vision::radios::HORIZONTE_MS, "el tramo nuevo empieza ahora y llega al horizonte: {nuevo:?}");
     assert!(nuevo.1 < plan.fin().unwrap());
 
-    // La plaza ajena y la caravana ajena: lo que se ve desde fuera, nada más.
     let v = vista(&e.n, Perspectiva::Faccion(2), None, todo());
     assert!(de_vista(&v, TipoEntidad::Asentamiento, &nucleo::proyeccion::ids::asentamiento(plaza)).is_some_and(|c| matches!(c, Cuerpo::Asentamiento(a) if a.almacen.is_empty() && a.poblacion.is_none() && a.pueblos_ids.is_empty() && a.trazado.is_none() && a.edificios.is_empty() && !a.mercado_activo && !a.zona.is_empty())), "la columna de F2 ve la plaza de F1 como ficha con su zona: {v:?}");
 }
@@ -388,7 +346,6 @@ fn el_tramo_ajeno_se_recorta_al_alcance_de_los_ojos_y_no_al_rectangulo_de_la_vis
     let sitio = sitio_rico(&e.n, &m.0, 0, 1);
     let plaza = e.plaza("ana", 1, sitio);
     let radio = e.n.estado().asentamientos[&plaza].radio;
-    // Una columna de F2 junto al borde de lo que ve F1, saliendo hacia fuera: deja de verse mucho antes del horizonte.
     let col = e.columna("gus", 2, en_tierra(&m.0, sitio, radio - 2 * U, 0));
     e.marchar("gus", col, en_tierra(&m.0, sitio, radio + 100 * U, 0));
     e.avanzar(500);
@@ -403,9 +360,6 @@ fn el_tramo_ajeno_se_recorta_al_alcance_de_los_ojos_y_no_al_rectangulo_de_la_vis
     assert!(!mirada.ve(plan.posicion_en(fin.en_ms + 1_000).unwrap()), "un segundo después del tramo, la columna ya está fuera del alcance de todos los ojos");
 }
 
-// ───────────────────────────── 6. La foto y el determinismo ─────────────────────────────
-
-/// Un escenario con marchas, una plaza ajena y un héroe sin bandera, con las mismas órdenes a las mismas horas.
 fn partida(m: &M, sesiones: bool, trozos: i64) -> Nucleo {
     let mut e = Esc { n: nucleo(m), peticiones: 0 };
     if sesiones {
@@ -413,7 +367,6 @@ fn partida(m: &M, sesiones: bool, trozos: i64) -> Nucleo {
     }
     let sitio = sitio_rico(&e.n, &m.0, 1, 2);
     e.plaza("gus", 2, sitio);
-    // Sale de un lado de la plaza y la primera marcha pasa a su vista ([`de_paso`]).
     let (desde, hasta) = de_paso(m, sitio);
     let col = e.columna("ana", 1, desde);
     let h = e.ok("eva", Comando::CrearHeroe { cuenta: "eva".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
@@ -462,7 +415,6 @@ fn recuperar_la_foto_y_el_registro_reproduce_la_memoria_aunque_las_columnas_ande
     let col = e.columna("ana", 1, desde);
     e.marchar("ana", col, hasta);
     e.avanzar(2 * MIN);
-    // A media marcha: lo andado no está grabado; tras recuperar, la columna sigue sin grabarlo y lo graba igual al tocarla.
     let mut n = e.n;
     let (t, antes) = (n.ahora(), (n.version(), n.hash_estado()));
     n.apagar().unwrap();
@@ -475,7 +427,6 @@ fn recuperar_la_foto_y_el_registro_reproduce_la_memoria_aunque_las_columnas_ande
     assert!(r.estado().memoria.fichas[&1].contains_key(&Sitio::Plaza(viva.estado().asentamientos.keys().copied().next().unwrap())), "y graba la plaza que vio");
 }
 
-/// La misma partida que la de la recuperación, sin parar el proceso: hasta estacionar la columna en el mismo instante.
 fn partida_hasta_estacionar(m: &M, sitio: Punto, col: u64) -> Nucleo {
     let dir = tempfile::tempdir().unwrap();
     let arranque = Arranque { reglas: reglas(), ajustes: Ajustes { foto_cada: 3, ..Ajustes::default() }, semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
@@ -491,16 +442,10 @@ fn partida_hasta_estacionar(m: &M, sitio: Punto, col: u64) -> Nucleo {
     e.n
 }
 
-// ───────────────────────────── 6. Lo que el núcleo ya sabía (4H T7) ─────────────────────────────
-
-/// El área (con signo, en milésimas al cuadrado) de un lazo.
 fn area(puntos: &[pb::Punto]) -> i128 {
     (0..puntos.len()).map(|i| (puntos[i].x as i128) * (puntos[(i + 1) % puntos.len()].y as i128) - (puntos[i].y as i128) * (puntos[(i + 1) % puntos.len()].x as i128)).sum::<i128>() / 2
 }
 
-/// La vista de una Facción (4H T7) lleva su zona **fundida** (dos plazas suyas que se solapan dan un solo lazo, más pequeño que la suma de sus zonas), de quién es el suelo bajo cada columna
-/// propia (`territorio_faccion_id`: la Facción de la zona que la contiene aunque no se vea su plaza, o vacío en tierra de nadie) y, al héroe cuya columna está a la puerta de una plaza propia, el
-/// almacén de esa plaza (lo demás de su interior, no).
 #[test]
 fn la_vista_lleva_la_zona_fundida_el_suelo_bajo_cada_columna_propia_y_el_almacen_de_la_plaza_a_cuya_puerta_se_esta() {
     let m = con_mundo!();
@@ -508,7 +453,6 @@ fn la_vista_lleva_la_zona_fundida_el_suelo_bajo_cada_columna_propia_y_el_almacen
     let sa = sitio_rico(&e.n, &m.0, 0, 1);
     let a = e.plaza("ana", 1, sa);
     e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 5 });
-    // La segunda plaza de F1, en el sitio fundable más cercano; las dos zonas crecen hasta solaparse.
     let sb = (60..120).flat_map(|r| (0..36).map(move |g| (r, g))).map(|(r, g)| {
         comun::real::hacia(sa, r as i64 * 1_000, (g * 10) as i32)
     }).find(|&p| e.n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none())).expect("hay un sitio fundable cerca");
@@ -528,7 +472,6 @@ fn la_vista_lleva_la_zona_fundida_el_suelo_bajo_cada_columna_propia_y_el_almacen
     assert!(solapan(&e.n), "las dos zonas de F1 se solapan: {ra} + {rb} frente a {}", sa.dist(sb));
     let c = e.plaza("gus", 2, sitio_rico(&e.n, &m.0, 3, 2));
     let sc = e.n.estado().asentamientos[&c].posicion;
-    // Tres columnas de F1: a la puerta de A, dentro de la zona de C (de F2) y en tierra de nadie.
     let puerta = e.columna("ana", 1, en_tierra(&m.0, sa, U, 0));
     let en_f2 = e.columna("ana", 1, en_tierra(&m.0, sc, 3 * U, 0));
     let lejos = (0..m.0.campamentos().len()).map(|i| sitio_rico(&e.n, &m.0, i, 1)).find(|&p| e.n.faccion_del_suelo(&[p])[0].is_none()).expect("un sitio de nadie");
@@ -554,7 +497,6 @@ fn la_vista_lleva_la_zona_fundida_el_suelo_bajo_cada_columna_propia_y_el_almacen
     let otro = vista(&e.n, Perspectiva::Faccion(1), Some(heroe_de(&e.n, en_f2)), todo());
     let Some(Cuerpo::Asentamiento(ficha)) = de_vista(&otro, TipoEntidad::Asentamiento, &as_a) else { panic!() };
     assert!(ficha.almacen.is_empty(), "lejos de la puerta, solo la ficha");
-    // Columnas ajenas: sin suelo.
     let de_f2 = vista(&e.n, Perspectiva::Faccion(2), None, todo());
     assert!(de_f2.iter().all(|(t, _, c)| *t != TipoEntidad::Ejercito || !matches!(c, Cuerpo::Ejercito(x) if x.faccion_id == "f-1" && x.territorio_faccion_id.is_some())));
 }

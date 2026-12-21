@@ -1,9 +1,3 @@
-//! Las misiones en el núcleo (mecánica 49, `Docs/Mechanics/Misiones.md`): de dónde sale cada avance, los contadores de estado, cumplir y reclamar. Lo puro (el catálogo y el estado de cada
-//! dueño) es de `crate::misiones`.
-//!
-//! Cada avance se suma **en origen**, en el sitio que produce el hecho ([`Nucleo::avance`]); los contadores de estado (`crate::misiones::DE_ESTADO`) se leen con [`Nucleo::mirar_misiones`] cuando
-//! ocurre lo que puede cambiarlos y cuando una misión que los usa se activa.
-
 use super::recompensas::{Cobro, Destino};
 use super::*;
 use crate::estado::Dato;
@@ -11,7 +5,6 @@ use crate::misiones::Dueno;
 use asentamiento::catalogo::Tipo;
 use asentamiento::asentamiento::Evento as EventoEco;
 
-/// El id de un dueño en el contrato: `heroe-N`, `as-N` o `f-N`.
 pub fn id_de_dueno(d: Dueno) -> String {
     match d {
         Dueno::Heroe(h) => ids::heroe(h),
@@ -20,7 +13,6 @@ pub fn id_de_dueno(d: Dueno) -> String {
     }
 }
 
-/// El valor de un contador de estado de `d` (Misiones §3).
 pub(crate) fn valor_de_estado(e: &crate::estado::Estado, d: Dueno, contador: &str) -> u64 {
     match (d, contador) {
         (Dueno::Asentamiento(a), _) => {
@@ -36,26 +28,17 @@ pub(crate) fn valor_de_estado(e: &crate::estado::Estado, d: Dueno, contador: &st
                 _ => 0,
             }
         }
-        // La capital efectiva (Diplomacia_Facciones §3.7): la designada o, sin ella, la plaza más antigua de la Facción; la hay en cuanto tiene una plaza (decisión del autor,
-        // 2026-10-28: F1 no espera al Palacio).
         (Dueno::Faccion(f), "capital") => u64::from(e.asentamientos.values().any(|a| a.faccion == f)),
         _ => 0,
     }
 }
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// Las misiones de un dueño (`None`: aún no tiene nada contado ni cumplido; vale como todo a 0).
     pub fn misiones_de(&self, d: Dueno) -> Option<&crate::misiones::DeDueno> {
         self.estado.misiones.de(d)
     }
 
-    // ───────────────────────────── Avanzar ─────────────────────────────
-
-    /// Suma `n` al contador de `d`, si alguna misión activa lo usa, y fija las que se cumplen.
     pub(super) fn avance(&mut self, t: Instante, d: Dueno, contador: &str, n: u64) {
-        // Lo del héroe cuenta también en los tablones de su plaza y su Facción (mecánica 55).
         if let Dueno::Heroe(h) = d {
             self.avance_recurrente(t, h, contador, n);
         }
@@ -66,28 +49,24 @@ impl Nucleo {
         self.tocar_si_cambio(d, antes);
     }
 
-    /// El avance de las misiones viaja con su dueño: si cambió algo, se toca.
     fn tocar_si_cambio(&mut self, d: Dueno, antes: Option<crate::misiones::DeDueno>) {
         if self.estado.misiones.de(d) != antes.as_ref() {
             self.tocar_dueno(d);
         }
     }
 
-    /// Lo mismo para cada héroe de la lista.
     pub(super) fn avance_de_heroes(&mut self, t: Instante, heroes: &[u64], contador: &str, n: u64) {
         for &h in heroes {
             self.avance(t, Dueno::Heroe(h), contador, n);
         }
     }
 
-    /// Mira los contadores de estado que usan las misiones activas de `d` y fija las que se cumplen.
     pub(super) fn mirar_misiones(&mut self, t: Instante, d: Dueno) {
         let antes = self.estado.misiones.de(d).cloned();
         self.tras_avance(t, d, Vec::new(), true);
         self.tocar_si_cambio(d, antes);
     }
 
-    /// Si la Facción del héroe tiene alguna plaza, da por cumplidas sus misiones `conPlaza` (Misiones §2): al entrar en una Facción y cuando la suya gana su primera plaza.
     pub(super) fn misiones_con_plaza(&mut self, t: Instante, heroe: u64) {
         let Some(f) = self.heroe(heroe).and_then(|h| h.faccion) else { return };
         if self.plazas_de(f).next().is_none() {
@@ -101,7 +80,6 @@ impl Nucleo {
         self.tocar_si_cambio(d, antes);
     }
 
-    /// Lo mismo para cada ciudadano de la Facción.
     pub(super) fn misiones_con_plaza_de_faccion(&mut self, t: Instante, faccion: u32) {
         let ciudadanos = self.estado.politica.facciones.get(faccion).map(|f| f.ciudadanos.clone()).unwrap_or_default();
         for h in ciudadanos {
@@ -109,7 +87,6 @@ impl Nucleo {
         }
     }
 
-    /// Anuncia las misiones cumplidas y, si se cumplió alguna (que activa sus siguientes) o se pide `mirar`, lee los contadores de estado de las activas, hasta que no se cumple ninguna más.
     fn tras_avance(&mut self, t: Instante, d: Dueno, mut cumplidas: Vec<u16>, mut mirar: bool) {
         let r = self.estado.misiones.catalogo.clone();
         loop {
@@ -131,7 +108,6 @@ impl Nucleo {
         }
     }
 
-    /// `mision.cumplida { mision }` al dueño (el héroe, quien oye la plaza o la Facción) y su entidad tocada.
     fn anunciar_cumplida(&mut self, t: Instante, d: Dueno, id: &str) {
         let valores = vec![("mision", Dato::Texto(id.to_owned())), ("dueno", Dato::Texto(id_de_dueno(d)))];
         let base = EventoNucleo { valores, ..EventoNucleo::nuevo("mision.cumplida", t, vec![]) };
@@ -144,7 +120,6 @@ impl Nucleo {
         self.tocar_dueno(d);
     }
 
-    /// Las misiones de un dueño viajan con él: el héroe, la plaza o la Facción.
     pub(super) fn tocar_dueno(&mut self, d: Dueno) {
         match d {
             Dueno::Heroe(h) => self.tr.tocar(Clase::Heroe, h),
@@ -153,13 +128,11 @@ impl Nucleo {
         }
     }
 
-    /// Los sucesos de la economía de una plaza (`anotar_sucesos`): lo que completa y lo que puede cambiar sus contadores de estado (edificios, nivel, población).
     pub(super) fn misiones_de_sucesos(&mut self, id: u64, t: Instante, sucesos: &[EventoEco]) {
         let d = Dueno::Asentamiento(id);
         let mut mirar = false;
         for s in sucesos {
             match s {
-                // La aldea agrícola cuenta en `aldeas` (de estado), no en `pueblos`, que son los extractores.
                 EventoEco::PuebloCompletado { id: p } if self.pueblo(*p).is_some_and(|(_, x)| x.es_aldea()) => mirar = true,
                 EventoEco::PuebloCompletado { .. } => self.avance(t, d, "pueblos", 1),
                 EventoEco::PuebloDestruido { .. } => mirar = true,
@@ -174,7 +147,6 @@ impl Nucleo {
         }
     }
 
-    /// Los soldados reclutados por un héroe (Misiones §3): la escuadra nueva y los soldados por la clase de edificio de su tropa.
     pub(super) fn avance_de_reclutamiento(&mut self, t: Instante, heroe: u64, edificio: Tipo, soldados: u64, nueva: bool) {
         let d = Dueno::Heroe(heroe);
         if nueva {
@@ -189,10 +161,6 @@ impl Nucleo {
         self.avance(t, d, clase, soldados);
     }
 
-    // ───────────────────────────── Fijar el catálogo ─────────────────────────────
-
-    /// `fijar_misiones_unicas`: el catálogo entero, validado como el del bloque, y sin quitar ninguna misión del vigente ni cambiarla de dueño. Lo cumplido y lo reclamado siguen (por id), el
-    /// avance de los contadores se conserva y cada dueño vuelve a mirar sus misiones: las nuevas (o con otra previa o umbral) se activan o se cumplen ya. `Ok(false)`: es el que ya estaba.
     pub(super) fn fijar_misiones_unicas(&mut self, t: Instante, texto: &str) -> Result<bool, Respuesta> {
         let v = self.estado.version;
         let invalida = |m: String| Respuesta::rechazo(rechazos::MISION_UNICAS_INVALIDAS, m, v);
@@ -240,13 +208,9 @@ impl Nucleo {
         Ok(true)
     }
 
-    // ───────────────────────────── Reclamar ─────────────────────────────
-
-    /// `reclamarRecompensa` (Misiones §4): el héroe de la cuenta reclama la recompensa de una misión cumplida de `dueno`.
     pub(super) fn reclamar_recompensa(&mut self, t: Instante, p: &Peticion, heroe: u64, dueno: Dueno, mision: &str) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
-        // La administración no necesita héroe.
         if !p.admin {
             self.autorizar_heroe(p, heroe, false)?;
         }
@@ -267,7 +231,6 @@ impl Nucleo {
         }
         let cobro = match dueno {
             Dueno::Heroe(h) => Cobro { destino: Destino::Heroe(h), faccion: self.heroe(h).and_then(|x| x.faccion), participacion: None },
-            // La administración reclama con héroe 0: no existe y la participación no es de nadie.
             Dueno::Asentamiento(a) => Cobro { destino: Destino::Plaza(a), faccion: self.estado.asentamientos.get(&a).map(|x| x.faccion), participacion: Some((a, Some(heroe).filter(|&h| self.heroe(h).is_some()).into_iter().collect())) },
             Dueno::Faccion(f) => Cobro { destino: Destino::Capital(f), faccion: Some(f), participacion: None },
         };
@@ -286,7 +249,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// ¿Puede `heroe` reclamar las misiones de `dueno`? Las suyas; las de una plaza, su Gobernador o, sin Gobernador, uno de sus residentes; las de una Facción, su Rey.
     pub(super) fn puede_reclamar(&self, heroe: u64, dueno: Dueno) -> bool {
         match dueno {
             Dueno::Heroe(h) => h == heroe,

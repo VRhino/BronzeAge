@@ -1,9 +1,3 @@
-//! El recorte del lugar que el motor mete en el ticket, en el JSON de la mesa del campo (`TicketDelLugar`, `pruebas/campo3d/generador.ts` de
-//! BronzeAgeClient), para cargarlo allí con «cargar ticket» y comparar (entrada 78).
-//!
-//! `cargo run -p nucleo --example ticket_del_lugar -- <x u> <y u> [grande] > ticket.json`, con el mundo y su relieve en `generador/salida/mundo/`.
-//! Los dos bandos van quietos (la batalla no sale de una orden): la mesa coloca los spawns con la semilla del lugar.
-
 use combate::ciclo::{BandoDeTicket, Batalla, Contexto, Ticket};
 use contrato::v1 as pb;
 use mundo::{Mundo, OpcionesValidacion, RelieveFino};
@@ -25,8 +19,6 @@ fn rejilla(r: &Option<pb::RejillaDelLugar>) -> Value {
     json!({ "origen": punto(&r.origen), "paso": u(i64::from(r.paso)), "columnas": r.columnas, "filas": r.filas, "valores": r.valores })
 }
 
-/// La clase de terreno de cada celda del recorte por la altura de la muestra más cercana a su centro, con los umbrales del generador
-/// (`generador/src/config.ts`: agua 0,375, costa 0,42, colina 0,545, montaña 0,6, cima 0,685; como la recalcula el mapa de mundo).
 fn terreno_de_las_alturas(r: &pb::RecorteDelLugar, alturas: &[u16]) -> Value {
     const UMBRALES: [f64; 5] = [0.375, 0.42, 0.545, 0.6, 0.685];
     let (b, rel) = (r.bosque.clone().unwrap(), r.relieve.clone().unwrap());
@@ -61,7 +53,6 @@ fn main() {
     let p = base::Punto::new((x * 1000.0).round() as i64, (y * 1000.0).round() as i64);
     let cr = &n.estado().reglas.economia.combate;
     let bando = || BandoDeTicket::nuevo(None, vec![], vec![]);
-    // Grande: seis héroes en el atacante (`heroes_grande`).
     let participante = |heroe| combate::ciclo::Participante { heroe, faccion: None, controlador: militar::heroe::Controlador::Humano, escuadras: vec![] };
     let atacante = BandoDeTicket::nuevo(None, (1..=if grande { 6 } else { 1 }).map(participante).collect(), vec![]);
     let ticket = Ticket::nuevo(cr, Contexto::CampoAbierto { punto: p, solitarios: !grande }, atacante, bando());
@@ -78,7 +69,6 @@ fn main() {
     let salida = json!({
         "version": 1,
         "mapa_id": hash,
-        // La mesa pide el punto del defensor: quieto, es su procedencia.
         "punto": punto(&r.procedencia_defensor.as_ref().unwrap().punto),
         "centro": punto(&mr.centro),
         "contexto": { "tipo": "campo_abierto", "solitarios": !grande },
@@ -86,7 +76,6 @@ fn main() {
             "lado_recorte": u(i64::from(r.lado)),
             "alturas": { "origen": punto(&rel.origen), "paso": u(i64::from(rel.paso)), "columnas": rel.columnas, "filas": rel.filas, "valores": alturas, "metros_altura": 1000 },
             "agua": (0..(rel.columnas * rel.filas) as usize).map(|k| char::from(b'0' + (rel.agua[k >> 2] >> (2 * (k & 3)) & 3))).collect::<String>(),
-            // La mesa aún lee la clase de terreno del ticket: aquí sale de la altura con los umbrales del mundo, como la sacará Conquest.
             "terreno": terreno_de_las_alturas(&r, &alturas),
             "bosque": rejilla(&r.bosque),
             "fertilidad": rejilla(&r.fertilidad),

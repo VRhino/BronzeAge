@@ -1,6 +1,3 @@
-//! Políticas activas de un asentamiento (Doc 4.4, Economia_Construccion §12): slots por cargo, duración, caducidad y los
-//! factores que se multiplican entre las activas. Sin reloj: quien lo usa pasa el instante y programa el evento de caducidad.
-
 use crate::datos::{ReglasPoliticas, UNO};
 use base::Instante;
 
@@ -14,7 +11,6 @@ pub enum Cargo {
 }
 
 impl Cargo {
-    /// Clave en los datos (`slotsPorCargo`, `cargo` de cada política).
     pub fn clave(self) -> &'static str {
         match self {
             Cargo::Gobernador => "gobernador",
@@ -25,7 +21,6 @@ impl Cargo {
         }
     }
 
-    /// El cargo de una clave de los datos (`"maestroObras"`): la inversa de [`Cargo::clave`].
     pub fn desde_clave(clave: &str) -> Option<Cargo> {
         [Cargo::Gobernador, Cargo::Tesorero, Cargo::General, Cargo::MaestroObras, Cargo::MaestroCaravanas].into_iter().find(|c| c.clave() == clave)
     }
@@ -41,14 +36,12 @@ pub struct Activa {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorPolitica {
     Desconocida,
-    /// El cargo no es el Gobernador y la política no es de su pool.
     NoEsDeSuPool,
     CargoVacio,
     YaActiva,
     SinSlot,
 }
 
-/// Lo que se sabe de quien activa: el cargo, si está ocupado, el nivel de la Facción y si hay Sala del Consejo.
 #[derive(Clone, Copy, Debug)]
 pub struct Activador {
     pub cargo: Cargo,
@@ -62,7 +55,6 @@ pub struct Politicas {
     activas: Vec<Activa>,
 }
 
-/// Slots de un cargo: el Gobernador `min(máximo, base + nivel_faccion / n) + (Sala del Consejo ? 1 : 0)`; el resto, `base`.
 pub fn slots_disponibles(r: &ReglasPoliticas, a: &Activador) -> u32 {
     let Some(s) = r.slots.get(a.cargo.clave()) else { return 0 };
     if a.cargo != Cargo::Gobernador {
@@ -72,7 +64,6 @@ pub fn slots_disponibles(r: &ReglasPoliticas, a: &Activador) -> u32 {
 }
 
 impl Politicas {
-    /// Restaurar de una foto.
     pub fn desde_activas(activas: Vec<Activa>) -> Self {
         Self { activas }
     }
@@ -81,7 +72,6 @@ impl Politicas {
         &self.activas
     }
 
-    /// Activa la política `id` con la duración por defecto. No se cancela; solo caduca. Devuelve su instante de caducidad.
     pub fn activar(&mut self, r: &ReglasPoliticas, id: &str, a: &Activador, ahora: Instante) -> Result<Instante, ErrorPolitica> {
         let def = r.catalogo.iter().find(|p| p.id == id).ok_or(ErrorPolitica::Desconocida)?;
         if a.cargo != Cargo::Gobernador && def.cargo != a.cargo.clave() {
@@ -102,19 +92,16 @@ impl Politicas {
         Ok(expira_en)
     }
 
-    /// Borra las que vencen en `ahora` (`ahora >= expira_en`) y las devuelve.
     pub fn caducar(&mut self, ahora: Instante) -> Vec<Activa> {
         let (vencidas, vivas) = std::mem::take(&mut self.activas).into_iter().partition(|x| ahora >= x.expira_en);
         self.activas = vivas;
         vencidas
     }
 
-    /// El primer instante en que caduca alguna (para programar el evento).
     pub fn proxima_caducidad(&self) -> Option<Instante> {
         self.activas.iter().map(|x| x.expira_en).min()
     }
 
-    /// Producto en ppm del factor `nombre` (`factorProduccionTrigo`…) entre las activas; `UNO` si ninguna lo trae.
     pub fn factor(&self, r: &ReglasPoliticas, nombre: &str) -> i64 {
         self.activas
             .iter()
@@ -122,12 +109,10 @@ impl Politicas {
             .fold(UNO, crate::datos::por)
     }
 
-    /// Suma de un aditivo (`cupoCaravanaExtra`, `cupoGuarnicionExtra`) entre las activas.
     pub fn suma(&self, r: &ReglasPoliticas, nombre: &str) -> i64 {
         self.activas.iter().filter_map(|x| r.catalogo.iter().find(|p| p.id == x.id)?.sumas.get(nombre).copied()).sum()
     }
 
-    /// El perfil de trazado que fija la primera ordenanza activa, si hay (Doc 4.4: las ordenanzas de trazado).
     pub fn perfil_trazado<'r>(&self, r: &'r ReglasPoliticas) -> Option<&'r str> {
         self.activas.iter().find_map(|x| r.catalogo.iter().find(|p| p.id == x.id)?.perfil_trazado.as_deref())
     }
@@ -170,9 +155,7 @@ mod pruebas {
         assert_eq!(p.activar(&r, "via_rapida", &ctx(Cargo::MaestroObras), 1_000), Ok(1_000 + 150 * MS_POR_MINUTO));
         assert_eq!(p.activar(&r, "via_rapida", &ctx(Cargo::MaestroObras), 2_000), Err(ErrorPolitica::YaActiva));
         assert_eq!(p.activar(&r, "postura_defensiva", &ctx(Cargo::MaestroObras), 2_000), Err(ErrorPolitica::SinSlot), "el Maestro de Obras solo tiene un slot");
-        // Una política no está activa dos veces en la plaza, la active el cargo que la active.
         assert_eq!(p.activar(&r, "via_rapida", &ctx(Cargo::Gobernador), 0), Err(ErrorPolitica::YaActiva));
-        // El Gobernador, con pool completa, puede activar la de otro cargo con sus propios slots.
         assert!(p.activar(&r, "edicto_cosecha", &ctx(Cargo::Gobernador), 0).is_ok());
         assert!(p.activar(&r, "plazas_mayores", &ctx(Cargo::Gobernador), 0).is_ok());
         p.activar(&r, "presion_fiscal", &ctx(Cargo::Tesorero), 0).unwrap();
@@ -191,7 +174,6 @@ mod pruebas {
         assert_eq!(p.factor(&r, "factorProduccionTrigo"), 1_500_000);
         assert_eq!(p.factor(&r, "factorRecaudacion"), 1_600_000);
         assert_eq!(p.factor(&r, "factorCrecimientoPoblacion"), 800_000);
-        // Dos políticas con el mismo factor se multiplican: Presión Fiscal (×0,8) y Plazas Mayores (×1,25) se compensan.
         p.activar(&r, "plazas_mayores", &ctx(Cargo::MaestroObras), 0).unwrap();
         assert_eq!(p.factor(&r, "factorCrecimientoPoblacion"), 1_000_000);
         assert_eq!(p.perfil_trazado(&r), Some("nucleos"));

@@ -1,11 +1,6 @@
-//! Tirar una tabla de `BOTIN_OBJETOS` (Objetos_Del_Heroe §3.6 y §3.7, D5 y D6) con el generador que pasa quien llama. Qué tabla toca (el nivel del
-//! campamento, el rango del mercenario, si el héroe ganó la batalla) y adónde va lo que sale (la mochila y, si no cabe, el almacén de objetos; D17)
-//! lo decide quien llama.
-
 use crate::datos::{Entrada, Tabla};
 use base::{Mil, Rng};
 
-/// Uno de la lista, por sus probabilidades en millonésimas (suman 1.000.000, comprobado al cargar): una sola tirada.
 pub(crate) fn uno_de(lista: &[(String, Mil)], rng: &mut Rng) -> String {
     let mut tirada = rng.por_debajo(1_000_000) as Mil;
     for (objeto, p) in lista {
@@ -18,8 +13,6 @@ pub(crate) fn uno_de(lista: &[(String, Mil)], rng: &mut Rng) -> String {
 }
 
 impl Tabla {
-    /// Lo que sale, en el orden de la tabla: cada entrada fija se tira por su lado (una tirada en millonésimas, también la que sale siempre) y las de
-    /// `solo_si_gana` solo cuentan si `gana`. Devuelve el id del objeto y la cantidad.
     pub fn tirar(&self, gana: bool, rng: &mut Rng) -> Vec<(String, u32)> {
         let mut sale = Vec::new();
         for e in &self.0 {
@@ -68,7 +61,6 @@ mod pruebas {
             let v = veces.get(o).copied().unwrap_or(0);
             assert!(v.abs_diff(esperado) <= esperado / 10 + 30, "{o}: {v} veces, se esperaban unas {esperado}");
         };
-        // Bandidos de nivel 3 (crisol 50 %, planos II a V 10 %, 5 %, 1 % y 0,25 %, medallas 10 % y 5 %) más el alijo (3 crisoles, los mismos planos, medalla grande).
         cerca("crisol", 5_000 + 30_000);
         cerca("plano_2", 1_000 + 1_000);
         cerca("plano_3", 500 + 500);

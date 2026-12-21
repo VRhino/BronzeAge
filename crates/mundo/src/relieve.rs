@@ -1,10 +1,3 @@
-//! El paquete de relieve (`PaqueteRelieve`, contrato 06 §8): la altura fina de todo el mapa para los clientes 3D. El servidor no lo usa;
-//! lo valida al arrancar para no servir uno roto o de otro mundo, y lo sirve tal cual.
-//!
-//! Reglas (en este orden): se decodifica; hash de la serialización con `hash = ""`; es del artefacto vigente; `paso` y `lado_tesela`
-//! mayores que 0; `columnas` = ⌈ancho / paso⌉ + 1 y `filas` = ⌈alto / paso⌉ + 1; `teselas_x` = ⌈(columnas − 1) / lado⌉ y `teselas_y` igual;
-//! tantas teselas como `teselas_x · teselas_y`; cada altura descomprime a (lado + 1)² u16 y cada agua, si la hay, a ⌈(lado + 1)² / 8⌉ bytes.
-
 use contrato::v1::PaqueteRelieve;
 use prost::Message;
 
@@ -26,7 +19,6 @@ pub enum ErrorRelieve {
     Longitud { tesela: usize, capa: &'static str, esperado: usize, obtenido: usize },
 }
 
-/// Valida el paquete contra el artefacto (`hash_artefacto` y `tamano` en milésimas, los del manifiesto). Devuelve el hash del paquete.
 pub fn validar_relieve(bytes: &[u8], hash_artefacto: &str, tamano: (i64, i64)) -> Result<String, ErrorRelieve> {
     let mut p = PaqueteRelieve::decode(bytes).map_err(|e| ErrorRelieve::Decodificacion(e.to_string()))?;
     let hash = std::mem::take(&mut p.hash);
@@ -66,7 +58,6 @@ mod pruebas {
     use super::*;
     use contrato::v1::TeselaRelieve;
 
-    /// Un paquete de 10 × 6 u con paso de 0,5 u y teselas de 8 intervalos: 21 × 13 muestras, 3 × 2 teselas.
     fn paquete(hash_artefacto: &str) -> PaqueteRelieve {
         let n = 9 * 9;
         let tesela = |agua: bool| TeselaRelieve {

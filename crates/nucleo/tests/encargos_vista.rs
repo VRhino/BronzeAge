@@ -1,6 +1,3 @@
-//! La proyección del encargo de una caravana (Comercio_Caravanas §5.8.4, §5.8.8 y §5.8.9; `Proyecciones_Y_Autorizacion.md`): lo que lleva la caravana propia y qué caravanas salen en el mapa. Sobre el
-//! artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 
 use asentamiento::catalogo::Tipo;
@@ -36,7 +33,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// Las reglas por defecto sin acoso ni anillo de bandidos: estas pruebas miden otra cosa.
 fn arranque(m: &M, semilla: u64) -> Arranque {
     let mut reglas = Reglas::default();
     let b = &mut std::sync::Arc::make_mut(&mut reglas.economia.combate).bandidos;
@@ -48,7 +44,6 @@ fn pos(n: &Nucleo, plaza: u64) -> Punto {
     n.estado().asentamientos[&plaza].posicion
 }
 
-/// Lo que recoge (`recurso`, `cantidad`) y los recursos que deja sin tope, en una parada de plaza propia.
 fn parada(recoger: &[(Recurso, i64)], dejar: &[Recurso]) -> Parada {
     Parada {
         recoger: recoger.iter().map(|&(recurso, cantidad)| LineaRecoger { recurso, cantidad, precio_max: None }).collect(),
@@ -61,7 +56,6 @@ fn encargar(caravana: u64, destino: u64, modo: Modo, salir_en: Option<Instante>,
     Comando::EncargarCaravana { caravana, destino, modo, salir_en, en_origen, en_destino, mas: vec![] }
 }
 
-/// Dos plazas de la Facción 1 con Mercado (`a` y `b`, de campamentos distintos), con el tiempo parado en el instante en que el Mercado de `a` ya está activo.
 struct Escenario {
     n: Nucleo,
     a: u64,
@@ -89,7 +83,6 @@ impl Escenario {
         let r = self.n.aplicar_en(t, p);
         assert!(r.aceptada() || r.resultado == Resultado::SinCambios, "{r:?}");
     }
-    /// Una caravana de un carro con buey en la plaza.
     fn caravana(&mut self, plaza: u64) -> u64 {
         let id = self.admin(Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
         self.admin(Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
@@ -106,14 +99,12 @@ impl Escenario {
     fn tiempo_descarga(&self) -> i64 {
         self.n.estado().reglas.economia.comercio.encargo.tiempo_descarga
     }
-    /// Avanza hasta el fin del plan de la caravana, que llega y queda `Esperando`. Devuelve el instante de llegada.
     fn viajar(&mut self, id: u64) -> Instante {
         let fin = self.n.caravana(id).and_then(|c| c.plan.as_ref()).and_then(|p| p.fin()).expect("la caravana tiene plan");
         self.n.avanzar_hasta(fin);
         assert_eq!(self.estado(id), EstadoCaravana::Esperando, "llegó a su parada");
         fin
     }
-    /// La caravana tal como la proyecta la Facción propia (`propios::caravana`, la de `FACCION`).
     fn proyectada(&self, id: u64) -> pb::Caravana {
         let p = propios::proyectar(&self.n, Espectador::Heroe(None), Clase::Caravana, id);
         match p.existen.into_iter().next() {
@@ -123,7 +114,6 @@ impl Escenario {
     }
 }
 
-/// Funda las dos plazas de la Facción 1 (`a` con el Rey de la Facción) y les construye el Mercado.
 fn escenario(m: &M, semilla: u64) -> Escenario {
     let mut n = Nucleo::nuevo(arranque(m, semilla));
     let pa = sitio_rico(&n, &m.0, 0, 1);
@@ -144,7 +134,6 @@ fn escenario(m: &M, semilla: u64) -> Escenario {
     e
 }
 
-/// Funda una plaza de la Facción 2 junto al campamento 1: una plaza ajena a la que ir.
 fn con_ajena(e: &mut Escenario, m: &M) -> u64 {
     let p = sitio_rico(&e.n, &m.0, 1, 2);
     fundar(&mut e.n, "beto", 2, p)
@@ -157,8 +146,6 @@ fn texto_recoger(recurso: &str, cantidad: i64, precio_max: Option<i64>) -> pb::L
 fn texto_dejar(recurso: &str, tope: Option<i64>, precio_min: Option<i64>) -> pb::LineaDejar {
     pb::LineaDejar { recurso: recurso.into(), tope, precio_min }
 }
-
-// ───────────────────────────── La proyección propia ─────────────────────────────
 
 #[test]
 fn la_proyeccion_propia_lleva_el_encargo_con_sus_textos_y_cambia_de_parada_y_fase_a_lo_largo_del_ciclo() {
@@ -174,7 +161,6 @@ fn la_proyeccion_propia_lleva_el_encargo_con_sus_textos_y_cambia_de_parada_y_fas
     let en_destino = Parada { esperar_existencias: true, ..parada(&[(Estano, 50_000)], &[Cobre]) };
     e.admin(encargar(car, b, Modo::Ruta, None, en_origen, en_destino));
 
-    // Recién dado: esperando en el origen, cargando; las dos paradas, campo a campo y con el id de catálogo de cada recurso.
     let k = e.proyectada(car);
     assert_eq!(k.estado, pb::EstadoCaravana::CaravanaEsperando as i32);
     let x = k.encargo.expect("la caravana propia lleva su encargo");
@@ -189,12 +175,10 @@ fn la_proyeccion_propia_lleva_el_encargo_con_sus_textos_y_cambia_de_parada_y_fas
     );
     assert_eq!((x.parada_actual.as_str(), x.fase.as_str(), x.inicio_paso_ms, x.fin_paso_ms, x.detener), ("origen", "carga", Some(t0), Some(t0 + carga), false));
 
-    // Sale hacia el destino.
     e.n.avanzar_hasta(t0 + carga);
     let k = e.proyectada(car);
     assert_eq!((k.estado, k.encargo.expect("sigue con su encargo").parada_actual.as_str()), (pb::EstadoCaravana::CaravanaEnTransito as i32, "destino"));
 
-    // Llega: descarga en el destino.
     let llegada = e.viajar(car);
     let x = e.proyectada(car).encargo.unwrap();
     assert_eq!((x.parada_actual.as_str(), x.fase.as_str(), x.inicio_paso_ms, x.fin_paso_ms), ("destino", "descarga", Some(llegada), Some(llegada + descarga)));
@@ -202,7 +186,6 @@ fn la_proyeccion_propia_lleva_el_encargo_con_sus_textos_y_cambia_de_parada_y_fas
     let x = e.proyectada(car).encargo.unwrap();
     assert_eq!((x.parada_actual.as_str(), x.fase.as_str(), x.inicio_paso_ms, x.fin_paso_ms), ("destino", "carga", Some(llegada + descarga), Some(llegada + descarga + carga)));
 
-    // Vuelve al origen: suma una vuelta y descarga allí.
     e.n.avanzar_hasta(llegada + descarga + carga);
     let k = e.proyectada(car);
     assert_eq!((k.estado, k.encargo.expect("sigue con su encargo").parada_actual.as_str()), (pb::EstadoCaravana::CaravanaRetornando as i32, "origen"));
@@ -210,7 +193,6 @@ fn la_proyeccion_propia_lleva_el_encargo_con_sus_textos_y_cambia_de_parada_y_fas
     let x = e.proyectada(car).encargo.unwrap();
     assert_eq!((x.vueltas, x.parada_actual.as_str(), x.fase.as_str()), (1, "origen", "descarga"));
 
-    // Cancelada en ruta, lo dice.
     e.n.avanzar_hasta(e.n.ahora() + descarga + carga);
     assert_eq!(e.estado(car), EstadoCaravana::EnTransito);
     e.admin(Comando::CancelarEncargo { caravana: car });
@@ -226,7 +208,6 @@ fn un_envio_programado_a_una_plaza_ajena_lleva_su_hora_sus_precios_y_la_fase_de_
     acuerdo(&mut e);
     e.dar(a, Cobre, 100_000);
     e.dar(c, Estano, 10_000);
-    // La plaza ajena tiene una orden que sirve cada línea: vende estaño a un oro y compra cobre a un oro.
     orden(&mut e, c, true, Estano, 10_000, PUNTO);
     orden(&mut e, c, false, Cobre, 5_000, PUNTO);
     let car = e.caravana(a);
@@ -251,13 +232,10 @@ fn un_envio_programado_a_una_plaza_ajena_lleva_su_hora_sus_precios_y_la_fase_de_
     );
 }
 
-// ───────────────────────────── El mapa ─────────────────────────────
-
 fn todo() -> Rect {
     Rect { min: Punto::new(-1_000_000, -1_000_000), max: Punto::new(10_000_000, 10_000_000) }
 }
 
-/// Lo que la Facción `f` tiene en su vista: cada entidad con su cuerpo.
 fn vista_de(n: &Nucleo, f: u32) -> BTreeMap<(i32, String), Cuerpo> {
     Mirada::de(n, Perspectiva::Faccion(f)).contenido(None, todo(), &BTreeMap::new()).into_iter().filter_map(|v| v.cuerpo()).map(|c| (contrato::almacen::clave(&c), c)).collect()
 }
@@ -272,7 +250,6 @@ fn una_caravana_esperando_no_sale_en_el_mapa_de_nadie_y_en_transito_si_pero_su_f
     e.dar(a, Cobre, 100_000);
     let car = e.caravana(a);
     let clave = (TipoEntidad::Caravana as i32, ids::caravana(car));
-    // Una columna de la Facción 2 sobre la plaza de origen: sus ojos alcanzan a la caravana que espera allí.
     let t = e.n.ahora();
     e.n.crear_ejercito(t, "espia", 2, pos(&e.n, a), 500, 100_000).unwrap();
     assert!(vista_de(&e.n, 2).contains_key(&(TipoEntidad::Asentamiento as i32, ids::asentamiento(a))), "los ojos de la Facción 2 están sobre la plaza");
@@ -283,14 +260,12 @@ fn una_caravana_esperando_no_sale_en_el_mapa_de_nadie_y_en_transito_si_pero_su_f
     let (propia, ajena) = (vista_de(&e.n, 1), vista_de(&e.n, 2));
     assert!(!propia.contains_key(&clave), "esperando en el origen no sale en el mapa de su Facción");
     assert!(!ajena.contains_key(&clave), "ni en el de otra Facción con ojos sobre la plaza");
-    // Pero su Facción la tiene entera donde tiene sus caravanas: el ámbito `FACCION`, que reparte por pertenencias.
     assert!(e.n.entidades_de(Ambito::Faccion(1)).contains(&(Clase::Caravana, car)));
     assert!(!e.n.entidades_de(Ambito::Faccion(2)).contains(&(Clase::Caravana, car)));
     let k = e.proyectada(car);
     assert_eq!(k.estado, pb::EstadoCaravana::CaravanaEsperando as i32);
     assert!(k.encargo.is_some());
 
-    // En tránsito sí sale: entera para la suya y avistada, sin encargo, para quien la ve.
     let t = e.n.ahora() + e.tiempo_carga();
     e.n.avanzar_hasta(t);
     assert_eq!(e.estado(car), EstadoCaravana::EnTransito);
@@ -302,14 +277,10 @@ fn una_caravana_esperando_no_sale_en_el_mapa_de_nadie_y_en_transito_si_pero_su_f
     let Some(Cuerpo::Caravana(k)) = ajena.get(&clave) else { panic!("y en el de quien la ve") };
     assert_eq!(k.encargo, None, "la proyección ajena no lleva el encargo");
 
-    // Llega al destino y vuelve a no salir.
     e.viajar(car);
     assert!(!vista_de(&e.n, 1).contains_key(&clave));
 }
 
-// ───────────────────────────── Las órdenes de una plaza ajena ─────────────────────────────
-
-/// Una plaza de la Facción 2 con su Mercado activo y su oro, para comerciar con sus órdenes (Comercio_Caravanas §5.8.8).
 fn ajena_con_mercado(e: &mut Escenario, m: &M) -> u64 {
     let c = con_ajena(e, m);
     e.admin(Comando::FijarNivelFaccion { faccion: 2, nivel: 2 });
@@ -322,19 +293,16 @@ fn ajena_con_mercado(e: &mut Escenario, m: &M) -> u64 {
     c
 }
 
-/// Coloca en la plaza `plaza` (de la Facción 2) una orden de venta o de compra de `cantidad` del recurso a `precio` por unidad.
 fn orden(e: &mut Escenario, plaza: u64, venta: bool, recurso: Recurso, cantidad: i64, precio: i64) -> u64 {
     e.admin(Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad, precio: Some(precio) }).creadas[0]
 }
 
-/// Firma el acuerdo comercial de la Facción 1 con la 2: lo propone el Rey de la 1 y lo acepta el de la 2.
 fn acuerdo(e: &mut Escenario) {
     let (rey_1, rey_2) = (e.n.faccion(1).unwrap().rey.unwrap(), e.n.faccion(2).unwrap().rey.unwrap());
     let propuesta = e.admin(Comando::ProponerAcuerdoComercial { heroe: rey_1, a: 1, b: 2 }).creadas[0];
     e.admin(Comando::ResponderRelacion { heroe: rey_2, propuesta, aceptar: true });
 }
 
-/// Los ids de las órdenes de mercado que la Facción `f` tiene en su vista con el rectángulo `rect`.
 fn ordenes_en_vista(n: &Nucleo, f: u32, rect: Rect) -> Vec<String> {
     let mirada = Mirada::de(n, Perspectiva::Faccion(f));
     let v = mirada.contenido(None, rect, &BTreeMap::new());
@@ -349,12 +317,10 @@ fn un_envio_que_espera_en_una_plaza_ajena_hace_llegar_a_su_faccion_las_ordenes_a
     let c = ajena_con_mercado(&mut e, m);
     acuerdo(&mut e);
     e.dar(a, Cobre, 100_000);
-    // La plaza compra el cobre que trae la caravana (se cumple) y vende madera (queda activa mientras la caravana espera).
     let compra_cobre = orden(&mut e, c, false, Cobre, 100_000, PUNTO / 2);
     let venta_madera = ids::orden_de_mercado(orden(&mut e, c, true, Madera, 100_000, PUNTO));
     let car = e.caravana(a);
     let en_destino = Parada { dejar: vec![LineaDejar { recurso: Cobre, tope: None, precio_min: Some(PUNTO / 2) }], ..Parada::default() };
-    // Un rectángulo que no cubre la plaza: la regla no depende de él.
     let lejos = Rect { min: Punto::new(0, 0), max: Punto::new(1, 1) };
     assert!(!lejos.contiene(pos(&e.n, c)));
 
@@ -363,7 +329,6 @@ fn un_envio_que_espera_en_una_plaza_ajena_hace_llegar_a_su_faccion_las_ordenes_a
     e.n.avanzar_hasta(t);
     assert_eq!(e.estado(car), EstadoCaravana::EnTransito);
 
-    // Llega y espera dentro mientras descarga: vende a la orden de compra y su Facción recibe las activas, con cualquier rectángulo.
     e.viajar(car);
     assert_eq!(e.n.caravana(car).unwrap().encargo.as_ref().map(|x| x.fase), Some(Fase::Descarga));
     assert!(e.n.libro_ordenes().buscar(compra_cobre).is_some_and(|o| o.estado == EstadoOrden::Cumplida), "vendió a la orden de compra");
@@ -373,7 +338,6 @@ fn un_envio_que_espera_en_una_plaza_ajena_hace_llegar_a_su_faccion_las_ordenes_a
     }
     assert!(ordenes_en_vista(&e.n, 3, todo()).is_empty(), "una Facción sin nada dentro no las recibe");
 
-    // Con la guerra el acuerdo se acaba, pero la caravana sigue dentro: sigue recibiéndolas hasta que se va.
     let rey_1 = e.n.faccion(1).unwrap().rey.unwrap();
     e.admin(Comando::DeclararGuerra { heroe: rey_1, a: 1, b: 2 });
     assert!(!e.n.estado().comercian(1, 2));
@@ -381,7 +345,6 @@ fn un_envio_que_espera_en_una_plaza_ajena_hace_llegar_a_su_faccion_las_ordenes_a
         assert_eq!(ordenes_en_vista(&e.n, 1, rect), vec![venta_madera.clone()], "la caravana está dentro");
     }
 
-    // Sale de vuelta: dejan de llegar.
     let fin = e.n.caravana(car).unwrap().encargo.as_ref().and_then(|x| x.fin_paso).expect("descarga en curso");
     e.n.avanzar_hasta(fin);
     assert_eq!(e.estado(car), EstadoCaravana::Retornando);

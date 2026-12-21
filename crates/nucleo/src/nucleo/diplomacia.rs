@@ -1,22 +1,3 @@
-//! Las relaciones entre Facciones en el núcleo (sistema 5, tanda 5D; Diplomacia_Facciones §5, Doc 2.3-2.4.1). Las reglas puras son de `politica` (`relaciones`, `propuestas`,
-//! `tributo`); aquí, las órdenes, lo que arrastran y la reputación que mueven (los `Suceso`s que devuelve `politica`, aplicados en `comercio::reputacion`).
-//!
-//! # Las relaciones viven en `Estado::politica`
-//! Con dirección (en un vasallaje `a` es la señora; en una guerra, quien declaró), estado (`activa`/`rota`, las rotas se conservan), fechas, tributo y quién ofreció la paz. Los
-//! consumidores de siempre (encuentros, defensa, puerta, unirse a batallas, visión compartida, tipo A/B de caravana) miran la clase de la **activa** de cada par con
-//! `Estado::relacion`, que va por el índice del almacén (O(log n)). Los ids de relaciones y propuestas salen del contador común de la partida.
-//!
-//! # Toda agresión exige guerra o la declara (§5.4)
-//! `Atacar` con `declara_guerra` usa la misma declaración que la orden `DeclararGuerra`, con el **arrastre por vasallaje**; contra una aliada es la **traición** de Q2 (rompe la
-//! alianza, −25, y declara la guerra); contra la señora o la vasalla propias se rechaza (`combate.vasallaje`). `DeclararGuerra` contra una aliada exige romper antes.
-//!
-//! # Lo que pasa solo, sin eventos en la cola
-//! - El **tributo** se paga en el paso de minuto de cada plaza vasalla (Q3), en unidades enteras con su resto oculto (`Asentamiento::resto_tributo`); lo que no cabe en la capital de la
-//!   señora se paga igual y se pierde (5A-2).
-//! - Al caer la última plaza de una Facción: el **desarme del señor** (sus vasallajes se rompen) y la **vasalla conquistada** (pasa al conquistador con el mismo tributo), en ese orden.
-//! - La **reputación**: romper una alianza, liberar a la vasalla, la rebelión (a la señora), la traición, la guerra tras romper y la defensa del vasallo, en el instante del hecho; las
-//!   alianzas activas de cada Facción entran en el ritmo de su reputación al cambiar.
-
 use super::*;
 use crate::estado::Dato;
 use crate::estado_militar::Relacion;
@@ -60,7 +41,6 @@ fn de_propuesta(e: ErrorPropuesta) -> (&'static str, &'static str) {
         ErrorPropuesta::YaPendiente => (DIPLOMACIA_YA_PENDIENTE, "ya hay una propuesta de relación pendiente entre las dos"),
         ErrorPropuesta::Caducada => (DIPLOMACIA_PROPUESTA_CADUCADA, "la propuesta caducó"),
         ErrorPropuesta::BatallaAbierta => (DIPLOMACIA_BATALLA_ABIERTA, "alguna de las dos combate en una batalla abierta: se contesta cuando termine"),
-        // Las de la anexión y la fusión (5F) no salen de una propuesta de relación.
         ErrorPropuesta::NoExiste | ErrorPropuesta::Llena | ErrorPropuesta::ReyNoValido | ErrorPropuesta::NombreVacio | ErrorPropuesta::NombreDuplicado | ErrorPropuesta::ProponenteYaNoEsRey => {
             (DIPLOMACIA_PROPUESTA_DESCONOCIDA, "esa propuesta de relación no existe")
         }
@@ -76,44 +56,32 @@ fn tipo_codigo(t: TipoRelacion) -> i64 {
 }
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// La clase de la relación activa entre dos Facciones, si la hay.
     pub fn relacion(&self, a: u32, b: u32) -> Option<Relacion> {
         self.estado.relacion(a, b)
     }
 
-    /// La relación activa entre dos Facciones, entera (con su dirección).
     pub fn relacion_activa(&self, a: u32, b: u32) -> Option<&RelacionPolitica> {
         self.estado.politica.relaciones.activa_entre(a, b)
     }
 
-    /// Una relación por su id, activa o rota.
     pub fn relacion_politica(&self, id: u64) -> Option<&RelacionPolitica> {
         self.estado.politica.relaciones.get(id)
     }
 
-    /// Una propuesta por su id (las caducadas siguen hasta que otra de su clase las poda).
     pub fn propuesta(&self, id: u64) -> Option<&politica::Propuesta> {
         self.estado.politica.propuestas.get(id)
     }
 
-    /// ¿Combate la Facción en alguna batalla abierta (la ataca o la defiende)? Una relación no se acepta mientras tanto (§5.3).
     pub(super) fn faccion_en_batalla(&self, f: u32) -> bool {
         let t = self.estado.ahora;
         self.batallas().any(|b| b.activa(t) && (b.ticket.atacante.faccion == Some(f) || b.ticket.defensor.faccion == Some(f)))
     }
 
-    /// ¿Abre la plaza su almacén a una columna de la Facción `faccion` (`puedeRepostarEn`, Movimiento_Ejercitos §8)? La propia, siempre; una aliada o vasalla (o la señora), si la plaza
-    /// lo permite (`permiteReabastecerAliados`); nadie más.
     pub fn abre_su_almacen_a(&self, plaza: u64, faccion: Option<u32>) -> bool {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return false };
         faccion == Some(a.faccion) || (a.permite_reabastecer_aliados && faccion.is_some_and(|f| matches!(self.estado.relacion(f, a.faccion), Some(Relacion::Alianza | Relacion::Vasallaje))))
     }
 
-    // ───────────────────────────── Ayudas ─────────────────────────────
-
-    /// Las Facciones que una relación nombra existen como entidad: la administración y la guerra al atacar las crean vacías si hace falta (como `FijarNivelFaccion`, decisión 9).
     fn asegurar_facciones(&mut self, t: Instante, fs: &[u32]) {
         let r = self.estado.reglas.economia.politica.clone();
         for &f in fs {
@@ -125,7 +93,6 @@ impl Nucleo {
         }
     }
 
-    /// `autoridadDiplomatica(f)`: el héroe es de la cuenta (y en el mundo) y es Rey o Embajador de `f`. Una Facción que no existe pasa (la orden la rechaza con su código).
     pub(super) fn exigir_autoridad(&self, p: &Peticion, heroe: u64, f: u32) -> Result<(), Respuesta> {
         self.autorizar_heroe(p, heroe, false)?;
         if p.admin {
@@ -149,15 +116,12 @@ impl Nucleo {
         Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, format!("solo el Rey de f-{f}"), self.estado.version))
     }
 
-    /// Aplica los sucesos de reputación que devuelve `politica`, en su orden.
     pub(super) fn aplicar_sucesos(&mut self, t: Instante, sucesos: &[(u32, Suceso)]) {
         for &(f, s) in sucesos {
             self.aplicar_reputacion(t, f, s);
         }
     }
 
-    /// Las alianzas activas de cada Facción entran en el ritmo de su reputación (`bonusPorMinutoAlianzaActiva`): se recuentan cuando cambian. Una Facción sin reputación todavía y sin
-    /// alianzas no la necesita.
     fn recontar_alianzas(&mut self, t: Instante, fs: &[u32]) {
         let rr = self.estado.reglas.economia.comercio.reputacion.clone();
         for &f in fs {
@@ -172,9 +136,6 @@ impl Nucleo {
         }
     }
 
-    /// Una orden de política (la ciudadanía, la diplomacia, la anexión y la fusión) con lo que el registro tiene que saber además de lo que ella toca (5H): las propuestas que crea, contesta,
-    /// retira, poda (las caducadas de su clase, al añadir otra) o descarta el traslado (`Clase::Propuesta`) y los héroes cuyas solicitudes de ingreso cambian (`Heroe.solicitudes_faccion_ids`:
-    /// pedir, contestar, ganar una ciudadanía que las borra todas, la Facción que desaparece con las suyas). Los dos almacenes son pequeños: se comparan los de antes y los de después.
     pub(super) fn con_lo_politico<R>(&mut self, orden: impl FnOnce(&mut Self) -> R) -> R {
         let foto = |n: &Self| -> (BTreeSet<u64>, BTreeSet<(u64, u32)>) {
             let pol = &n.estado.politica;
@@ -188,8 +149,6 @@ impl Nucleo {
         r
     }
 
-    /// Al cerrar la versión: las Facciones de la Liga de cada extremo de una relación tocada que une en la Liga (5H; una guerra no la cambia, 2026-11-11). Al nacer una relación, la Liga nueva contiene a las dos de antes; al acabar, la de antes es
-    /// la unión de las dos nuevas: marcar las Ligas de después basta. Una Facción que desaparece rompe sus relaciones, así que también pasa por aquí.
     pub(super) fn marcar_ligas(&mut self) {
         let extremos: BTreeSet<u32> = self.tr.tocados.de(Clase::Relacion).iter().filter_map(|&id| self.estado.politica.relaciones.get(id)).filter(|r| politica::liga::une(r)).flat_map(|r| [r.a, r.b]).collect();
         let mut marcadas: BTreeSet<u32> = BTreeSet::new();
@@ -202,13 +161,11 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Faccion, marcadas.into_iter().map(u64::from));
     }
 
-    /// La Liga de `f` (Diplomacia §5.7), entre las Facciones que existen como entidad (como `ligas`).
     pub fn liga_de(&self, f: u32) -> Option<politica::liga::Liga> {
         let fs = &self.estado.politica.facciones;
         politica::liga::liga_de(&self.estado.politica.relaciones, f, |x| fs.existe(x))
     }
 
-    /// Lo que cambia con una relación: ella, sus dos Facciones y, si es una alianza, el ritmo de su reputación.
     pub(super) fn tocar_relacion(&mut self, t: Instante, id: u64) {
         let Some(r) = self.estado.politica.relaciones.get(id) else { return };
         let (a, b, alianza) = (r.a, r.b, r.tipo == TipoRelacion::Alianza);
@@ -226,7 +183,6 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { facciones, valores, ..EventoNucleo::nuevo(codigo, t, datos) });
     }
 
-    /// Una guerra recién declarada: sus relaciones y Facciones, y el hecho `diplomacia.guerra_declarada` con las arrastradas (`GuerraDeclarada.arrastradas_ids`).
     fn anotar_guerra(&mut self, t: Instante, g: &Guerra, traicion: bool) {
         for &id in &g.relaciones {
             self.tocar_relacion(t, id);
@@ -239,7 +195,6 @@ impl Nucleo {
         self.hecho_de_relacion(t, "diplomacia.guerra_declarada", todas, datos, vec![("arrastradas", arrastradas)]);
     }
 
-    /// Declarar la guerra rompe el acuerdo comercial del par y descarta su propuesta pendiente (Diseño de comercio y caravanas §4).
     fn acabar_comercio_por_guerra(&mut self, t: Instante, a: u32, b: u32) {
         let pendientes = self.estado.politica.descartar_propuestas_de_acuerdo(a, b);
         self.tr.tocar_todos(Clase::Propuesta, pendientes);
@@ -248,7 +203,6 @@ impl Nucleo {
         }
     }
 
-    /// Un acuerdo comercial roto: las dos Facciones cambian (lo proyectan) y el hecho `diplomacia.acuerdo_roto` con quién lo rompió (nadie, si fue la guerra o una anexión o fusión).
     pub(super) fn anotar_acuerdo_roto(&mut self, t: Instante, a: u32, b: u32, por: Option<u32>) {
         self.tr.tocar_todos(Clase::Faccion, [u64::from(a), u64::from(b)]);
         let mut datos = vec![("faccionA", i64::from(a)), ("faccionB", i64::from(b))];
@@ -256,7 +210,6 @@ impl Nucleo {
         self.hecho_de_relacion(t, "diplomacia.acuerdo_roto", vec![a, b], datos, vec![]);
     }
 
-    /// Una relación rota (alianza o vasallaje): el hecho `diplomacia.relacion_rota` con quién la rompió.
     fn anotar_ruptura(&mut self, t: Instante, id: u64, por: Option<u32>) {
         self.tocar_relacion(t, id);
         let r = self.estado.politica.relaciones.get(id).expect("existe").clone();
@@ -265,7 +218,6 @@ impl Nucleo {
         self.hecho_de_relacion(t, "diplomacia.relacion_rota", vec![r.a, r.b], datos, vec![]);
     }
 
-    /// Ids del contador común para lo que la regla vaya a crear: se piden mirando y solo se gastan si la regla lo acepta (una orden rechazada no deja rastro).
     pub(super) fn ids_desde(&self) -> impl FnMut() -> u64 {
         let mut siguiente = self.estado.siguiente_id;
         move || {
@@ -274,22 +226,16 @@ impl Nucleo {
         }
     }
 
-    /// Gasta los ids que usaron las relaciones nuevas (las de `ids_desde`).
     pub(super) fn gastar_ids_hasta(&mut self, mayor: Option<u64>) {
         if let Some(m) = mayor {
             self.estado.siguiente_id = self.estado.siguiente_id.max(m + 1);
         }
     }
 
-    // ───────────────────────────── La guerra al atacar ─────────────────────────────
-
-    /// El arrastre que vería quien ataca sin estar en guerra (`guerra.confirmar`): las Facciones del bando del objetivo que entrarían por vasallaje.
     pub(super) fn arrastre_de(&self, atacante: u32, objetivo: u32) -> Vec<u32> {
         self.estado.politica.relaciones.arrastre(atacante, objetivo)
     }
 
-    /// Declara la guerra de toda agresión (`atacar` con `declara_guerra`, §5.4): con el arrastre; contra una aliada, la traición de Q2. `comprobar_agresion` ya miró que no haya un
-    /// vasallaje entre las dos ni una guerra; las Facciones que no existan como entidad nacen vacías (las del andamiaje).
     pub(super) fn declarar_guerra(&mut self, t: Instante, atacante: u32, contra: u32) {
         self.asegurar_facciones(t, &[atacante, contra]);
         let rr = self.estado.reglas.economia.comercio.reputacion.clone();
@@ -304,10 +250,6 @@ impl Nucleo {
         self.anotar_guerra(t, &guerra, alianza_rota.is_some());
     }
 
-    // ───────────────────────────── Lo que pasa al caer una Facción ─────────────────────────────
-
-    /// En el instante en que `f` pierde su última plaza (§5.5, C7), en este orden: el **desarme del señor** (sus vasallajes se rompen, sin reputación ni guerra) y la **vasalla
-    /// conquistada** (si era vasalla y la derrotó otra Facción, pasa a ella con el mismo tributo).
     pub(super) fn diplomacia_tras_derrota(&mut self, t: Instante, f: u32) {
         for (id, vasalla) in self.estado.politica.relaciones.liberar_vasallas_de(f) {
             self.tocar_relacion(t, id);
@@ -316,7 +258,6 @@ impl Nucleo {
         self.pasar_vasalla_conquistada(t, f);
     }
 
-    /// `pasarVasallasConquistadas` para `vasalla` (al caer su última plaza, o al aceptar una señora nueva sin tener plazas: Diplomacia §12).
     fn pasar_vasalla_conquistada(&mut self, t: Instante, vasalla: u32) {
         if self.plazas_de(vasalla).next().is_some() {
             return;
@@ -332,7 +273,6 @@ impl Nucleo {
         self.hecho_de_relacion(t, "diplomacia.vasallo_conquistado", vec![c.conquistadora, c.vasalla, c.senora_anterior], datos, vec![]);
     }
 
-    /// Defender al vasallo (§5.9) tras un combate cuyo defensor es de la Facción `vasalla`: `defensores` son los héroes que defendieron (con Unity, los que participaron).
     pub(super) fn defensa_de_vasallo(&mut self, t: Instante, vasalla: Option<u32>, defensores: &[u64], gano_el_defensor: bool) {
         let Some(v) = vasalla else { return };
         if self.estado.politica.relaciones.senora_de(v).is_none() {
@@ -343,11 +283,6 @@ impl Nucleo {
         self.aplicar_sucesos(t, &sucesos);
     }
 
-    // ───────────────────────────── El tributo ─────────────────────────────
-
-    /// El tributo de la plaza `id` en su paso de minuto (Q3): si su Facción es vasalla con un tributo pactado, paga su parte (lo pactado entre sus plazas, en unidades enteras con resto
-    /// oculto, sin pasar de su stock) a la capital de la señora; lo que no cabe allí se pierde (5A-2). Sin capital, no paga. Un hecho por plaza que paga algo. No marca nada en el registro:
-    /// los almacenes son del interior de cada plaza, que va por su propia secuencia de pasos de minuto.
     pub(super) fn pagar_tributo(&mut self, id: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&id) else { return };
         let Some(rel) = self.estado.politica.relaciones.vasallaje_de(a.faccion) else { return };
@@ -380,10 +315,6 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![id, capital], facciones: vec![senora.min(vasalla), senora.max(vasalla)], ..EventoNucleo::nuevo("diplomacia.tributo_pagado", t, datos) });
     }
 
-    // ───────────────────────────── La administración ─────────────────────────────
-
-    /// `fijarRelacion` (andamiaje de administración, decisión 9 del plan del sistema 5): rompe la relación activa del par (si la hay) y crea la pedida, con `a` como señora o declarante,
-    /// sin propuesta, sin arrastre y sin reputación. Las Facciones que no existen nacen vacías. Sin relación (`None`), solo rompe.
     pub(super) fn fijar_relacion(&mut self, t: Instante, a: u32, b: u32, relacion: Option<Relacion>) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         if a == b {
@@ -424,9 +355,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    // ───────────────────────────── Órdenes ─────────────────────────────
-
-    /// Las órdenes de diplomacia (144-152). Los rechazos y «sin cambios» salen como `Err` sin haber tocado el estado.
     pub(super) fn ejecutar_diplomacia(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |(c, m): (&'static str, &'static str)| Respuesta::rechazo(c, m, v);
@@ -471,7 +399,6 @@ impl Nucleo {
                     self.avance(t, Dueno::Faccion(b), "aliados", 1);
                 }
                 if pacto == Pacto::Vasallaje {
-                    // Una vasalla sin plazas derrotada por otra pasa a quien la derrotó (Diplomacia §12: `derrotadaPor` no caduca mientras no tenga plaza).
                     self.pasar_vasalla_conquistada(t, b);
                 }
                 Ok(vec![])
@@ -574,7 +501,6 @@ impl Nucleo {
         }
     }
 
-    /// Contesta una propuesta de acuerdo comercial (`ResponderRelacion` sobre una de esa clase): rechazarla o aceptarla, que firma el acuerdo. No hay relación ni reputación. En sus hechos, `tipo` 2 es el acuerdo.
     fn responder_acuerdo(&mut self, t: Instante, heroe: u64, propuesta: u64, aceptar: bool, a: u32, b: u32) -> Result<Vec<u64>, Respuesta> {
         let batalla = self.faccion_en_batalla(a) || self.faccion_en_batalla(b);
         let firmado = self.estado.politica.responder_acuerdo(propuesta, aceptar, batalla, t).map_err(|e| {
@@ -587,7 +513,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// La propuesta de relación `id`, vigente: `(a, b, pacto)`; sin pacto, es un acuerdo comercial.
     fn propuesta_de_relacion(&self, id: u64, t: Instante) -> Result<(u32, u32, Option<Pacto>), Respuesta> {
         let v = self.estado.version;
         let p = self.estado.politica.propuestas.vigente(id, t).map_err(|e| {
@@ -601,7 +526,6 @@ impl Nucleo {
         }
     }
 
-    /// La rebelión expira, sin penalizar a nadie, los trueques **activos** entre plazas de la señora y de la vasalla (§5.5).
     fn expirar_trueques_entre(&mut self, t: Instante, f: u32, g: u32) {
         let faccion = |p: u32| self.estado.asentamientos.get(&u64::from(p)).map(|a| a.faccion);
         let entre: Vec<(u64, u32)> = self

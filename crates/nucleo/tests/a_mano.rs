@@ -1,8 +1,3 @@
-//! El almacén personal y las caravanas a mano (5G-a, 2026-10-24; Movimiento_Ejercitos §3.3 y §9, Heroe_Y_Tropa §4.4): `guardarEnAlmacenPersonal`, `sacarDelAlmacenPersonal`, `cargarCaravana`,
-//! `soltarCaravana` y `reclamarCaravana`, cada una con sus rechazos y con la conservación (lo que sale de un sitio entra en el otro, en unidades enteras). Portadas de
-//! `residenciaMercenaria.test.ts` («almacén personal»), `comandosMercenarios.test.ts` y `avanzarEjercitos.test.ts` (`cargarCaravanaAdjunta`, `soltarCaravana`) del TypeScript. Sobre el artefacto
-//! de mundo real (`generador/salida/mundo/mundo-*.bin`); se omiten si no está. Las pruebas por el WebSocket real están al final.
-
 mod comun;
 
 use asentamiento::catalogo::Tipo;
@@ -43,10 +38,8 @@ fn codigo(r: &Respuesta) -> &'static str {
     }
 }
 
-/// Los datos enteros de un hecho y su texto `sentido`, si lo lleva.
 type Hecho = (Vec<(&'static str, i64)>, Option<String>);
 
-/// Cada hecho `codigo`.
 fn hechos(n: &Nucleo, codigo: &str) -> Vec<Hecho> {
     n.cambios_desde(0)
         .unwrap()
@@ -72,7 +65,6 @@ impl Esc {
     fn ord(&mut self, actor: &str, c: Comando) -> Respuesta {
         self.cuenta += 1;
         let p = Peticion::nueva(actor, &format!("o{}", self.cuenta), c);
-        // Andamiaje (5E): una orden de plaza de quien mandaba en ella antes del sistema 5 se da como administración (`comun::mandaba`).
         let p = if actor == "admin" || comun::mandaba(&self.n, actor, &p.comando) { p.de_admin() } else { p };
         let t = self.n.ahora();
         self.n.aplicar_en(t, p)
@@ -107,9 +99,7 @@ impl Esc {
     fn contenido(&self, k: u64, r: Recurso) -> i64 {
         self.n.caravana(k).unwrap().contenido.get(&r).copied().unwrap_or(0)
     }
-    /// La columna marcha hasta `destino` y llega.
     fn llevar(&mut self, cuenta: &str, col: u64, destino: Punto) {
-        // Si ya está (en el contorno de la plaza a la que va), no cambia nada.
         let r = self.ord(cuenta, Comando::MarcharA { ejercito: col, destino });
         assert!(r.aceptada() || r.resultado == Resultado::SinCambios, "{r:?}");
         if let Some(fin) = self.n.ejercito(col).unwrap().plan.fin() {
@@ -122,19 +112,15 @@ impl Esc {
     }
 }
 
-/// Funda en `p` una plaza de `faccion` con una columna de administración de `dueno`.
 fn fundar(e: &mut Esc, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let t = e.n.ahora();
     let col = e.n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
     let lider = e.n.ejercito(col).unwrap().columna.lider;
     let plaza = e.ok(dueno, Comando::Fundar { ejercito: col }).creadas[0];
-    // La plaza nace sin Gobernador (2026-12-11): la administración le da el Líder, como hacía de oficio el motor.
     e.ok("admin", Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider });
     plaza
 }
-
-// ───────────────────────────── 1. El almacén personal, en un campamento ─────────────────────────────
 
 #[test]
 fn el_almacen_personal_se_llena_y_se_vacia_con_el_carro_dentro_o_a_la_puerta_de_la_residencia_sin_crear_ni_perder_nada() {
@@ -143,7 +129,6 @@ fn el_almacen_personal_se_llena_y_se_vacia_con_el_carro_dentro_o_a_la_puerta_de_
     let ana = e.heroe("ana", 0);
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(1) });
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: ana, recurso: Madera, cantidad: 300_000 });
-    // Dentro de su residencia también (decisión del autor 5G-a-2): el carro es el que lleva consigo, de 500 u.
     let con_el = |e: &Esc, r| e.n.heroe(ana).unwrap().carro.get(&r).copied().unwrap_or(0);
     assert_eq!(e.no("ana", Comando::GuardarEnAlmacenPersonal { heroe: ana, recurso: Madera, cantidad: 10_000 }), rechazos::CARRO_NO_LLEVA, "aún no lleva nada");
     e.ok("ana", Comando::SacarDelAlmacenPersonal { heroe: ana, recurso: Madera, cantidad: 20_000 });
@@ -155,12 +140,10 @@ fn el_almacen_personal_se_llena_y_se_vacia_con_el_carro_dentro_o_a_la_puerta_de_
     e.ok("ana", Comando::GuardarEnAlmacenPersonal { heroe: ana, recurso: Piedra, cantidad: 485_000 });
     assert_eq!((e.personal(ana, Piedra), con_el(&e, Piedra)), (600_000, 0));
     assert_eq!(hechos(&e.n, "heroe.almacen_personal").len(), 4);
-    // Sale con el carro que trajo (15 de madera) más lo que carga del almacén.
     let col = e.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: ana, escuadras: vec![], carga: vec![(Madera, 185_000)], politica: Politica::Aceptar, caravana_fundacion: None }).creadas[0];
     let madera = |e: &Esc| e.personal(ana, Madera) + e.carro(col, Madera);
     assert_eq!((e.personal(ana, Madera), e.carro(col, Madera), madera(&e)), (100_000, 200_000, 300_000));
 
-    // Guarda lo pedido en unidades enteras (50,7 → 50) y lo saca hasta lo que cabe en el carro.
     e.ok("ana", Comando::GuardarEnAlmacenPersonal { heroe: ana, recurso: Madera, cantidad: 50_700 });
     assert_eq!((e.personal(ana, Madera), e.carro(col, Madera), madera(&e)), (150_000, 150_000, 300_000));
     let cap = e.n.capacidad_de_carga(col).unwrap();
@@ -170,12 +153,10 @@ fn el_almacen_personal_se_llena_y_se_vacia_con_el_carro_dentro_o_a_la_puerta_de_
     let h = hechos(&e.n, "heroe.almacen_personal").split_off(4);
     assert_eq!(h.iter().map(|(d, s)| (dato(d, "heroe") as u64, dato(d, "cantidad"), s.clone().unwrap())).collect::<Vec<_>>(), vec![(ana, 50_000, "guarda".into()), (ana, 40_000, "saca".into())]);
     assert_eq!(dato(&h[0].0, "recurso"), dato(&h[1].0, "recurso"));
-    // Con el carro lleno no se saca; sin nada guardado de un recurso, tampoco.
     assert_eq!(e.no("ana", Comando::SacarDelAlmacenPersonal { heroe: ana, recurso: Madera, cantidad: 1_000 }), rechazos::CARRO_LLENO);
     assert_eq!(e.no("ana", Comando::SacarDelAlmacenPersonal { heroe: ana, recurso: Oro, cantidad: 1_000 }), rechazos::ALMACEN_SIN_EXISTENCIAS);
 
-    // El tope del almacén es en total, de cualquier recurso: con 10 de hueco entran 10 de piedra y luego nada.
-    let hueco = 2_000_000 - 110_000 - 600_000 - 10_000; // 2.000 desde el 2026-11-05
+    let hueco = 2_000_000 - 110_000 - 600_000 - 10_000;
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: ana, recurso: Oro, cantidad: hueco });
     let piedra = |e: &Esc| e.personal(ana, Piedra) + e.carro(col, Piedra);
     let antes = piedra(&e);
@@ -187,7 +168,6 @@ fn el_almacen_personal_se_llena_y_se_vacia_con_el_carro_dentro_o_a_la_puerta_de_
     assert_eq!(e.no("ana", Comando::GuardarEnAlmacenPersonal { heroe: ana, recurso: Madera, cantidad: 999 }), rechazos::CANTIDAD_NO_POSITIVA, "menos de una unidad");
     assert_eq!(e.no("ana", Comando::GuardarEnAlmacenPersonal { heroe: ana, recurso: Madera, cantidad: -5_000 }), rechazos::CANTIDAD_NO_POSITIVA);
 
-    // Solo el Líder (el carro es común): beto se une en campo y no puede.
     let beto = e.heroe("beto", 0);
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: beto, faccion: Some(1) });
     e.ok("beto", Comando::SalirDelCampamento { campamento: 0, heroe: beto, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
@@ -195,16 +175,13 @@ fn el_almacen_personal_se_llena_y_se_vacia_con_el_carro_dentro_o_a_la_puerta_de_
     assert_eq!(e.n.heroe(beto).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(col));
     assert_eq!(e.no("beto", Comando::GuardarEnAlmacenPersonal { heroe: beto, recurso: Madera, cantidad: 1_000 }), rechazos::COLUMNA_SOLO_EL_LIDER);
     assert_eq!(e.no("beto", Comando::Desechar { heroe: beto, caravana: None, recurso: Madera, cantidad: None }), rechazos::COLUMNA_SOLO_EL_LIDER);
-    // Tampoco paga con ese carro en el campamento: ni compra ni recluta con el oro del Líder (revisión del 2026-11-29, hallazgo 21).
     assert_eq!(e.no("beto", Comando::ComprarEnCampamento { heroe: beto, campamento: 0, recurso: Cobre, cantidad: 1_000, pagar_con: Some(PagarCon::Carro) }), rechazos::COLUMNA_SOLO_EL_LIDER);
     assert_eq!(e.no("beto", Comando::ReclutarEnCampamento { heroe: beto, tropa: Tropa::MiliciaLanceros, pagar_con: PagarCon::Carro }), rechazos::COLUMNA_SOLO_EL_LIDER);
-    // Ni compra en la taberna del campamento, de visita, con el carro de la columna (hallazgo 99: la prueba que le faltaba al 78).
     e.ok("admin", Comando::FijarResidencia { heroe: beto, residencia: None });
     let mirada = Comando::ComprarMirada { heroe: beto, origen: nucleo::memoria::OrigenIntel::Campamento(0), centro: campamento(&m.0, 0) };
     assert_eq!(e.no("beto", mirada), rechazos::COLUMNA_SOLO_EL_LIDER);
     assert_eq!(e.no("beto", Comando::SacarDelAlmacenPersonal { heroe: ana, recurso: Oro, cantidad: 1_000 }), rechazos::NO_AUTORIZADO, "el héroe no es suyo");
 
-    // Lejos de la puerta de su residencia, no; y sin residencia no hay almacén.
     let lejos = en_tierra(&m.0, campamento(&m.0, 0), 30_000, 0);
     e.llevar("ana", col, lejos);
     assert_eq!(e.no("ana", Comando::SacarDelAlmacenPersonal { heroe: ana, recurso: Oro, cantidad: 1_000 }), rechazos::ALMACEN_PERSONAL_FUERA_DE_TU_RESIDENCIA);
@@ -227,14 +204,12 @@ fn si_reside_en_una_plaza_su_almacen_personal_esta_a_la_puerta_de_esa_plaza() {
     let col = e.ok("ana", Comando::SalirAlMundo { asentamiento: a, heroe: ana, escuadras: vec![], carga: vec![(Madera, 20_000)] }).creadas[0];
     e.ok("ana", Comando::GuardarEnAlmacenPersonal { heroe: ana, recurso: Madera, cantidad: 15_000 });
     assert_eq!((e.personal(ana, Madera), e.carro(col, Madera)), (15_000, 5_000));
-    // La puerta del campamento donde nació ya no es su residencia.
     e.llevar("ana", col, campamento(&m.0, 0));
     assert_eq!(e.no("ana", Comando::SacarDelAlmacenPersonal { heroe: ana, recurso: Madera, cantidad: 1_000 }), rechazos::ALMACEN_PERSONAL_FUERA_DE_TU_RESIDENCIA);
 }
 
 #[test]
 fn dentro_del_campamento_el_fondo_y_el_mercado_ven_el_carro_que_lleva_el_heroe() {
-    // 2026-11-02 (pedido del autor): dentro del campamento, aportar al fondo y comprar en su mercado pueden ir con el carro, no solo con el almacén personal.
     let m = con_mundo!();
     let mut e = Esc::nuevo(m);
     let ana = e.heroe("ana", 0);
@@ -247,37 +222,29 @@ fn dentro_del_campamento_el_fondo_y_el_mercado_ven_el_carro_que_lleva_el_heroe()
     let fondo = |e: &Esc, r| e.n.estado().fundacion.fondos.get(&0).and_then(|f| f.get(&ana)).and_then(|m| m.get(&r)).copied().unwrap_or(0);
     assert_eq!((con_el(&e, Madera), con_el(&e, Oro), e.personal(ana, Madera)), (30_000, 100_000, 70_000));
 
-    // El fondo: del carro que lleva dentro (antes pedía la columna a la puerta) y de vuelta a él.
     e.ok("ana", Comando::AportarARefundacion { heroe: ana, recurso: Madera, cantidad: 20_000, lado: LadoDelFondo::Carro });
     assert_eq!((con_el(&e, Madera), fondo(&e, Madera), e.personal(ana, Madera)), (10_000, 20_000, 70_000));
     e.ok("ana", Comando::RetirarDeRefundacion { heroe: ana, recurso: Madera, cantidad: 5_000, lado: LadoDelFondo::Carro });
     assert_eq!((con_el(&e, Madera), fondo(&e, Madera)), (15_000, 15_000));
     assert_eq!(e.no("ana", Comando::AportarARefundacion { heroe: ana, recurso: Estano, cantidad: 1_000, lado: LadoDelFondo::Carro }), rechazos::CARRO_NO_LLEVA);
 
-    // El mercado: con `pagar_con: Carro` paga con el oro del carro y la compra va al carro; el almacén personal no se toca.
     let personal_antes = e.n.heroe(ana).unwrap().almacen_personal.clone();
     let oro = con_el(&e, Oro);
     e.ok("ana", Comando::ComprarEnCampamento { heroe: ana, campamento: 0, recurso: Cobre, cantidad: 5_000, pagar_con: Some(PagarCon::Carro) });
     assert_eq!(con_el(&e, Cobre), 5_000);
     assert!(con_el(&e, Oro) < oro, "pagó con el oro del carro");
     assert_eq!(e.n.heroe(ana).unwrap().almacen_personal, personal_antes);
-    // El residente que paga con el carro sigue con su cupo diario y no compra trigo para el carro.
     assert_eq!(e.no("ana", Comando::ComprarEnCampamento { heroe: ana, campamento: 0, recurso: Trigo, cantidad: 1_000, pagar_con: Some(PagarCon::Carro) }), rechazos::MERCENARIOS_TRIGO_NO_VA_AL_CARRO);
-    // Sin lado, el residente sigue pagando con su almacén personal.
     let carro_antes = e.n.heroe(ana).unwrap().carro.clone();
     e.ok("ana", Comando::ComprarEnCampamento { heroe: ana, campamento: 0, recurso: Cobre, cantidad: 2_000, pagar_con: None });
     assert_eq!((e.personal(ana, Cobre), &e.n.heroe(ana).unwrap().carro), (2_000, &carro_antes));
 
-    // Sin residir aquí no hay almacén personal ni carro que trajera: dentro y sin columna, nada que pagar.
     e.ok("admin", Comando::FijarResidencia { heroe: ana, residencia: None });
     assert_eq!(e.no("ana", Comando::ComprarEnCampamento { heroe: ana, campamento: 0, recurso: Cobre, cantidad: 1_000, pagar_con: Some(PagarCon::AlmacenPersonal) }), rechazos::ALMACEN_PERSONAL_FUERA_DE_TU_RESIDENCIA);
     assert_eq!(e.no("ana", Comando::ComprarEnCampamento { heroe: ana, campamento: 0, recurso: Cobre, cantidad: 1_000, pagar_con: None }), rechazos::HEROE_SIN_COLUMNA);
     assert_eq!(e.no("ana", Comando::AportarARefundacion { heroe: ana, recurso: Madera, cantidad: 1_000, lado: LadoDelFondo::Carro }), rechazos::HEROE_SIN_COLUMNA);
 }
 
-// ───────────────────────────── 2. Cargar, soltar y reclamar caravanas ─────────────────────────────
-
-/// Una plaza de la Facción 1 con Mercado activo, «ana» residente con una milicia y su ejército a la puerta con una caravana de la plaza enganchada; y otra plaza de la Facción 1 lejos.
 struct ConCaravana {
     e: Esc,
     a: u64,
@@ -288,7 +255,6 @@ struct ConCaravana {
 }
 
 fn con_caravana(m: &M) -> ConCaravana {
-    // Sin campamentos que aparecen solos: el saqueo de una caravana abre una convocatoria que bloquea a la columna al cruzar uno (Orden_Publico §7.6).
     let a = arranque(m);
     let mut e = Esc { n: Nucleo::nuevo(Arranque { reglas: comun::sin_bandidos_que_aparecen(a.reglas.clone()), ..a }), cuenta: 0 };
     let pa = sitio_rico(&e.n, &m.0, 0, 1);
@@ -334,7 +300,6 @@ fn cargar_una_caravana_adjunta_saca_del_almacen_de_la_plaza_a_cuya_puerta_esta_l
     let h = hechos(&e.n, "ejercito.caravana_cargada");
     assert_eq!((dato(&h[0].0, "caravana") as u64, dato(&h[0].0, "plaza") as u64, dato(&h[0].0, "cargado")), (k, a, 20_000));
 
-    // Rechazos: menos de una unidad, sin existencias, otra plaza lejos, otra Facción y quien no va en la columna.
     assert_eq!(e.no("ana", cargar(Piedra, 500, a)), rechazos::CANTIDAD_NO_POSITIVA);
     assert_eq!(e.almacen(a, LingoteBronce), 0);
     assert_eq!(e.no("ana", cargar(LingoteBronce, 5_000, a)), rechazos::ALMACEN_SIN_EXISTENCIAS);
@@ -347,7 +312,6 @@ fn cargar_una_caravana_adjunta_saca_del_almacen_de_la_plaza_a_cuya_puerta_esta_l
     assert_eq!(e.no("ana", Comando::CargarCaravana { ejercito: 999, caravana: k, asentamiento: a, recurso: Piedra, cantidad: 5_000 }), rechazos::EJERCITO_DESCONOCIDO);
     assert_eq!(e.no("ana", Comando::CargarCaravana { ejercito: ej, caravana: 999, asentamiento: a, recurso: Piedra, cantidad: 5_000 }), rechazos::CARAVANA_DESCONOCIDA);
 
-    // El carro común ya puede ocupar parte del hueco de la adjunta: con la columna a 5 u. de su límite solo entran 5, aunque la caravana tenga más sitio.
     let libre = e.n.capacidad_de_carga(ej).unwrap() - e.n.ejercito(ej).unwrap().columna.carga.values().sum::<i64>();
     e.ok("admin", Comando::DarSuministro { ejercito: ej, recurso: Trigo, cantidad: libre - 5_000 });
     e.dar(a, Piedra, 50_000);
@@ -360,14 +324,12 @@ fn cargar_una_caravana_adjunta_saca_del_almacen_de_la_plaza_a_cuya_puerta_esta_l
 
 #[test]
 fn una_adjunta_llena_no_da_espacio_a_la_columna() {
-    // Decisión del autor 5G-a-4: cada carro tiene un espacio fijo y nunca se llena por encima de su límite.
     let m = con_mundo!();
     let ConCaravana { mut e, a, ej, k, .. } = con_caravana(m);
     let cargar = |cantidad| Comando::CargarCaravana { ejercito: ej, caravana: k, asentamiento: a, recurso: Piedra, cantidad };
     let un_carro = militar::Reglas::cargar().logistica.capacidad_carro;
     e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
     assert!(e.n.capacidad_de_carga(ej).unwrap() > un_carro, "vacía, la adjunta suma su capacidad");
-    // Se llena hasta su capacidad y entonces se rechaza; lo cargado sigue siendo lo que salió del almacén.
     let mut llena = false;
     for _ in 0..40 {
         e.dar(a, Piedra, 500_000);
@@ -382,7 +344,6 @@ fn una_adjunta_llena_no_da_espacio_a_la_columna() {
     let cargado: i64 = hechos(&e.n, "ejercito.caravana_cargada").iter().map(|(d, _)| dato(d, "cargado")).sum();
     assert_eq!(e.contenido(k, Piedra), cargado);
     assert_eq!(e.n.capacidad_de_carga(ej), Some(un_carro), "llena, no da espacio: queda el carro del héroe");
-    // El botín o lo que se le dé solo entra en el carro del héroe.
     e.ok("admin", Comando::DarSuministro { ejercito: ej, recurso: Trigo, cantidad: 10 * un_carro });
     assert_eq!(e.n.ejercito(ej).unwrap().columna.carga.values().sum::<i64>(), un_carro);
 }
@@ -400,12 +361,10 @@ fn soltar_una_caravana_solo_vale_dentro_de_la_plaza_donde_entro_la_columna_y_en_
     assert_eq!(e.no("ana", soltar(beto)), rechazos::NO_AUTORIZADO, "el héroe de otro");
     assert_eq!(e.no("beto", soltar(beto)), rechazos::NO_AUTORIZADO, "quien no va en la columna");
 
-    // Solo dentro de una plaza (decisión del autor 5G-a-5): a su puerta, que es fuera, no; en mundo abierto, tampoco.
     assert_eq!(e.no("ana", soltar(ana)), rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "a la puerta");
     let pos = e.n.estado().asentamientos[&a].posicion;
     e.llevar("ana", ej, en_tierra(&m.0, pos, 30_000, 0));
     assert_eq!(e.no("ana", soltar(ana)), rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "en mundo abierto");
-    // Entra de visita en C, otra plaza de su Facción (la caravana es de A): la caravana sigue enganchada y, al soltarla dentro, queda aparcada en C con lo que llevaba.
     let pc = e.n.estado().asentamientos[&c].posicion;
     e.llevar("ana", ej, pc);
     e.ok("ana", Comando::Guarnecer { asentamiento: c, heroe: ana });
@@ -418,7 +377,6 @@ fn soltar_una_caravana_solo_vale_dentro_de_la_plaza_donde_entro_la_columna_y_en_
     let h = hechos(&e.n, "ejercito.caravana_soltada");
     assert_eq!((h.len(), dato(&h[0].0, "caravana") as u64, dato(&h[0].0, "plaza") as u64, dato(&h[0].0, "heroe") as u64), (1, k, c, ana));
 
-    // Dentro de C engancha una caravana de C (la columna sigue a su puerta) y la suelta: en su origen vuelve a la flota, `disponible` (entrada 84, 2026-12-02).
     e.dar(c, Madera, 350_000);
     e.ok("admin", Comando::AnadirEdificio { asentamiento: c, tipo: Tipo::Mercado });
     e.avanzar(9 * HORA);
@@ -438,9 +396,6 @@ fn soltar_una_caravana_solo_vale_dentro_de_la_plaza_donde_entro_la_columna_y_en_
 
 #[test]
 fn al_entrar_en_su_plaza_la_caravana_vuelve_a_la_flota_y_su_carga_va_al_almacen_hasta_donde_quepa() {
-    // El fallo que halló el autor el 2026-12-02 (cliente 0.235): salió con un ejército, enganchó y cargó una caravana de su plaza, volvió, entró y la caravana siguió
-    // «Con un ejército». Entrada 84: al entrar en su origen se desengancha y queda `disponible`; lo que lleva va al almacén y lo que no cabe se queda dentro; lo que la columna
-    // ya no puede llevar sin ella también va al almacén.
     let m = con_mundo!();
     let ConCaravana { mut e, a, ana, ej, k, .. } = con_caravana(m);
     let un_carro = militar::Reglas::cargar().logistica.capacidad_carro;
@@ -449,7 +404,6 @@ fn al_entrar_en_su_plaza_la_caravana_vuelve_a_la_flota_y_su_carga_va_al_almacen_
     e.ok("ana", Comando::CargarCaravana { ejercito: ej, caravana: k, asentamiento: a, recurso: Piedra, cantidad: 30_000 });
     e.ok("admin", Comando::DarSuministro { ejercito: ej, recurso: Madera, cantidad: un_carro + 7_000 });
     assert_eq!(e.carro(ej, Madera), un_carro + 7_000, "la columna lleva más de un carro gracias a la caravana");
-    // El almacén de A, lleno de piedra: la de la caravana no cabe.
     e.dar(a, Piedra, 1_000_000_000_000);
     let (piedra, madera) = (e.almacen(a, Piedra), e.almacen(a, Madera));
     e.ok("ana", Comando::Guarnecer { asentamiento: a, heroe: ana });
@@ -479,14 +433,11 @@ fn reclamar_solo_vale_para_la_caravana_de_fundacion_que_vuelve_sola() {
 
 #[test]
 fn renombrar_una_caravana_recorta_el_nombre_lo_proyecta_y_viaja_en_la_foto() {
-    // 2026-11-02 (pedido del autor): el nombre es presentación; como el de una plaza, pero sin mirar si otra se llama igual.
     let m = con_mundo!();
     let ConCaravana { mut e, a, k, .. } = con_caravana(m);
     let nombre = |e: &Esc| e.n.caravana(k).unwrap().nombre.clone();
     let proyectado = |e: &Esc| nucleo::proyeccion::propios::caravana(&e.n, e.n.caravana(k).unwrap()).nombre;
     assert_eq!((nombre(&e), proyectado(&e)), (String::new(), None), "sin nombre se muestra su id");
-    // Lo da quien reside en el origen y está dentro o, desde el 2026-11-10, con su columna a la puerta: beto, residente pero en un campamento, no; dentro, sí; ana, que salió con su
-    // columna y espera a la puerta, también.
     let beto = e.heroe("beto", 0);
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: beto, faccion: Some(1) });
     e.ok("admin", Comando::FijarResidencia { heroe: beto, residencia: Some(Residencia::Asentamiento(a as u32)) });
@@ -499,24 +450,17 @@ fn renombrar_una_caravana_recorta_el_nombre_lo_proyecta_y_viaja_en_la_foto() {
     let renombrada: Vec<_> = e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|x| x.codigo == "comercio.caravana_renombrada").cloned().collect();
     assert_eq!(renombrada.len(), 1);
     assert_eq!((dato(&renombrada[0].datos, "caravana") as u64, renombrada[0].valores.clone()), (k, vec![("nombre", Dato::Texto("La de Tirinto".into()))]));
-    // Como mucho 32 caracteres (no bytes).
     assert_eq!(e.no("beto", Comando::RenombrarCaravana { caravana: k, nombre: "x".repeat(33) }), rechazos::CARAVANA_NOMBRE_LARGO);
     e.ok("beto", Comando::RenombrarCaravana { caravana: k, nombre: "á".repeat(32) });
-    // Viaja en la foto (BAN55).
     let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
     assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!(s.comercio.flota.iter().find(|c| c.id == k).unwrap().nombre, "á".repeat(32));
-    // Vacío: se queda sin nombre.
     e.ok("beto", Comando::RenombrarCaravana { caravana: k, nombre: "   ".into() });
     assert_eq!((nombre(&e), proyectado(&e)), (String::new(), None));
     assert_eq!(e.no("beto", Comando::RenombrarCaravana { caravana: 9_999, nombre: "Otra".into() }), rechazos::CARAVANA_DESCONOCIDA);
 }
-
-// ───────────────────────────── 3. Por el WebSocket real ─────────────────────────────
-
-// ───────────────────────────── El carro frente al almacén de una plaza (2026-10-29) ─────────────────────────────
 
 #[test]
 fn dentro_de_una_plaza_o_a_su_puerta_el_ciudadano_carga_su_carro_del_almacen_y_su_faccion_y_las_aliadas_dejan_en_el() {
@@ -524,20 +468,17 @@ fn dentro_de_una_plaza_o_a_su_puerta_el_ciudadano_carga_su_carro_del_almacen_y_s
     let ConCaravana { mut e, a, c, ana, ej, .. } = con_caravana(m);
     let cargar = |heroe, plaza, recurso, cantidad| Comando::CargarDePlaza { heroe, asentamiento: plaza, recurso, cantidad };
     let dejar = |heroe, plaza, recurso, cantidad| Comando::DejarEnPlaza { heroe, asentamiento: plaza, recurso, cantidad };
-    // A la puerta (2026-11-19): su Líder saca al carro de la columna y deja en el almacén sin entrar.
     e.dar(a, Madera, 10_000);
     let (almacen, carro) = (e.almacen(a, Madera), e.carro(ej, Madera));
     e.ok("ana", cargar(ana, a, Madera, 10_000));
     assert_eq!((e.almacen(a, Madera), e.carro(ej, Madera)), (almacen - 10_000, carro + 10_000));
     e.ok("ana", dejar(ana, a, Madera, 4_000));
     assert_eq!((e.almacen(a, Madera), e.carro(ej, Madera)), (almacen - 6_000, carro + 6_000), "a la puerta también se deja");
-    // Lejos de la puerta, ni saca ni deja.
     let lejos = en_tierra(&m.0, e.n.estado().asentamientos[&a].posicion, 20_000, 0);
     e.llevar("ana", ej, lejos);
     assert_eq!(e.no("ana", cargar(ana, a, Madera, 1_000)), rechazos::HEROE_NO_ESTA_EN_LA_PLAZA);
     assert_eq!(e.no("ana", dejar(ana, a, Madera, 1_000)), rechazos::HEROE_NO_ESTA_EN_LA_PLAZA);
 
-    // De visita en C (de su Facción, no reside): carga en el carro de la columna con la que entró, en unidades enteras, y lo deja de vuelta.
     let pc = e.n.estado().asentamientos[&c].posicion;
     e.llevar("ana", ej, pc);
     e.ok("ana", Comando::Guarnecer { asentamiento: c, heroe: ana });
@@ -545,7 +486,6 @@ fn dentro_de_una_plaza_o_a_su_puerta_el_ciudadano_carga_su_carro_del_almacen_y_s
     let (almacen, carro) = (e.almacen(c, Madera), e.carro(ej, Madera));
     e.ok("ana", cargar(ana, c, Madera, 25_500));
     assert_eq!((e.almacen(c, Madera), e.carro(ej, Madera)), (almacen - 25_000, carro + 25_000), "unidades enteras: nada se crea ni se pierde");
-    // El último: el primero es el de la puerta de A.
     let h = hechos(&e.n, "almacen.cargado_en_carro");
     let h = h.last().unwrap();
     assert_eq!((dato(&h.0, "plaza") as u64, dato(&h.0, "heroe") as u64, dato(&h.0, "cantidad")), (c, ana, 25_000));
@@ -555,7 +495,6 @@ fn dentro_de_una_plaza_o_a_su_puerta_el_ciudadano_carga_su_carro_del_almacen_y_s
     assert_eq!(e.no("ana", cargar(ana, c, Cobre, 1_000)), rechazos::ALMACEN_SIN_EXISTENCIAS);
     assert_eq!(e.no("ana", cargar(ana, c, Madera, 0)), rechazos::CANTIDAD_NO_POSITIVA);
 
-    // Cerrado por el Gobernador (aquí, la administración): la ciudadana ya no saca; dejar sigue valiendo.
     e.ok("admin", Comando::CerrarAlmacenACiudadanos { asentamiento: c, cerrado: true });
     assert!(e.n.estado().asentamientos[&c].almacen_cerrado_a_ciudadanos);
     assert_eq!(e.no("ana", cargar(ana, c, Madera, 1_000)), rechazos::ALMACEN_CERRADO);
@@ -563,7 +502,6 @@ fn dentro_de_una_plaza_o_a_su_puerta_el_ciudadano_carga_su_carro_del_almacen_y_s
     let r = e.ord("admin", Comando::CerrarAlmacenACiudadanos { asentamiento: c, cerrado: true });
     assert_eq!(r.resultado, Resultado::SinCambios);
 
-    // Gus, de F2, dentro de C: no saca; deja solo si F2 es aliada (estaño, no oro: el almacén de oro de C ya se llena solo con la recaudación).
     let t = e.n.ahora();
     let gus_col = e.n.crear_ejercito(t, "gus", 2, en_tierra(&m.0, pc, 1_000, 0), 500, 100_000).unwrap();
     let gus = e.n.ejercito(gus_col).unwrap().columna.lider;
@@ -590,7 +528,6 @@ fn en_su_residencia_el_carro_que_trajo_carga_del_almacen_sin_bajar_el_trigo_de_s
     let madera = e.almacen(a, Madera);
     e.ok("ana", Comando::CargarDePlaza { heroe: ana, asentamiento: a, recurso: Madera, cantidad: 15_000 });
     assert_eq!((e.almacen(a, Madera), e.n.heroe(ana).unwrap().carro.get(&Madera).copied()), (madera - 15_000, Some(15_000)));
-    // Con el almacén cerrado a los ciudadanos, la residente sin cargo no saca; su Tesorero (2026-11-19) y su Gobernador, sí.
     e.ok("admin", Comando::CerrarAlmacenACiudadanos { asentamiento: a, cerrado: true });
     assert_eq!(e.no("ana", Comando::CargarDePlaza { heroe: ana, asentamiento: a, recurso: Madera, cantidad: 1_000 }), rechazos::ALMACEN_CERRADO);
     e.ok("admin", Comando::AsignarCargoLocal { heroe: ana, asentamiento: a, cargo: asentamiento::Cargo::Tesorero, designado: ana });
@@ -599,11 +536,9 @@ fn en_su_residencia_el_carro_que_trajo_carga_del_almacen_sin_bajar_el_trigo_de_s
     comun::gobierna(&mut e.n, a, ana);
     e.ok("ana", Comando::CargarDePlaza { heroe: ana, asentamiento: a, recurso: Madera, cantidad: 1_000 });
     e.ok("ana", Comando::DejarEnPlaza { heroe: ana, asentamiento: a, recurso: Madera, cantidad: 1_000 });
-    // Vuelve a dejarlo.
     e.ok("ana", Comando::DejarEnPlaza { heroe: ana, asentamiento: a, recurso: Madera, cantidad: 15_000 });
     assert_eq!(e.almacen(a, Madera), madera);
     assert!(e.n.heroe(ana).unwrap().carro.get(&Madera).is_none());
-    // El trigo: como mucho lo que sobra de su reserva.
     let trigo = e.almacen(a, Trigo);
     let r = e.ord("ana", Comando::CargarDePlaza { heroe: ana, asentamiento: a, recurso: Trigo, cantidad: trigo + 1_000_000 });
     let quedan = e.almacen(a, Trigo);
@@ -684,7 +619,6 @@ async fn por_la_sesion_se_carga_una_caravana_adjunta_y_al_entrar_en_su_plaza_vue
     let (_, r) = dar(&mut c, "c2", soltar.clone()).await;
     assert_eq!(rechazo(&r), "caravana.soltar_solo_dentro", "a la puerta se está fuera");
     let guarnecer = orden::Cuerpo::Guarnecer(pb::OrdenGuarnecer { asentamiento_id: format!("as-{a}"), heroe_id: format!("heroe-{ana}") });
-    // Dentro de su origen ya no hace falta soltarla: al entrar vuelve a la flota con su carga en el almacén (entrada 84, 2026-12-02).
     let (deltas, r) = dar(&mut c, "c3", guarnecer).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
     assert!(deltas.iter().flat_map(|d| &d.eventos).any(|x| x.codigo == "ejercito.caravana_en_casa"));

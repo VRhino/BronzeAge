@@ -1,7 +1,3 @@
-//! El servidor WebSocket: acepta conexiones, hace el handshake y mueve mensajes entre el cliente y el núcleo.
-//! Una tarea por sesión (`sesion`) que es la única que numera y escribe en el socket.
-//! Freno de la vista: como mucho un `CambiarVista` cada `Config::intervalo_vista` pasa al núcleo; los que llegan antes se fusionan y sale el último al cumplirse el plazo (el resto de mensajes no espera).
-
 use std::{
     collections::HashMap,
     net::{IpAddr, SocketAddr},
@@ -35,13 +31,10 @@ use crate::nucleo::{
     codigos, Autenticador, ComandoSesion, Config, Difusion, ErrorAcceso, FinDeSesion, RelojCompartido, SesionId,
 };
 
-/// `Hola.version_protocolo` que habla este servidor.
 pub const VERSION_PROTOCOLO: u32 = 1;
 const FIRMA_ZSTD: [u8; 4] = [0x28, 0xB5, 0x2F, 0xFD];
-/// Máximo de mensajes del núcleo que se agrupan en un solo vaciado del socket.
 const LOTE: usize = 64;
 
-/// Servidor en marcha. Al soltarlo (o con [`Servidor::detener`]) deja de aceptar y las sesiones cierran con `servidor.reiniciando`.
 pub struct Servidor {
     pub direccion: SocketAddr,
     parar: watch::Sender<bool>,
@@ -49,14 +42,12 @@ pub struct Servidor {
 }
 
 impl Servidor {
-    /// Para de aceptar, avisa a las sesiones y espera (hasta 5 s) a que terminen.
     pub async fn detener(self) {
         let _ = self.parar.send(true);
         let _ = self.tarea.await;
     }
 }
 
-/// Arranca el servidor sobre `listener`. `nucleo` es el canal de comandos del núcleo; `reloj` el reloj de mundo que se sirve en `Pong`. Sin HTTP más que `GET /salud`.
 pub async fn servir<A: Autenticador>(
     listener: TcpListener,
     nucleo: mpsc::Sender<ComandoSesion>,
@@ -67,7 +58,6 @@ pub async fn servir<A: Autenticador>(
     servir_con_http(listener, nucleo, autenticador, Arc::new(SinHttp), reloj, config).await
 }
 
-/// Como [`servir`], con `http` atendiendo las peticiones HTTP del mismo puerto (el servicio de acceso, 7B).
 pub async fn servir_con_http<A: Autenticador>(
     listener: TcpListener,
     nucleo: mpsc::Sender<ComandoSesion>,
@@ -99,7 +89,6 @@ struct Ctx<A> {
     http: Arc<dyn Http>,
     reloj: RelojCompartido,
     config: Config,
-    /// Sesión viva por `cliente_id`.
     mundo: std::sync::OnceLock<String>,
     registro: Mutex<HashMap<String, Viva>>,
     siguiente_id: AtomicU64,
@@ -131,13 +120,10 @@ async fn aceptar<A: Autenticador>(listener: TcpListener, ctx: Arc<Ctx<A>>) {
     let _ = timeout(Duration::from_secs(5), async { while sesiones.join_next().await.is_some() {} }).await;
 }
 
-// ───────────────────────────── Códec ─────────────────────────────
-
 fn error(codigo: &str, mensaje: &str, fatal: bool) -> ErrorSesion {
     ErrorSesion { codigo: codigo.into(), mensaje: mensaje.into(), fatal }
 }
 
-/// Decodifica una trama del cliente (descomprimiendo si lleva la firma zstd).
 fn decodificar(bytes: &[u8], max: usize) -> Option<MensajeDeCliente> {
     if bytes.starts_with(&FIRMA_ZSTD) {
         let plano = zstd::bulk::decompress(bytes, max).ok()?;
@@ -160,14 +146,11 @@ struct Receptor {
     stream: SplitStream<WebSocketStream<Rebobinado>>,
     max: usize,
     red: Arc<crate::MetricasRed>,
-    /// La IP del otro extremo.
     ip: Option<IpAddr>,
-    /// Cuándo llegó lo último del cliente (una trama, un ping o un pong del WebSocket).
     ultimo: Instant,
 }
 
 impl Receptor {
-    /// Siguiente mensaje del cliente. Cancel-safe: solo espera en `stream.next()`.
     async fn siguiente(&mut self) -> Entrada {
         loop {
             let m = self.stream.next().await;
@@ -180,7 +163,7 @@ impl Receptor {
                     return decodificar(&b, self.max).map_or(Entrada::Invalido, Entrada::Mensaje)
                 }
                 Some(Ok(Message::Text(_))) => return Entrada::Invalido,
-                Some(Ok(_)) => {} // ping/pong del WebSocket: tungstenite contesta solo
+                Some(Ok(_)) => {}
             }
         }
     }
@@ -195,14 +178,11 @@ struct Emisor {
     umbral: usize,
     nivel: i32,
     nombres: crate::NombresHeroes,
-    /// Los héroes cuyo nombre ya mandó esta conexión.
     nombres_dados: std::collections::HashSet<u64>,
-    /// La cuenta, desde su `Bienvenida` (para el modo tráfico).
     cuenta: Option<String>,
 }
 
 impl Emisor {
-    /// Numera y encola un mensaje. Es el único punto donde nace una `secuencia`.
     async fn encolar(&mut self, cuerpo: ms::Cuerpo) -> bool {
         self.secuencia += 1;
         let m = MensajeDeServidor { secuencia: self.secuencia, cuerpo: Some(cuerpo), ..Default::default() };
@@ -230,7 +210,6 @@ impl Emisor {
         let r = timeout(self.escritura, self.sink.flush()).await;
         self.a_tiempo(r)
     }
-    /// ¿Acabó bien la escritura? La que no acabó a tiempo cuenta como cliente lento.
     fn a_tiempo<E>(&self, r: Result<Result<(), E>, tokio::time::error::Elapsed>) -> bool {
         if r.is_err() {
             self.red.escrituras_lentas.fetch_add(1, Ordering::Relaxed);
@@ -246,16 +225,12 @@ impl Emisor {
     async fn cerrar(&mut self) {
         let _ = timeout(self.escritura, self.sink.close()).await;
     }
-    /// Un ping del WebSocket: el cliente lo contesta solo y su pong cuenta como señal de vida.
     async fn ping(&mut self) -> bool {
         let r = timeout(self.escritura, self.sink.send(Message::Ping(Vec::new().into()))).await;
         self.a_tiempo(r)
     }
 }
 
-// ───────────────────────────── Sesión ─────────────────────────────
-
-/// Lo que hay que deshacer al terminar la sesión, pase lo que pase.
 #[derive(Default)]
 struct Limpieza {
     cliente_id: Option<String>,
@@ -312,7 +287,6 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
         if let Some(c) = &ctx.config.centralita { c.baja(id); }
     }
     if let Some(c) = limpieza.cliente_id {
-        // Reservar antes de consultar el registro para no ceder la presencia a un relevo ya cerrado.
         let permiso = ctx.nucleo.reserve().await;
         let mut reg = ctx.registro.lock().unwrap_or_else(|e| e.into_inner());
         let fin = if *ctx.parada.borrow() {
@@ -328,7 +302,6 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
     fin_tx.send_replace(true);
 }
 
-/// Hola → autenticación → registro único → `Conecta` → `Bienvenida`. Los fallos se comunican al cliente aquí.
 async fn handshake<A: Autenticador>(
     ctx: &Ctx<A>,
     em: &mut Emisor,
@@ -380,8 +353,6 @@ async fn handshake<A: Autenticador>(
         return None;
     }
 
-    // Una sola sesión por cliente: la nueva sustituye a la vieja y espera a que esta termine (el núcleo verá Desconecta antes que Conecta).
-    // El mundo es fijo durante la vida del servidor. Validar antes de expulsar al titular.
     if hola.mundo_hash_conocido.as_ref().zip(ctx.mundo.get()).is_some_and(|(h, actual)| h != actual) {
         em.error(error("mundo_distinto", "el hash del mundo cambió", true)).await;
         return None;
@@ -404,7 +375,6 @@ async fn handshake<A: Autenticador>(
     let (difusion_tx, difusion_rx) = mpsc::channel(ctx.config.capacidad_difusion);
     let (respuesta, esperar) = tokio::sync::oneshot::channel();
     limpieza.conectada = true;
-    // Antes del `Conecta`: el núcleo puede mandar la ficha en cuanto lo atiende.
     if let Some(c) = &ctx.config.centralita {
         c.alta(id, rol, difusion_tx.downgrade());
     }
@@ -452,7 +422,7 @@ async fn handshake<A: Autenticador>(
     if !em.enviar(ms::Cuerpo::Bienvenida(bienvenida)).await {
         return None;
     }
-    em.comprimir = zstd; // la Bienvenida va siempre sin comprimir
+    em.comprimir = zstd;
     Some(Abierta { difusion: difusion_rx, rol, revocada })
 }
 
@@ -468,9 +438,7 @@ async fn bucle<A: Autenticador>(
     let mut pendientes: u32 = 0;
     let mut cronicas: Vec<(String, Instant)> = Vec::new();
     let mut cubo = Cubo::nuevo(&ctx.config, abierta.rol);
-    // El chat tiene su propio ritmo en la centralita, por héroe; este, por sesión y antes de la cola, solo impide llenar la cola de la centralita: lo que pase de él se tira sin contestar.
     let mut cubo_chat = Cubo::con(CHAT_RAFAGA_SESION, CHAT_POR_S_SESION);
-    // Freno de la vista: `vista_libre` es el instante desde el que puede pasar otra al núcleo; una que llega antes se guarda en `vista_pendiente` (pisando la anterior) y sale al cumplirse el plazo.
     let mut vista_libre = Instant::now();
     let mut vista_pendiente: Option<CambiarVista> = None;
     let mut latido = tokio::time::interval_at(Instant::now() + ctx.config.latido_ws, ctx.config.latido_ws);
@@ -481,7 +449,6 @@ async fn bucle<A: Autenticador>(
                 return;
             }
             _ = latido.tick() => {
-                // Sin noticias del cliente en `timeout_inactividad`: conexión muerta. Se cierra como una caída (`Cierre`), y el núcleo lo trata así.
                 if rx.ultimo.elapsed() >= ctx.config.timeout_inactividad || !em.ping().await {
                     return;
                 }
@@ -510,7 +477,6 @@ async fn bucle<A: Autenticador>(
                 abierta.revocada = None;
             }
             d = abierta.difusion.recv() => {
-                // Reenvío en el orden de llegada (causalidad), agrupando lo que ya esté listo en un solo vaciado.
                 let Some(mut d) = d else {
                     em.error(error(codigos::INTERNO, "el núcleo cerró la sesión", true)).await;
                     return;
@@ -599,7 +565,6 @@ async fn bucle<A: Autenticador>(
                         cronicas.push((pedir.peticion_id.clone(), Instant::now() + ctx.config.timeout_escritura));
                         ComandoSesion::Cronica { sesion: id, pedir }
                     }
-                    // Sin rectángulo solo vale la pausa (con el mapa cerrado).
                     Some(mc::Cuerpo::Vista(v)) if v.rectangulo.is_none() && !v.pausa => continue,
                     Some(mc::Cuerpo::Vista(vista)) if vista_pendiente.is_none() && Instant::now() >= vista_libre => {
                         vista_libre = Instant::now() + ctx.config.intervalo_vista;
@@ -609,7 +574,6 @@ async fn bucle<A: Autenticador>(
                         vista_pendiente = Some(vista);
                         continue;
                     }
-                    // El chat no es una orden: va a la centralita (si hay) sin gastar el tope de órdenes ni pasar por el núcleo.
                     Some(mc::Cuerpo::Hablar(hablar)) => {
                         if let Some(c) = ctx.config.centralita.as_ref().filter(|_| cubo_chat.gastar()) {
                             c.hablar(id, hablar);
@@ -623,7 +587,6 @@ async fn bucle<A: Autenticador>(
                         continue;
                     }
                     Some(mc::Cuerpo::Hola(_)) => {
-                        // Reanudar es reconectar: un segundo Hola no se pasa al núcleo (contrato 05 §7).
                         if !em.error(error(codigos::HOLA_REPETIDO, "Hola solo puede ser el primer mensaje; para reanudar, reconecta", false)).await {
                             return;
                         }
@@ -652,7 +615,6 @@ async fn bucle<A: Autenticador>(
     }
 }
 
-/// El ritmo de órdenes de una sesión ([`Config::ordenes_por_s`]): fichas que se rellenan con el tiempo hasta la ráfaga; cada orden gasta una.
 pub(crate) struct Cubo {
     fichas: f64,
     rafaga: f64,
@@ -660,7 +622,6 @@ pub(crate) struct Cubo {
     desde: Instant,
 }
 
-/// Lo que una sesión puede mandar a la centralita (`Hablar` y `PedirFicha`), muy por encima del ritmo del chat: es un tope de la cola, no una regla.
 const CHAT_RAFAGA_SESION: f64 = 20.0;
 const CHAT_POR_S_SESION: f64 = 10.0;
 
@@ -686,7 +647,6 @@ impl Cubo {
     }
 }
 
-/// Una orden (o un `PedirCronica`) más, si cabe en el límite de pendientes y en el ritmo: `Ok(false)` si no cabe (ya se contestó `demasiadas_ordenes`), `Err` si el socket falló.
 async fn admitir(em: &mut Emisor, pendientes: &mut u32, cubo: &mut Cubo, maximo: u32, peticion_id: &str) -> Result<bool, ()> {
     let msg = if *pendientes >= maximo {
         format!("más de {maximo} órdenes pendientes; la orden {peticion_id} no se ejecuta")

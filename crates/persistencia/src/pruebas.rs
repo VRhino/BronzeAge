@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 use tempfile::tempdir;
 
 const LEN: usize = 12;
-const REG: u64 = (8 + 18 + LEN) as u64; // bytes por registro con datos de LEN
+const REG: u64 = (8 + 18 + LEN) as u64;
 
 fn datos(i: u64) -> Vec<u8> {
     (0..LEN).map(|k| (i as usize * 31 + k) as u8).collect()
@@ -83,7 +83,7 @@ fn corte_a_mitad_de_registro() {
     drop(a);
     let ruta = ultimo_segmento(d.path());
     let f = OpenOptions::new().write(true).open(&ruta).unwrap();
-    f.set_len(10 * REG - 5).unwrap(); // el décimo queda a medias
+    f.set_len(10 * REG - 5).unwrap();
     drop(f);
     exigir_revision(d.path());
 }
@@ -106,7 +106,7 @@ fn byte_corrupto_en_el_centro_bloquea_sin_recortar() {
     drop(a);
     let ruta = ultimo_segmento(d.path());
     let mut b = fs::read(&ruta).unwrap();
-    b[(4 * REG + 8 + 18 + 3) as usize] ^= 0xFF; // un byte de los datos del registro 5
+    b[(4 * REG + 8 + 18 + 3) as usize] ^= 0xFF;
     fs::write(&ruta, &b).unwrap();
     exigir_revision(d.path());
 }
@@ -133,16 +133,14 @@ fn rotacion_de_segmentos_y_dano_en_uno_intermedio() {
     let segs = listar_segmentos(d.path()).unwrap();
     assert_eq!(segs.iter().map(|s| s.inicio).collect::<Vec<_>>(), vec![1, 6, 11, 16, 21]);
 
-    // todo se recupera en orden a través de los segmentos
     let a = Almacen::abrir(d.path(), Config { max_segmento: 5 * REG, ..cfg() }).unwrap();
     let (_, es, avisos) = leer_todo(&a);
     assert!(avisos.is_empty());
     assert_eq!(es.iter().map(|e| e.secuencia).collect::<Vec<_>>(), (1..=23).collect::<Vec<_>>());
     drop(a);
 
-    // daño en el segmento 2: también se conservan los segmentos posteriores
     let mut b = fs::read(&segs[1].ruta).unwrap();
-    b[(2 * REG + 20) as usize] ^= 1; // registro con secuencia 8
+    b[(2 * REG + 20) as usize] ^= 1;
     fs::write(&segs[1].ruta, &b).unwrap();
     exigir_revision(d.path());
 }
@@ -193,7 +191,6 @@ fn solo_se_conservan_n_fotos_y_no_quedan_temporales() {
         a.fotos().guardar(&Foto::nueva(s, 0, vec![s as u8; 100])).unwrap();
     }
     assert_eq!(foto::listar(d.path()).unwrap().iter().map(|f| f.0).collect::<Vec<_>>(), vec![4, 5]);
-    // un temporal huérfano (corte durante la escritura de una foto) se limpia al abrir y no estorba
     fs::write(d.path().join("foto-00000000000000000009.tmp"), b"a medias").unwrap();
     drop(a);
     let a = Almacen::abrir(d.path(), cfg()).unwrap();
@@ -205,16 +202,14 @@ fn solo_se_conservan_n_fotos_y_no_quedan_temporales() {
 fn compactar_borra_segmentos_anteriores_a_la_foto_mas_antigua() {
     let d = tempdir().unwrap();
     let mut a = Almacen::abrir(d.path(), Config { max_segmento: 5 * REG, fotos_conservadas: 2, ..cfg() }).unwrap();
-    escribir(&mut a, 23); // segmentos desde 1, 6, 11, 16, 21
+    escribir(&mut a, 23);
     assert_eq!(a.compactar().unwrap(), 0, "sin foto no se borra nada");
     let fotos = a.fotos();
     fotos.guardar(&Foto::nueva(12, 0, b"f12".to_vec())).unwrap();
     fotos.guardar(&Foto::nueva(18, 0, b"f18".to_vec())).unwrap();
-    // la más antigua conservada es la 12: sirve el segmento que empieza en 11 (cubre 11..15), caen 1 y 6
     assert_eq!(a.compactar().unwrap(), 2);
     assert_eq!(listar_segmentos(d.path()).unwrap().iter().map(|s| s.inicio).collect::<Vec<_>>(), vec![11, 16, 21]);
     assert_eq!(a.compactar().unwrap(), 0);
-    // cualquiera de las fotos conservadas sigue pudiendo recuperar
     let (f, es, _) = leer_todo(&a);
     assert_eq!((f.unwrap().secuencia, es.len()), (18, 5));
     fs::remove_file(foto::listar(d.path()).unwrap().pop().unwrap().1).unwrap();
@@ -235,7 +230,7 @@ fn recuperar_es_idempotente_y_no_modifica_disco() {
     fs::write(&ruta, &original[..original.len() - 3]).unwrap();
     exigir_revision(d.path());
     exigir_revision(d.path());
-    fs::write(&ruta, original).unwrap(); // restauración manual antes de recuperar
+    fs::write(&ruta, original).unwrap();
 
     let a = Almacen::abrir(d.path(), cfg()).unwrap();
     let tam_tras_abrir = fs::metadata(&ruta).unwrap().len();
@@ -244,7 +239,6 @@ fn recuperar_es_idempotente_y_no_modifica_disco() {
     assert_eq!((&f1, &e1, &a1), (&f2, &e2, &a2));
     assert!(a1.is_empty());
     assert_eq!(fs::metadata(&ruta).unwrap().len(), tam_tras_abrir);
-    // y reabrir otra vez da el mismo mundo
     drop(a);
     let a = Almacen::abrir(d.path(), cfg()).unwrap();
     let (f3, e3, a3) = leer_todo(&a);
@@ -261,7 +255,6 @@ fn la_secuencia_continua_tras_reabrir_y_nunca_se_reutiliza_la_de_una_foto() {
     let mut a = Almacen::abrir(d.path(), cfg()).unwrap();
     assert_eq!(a.registro().anadir(0, 0, b"").unwrap(), 6);
 
-    // la foto 20 existe aunque el registro se quedó en 6 (cola perdida por un corte de corriente)
     a.fotos().guardar(&Foto::nueva(20, 0, b"estado".to_vec())).unwrap();
     drop(a);
     let mut a = Almacen::abrir(d.path(), cfg()).unwrap();
@@ -284,8 +277,7 @@ fn hueco_se_reporta_si_la_foto_valida_no_llega_al_registro() {
     a.fotos().guardar(&Foto::nueva(20, 0, b"f20".to_vec())).unwrap();
     drop(a);
     let mut a = Almacen::abrir(d.path(), cfg()).unwrap();
-    a.registro().anadir(0, 0, b"").unwrap(); // secuencia 21
-    // si la foto 20 se estropea, desde la 2 faltan las secuencias 5..=20
+    a.registro().anadir(0, 0, b"").unwrap();
     let ruta = foto::listar(d.path()).unwrap().pop().unwrap().1;
     fs::write(ruta, b"basura").unwrap();
     let (f, es, avisos) = leer_todo(&a);
@@ -309,7 +301,6 @@ fn politicas_de_sincronia_no_cambian_el_resultado() {
     }
 }
 
-/// `cargo test -p persistencia --release -- --ignored --nocapture medir`
 #[test]
 #[ignore]
 fn medir_rendimiento() {

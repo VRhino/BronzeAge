@@ -1,14 +1,8 @@
-//! Secuela de una derrota en campo abierto y reparto del botín (Combate §5, Batalla_Unity_Ciclo §9.4): el perdedor entrega la mitad de su carro,
-//! y lo robado más la chatarra se reparte entre las columnas del que gana, por rondas, hasta donde les quepa. Lo que no cabe se pierde. Todo en
-//! unidades enteras, hacia abajo (decisión C3b del autor, 2026-10-24): la fracción de lo robado y de la chatarra no la coge nadie.
-
 use crate::datos::Reglas;
 use asentamiento::datos::UNO;
 use base::{entero, Mil, UNIDAD};
 use militar::{sumar, total, Carga};
 
-/// `trasDerrota`: quita a `carga` `fraccionRobada` (la mitad, hacia abajo) de **cada recurso** y devuelve lo robado. El carro es de la columna: se
-/// pierde la mitad entera aunque el héroe que lo llevaba estuviera herido y no combatiera (decisión del autor, 2026-09-14).
 pub fn tras_derrota(r: &Reglas, carga: &mut Carga) -> Carga {
     let mut robado = Carga::new();
     for (&rec, n) in carga.iter_mut() {
@@ -22,8 +16,6 @@ pub fn tras_derrota(r: &Reglas, carga: &mut Carga) -> Carga {
     robado
 }
 
-/// `cargarBotin`: el ganador carga `botin` hasta `capacidad` (en total, no por recurso); un ladrón sin sitio deja lo que no le cabe. Devuelve lo
-/// que cogió.
 pub fn cargar_botin(carga: &mut Carga, botin: &Carga, capacidad: Mil) -> Carga {
     let mut cogido = Carga::new();
     let mut lleva = total(carga);
@@ -38,7 +30,6 @@ pub fn cargar_botin(carga: &mut Carga, botin: &Carga, capacidad: Mil) -> Carga {
     cogido
 }
 
-/// El carro de una columna que gana, con lo que ya lleva y lo que le cabe en total (`capacidadCargaDe`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CarroDeColumna {
     pub carga: Carga,
@@ -51,9 +42,6 @@ impl CarroDeColumna {
     }
 }
 
-/// `repartirBotin`: cada ronda divide lo pendiente a partes iguales entre las columnas con sitio (el resto de la división, de uno en uno a las
-/// primeras); la que se llena sale de la siguiente. Termina en, como mucho, tantas rondas como columnas, porque en cada una o se reparte todo o se
-/// llena alguna. Devuelve lo que no cupo en ninguna (se pierde), con la fracción de unidad que nadie coge: lo cogido más lo perdido es el botín.
 pub fn repartir_botin(carros: &mut [CarroDeColumna], botin: &Carga) -> Carga {
     let mut pendiente: Carga = botin.iter().map(|(&r, &n)| (r, entero(n))).filter(|&(_, n)| n > 0).collect();
     let fraccion: Carga = botin.iter().map(|(&r, &n)| (r, n.max(0) - entero(n.max(0)))).filter(|&(_, n)| n > 0).collect();
@@ -65,7 +53,6 @@ pub fn repartir_botin(carros: &mut [CarroDeColumna], botin: &Carga) -> Carga {
         let k = con_sitio.len() as i64;
         let de_la_ronda = pendiente.clone();
         for (pos, &i) in con_sitio.iter().enumerate() {
-            // A partes iguales en unidades enteras; las unidades que sobran de la división, de una en una a las primeras.
             let parte: Carga = de_la_ronda.iter().map(|(&r, &n)| (r, (n / UNIDAD / k + ((pos as i64) < n / UNIDAD % k) as i64) * UNIDAD)).filter(|&(_, n)| n > 0).collect();
             let cogido = cargar_botin(&mut carros[i].carga, &parte, carros[i].capacidad);
             for (rec, n) in cogido {

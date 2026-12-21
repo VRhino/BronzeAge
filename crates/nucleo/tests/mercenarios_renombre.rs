@@ -1,8 +1,3 @@
-//! Lo que da renombre y medallas a un mercenario (BAN54, entrada 48; Mercenarios_Por_Contrato §8.2 y §9): el temporal apunta al acabar lo que ganó bajo contrato (con despido, nada), el
-//! permanente lo apunta en el momento; la valoración de quien lo contrató lo cambia; los ataques ganados, las defensas ganadas, las escoltas que llegan, las campañas que se siguen hasta el
-//! final y los días de Leal lo dan, y cada rango o medalla que cruzan da su premio y su hecho. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se
-//! omiten si no está.
-
 mod comun;
 
 use asentamiento::catalogo::Tipo;
@@ -38,8 +33,6 @@ macro_rules! con_mundo {
 const MIN: Instante = MS_POR_MINUTO;
 const HORA: Instante = 60 * MIN;
 
-/// La Facción 1 (humana) con su Rey «rey», que espera con 500 de oro en el carro de su columna a la puerta del campamento 0; su plaza, junto al campamento 3, fundada por «fundador»
-/// (Gobernador de oficio, fuera, en su columna), y la plaza de la Facción 2 (de «gus»), junto al campamento 0. Los mercenarios y los demás firmantes los pone cada prueba.
 struct E {
     n: Nucleo,
     rey: u64,
@@ -53,7 +46,6 @@ impl E {
     }
 
     fn sobre(m: &M, mut n: Nucleo) -> Self {
-        // El primer ciudadano de la Facción 1 es su Rey.
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));
         let plaza = fundar(&mut n, "fundador", 1, sa);
@@ -62,17 +54,14 @@ impl E {
         E { n, rey, plaza, ajena }
     }
 
-    /// Un bot en el tablón del campamento 0.
     fn bot(&mut self, cuenta: &str) -> u64 {
         mc::mercenario_ofrecido(&mut self.n, cuenta, 0)
     }
 
-    /// Un ciudadano de la Facción 1 con 500 de oro en el carro a la puerta del campamento 0, sin cargo.
     fn ciudadano(&mut self, cuenta: &str) -> u64 {
         mc::firmante(&mut self.n, cuenta, 1, 0, mc::ORO, Controlador::Humano)
     }
 
-    /// Un Gobernador de la plaza, nombrado por el Rey, a la puerta del campamento 0 con 500 de oro.
     fn gobernador(&mut self, cuenta: &str) -> u64 {
         let g = self.ciudadano(cuenta);
         let (rey, plaza) = (self.rey, self.plaza);
@@ -80,75 +69,62 @@ impl E {
         g
     }
 
-    /// `firmante` contrata, con su cuenta, un trabajo temporal (sin plaza donde residir): la respuesta tal cual.
     fn contratar(&mut self, firmante: u64, mercenario: u64, trabajo: Trabajo, plazo: u8) -> Respuesta {
         mc::contratar(&mut self.n, firmante, mercenario, trabajo, Some(plazo), None)
     }
 
-    /// Lo mismo, exigiendo que se acepte.
     fn contrata(&mut self, firmante: u64, mercenario: u64, trabajo: Trabajo, plazo: u8) {
         let r = self.contratar(firmante, mercenario, trabajo, plazo);
         assert!(r.aceptada(), "{trabajo:?}: {r:?}");
     }
 
-    /// `heroe` ordena, con la cuenta «rey», a `mercenario` esa orden.
     fn ordena(&mut self, heroe: u64, mercenario: u64, tipo: TipoOrden, objetivo: Objetivo) {
         mc::ok(&mut self.n, "rey", Comando::OrdenarMercenario { heroe, mercenarios: vec![mercenario], tipo, objetivo });
         mc::recoger(&mut self.n, mercenario);
     }
 
-    /// El Rey contrata a un permanente que reside en la plaza.
     fn permanente(&mut self, mercenario: u64) {
         let (rey, plaza) = (self.rey, self.plaza);
         let r = mc::contratar(&mut self.n, rey, mercenario, Trabajo::Permanente, None, Some(plaza));
         assert!(r.aceptada(), "{r:?}");
     }
 
-    /// `heroe` despide, con su cuenta, a `mercenario`.
     fn despide(&mut self, heroe: u64, mercenario: u64) {
         let cuenta = self.n.heroe(heroe).expect("quien despide existe").cuenta.clone();
         mc::ok(&mut self.n, &cuenta, Comando::DespedirMercenario { heroe, mercenario });
     }
 
-    /// `heroe` valora, con su cuenta, a `mercenario`: la respuesta tal cual.
     fn valorar(&mut self, heroe: u64, mercenario: u64, buena: bool) -> Respuesta {
         let cuenta = self.n.heroe(heroe).expect("quien valora existe").cuenta.clone();
         mc::dar(&mut self.n, &cuenta, Comando::ValorarMercenario { heroe, mercenario, buena })
     }
 
-    /// Lo mismo, exigiendo que se acepte.
     fn valora(&mut self, heroe: u64, mercenario: u64, buena: bool) {
         let r = self.valorar(heroe, mercenario, buena);
         assert!(r.aceptada(), "{r:?}");
     }
 
-    /// Lo mismo, exigiendo un rechazo que no deje rastro: devuelve su código.
     fn valoracion_rechazada(&mut self, heroe: u64, mercenario: u64, buena: bool) -> &'static str {
         let cuenta = self.n.heroe(heroe).expect("quien valora existe").cuenta.clone();
         mc::rechazo(&mut self.n, &cuenta, Comando::ValorarMercenario { heroe, mercenario, buena })
     }
 
-    /// La ficha del mercenario.
     fn ficha(&self, mercenario: u64) -> Ficha {
         self.n.estado().contratos.fichas[&mercenario].clone()
     }
 
-    /// Lo que queda por valorar de su contrato con la Facción 1.
     fn terminado(&self, mercenario: u64) -> Terminado {
         self.n.estado().contratos.terminados[&(mercenario, Contratante::Faccion(1))]
     }
 
-    /// Los datos de las reglas de los contratos.
     fn datos(&self) -> Arc<mercenarios::Datos> {
         self.n.estado().reglas.economia.contratos.clone()
     }
 
-    /// Cuánto renombre ha apuntado el contrato vigente de `mercenario` sin pasarlo aún a la ficha.
     fn del_contrato(&self, mercenario: u64) -> u32 {
         mc::contrato(&self.n, mercenario).expect("tiene contrato").renombre
     }
 
-    /// El mercenario, hasta que vence su contrato.
     fn hasta_el_fin(&mut self, mercenario: u64) -> Instante {
         let vence = mc::contrato(&self.n, mercenario).and_then(|c| c.vence).expect("un temporal vence");
         self.n.avanzar_hasta(vence);
@@ -156,7 +132,6 @@ impl E {
     }
 }
 
-/// El texto `clave` de un hecho.
 fn texto<'a>(h: &'a EventoNucleo, clave: &str) -> Option<&'a str> {
     h.valores.iter().find_map(|(k, v)| match v {
         Dato::Texto(t) if *k == clave => Some(t.as_str()),
@@ -164,12 +139,10 @@ fn texto<'a>(h: &'a EventoNucleo, clave: &str) -> Option<&'a str> {
     })
 }
 
-/// La cuenta y el grado de una medalla en su ficha.
 fn medalla(f: &Ficha, m: Medalla) -> (u32, u8) {
     (f.contadores.get(&m).copied().unwrap_or(0), f.grados.get(&m).copied().unwrap_or(0))
 }
 
-/// Las medallas que han dado un grado, en el orden en que se dieron: (mercenario, medalla, grado).
 fn medallas_dadas(n: &Nucleo) -> Vec<(u64, String, i64)> {
     mc::hechos(n, "mercenarios.medalla")
         .iter()
@@ -180,8 +153,6 @@ fn medallas_dadas(n: &Nucleo) -> Vec<(u64, String, i64)> {
         .collect()
 }
 
-/// Un ejército de la Facción 2 con esas tropas asedia la plaza de la Facción 1 (declarando la guerra) y el asedio se resuelve con números al acabar su convocatoria: devuelve ese instante.
-/// La plaza ha de haber pasado ya su día de protección.
 fn asediar_la_plaza(e: &mut E, tropas: &[Tropa]) -> Instante {
     let pos = e.n.estado().asentamientos[&e.plaza].posicion;
     let atacante = e.n.crear_ejercito(e.n.ahora(), "otro", 2, Punto::new(pos.x + 1_000, pos.y), 500, 350_000).unwrap();
@@ -196,12 +167,9 @@ fn asediar_la_plaza(e: &mut E, tropas: &[Tropa]) -> Instante {
     convocatoria
 }
 
-/// Los soldados de una escuadra completa de esa tropa.
 fn completa(tropa: Tropa) -> i64 {
     militar::Reglas::cargar().tropas.tropa(tropa).unidades
 }
-
-// ───────────────────────────── El fin del contrato ─────────────────────────────
 
 #[test]
 fn el_temporal_que_vence_apunta_el_renombre_de_su_contrato_y_cuenta_palabra_cumplida() {
@@ -213,13 +181,11 @@ fn el_temporal_que_vence_apunta_el_renombre_de_su_contrato_y_cuenta_palabra_cump
     let del_plazo = d.plazo(3).unwrap().renombre;
     assert_eq!(c.renombre, del_plazo, "el contrato nace con el renombre de su plazo");
 
-    // Mientras dura, el renombre está en el contrato y no en la ficha.
     let vence = c.vence.unwrap();
     e.n.avanzar_hasta(vence - 1);
     assert_eq!((e.ficha(bot).renombre, e.del_contrato(bot)), (0, del_plazo));
     assert!(mc::hechos(&e.n, "mercenarios.medalla").is_empty());
 
-    // Al vencer se apunta, y el plazo cumplido cuenta Palabra cumplida, cuyo bronce da su renombre en el momento.
     e.n.avanzar_hasta(vence);
     let f = e.ficha(bot);
     let bronce = d.renombre.grado_medalla[0];
@@ -244,7 +210,6 @@ fn un_despido_no_apunta_nada_ni_cuenta_palabra_cumplida() {
     assert_eq!(e.terminado(bot), Terminado { firmado_por: rey, renombre: 0, palabra: false, valorable_hasta: hasta, valorado: false });
     assert!(mc::hechos(&e.n, "mercenarios.medalla").is_empty());
 
-    // Valorarlo bien no le da renombre (no hay nada apuntado sobre lo que añadir) pero sí cuenta una valoración buena.
     e.valora(rey, bot, true);
     let f = e.ficha(bot);
     assert_eq!((f.renombre, f.historial.buenas, medalla(&f, Medalla::BienValorado)), (0, 1, (1, 0)));
@@ -255,17 +220,14 @@ fn el_fin_por_plaza_perdida_apunta_el_renombre_sin_palabra_cumplida() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let plaza = e.plaza;
-    // La plaza nace protegida un día: pasado, se puede asediar.
     e.n.avanzar_hasta(e.n.protegida_hasta(plaza).expect("la fundación la protege"));
     let (bot, gob) = (e.bot("bot-1"), e.gobernador("gob"));
     e.contrata(gob, bot, Trabajo::Temporal, 7);
     let del_plazo = e.del_contrato(bot);
 
-    // La Facción 2 conquista la plaza que firmó el contrato.
     let convocatoria = asediar_la_plaza(&mut e, &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2);
 
-    // Acabó sin despido: se apunta lo que traía, pero no es un plazo cumplido.
     assert!(mc::contrato(&e.n, bot).is_none());
     let f = e.ficha(bot);
     assert_eq!((f.renombre, f.contadores.is_empty()), (del_plazo, true));
@@ -274,9 +236,6 @@ fn el_fin_por_plaza_perdida_apunta_el_renombre_sin_palabra_cumplida() {
     assert_eq!(mc::hechos(&e.n, "mercenarios.terminado")[0].heroes, vec![bot]);
 }
 
-// ───────────────────────────── La valoración ─────────────────────────────
-
-/// Los hechos `mercenarios.valorado`: lo oyen la Facción y el mercenario, y nadie más.
 fn valoraciones(n: &Nucleo) -> Vec<EventoNucleo> {
     let hechos = mc::hechos(n, "mercenarios.valorado");
     for h in &hechos {
@@ -311,7 +270,6 @@ fn una_buena_valoracion_suma_lo_que_anade_buena_pct_a_lo_apuntado_y_cuenta_bien_
 #[test]
 fn una_mala_valoracion_quita_lo_que_el_contrato_deja_de_valer_y_la_palabra_cumplida_que_contaba() {
     let m = con_mundo!();
-    // Con la mala por defecto (todo lo apuntado) y con una que deja valer el 40 %.
     for mala_pct in [0, 40] {
         let mut e = E::sobre(m, mc::nucleo_con(m, |r| Arc::make_mut(&mut r.economia.contratos).mala_pct = mala_pct));
         let (bot, gob) = (e.bot("bot-1"), e.gobernador("gob"));
@@ -324,7 +282,6 @@ fn una_mala_valoracion_quita_lo_que_el_contrato_deja_de_valer_y_la_palabra_cumpl
         e.valora(gob, bot, false);
         let f = e.ficha(bot);
         assert_eq!(f.renombre, antes.renombre - quita, "malaPct {mala_pct}");
-        // Pierde la cuenta de esa Palabra cumplida, pero el grado ganado se queda, y con él su renombre.
         assert_eq!((f.historial.malas, f.historial.buenas, medalla(&f, Medalla::PalabraCumplida)), (1, 0, (0, 1)));
         let h = valoraciones(&e.n);
         assert_eq!((h.len(), h[0].dato("buena"), h[0].dato("renombre"), h[0].dato("valorador")), (1, Some(0), Some(i64::from(quita)), Some(gob as i64)));
@@ -336,7 +293,6 @@ fn una_mala_valoracion_de_un_contrato_sin_palabra_cumplida_no_toca_esa_medalla()
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (bot, rey) = (e.bot("bot-1"), e.rey);
-    // Un contrato que cuenta Palabra cumplida, y otro (de un despido) que no.
     e.contrata(rey, bot, Trabajo::Temporal, 1);
     e.hasta_el_fin(bot);
     mc::espera_a_que_se_ofrezca(&mut e.n, bot);
@@ -355,29 +311,24 @@ fn solo_valora_quien_firmo_o_el_rey_una_vez_y_mientras_esta_abierto() {
     let (bot, otro, rey) = (e.bot("bot-1"), e.bot("bot-2"), e.rey);
     let (gob, sin_cargo) = (e.gobernador("gob"), e.ciudadano("ana"));
     let rey_de_la_2 = e.n.faccion(2).and_then(|f| f.rey).expect("la Facción 2 tiene Rey");
-    // «bot» lo firma el Gobernador y «otro», el Rey, los dos por un día.
     e.contrata(gob, bot, Trabajo::Temporal, 1);
     e.contrata(rey, otro, Trabajo::Temporal, 1);
     let (sin_valoracion, sin_alcance) = (rechazos::MERCENARIO_SIN_VALORACION, rechazos::MERCENARIO_SIN_ALCANCE);
 
-    // Mientras dura el contrato, no hay nada que valorar.
     assert_eq!(e.valoracion_rechazada(gob, bot, true), sin_valoracion);
     let fin = e.hasta_el_fin(bot);
     let hasta = fin + e.datos().valoracion;
 
-    // Quien no lo firmó ni es el Rey no alcanza (ni el Gobernador al contrato del Rey); el Rey de otra Facción no tiene nada de ese mercenario que valorar.
     assert_eq!(e.valoracion_rechazada(sin_cargo, bot, true), sin_alcance);
     assert_eq!(e.valoracion_rechazada(gob, otro, true), sin_alcance);
     assert_eq!(e.valoracion_rechazada(rey_de_la_2, bot, true), sin_valoracion);
     assert!(valoraciones(&e.n).is_empty());
 
-    // El Rey valora un contrato que firmó otro, y una sola vez: la segunda, aunque cambie de opinión, no hay nada abierto.
     e.valora(rey, bot, true);
     assert_eq!(e.valoracion_rechazada(rey, bot, false), sin_valoracion);
     assert_eq!(e.valoracion_rechazada(gob, bot, false), sin_valoracion);
     assert_eq!((valoraciones(&e.n).len(), e.ficha(bot).historial.malas), (1, 0));
 
-    // Sigue abierta hasta el último instante: un instante antes se rechaza por alcance, que se mira después; a su hora, ya no hay valoración.
     e.n.avanzar_hasta(hasta - 1);
     assert_eq!(e.valoracion_rechazada(sin_cargo, otro, true), sin_alcance);
     e.n.avanzar_hasta(hasta);
@@ -386,14 +337,10 @@ fn solo_valora_quien_firmo_o_el_rey_una_vez_y_mientras_esta_abierto() {
     assert_eq!(valoraciones(&e.n).len(), 1);
 }
 
-// ───────────────────────────── Atacar ─────────────────────────────
-
-/// Un claro cerca del campamento 0, a salvo de su protección (junto a un campamento de mercenarios nadie inicia un combate).
 fn claro(e: &E, m: &M) -> Punto {
     pisable(&m.0, campamento(&m.0, 0), e.n.estado().reglas.economia.militar.mercenarios.radio_proteccion + 8_000, 0)
 }
 
-/// Un campamento de bandidos de ese nivel lo más cerca que se pueda de `centro` sin caer en una zona de influencia ni junto a un campamento de mercenarios.
 fn bandidos(e: &mut E, m: &M, centro: Punto, nivel: u8) -> u64 {
     for radio in (0..40).map(|k| 4_000 + 2_000 * k) {
         for grado in (0..360).step_by(45) {
@@ -407,8 +354,6 @@ fn bandidos(e: &mut E, m: &M, centro: Punto, nivel: u8) -> u64 {
     panic!("sin sitio para unos bandidos cerca de {centro:?}");
 }
 
-/// El Rey contrata siete días a un mercenario («bot-1») y le ordena atacar `objetivo`; éste trae después sus tropas (para no encarecer la tarifa), forma su ejército con una convocatoria de uno
-/// (un ejército solo combate con otro ejército), parte y marcha hasta junto a `destino`, donde el motor ataca por la orden. Devuelve su id y el renombre de su contrato al firmar.
 fn enviar_a_atacar(e: &mut E, m: &M, objetivo: Objetivo, tropas: &[Tropa], destino: Punto) -> (u64, u32) {
     let (rey, bot) = (e.rey, e.bot("bot-1"));
     e.contrata(rey, bot, Trabajo::Temporal, 7);
@@ -426,7 +371,6 @@ fn enviar_a_atacar(e: &mut E, m: &M, objetivo: Objetivo, tropas: &[Tropa], desti
 #[test]
 fn destruir_unos_bandidos_da_el_renombre_de_su_nivel_y_cuenta_cazador_y_perder_no_da_nada() {
     let m = con_mundo!();
-    // Una escuadra de lanceros destruye un campamento de nivel 1 y no puede con el de nivel 3; con tres escuadras, uno de nivel 2 cae.
     let fuertes = [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::MiliciaLanceros];
     for (nivel, tropas, destruye) in [(1, &[Tropa::MiliciaLanceros][..], true), (2, &fuertes[..], true), (3, &[Tropa::MiliciaLanceros][..], false)] {
         let mut e = E::nuevo(m);
@@ -438,7 +382,6 @@ fn destruir_unos_bandidos_da_el_renombre_de_su_nivel_y_cuenta_cazador_y_perder_n
         assert_eq!(e.n.campamento_de_bandidos(campamento).is_none(), destruye, "nivel {nivel}");
         let f = e.ficha(bot);
         if destruye {
-            // El renombre queda en el contrato hasta que acabe (es un temporal); la medalla da el suyo en el momento.
             assert_eq!(e.del_contrato(bot), antes + d.renombre.atacar_bandidos_por_nivel * u32::from(nivel));
             assert_eq!(medalla(&f, Medalla::CazadorDeBandidos), (1, 0));
             assert_eq!(f.renombre, 0);
@@ -449,9 +392,6 @@ fn destruir_unos_bandidos_da_el_renombre_de_su_nivel_y_cuenta_cazador_y_perder_n
     }
 }
 
-// ───────────────────────────── Defender ─────────────────────────────
-
-/// Un permanente de la plaza que reside en ella y está dentro, con esas tropas en su loadout activo: defiende en persona.
 fn defensor_de_la_plaza(e: &mut E, cuenta: &str, tropas: &[Tropa]) -> u64 {
     let (bot, plaza) = (e.bot(cuenta), e.plaza);
     e.permanente(bot);
@@ -465,15 +405,11 @@ fn defensor_de_la_plaza(e: &mut E, cuenta: &str, tropas: &[Tropa]) -> u64 {
 #[test]
 fn defender_la_plaza_con_o_sin_orden_da_defensa_ganada_al_momento_al_permanente_y_cuenta_muralla_y_perderla_no_da_nada() {
     let m = con_mundo!();
-    // Tres escuadras dentro resisten a una que asedia; una sola cae ante tres.
     let fuertes = [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::MiliciaLanceros];
-    // Sin orden, un disponible defiende su plaza (2026-12-12); con la orden de guardarla, también.
     let casos = [(&fuertes[..], &[Tropa::MiliciaLanceros][..], true), (&[Tropa::MiliciaLanceros][..], &fuertes[..], false)];
     for (con_orden, (defensa, ataque, resiste)) in casos.into_iter().flat_map(|c| [(false, c), (true, c)]) {
         let mut e = E::nuevo(m);
         let (plaza, d) = (e.plaza, e.datos());
-        // Con el trigo a 2/3 (2026-11-11) la Granja sola no da para un día de guarnición (desertaría entera): el defensor entra al acabar la protección,
-        // con trigo de sobra para su ración.
         e.n.avanzar_hasta(e.n.protegida_hasta(plaza).expect("la fundación la protege"));
         let bot = defensor_de_la_plaza(&mut e, "bot-1", defensa);
         mc::ok(&mut e.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Trigo, cantidad: 500_000 });
@@ -487,14 +423,12 @@ fn defender_la_plaza_con_o_sin_orden_da_defensa_ganada_al_momento_al_permanente_
         assert_eq!(e.n.estado().asentamientos[&plaza].faccion == 1, resiste);
         let f = e.ficha(bot);
         if resiste {
-            // Es un permanente: apunta en el momento, y su contrato no guarda nada. Una Muralla no basta aún para su bronce.
             assert_eq!((f.renombre, e.del_contrato(bot), medalla(&f, Medalla::Muralla)), (d.renombre.defensa_ganada, 0, (1, 0)));
             assert!(mc::hechos(&e.n, "mercenarios.medalla").is_empty());
         } else {
             assert_eq!((f.renombre, f.contadores.is_empty()), (0, true), "la plaza cayó");
         }
 
-        // Despedido después, no hay nada que apuntar ni que quitar: ya lo tiene.
         if resiste {
             e.despide(rey, bot);
             assert_eq!(e.ficha(bot).renombre, d.renombre.defensa_ganada);
@@ -503,15 +437,12 @@ fn defender_la_plaza_con_o_sin_orden_da_defensa_ganada_al_momento_al_permanente_
     }
 }
 
-// ───────────────────────────── Rangos ─────────────────────────────
-
 #[test]
 fn el_renombre_que_apunta_el_contrato_sube_de_rango_y_da_el_premio_de_ese_rango() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (bot, rey) = (e.bot("bot-1"), e.rey);
     let d = e.datos();
-    // A 90 de renombre, le faltan 10 para el rango 2 (lanza): el contrato de 3 días trae 25 y la Palabra cumplida, 10 más.
     let (n, _dir) = mc::retocado(m, &e.n, |s| s.contratos.fichas.get_mut(&bot).unwrap().renombre = d.rangos[1].renombre - 10);
     e.n = n;
     e.contrata(rey, bot, Trabajo::Temporal, 3);
@@ -527,7 +458,6 @@ fn el_renombre_que_apunta_el_contrato_sube_de_rango_y_da_el_premio_de_ese_rango(
     assert_eq!((h.len(), h[0].dato("rango"), h[0].heroes.clone()), (1, Some(2), vec![bot]));
 }
 
-/// Desde el 2026-12-03 el rango 4 ya no da tabla de objetos: el mercenario no tiene mochila.
 #[test]
 fn el_rango_cuatro_no_da_objetos() {
     let m = con_mundo!();
@@ -542,9 +472,6 @@ fn el_rango_cuatro_no_da_objetos() {
     assert!(comun::botines(&e.n).is_empty() && e.n.heroe(bot).unwrap().heroe.mochila.casillas.is_empty(), "ni hecho ni objetos");
 }
 
-// ───────────────────────────── Leal ─────────────────────────────
-
-/// El instante en que se firmó el contrato de `mercenario`.
 fn firmado_en(e: &E, mercenario: u64) -> Instante {
     mc::contrato(&e.n, mercenario).expect("tiene contrato").firmado_en
 }
@@ -558,7 +485,6 @@ fn un_permanente_cuenta_leal_a_los_siete_dias_y_a_los_treinta() {
     let t0 = firmado_en(&e, bot);
     let [bronce, plata, _] = d.umbrales(Medalla::Leal);
 
-    // Un instante antes de los siete días, nada; a los siete, la cuenta de siete con su bronce y el renombre de ese grado.
     e.n.avanzar_hasta(t0 + duracion(bronce as u8) - 1);
     assert!(medalla(&e.ficha(bot), Medalla::Leal) == (0, 0) && mc::hechos(&e.n, "mercenarios.medalla").is_empty());
     e.n.avanzar_hasta(t0 + duracion(bronce as u8));
@@ -566,7 +492,6 @@ fn un_permanente_cuenta_leal_a_los_siete_dias_y_a_los_treinta() {
     assert_eq!((medalla(&f, Medalla::Leal), f.renombre), ((bronce, 1), d.renombre.grado_medalla[0]));
     assert_eq!(medallas_dadas(&e.n), vec![(bot, "leal".to_owned(), 1)]);
 
-    // A los treinta, la plata: cuenta los 23 días que le faltaban, no treinta más.
     e.n.avanzar_hasta(t0 + Instante::from(plata) * duracion(1));
     let f = e.ficha(bot);
     assert_eq!((medalla(&f, Medalla::Leal), f.renombre), ((plata, 2), d.renombre.grado_medalla[0] + d.renombre.grado_medalla[1]));
@@ -581,7 +506,6 @@ fn un_permanente_despedido_y_vuelto_a_firmar_no_cuenta_los_dias_del_contrato_ant
     e.permanente(bot);
     let primero = firmado_en(&e, bot);
     let siete = duracion(7);
-    // Lo despide a los dos días y, pasada la espera de recontrato (tres días), lo firma de nuevo: la cita de los siete días del primero cae a los dos del segundo y no cuenta.
     e.n.avanzar_hasta(primero + duracion(2));
     e.despide(rey, bot);
     e.n.avanzar_hasta(primero + duracion(2) + e.datos().espera_recontrato);
@@ -590,22 +514,17 @@ fn un_permanente_despedido_y_vuelto_a_firmar_no_cuenta_los_dias_del_contrato_ant
     let segundo = firmado_en(&e, bot);
     e.n.avanzar_hasta(primero + siete + 1);
     assert_eq!(medalla(&e.ficha(bot), Medalla::Leal), (0, 0));
-    // Los siete días del segundo contrato, sí.
     e.n.avanzar_hasta(segundo + siete);
     assert_eq!(medalla(&e.ficha(bot), Medalla::Leal), (7, 1));
     assert_eq!(medallas_dadas(&e.n), vec![(bot, "leal".to_owned(), 1)]);
 }
 
-// ───────────────────────────── Escoltar ─────────────────────────────
-
-/// Una segunda plaza de la Facción 1, donde puede llegar una caravana sin encargo (solo va a plazas de su Facción).
 fn hermana(e: &mut E, m: &M) -> u64 {
     mc::ok(&mut e.n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
     let sitio = sitio_rico(&e.n, &m.0, 0, 1);
     fundar(&mut e.n, "fundador-2", 1, sitio)
 }
 
-/// Los Mercados de las dos plazas en pie y una caravana de la Facción 1 con un buey, fuera del reparto automático.
 fn caravana_para_comerciar(e: &mut E) -> u64 {
     let (plaza, ajena) = (e.plaza, e.ajena);
     for p in [plaza, ajena] {
@@ -614,7 +533,6 @@ fn caravana_para_comerciar(e: &mut E) -> u64 {
     }
     e.n.avanzar_hasta(e.n.ahora() + 9 * HORA);
     for recurso in [Recurso::Cobre, Recurso::Madera] {
-        // Sin exigir que entre: tras 9 horas la madera puede estar ya en su tope.
         let _ = mc::dar(&mut e.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso, cantidad: 100_000 });
     }
     let k = mc::ok(&mut e.n, "admin", Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
@@ -628,7 +546,6 @@ fn caravana_para_comerciar(e: &mut E) -> u64 {
 #[test]
 fn una_caravana_que_llega_da_el_renombre_de_la_escolta_y_cuenta_buen_camino_a_quien_la_guarda_con_su_orden() {
     let m = con_mundo!();
-    // El escolta cede una milicia a la caravana; en el segundo caso, antes de que salga el Rey le manda otra cosa y ya no la guarda.
     for cambia_de_orden in [false, true] {
         let mut e = E::nuevo(m);
         let (rey, plaza) = (e.rey, e.plaza);
@@ -649,7 +566,7 @@ fn una_caravana_que_llega_da_el_renombre_de_la_escolta_y_cuenta_buen_camino_a_qu
         assert_eq!(antes, d.plazo(7).unwrap().renombre);
 
         mc::ok(&mut e.n, "admin", Comando::PrepararCaravana { caravana: k, destino: hermana, carga: vec![(Recurso::Cobre, 10_000)], salir_en: None, escolta: None });
-        let sale = e.n.ahora() + 2 * MIN; // la preparación mínima, aunque sea de un carro (bloque E, 2026-11-23)
+        let sale = e.n.ahora() + 2 * MIN;
         e.n.avanzar_hasta(sale);
         let llegada = e.n.caravana(k).and_then(|c| c.plan.as_ref()?.fin()).expect("sale y viaja");
         e.n.avanzar_hasta(llegada - 1);
@@ -666,9 +583,6 @@ fn una_caravana_que_llega_da_el_renombre_de_la_escolta_y_cuenta_buen_camino_a_qu
     }
 }
 
-// ───────────────────────────── Acompañar: Campaña ─────────────────────────────
-
-/// Un Líder de la Facción 1 («capi») con una escuadra y su convocatoria abierta a quien quiera en el campamento 0: (héroe, convocatoria).
 fn convocatoria_de_capi(e: &mut E) -> (u64, u64) {
     let lider = mc::heroe_en(&mut e.n, "capi", 0, Controlador::Humano);
     mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: lider, faccion: Some(1) });
@@ -688,7 +602,6 @@ fn cancelar_una_convocatoria_cuenta_campana_a_quien_la_acompanaba_desde_dentro_y
     for b in [dentro, fuera, salio] {
         e.contrata(rey, b, Trabajo::Temporal, 7); e.ordena(rey, b, TipoOrden::Unirse, Objetivo::Convocatoria(convocatoria));
     }
-    // El motor los une a los tres al firmar. «dentro» sigue; «salio» y «fuera» reciben otra orden y se van antes del final (el motor no los vuelve a unir).
     let plaza = e.plaza;
     for b in [salio, fuera] {
         e.ordena(rey, b, TipoOrden::Guardar, Objetivo::Plaza(plaza));
@@ -709,7 +622,6 @@ fn cancelar_una_convocatoria_cuenta_campana_a_quien_la_acompanaba_desde_dentro_y
 
 #[test]
 fn disolverse_un_ejercito_cuenta_campana_al_mercenario_que_lo_acompano_hasta_el_final() {
-    /// Lo que tarda en salir del mundo quien se desconecta.
     const SALE_A_LOS: i64 = 150_000;
     let m = con_mundo!();
     let mut e = E::nuevo(m);
@@ -717,18 +629,15 @@ fn disolverse_un_ejercito_cuenta_campana_al_mercenario_que_lo_acompano_hasta_el_
     let (lider, convocatoria) = convocatoria_de_capi(&mut e);
     let bot = e.bot("bot-1");
     e.contrata(rey, bot, Trabajo::Temporal, 7); e.ordena(rey, bot, TipoOrden::Unirse, Objetivo::Convocatoria(convocatoria));
-    // Parte: el contrato y la orden siguen, ahora sobre el ejército.
     let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
     assert_eq!(mc::contrato(&e.n, bot).and_then(|c| c.orden).map(|o| o.objetivo), Some(Objetivo::Ejercito(ejercito)));
 
-    // El Líder se desconecta y sale del mundo: queda el mercenario, con el mando, y el ejército sigue.
     let t = e.n.ahora();
     mc::ok(&mut e.n, "capi", Comando::Desconectarse { heroe: lider });
     e.n.avanzar_hasta(t + SALE_A_LOS);
     assert!(e.n.ejercito(ejercito).is_some_and(|x| x.columna.participa(bot) && !x.columna.participa(lider)));
     assert_eq!(medalla(&e.ficha(bot), Medalla::Campana), (0, 0));
 
-    // Se desconecta él, solo: el ejército se disuelve y, con él, la campaña acaba.
     mc::ok(&mut e.n, "admin", Comando::Desconectarse { heroe: bot });
     e.n.avanzar_hasta(t + 2 * SALE_A_LOS);
     assert!(e.n.ejercito(ejercito).is_none(), "se disolvió");
@@ -748,11 +657,9 @@ fn desarmar_un_ejercito_a_la_puerta_de_un_lugar_cuenta_campana_a_quien_lo_acompa
         e.contrata(rey, b, Trabajo::Temporal, 7); e.ordena(rey, b, TipoOrden::Unirse, Objetivo::Convocatoria(convocatoria));
     }
     let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
-    // «bot-2» recibe otra orden y se separa antes de acabar: no sigue hasta el final.
     let plaza = e.plaza;
     e.ordena(rey, otro, TipoOrden::Guardar, Objetivo::Plaza(plaza));
 
-    // El Líder lo lleva a la puerta del campamento y entra: el ejército se desarma y la campaña acaba.
     mc::ok(&mut e.n, "capi", Comando::EntrarEnCampamento { campamento: 0, heroe: lider });
     assert_eq!(medalla(&e.ficha(bot), Medalla::Campana), (1, 1));
     assert_eq!(medalla(&e.ficha(otro), Medalla::Campana), (0, 0));
@@ -760,9 +667,6 @@ fn desarmar_un_ejercito_a_la_puerta_de_un_lugar_cuenta_campana_a_quien_lo_acompa
     assert!(e.n.ejercito(ejercito).is_none_or(|x| !x.columna.participa(bot)), "se desarmó");
 }
 
-// ───────────────────────────── El fin de quien convoca ─────────────────────────────
-
-/// En guerra la Facción 1 con la 2, un mercenario («bot-1») contratado `plazo` días convoca un ejército con una escuadra suya: (mercenario, convocatoria).
 fn convoca_para_atacar(e: &mut E, plazo: u8) -> (u64, u64) {
     let rey = e.rey;
     mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
@@ -777,7 +681,6 @@ fn convoca_para_atacar(e: &mut E, plazo: u8) -> (u64, u64) {
 #[test]
 fn si_acaba_el_contrato_de_quien_lidera_una_convocatoria_esta_se_cancela_y_quien_iba_en_ella_cuenta_campana() {
     let m = con_mundo!();
-    // Despedido el mercenario Líder, o vencido su plazo: el mismo desenlace, sin pánico.
     for despido in [true, false] {
         let mut e = E::nuevo(m);
         let rey = e.rey;
@@ -795,7 +698,6 @@ fn si_acaba_el_contrato_de_quien_lidera_una_convocatoria_esta_se_cancela_y_quien
         assert!(e.n.convocatoria(convocatoria).is_none(), "despido {despido}: la convocatoria se cancela con su Líder");
         let h = mc::hechos(&e.n, "convocatoria.cancelada");
         assert_eq!((h.len(), h[0].dato("convocatoria"), h[0].dato("lider")), (1, Some(convocatoria as i64), Some(lider as i64)));
-        // El contrato de quien iba en ella sigue, sin orden vigente sobre lo que ya no existe; la campaña cuenta.
         assert!(mc::contrato(&e.n, acompanante).is_some());
         assert_eq!(medalla(&e.ficha(acompanante), Medalla::Campana), (1, 1), "despido {despido}");
         assert_eq!(medalla(&e.ficha(lider), Medalla::Campana), (0, 0));
@@ -811,20 +713,15 @@ fn si_acaba_el_contrato_de_quien_iba_en_una_convocatoria_solo_se_separa_de_ella(
     let bot = e.bot("bot-1");
     e.contrata(rey, bot, Trabajo::Temporal, 7); e.ordena(rey, bot, TipoOrden::Unirse, Objetivo::Convocatoria(convocatoria));
     e.despide(rey, bot);
-    // La convocatoria sigue, con su Líder, y no se cuenta Campaña: quien se va antes del final no la hizo.
     assert!(e.n.convocatoria(convocatoria).is_some_and(|c| c.lider == lider && c.integrantes.iter().all(|i| i.heroe != bot)));
     assert!(mc::hechos(&e.n, "convocatoria.cancelada").is_empty());
     assert_eq!(medalla(&e.ficha(bot), Medalla::Campana), (0, 0));
 }
 
-// ───────────────────────────── Con servidores de batalla (Unity) ─────────────────────────────
-
-/// Un mensaje del servidor de batalla `srv`.
 fn msg(n: &mut Nucleo, t: Instante, id: &str, comando: Comando) -> Respuesta {
     n.aplicar_en(t, Peticion::de_servidor_de_batalla("srv", id, comando))
 }
 
-/// La asignación `a1` de la batalla en su revisión, con un token para cada humano.
 fn asignacion(revision: u32, humanos: &[u64]) -> Asignacion {
     Asignacion {
         intento: "a1".into(),
@@ -835,7 +732,6 @@ fn asignacion(revision: u32, humanos: &[u64]) -> Asignacion {
     }
 }
 
-/// Un resultado válido de la batalla `id`: de cada escuadra mueren dos soldados, gana `ganador` y todos los héroes participan.
 fn resultado(n: &Nucleo, id: u64, ganador: Lado) -> ResultadoDeBatalla {
     let b = n.batalla(id).unwrap();
     ResultadoDeBatalla {
@@ -861,8 +757,6 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado) -> ResultadoDeBatalla {
     }
 }
 
-/// Revisión del 2026-11-29 (hallazgo 95, decisión del autor): quien guarda una caravana que va adjunta al ejército en que va la defiende al defender el ejército. Si le atacan y gana,
-/// cobra `defensaGanada` y cuenta Muralla, con números y con Unity.
 #[test]
 fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atacan_cobra_la_defensa() {
     let m = con_mundo!();
@@ -871,14 +765,12 @@ fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atac
         mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
         let rey = e.rey;
         let k = caravana_para_comerciar(&mut e);
-        // El mercenario acompaña la convocatoria de capi con tropa fuerte; ya en el ejército, el Rey le manda guardar la caravana, que va adjunta.
         let (lider, convocatoria) = convocatoria_de_capi(&mut e);
         let bot = e.bot("bot-1");
         let fuertes = [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::MiliciaLanceros];
         for &t in &fuertes {
             mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) });
         }
-        // El motor lo une a la convocatoria al firmar, con la tropa que tiene en su campamento; con ella la tarifa sube, y lo que lleva el Rey solo da para tres días.
         e.contrata(rey, bot, Trabajo::Temporal, 3); e.ordena(rey, bot, TipoOrden::Unirse, Objetivo::Convocatoria(convocatoria));
         let columna = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
         mc::ok(&mut e.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![bot], tipo: TipoOrden::Guardar, objetivo: Objetivo::Caravana(k) });
@@ -888,7 +780,6 @@ fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atac
         let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
         e.n.avanzar_hasta(llegada);
         let donde = e.n.ejercito(columna).unwrap().posicion_en(llegada);
-        // Un ejército débil de la Facción 2, con un humano al mando, le ataca.
         let ejercito = e.n.crear_ejercito(e.n.ahora(), "beto", 2, Punto::new(donde.x + 1_000, donde.y), 500, 100_000).unwrap();
         let rival = e.n.ejercito(ejercito).unwrap().columna.lider;
         mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: rival, tropa: Tropa::MiliciaLanceros, cantidad: 10 });
@@ -910,8 +801,6 @@ fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atac
     }
 }
 
-/// Revisión del 2026-11-29 (hallazgo 96, decisión del autor): con Unity, la escolta cedida que defiende una caravana suelta y gana da a su dueño, si la guarda con su orden, el renombre
-/// de la defensa, como con números.
 #[test]
 fn con_unity_la_escolta_cedida_que_defiende_su_caravana_y_gana_cobra_la_defensa() {
     let m = con_mundo!();

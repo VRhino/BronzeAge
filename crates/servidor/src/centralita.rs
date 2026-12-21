@@ -1,11 +1,4 @@
-//! La centralita del chat (Grupos_Y_Chat §6): reparte cada mensaje por las sesiones que le tocan, en su propia tarea y aparte del núcleo.
-//!
-//! Sabe quién es quién por un **padrón**: la [`FichaDeChat`] de cada sesión de héroe, que le pasa el núcleo con [`Centralita::ficha`] cuando algo cambia.
-//! Ni el núcleo espera a la centralita (la cola es sin tope y escribir no bloquea) ni ella al núcleo (entrega con `try_send`: si el canal de una sesión
-//! está lleno, ese mensaje se pierde). **Nada se guarda**: el texto se reparte y se suelta, y no va a ninguna traza.
-//!
-//! La lista de amigos conectados también sale de aquí: «conectado» es tener una sesión de héroe con ficha, y varias sesiones del mismo héroe cuentan como una.
-// shortcut: cada mensaje y cada cambio de ficha recorren todas las sesiones, y la cola de entrada no tiene tope; indexar por canal y acotar la cola si pasan de ~10.000 sesiones.
+// shortcut: cada mensaje y cada cambio de ficha recorren todas las sesiones y la cola de entrada no tiene tope, indexar por canal y acotar la cola si pasan de ~10.000 sesiones.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -21,20 +14,16 @@ pub mod codigos {
     pub const DEMASIADO_LARGO: &str = "chat.demasiado_largo";
     pub const SIN_CANAL: &str = "chat.sin_canal";
     pub const NO_CONECTADO: &str = "chat.no_conectado";
-    /// Texto vacío o con más de una línea.
     pub const TEXTO_INVALIDO: &str = "chat.texto_invalido";
 }
 
-/// Dónde está un héroe, para el chat: en el mapa (su región), dentro de un sitio o combatiendo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Lugar {
     Region(u8),
-    /// Su canal es el de plaza (`CANAL_PLAZA`), uno por sitio.
     Dentro(Sitio),
     Batalla { batalla: u64, lado: u8 },
 }
 
-/// Un sitio con interior donde se habla aparte, sin región (Víctor 2026-12-16: también el campamento, el pueblo y la avanzada, no solo la plaza).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sitio {
     Plaza(u64),
@@ -43,13 +32,11 @@ pub enum Sitio {
     Avanzada(u64),
 }
 
-/// Lo que la centralita sabe de una sesión de héroe (el padrón). Los ids son los numéricos del héroe (`heroe-N`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FichaDeChat {
     pub heroe: u64,
     pub nombre: String,
     pub nivel: u32,
-    /// Id y nombre de su Facción.
     pub faccion: Option<(u64, String)>,
     pub lugar: Lugar,
     pub grupo: Option<u64>,
@@ -57,15 +44,11 @@ pub struct FichaDeChat {
     pub bloqueados: Vec<u64>,
 }
 
-/// Los límites del chat. Por defecto, sin tope (como `Config::ordenes_por_s`): el servicio pone los del juego.
 #[derive(Clone, Debug)]
 pub struct LimitesChat {
-    /// Caracteres (no bytes) por mensaje.
     pub largo_maximo: usize,
-    /// Mensajes por segundo sostenidos y ráfaga, por héroe, en todos los canales menos la región.
     pub por_s: f64,
     pub rafaga: f64,
-    /// Lo mismo para la región, aparte.
     pub region_por_s: f64,
     pub region_rafaga: f64,
 }
@@ -84,21 +67,18 @@ enum Msg {
     PedirFicha { sesion: SesionId, heroe_id: String },
 }
 
-/// La vía hacia la centralita; se clona y no bloquea nunca. El servidor da de alta y de baja cada sesión y le pasa lo que dice el cliente; el núcleo, las fichas.
 #[derive(Clone, Debug)]
 pub struct Centralita {
     tx: mpsc::UnboundedSender<Msg>,
 }
 
 impl Centralita {
-    /// Lanza la tarea de la centralita (hace falta un runtime de tokio). Termina cuando se sueltan todas las vías.
     pub fn arrancar(limites: LimitesChat) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         tokio::spawn(Estado { limites, pendientes: HashSet::new(), sesiones: HashMap::new(), cubos: HashMap::new() }.correr(rx));
         Self { tx }
     }
 
-    /// Una sesión nueva. `difusion` es débil: que la centralita la conozca no mantiene abierto el canal de la sesión.
     pub fn alta(&self, sesion: SesionId, rol: TipoCliente, difusion: mpsc::WeakSender<Difusion>) {
         let _ = self.tx.send(Msg::Alta { sesion, rol, difusion });
     }
@@ -107,7 +87,6 @@ impl Centralita {
         let _ = self.tx.send(Msg::Baja { sesion });
     }
 
-    /// La ficha de la sesión: `Some` cuando cambia, `None` si deja de tener héroe. Solo cuentan las sesiones `CLIENTE_UNITY`.
     pub fn ficha(&self, sesion: SesionId, ficha: Option<FichaDeChat>) {
         let _ = self.tx.send(Msg::Ficha { sesion, ficha });
     }
@@ -129,7 +108,6 @@ struct Sesion {
 }
 
 impl Sesion {
-    /// Solo se reintenta si falta sitio. Se recalcula la diferencia para no anunciar estados caducados.
     fn anunciar(&mut self, en_linea: &HashSet<u64>) -> bool {
         let Some(f) = &self.ficha else { return true };
         let nuevos: BTreeSet<_> = f.amigos.iter().copied().filter(|h| en_linea.contains(h)).collect();
@@ -149,7 +127,6 @@ impl Sesion {
         true
     }
 
-    /// Si el canal está lleno o la sesión ya cerró, el mensaje se pierde.
     fn entregar(&self, d: Difusion) {
         if let Some(tx) = self.difusion.upgrade() {
             let _ = tx.try_send(d);
@@ -161,8 +138,7 @@ struct Estado {
     pendientes: HashSet<SesionId>,
     limites: LimitesChat,
     sesiones: HashMap<SesionId, Sesion>,
-    /// Los cubos de ritmo por héroe (general y región); se quedan aunque el héroe se desconecte, para que reconectar no los rellene.
-    // shortcut: no se podan nunca (crece con cada héroe que ha hablado desde que arrancó el servidor); podar los llenos al dar de baja si pesa.
+    // shortcut: no se podan nunca, podar los llenos al dar de baja si pesa.
     cubos: HashMap<u64, (Cubo, Cubo)>,
 }
 
@@ -182,7 +158,6 @@ fn sin_canal() -> Difusion {
     rechazo(codigos::SIN_CANAL, "no estás en ese canal ahora")
 }
 
-/// ¿Tiene `b` el mismo canal `canal` que `a`? (Con `a == b`, si `a` lo tiene.) El privado no es un canal de lugar: no lo cubre.
 fn mismo_canal(canal: CanalChat, a: &FichaDeChat, b: &FichaDeChat) -> bool {
     use Lugar::*;
     match (canal, &a.lugar, &b.lugar) {
@@ -196,7 +171,6 @@ fn mismo_canal(canal: CanalChat, a: &FichaDeChat, b: &FichaDeChat) -> bool {
     }
 }
 
-/// Uno de los dos bloqueó al otro: no se entrega nada en ningún sentido.
 fn bloqueados(a: &FichaDeChat, b: &FichaDeChat) -> bool {
     a.bloqueados.contains(&b.heroe) || b.bloqueados.contains(&a.heroe)
 }
@@ -238,12 +212,10 @@ impl Estado {
         }
     }
 
-    /// Los héroes con una sesión con ficha.
     fn en_linea(&self) -> HashSet<u64> {
         self.sesiones.values().filter_map(|s| s.ficha.as_ref().map(|f| f.heroe)).collect()
     }
 
-    /// Cambia la ficha de una sesión y avisa de amigos: al dueño, de los que se conectan o desconectan de su lista; a los amigos, de que él entra o sale.
     fn poner_ficha(&mut self, sesion: SesionId, nueva: Option<FichaDeChat>) {
         let Some(s) = self.sesiones.get(&sesion).filter(|s| s.rol == TipoCliente::ClienteUnity) else { return };
         let anterior = s.ficha.as_ref().map(|f| f.heroe);

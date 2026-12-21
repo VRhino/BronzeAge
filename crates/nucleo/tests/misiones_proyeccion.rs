@@ -1,6 +1,3 @@
-//! La proyección de las recompensas de misión (Misiones §5 y Misiones_Recurrentes §8): la fija de cada tipo y la lista, en las misiones únicas (héroe, plaza y Facción) y en el catálogo del
-//! tablón de las recurrentes. Sobre el artefacto de mundo real; las pruebas se omiten si no está.
-
 mod comun;
 use comun::real::{self, sitio_rico};
 use contrato::v1::RecompensaMision;
@@ -24,7 +21,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// Una recurrente de cada ámbito con su fija y su lista, y una individual que da una tropa.
 const CATALOGO: &str = r#"{
   "asentamiento": [
     {"id":"P1","duracion":"dia","tipo":"grupal","condiciones":{"escuadrones":2},"participacion":21,"recompensas":[{"tipo":"recurso","recurso":"piedra","cantidad":4},{"tipo":"oro","cantidad":2}],"titulo":"t","texto":"t","explicacion":"e"},
@@ -68,12 +64,10 @@ fn la_plaza_y_la_faccion_llevan_su_fija_y_su_lista() {
     let mut n = nucleo(m);
     let p = sitio_rico(&n, &m.0, 0, 1);
     let a = real::fundar(&mut n, "ana", 1, p);
-    // Una de plaza: la participación y su recurso; sin experiencia fija.
     let plaza = interior::asentamiento(&n, a).unwrap();
     let a1 = plaza.misiones.iter().find(|v| v.id == "A1").expect("A1 está activa");
     assert_eq!((a1.participacion, a1.recompensa_experiencia), (10, 0));
     assert_eq!(a1.recompensas, [recurso("trigo", 30 * UNIDAD)]);
-    // Una de Facción: su experiencia y la lista vacía; sin participación.
     let faccion = propios::faccion(&n, 1);
     let f1 = faccion.misiones.iter().find(|v| v.id == "F1").expect("F1 está activa");
     assert_eq!((f1.participacion, f1.recompensa_experiencia), (0, 10 * UNIDAD));
@@ -86,14 +80,12 @@ fn el_catalogo_del_tablon_lleva_la_fija_de_su_ambito_y_la_lista_con_la_tropa() {
     let mut n = nucleo(m);
     let p = sitio_rico(&n, &m.0, 0, 1);
     let a = real::fundar(&mut n, "ana", 1, p);
-    // De plaza: la participación fija; la grupal con su recurso y su oro, la individual con su xp y su tropa (soldados, no milésimas).
     let catalogo = interior::asentamiento(&n, a).unwrap().tablon.expect("la plaza lleva su tablón").catalogo;
     assert_eq!(catalogo.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["P1", "P2"]);
     assert_eq!((catalogo[0].participacion, catalogo[0].experiencia), (21, 0));
     assert_eq!(catalogo[0].recompensas, [recurso("piedra", 4 * UNIDAD), oro(2 * UNIDAD)]);
     assert_eq!((catalogo[1].participacion, catalogo[1].experiencia), (10, 0));
     assert_eq!(catalogo[1].recompensas, [RecompensaMision { tipo: "xp".into(), clave: String::new(), cantidad: 2 * UNIDAD }, RecompensaMision { tipo: "tropa".into(), clave: "milicia_lanceros".into(), cantidad: 5 }]);
-    // De Facción: la experiencia fija y su lista.
     let catalogo = propios::faccion(&n, 1).tablon.expect("la Facción lleva su tablón").catalogo;
     assert_eq!(catalogo.len(), 1);
     assert_eq!((catalogo[0].participacion, catalogo[0].experiencia), (0, 7 * UNIDAD));

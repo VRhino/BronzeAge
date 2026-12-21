@@ -1,14 +1,3 @@
-//! El proceso del servidor (fase 7, tanda 7B): carga el artefacto de mundo, abre el núcleo persistente, lanza su actor y sirve en un solo puerto el WebSocket del contrato 05 y el
-//! servicio de acceso (`acceso`). Lo usan los bots, el admin web y los clientes de jugador, siempre desde fuera del proceso.
-//!
-//! La carpeta de datos lleva `mundo/` (registro de eventos, fotos y crónica del núcleo) y `acceso/` (cuentas y sesiones). Un reinicio con la misma carpeta y el mismo artefacto sigue la
-//! partida donde se quedó: el reloj de mundo continúa desde el último instante guardado y los tokens vigentes siguen valiendo.
-//!
-//! El mismo puerto sirve el artefacto de mundo por hash (`GET /v1/mundo/<hash>`, contrato 06) y la `Bienvenida` lo anuncia en `InfoMundo.url_artefacto` (ruta relativa al servidor).
-//! Si junto al artefacto está su paquete de relieve (`relieve-<hash>.bin`, 06 §8), lo sirve en `GET /v1/mundo/<hash>/relieve` y lo anuncia en `InfoMundo.url_relieve` y `hash_relieve`.
-//! Las rutas de administración (`/v1/admin/...`, solo administradores) están en [`admin`].
-//! Y el archivo común de datos de juego ([`datos`]): `GET /v1/datos/<versión>` (y `GET /v1/datos`, el vigente), anunciado en `InfoMundo.version_datos_de_juego` y `url_datos_de_juego`.
-
 pub mod admin;
 pub mod datos;
 
@@ -28,7 +17,6 @@ use rutas::Rutas;
 use servidor::{servir_con_http, ComandoSesion, Config, Http, PeticionHttp, RelojCompartido, RespuestaHttp, Servidor};
 use tokio::{sync::mpsc, task::JoinHandle};
 
-/// El artefacto de mundo: `ruta` si es un fichero; si es una carpeta, el único `mundo-*.bin` que tenga.
 pub fn buscar_mundo(ruta: &Path) -> io::Result<PathBuf> {
     if ruta.is_file() {
         return Ok(ruta.to_owned());
@@ -48,28 +36,21 @@ pub fn buscar_mundo(ruta: &Path) -> io::Result<PathBuf> {
     }
 }
 
-/// La ruta del artefacto de mundo, sin el hash.
 pub const RUTA_MUNDO: &str = "/v1/mundo/";
-/// Lo que va tras el hash del artefacto en la ruta de su paquete de relieve.
 pub const SUFIJO_RELIEVE: &str = "/relieve";
-/// La ruta del archivo de datos de juego (sin versión: el vigente).
 pub const RUTA_DATOS: &str = "/v1/datos";
 
-/// El artefacto de mundo cargado: los bytes (para servirlos tal cual) y el arranque del núcleo.
 pub struct Artefacto {
     pub bytes: Arc<Vec<u8>>,
     pub arranque: Arranque,
 }
 
-/// El arranque del núcleo con el artefacto de `ruta`: reglas por defecto (sin servidores de batalla: todo con números) y la semilla dada.
 pub fn arranque_de(ruta: &Path, semilla: u64) -> io::Result<Artefacto> {
     let bytes = std::fs::read(ruta)?;
     let m = Mundo::cargar(&bytes, &OpcionesValidacion::default()).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, format!("{}: {e:?}", ruta.display())))?;
     let rutas = Arc::new(Rutas::desde_mundo(&m));
     let arranque = Arranque {
         reglas: Reglas::default(),
-        // La visión muestreada cada 250 ms de mundo (`espacial::GeneradorVision`, el primer contacto entre Facciones; revisión del 2026-11-29: antes el servidor no
-        // muestreaba nunca). No puede cambiar entre un arranque y el siguiente: la repetición del registro muestrea en los mismos instantes.
         ajustes: Ajustes { muestreo_ms: 250, ..Ajustes::default() },
         semilla,
         inicio: 0,
@@ -80,7 +61,6 @@ pub fn arranque_de(ruta: &Path, semilla: u64) -> io::Result<Artefacto> {
     Ok(Artefacto { bytes: Arc::new(bytes), arranque })
 }
 
-/// El paquete de relieve validado: su hash y los bytes, para servirlos tal cual.
 #[derive(Clone)]
 pub struct Relieve {
     hash: String,
@@ -98,8 +78,6 @@ impl Relieve {
     }
 }
 
-/// El paquete de relieve que está junto al artefacto `ruta` (`relieve-<hash>.bin`, en la misma carpeta), validado contra el mundo del arranque.
-/// Solo la ausencia permite crear una partida sin relieve. Al arrancar se instala en el mundo para los recortes de batalla.
 pub fn relieve_junto_a(ruta: &Path, arranque: &Arranque) -> io::Result<Option<Relieve>> {
     let Some(m) = arranque.mundo.as_ref() else { return Ok(None) };
     let ruta = ruta.with_file_name(format!("relieve-{}.bin", m.hash()));
@@ -112,7 +90,6 @@ pub fn relieve_junto_a(ruta: &Path, arranque: &Arranque) -> io::Result<Option<Re
     Ok(Some(Relieve { hash, bytes: Arc::new(bytes), mundo_hash: m.hash().to_owned() }))
 }
 
-/// El HTTP del puerto: el artefacto de mundo y su paquete de relieve por hash y, lo demás, el servicio de acceso.
 struct RutasHttp {
     acceso: Acceso,
     admin: admin::Admin,
@@ -156,7 +133,6 @@ impl Http for RutasHttp {
     }
 }
 
-/// El proceso en marcha.
 pub struct Servicio {
     pub direccion: SocketAddr,
     pub acceso: Acceso,
@@ -165,7 +141,6 @@ pub struct Servicio {
     actor: JoinHandle<std::io::Result<Nucleo>>,
 }
 
-/// Lo que dice el arranque, para el registro del proceso.
 #[derive(Clone, Debug)]
 pub struct Informe {
     pub mundo_hash: String,
@@ -173,15 +148,11 @@ pub struct Informe {
     pub ahora: i64,
     pub recuperado: bool,
     pub cuentas: usize,
-    /// El código de administrador de un solo uso, si no hay ninguna cuenta admin (ver [`Acceso::codigo_admin`]).
     pub codigo_admin: Option<String>,
 }
 
-/// El fichero de la carpeta de datos con el id de la partida (el `gameId` del contrato de batalla).
 pub const FICHERO_ID_PARTIDA: &str = "partida.id";
 
-/// Abre los datos de `datos` (o los crea), lanza el núcleo y escucha en `direccion` (puerto 0: uno libre). Con `artefacto`, el puerto lo sirve por su hash, y con `relieve`
-/// (solo junto al artefacto), también su paquete de relieve.
 pub async fn arrancar(
     arranque: Arranque,
     artefacto: Option<Arc<Vec<u8>>>,
@@ -212,13 +183,10 @@ pub async fn arrancar(
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", fichero.display()))),
     };
-    // Un `fsync` cada 50 ms como mucho en vez de uno por orden (revisión del 2026-11-29): el hilo del núcleo no espera al disco en cada orden.
-    // Si muere el proceso no se pierde nada (lo escrito ya está en el sistema); en un corte de luz, lo de los últimos 50 ms (o, con el mundo
-    // quieto, hasta el siguiente `Avance`, a lo sumo `latido_ms`).
+    // shortcut: un corte de luz pierde las órdenes de los últimos 50 ms, un `fsync` por orden si alguna no se puede perder.
     let persistencia = persistencia::Config { sincronia: persistencia::Sincronia::Intervalo(std::time::Duration::from_millis(50)), ..Default::default() };
     let vision: Vec<Box<dyn nucleo::GeneradorDeEventos>> = vec![Box::new(nucleo::espacial::GeneradorVision::nuevo())];
     let mut n = tokio::task::block_in_place(|| Nucleo::abrir_partida(arranque, &dir_mundo, persistencia, vision, id.as_deref(), hash_relieve.as_deref().unwrap_or_default()))?;
-    // Lo que la recuperación tuvo que apartar (revisión del 2026-11-29): antes solo lo veían las pruebas y una pérdida pasaba en silencio.
     for a in n.avisos_de_recuperacion() {
         eprintln!("persistencia: AVISO al recuperar {}: {a:?}", dir_mundo.display());
     }
@@ -239,7 +207,6 @@ pub async fn arrancar(
     let nombres = servidor::NombresHeroes::default();
     n.conectar_nombres(nombres.clone());
     let red = std::sync::Arc::new(servidor::MetricasRed::default());
-    // El chat del juego (Grupos_Y_Chat §6.4): 200 caracteres, un mensaje cada 2 s con ráfaga de 5, y en la región uno cada 5 s. El núcleo le pasa el padrón (las fichas) y el servidor, lo que dicen las sesiones.
     let centralita = servidor::Centralita::arrancar(servidor::LimitesChat { largo_maximo: 200, por_s: 0.5, rafaga: 5.0, region_por_s: 0.2, region_rafaga: 1.0 });
     let actor = sesiones::lanzar_con_red(n, reloj.clone(), rx, Some(red.clone()), Some(centralita.clone()));
     let mundo = artefacto.map(|b| (informe.mundo_hash.clone(), b));
@@ -251,7 +218,6 @@ pub async fn arrancar(
         red: red.clone(),
         origenes,
         ips_admin: ips_admin.clone(),
-        // El ritmo de órdenes del juego (contrato 05 §6): 2 por segundo sostenidas, ráfagas de 20.
         ordenes_por_s: 2.0,
         rafaga_ordenes: 20.0,
         centralita: Some(centralita),
@@ -265,7 +231,6 @@ pub async fn arrancar(
 }
 
 impl Servicio {
-    /// Deja de aceptar, cierra las sesiones y apaga el núcleo (su última foto y el registro quedan en disco). Devuelve el núcleo apagado.
     pub async fn parar(self) -> io::Result<Nucleo> {
         self.srv.detener().await;
         drop(self.tx);

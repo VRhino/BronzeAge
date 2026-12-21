@@ -1,8 +1,3 @@
-//! Quién entra en una batalla con números (Combate §3.1): hay un tope de **héroes** por bando (`BATALLA.capacidad`: 15 en un asedio y en una
-//! avanzada, 5 en el resto). Entran los de más nivel y, a igual nivel, los de escuadras más fuertes, y a igual poder el de id menor. El resto
-//! se **aparta**: no combate ni sufre bajas, y sus escuadras vuelven intactas a su columna. Los heridos no son candidatos (Doc 5.16.4).
-//! Si en el bando hay algún humano, el orden cambia: primero los humanos, luego los mercenarios de los Séquitos por rondas y al final los demás bots.
-
 use crate::datos::Reglas;
 use base::Mil;
 use militar::escuadra::Escuadra;
@@ -13,10 +8,8 @@ use militar::HeroeId;
 pub struct Candidato {
     pub heroe: HeroeId,
     pub nivel: u32,
-    /// Poder de las escuadras suyas que llevaría a la batalla.
     pub poder: Mil,
     pub humano: bool,
-    /// Si es mercenario de un Séquito: su comandante y su puesto en la prioridad que ese comandante fijó (0 es el primero).
     pub sequito: Option<(HeroeId, usize)>,
 }
 
@@ -32,7 +25,6 @@ pub struct Seleccion {
     pub apartados: Vec<HeroeId>,
 }
 
-/// El tope de héroes por bando: 15 en un asedio (y en una avanzada, que se juega como asedio), 5 en el resto.
 pub fn tope(r: &Reglas, asedio: bool) -> usize {
     if asedio {
         r.batalla.capacidad_asedio
@@ -41,16 +33,12 @@ pub fn tope(r: &Reglas, asedio: bool) -> usize {
     }
 }
 
-/// `alTopeDeBatalla`: los `tope` mejores, por nivel descendente, luego poder descendente, luego id ascendente. Con algún humano entre los candidatos, ese orden se mantiene
-/// dentro de cada grupo pero van antes los humanos, luego los mercenarios de los Séquitos y al final los demás bots (Combate §3.1; [`humanos_primero`]).
 pub fn seleccionar(candidatos: &[Candidato], tope: usize) -> Seleccion {
     let mut entran = orden_de_entrada(candidatos);
     let apartados = entran.split_off(tope.min(entran.len()));
     Seleccion { entran, apartados }
 }
 
-/// Los candidatos en el orden en que entran: el de [`seleccionar`] sin recortar. Es también el orden de los participantes de un bando con humanos en el ticket de una batalla de
-/// Unity, que no recorta: su cola coge los primeros (Batalla_Unity_Ciclo §3).
 pub fn orden_de_entrada(candidatos: &[Candidato]) -> Vec<HeroeId> {
     let mut v = candidatos.to_vec();
     v.sort_by(|a, b| b.nivel.cmp(&a.nivel).then(b.poder.cmp(&a.poder)).then(a.heroe.cmp(&b.heroe)));
@@ -60,9 +48,6 @@ pub fn orden_de_entrada(candidatos: &[Candidato]) -> Vec<HeroeId> {
     v.iter().map(|c| c.heroe).collect()
 }
 
-/// Reordena candidatos ya ordenados por nivel, poder e id: los humanos; los mercenarios cuyo comandante humano está entre ellos, por rondas (en cada una, uno por
-/// comandante, en el orden de los humanos, y cada comandante con el que sigue en su prioridad); y los demás bots. Un mercenario cuyo comandante no está entre los candidatos
-/// (herido, fuera de la batalla o destacado en otra parte) va con los demás bots.
 fn humanos_primero(v: Vec<Candidato>) -> Vec<Candidato> {
     let (humanos, bots): (Vec<_>, Vec<_>) = v.into_iter().partition(|c| c.humano);
     let (sequito, demas): (Vec<_>, Vec<_>) = bots.into_iter().partition(|c| c.sequito.is_some_and(|(cmd, _)| humanos.iter().any(|h| h.heroe == cmd)));

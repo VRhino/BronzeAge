@@ -1,5 +1,3 @@
-//! La plaza tomada por los rebeldes (Orden_Publico §10): cómo entra en ese estado (pierde un levantamiento) y cómo sale de él (su Facción la retoma).
-
 use super::mercado::id32;
 use super::*;
 use crate::estado_comercio::entidad_trueque;
@@ -13,12 +11,10 @@ impl Nucleo {
         self.estado.asentamientos.get(&plaza).is_some_and(|a| a.economia.tomada.is_some())
     }
 
-    /// ¿Tiene la plaza un levantamiento convocado (desde la convocatoria hasta que se cancela o su batalla se decide)?
     pub(super) fn levantamiento_convocado(&self, plaza: u64) -> bool {
         self.estado.combate.levantamientos.get(&plaza).is_some_and(|l| l.batalla_en.is_some())
     }
 
-    /// El rechazo de una orden de administración sobre una plaza tomada; la administración del servidor no se rechaza (Orden_Publico §10.4).
     pub(super) fn rechazar_si_tomada(&self, p: &Peticion, plaza: u64) -> Result<(), Respuesta> {
         if p.admin || !self.es_tomada(plaza) {
             return Ok(());
@@ -26,13 +22,10 @@ impl Nucleo {
         Err(Respuesta::rechazo(rechazos::ORDEN_PLAZA_TOMADA, format!("{} está tomada por los rebeldes: no se administra ni se saca nada de ella", ids::asentamiento(plaza)), self.estado.version))
     }
 
-    /// Los rebeldes ganan el levantamiento: la plaza queda tomada. Su cola de obras, sus obras en marcha, sus mejoras y su ascenso se cancelan devolviendo lo pagado; sus órdenes de mercado y
-    /// sus trueques se anulan sin tocar la flota; sus políticas se anulan y sus plazos de levantamiento se borran (§11.4).
     pub(super) fn quedar_tomada(&mut self, t: Instante, plaza: u64) {
         let datos = self.estado.reglas.economia.datos.clone();
         let Some(a) = self.estado.asentamientos.get_mut(&plaza) else { return };
         a.economia.quedar_tomada(&datos, t);
-        // Lo pagado vuelve al almacén (lo que no cabe se pierde). Un edificio dañado que espera su reconstrucción no ha pagado nada: ni se toca; si ya la había empezado, vuelve a esperar.
         let e = &mut a.economia;
         if let Some(asc) = e.ascenso.take() {
             e.almacen.devolver(&datos.nivel.ascenso[&asc.nivel_objetivo].costo);
@@ -65,7 +58,7 @@ impl Nucleo {
         e.consumo_pausado.clear();
         for (id, fuente) in quitados {
             if let Some(a) = self.estado.asentamientos.get_mut(&plaza) {
-                a.urbe.quitar(id); // su pieza deja de ocupar suelo
+                a.urbe.quitar(id);
             }
             self.liberar_fuente(plaza, fuente);
         }
@@ -85,12 +78,9 @@ impl Nucleo {
         self.emitir_propio(t, "orden.plaza_tomada", vec![plaza], vec![("plaza", plaza as i64)]);
     }
 
-    /// La Facción dueña gana la retoma: la plaza deja de estar tomada, sus ocupaciones se liberan, los plazos de sus incidentes y de su descontento empiezan de nuevo (se conservan las
-    /// resistencias y los campamentos) y queda sin levantamientos durante `calma`.
     pub(super) fn retomar_plaza(&mut self, t: Instante, plaza: u64) {
         let Some(a) = self.estado.asentamientos.get_mut(&plaza) else { return };
         a.economia.retomar(&self.estado.reglas.economia.datos, t);
-        // Lo que venció mientras estaba tomada (obras de avanzadas, celdas de muralla) se acaba ahora.
         self.fines_de_plaza(plaza, t);
         self.incidentes_tras_retoma(plaza, t);
         self.descontento_tras_retoma(plaza, t);
@@ -101,7 +91,6 @@ impl Nucleo {
         self.emitir_propio(t, "orden.plaza_retomada", vec![plaza], vec![("plaza", plaza as i64)]);
     }
 
-    /// La capital de la Facción de la plaza puede haber cambiado (una tomada no hace de capital): la Facción la vuelve a contar.
     fn tocar_capital_de(&mut self, plaza: u64) {
         if let Some(a) = self.estado.asentamientos.get(&plaza) {
             self.tr.tocar(Clase::Faccion, u64::from(a.faccion));
@@ -126,7 +115,6 @@ mod pruebas {
 
     const MIN: Instante = base::MS_POR_MINUTO;
 
-    /// Un núcleo sobre el mundo acordado con dos plazas de la Facción 1 (la segunda, de otro campamento); `None` si no está el artefacto (se omite, como las pruebas de `tests/`).
     fn dos_plazas() -> Option<(Nucleo, u64, u64)> {
         let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
         let hash = mundo::hash_acordado(&raiz)?;
@@ -187,7 +175,7 @@ mod pruebas {
         m2.mejora_en_cola = true;
         eco.edificios.extend([e(en_cola, Tipo::Vivienda, asentamiento::edificio::Estado::EnCola), obra, danado1, danado2, m1, m2]);
         eco.ascenso = Some(Ascenso { nivel_objetivo: 2, iniciado_en: 0, completa_en: 10 * MIN });
-        asentamiento::recurso::TODOS.iter().for_each(|&r| eco.almacen.ampliar(r, 100_000_000)); // que quepa todo lo devuelto
+        asentamiento::recurso::TODOS.iter().for_each(|&r| eco.almacen.ampliar(r, 100_000_000));
         let antes: Vec<i64> = asentamiento::recurso::TODOS.iter().map(|&r| eco.almacen.cantidad(r)).collect();
         let mut esperado = BTreeMap::new();
         for costo in [&vivienda.costo, &vivienda.costo, &mejora, &mejora, &mitad, &ascenso] {
@@ -250,7 +238,6 @@ mod pruebas {
         Pueblo { id, tipo: Tipo::Mina, sitio: Sitio::Nodo(0), nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente }
     }
 
-    /// La capital sin designar es la plaza más antigua; tomada, pasa a la siguiente y vuelve al retomarla; con todas tomadas es la de siempre, y una tomada no se designa.
     #[test]
     fn una_plaza_tomada_no_hace_de_capital_mientras_lo_este() {
         let Some((mut n, vieja, nueva)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };

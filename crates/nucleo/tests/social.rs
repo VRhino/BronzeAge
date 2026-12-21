@@ -1,6 +1,3 @@
-//! Amigos y bloqueados en el núcleo (Grupos_Y_Chat §5): pedir, aceptar, rechazar y quitar amistad, los topes, bloquear (rompe la amistad y quita las solicitudes), el bloqueo que no se
-//! nota, `bloquea` en los dos sentidos, los bots fuera, la foto y la proyección (solo al dueño). Sobre el artefacto de mundo real; las pruebas se omiten si no está.
-
 mod comun;
 
 use comun::mercenarios as mc;
@@ -30,7 +27,6 @@ fn heroe(n: &mut Nucleo, cuenta: &str, nombre: &str, controlador: Controlador) -
     mc::ok(n, actor, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador, nombre: Some(nombre.into()), clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0]
 }
 
-/// Ana, Beto, Cai y Dora, jugadores, y un bot.
 struct E {
     n: Nucleo,
     ana: u64,
@@ -89,7 +85,6 @@ fn se_pide_amistad_a_quien_no_esta_en_el_mundo() {
     assert!(n.heroe(cai).unwrap().heroe.presencia.fuera, "Cai ya no está en el mundo");
     mc::ok(&mut n, "ana", pedir(ana, "Cai"));
     assert_eq!(rel(&n, cai).recibidas, conj([ana]));
-    // Y quien está fuera también contesta.
     mc::ok(&mut n, "cai", responder(cai, ana, true));
     assert_eq!(rel(&n, ana).amigos, conj([cai]));
 }
@@ -127,7 +122,6 @@ fn cualquiera_de_los_dos_rompe_la_amistad_y_quitar_retira_tu_solicitud() {
     mc::ok(&mut n, "beto", responder(beto, ana, true));
     mc::ok(&mut n, "ana", Comando::QuitarAmistad { heroe: ana, otro: beto });
     assert!(n.estado().social.is_empty());
-    // Quitar a quien no ha contestado retira la solicitud enviada, no la que él te mandó a ti.
     mc::ok(&mut n, "ana", pedir(ana, "Cai"));
     mc::ok(&mut n, "cai", pedir(cai, "Beto"));
     mc::ok(&mut n, "ana", Comando::QuitarAmistad { heroe: ana, otro: cai });
@@ -145,11 +139,9 @@ fn los_topes_de_amigos_solicitudes_y_bloqueados_son_100() {
     });
     assert_eq!(mc::rechazo(&mut n, "ana", pedir(ana, "Beto")), rechazos::SOCIAL_TOPE_SOLICITUDES);
     assert_eq!(mc::rechazo(&mut n, "ana", Comando::Bloquear { heroe: ana, nombre: "Beto".into() }), rechazos::SOCIAL_TOPE_BLOQUEADOS);
-    // Con 100 amigos, la amistad no se hace: se rechaza al aceptar y la solicitud sigue ahí.
     mc::ok(&mut n, "beto", pedir(beto, "Ana"));
     assert_eq!(mc::rechazo(&mut n, "ana", responder(ana, beto, true)), rechazos::SOCIAL_TOPE_AMIGOS);
     assert_eq!(rel(&n, ana).recibidas, conj([beto]));
-    // La bandeja llena de quien recibe no se nota: quien pide la ve enviada y a Cai no le llega.
     mc::ok(&mut n, "beto", pedir(beto, "Cai"));
     assert_eq!((rel(&n, beto).enviadas.contains(&cai), rel(&n, cai).recibidas.len(), rel(&n, cai).recibidas.contains(&beto)), (true, 100, false));
 }
@@ -165,7 +157,6 @@ fn bloquear_rompe_la_amistad_y_quita_las_solicitudes_en_los_dos_sentidos() {
     assert_eq!((rel(&n, ana).amigos.len(), rel(&n, ana).bloqueados, rel(&n, beto)), (0, conj([beto]), Relaciones::default()));
     mc::ok(&mut n, "ana", Comando::Bloquear { heroe: ana, nombre: "Cai".into() });
     assert_eq!((rel(&n, ana), rel(&n, cai)), (Relaciones { bloqueados: conj([beto, cai]), ..Default::default() }, Relaciones::default()));
-    // Y la solicitud que tú enviaste, si es el otro quien bloquea.
     mc::ok(&mut n, "beto", pedir(beto, "Cai"));
     mc::ok(&mut n, "cai", Comando::Bloquear { heroe: cai, nombre: "Beto".into() });
     assert_eq!((rel(&n, beto), rel(&n, cai)), (Relaciones::default(), Relaciones { bloqueados: conj([beto]), ..Default::default() }));
@@ -179,25 +170,20 @@ fn bloquear_rompe_la_amistad_y_quita_las_solicitudes_en_los_dos_sentidos() {
 fn quien_te_bloquea_no_recibe_tu_solicitud_y_no_lo_notas() {
     let m = con_mundo!();
     let E { mut n, ana, beto, cai, .. } = E::nuevo(m);
-    // Lo que ve quien pide a un héroe cualquiera...
     let normal = mc::ok(&mut n, "beto", pedir(beto, "Cai"));
-    // ...y a quien le ha bloqueado: la misma respuesta.
     mc::ok(&mut n, "cai", Comando::Bloquear { heroe: cai, nombre: "Ana".into() });
     let r = mc::ok(&mut n, "ana", pedir(ana, "Cai"));
     assert_eq!((r.resultado, r.creadas, r.tipo_creadas), (normal.resultado, normal.creadas, normal.tipo_creadas));
     assert_eq!((rel(&n, ana).enviadas, rel(&n, cai).recibidas), (conj([cai]), conj([beto])), "ella la ve enviada; a él no le llega");
     assert_eq!(mc::rechazo(&mut n, "cai", responder(cai, ana, true)), rechazos::SOCIAL_SIN_SOLICITUD);
     mc::sin_cambios(&mut n, "ana", pedir(ana, "Cai"));
-    // Quien bloquea sí sabe que bloqueó.
     assert_eq!(mc::rechazo(&mut n, "cai", pedir(cai, "Ana")), rechazos::SOCIAL_BLOQUEADO);
-    // Al desbloquear, la que no llegó no aparece sola: hay que volver a pedirla.
     mc::ok(&mut n, "cai", Comando::Desbloquear { heroe: cai, otro: ana });
     assert!(!rel(&n, cai).recibidas.contains(&ana));
     mc::ok(&mut n, "ana", pedir(ana, "Cai"));
     assert_eq!(rel(&n, cai).recibidas, conj([beto, ana]));
 }
 
-/// Ana pide a Cai, que la tiene bloqueada (no le llega); Cai desbloquea y le pide él; Ana acepta: no queda colgada la que Ana mandó.
 #[test]
 fn hacerse_amigos_quita_las_solicitudes_en_los_dos_sentidos() {
     let m = con_mundo!();
@@ -275,7 +261,6 @@ fn la_proyeccion_lleva_las_cuatro_listas_en_el_heroe_propio_y_ninguna_en_el_publ
     }
 }
 
-/// Entra como `cuenta` y devuelve el cliente con los nombres de héroe que le llegaron con la `Bienvenida` y sus fotos.
 async fn entrar_con_nombres(w: &comun::sesion::Servicio, cuenta: &str) -> (ClientePrueba, BTreeMap<String, String>) {
     let mut c = ClientePrueba::conectar(w.srv.direccion).await;
     c.enviar(mc_::Cuerpo::Hola(hola(&format!("ok:{cuenta}"), TipoCliente::ClienteUnity))).await;
@@ -288,7 +273,6 @@ async fn entrar_con_nombres(w: &comun::sesion::Servicio, cuenta: &str) -> (Clien
     (c, nombres)
 }
 
-/// Da una orden por el contrato y devuelve lo que llegó hasta su resultado.
 async fn dar_con_nombres(c: &mut ClientePrueba, id: &str, cuerpo: orden::Cuerpo) -> (Vec<pb::MensajeDeServidor>, pb::ResultadoOrden) {
     c.enviar(orden_de(id, cuerpo)).await;
     let mut antes = Vec::new();
@@ -301,7 +285,6 @@ async fn dar_con_nombres(c: &mut ClientePrueba, id: &str, cuerpo: orden::Cuerpo)
     }
 }
 
-/// Los héroes que lleva un mensaje de servidor en sus cambios.
 fn heroes_de(m: &pb::MensajeDeServidor) -> Vec<&pb::Heroe> {
     let Some(ms::Cuerpo::Delta(d)) = &m.cuerpo else { return vec![] };
     d.cambios.iter().filter_map(|c| c.datos.as_ref()).filter_map(|e| if let Some(Cuerpo::Heroe(h)) = &e.cuerpo { Some(h) } else { None }).collect()
@@ -323,7 +306,6 @@ async fn por_el_contrato_cada_uno_recibe_lo_suyo_con_los_nombres_y_nadie_mas_se_
     assert_eq!((suyo[0].id.as_str(), suyo[0].solicitudes_amistad_enviadas.as_slice()), (ids::heroe(ana).as_str(), [ids::heroe(beto)].as_slice()));
     antes.iter().for_each(|m| nombres_ana.extend(m.nombres_heroes.clone()));
     assert_eq!(nombres_ana.get(&ids::heroe(beto)).map(String::as_str), Some("Beto"), "la sesión le da el nombre del héroe que nombran sus listas");
-    // A Beto le llega su `HEROE` con la solicitud y el nombre de Ana; a Cai, nada.
     let m = cb.esperar().await;
     let recibido = heroes_de(&m);
     assert_eq!((recibido.len(), recibido[0].id.as_str(), recibido[0].solicitudes_amistad_recibidas.as_slice()), (1, ids::heroe(beto).as_str(), [ids::heroe(ana)].as_slice()));

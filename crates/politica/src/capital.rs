@@ -1,40 +1,29 @@
-//! La capital de una Facción (Diplomacia_Facciones §3.7, Doc 2.2). La **designada vigente** es la plaza de la Facción con su marca y un Palacio activo; la
-//! **efectiva**, la designada vigente o, si no la hay, la plaza viva **más antigua**. El Rey la traslada con un cooldown que no cuenta si la designada se perdió.
-
 use crate::datos::Reglas;
 use crate::faccion::Faccion;
 use crate::tipos::{AsentamientoId, FaccionId};
 use base::Instante;
 
-/// Lo que la regla mira de cada plaza; el núcleo la arma desde su estado (como mucho las 7 del cap de fundación por Facción, decisión 11).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PlazaDeCapital {
     pub id: AsentamientoId,
     pub faccion: FaccionId,
-    /// Desde cuándo es de la Facción (5C-1, 2026-10-24): la fundación o, si la conquistó, la conquista. La más antigua en la Facción es la capital sin designar.
     pub desde: Instante,
     pub palacio_activo: bool,
-    /// `capitalDeFaccionId`: la marca que deja `designarCapital`. Sobrevive a un cambio de dueño (y entonces no vale).
     pub marca: Option<FaccionId>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorCapital {
-    /// No es una plaza de la Facción.
     PlazaAjena,
     SinPalacio,
     YaEsLaCapital,
-    /// La designada sigue vigente y no ha pasado `CAPITAL.cooldownDias`.
     Cooldown { libre_en: Instante },
 }
 
-/// `capitalDesignada`.
 pub fn designada(f: FaccionId, plazas: impl IntoIterator<Item = PlazaDeCapital>) -> Option<AsentamientoId> {
     plazas.into_iter().find(|p| p.faccion == f && p.marca == Some(f) && p.palacio_activo).map(|p| p.id)
 }
 
-/// `encontrarCapital`: la designada vigente o la plaza que lleva más tiempo en la Facción (a igual instante, el id menor; 5C-1).
-/// Las plazas llegan por un iterador (el paso de minuto las saca del núcleo sin reservar memoria).
 pub fn efectiva<I>(f: FaccionId, plazas: I) -> Option<AsentamientoId>
 where
     I: IntoIterator<Item = PlazaDeCapital> + Clone,
@@ -42,8 +31,6 @@ where
     designada(f, plazas.clone()).or_else(|| plazas.into_iter().filter(|p| p.faccion == f).min_by_key(|p| (p.desde, p.id)).map(|p| p.id))
 }
 
-/// `designarCapital`: una plaza propia con Palacio activo que no sea ya la capital, y el cooldown si la designada sigue vigente. Anota `capital_designada_en`
-/// y devuelve las plazas a las que hay que **quitar** la marca de esta Facción (el núcleo la pone en `destino`).
 pub fn designar(r: &Reglas, faccion: &mut Faccion, plazas: &[PlazaDeCapital], destino: AsentamientoId, ahora: Instante) -> Result<Vec<AsentamientoId>, ErrorCapital> {
     let p = plazas.iter().find(|p| p.id == destino && p.faccion == faccion.id).ok_or(ErrorCapital::PlazaAjena)?;
     if !p.palacio_activo {
@@ -62,7 +49,6 @@ pub fn designar(r: &Reglas, faccion: &mut Faccion, plazas: &[PlazaDeCapital], de
 }
 
 impl crate::faccion::Facciones {
-    /// [`designar`] sobre la Facción `faccion` del almacén (el núcleo pone la marca en `destino` y la quita de las que devuelve). `None` si la Facción no existe.
     pub fn designar_capital(&mut self, r: &Reglas, faccion: FaccionId, plazas: &[PlazaDeCapital], destino: AsentamientoId, ahora: Instante) -> Option<Result<Vec<AsentamientoId>, ErrorCapital>> {
         self.get_mut(faccion).map(|f| designar(r, f, plazas, destino, ahora))
     }
@@ -70,7 +56,6 @@ impl crate::faccion::Facciones {
 
 #[cfg(test)]
 mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/capital.test.ts`.
     use super::*;
     use crate::datos::DIA;
     use crate::faccion::pruebas::con_faccion;
@@ -114,7 +99,6 @@ mod pruebas {
         let marcada = PlazaDeCapital { marca: Some(1), ..nueva() };
         assert_eq!(efectiva(1, [vieja(), marcada]), Some(NUEVA));
         assert_eq!(efectiva(1, [vieja(), PlazaDeCapital { palacio_activo: false, ..marcada }]), Some(VIEJA), "perdió el Palacio");
-        // Cambió de manos: la marca era de la otra Facción.
         let ajena = PlazaDeCapital { faccion: 2, ..marcada };
         assert_eq!(efectiva(2, [ajena, PlazaDeCapital { id: 7, faccion: 2, ..vieja() }]), Some(7));
     }

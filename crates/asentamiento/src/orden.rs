@@ -1,7 +1,3 @@
-//! Orden público de una plaza, fase 1: el medidor y sus efectos (`Docs/Mechanics/Orden_Publico.md`). Cada plaza guarda su orden **efectivo**, de −100 a +100 en
-//! milésimas, que cada minuto se acerca a un **objetivo** (la base más los factores, con el máximo que deja el estado alimentario) sin pasarlo. Del tramo del
-//! efectivo salen dos factores: el de la producción de lo que no es comida y el demográfico, que multiplica la tasa de crecimiento. Todo en enteros.
-
 use crate::asentamiento::{Asentamiento, Exterior, Tomada};
 use crate::datos::{mil, num, por, ppm, Reglas, UNO};
 use crate::poblacion::{EstadoAlimentario, Poblacion};
@@ -10,7 +6,6 @@ use crate::politicas::Politicas;
 use base::{Instante, Mil, MS_POR_MINUTO};
 use serde_json::Value;
 
-/// Un tramo de la cesta (`ORDEN_PUBLICO.cesta`): los bienes que se añaden al alcanzar `nivel` y lo que resta cada uno si falta (negativo).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TramoCesta {
     pub nivel: u32,
@@ -18,16 +13,12 @@ pub struct TramoCesta {
     pub puntos: Mil,
 }
 
-/// Los extremos de la escala (±100 puntos), en milésimas.
 const ESCALA: Mil = 100_000;
 
-/// El id del factor de los campamentos de descontento vivos.
 const CAMPAMENTOS: &str = "campamentos";
-/// Los ids de los factores de las resistencias y de las ocupaciones de la plaza (incidentes, como los campamentos).
 const RESISTENCIAS: &str = "resistencias";
 const OCUPACIONES: &str = "ocupaciones";
 
-/// Un estado del medidor (`ORDEN_PUBLICO.estados`): empieza en `desde` y sus dos factores (ppm).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TramoOrden {
     pub id: String,
@@ -36,7 +27,6 @@ pub struct TramoOrden {
     pub factor_demografico: i64,
 }
 
-/// Un tramo de los campamentos de descontento (`ORDEN_PUBLICO.descontento.tramos`): desde qué efectivo vale, cada cuántos minutos aparece uno y cuántos vivos admite la plaza.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TramoDescontento {
     pub desde: Mil,
@@ -44,7 +34,6 @@ pub struct TramoDescontento {
     pub tope: u32,
 }
 
-/// Dónde se pone un campamento de descontento (`ORDEN_PUBLICO.descontento.ubicacion`), en milésimas de unidad de mapa.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct UbicacionDescontento {
     pub distancia_plaza: Mil,
@@ -54,20 +43,15 @@ pub struct UbicacionDescontento {
     pub corona: Mil,
 }
 
-/// `ORDEN_PUBLICO`: puntos en milésimas y factores en ppm.
 #[derive(Clone, Debug)]
 pub struct ReglasOrden {
     pub inicial: Mil,
     pub base: Mil,
-    /// Lo máximo que baja y que sube el efectivo por minuto.
     pub deterioro_por_minuto: Mil,
     pub recuperacion_por_minuto: Mil,
-    /// De mejor a peor.
     pub estados: Vec<TramoOrden>,
-    /// Por [`EstadoAlimentario`], en su orden.
     pub hambre: [Mil; 5],
     pub maximo_alimentario: [Mil; 5],
-    /// Los puntos de cada política que puntúa, por id.
     pub politicas: Vec<(String, Mil)>,
     pub mantenimiento_degradado: Mil,
     pub ocupacion_tras_conquista: Mil,
@@ -77,119 +61,87 @@ pub struct ReglasOrden {
     pub abundancia_sostenida: Mil,
     pub abundancia_minutos: u32,
     pub guarnicion_maximo: Mil,
-    /// G requerido por nivel de plaza (el primero es el nivel 1), en milésimas de Liderazgo; 0 = sin bonus.
     pub guarnicion_requerida: Vec<Mil>,
-    /// La cesta por nivel de plaza (Orden_Publico §2.1): cada nivel suma sus bienes a los de los anteriores.
     pub cesta: Vec<TramoCesta>,
-    /// Entre qué extremos queda el efectivo de una plaza conquistada.
     pub conquista_minimo: Mil,
     pub conquista_maximo: Mil,
-    /// Los campamentos de bandidos que recibe una plaza al fundarse dentro de su zona: cuántos, de qué nivel y a qué fracción (ppm) del radio de la zona.
     pub fundacionales_cantidad: i64,
     pub fundacionales_nivel: u8,
     pub fundacionales_radio: i64,
-    /// De mejor a peor efectivo; el último cubre todo lo que queda.
     pub descontento: Vec<TramoDescontento>,
-    /// Mínimo y máximo del nivel del campamento de descontento por nivel de plaza (el primero es el nivel 1).
     pub descontento_niveles: Vec<(u8, u8)>,
     pub dispersion_minutos: i64,
     pub reintento_minutos: i64,
-    /// Puntos de cada campamento de descontento vivo y lo máximo que restan (negativos).
     pub campamento_puntos: Mil,
     pub campamentos_maximo: Mil,
     pub ubicacion: UbicacionDescontento,
-    /// El saqueo de caravanas (§8): cuánto tarda en actuar un fundacional, cuánto dura la protección de una caravana saqueada y cuánto roba cada campamento y cada cuánto.
     pub saqueo: ReglasSaqueo,
-    /// Lo que rinde un extractor en resistencia (ppm, sobre lo ya modificado por el orden) y lo que resta al objetivo cada resistencia y cada ocupación (§9 y §10).
     pub resistencia_factor_extractor: i64,
     pub resistencia_puntos: Mil,
     pub ocupacion_puntos: Mil,
-    /// El poder fijo de los rebeldes en un intento de ocupación (§10), por gravedad (el primero es la 1).
     pub rebeldes: ReglasRebeldes,
-    /// Cuándo aparecen y se van las resistencias y las ocupaciones (§9 y §10).
     pub cadencias: Cadencias,
     pub levantamiento: ReglasLevantamiento,
     pub tomada: ReglasTomada,
     pub fiestas: ReglasFiestas,
 }
 
-/// Un tramo de las resistencias civiles (`ORDEN_PUBLICO.cadencias.resistencias.tramos`): desde qué efectivo vale y cuántas admite la plaza a la vez.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TramoResistencia {
     pub desde: Mil,
     pub tope: u32,
 }
 
-/// `ORDEN_PUBLICO.cadencias`: los plazos de las resistencias y las ocupaciones (ms) y sus topes.
 #[derive(Clone, Debug)]
 pub struct Cadencias {
-    /// De mejor a peor efectivo; el último cubre todo lo que queda.
     pub resistencias: Vec<TramoResistencia>,
-    /// Lo que tarda una resistencia nueva y lo que tarda en retirarse la que sobra.
     pub resistencia_intervalo: Instante,
     pub resistencia_retirada: Instante,
-    /// Por debajo de este efectivo hay ocupaciones: tras `ocupacion_espera` seguidos intentan la primera y luego una cada `ocupacion_intervalo`, hasta `ocupacion_tope`. Con este efectivo o más
-    /// se libera una cada `ocupacion_liberacion`.
     pub ocupacion_bajo_de: Mil,
     pub ocupacion_espera: Instante,
     pub ocupacion_intervalo: Instante,
     pub ocupacion_tope: u32,
     pub ocupacion_liberacion: Instante,
-    /// Los límites de la gravedad de una ocupación (baja, media, alta, colapso): ver [`Cadencias::gravedad`].
     pub gravedad_limites: [Mil; 4],
 }
 
 impl Cadencias {
-    /// Cuántas resistencias admite una plaza con ese efectivo: las del primer tramo (de mejor a peor) cuyo `desde` no pasa del efectivo.
     pub fn tope_de_resistencias(&self, efectivo: Mil) -> u32 {
         self.resistencias.iter().find(|t| efectivo >= t.desde).expect("el último tramo de resistencias cubre todo el rango").tope
     }
 
-    /// La gravedad de una ocupación con ese efectivo: 1 baja (−80 < orden < −70), 2 media (−90 < orden ≤ −80), 3 alta (−100 < orden ≤ −90), 4 colapso (orden = −100).
     pub fn gravedad(&self, efectivo: Mil) -> u8 {
         1 + self.gravedad_limites[1..].iter().filter(|&&limite| efectivo <= limite).count() as u8
     }
 }
 
-/// El poder de los rebeldes por tipo de estructura y gravedad (`ORDEN_PUBLICO.rebeldes.poder`), en milésimas.
 #[derive(Clone, Debug)]
 pub struct ReglasRebeldes {
     pub pueblo_o_aldea: Vec<Mil>,
     pub atalaya: Vec<Mil>,
-    /// El de una plaza, por cada nivel suyo (`poderDePlazaPorNivel`): en el levantamiento y en la retoma (§11).
     pub plaza_por_nivel: Mil,
 }
 
-/// `ORDEN_PUBLICO.levantamiento` (§11): plazos en ms, puntos en milésimas.
 #[derive(Clone, Copy, Debug)]
 pub struct ReglasLevantamiento {
-    /// Lo que el efectivo ha de llevar seguido en el fondo de la escala para convocarlo, y con cuántos campamentos de descontento.
     pub colapso: Instante,
     pub campamentos: u32,
-    /// Lo que va de la convocatoria a la batalla.
     pub aviso: Instante,
-    /// Se cancela antes de la batalla con este efectivo o más, o con menos campamentos de descontento que estos.
     pub cancela_desde: Mil,
     pub cancela_con_menos_de: u32,
-    /// Sin convocatorias nuevas tras defenderlo o retomar la plaza.
     pub calma: Instante,
 }
 
-/// `ORDEN_PUBLICO.tomada` (§11.4): plazos en ms, puntos en milésimas.
 #[derive(Clone, Copy, Debug)]
 pub struct ReglasTomada {
-    /// Cada cuánto pierde un nivel operativo.
     pub deterioro: Instante,
-    /// El suelo de la mortalidad: estos habitantes o esta fracción (ppm) de los que tenía al quedar tomada, lo que sea menos.
     pub suelo_habitantes: i64,
     pub suelo_fraccion: i64,
-    /// Al retomarla: el efectivo en que queda, y lo que suma al objetivo y cuánto dura.
     pub orden_al_retomar: Mil,
     pub retoma_puntos: Mil,
     pub retoma: Instante,
 }
 
-/// Una fiesta de la plaza (Orden_Publico §11): el orden de `ORDEN_PUBLICO.fiestas.tipos`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fiesta {
     Banquete,
@@ -200,44 +152,33 @@ pub enum Fiesta {
 impl Fiesta {
     pub const TODAS: [Self; 3] = [Self::Banquete, Self::Festival, Self::Juegos];
 
-    /// El `id` que tiene en `ORDEN_PUBLICO.fiestas.tipos`.
     pub fn nombre(self) -> &'static str {
         ["banquete", "festival", "juegos"][self as usize]
     }
 }
 
-/// Lo que pide y da una fiesta (`ORDEN_PUBLICO.fiestas.tipos`).
 #[derive(Clone, Debug)]
 pub struct TipoFiesta {
-    /// El nivel operativo de plaza desde el que se celebra.
     pub plaza: u32,
-    /// Lo que suma al objetivo de orden mientras dura (factor `fiesta`).
     pub puntos: Mil,
-    /// Lo que se cobra de una vez por habitante, de todas las clases (milésimas de unidad).
     pub coste_por_habitante: Vec<(Recurso, Mil)>,
 }
 
-/// `ORDEN_PUBLICO.fiestas`: plazos en ms.
 #[derive(Clone, Debug)]
 pub struct ReglasFiestas {
     pub duracion: Instante,
-    /// Lo que se espera, desde que acaba una, para celebrar otra.
     pub descanso: Instante,
-    /// En el orden de [`Fiesta::TODAS`].
     pub tipos: Vec<TipoFiesta>,
 }
 
-/// Por qué no se celebra una fiesta.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorFiesta {
     NivelInsuficiente,
-    /// Ya hay una en curso: una a la vez.
     EnCurso,
     EnDescanso,
     SinBienes,
 }
 
-/// Cuánto roba un campamento (ppm de la carga) y cuánto espera entre un saqueo y el siguiente (ms).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Robo {
     pub porcentaje: i64,
@@ -246,22 +187,16 @@ pub struct Robo {
 
 #[derive(Clone, Debug)]
 pub struct ReglasSaqueo {
-    /// Lo que un fundacional espera, desde que se funda su plaza, para empezar a saquear.
     pub fundacional_inactivo: Instante,
-    /// Lo que una caravana saqueada queda a salvo de todos los campamentos.
     pub proteccion: Instante,
-    /// De los exteriores, por nivel de campamento (el primero es el nivel 1).
     pub exteriores: Vec<Robo>,
-    /// De los interiores de descontento, de más suave a más duro: cada fila vale mientras el efectivo de la plaza esté por debajo de su primer valor (milésimas).
     pub interiores: Vec<(Mil, Robo)>,
 }
 
-/// Una fila de `ORDEN_PUBLICO.saqueo`: `porcentaje` (fracción) e `intervaloMinutos`.
 fn robo(f: &Value) -> Robo {
     Robo { porcentaje: ppm(num(f, "porcentaje")), intervalo: num(f, "intervaloMinutos") as Instante * MS_POR_MINUTO }
 }
 
-/// Una fila de `ORDEN_PUBLICO.rebeldes.poder`: el poder por gravedad de 1 a 4.
 fn poder_rebelde(b: &Value, tipo: &str) -> Vec<Mil> {
     b["rebeldes"]["poder"][tipo].as_array().unwrap_or_else(|| panic!("ORDEN_PUBLICO.rebeldes.poder.{tipo}")).iter().map(|x| mil(x.as_f64().expect("poder rebelde"))).collect()
 }
@@ -403,52 +338,41 @@ impl ReglasOrden {
         }
     }
 
-    /// El estado de un efectivo: el primero de la lista (de mejor a peor) cuyo `desde` no pasa del efectivo, comparando en milésimas.
     pub fn estado(&self, efectivo: Mil) -> &TramoOrden {
         self.estados.iter().find(|e| efectivo >= e.desde).expect("el último estado de orden cubre todo el rango")
     }
 
-    /// El tramo de los campamentos de descontento de un efectivo: el primero (de mejor a peor) cuyo `desde` no pasa del efectivo.
     pub fn tramo_descontento(&self, efectivo: Mil) -> &TramoDescontento {
         self.descontento.iter().find(|t| efectivo >= t.desde).expect("el último tramo de descontento cubre todo el rango")
     }
 
-    /// El mínimo y el máximo del nivel de un campamento de descontento de una plaza de ese nivel; fuera de la tabla, los del último nivel.
     pub fn niveles_de_descontento(&self, nivel_de_plaza: u32) -> (u8, u8) {
         self.descontento_niveles[(nivel_de_plaza.max(1) as usize).min(self.descontento_niveles.len()) - 1]
     }
 
-    /// El poder de los rebeldes frente a una atalaya o un pueblo o aldea con esa gravedad (1 a 4).
     pub fn poder_rebelde(&self, atalaya: bool, gravedad: u8) -> Mil {
         let tabla = if atalaya { &self.rebeldes.atalaya } else { &self.rebeldes.pueblo_o_aldea };
         tabla[(gravedad.max(1) as usize).min(tabla.len()) - 1]
     }
 
-    /// El G requerido (milésimas de Liderazgo) para una plaza de ese nivel; fuera de la tabla, el del último nivel.
     pub fn guarnicion_requerida(&self, nivel: u32) -> Mil {
         self.guarnicion_requerida[(nivel.max(1) as usize).min(self.guarnicion_requerida.len()) - 1]
     }
 
-    /// Los bienes de la cesta de una plaza de ese nivel, con lo que resta cada uno si falta.
     fn cesta_hasta(&self, nivel: u32) -> impl Iterator<Item = (Recurso, Mil)> + '_ {
         self.cesta.iter().filter(move |t| t.nivel <= nivel).flat_map(|t| t.bienes.iter().map(move |&b| (b, t.puntos)))
     }
 
-    /// Lo que resta la cesta que falta a una plaza de ese nivel (nivel alcanzado): de cada bien, sus puntos por la parte sin cubrir de lo que comió el último minuto.
     pub fn castigo_de_cesta(&self, nivel: u32, poblacion: &Poblacion) -> Mil {
         self.cesta_hasta(nivel).map(|(bien, puntos)| por(puntos, UNO - poblacion.cobertura_de(bien))).sum()
     }
 
-    /// ¿Come entera la cesta de ese nivel (sin castigo) la población el último minuto?
     pub fn cesta_entera(&self, nivel: u32, poblacion: &Poblacion) -> bool {
         self.cesta_hasta(nivel).all(|(bien, _)| poblacion.cobertura_de(bien) >= UNO)
     }
 
-    /// El objetivo de orden de una plaza en la situación `s`: `clamp(base + Σ factores, −100, +100)` y después, como mucho, el máximo del estado alimentario. Solo se
-    /// listan los factores que no valen 0.
     pub fn calcular(&self, s: &Situacion) -> Calculo {
         let requerida = self.guarnicion_requerida(s.nivel);
-        // Se multiplica antes de dividir, y el cociente se redondea al más cercano.
         let guarnicion = if requerida > 0 { (self.guarnicion_maximo * s.guarnicion.clamp(0, requerida) + requerida / 2) / requerida } else { 0 };
         let si = |cumple: bool, puntos: Mil| if cumple { puntos } else { 0 };
         let politicas = self.politicas.iter().map(|(id, puntos)| (format!("politica:{id}"), si(s.politicas.activas().iter().any(|a| &a.id == id), *puntos)));
@@ -473,127 +397,92 @@ impl ReglasOrden {
             .collect();
         let suma = self.base + factores.iter().map(|f| f.1).sum::<Mil>();
         let maximo = self.maximo_alimentario[s.alimentario as usize];
-        // Lo que valdría el objetivo sin los incidentes (los campamentos de descontento, las resistencias y las ocupaciones): el orden estructural del diseño, con el mismo máximo alimentario.
         let incidentes: Mil = factores.iter().filter(|f| [CAMPAMENTOS, RESISTENCIAS, OCUPACIONES].contains(&f.0.as_str())).map(|f| f.1).sum();
         let estructural = suma.clamp(-ESCALA, ESCALA);
         Calculo { objetivo: estructural.min(maximo), estructural, sin_incidentes: (suma - incidentes).clamp(-ESCALA, ESCALA).min(maximo), factores, guarnicion: s.guarnicion, requerida }
     }
 }
 
-/// Lo que mira el cálculo del objetivo de una plaza.
 pub struct Situacion<'a> {
-    /// El estado alimentario del minuto anterior.
     pub alimentario: EstadoAlimentario,
     pub politicas: &'a Politicas,
-    /// El nivel operativo está por debajo del nivel de la plaza.
     pub degradada: bool,
-    /// Ocupación tras una conquista.
     pub conquista: bool,
-    /// Recién retomada a los rebeldes (§11.4): dura `retomaMinutos` desde la retoma.
     pub retoma: bool,
-    /// Política alimentaria Bonanza cumplida.
     pub bonanza: bool,
-    /// Lo que suma la fiesta en curso, si la hay (factor `fiesta`).
     pub fiesta: Mil,
     pub aedas: u32,
-    /// G: la guarnición, en milésimas de Liderazgo.
     pub guarnicion: Mil,
-    /// Nivel de la plaza.
     pub nivel: u32,
-    /// Lo que resta la cesta que falta ([`ReglasOrden::castigo_de_cesta`]; 0 o negativo).
     pub cesta: Mil,
-    /// Minutos seguidos en estado alimentario `bien`.
     pub minutos_bien: u32,
-    /// Campamentos de bandidos de descontento vivos de la plaza (factor `campamentos`).
     pub campamentos: u32,
-    /// Pueblos de la plaza en resistencia (factor `resistencias`) y pueblos y avanzadas ocupados (factor `ocupaciones`).
     pub resistencias: u32,
     pub ocupaciones: u32,
 }
 
-/// El último cálculo del objetivo, para que la proyección lo enseñe sin recalcular.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Calculo {
-    /// `estructural` con el máximo del estado alimentario.
     pub objetivo: Mil,
-    /// Base más factores, acotado a la escala y sin el máximo alimentario. Se guardan los dos porque el máximo depende del estado
-    /// alimentario del momento del cálculo.
     pub estructural: Mil,
-    /// Lo que valdría `objetivo` sin los factores de incidentes (los campamentos de descontento, las resistencias y las ocupaciones).
     pub sin_incidentes: Mil,
-    /// Los factores que no valen 0, con su id (`hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `fiesta`, `aedas`, `guarnicion`, `cesta`, `abundancia`, `campamentos`, `resistencias`, `ocupaciones`) y sus puntos.
     pub factores: Vec<(String, Mil)>,
-    /// G de la guarnición y el G requerido por el nivel de la plaza (milésimas de Liderazgo).
     pub guarnicion: Mil,
     pub requerida: Mil,
 }
 
-/// Un incidente de orden público sobre un pueblo o una atalaya de la plaza (Orden_Publico §8). Nace y se va con el orden de su plaza madre.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Incidente {
-    /// Resistencia civil (§9), en un extractor o una aldea; nunca en una avanzada.
     Resistencia { desde: Instante },
-    /// Ocupación rebelde (§10). La gravedad (1 baja, 2 media, 3 alta, 4 colapso) y el nivel de la plaza quedan fijados al ocupar.
     Ocupacion { desde: Instante, gravedad: u8, nivel_plaza: u32 },
 }
 
-/// El orden público de una plaza.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Orden {
-    /// Milésimas, de −100.000 a +100.000.
     pub efectivo: Mil,
-    /// Minutos seguidos en estado alimentario `bien`, hasta `abundanciaMinutos`: se pierde al salir de `bien`.
     pub minutos_bien: u32,
     pub calculo: Calculo,
 }
 
 impl Orden {
-    /// El de una plaza recién fundada: su efectivo inicial, con el cálculo de una plaza sin nada que sumar ni restar.
     pub fn nuevo(r: &ReglasOrden) -> Self {
         Orden { efectivo: r.inicial, minutos_bien: 0, calculo: Calculo { objetivo: r.base, estructural: r.base, sin_incidentes: r.base, ..Default::default() } }
     }
 }
 
 impl Asentamiento {
-    /// El estado de orden de la plaza (su tramo, con id y factores).
     pub fn estado_orden<'r>(&self, r: &'r Reglas) -> &'r TramoOrden {
         r.orden.estado(self.orden.efectivo)
     }
 
-    /// Una conquista deja el efectivo de la plaza entre `conquista.minimo` y `conquista.maximo`.
     pub fn limitar_orden_por_conquista(&mut self, r: &Reglas) {
         self.orden.efectivo = self.orden.efectivo.clamp(r.orden.conquista_minimo, r.orden.conquista_maximo);
     }
 
-    /// Los rebeldes ganan el levantamiento (§11.4): la plaza queda tomada, con el efectivo en el fondo de la escala, y se fijan el suelo de su mortalidad y el nivel cuyo cupo conserva.
     pub fn quedar_tomada(&mut self, r: &Reglas, t: Instante) {
         let suelo_poblacion = r.orden.tomada.suelo_habitantes.min(por(self.poblacion.total(), r.orden.tomada.suelo_fraccion));
         self.tomada = Some(Tomada { desde: t, suelo_poblacion, nivel_reservado: self.nivel_actual() });
         self.orden.efectivo = -ESCALA;
     }
 
-    /// La Facción retoma la plaza (§11.4): deja de estar tomada, el efectivo pasa a `ordenAlRetomar` y el objetivo gana `retomaPuntos` durante `retomaMinutos`.
     pub fn retomar(&mut self, r: &Reglas, t: Instante) {
         self.tomada = None;
         self.orden.efectivo = r.orden.tomada.orden_al_retomar;
         self.retomada_hasta = Some(t + r.orden.tomada.retoma);
     }
 
-    /// La fiesta en curso y cuándo acaba, si la hay.
     pub fn fiesta_en_curso(&self, r: &Reglas, t: Instante) -> Option<(Fiesta, Instante)> {
         let (fiesta, desde) = self.ultima_fiesta?;
         let hasta = desde + r.orden.fiestas.duracion;
         (t < hasta).then_some((fiesta, hasta))
     }
 
-    /// Hasta cuándo no se puede celebrar otra fiesta (la que está en curso, y el descanso que deja), si todavía no se puede.
     pub fn fiesta_descanso_hasta(&self, r: &Reglas, t: Instante) -> Option<Instante> {
         let (_, desde) = self.ultima_fiesta?;
         let hasta = desde + r.orden.fiestas.duracion + r.orden.fiestas.descanso;
         (t < hasta).then_some(hasta)
     }
 
-    /// El Gobernador o el Tesorero celebra una fiesta (§11): cobra de una vez su coste por habitante, de todas las clases, y su factor `fiesta` suma al objetivo de orden `duracion`.
     pub fn celebrar_fiesta(&mut self, r: &Reglas, t: Instante, fiesta: Fiesta) -> Result<(), ErrorFiesta> {
         let tipo = &r.orden.fiestas.tipos[fiesta as usize];
         if self.nivel_actual() < tipo.plaza {
@@ -614,8 +503,6 @@ impl Asentamiento {
         Ok(())
     }
 
-    /// El orden de un minuto, antes del resto del paso (con el estado alimentario del minuto anterior): recalcula el objetivo y acerca el efectivo, que baja como mucho
-    /// `deterioroPorMinuto` y sube como mucho `recuperacionPorMinuto`, sin pasarlo.
     pub(crate) fn avanzar_orden(&mut self, t: Instante, r: &Reglas, x: &Exterior) {
         let (ro, a) = (&r.orden, &r.poblacion.alimentaria);
         let alimentario = self.poblacion.estado(a);
@@ -657,7 +544,6 @@ mod pruebas {
         Politicas::desde_activas(ids.iter().map(|id| Activa { id: id.to_string(), cargo: Cargo::Gobernador, expira_en: i64::MAX }).collect())
     }
 
-    /// Una plaza de nivel 1, bien alimentada y sin nada que sumar: la recién fundada.
     fn base<'a>(p: &'a Politicas) -> Situacion<'a> {
         Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, retoma: false, bonanza: false, fiesta: 0, aedas: 0, guarnicion: 0, nivel: 1, cesta: 0, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0 }
     }
@@ -709,7 +595,6 @@ mod pruebas {
         let ids: Vec<(&str, Mil)> = c.factores.iter().map(|(i, n)| (i.as_str(), *n)).collect();
         assert_eq!(ids, [("hambre", -10_000), ("politica:plazas_mayores", 10_000), ("politica:presion_fiscal", -20_000), ("mantenimiento", -25_000), ("conquista", -30_000), ("aedas", 10_000)]);
         assert_eq!((c.estructural, c.objetivo), (-35_000, -35_000));
-        // El estructural es el de antes del máximo alimentario.
         let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Moderada, ..base(&p) });
         assert_eq!((c.estructural, c.objetivo), (-5_000, -5_000));
         let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Hambruna, ..base(&activas(&[])) });
@@ -779,10 +664,8 @@ mod pruebas {
             assert_eq!(c.factores, vec![("campamentos".to_string(), puntos)], "{n} campamentos");
             assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (30_000 + puntos, 30_000 + puntos, 30_000));
         }
-        // El máximo alimentario también limita el objetivo sin incidentes: con hambruna (−70 y tope −50) es −50, y con los campamentos sigue en −70.
         let c = con(6, Hambruna);
         assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (-70_000, -70_000, -50_000));
-        // Ambos se acotan a la escala: con todo en contra, −145 y −115 quedan en −100.
         let con_todo = r.calcular(&Situacion { campamentos: 6, alimentario: Hambruna, politicas: &activas(&["presion_fiscal"]), degradada: true, conquista: true, ..base(&p) });
         assert_eq!((con_todo.estructural, con_todo.sin_incidentes), (-100_000, -100_000));
     }
@@ -797,7 +680,6 @@ mod pruebas {
         assert_eq!((c.factores, c.objetivo, c.estructural, c.sin_incidentes), (vec![("resistencias".to_string(), -10_000)], 20_000, 20_000, 30_000));
         let c = con(0, 3, Bien);
         assert_eq!((c.factores, c.objetivo, c.estructural, c.sin_incidentes), (vec![("ocupaciones".to_string(), -30_000)], 0, 0, 30_000));
-        // Con los campamentos, todos son incidentes: con hambruna (−70, tope −50), la suma es −65 y el orden sin incidentes, el tope.
         let c = r.calcular(&Situacion { campamentos: 2, resistencias: 1, ocupaciones: 1, alimentario: Hambruna, ..base(&p) });
         assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (-65_000, -65_000, -50_000));
     }
@@ -882,18 +764,15 @@ mod pruebas {
         let r = Reglas::cargar();
         let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
         let mut a = plaza(&r);
-        // Hambruna: objetivo −50; en 60 minutos baja 6 puntos.
         a.poblacion.historial = vec![(0, 1_000); 15];
         let x = exterior(&r, &mut mundo, &mut sitios);
         for _ in 0..60 {
             a.avanzar_orden(0, &r, &x);
         }
         assert_eq!((a.orden.efectivo, a.orden.calculo.objetivo, a.orden.minutos_bien), (24_000, -50_000, 0));
-        // Sin sobrepasarlo por abajo.
         a.orden.efectivo = -49_950;
         a.avanzar_orden(0, &r, &x);
         assert_eq!(a.orden.efectivo, -50_000);
-        // Recupera comida: sube 3 puntos por hora hacia +30.
         a.poblacion.historial.clear();
         a.avanzar_orden(0, &r, &x);
         assert_eq!((a.orden.efectivo, a.orden.minutos_bien), (-49_950, 1));
@@ -901,7 +780,6 @@ mod pruebas {
             a.avanzar_orden(0, &r, &x);
         }
         assert_eq!(a.orden.efectivo, -47_000);
-        // Sin sobrepasarlo por arriba.
         a.orden.efectivo = 29_970;
         a.avanzar_orden(0, &r, &x);
         assert_eq!(a.orden.efectivo, 30_000);
@@ -934,9 +812,7 @@ mod pruebas {
         let o = Reglas::cargar().orden;
         let cesta = |bienes: &[Recurso], cobertura| Poblacion { cesta: bienes.iter().map(|&b| (b, 1_000, cobertura)).collect(), ..Poblacion::nueva(&Reglas::cargar().poblacion) };
         let todo = [Carne, Pan, Queso, Vino, Cerveza, Aceite, AceiteSesamo];
-        // Sin nada que comer: el máximo de cada nivel (§9.1); el nivel 1 no cuenta ningún bien.
         assert_eq!([1, 2, 3, 4, 5].map(|n| o.castigo_de_cesta(n, &cesta(&[], 0))), [0, -10_000, -25_000, -45_000, -75_000]);
-        // Entera: nada. Parcial: la parte que falta (60 % de la carne = −4). El castigo lo fija el nivel, no lo que se come de más.
         assert_eq!([2, 5].map(|n| o.castigo_de_cesta(n, &cesta(&todo, UNO))), [0, 0]);
         assert_eq!(o.castigo_de_cesta(2, &cesta(&[Carne], 600_000)), -4_000);
         assert_eq!(o.castigo_de_cesta(3, &cesta(&[Carne, Queso], UNO)), -7_500, "solo falta el pan");
@@ -970,7 +846,6 @@ mod pruebas {
         a.poblacion.cesta = vec![(Recurso::Carne, 1_000, UNO)];
         x.valor_guarnicion = 45_000;
         a.avanzar_orden(0, &r, &x);
-        // 30 − 30 (conquista) + 5 (Aeda) + 30 (guarnición) − 25 (nivel operativo 1 bajo el nivel 2).
         assert_eq!(a.orden.calculo.objetivo, 10_000);
         assert_eq!(a.orden.calculo.factores.iter().map(|f| f.0.as_str()).collect::<Vec<_>>(), ["mantenimiento", "conquista", "aedas", "guarnicion"]);
     }
@@ -1087,7 +962,6 @@ mod pruebas {
         assert_eq!(a.nivel, 3, "el nivel alcanzado no se toca");
     }
 
-    /// Una plaza de ese nivel operativo con 100 pesants y 20 artesanos (120 habitantes) y 500 de cada bien de las fiestas.
     fn plaza_de_fiestas(r: &Reglas, nivel: u32) -> Asentamiento {
         let mut a = plaza(r);
         (a.nivel, a.medidor.nivel_actual) = (nivel, nivel);
@@ -1120,7 +994,6 @@ mod pruebas {
         let r = Reglas::cargar();
         let mut a = plaza_de_fiestas(&r, 4);
         a.celebrar_fiesta(&r, 0, Fiesta::Juegos).unwrap();
-        // 120 habitantes: 1 de oro, 0,05 de carne y de pan, 0,02 de vino y de cerveza y 0,01 de cada aceite por cabeza.
         let pagado = [Recurso::Oro, Recurso::Carne, Recurso::Pan, Recurso::Vino, Recurso::Cerveza, Recurso::Aceite, Recurso::AceiteSesamo].map(|rec| 500_000 - a.almacen.cantidad(rec));
         assert_eq!(pagado, [120_000, 6_000, 6_000, 3_000, 3_000, 2_000, 2_000], "hacia arriba a unidades: 2,4 son 3 y 1,2 son 2");
         let mut b = plaza_de_fiestas(&r, 1);
@@ -1157,7 +1030,6 @@ mod pruebas {
 
     #[test]
     fn la_fiesta_es_un_factor_mas_del_orden_mientras_dura_y_el_orden_sube_a_su_ritmo() {
-        // Sin los castigos de la cesta (la plaza de prueba no come carne), para ver solo la fiesta.
         let mut r = Reglas::cargar();
         r.orden.cesta.clear();
         let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);

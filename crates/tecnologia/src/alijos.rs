@@ -1,39 +1,26 @@
-//! Alijos de exploración (Generacion_Del_Mundo §12, D29, D60-D63): escondites que coloca el artefacto del mundo (`mundo::Mundo::alijos`, por
-//! índice). Son **por héroe**: cada uno abre cada alijo una vez, nadie le quita uno a otro. Solo los ven y los abren los héroes sin Facción o de una
-//! Facción sin asentamientos. Cada uno trae una sola cosa (oro, madera, piedra o trigo, desde el 2026-10-28; el de 1 de trigo trae 100 monedas, desde el 2026-12-11) y sube **al carro** de la columna y lo que no cabe se pierde (decisión técnica 10). Nada programa eventos: ver un
-//! alijo es una consulta de la vista y abrirlo, una orden.
-
 use base::{entero, Mil, Punto};
 use std::collections::BTreeSet;
 
-/// Los índices de los alijos del artefacto que un héroe ya abrió (`Heroe.alijos_abiertos`).
 pub type Abiertos = BTreeSet<u32>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorAlijo {
-    /// `alijo.no_puedes_buscar`: el héroe es de una Facción con asentamientos.
     NoPuedesBuscar,
-    /// `alijo.ya_abierto`.
     YaAbierto,
-    /// `alijo.lejos`: sin columna o con ella a más de `radioPuerta` del alijo.
     Lejos,
 }
 
-/// Lo que dio un alijo (`alijo.abierto { heroe, alijo, recurso, cantidad, cargado }`): lo que traía en unidades enteras y lo que cupo en el carro (milésimas).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Apertura {
     pub cantidad: Mil,
     pub cargado: Mil,
 }
 
-/// `alijosALaVista`: los alijos (índice) que el héroe no ha abierto a `vision` (`VISION.jugadorSolo`) de su columna. Sin columna, ninguno.
 pub fn a_la_vista<'a>(alijos: &'a [Punto], abiertos: &'a Abiertos, columna: Option<Punto>, vision: Mil) -> impl Iterator<Item = u32> + 'a {
     let v2 = (vision as i128) * (vision as i128);
     alijos.iter().enumerate().filter(move |(i, p)| columna.is_some_and(|c| c.dist2(**p) <= v2) && !abiertos.contains(&(*i as u32))).map(|(i, _)| i as u32)
 }
 
-/// `abrirAlijo` en el instante de la orden, sobre el alijo `indice` del artefacto (posición y cantidad de lo que trae): `puede_buscar` (sin Facción o de una sin asentamientos), no abierto antes, la columna a `radio` (`radioPuerta`)
-/// del alijo. La cantidad del artefacto (milésimas) se redondea hacia abajo a unidades enteras y sube al carro hasta `hueco` (lo que cabe); el resto se pierde.
 pub fn abrir(indice: u32, (posicion, cantidad): (Punto, Mil), abiertos: &mut Abiertos, columna: Option<Punto>, radio: Mil, puede_buscar: bool, hueco: Mil) -> Result<Apertura, ErrorAlijo> {
     if !puede_buscar {
         return Err(ErrorAlijo::NoPuedesBuscar);
@@ -51,8 +38,6 @@ pub fn abrir(indice: u32, (posicion, cantidad): (Punto, Mil), abiertos: &mut Abi
 
 #[cfg(test)]
 mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/alijos.test.ts` («ver y abrir un alijo»; colocarlos es del generador del artefacto). Las
-    //! distancias son las calibradas de Rust: visión 15 y puerta 2 (en el TS, otras).
     use super::*;
 
     const VISION: Mil = 15_000;

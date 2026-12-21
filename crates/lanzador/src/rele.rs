@@ -1,15 +1,3 @@
-//! El relé (2026-12-14, coste en AWS): el proceso de batalla que arranca el lanzador por cada batalla cuando las juega el servidor de batallas del navegador
-//! (`BronzeAgeClient/servidor-batalla`) en vez de Conquest. Es el `rele.ts` de ese servidor pasado a Rust: el de Node pesaba unos 40 MB por batalla, este, unos pocos. Lo lleva
-//! `bronzeage-lanzador rele` (el que arranca el lanzador con `LANZADOR_PROCESO=rele`).
-//!
-//! 1. Lee del socket del lanzador el ticket y la asignación y manda el inicio.
-//! 2. Sin ningún humano, la resuelve con números en el acto ([`con_numeros`]).
-//! 3. Con humanos, se la pasa al servidor de batallas (`BATALLAS`/rele/<battleId>, con `SECRETO_RELE` en `x-secreto-rele`): el ticket y la asignación en Protobuf y base64, y los
-//!    datos de juego que pide al motor (`GET /v1/datos`, en `LANZADOR_MOTOR`); le reenvía las incorporaciones y los tokens, y devuelve al lanzador las salidas y el resultado.
-//! 4. Cuando el motor acusa el resultado, sale.
-//! 5. Si pierde el servidor de batallas a mitad, reintenta 5 veces cada 3 s; si el servidor ya no la tiene (cierra con 4004) o fallan todos, saca a cada héroe sin castigo
-//!    (libres en el acto, con sus escuadras enteras) y sale sin resultado: el motor la da por fallida al vencer su plazo. Si no hay servidor de batallas desde el principio, con números.
-
 use std::{collections::VecDeque, time::Duration};
 
 use contrato::v1::{self as pb, mensaje_de_servidor_de_batalla as de_srv, mensaje_para_proceso_de_batalla as al_proceso, MensajeDeServidorDeBatalla, MensajeParaProcesoDeBatalla};
@@ -24,7 +12,6 @@ use crate::{ahora_ms, marco, SCHEMA_VERSION};
 
 const REINTENTOS: u32 = 5;
 const ENTRE_REINTENTOS: Duration = Duration::from_secs(3);
-/// Con este código cierra el servidor de batallas la de una batalla que ya no tiene (se reinició).
 const PERDIDA: u16 = 4004;
 
 fn arg(nombre: &str) -> Option<String> {
@@ -32,7 +19,6 @@ fn arg(nombre: &str) -> Option<String> {
     a.iter().position(|x| x == nombre).and_then(|i| a.get(i + 1)).cloned()
 }
 
-/// Lo que el servidor de batallas necesita de los datos de juego del motor (`datosDe` de `batalla.ts`).
 pub fn datos_de(v: &Value) -> Value {
     let d = &v["documentos"];
     let militar = &d["Combate"]["MILITAR"];
@@ -70,13 +56,11 @@ fn bando(t: &pb::BattleTicket, l: Lado) -> Option<&pb::BattleSide> {
     }
 }
 
-/// Los participantes: los del ticket y los que se unieron, con su lado.
 fn participantes<'a>(t: &'a pb::BattleTicket, inc: &'a [pb::IncorporacionBatalla]) -> Vec<(Lado, &'a pb::BattleParticipantSnapshot)> {
     let del = |l| bando(t, l).into_iter().flat_map(|b| &b.participantes).map(move |p| (l, p));
     del(Lado::Atacante).chain(del(Lado::Defensor)).chain(inc.iter().filter_map(|i| Some((Lado::de(i.lado), i.participante.as_ref()?)))).collect()
 }
 
-/// Todas las escuadras, sin repetir y con su lado: las de los participantes, las sin héroe y las incorporadas.
 fn escuadras<'a>(t: &'a pb::BattleTicket, inc: &'a [pb::IncorporacionBatalla]) -> Vec<(Lado, &'a pb::SquadSnapshot)> {
     let mut v: Vec<(Lado, &pb::SquadSnapshot)> = Vec::new();
     let mut poner = |l, e: &'a pb::SquadSnapshot| {
@@ -95,7 +79,6 @@ fn escuadras<'a>(t: &'a pb::BattleTicket, inc: &'a [pb::IncorporacionBatalla]) -
     v
 }
 
-/// Los bandidos que pone el servidor con la plantilla de su nivel: los de un campamento atacado (defensor vacío) o los que saquean una caravana (atacante vacío).
 fn bandidos(t: &pb::BattleTicket) -> Option<(Lado, u32)> {
     let vacio = |b: Option<&pb::BattleSide>| b.is_none_or(|b| b.participantes.is_empty() && b.escuadras_sin_heroe.is_empty());
     match t.contexto_estrategico.as_ref()?.tipo.as_ref()? {
@@ -105,7 +88,6 @@ fn bandidos(t: &pb::BattleTicket) -> Option<(Lado, u32)> {
     }
 }
 
-/// Los carros de una batalla de caravana o del saqueo de una, en el orden del ticket (uno anterior al contrato 0.56 trae una sola caravana, la del defensor).
 fn carros(t: &pb::BattleTicket) -> Vec<String> {
     let caravanas: Vec<&[pb::CarroEnBatalla]> = match t.contexto_estrategico.as_ref().and_then(|c| c.tipo.as_ref()) {
         Some(pb::contexto_estrategico::Tipo::Caravana(c)) if c.caravanas.is_empty() => vec![&c.carros],
@@ -116,7 +98,6 @@ fn carros(t: &pb::BattleTicket) -> Vec<String> {
     caravanas.into_iter().flatten().map(|x| x.carro_id.clone()).collect()
 }
 
-/// El azar con semilla del servidor de batallas (`azarDe`, mulberry32 sobre el FNV del `battle_id`): la misma batalla sale igual con el relé de Node y con este.
 fn azar(semilla: &str) -> impl FnMut() -> f64 {
     let mut h = semilla.encode_utf16().fold(2_166_136_261u32, |h, c| (h ^ u32::from(c)).wrapping_mul(16_777_619));
     move || {
@@ -127,9 +108,6 @@ fn azar(semilla: &str) -> impl FnMut() -> f64 {
     }
 }
 
-/// Una batalla sin ningún humano, con números (`resolverConNumeros`): el poder de cada bando, una tirada `poder × (1 ± varianza)` cada uno (el empate, para el defensor) y un 5 % de
-/// bajas al ganador y un 25 % al perdedor, por escuadra. Dura 1 s. En una caravana cuenta como un exterminio: todos los carros, para el que gana. `None` si a los datos de juego les
-/// falta alguna cifra que la batalla necesita.
 pub fn con_numeros(t: &pb::BattleTicket, a: &pb::BattleServerAssignment, inc: &[pb::IncorporacionBatalla], datos: &Value, ahora: i64) -> Option<pb::BattleResult> {
     let (escuadras, participantes) = (escuadras(t, inc), participantes(t, inc));
     let poder_base = |tropa: &str| datos["tropas"].as_array()?.iter().find(|q| q["id"] == tropa)?["poderBase"].as_f64();
@@ -172,7 +150,6 @@ pub fn con_numeros(t: &pb::BattleTicket, a: &pb::BattleServerAssignment, inc: &[
             })
             .collect(),
         por_heroe: participantes.iter().map(|(l, p)| pb::ResultadoHeroe { heroe_id: p.heroe_id.clone(), participo: true, sobrevivio_al_cierre: true, derrotado: Some(*l != ganador) }).collect(),
-        // como el `rele.ts` al que sustituye: la resuelve el montaje de batallas del navegador
         version_servidor: format!("bronzeage-client-batallas (relé del lanzador {})", env!("CARGO_PKG_VERSION")),
         carros_perdidos: vec![],
     })
@@ -180,7 +157,6 @@ pub fn con_numeros(t: &pb::BattleTicket, a: &pb::BattleServerAssignment, inc: &[
 
 const SIN_CIFRAS: &str = "a /v1/datos le faltan cifras de combate: sin resultado con números";
 
-/// Cada héroe sale como desconectado, sin derrota y con sus escuadras enteras: el motor los suelta en el acto y la batalla queda «fallida» al vencer su plazo.
 fn sin_castigo(t: &pb::BattleTicket, a: &pb::BattleServerAssignment, inc: &[pb::IncorporacionBatalla]) -> Vec<pb::SalidaBatalla> {
     participantes(t, inc)
         .into_iter()
@@ -214,7 +190,6 @@ async fn vaciar<S: Sink<Message> + Unpin>(ws: &mut S, cola: &mut VecDeque<Value>
     Ok(())
 }
 
-/// Juega la batalla de los argumentos del proceso y vuelve al acabar.
 pub async fn correr() {
     let (Some(lanzador), Some(id)) = (arg("--lanzador"), arg("--batalla")) else {
         eprintln!("uso: bronzeage-lanzador rele --batalla <uuid> --lanzador <host:puerto> [--puerto <n>]");
@@ -234,13 +209,11 @@ pub async fn correr() {
     let mut empezada: Option<(pb::BattleServerAssignment, Value)> = None;
     let mut incorporaciones: Vec<pb::IncorporacionBatalla> = Vec::new();
     let mut ws: Option<Ws> = None;
-    // Lo que llega para el servidor de batallas mientras no está conectado.
     let mut cola = VecDeque::new();
     let (mut conectado, mut con_resultado, mut fallos) = (false, false, 0u32);
     let mut reintento: Option<tokio::time::Instant> = None;
 
     loop {
-        // Conectar (o reconectar) con el servidor de batallas cuando toca.
         if let (Some(cuando), Some((a, datos))) = (reintento, empezada.as_ref()) {
             if tokio::time::Instant::now() >= cuando {
                 reintento = None;
@@ -267,7 +240,6 @@ pub async fn correr() {
                         reintento = Some(tokio::time::Instant::now() + ENTRE_REINTENTOS);
                     }
                     Err(e) if !conectado => {
-                        // Sin servidor de batallas desde el principio, con números: que la columna no se quede bloqueada hasta que el lanzador mate el proceso.
                         log(&format!("servidor de batallas: {e}; con números"));
                         let Some(r) = con_numeros(t, a, &incorporaciones, datos, ahora_ms()) else {
                             log(SIN_CIFRAS);
@@ -405,7 +377,6 @@ pub async fn correr() {
             _ = tokio::time::sleep_until(espera), if reintento.is_some() => {}
         }
     }
-    // Salir sin resultado: la batalla se perdió.
     if !con_resultado {
         if let (Some(t), Some((a, _))) = (ticket.as_ref(), empezada.as_ref()) {
             let salidas = sin_castigo(t, a, &incorporaciones);
@@ -424,7 +395,6 @@ pub async fn correr() {
 mod pruebas {
     use super::*;
 
-    /// El azar es el de `azarDe` de `reglas.ts`: los mismos números para la misma semilla (sacados con Node).
     #[test]
     fn el_azar_es_el_del_servidor_de_batallas() {
         let mut a = azar("b-1");
@@ -438,7 +408,6 @@ mod pruebas {
         pb::SquadSnapshot { squad_id: id.into(), tropa_id: "lanceros".into(), efectivos_autorizados: n, ..Default::default() }
     }
 
-    /// Con números gana quien tiene mucho más poder, con el 5 % de bajas para él y el 25 % para el otro, y en una caravana se lleva todos los carros.
     #[test]
     fn con_numeros_gana_el_fuerte_con_sus_bajas_y_los_carros() {
         let lado = |h: &str, e| pb::BattleSide { participantes: vec![pb::BattleParticipantSnapshot { heroe_id: h.into(), escuadras: vec![e], ..Default::default() }], ..Default::default() };

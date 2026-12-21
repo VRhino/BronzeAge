@@ -1,19 +1,3 @@
-//! Batch de validación del sistema «mundo y territorio» (fase 6): una población sintética de Facciones juega semanas de
-//! mundo sobre el núcleo en modo acelerado y las medidas resultantes se comparan con lo que el diseño espera.
-//!
-//! - [`territorio`] corre el escenario de «mundo y territorio» y devuelve el [`Informe`].
-//! - [`poblacion`] corre el de «población, construcción y mantenimiento» (plazas del crate `asentamiento` sobre el mundo real, cada una con
-//!   su ciudad real del trazado urbano).
-//! - [`comercio`] corre el de «economía y comercio» (Facciones de varias plazas que comercian sobre el núcleo: trueques, caravanas que viajan por
-//!   el mapa, peajes, red de caminos, mercenarios y pueblos extractores con acarreo).
-//! - [`militar`] corre el de «militar y combate» (héroes bots que reclutan, salen, comen, persiguen, convocan y combaten con números contra columnas, caravanas,
-//!   bandidos, pueblos, avanzadas y plazas, con los invariantes del combate comprobados orden a orden).
-//! - [`politica`] corre el de «política y Facciones» (la población del militar con Facciones, ciudadanía, residencia, cargos, puerta, relaciones, tributo, capital, anexión,
-//!   fusión, refundación y títulos en manos de bots de diplomacia que solo dan órdenes del contrato, con los invariantes de la política comprobados en cada observación).
-//! - [`tecnologia`] corre el de «tecnología y Aedas» (la población del político con bots de tecnología que construyen hacia los hitos, adoptan, compran a los Aedas, encargan épicas, abren
-//!   alijos y reclutan en los campamentos, con los invariantes del sistema 6 comprobados orden a orden y la crónica guardada).
-//! - [`escribir`] deja `informe.json` e `informe.html` en una carpeta.
-
 mod armar;
 mod armarcom;
 mod armarmil;
@@ -40,16 +24,12 @@ pub use informe::{semaforo, Informe, Semaforo};
 use std::path::Path;
 use std::time::Instant;
 
-/// Parámetros de un escenario del batch.
 #[derive(Clone, Debug)]
 pub struct Escenario {
     pub facciones: u32,
     pub dias: u32,
     pub semilla: u64,
-    /// Repite un escenario reducido dos veces y compara los hashes del estado (unos segundos).
     pub verificar_determinismo: bool,
-    /// Modo de estrés (D3): cada plaza recibe el nivel 3 con `FijarNivelAsentamiento` nada más fundarla, para que las zonas
-    /// lleguen a 20 u y choquen. Fuera del escenario por defecto.
     pub estres_fronteras: bool,
 }
 
@@ -59,7 +39,6 @@ impl Default for Escenario {
     }
 }
 
-/// Corre el escenario sobre el mundo y monta el informe.
 pub fn territorio(c: &Cargado, e: &Escenario) -> Informe {
     let t0 = Instant::now();
     let geo = geo::Geo::de(&c.mundo);
@@ -69,15 +48,12 @@ pub fn territorio(c: &Cargado, e: &Escenario) -> Informe {
     armar::armar(&armar::Entrada { c, geo: &geo, e, corrida: &corrida, malla: &malla, determinismo, pared_total: t0.elapsed() })
 }
 
-/// Parámetros del escenario de población: plazas fundadas a la vez, simuladas minuto a minuto.
 #[derive(Clone, Debug)]
 pub struct EscenarioPoblacion {
     pub plazas: u32,
     pub dias: u32,
     pub semilla: u64,
-    /// Repite un escenario reducido dos veces y compara los hashes del estado.
     pub verificar_determinismo: bool,
-    /// El jugador compromete la empalizada en cuanto el nivel de la plaza lo permite (paso 7 del plan de Murallas).
     pub murallas: bool,
 }
 
@@ -87,13 +63,10 @@ impl Default for EscenarioPoblacion {
     }
 }
 
-/// Corre el escenario de población sobre el mundo y monta el informe.
 pub fn poblacion(c: &Cargado, e: &EscenarioPoblacion) -> Informe {
     poblacion_y_ciudad(c, e).0
 }
 
-/// Lo mismo que [`poblacion`] y, además, los SVG de la ciudad (nombre del fichero y contenido): el de una plaza de ejemplo (`ciudad_ejemplo.svg`), si queda alguna en
-/// pie, y el de una plaza amurallada que ya no halla sitio para Viviendas (`ciudad_bloqueada.svg`), si la hay.
 pub fn poblacion_y_ciudad(c: &Cargado, e: &EscenarioPoblacion) -> (Informe, Vec<(&'static str, String)>) {
     let t0 = Instant::now();
     let mapa = economia::Mapa::de(&c.mundo);
@@ -107,15 +80,12 @@ pub fn poblacion_y_ciudad(c: &Cargado, e: &EscenarioPoblacion) -> (Informe, Vec<
     (armarpob::armar(&armarpob::Entrada { c, mapa: &mapa, e, corrida: &corrida, reglas: &re.datos, urb: &re.urbanismo, determinismo, pared_total: t0.elapsed() }), svg)
 }
 
-/// Parámetros del escenario de comercio: plazas fundadas a la vez (en Facciones de cuatro) que comercian sobre el núcleo.
 #[derive(Clone, Debug)]
 pub struct EscenarioComercio {
     pub plazas: u32,
     pub dias: u32,
     pub semilla: u64,
-    /// Repite un escenario reducido y compara las huellas del núcleo (dos veces con la misma semilla; una más con el reloj a pasos).
     pub verificar_determinismo: bool,
-    /// Repite el escenario sin comercio para medir lo que cuesta.
     pub medir_coste: bool,
 }
 
@@ -125,7 +95,6 @@ impl Default for EscenarioComercio {
     }
 }
 
-/// Corre el escenario de comercio sobre el mundo y monta el informe.
 pub fn comercio(c: &Cargado, e: &EscenarioComercio) -> Informe {
     let t0 = Instant::now();
     let geo = geo::Geo::de(&c.mundo);
@@ -139,14 +108,11 @@ pub fn comercio(c: &Cargado, e: &EscenarioComercio) -> Informe {
     armarcom::armar(&armarcom::Entrada { c, geo: &geo, e, corrida: &corrida, control: control.as_ref(), determinismo, pared_total: t0.elapsed() })
 }
 
-/// Parámetros del escenario militar: plazas fundadas a la vez (en Facciones de tres) con cuatro héroes bots cada una.
 #[derive(Clone, Debug)]
 pub struct EscenarioMilitar {
     pub plazas: u32,
     pub dias: u32,
     pub semilla: u64,
-    /// Repite un escenario reducido (9 plazas y 2 días, o menos si el escenario es menor) dos veces (mismo hash) y una más con la foto ida y vuelta a mitad (mismo
-    /// hash que sin ella).
     pub verificar_determinismo: bool,
 }
 
@@ -156,7 +122,6 @@ impl Default for EscenarioMilitar {
     }
 }
 
-/// Corre el escenario militar sobre el mundo y monta el informe. La corrida principal hace también la foto ida y vuelta a mitad de camino.
 pub fn militar(c: &Cargado, e: &EscenarioMilitar) -> Informe {
     let t0 = Instant::now();
     let geo = geo::Geo::de(&c.mundo);
@@ -169,15 +134,12 @@ pub fn militar(c: &Cargado, e: &EscenarioMilitar) -> Informe {
     armarmil::armar(&armarmil::Entrada { c, geo: &geo, e, corrida: &corrida, determinismo, pared_total: t0.elapsed() })
 }
 
-/// Parámetros del escenario político: los del militar y, como experimento del riesgo R1, la nobleza.
 #[derive(Clone, Debug)]
 pub struct EscenarioPolitica {
     pub plazas: u32,
     pub dias: u32,
     pub semilla: u64,
-    /// Repite un escenario reducido (9 plazas y 2 días, o menos) dos veces (mismo hash) y una más con la foto ida y vuelta a mitad (mismo hash que sin ella).
     pub verificar_determinismo: bool,
-    /// `false`: experimento sin nobleza (riesgo R1); las reglas no cambian.
     pub nobleza: bool,
 }
 
@@ -187,7 +149,6 @@ impl Default for EscenarioPolitica {
     }
 }
 
-/// Corre el escenario político sobre el mundo y monta el informe. La corrida principal hace también la foto ida y vuelta a mitad de camino.
 pub fn politica(c: &Cargado, e: &EscenarioPolitica) -> Informe {
     let t0 = Instant::now();
     let geo = geo::Geo::de(&c.mundo);
@@ -201,15 +162,12 @@ pub fn politica(c: &Cargado, e: &EscenarioPolitica) -> Informe {
     armarpol::armar(&armarpol::Entrada { c, geo: &geo, e, corrida: &corrida, determinismo, pared_total: t0.elapsed() })
 }
 
-/// Parámetros del escenario tecnológico: los del político y el experimento de los umbrales.
 #[derive(Clone, Debug)]
 pub struct EscenarioTecnologia {
     pub plazas: u32,
     pub dias: u32,
     pub semilla: u64,
-    /// Repite un escenario reducido (9 plazas y 2 días, o menos) dos veces (mismo hash) y una más con la foto ida y vuelta a mitad (mismo hash que sin ella).
     pub verificar_determinismo: bool,
-    /// 1 = los umbrales de los logros del TypeScript (Q3). Mayor: cada uno dividido por ella (experimento para ejercitar las reglas; el bloque no cambia).
     pub escala_logros: u64,
 }
 
@@ -219,7 +177,6 @@ impl Default for EscenarioTecnologia {
     }
 }
 
-/// Corre el escenario tecnológico sobre el mundo y monta el informe. La corrida principal hace también la foto ida y vuelta a mitad de camino (en el directorio de la partida).
 pub fn tecnologia(c: &Cargado, e: &EscenarioTecnologia) -> Informe {
     let t0 = Instant::now();
     let geo = geo::Geo::de(&c.mundo);
@@ -233,14 +190,12 @@ pub fn tecnologia(c: &Cargado, e: &EscenarioTecnologia) -> Informe {
     armartec::armar(&armartec::Entrada { c, geo: &geo, e, corrida: &corrida, determinismo, pared_total: t0.elapsed() })
 }
 
-/// 25 Facciones y 2 días, dos veces: ¿mismo `hash_estado()`?
 fn es_determinista(c: &Cargado, geo: &geo::Geo, semilla: u64, estres: bool) -> bool {
     let a = sim::simular(c, geo, 25, 2, semilla, estres);
     let b = sim::simular(c, geo, 25, 2, semilla, estres);
     a.nucleo.hash_estado() == b.nucleo.hash_estado()
 }
 
-/// Escribe `informe.json`, `informe.html` y los `extra` (nombre, contenido) en `dir` (se crea si no existe).
 pub fn escribir(i: &Informe, dir: &Path, extra: Vec<(String, String)>) -> Result<(), String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("no se puede crear {}: {e}", dir.display()))?;
     let json = serde_json::to_string_pretty(i).map_err(|e| e.to_string())?;
@@ -256,14 +211,13 @@ pub fn escribir(i: &Informe, dir: &Path, extra: Vec<(String, String)>) -> Result
             return Err(format!("no se puede escribir {nombre}: {e}"));
         }
     }
-    // shortcut: un fallo al renombrar (disco lleno o retirado a mitad) aún puede dejar una entrega mezclada, cuando haya más consumidores del directorio
+    // shortcut: un fallo al renombrar a mitad puede dejar una entrega mezclada, publicar por carpeta cuando haya más consumidores del directorio.
     for (nombre, _) in &archivos {
         std::fs::rename(provisional(nombre), dir.join(nombre)).map_err(|e| format!("no se puede publicar {nombre}: {e}"))?;
     }
     Ok(())
 }
 
-/// Resumen de una línea por métrica, con su semáforo.
 pub fn resumen_en_texto(i: &Informe) -> String {
     let marca = |s| match s {
         Semaforo::Verde => "VERDE   ",

@@ -1,7 +1,3 @@
-//! Un asentamiento fundado vive varios días de mundo, minuto a minuto, con un mundo de pruebas (un bosque, un nodo de piedra y
-//! uno de ganado). Se vigilan los invariantes de Economia_Construccion §15 y que la economía arranque sola: Leñera, Viviendas,
-//! crecimiento y, con el pueblo de cantera y la aldea agrícola que levanta el jugador, la subida al nivel 2.
-
 use asentamiento::asentamiento::{Ascenso, Asentamiento, Evento, Exterior, Gratuito, Sitios, Urbano};
 use asentamiento::catalogo::Tipo;
 use asentamiento::datos::{Reglas, UNO};
@@ -12,7 +8,6 @@ use asentamiento::recurso::{Recurso, TODOS};
 use base::{Instante, Mil, Punto, MS_POR_MINUTO};
 use std::collections::HashMap;
 
-/// El mundo de pruebas: nodos con stock que se regeneran a los 10 minutos de agotarse y parcelas de bosque.
 struct Mundo {
     stock: HashMap<u32, (Mil, Mil)>,
     vacio_desde: HashMap<u32, Instante>,
@@ -45,7 +40,6 @@ impl Fuentes for Mundo {
     }
 }
 
-/// Un bosque con 6 parcelas (el nodo de piedra, el 1, es del pueblo de cantera); todo lo demás cabe siempre.
 struct Terreno {
     parcelas_libres: Vec<u32>,
 }
@@ -71,12 +65,10 @@ fn correr(dias: i64, semilla_hambre: bool) -> (Asentamiento, Vec<(i64, Evento)>)
     correr_con(dias, semilla_hambre, None)
 }
 
-/// Como [`correr`]; con `apagar_en`, el Gobernador apaga la auto-construcción en ese minuto.
 fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asentamiento, Vec<(i64, Evento)>) {
     let reglas = Reglas::cargar();
     let materiales: Vec<(Recurso, Mil)> = vec![(Recurso::Madera, 150_000), (Recurso::Piedra, 60_000), (Recurso::Trigo, 100_000), (Recurso::Oro, 100_000)];
     let mut a = Asentamiento::fundar(&reglas, 0, &materiales, reglas.viviendas_iniciales);
-    // Con la fundación de hoy el trigo no llena el almacén en 10 días y nadie pide el Granero: se parte de uno hecho, que es lo que la plaza mejora sola al llegar al nivel 2.
     a.edificios.push(Edificio::nuevo(a.siguiente_edificio, Tipo::Granero, Estado::Activo));
     a.siguiente_edificio += 1;
     if semilla_hambre {
@@ -96,7 +88,6 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
         if apagar_en == Some(minuto) {
             assert!(a.alternar_auto_construccion(true));
         }
-        // La carne llega de fuera (comprada): sin ella la plaza cobra el mínimo de impuestos y no puede subir al nivel 2 (Economia_Construccion §9.2b y Economia_Construccion §11.2).
         if !semilla_hambre {
             a.almacen.poner(Recurso::Carne, 1_000_000);
         }
@@ -127,9 +118,6 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
             importado_24h: &|_| 0,
         };
         let mut ev = a.avanzar_hasta(t, &mut x);
-        // El jugador levanta primero el pueblo de cantera (la piedra del mantenimiento del nivel 2 ya no sale de la plaza) y luego la aldea
-        // agrícola, cada uno en cuanto la plaza puede pagarlo: aquí los materiales salen del almacén y llegan a la obra al instante, y el acarreo
-        // vuelca lo extraído en la plaza cada minuto (sin columna ni carro, que son del núcleo).
         let carro = vec![(Recurso::Madera, 20_000), (Recurso::Oro, 12_000)];
         let (cantera, aldea) = (Asentamiento::costo_de_pueblo(&reglas, Tipo::Cantera, &carro), Asentamiento::costo_de_aldea(&reglas, &carro));
         if a.pueblos.is_empty() && a.almacen.tiene(&cantera) && a.iniciar_pueblo(&reglas, &sin_tecnologia, 1, Tipo::Cantera, 1, &carro, &mut ev).is_ok() {
@@ -147,14 +135,12 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
             a.almacen.agregar(Recurso::Piedra, sacado);
             a.registrar_acarreo(t, Recurso::Piedra, sacado);
         }
-        // Un bot pide la subida en cuanto puede.
         if a.ascenso.is_none() && minuto % 60 == 0 {
             let _ = a.solicitar_ascenso(t, &reglas, false, &mut ev);
         }
         for e in ev {
             eventos.push((minuto, e));
         }
-        // Invariantes de §15.
         for &r in TODOS.iter() {
             assert!(a.almacen.cantidad(r) >= 0 && a.almacen.cantidad(r) <= a.almacen.capacidad(r), "almacén fuera de rango: {r:?} en el minuto {minuto}");
         }
@@ -189,15 +175,12 @@ fn la_economia_arranca_sola_y_sube_al_nivel_2_sin_romper_ningun_invariante() {
     let _: Option<Ascenso> = a.ascenso;
 }
 
-/// Pedido del autor del 2026-11-04: con la auto-construcción apagada en la plaza tampoco arrancan las mejoras automáticas (antes la pausa
-/// solo paraba la detección de necesidades y las mejoras seguían lanzándose solas).
 #[test]
 fn con_la_auto_construccion_apagada_no_arranca_ninguna_mejora_automatica() {
     let mejoras = |ev: &[(i64, Evento)]| ev.iter().filter(|(_, e)| matches!(e, Evento::MejoraIniciada { .. })).map(|(m, _)| *m).collect::<Vec<_>>();
     let encendida = mejoras(&correr_con(10, false, None).1);
     println!("mejoras automáticas (minutos): {encendida:?}");
     let apagar = encendida[0];
-    // La que ya estaba encolada y pagada (la de ese minuto) sigue su curso; ninguna nueva se encola.
     assert!(encendida.iter().any(|&m| m > apagar), "encendida, la plaza sigue mejorando sola sus edificios");
     let apagada = mejoras(&correr_con(10, false, Some(apagar)).1);
     assert!(apagada.iter().all(|&m| m <= apagar), "apagada, ninguna mejora automática nueva: {apagada:?}");
@@ -219,7 +202,6 @@ fn sin_trigo_ni_granja_la_gente_muere_y_la_nutricion_llega_a_cero() {
     assert!(primer(&ev, |e| matches!(e, Evento::Hambruna { .. })).is_some());
 }
 
-/// Un minuto de una plaza en un mundo sin yacimientos ni sitios (solo importa la comida y el hambre).
 fn paso_de_hambre(a: &mut Asentamiento, reglas: &Reglas, minuto: i64) -> Vec<Evento> {
     let (mut mundo, mut terreno) = (Mundo { stock: HashMap::new(), vacio_desde: HashMap::new(), ahora: 0 }, Terreno { parcelas_libres: vec![] });
     let (sin_tecnologia, sin_bonus) = (|_: &str| false, |_: Recurso| UNO);
@@ -254,7 +236,6 @@ fn paso_de_hambre(a: &mut Asentamiento, reglas: &Reglas, minuto: i64) -> Vec<Eve
 
 #[test]
 fn el_molino_y_el_horno_no_traen_artesanos_y_la_quesera_si() {
-    // El molino y el horno son de pesants para pesants (autor, 2026-11-08): con ellos solos la plaza no tiene artesanos. Cualquier taller de artesanos los trae.
     let reglas = Reglas::cargar();
     let mut a = Asentamiento::fundar(&reglas, 0, &[(Recurso::Trigo, 100_000)], 3);
     a.auto_pausada = true;
@@ -274,7 +255,6 @@ fn tras_tocar_cero_de_nutricion_la_plaza_no_crece_hasta_recuperar_cuarenta() {
     let mut a = Asentamiento::fundar(&reglas, 0, &[(Recurso::Oro, 100_000)], reglas.viviendas_iniciales);
     a.edificios.retain(|e| e.tipo != Tipo::Granja);
     a.auto_pausada = true;
-    // Sin trigo la cobertura media cae y la hambruna gasta la nutrición (unos 720 minutos). Al tocar 0 entra en recuperación.
     let mut minuto = 0;
     while !a.poblacion.recuperando {
         minuto += 1;
@@ -283,8 +263,6 @@ fn tras_tocar_cero_de_nutricion_la_plaza_no_crece_hasta_recuperar_cuarenta() {
     }
     assert_eq!(a.poblacion.nutricion, 0);
 
-    // Llega la comida: el primer minuto la cobertura instantánea basta para que no muera nadie más, la media tarda 15 minutos en llegar al 100 % y entonces la
-    // nutrición sube 0,25 por minuto hasta 40; en todo ese tiempo la población queda quieta.
     a.almacen.poner(Recurso::Trigo, 1_000_000);
     let quietos = a.poblacion.pesants;
     while a.poblacion.recuperando {
@@ -314,11 +292,9 @@ fn la_nutricion_baja_lo_que_fabrican_los_talleres_de_la_plaza() {
         paso_de_hambre(&mut a, &reglas, 1);
         a.almacen.disponible(Recurso::LingoteCobre)
     };
-    // La banda [0, 20) multiplica por 0,75 el techo de 5 lingotes por minuto.
     assert_eq!((fabricado(100_000), fabricado(10_000)), (5_000, 3_750));
 }
 
-/// Un mundo que anota lo que le dicen que se fabricó (`Fuentes::fabricado`, los logros `fabricado.*` del sistema 6).
 #[derive(Default)]
 struct Taller {
     fabricado: Vec<(Recurso, Mil)>,
@@ -339,7 +315,6 @@ impl Fuentes for Taller {
 #[test]
 fn el_paso_de_minuto_le_dice_al_mundo_lo_que_fabrican_las_recetas_de_bronce() {
     let reglas = Reglas::cargar();
-    // El primer taller del catálogo con una receta de armas de bronce, con lo que esa receta consume y artesanos de sobra.
     let (tipo, nivel, receta) = asentamiento::catalogo::TIPOS
         .iter()
         .flat_map(|&t| reglas.catalogo.tipo(t).niveles.iter().enumerate().map(move |(i, n)| (t, i as u8 + 1, n)))

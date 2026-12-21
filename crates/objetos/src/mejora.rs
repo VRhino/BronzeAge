@@ -1,13 +1,9 @@
-//! La mejora del equipo de quien no lo compra ni lo forja con plano (el equipo propio de un mercenario, Mercenarios_Por_Contrato §3.7): en qué hueco va lo siguiente, qué pieza se le da y si
-//! es mejor que la que lleva. Reglas puras: quien llama dice el tier que toca (por nivel y por Era), pone el generador y el id propio de la pieza, y se la pone.
-
 use crate::datos::{Catalogo, Hueco, Tipo};
 use crate::equipo::Equipo;
 use crate::forja::forjar_pieza;
 use crate::inventario::Pieza;
 use base::Rng;
 
-/// El tier de lo que lleva una pieza y lo que valen sus cifras (las de la pieza forjada, o las de catálogo): con qué se compara una con otra del mismo hueco y la misma clase.
 fn valor(cat: &Catalogo, p: &Pieza) -> (u8, i64) {
     let ficha = &cat.objetos[&p.objeto];
     let total = match (&p.forjada, ficha.de_combate()) {
@@ -18,8 +14,6 @@ fn valor(cat: &Catalogo, p: &Pieza) -> (u8, i64) {
     (ficha.tier.unwrap_or(0), total)
 }
 
-/// Los huecos de `equipo` del que va peor al que va mejor: por menor tier, luego por menor calidad (lo que valen sus cifras sobre las de catálogo de su objeto) y, si empatan, por el orden del equipo
-/// ([`Hueco::TODOS`]). Un hueco vacío va peor que cualquiera.
 pub fn huecos_por_peor(cat: &Catalogo, equipo: &Equipo) -> Vec<Hueco> {
     let rango = |h: Hueco| {
         let Some(p) = equipo.pieza_en(h) else { return (0, 0) };
@@ -32,14 +26,10 @@ pub fn huecos_por_peor(cat: &Catalogo, equipo: &Equipo) -> Vec<Hueco> {
     huecos
 }
 
-/// El hueco de `equipo` que va peor: el primero de [`huecos_por_peor`].
 pub fn peor_hueco(cat: &Catalogo, equipo: &Equipo) -> Hueco {
     huecos_por_peor(cat, equipo)[0]
 }
 
-/// La pieza que se le da a `equipo` para `hueco` con el tier `tier`: un arma de su clase o una armadura del peso de su juego de inicio, forjada con el id propio `id` y la calidad tirada con `rng`, o,
-/// en la montura, la de catálogo de ese tier (no se forja). `None` si no hay nada que forjar: el tier I no tiene recetas, y el equipo con un arma que no es de ninguna clase no tiene a quién dar. No
-/// mira si es mejor que la puesta ([`es_mejor`]).
 pub fn candidata(cat: &Catalogo, equipo: &Equipo, hueco: Hueco, tier: u8, id: u64, rng: &mut Rng) -> Option<Pieza> {
     let clase_id = equipo.clase(cat).ok()?;
     let clase = &cat.clases[clase_id];
@@ -58,7 +48,6 @@ pub fn candidata(cat: &Catalogo, equipo: &Equipo, hueco: Hueco, tier: u8, id: u6
     forjar_pieza(cat, objeto, id, rng).ok().map(|(pieza, _)| pieza)
 }
 
-/// ¿Es `nueva` mejor que lo que lleva el hueco (`puesta`; `None`, vacío)? Más tier, o el mismo y más cifras. La montura de catálogo solo mejora de tier.
 pub fn es_mejor(cat: &Catalogo, nueva: &Pieza, puesta: Option<&Pieza>) -> bool {
     puesta.is_none_or(|p| valor(cat, nueva) > valor(cat, p))
 }
@@ -90,7 +79,6 @@ mod pruebas {
         e.arma = forjada(&cat, "espada_escudo_mediano_cobre", 100);
         e.torso = Some(forjada(&cat, "torso_media_cobre", 100));
         assert_eq!(peor_hueco(&cat, &e), Hueco::Casco, "los de tier I van peor que los de tier II");
-        // Con todo de tier II, el de menor calidad.
         e.casco = Some(forjada(&cat, "casco_media_cobre", 100));
         e.guantes = Some(forjada(&cat, "guantes_media_cobre", 90));
         e.pantalones = Some(forjada(&cat, "pantalones_media_cobre", 100));

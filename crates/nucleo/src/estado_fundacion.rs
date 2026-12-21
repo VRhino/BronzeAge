@@ -1,9 +1,3 @@
-//! La Caravana de Fundación como entidad y el fondo de refundación de los campamentos de mercenarios (Fundacion_Y_Refundacion §2, §7 y §9; sistema 5, tanda 5G-b). Entra entero
-//! en el hash y en las fotos. Las reglas están en `nucleo/fundacion.rs`.
-//!
-//! La caravana toma su id del contador de las caravanas comerciales (`EstadoComercio::siguiente_caravana`): en el contrato es una `Caravana` más (`car-N`, tipo `CARAVANA_DE_FUNDACION`).
-//! Sus plazos (la caducidad de la suelta y la llegada de la que vuelve sola) son eventos de la cola con la clave [`entidad_fundacion`].
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_columna::{plan_escribir, plan_leer};
 use crate::codec_comercio::{carga_escribir, carga_leer};
@@ -15,64 +9,46 @@ use std::collections::BTreeMap;
 const ETIQUETA_FUNDACION: u64 = 16 * ETIQUETA;
 const ETIQUETA_FUNDACION_PENDIENTE: u64 = 28 * ETIQUETA;
 
-/// Clave de entidad (de generación, de cola y de la rejilla de encuentros) de una Caravana de Fundación.
 pub fn entidad_fundacion(id: u64) -> u64 {
     ETIQUETA_FUNDACION | id
 }
 
-/// ¿Es esta clave de entidad la de una Caravana de Fundación? (la rejilla de encuentros la mezcla con columnas, caravanas y plazas).
 pub fn es_entidad_fundacion(entidad: u64) -> bool {
     entidad & !(ETIQUETA - 1) == ETIQUETA_FUNDACION
 }
 
-/// Clave de entidad (de generación y de cola) del aviso de mudanza de la fundación pendiente de una columna: su plazo se invalida sin tocar la generación de la columna ni la de la caravana.
 pub fn entidad_fundacion_pendiente(columna: u64) -> u64 {
     ETIQUETA_FUNDACION_PENDIENTE | columna
 }
 
-/// De dónde salió: lo que costó vuelve allí.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Origen {
-    /// Lanzada desde una plaza (`lanzarCaravanaFundacion`): vuelve a su almacén.
     Plaza(u64),
-    /// Comprada en un campamento de mercenarios (`comprarCaravanaDeRefundacion`): vuelve al fondo de ese campamento, a nombre de cada aportante.
     Campamento(u32),
-    /// La dio la administración (`DarCaravanaFundacion`): no costó nada y, si vuelve sola, se pierde.
     Ninguno,
 }
 
-/// Dónde está.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Situacion {
-    /// Suelta y parada en su origen (`disponible`): caduca en `caduca_en`.
     Disponible,
-    /// Enganchada a la columna (`adjunta`): va donde va ella.
     Adjunta(u64),
-    /// Vuelve sola a su origen (`retornando`) con este plan: se puede reclamar por el camino; al llegar se desarma.
     Retornando(Plan),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CaravanaFundacion {
     pub id: u64,
-    /// Su Facción (D48). `None` solo en la que da la administración a una columna sin bandera.
     pub faccion: Option<u32>,
-    /// Quien la lleva y funda con ella.
     pub titular: u64,
     pub origen: Origen,
-    /// Dónde está si no va en una columna ni vuelve con un plan (parada en su origen) y dónde la dejó la última columna que la llevó.
     pub posicion: Punto,
-    /// Lo que costó: lo que se devuelve.
     pub contenido: Mercancia,
-    /// Solo la de un campamento: lo que puso cada aportante, para devolvérselo a su nombre.
     pub aportes: BTreeMap<u64, Mercancia>,
     pub situacion: Situacion,
-    /// Solo suelta: cuándo caduca.
     pub caduca_en: Option<Instante>,
 }
 
 impl CaravanaFundacion {
-    /// Dónde está en `t` (la adjunta, donde la dejó su columna la última vez que se miró: quien la proyecta usa la columna).
     pub fn posicion_en(&self, t: Instante) -> Punto {
         match &self.situacion {
             Situacion::Retornando(plan) => plan.posicion_en(t).unwrap_or(self.posicion),
@@ -81,26 +57,20 @@ impl CaravanaFundacion {
     }
 }
 
-/// Una fundación que espera la respuesta de sus fundadores (2026-12-11): la columna está parada hasta `vence` y, cuando todos han contestado o llega ese instante, funda. Se
-/// guarda por columna.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FundacionPendiente {
     pub vence: Instante,
-    /// Los fundadores que residían en una plaza al dar la orden y a quienes se pregunta si se mudan, con su respuesta si ya contestaron. Quien no contesta no se muda.
     pub preguntas: BTreeMap<u64, Option<bool>>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EstadoFundacion {
     pub caravanas: BTreeMap<u64, CaravanaFundacion>,
-    /// Las fundaciones que esperan respuestas, por columna.
     pub pendientes: BTreeMap<u64, FundacionPendiente>,
-    /// El fondo de refundación (`CampamentoMercenarios.fondos`): por campamento, lo que aportó cada héroe.
     pub fondos: BTreeMap<u32, BTreeMap<u64, Mercancia>>,
 }
 
 impl EstadoFundacion {
-    /// La primera Caravana de Fundación enganchada a la columna, si lleva alguna.
     pub fn de_columna(&self, ejercito: u64) -> Option<u64> {
         self.caravanas.values().find(|c| c.situacion == Situacion::Adjunta(ejercito)).map(|c| c.id)
     }

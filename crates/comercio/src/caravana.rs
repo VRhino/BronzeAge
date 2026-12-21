@@ -1,13 +1,3 @@
-//! La caravana comercial (Comercio_Caravanas §2.3, §5, §6, §7.3): una entidad propia —no un `Ejercito`— con el mismo `base::Plan.
-//! Es un contenedor de **carros** (cada uno con a lo sumo un animal) y de **escolta cedida**; de lo que se le monta derivan su
-//! capacidad y su velocidad. Este módulo es su máquina de estados: cada transición válida es una función pura sobre la estructura; el
-//! núcleo programa los eventos (salida, peaje, llegada) a los instantes que aquí se calculan.
-//!
-//! Estados: `EnTaller` (recién creada o llevada al taller: ahí se le montan carros, animales y escolta, y nada más la usa) · `Disponible` (parada en su origen, sin asignar) · `Preparando` (lanzada a mano, esperando en el origen) · `EnTransito` (hacia
-//! el destino) · `Retornando` (de vuelta) · `Aparcada` (dejada en una plaza de su Facción) · `Adjunta` (enganchada a un ejército) ·
-//! `EnBatalla` (la resuelve el sistema militar: aquí solo se guarda el estado previo y se aplica el resultado) · `Esperando` (con encargo, dentro
-//! de una de sus dos plazas: esperando su hora o sus existencias, descargando o cargando).
-
 use crate::datos::{DefAnimal, DefCarro, ReglasFlota};
 use crate::encargo::{Encargo, Fase, Punta};
 use crate::precio::TablaPrecios;
@@ -20,13 +10,10 @@ use base::{entero, entero_arriba, Instante, Mil, Plan, Punto};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum TipoCaravana {
-    /// La flota propia (Doc 3.12).
     Comercial,
-    /// La Caravana de Fundación (Fundacion_Y_Refundacion): solo datos aquí.
     Construccion,
     Militar,
     Contrabando,
-    /// El carro de un pueblo extractor (módulo `acarreo`).
     Acarreo,
 }
 
@@ -52,7 +39,6 @@ pub struct Carro {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum EstadoCaravana {
     Disponible,
-    /// En el taller de su origen (2026-12-12): se le ponen y quitan carros, animales y escolta; ni el trueque, ni un encargo, ni preparar, ni adjuntar la usan hasta terminarla.
     EnTaller,
     Preparando,
     EnTransito,
@@ -60,11 +46,9 @@ pub enum EstadoCaravana {
     Aparcada,
     Adjunta,
     EnBatalla,
-    /// Con encargo, dentro de su origen o de su destino: no se ve en el mapa ni se ataca (Comercio_Caravanas §5.8.4).
     Esperando,
 }
 
-/// Una escuadra cedida como escolta: su id, el héroe que la cedió (la retira solo él) y su coste de Liderazgo por escalón.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Escuadra {
     pub id: EscuadraId,
@@ -75,80 +59,48 @@ pub struct Escuadra {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorCaravana {
     NoEsComercial,
-    /// La operación exige la caravana `disponible` (parada en su origen).
     NoDisponible,
-    /// La operación exige la caravana `en_taller`.
     NoEnTaller,
-    /// Terminar el taller exige al menos un carro con animal.
     SinCarroConAnimal,
-    /// La operación exige la caravana `preparando`.
     NoPreparando,
-    /// La operación exige la caravana `aparcada`.
     NoAparcada,
-    /// La transición pedida no existe en la máquina de estados.
     EstadoInvalido,
     SinMercado,
-    /// No han pasado `CARAVANA_COOLDOWN` minutos desde la última caravana creada (comercial o de Fundación).
     EnCooldown,
     CupoDeCaravanas,
     CupoDeCarros,
-    /// El carro reforzado exige una Carpintería activa en el origen.
     SinCarpinteria,
-    /// El almacén no tiene el coste.
     SinRecursos,
     CarroInexistente,
-    /// La plaza no tiene ese carro libre.
     CarroLibreInexistente,
     CarroYaTieneAnimal,
-    /// La caravana lleva carga: no se le quita un carro.
     ConCarga,
-    /// Las dos caravanas no son distintas o no son del mismo origen.
     OrigenDistinto,
-    /// Capacidad 0: ningún carro con animal.
     SinCapacidad,
-    /// Carga vacía, negativa o por encima de la capacidad.
     CargaInvalida,
-    /// El almacén de origen no tiene lo que se quiere cargar.
     SinStock,
     CupoDeEscolta,
     EscoltaInvalida,
-    /// No hay ruta por tierra (el agua es infranqueable).
     SinRuta,
-    /// `salirEn` fuera de `(ahora, ahora + maxProgramacionDias]`.
     SalidaInvalida,
-    /// Aún no ha llegado (el plan no ha acabado).
     NoHaLlegado,
-    /// Sin plan que seguir.
     SinPlan,
-    /// Cantidad a mover ≤ 0 (cargar/descargar en una caravana aparcada).
     NadaQueMover,
 }
 
-/// Cómo acabó una llegada.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Llegada {
-    /// `EnTransito` comercial: hay que **entregar** `contenido` en `destino` (§4.4). La caravana ya queda `Retornando`, vacía y con la
-    /// ruta invertida; ha perdido las marcas del trueque.
     Entrega { destino: AsentamientoId, contenido: Carga, origen_acuerdo: Option<(AcuerdoId, Lado)> },
-    /// `Retornando`: llegada a casa. Hay que volcar `contenido` (solo si vino de `enviarCaravanaAlOrigen`) en el origen; la caravana
-    /// queda `Disponible` y limpia, y la escolta vuelve al campamento.
     Casa { contenido: Carga, escolta: Vec<Escuadra> },
-    /// Una caravana con encargo llegó a una de sus puntas (Comercio_Caravanas §5.8.4): `punta` es cuál de las dos, el origen o `encargo.destino`. La
-    /// caravana queda `Esperando` en ella, sin plan, ruta, costes ni peajes; no se toca la carga, la escolta ni el destino. El núcleo atiende la parada.
     Parada { punta: Punta },
-    /// `EnTransito` de acarreo: hay que **volcar** `contenido` en el almacén de la plaza madre (`destino`), sin comisión ni trueque. La
-    /// caravana ya queda `Retornando`, vacía y con la ruta invertida.
     Acarreo { destino: AsentamientoId, contenido: Carga },
-    /// Una caravana de otro tipo llegó por este camino: se pierde al entregar (la de Fundación tiene su propio subsistema).
     Perdida { contenido: Carga, escolta: Vec<Escuadra> },
 }
 
-/// Lo que ocurrió al aplicar la pérdida de carros que declara el sistema militar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PerdidaCarros {
     pub carros_perdidos: usize,
     pub carga_perdida: Carga,
-    /// Se perdieron todos los carros: la caravana se elimina (su escolta vuelve al campamento).
     pub destruida: bool,
 }
 
@@ -156,49 +108,29 @@ pub struct PerdidaCarros {
 pub struct Caravana {
     pub id: CaravanaId,
     pub tipo: TipoCaravana,
-    /// Su casa para siempre; nunca cambia, tampoco al viajar.
     pub origen: AsentamientoId,
-    /// El destino de la entrega. Se conserva durante el regreso. Cuando es una `aparcada`/`adjunta` suelta, `None`.
     pub destino: Option<AsentamientoId>,
     pub contenido: Carga,
     pub carros: Vec<Carro>,
     pub estado: EstadoCaravana,
     pub posicion: Punto,
-    /// La polilínea calculada al lanzar (la de ida); el regreso la desanda.
     pub ruta: Vec<Punto>,
-    /// Coste de terreno de cada tramo de `ruta` (milésimas de espaciado, como `Camino::costes` de `crates/rutas`): con él se rehace el plan al
-    /// salir de la preparación. Vacío si no hay ruta.
     pub costes: Vec<i64>,
     pub plan: Option<Plan>,
-    /// Pasos forzados por ciudades ajenas que aún no ha cruzado (solo a la ida).
     pub peajes: Vec<Peaje>,
-    /// Las plazas del plan vigente que atraviesa y aún no ha dejado atrás, con cuándo entra y sale (bloque E, 2026-11-23). Las pone el núcleo al instalar el plan.
     pub escalas: Vec<Escala>,
-    /// Solo en el reparto automático: a qué trueque y a qué lado sirve.
     pub origen_acuerdo: Option<(AcuerdoId, Lado)>,
-    /// Solo en `Preparando`: el instante en que sale.
     pub prepara_hasta: Option<Instante>,
     pub escolta: Vec<Escuadra>,
-    /// Los héroes mercenarios que van dentro de la caravana con su columna entera (Peticiones del playtest 2026-12-07, §7): aparte de la escolta de tropas y sin gastar su cupo de Liderazgo.
-    /// Sus ids, por orden de entrada; su columna está fuera del mapa y su posición es la de la caravana.
     pub escolta_mercenarios: Vec<HeroeId>,
-    /// `true` ⇒ fuera del reparto automático, sea cual sea su tamaño.
     pub reservada_manual: bool,
-    /// La plaza que la hospeda mientras está `Aparcada`.
     pub anfitriona: Option<AsentamientoId>,
-    /// Lo que estaba haciendo al entrar en batalla.
     pub antes_de_batalla: Option<EstadoCaravana>,
-    /// Instante en que quedó apartada por la batalla (su plan queda en pausa; al salir se desplaza lo que haya durado).
     pub pausada_desde: Option<Instante>,
-    /// Nacida en un campamento: no cuenta para `carrosEnUso`.
     pub de_campamento: bool,
-    /// El encargo de transporte que tiene (rutas de caravanas automáticas): mientras lo tiene, el reparto del trueque no la usa.
     pub encargo: Option<Encargo>,
-    /// Su nombre (`renombrarCaravana`, 2026-11-02); vacío = sin nombre (se muestra su id). Es presentación: no cambia nada del juego.
     pub nombre: String,
-    /// Solo el carro de acarreo: el instante de su última salida, o de cuando quedó disponible por primera vez (de ahí cuenta la espera de `ACARREO`).
     pub ultima_salida: Instante,
-    /// Hasta cuándo la protege su último saqueo exitoso frente a todos los campamentos de bandidos (Orden_Publico §7.4). Es de la caravana: no cambia con su zona, su escolta ni su destino.
     pub protegida_hasta: Option<Instante>,
 }
 
@@ -218,9 +150,6 @@ impl ReglasFlota {
     }
 }
 
-/// ¿Existe la transición `desde → hasta` en la máquina de estados? `Esperando` (Comercio_Caravanas §5.8.4) se entra desde `Disponible` al dar el encargo
-/// y desde `EnTransito` o `Retornando` al llegar a una punta, y de ella se sale a `EnTransito`, `Retornando` o `Disponible`. `EnBatalla` solo se entra desde un estado en el mapa y solo se sale
-/// a lo que se estaba haciendo (`EnTransito`, `Retornando` o `Adjunta`).
 pub fn transicion_valida(desde: EstadoCaravana, hasta: EstadoCaravana) -> bool {
     use EstadoCaravana::*;
     matches!(
@@ -237,51 +166,39 @@ pub fn transicion_valida(desde: EstadoCaravana, hasta: EstadoCaravana) -> bool {
     )
 }
 
-/// Lo que hace falta saber para crear una caravana (§5.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ContextoCrear {
     pub mercado_activo: bool,
-    /// `Asentamiento.ultimaCaravanaCreadaEn`: la marca es compartida con la Caravana de Fundación.
     pub ultima_creada: Option<Instante>,
-    /// Caravanas `comercial` con este origen en **cualquier estado**.
     pub existentes: usize,
     pub cupo_caravanas: u32,
 }
 
-/// Lo que hace falta saber para fabricar un carro (§5.3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ContextoCarro {
     pub carpinteria_activa: bool,
-    /// `carrosEnUso`: Σ carros de las comerciales de este origen (sin las nacidas en un campamento).
     pub carros_en_uso: usize,
     pub cupo_carros: u32,
 }
 
-/// Parámetros de un lanzamiento a mano (§5.6).
 #[derive(Clone, Debug)]
 pub struct Lanzamiento {
     pub destino: AsentamientoId,
     pub carga: Carga,
-    /// Escuadras que se ceden ahora (se suman a las ya cedidas).
     pub escolta_nueva: Vec<Escuadra>,
     pub cupo_escolta: i64,
-    /// Hora de salida programada (opcional).
     pub salir_en: Option<Instante>,
-    /// `factorCapacidadCaravana` de las políticas del origen (ppm; `UNO` si no hay).
     pub factor_capacidad: i64,
-    /// La polilínea trazada (`trazarRutaComercial`), o `None` si no hay camino por tierra.
     pub ruta: Option<Vec<Punto>>,
     pub peajes: Vec<Peaje>,
 }
 
-/// Lo que devuelve un lanzamiento: el estado en que queda y cuándo sale (para agendar el evento de salida o el plan de ida).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Preparacion {
     pub estado: EstadoCaravana,
     pub sale_en: Instante,
 }
 
-/// Escuadra candidata a escolta con lo que el núcleo sabe de ella (§5.5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CandidataEscolta {
     pub escuadra: Escuadra,
@@ -291,8 +208,6 @@ pub struct CandidataEscolta {
     pub aniquilada: bool,
 }
 
-/// `seleccionarEscoltaCaravana`: el héroe reside en el origen y cada escuadra es **suya**, está en su campamento, **no** en la
-/// guarnición y no está aniquilada; ≥ 1 y sin repetidos.
 pub fn seleccionar_escolta(heroe_reside_en_origen: bool, candidatas: &[CandidataEscolta]) -> Result<Vec<Escuadra>, ErrorCaravana> {
     if !heroe_reside_en_origen || candidatas.is_empty() {
         return Err(ErrorCaravana::EscoltaInvalida);
@@ -307,18 +222,15 @@ pub fn seleccionar_escolta(heroe_reside_en_origen: bool, candidatas: &[Candidata
     Ok(v)
 }
 
-/// Liderazgo comprometido por unas escuadras (cada una suma su coste por escalón, entera).
 pub fn liderazgo_comprometido(escuadras: &[Escuadra]) -> i64 {
     escuadras.iter().map(|e| e.liderazgo).sum()
 }
 
-/// `puedeCrearCaravana`: han pasado `cooldownMinutos` desde la última (sin marca previa, sí).
 pub fn puede_crear(r: &ReglasFlota, ultima_creada: Option<Instante>, ahora: Instante) -> bool {
     ultima_creada.is_none_or(|u| ahora - u >= r.cooldown_creacion)
 }
 
 impl Caravana {
-    /// Un casco **vacío y gratis**, `disponible`, en la posición del asentamiento. [`Caravana::crear`] lo deja en el taller.
     pub fn nueva(id: CaravanaId, origen: AsentamientoId, posicion: Punto) -> Self {
         Self {
             id,
@@ -350,7 +262,6 @@ impl Caravana {
         }
     }
 
-    /// `crearCaravana` (§5.2), en este orden: Mercado activo, cooldown, cupo de caravanas. El núcleo guarda `ultimaCaravanaCreadaEn = ahora`.
     pub fn crear(r: &ReglasFlota, c: &ContextoCrear, ahora: Instante, id: CaravanaId, origen: AsentamientoId, posicion: Punto) -> Result<Self, ErrorCaravana> {
         if !c.mercado_activo {
             return Err(ErrorCaravana::SinMercado);
@@ -364,14 +275,10 @@ impl Caravana {
         Ok(Self { estado: EstadoCaravana::EnTaller, ..Self::nueva(id, origen, posicion) })
     }
 
-    // ---------- Derivados (§5.4) ----------
-
     pub fn carros_con_traccion(&self) -> impl Iterator<Item = (&Carro, Animal)> {
         self.carros.iter().filter_map(|c| c.animal.map(|a| (c, a)))
     }
 
-    /// `capacidadCaravana`: Σ `capacidadBase × factorCarga` de los carros con animal; 0 sin carros con animal. Las categorías sin flota
-    /// propia usan `CARAVANA_CATALOGO`.
     pub fn capacidad(&self, r: &ReglasFlota) -> Mil {
         match self.tipo {
             TipoCaravana::Militar => r.militar.capacidad,
@@ -381,13 +288,10 @@ impl Caravana {
         }
     }
 
-    /// `capacidadEfectiva`: la capacidad × `factorCapacidadCaravana` de las políticas del **origen** («Carga Ampliada» ×1,5). Vale para
-    /// toda caravana propia (reparto, `prepararCaravana`, adjunta, aparcada). El acarreo no la recibe: quien llama le pasa `UNO`.
     pub fn capacidad_efectiva(&self, r: &ReglasFlota, factor_capacidad: i64) -> Mil {
         por(self.capacidad(r), factor_capacidad)
     }
 
-    /// `velocidadCaravana`: la del animal más lento (unidades por minuto en milésimas, ya con la calibración ×1,5); 0 sin carros con animal.
     pub fn velocidad(&self, r: &ReglasFlota) -> Mil {
         match self.tipo {
             TipoCaravana::Militar => r.militar.velocidad,
@@ -397,7 +301,6 @@ impl Caravana {
         }
     }
 
-    /// Velocidad con «Rutas Rápidas» (`factorVelocidadCaravana` del origen) para una comercial; las demás, sin factor.
     pub fn velocidad_efectiva(&self, r: &ReglasFlota, factor_velocidad: i64) -> Mil {
         if self.tipo == TipoCaravana::Comercial {
             por(self.velocidad(r), factor_velocidad)
@@ -406,25 +309,19 @@ impl Caravana {
         }
     }
 
-    /// `esCaravanaGrande`: comercial con `≥ VISION.caravanaGrande.carros` carros con animal (para ser vista).
     pub fn es_grande(&self, r: &ReglasFlota) -> bool {
         self.tipo == TipoCaravana::Comercial && self.carros_con_traccion().count() >= r.carros_caravana_grande
     }
 
-    /// Lo que lleva, en total.
     pub fn carga_total(&self) -> Mil {
         total(&self.contenido)
     }
 
-    /// ¿La mira el reparto automático? Comercial, disponible, vacía, no reservada a mano, de este origen y con capacidad > 0 (las que no
-    /// tienen ningún carro con animal no cuentan ni ocupan el turno de las que sí).
     pub fn candidata_de_reparto(&self, r: &ReglasFlota, origen: AsentamientoId, factor_capacidad: i64) -> Option<Candidata> {
         let capacidad = self.capacidad_efectiva(r, factor_capacidad);
         (self.tipo == TipoCaravana::Comercial && self.estado == EstadoCaravana::Disponible && self.contenido.is_empty() && !self.reservada_manual && self.origen == origen && capacidad > 0)
             .then_some(Candidata { caravana: self.id, capacidad })
     }
-
-    // ---------- Composición (§5.3) ----------
 
     fn exigir_disponible_comercial(&self) -> Result<(), ErrorCaravana> {
         if self.tipo != TipoCaravana::Comercial {
@@ -446,7 +343,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// Quita el carro `indice` (con su animal) de una comercial `en_taller` y sin carga: la plaza lo guarda libre. La caravana puede quedarse sin carros.
     pub fn quitar_carro(&mut self, indice: usize) -> Result<Carro, ErrorCaravana> {
         self.exigir_en_taller()?;
         if !self.contenido.is_empty() {
@@ -458,19 +354,16 @@ impl Caravana {
         Ok(self.carros.remove(indice))
     }
 
-    /// Monta un carro libre en una comercial `en_taller`. Sin coste ni comprobación de cupo: el carro libre ya contaba.
     pub fn recibir_carro(&mut self, carro: Carro) -> Result<(), ErrorCaravana> {
         self.exigir_en_taller()?;
         self.carros.push(carro);
         Ok(())
     }
 
-    /// Solo una comercial `en_taller` se descarta, con los carros y animales que tenga.
     pub fn exigir_descartable(&self) -> Result<(), ErrorCaravana> {
         self.exigir_en_taller()
     }
 
-    /// `terminarCaravana`: de `en_taller` a `disponible`, con al menos un carro con su animal.
     pub fn terminar(&mut self) -> Result<(), ErrorCaravana> {
         self.exigir_en_taller()?;
         if self.carros_con_traccion().next().is_none() {
@@ -479,13 +372,11 @@ impl Caravana {
         self.pasar(EstadoCaravana::Disponible)
     }
 
-    /// `llevarCaravanaAlTaller`: una comercial `disponible` en su origen (ni de viaje ni con encargo) pasa a `en_taller`.
     pub fn llevar_al_taller(&mut self) -> Result<(), ErrorCaravana> {
         self.exigir_disponible_comercial()?;
         self.pasar(EstadoCaravana::EnTaller)
     }
 
-    /// La escolta cedida solo se asigna o retira con la comercial `EnTaller` o `Esperando` en el origen con encargo; el carro de acarreo, que no pasa por el taller, la admite `Disponible`.
     pub fn exigir_disponible_escoltable(&self) -> Result<(), ErrorCaravana> {
         if !matches!(self.tipo, TipoCaravana::Comercial | TipoCaravana::Acarreo) {
             return Err(ErrorCaravana::NoEsComercial);
@@ -498,8 +389,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// `agregarCarroCaravana`: caravana comercial `en_taller`; la flota no está en su `cupoCarros`; el reforzado exige Carpintería
-    /// activa; el almacén tiene el coste (se descuenta). El carro nace **sin animal**.
     pub fn agregar_carro(&mut self, r: &ReglasFlota, tipo: TipoCarro, c: &ContextoCarro, almacen: &mut Almacen) -> Result<(), ErrorCaravana> {
         self.exigir_en_taller()?;
         if c.carros_en_uso >= c.cupo_carros as usize {
@@ -516,7 +405,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// `comprarAnimalCaravana`: caravana `en_taller`; el carro existe y no tiene animal; el almacén tiene el coste (oro).
     pub fn comprar_animal(&mut self, r: &ReglasFlota, indice: usize, animal: Animal, almacen: &mut Almacen) -> Result<(), ErrorCaravana> {
         self.exigir_en_taller()?;
         let carro = self.carros.get(indice).ok_or(ErrorCaravana::CarroInexistente)?;
@@ -530,14 +418,10 @@ impl Caravana {
         Ok(())
     }
 
-    /// `reservarCaravana`: pone o quita `reservadaManual`. No comprueba estado.
     pub fn reservar(&mut self, reservada: bool) {
         self.reservada_manual = reservada;
     }
 
-    // ---------- Escolta cedida (§5.5) ----------
-
-    /// `asignarEscolta`: caravana comercial `disponible` (o `Esperando` en el origen con encargo, Comercio_Caravanas §5.5), ≥ 1 escuadra, sin repetidos y dentro del cupo de Liderazgo de la caravana.
     pub fn asignar_escolta(&mut self, nuevas: Vec<Escuadra>, cupo: i64) -> Result<(), ErrorCaravana> {
         self.exigir_disponible_escoltable()?;
         if nuevas.is_empty() || nuevas.iter().enumerate().any(|(i, e)| nuevas[..i].iter().any(|x| x.id == e.id) || self.escolta.iter().any(|x| x.id == e.id)) {
@@ -550,8 +434,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// `quitarEscolta`: solo con la caravana `disponible` (o `Esperando` en el origen con encargo, Comercio_Caravanas §5.5); cada héroe retira únicamente las suyas (por defecto, todas las suyas). Devuelve
-    /// las que vuelven al campamento.
     pub fn quitar_escolta(&mut self, heroe: HeroeId, ids: Option<&[EscuadraId]>) -> Result<Vec<Escuadra>, ErrorCaravana> {
         self.exigir_disponible_escoltable()?;
         if let Some(ids) = ids {
@@ -564,13 +446,6 @@ impl Caravana {
         Ok(quitadas)
     }
 
-    // ---------- Lanzar a mano y cancelar (§5.6) ----------
-
-    /// `prepararCaravana`. Validaciones, en este orden (si falla una no se cambia nada): comercial, `disponible`, de este origen;
-    /// capacidad > 0; carga > 0, ≤ capacidad y con stock; cupo de escolta; ruta por tierra; `salirEn` en `(ahora, ahora + máx]`. No se
-    /// comprueba nada del destino. Efecto: la carga se reserva **ya** del almacén; `saleEn = max(ahora + max(minimoMinutos, kPorCarro × (carros − 1)), salirEn)`;
-    /// con `saleEn > ahora` queda `Preparando` (el evento a `prepara_hasta` la pasa a `EnTransito` con [`Caravana::salir`]); si no,
-    /// `EnTransito` y el núcleo le pone el plan con [`Caravana::poner_plan`] (sin evento `caravana_sale`).
     pub fn preparar(&mut self, r: &ReglasFlota, p: Lanzamiento, almacen: &mut Almacen, ahora: Instante) -> Result<Preparacion, ErrorCaravana> {
         self.exigir_disponible_comercial()?;
         if !self.contenido.is_empty() {
@@ -603,7 +478,6 @@ impl Caravana {
         let prep = (r.k_preparacion_por_carro * (self.carros.len() as i64 - 1).max(0)).max(r.preparacion_minima);
         let sale_en = (ahora + prep).max(p.salir_en.unwrap_or(0));
         let estado = if sale_en > ahora { EstadoCaravana::Preparando } else { EstadoCaravana::EnTransito };
-        // Solo unidades enteras (C3b): una línea con fracción carga su parte entera.
         for (&rec, &n) in &p.carga {
             let n = almacen.quitar(rec, n);
             if n > 0 {
@@ -622,9 +496,6 @@ impl Caravana {
         Ok(Preparacion { estado, sale_en })
     }
 
-    /// `cancelarCaravana` (solo `Preparando`): vuelve al almacén lo que cabe y el resto sigue a bordo, la
-    /// caravana pasa a `Disponible` sin destino, ruta ni escolta, y se devuelve la escolta. La ruta ya registrada en la red
-    /// **no se retira** (eso es del núcleo).
     pub fn cancelar(&mut self, almacen: &mut Almacen) -> Result<Vec<Escuadra>, ErrorCaravana> {
         if self.estado != EstadoCaravana::Preparando {
             return Err(ErrorCaravana::NoPreparando);
@@ -638,8 +509,6 @@ impl Caravana {
         Ok(std::mem::take(&mut self.escolta))
     }
 
-    /// Comercio_Caravanas §5.8.3 y §5.8.4: una comercial `Disponible` con al menos un carro con animal recibe el encargo y queda `Esperando` en el origen. No toca
-    /// la carga, la escolta ni la posición.
     pub fn dar_encargo(&mut self, e: Encargo) -> Result<(), ErrorCaravana> {
         self.exigir_disponible_comercial()?;
         if self.carros_con_traccion().next().is_none() {
@@ -650,10 +519,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// Comercio_Caravanas §5.8.4: una `Esperando` con encargo sale hacia la parada `hacia` (la punta y el tramo; el núcleo la elige con [`Encargo::siguiente`], saltando
-    /// las que ya no valen). Hacia una parada de fuera pasa a `EnTransito`, y hacia el origen a `Retornando`. El destino de la caravana es la parada a la que va o, de
-    /// vuelta, la de la que viene. Pone la posición en el primer punto de la ruta, la ruta, los costes, los peajes y el plan, y el encargo queda en `Fase::Descarga`
-    /// (lo primero que hará al llegar) y sin `fin_paso`. No toca la carga ni la escolta.
     pub fn salir_de_parada(&mut self, hacia: (Punta, u8), ruta: Vec<Punto>, costes: Vec<i64>, peajes: Vec<Peaje>, plan: Plan) -> Result<(), ErrorCaravana> {
         if self.estado != EstadoCaravana::Esperando || self.encargo.is_none() {
             return Err(ErrorCaravana::EstadoInvalido);
@@ -674,8 +539,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// Comercio_Caravanas §5.8.7: acaba el encargo de una `Esperando` en el origen. Queda `Disponible`, sin encargo y limpia; devuelve la carga que llevaba y la
-    /// escolta para que el núcleo las devuelva al almacén y al campamento.
     pub fn terminar_encargo(&mut self) -> Result<(Carga, Vec<Escuadra>), ErrorCaravana> {
         if self.estado != EstadoCaravana::Esperando || !self.encargo.as_ref().is_some_and(|e| e.punta == Punta::Origen) {
             return Err(ErrorCaravana::EstadoInvalido);
@@ -706,8 +569,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// El evento de salida de una `Preparando` (a `prepara_hasta`): pasa a `EnTransito` con el plan que construye el núcleo desde ese
-    /// instante. Emite `comercio.caravana_sale`.
     pub fn salir(&mut self, ahora: Instante, plan: Plan) -> Result<(), ErrorCaravana> {
         if self.estado != EstadoCaravana::Preparando {
             return Err(ErrorCaravana::NoPreparando);
@@ -721,8 +582,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// El reparto automático la manda (§4.3): una `Disponible` pasa a `EnTransito` con la carga ya sacada del almacén por
-    /// [`crate::reparto::asignar_origen`], el trueque y lado a que sirve, la ruta trazada y su plan.
     #[allow(clippy::too_many_arguments)]
     pub fn salir_por_reparto(&mut self, destino: AsentamientoId, carga: Carga, acuerdo: AcuerdoId, lado: Lado, ruta: Vec<Punto>, peajes: Vec<Peaje>, plan: Plan) -> Result<(), ErrorCaravana> {
         self.exigir_disponible_comercial()?;
@@ -740,8 +599,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// Le pone el plan a una `EnTransito` lanzada a mano con salida inmediata (o lo rehace si cambia la velocidad, se construye un
-    /// camino en el trayecto o se engancha).
     pub fn poner_plan(&mut self, plan: Plan) -> Result<(), ErrorCaravana> {
         if !matches!(self.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando) {
             return Err(ErrorCaravana::EstadoInvalido);
@@ -750,24 +607,18 @@ impl Caravana {
         Ok(())
     }
 
-    // ---------- El viaje ----------
-
-    /// Posición en `t`: sobre el plan si lo hay, y si no la última conocida.
     pub fn posicion_en(&self, t: Instante) -> Punto {
         self.plan.as_ref().and_then(|p| p.posicion_en(t)).unwrap_or(self.posicion)
     }
 
-    /// Instante del evento de llegada (el último vértice del plan), si va en viaje.
     pub fn llegada_en(&self) -> Option<Instante> {
         matches!(self.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando).then(|| self.plan.as_ref().and_then(Plan::fin)).flatten()
     }
 
-    /// Los peajes se cruzan a la ida y, con encargo, también a la vuelta (va cargada, Comercio_Caravanas §5.8.6).
     fn cruza_peajes(&self) -> bool {
         self.estado == EstadoCaravana::EnTransito || (self.estado == EstadoCaravana::Retornando && self.encargo.is_some())
     }
 
-    /// Instante del próximo peaje por cruzar (solo a la ida; con encargo, también a la vuelta).
     pub fn proximo_peaje(&self) -> Option<Instante> {
         if !self.cruza_peajes() {
             return None;
@@ -776,18 +627,14 @@ impl Caravana {
         self.peajes.first().and_then(|p| instante_de_progreso(plan, p.progreso))
     }
 
-    /// La escala en la que está en `t`, si está dentro de una plaza de paso.
     pub fn en_escala(&self, t: Instante) -> Option<&Escala> {
         self.escalas.iter().find(|e| e.entra <= t && t < e.sale)
     }
 
-    /// La próxima escala en la que entra después de `t`.
     pub fn proxima_escala(&self, t: Instante) -> Option<&Escala> {
         self.escalas.iter().find(|e| e.entra > t)
     }
 
-    /// Cobra el peaje de la ciudad `ciudad` al entrar en ella (bloque E, 2026-11-23), con la regla de [`Caravana::cobrar_peajes`]: lo quita de los pendientes
-    /// y devuelve lo cobrado. `None` si no le debía peaje (una plaza propia, una vuelta sin encargo) o no había nada que cobrar.
     pub fn cobrar_peaje_de(&mut self, ciudad: AsentamientoId, tasa: i64, precios: &TablaPrecios, oro: &mut Mil) -> Option<CobroPeaje> {
         if !self.cruza_peajes() {
             return None;
@@ -799,23 +646,15 @@ impl Caravana {
         cobro
     }
 
-    /// Un peaje: el 2 % del valor de lo que lleva, en oro hasta donde llegue `oro` y en especie lo que falte.
     fn cobrar_uno(&mut self, ciudad: AsentamientoId, tasa: i64, precios: &TablaPrecios, oro: &mut Mil) -> Option<CobroPeaje> {
-        // El oro se mueve en unidades enteras (el almacén no guarda fracciones): se debe hacia arriba, como el oro de una compra en el mostrador.
         let debido = entero_arriba(por(precios.valor(&self.contenido), tasa));
         let pagado = entero(debido.min(*oro).max(0));
         *oro -= pagado;
-        // Sin deuda en oro (carga sin valor) la fracción sin pagar es toda la tasa, como siempre.
         let tasa_especie = if debido > 0 { (tasa as i128 * (debido - pagado) as i128 / debido as i128) as i64 } else { tasa };
         let cobrado = cobrar_en_especie(&mut self.contenido, tasa_especie);
         (pagado > 0 || !cobrado.is_empty()).then_some(CobroPeaje { ciudad, oro: pagado, cobrado })
     }
 
-    /// Cobra los peajes alcanzados en `ahora` (§7.3, solo a la ida; con encargo, también a la vuelta): para cada uno se debe en **oro** `PEAJE_PASO.tasa` del
-    /// **valor** de lo que lleva en ese momento (ya reducido por los anteriores), a los precios de `precios`. El pagador es la capital de la Facción dueña y
-    /// `oro` es lo que tiene: se paga hasta donde llegue y baja en lo pagado. Lo que falta se paga en **especie de la carga** con la regla de siempre
-    /// ([`cobrar_en_especie`]) a la fracción de la tasa que queda sin pagar: sin oro paga lo de siempre y con oro bastante la carga no se toca. El núcleo
-    /// aplica los cobros a los almacenes (topados). Los peajes alcanzados se descartan se haya cobrado o no. La caravana sigue de largo.
     pub fn cobrar_peajes(&mut self, ahora: Instante, tasa: i64, precios: &TablaPrecios, oro: &mut Mil) -> Vec<CobroPeaje> {
         if !self.cruza_peajes() {
             return Vec::new();
@@ -832,15 +671,6 @@ impl Caravana {
         cobros
     }
 
-    /// El evento de llegada (el último vértice del plan), en `ahora >= fin del plan`.
-    ///
-    /// - Con encargo (`EnTransito` o `Retornando`) ⇒ [`Llegada::Parada`]: queda `Esperando` en el último punto del plan, sin plan, ruta, costes ni
-    ///   peajes; al llegar al origen suma una `vuelta`. No toca la carga, la escolta ni el destino.
-    /// - `EnTransito` comercial ⇒ [`Llegada::Entrega`]: la caravana pasa a `Retornando`, vacía, `progreso 0` en el destino, con la
-    ///   **misma ruta invertida** y sin marcas de trueque.
-    /// - `Retornando` ⇒ [`Llegada::Casa`]: queda `Disponible`, limpia, en la posición de su origen.
-    /// - `EnTransito` de acarreo ⇒ [`Llegada::Acarreo`]: igual que la entrega comercial, sin marcas de trueque.
-    /// - `EnTransito` de otro tipo ⇒ [`Llegada::Perdida`].
     pub fn llegar(&mut self, ahora: Instante) -> Result<Llegada, ErrorCaravana> {
         if !matches!(self.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando) {
             return Err(ErrorCaravana::EstadoInvalido);
@@ -890,16 +720,10 @@ impl Caravana {
         Ok(if self.tipo == TipoCaravana::Acarreo { Llegada::Acarreo { destino, contenido } } else { Llegada::Entrega { destino, contenido, origen_acuerdo } })
     }
 
-    /// §6.3: ¿desaparece esta caravana? Sin destino (Fundación, `disponible`, `adjunta`, `aparcada`) se deja pasar; con destino, si su
-    /// origen no existe, o si el destino no existe y no está `retornando`. Sin evento; su escolta vuelve al campamento.
     pub fn desaparece(&self, origen_existe: bool, destino_existe: bool) -> bool {
         self.destino.is_some() && (!origen_existe || (!destino_existe && self.estado != EstadoCaravana::Retornando))
     }
 
-    /// La plaza `ruina` (destruida o conquistada) era el destino: la caravana en camino regresa a su origen **con su carga** por el plan
-    /// `calcularRuta(posición actual → origen)` (sin atracción de la red) que construye el núcleo; `destino = ruina` y, al llegar, vuelca
-    /// el contenido en el origen (§10). Con encargo (Comercio_Caravanas §10), la punta pasa a `Origen` y el encargo queda `cancelado`: al llegar
-    /// da la parada del origen, donde el encargo termina.
     pub fn regresar_a_origen(&mut self, ruina: AsentamientoId, plan: Plan) -> Result<(), ErrorCaravana> {
         self.pasar(EstadoCaravana::Retornando)?;
         if let Some(e) = self.encargo.as_mut() {
@@ -914,17 +738,12 @@ impl Caravana {
         Ok(())
     }
 
-    // ---------- Aparcada y adjunta (§5.7) ----------
-
-    /// Se engancha a un ejército (desde `Disponible` o `Aparcada`).
     pub fn adjuntar(&mut self) -> Result<(), ErrorCaravana> {
         self.pasar(EstadoCaravana::Adjunta)?;
         self.anfitriona = None;
         Ok(())
     }
 
-    /// El ejército la deja en su origen (al entrar en él o al soltarla dentro, Movimiento_Ejercitos §9): vuelve a la flota, `Disponible` en `posicion_origen`.
-    /// La carga no se toca: la vuelca el núcleo.
     pub fn volver_a_la_flota(&mut self, posicion_origen: Punto) -> Result<(), ErrorCaravana> {
         self.pasar(EstadoCaravana::Disponible)?;
         self.limpiar_viaje();
@@ -932,7 +751,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// El ejército entra en una plaza de su Facción: la caravana queda aparcada allí, exactamente en su posición.
     pub fn aparcar(&mut self, anfitriona: AsentamientoId, posicion: Punto) -> Result<(), ErrorCaravana> {
         self.pasar(EstadoCaravana::Aparcada)?;
         self.anfitriona = Some(anfitriona);
@@ -940,15 +758,12 @@ impl Caravana {
         Ok(())
     }
 
-    /// El ejército se deshizo sin que nadie lo venciera: la caravana vuelve por su cuenta al origen con el plan dado.
     pub fn volver_por_su_cuenta(&mut self, plan: Plan) -> Result<(), ErrorCaravana> {
         self.pasar(EstadoCaravana::Retornando)?;
         self.plan = Some(plan);
         Ok(())
     }
 
-    /// `moverCargaCaravanaAparcada`, cargar: `min(pedido, capacidadEfectiva − ya cargado, disponible en el almacén)`; ≤ 0 se rechaza.
-    /// (Estar presente, ser residente del origen y la posición exacta los comprueba el núcleo.)
     pub fn cargar_aparcada(&mut self, r: &ReglasFlota, factor_capacidad: i64, almacen: &mut Almacen, recurso: Recurso, pedido: Mil) -> Result<Mil, ErrorCaravana> {
         if self.estado != EstadoCaravana::Aparcada {
             return Err(ErrorCaravana::NoAparcada);
@@ -962,7 +777,6 @@ impl Caravana {
         Ok(n)
     }
 
-    /// `moverCargaCaravanaAparcada`, descargar: `min(pedido, lo que lleva, hueco del almacén de ese recurso)`.
     pub fn descargar_aparcada(&mut self, almacen: &mut Almacen, recurso: Recurso, pedido: Mil) -> Result<Mil, ErrorCaravana> {
         if self.estado != EstadoCaravana::Aparcada {
             return Err(ErrorCaravana::NoAparcada);
@@ -970,7 +784,6 @@ impl Caravana {
         self.descargar_en(almacen, recurso, pedido)
     }
 
-    /// ¿Está la caravana en su origen, para descargarla en su almacén (2026-11-04)? `Disponible`, o `Esperando` en el origen con encargo (una ruta o un envío entre dos pasos).
     pub fn en_casa(&self) -> bool {
         match self.estado {
             EstadoCaravana::Disponible => true,
@@ -979,8 +792,6 @@ impl Caravana {
         }
     }
 
-    /// Descargar en el almacén de su origen la caravana que está en casa ([`Caravana::en_casa`]; pedido del autor del 2026-11-04, también con ruta): como la aparcada, `min(pedido, lo que lleva,
-    /// hueco del almacén de ese recurso)`. Fuera de casa, [`ErrorCaravana::NoAparcada`].
     pub fn descargar_en_casa(&mut self, almacen: &mut Almacen, recurso: Recurso, pedido: Mil) -> Result<Mil, ErrorCaravana> {
         if !self.en_casa() {
             return Err(ErrorCaravana::NoAparcada);
@@ -1007,9 +818,6 @@ impl Caravana {
         self.contenido.is_empty() && self.escolta.is_empty() && self.escolta_mercenarios.is_empty()
     }
 
-    /// `enviarCaravanaAlOrigen`: **vacía y sin escolta** ⇒ `Disponible` al instante en su origen (sin viaje). **Con carga o escolta** ⇒ `Retornando` con
-    /// `destino` = la anfitriona y el plan dado (`calcularRuta(anfitriona → origen)` sin atracción de la red ni peajes); sin plan (sin ruta
-    /// por tierra) ⇒ error.
     pub fn enviar_al_origen(&mut self, posicion_origen: Punto, plan: Option<Plan>) -> Result<(), ErrorCaravana> {
         if self.estado != EstadoCaravana::Aparcada {
             return Err(ErrorCaravana::NoAparcada);
@@ -1029,9 +837,6 @@ impl Caravana {
         Ok(())
     }
 
-    // ---------- Batalla (sistema militar) ----------
-
-    /// Entra en batalla (interceptada o atacada): deja el estado previo anotado y espera el resultado del sistema militar.
     pub fn entrar_en_batalla(&mut self) -> Result<(), ErrorCaravana> {
         let antes = self.estado;
         self.pasar(EstadoCaravana::EnBatalla)?;
@@ -1039,7 +844,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// Sale de la batalla al estado que tenía.
     pub fn salir_de_batalla(&mut self) -> Result<(), ErrorCaravana> {
         let antes = self.antes_de_batalla.ok_or(ErrorCaravana::EstadoInvalido)?;
         self.pasar(antes)?;
@@ -1047,11 +851,6 @@ impl Caravana {
         Ok(())
     }
 
-    /// Hook del sistema militar (Doc 3.10, «los carros no cambian de manos en el mundo: solo la carga»): quita los carros `perdidos`
-    /// (índices; con su animal) y la parte de la carga que viajaba en ellos, **proporcional a su capacidad** sobre la de todos los carros
-    /// con animal (hacia abajo; Comercio_Caravanas §15). Una comercial sin ningún carro con animal (desde el 2026-11-29, decisión del autor) o sin carros, se destruye
-    /// con toda su carga: sin tracción no podía moverse y se quedaba con velocidad 0. El tope de lo que se
-    /// lleva el atacante (lo que le quepa) lo aplica el sistema militar.
     pub fn aplicar_perdida_de_carros(&mut self, r: &ReglasFlota, perdidos: &[usize]) -> Result<PerdidaCarros, ErrorCaravana> {
         if perdidos.iter().enumerate().any(|(i, &p)| p >= self.carros.len() || perdidos[..i].contains(&p)) {
             return Err(ErrorCaravana::CarroInexistente);
@@ -1081,8 +880,6 @@ impl Caravana {
         Ok(PerdidaCarros { carros_perdidos: perdidos.len(), carga_perdida: perdido, destruida })
     }
 
-    /// Lo que lleva cada carro, en el orden de la lista: la carga repartida proporcionalmente a su capacidad (floor, como en la pérdida de carros), que es como Unity recibe los carros de una batalla.
-    /// La carga no está asignada a carros concretos: lo que deja el redondeo a unidades enteras (menos de una unidad por recurso y carro) no va en ninguno, y un carro sin animal no lleva nada.
     pub fn carga_por_carro(&self, r: &ReglasFlota) -> Vec<Carga> {
         let capacidad_de = |c: &Carro| c.animal.map_or(0, |a| por(r.carro(c.tipo).capacidad_base, r.animal(a).factor_carga));
         let cap_total: Mil = self.carros.iter().map(capacidad_de).sum();
@@ -1095,8 +892,6 @@ impl Caravana {
             .collect()
     }
 
-    /// Hook del sistema militar para el tipo B (Aguante): el dueño pierde `fraccion` (ppm) de la carga, recurso a recurso, hacia abajo.
-    /// Devuelve lo perdido.
     pub fn perder_fraccion_de_carga(&mut self, fraccion: i64) -> Carga {
         let mut perdido = Carga::new();
         for (&rec, n) in self.contenido.iter_mut() {
@@ -1110,24 +905,19 @@ impl Caravana {
         perdido
     }
 
-    /// Libera la escolta (vuelve al campamento de su héroe).
     pub fn liberar_escolta(&mut self) -> Vec<Escuadra> {
         std::mem::take(&mut self.escolta)
     }
 }
 
-/// `carrosEnUso(asentamiento)`: Σ carros de las comerciales de ese origen, sin las nacidas en un campamento.
 pub fn carros_en_uso(caravanas: &[Caravana], origen: AsentamientoId) -> usize {
     caravanas.iter().filter(|c| c.tipo == TipoCaravana::Comercial && c.origen == origen && !c.de_campamento).map(|c| c.carros.len()).sum()
 }
 
-/// Caravanas `comercial` con ese origen en **cualquier estado** (lo que cuenta contra `cupoCaravanas`).
 pub fn caravanas_comerciales_de(caravanas: &[Caravana], origen: AsentamientoId) -> usize {
     caravanas.iter().filter(|c| c.tipo == TipoCaravana::Comercial && c.origen == origen).count()
 }
 
-/// `moverCarroCaravana`: las dos comerciales `en_taller`, distintas y **del mismo origen**; el carro (con su animal) pasa de una a otra.
-/// Sin coste, tiempo ni comprobación de cupo.
 pub fn mover_carro(de: &mut Caravana, a: &mut Caravana, indice: usize) -> Result<(), ErrorCaravana> {
     de.exigir_en_taller()?;
     a.exigir_en_taller()?;
@@ -1141,7 +931,6 @@ pub fn mover_carro(de: &mut Caravana, a: &mut Caravana, indice: usize) -> Result
     Ok(())
 }
 
-/// Candidatas del reparto de un origen, en el orden del array de caravanas.
 pub fn candidatas_de_reparto(caravanas: &[Caravana], r: &ReglasFlota, origen: AsentamientoId, factor_capacidad: i64) -> Vec<Candidata> {
     caravanas.iter().filter_map(|c| c.candidata_de_reparto(r, origen, factor_capacidad)).collect()
 }
@@ -1150,9 +939,6 @@ fn porcion(n: Mil, num: i64, den: i64) -> Mil {
     entero((n as i128 * num as i128 / den as i128) as Mil)
 }
 
-/// El peaje en especie: `tasa` de cada recurso que lleva, en unidades enteras hacia abajo, y se quita de la carga. Como mínimo una unidad a toda caravana con carga
-/// (EE-4, 2026-10-24): si la tasa no llega a una unidad en ningún recurso, se cobra una del que más lleva (a igualdad, el primero del catálogo). Pero el peaje nunca deja
-/// la carga en cero (decisión del autor, 2026-10-24): una caravana de una sola unidad pasa sin pagar. Con `tasa` 0 no cobra nada.
 fn cobrar_en_especie(contenido: &mut Carga, tasa: i64) -> Carga {
     let mut cobrado = Carga::new();
     for (&rec, n) in contenido.iter_mut() {
@@ -1186,7 +972,6 @@ mod pruebas {
         Reglas::cargar().flota
     }
 
-    /// Los precios de referencia (stock global = objetivo: cada bien a su precio base; la madera vale 1 de oro por unidad).
     fn precios() -> TablaPrecios {
         let reglas = Reglas::cargar();
         let mut a = Almacen::nuevo(10_000_000);
@@ -1219,7 +1004,7 @@ mod pruebas {
     }
 
     fn ruta() -> Vec<Punto> {
-        vec![Punto::new(0, 0), Punto::new(60_000, 0), Punto::new(60_000, 80_000)] // 140 unidades
+        vec![Punto::new(0, 0), Punto::new(60_000, 0), Punto::new(60_000, 80_000)]
     }
 
     fn lanz(destino: u32, carga: &[(Recurso, Mil)]) -> Lanzamiento {
@@ -1234,8 +1019,6 @@ mod pruebas {
             peajes: vec![],
         }
     }
-
-    // ---- derivados ----
 
     #[test]
     fn capacidad_y_velocidad_de_un_carro_basico_con_buey() {
@@ -1277,8 +1060,6 @@ mod pruebas {
         let dos_y_uno_sin = con(&[(TipoCarro::Basico, Some(Animal::Buey)), (TipoCarro::Basico, Some(Animal::Buey)), (TipoCarro::Basico, None)]);
         assert!(!dos_y_uno_sin.es_grande(&r), "el que no tiene tracción no cuenta");
     }
-
-    // ---- crear y componer ----
 
     #[test]
     fn crear_exige_mercado_cooldown_y_cupo_en_ese_orden() {
@@ -1443,8 +1224,6 @@ mod pruebas {
         assert_eq!(c[0].capacidad, 750_000, "con la política del origen");
     }
 
-    // ---- escolta ----
-
     fn esc(id: u64, heroe: u64, lid: i64) -> Escuadra {
         Escuadra { id, heroe, liderazgo: lid }
     }
@@ -1491,15 +1270,12 @@ mod pruebas {
         assert!(seleccionar_escolta(true, &[ok, ok]).is_err(), "sin repetidos");
     }
 
-    // ---- lanzar a mano ----
-
     #[test]
     fn lanzar_una_caravana_de_un_carro_sale_a_los_dos_minutos_y_reserva_la_carga() {
         let r = r();
         assert_eq!(r.preparacion_minima, 2 * 60_000, "CARAVANA_PREPARACION.minimoMinutos es 2");
         let mut c = buey();
         let mut alm = almacen(&[(Recurso::Madera, 300_000)]);
-        // Ninguna caravana sale antes de 2 min, aunque lleve un solo carro (2026-11-23); sin ese mínimo saldría en el acto.
         let p = c.preparar(&r, lanz(20, &[(Recurso::Madera, 200_000)]), &mut alm, 1_000).unwrap();
         assert_eq!(p, Preparacion { estado: Preparando, sale_en: 121_000 });
         assert_eq!((c.estado, c.destino, c.prepara_hasta), (Preparando, Some(20), Some(121_000)));
@@ -1520,7 +1296,6 @@ mod pruebas {
         let p = c.preparar(&r, lanz(20, &[(Recurso::Piedra, 900_000)]), &mut alm, 5_000).unwrap();
         assert_eq!(p, Preparacion { estado: Preparando, sale_en: 5_000 + 6 * MIN }, "2 min × (4 − 1)");
         assert_eq!(c.prepara_hasta, Some(5_000 + 6 * MIN));
-        // El carro sin animal también cuenta para el tiempo de preparación.
         let mut d = con(&[(TipoCarro::Basico, Some(Animal::Buey)), (TipoCarro::Basico, None)]);
         let mut alm = almacen(&[(Recurso::Piedra, 900_000)]);
         assert_eq!(d.preparar(&r, lanz(20, &[(Recurso::Piedra, 10_000)]), &mut alm, 0).unwrap().sale_en, 2 * MIN);
@@ -1535,7 +1310,6 @@ mod pruebas {
         p.salir_en = Some(3 * MIN);
         let pr = c.preparar(&r, p, &mut alm, 0).unwrap();
         assert_eq!((pr.estado, pr.sale_en), (Preparando, 3 * MIN));
-        // Y nunca sale antes de estar lista: preparación de 6 min con salida pedida a los 3.
         let mut grande = con(&[(TipoCarro::Basico, Some(Animal::Buey)); 4]);
         let mut p = lanz(20, &[(Recurso::Madera, 100_000)]);
         p.salir_en = Some(3 * MIN);
@@ -1570,7 +1344,6 @@ mod pruebas {
             assert_eq!(prueba(buey(), p), ErrorCaravana::SalidaInvalida, "salirEn {s}");
         }
         assert_eq!(alm, antes);
-        // En el límite superior (3 días) sí vale.
         let mut p = lanz(2, &[(Recurso::Madera, 1)]);
         p.salir_en = Some(100 + 3 * 24 * 60 * MIN);
         assert!(buey().preparar(&r, p, &mut alm, 100).is_ok());
@@ -1619,7 +1392,6 @@ mod pruebas {
         p.escolta_nueva = vec![esc(1, 7, 30)];
         c.preparar(&r, p, &mut alm, 0).unwrap();
         assert_eq!(c.estado, Preparando);
-        // Mientras esperaba, el almacén se llenó. El resto sigue a bordo.
         alm.poner(Recurso::Madera, 9_900_000);
         let escolta = c.cancelar(&mut alm).unwrap();
         assert_eq!(escolta, vec![esc(1, 7, 30)]);
@@ -1628,14 +1400,11 @@ mod pruebas {
         assert_eq!(c.cancelar(&mut alm), Err(ErrorCaravana::NoPreparando));
     }
 
-    // ---- viaje ----
-
     fn en_marcha(r: &ReglasFlota, contenido: &[(Recurso, Mil)], peajes: Vec<Peaje>) -> Caravana {
         let mut c = buey();
         let mut alm = almacen(contenido);
         let mut p = lanz(20, contenido);
         p.peajes = peajes;
-        // Sin la preparación mínima, para que salga en el acto y el viaje empiece en 0.
         c.preparar(&ReglasFlota { preparacion_minima: 0, ..r.clone() }, p, &mut alm, 0).unwrap();
         c.poner_plan(plan_uniforme(&ruta(), 0, c.velocidad(r), 1).unwrap()).unwrap();
         c
@@ -1674,7 +1443,6 @@ mod pruebas {
         assert_eq!(c.ruta[0], Punto::new(60_000, 80_000));
         let plan = c.plan.as_ref().unwrap();
         assert_eq!((plan.inicio(), plan.fin()), (Some(fin), Some(fin + fin)), "mismas duraciones en la vuelta");
-        // No se reasigna mientras vuelve: no es candidata hasta llegar a casa.
         assert!(c.candidata_de_reparto(&r, 10, UNO).is_none());
         let vuelta = c.llegada_en().unwrap();
         match c.llegar(vuelta).unwrap() {
@@ -1727,7 +1495,6 @@ mod pruebas {
         assert_eq!(cobros[0].cobrado[&Recurso::Madera], 3_000, "el segundo peaje es el 2 % de lo que queda (3,92), en unidades enteras hacia abajo");
         assert_eq!(c.contenido[&Recurso::Madera], 193_000);
         assert!(c.peajes.is_empty() && c.proximo_peaje().is_none());
-        // Al retornar no hay peajes ni nada que cobrar.
         c.llegar(c.llegada_en().unwrap()).unwrap();
         assert!(c.cobrar_peajes(c.llegada_en().unwrap(), tasa, &precios(), &mut 0).is_empty());
     }
@@ -1737,19 +1504,16 @@ mod pruebas {
         let r = r();
         let tasa = Reglas::cargar().peaje;
         let pj = || vec![Peaje { ciudad: 7, progreso: 100_000 }];
-        // 200 de madera valen 200 de oro: el 2 % son 4 de oro. Con bolsa de sobra, se pagan en oro y la carga no se toca.
         let mut c = en_marcha(&r, &[(Recurso::Madera, 200_000)], pj());
         let mut bolsa = 100_000;
         let cobros = c.cobrar_peajes(c.proximo_peaje().unwrap(), tasa, &precios(), &mut bolsa);
         assert_eq!(cobros, vec![CobroPeaje { ciudad: 7, oro: 4_000, cobrado: Carga::new() }]);
         assert_eq!((c.contenido[&Recurso::Madera], bolsa), (200_000, 96_000));
-        // Con 1 de oro faltan 3 de los 4: tres cuartos de la tasa (1,5 %) en especie, es decir 3 de madera.
         let mut c = en_marcha(&r, &[(Recurso::Madera, 200_000)], pj());
         let mut bolsa = 1_000;
         let cobros = c.cobrar_peajes(c.proximo_peaje().unwrap(), tasa, &precios(), &mut bolsa);
         assert_eq!(cobros, vec![CobroPeaje { ciudad: 7, oro: 1_000, cobrado: [(Recurso::Madera, 3_000)].into_iter().collect() }]);
         assert_eq!((c.contenido[&Recurso::Madera], bolsa), (197_000, 0));
-        // Sin oro, lo de siempre: el 2 % entero en especie.
         let mut c = en_marcha(&r, &[(Recurso::Madera, 200_000)], pj());
         let cobros = c.cobrar_peajes(c.proximo_peaje().unwrap(), tasa, &precios(), &mut 0);
         assert_eq!(cobros, vec![CobroPeaje { ciudad: 7, oro: 0, cobrado: [(Recurso::Madera, 4_000)].into_iter().collect() }]);
@@ -1760,7 +1524,6 @@ mod pruebas {
         let r = r();
         let tasa = Reglas::cargar().peaje;
         let mut c = en_marcha(&r, &[(Recurso::Madera, 200_000)], vec![Peaje { ciudad: 1, progreso: 100_000 }, Peaje { ciudad: 2, progreso: 100_000 }]);
-        // El primero debe 4 de oro y la bolsa tiene 5: el segundo (sobre 200 de valor, la carga no se tocó) debe otros 4 y paga el 1 que queda más 3 en especie (1,5 %).
         let mut bolsa = 5_000;
         let cobros = c.cobrar_peajes(c.proximo_peaje().unwrap(), tasa, &precios(), &mut bolsa);
         assert_eq!(cobros.iter().map(|x| (x.ciudad, x.oro)).collect::<Vec<_>>(), vec![(1, 4_000), (2, 1_000)]);
@@ -1773,17 +1536,14 @@ mod pruebas {
         let r = r();
         let tasa = Reglas::cargar().peaje;
         let mut c = en_marcha(&r, &[(Recurso::Madera, 40_000)], vec![Peaje { ciudad: 1, progreso: 100_000 }, Peaje { ciudad: 2, progreso: 100_000 }]);
-        // Una caravana de una sola unidad pasa sin pagar: el peaje nunca deja la carga en cero.
         let mut u = en_marcha(&r, &[(Recurso::Madera, 1_000)], vec![Peaje { ciudad: 1, progreso: 100_000 }]);
         assert!(u.cobrar_peajes(u.proximo_peaje().unwrap(), tasa, &precios(), &mut 0).is_empty());
         assert_eq!(u.contenido[&Recurso::Madera], 1_000);
-        // 2 % de 40 = 0,8, menos de una unidad: cada peaje cobra el mínimo de una unidad (EE-4); los alcanzados se descartan.
         let t = c.proximo_peaje().unwrap();
         let cobros = c.cobrar_peajes(t, tasa, &precios(), &mut 0);
         assert_eq!(cobros.iter().map(|x| x.cobrado[&Recurso::Madera]).collect::<Vec<_>>(), vec![1_000, 1_000]);
         assert!(c.peajes.is_empty(), "se descartan los alcanzados");
         assert_eq!(c.contenido[&Recurso::Madera], 38_000);
-        // El mínimo sale del recurso que más lleva (a igualdad, el primero del catálogo).
         let mut d = en_marcha(&r, &[(Recurso::Piedra, 3_000), (Recurso::Madera, 3_000), (Recurso::Oro, 2_000)], vec![Peaje { ciudad: 1, progreso: 100_000 }]);
         let cobros = d.cobrar_peajes(d.proximo_peaje().unwrap(), tasa, &precios(), &mut 0);
         assert_eq!(cobros[0].cobrado, [(Recurso::Madera, 1_000)].into_iter().collect());
@@ -1806,8 +1566,6 @@ mod pruebas {
         let libre = buey();
         assert!(!libre.desaparece(false, false), "sin destino se deja pasar");
     }
-
-    // ---- aparcada ----
 
     fn aparcada() -> Caravana {
         let mut c = buey();
@@ -1860,8 +1618,6 @@ mod pruebas {
         }
     }
 
-    // ---- batalla y pérdidas ----
-
     #[test]
     fn entrar_y_salir_de_batalla_restaura_el_estado() {
         let r = r();
@@ -1890,7 +1646,6 @@ mod pruebas {
         assert!(c.contenido.is_empty());
     }
 
-    /// Hallazgo 32 (decisión del autor del 2026-11-29): una comercial que se queda solo con carros sin animal se destruye con su carga, como si no le quedara ninguno.
     #[test]
     fn sin_ningun_carro_con_animal_la_comercial_se_destruye() {
         let r = r();
@@ -1921,8 +1676,6 @@ mod pruebas {
         assert_eq!((perdido[&Recurso::Madera], c.contenido[&Recurso::Madera]), (700_000, 300_000), "pierde el 70 %, se salva el 30 %");
         assert_eq!((perdido[&Recurso::Piedra], c.contenido[&Recurso::Piedra]), (2_000, 1_000), "hacia abajo y en unidades enteras: de 2,1 se pierden 2");
     }
-
-    // ---- la máquina de estados ----
 
     fn con_encargo() -> Caravana {
         let mut c = buey();
@@ -1996,14 +1749,12 @@ mod pruebas {
         let e = c.encargo.as_ref().unwrap();
         assert_eq!((c.estado, e.punta, e.fase, e.fin_paso, c.destino, e.vueltas), (EnTransito, Punta::Destino, Fase::Descarga, None, Some(20), 0));
         assert_eq!((c.ruta.len(), c.costes.clone(), c.peajes.len(), c.plan.is_some()), (3, vec![1, 2], 1, true));
-        // Llega al destino: espera allí, sin viaje, y no suma vuelta.
         let fin = c.llegada_en().unwrap();
         assert_eq!(c.llegar(fin), Ok(Llegada::Parada { punta: Punta::Destino }));
         let e = c.encargo.as_ref().unwrap();
         assert_eq!((c.estado, e.punta, e.vueltas, c.destino), (Esperando, Punta::Destino, 0, Some(20)));
         assert_eq!(c.posicion, Punto::new(60_000, 80_000));
         assert!(c.plan.is_none() && c.ruta.is_empty() && c.costes.is_empty() && c.peajes.is_empty());
-        // Vuelve.
         sale(&mut c, &r, vec![]);
         let e = c.encargo.as_ref().unwrap();
         assert_eq!((c.estado, e.punta, e.fase, e.fin_paso, c.destino), (Retornando, Punta::Origen, Fase::Descarga, None, Some(20)));
@@ -2011,7 +1762,6 @@ mod pruebas {
         assert_eq!(c.llegar(fin), Ok(Llegada::Parada { punta: Punta::Origen }));
         let e = c.encargo.as_ref().unwrap();
         assert_eq!((c.estado, e.punta, e.vueltas, c.destino), (Esperando, Punta::Origen, 1, Some(20)));
-        // La llegada no toca ni la carga ni la escolta.
         assert_eq!((c.contenido[&Recurso::Madera], c.escolta.len()), (5_000, 1));
     }
 
@@ -2082,7 +1832,6 @@ mod pruebas {
         let t = c.proximo_peaje().unwrap();
         let cobros = c.cobrar_peajes(t, tasa, &precios(), &mut 0);
         assert_eq!((cobros.len(), cobros[0].cobrado[&Recurso::Madera]), (1, 4_000));
-        // Sin encargo, la vuelta no paga.
         let mut s = en_marcha(&r, &[(Recurso::Madera, 200_000)], vec![]);
         s.llegar(s.llegada_en().unwrap()).unwrap();
         s.peajes = vec![Peaje { ciudad: 7, progreso: 100_000 }];
@@ -2095,13 +1844,10 @@ mod pruebas {
         let todos = [Disponible, EnTaller, Preparando, EnTransito, Retornando, Aparcada, Adjunta, EnBatalla, Esperando];
         let validas: Vec<_> = todos.iter().flat_map(|&d| todos.iter().filter(move |&&h| transicion_valida(d, h)).map(move |&h| (d, h))).collect();
         assert_eq!(validas.len(), 27);
-        // El ejército la deja en su origen: vuelve a la flota (entrada 84, 2026-12-02).
         assert!(transicion_valida(Adjunta, Disponible));
-        // El ciclo completo del documento.
         for (d, h) in [(Disponible, EnTaller), (EnTaller, Disponible), (Disponible, Preparando), (Preparando, EnTransito), (EnTransito, Retornando), (Retornando, Disponible)] {
             assert!(transicion_valida(d, h));
         }
-        // Una caravana nunca se teletransporta: de en ruta no se pasa a `Disponible` ni `Aparcada` sin pasar por el regreso.
         assert!(!transicion_valida(EnTransito, Disponible));
         assert!(!transicion_valida(EnTransito, Aparcada));
         assert!(!transicion_valida(Preparando, Retornando));

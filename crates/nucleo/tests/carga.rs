@@ -1,12 +1,3 @@
-//! La carga de las sesiones (4H T6): 500 sesiones contra el actor del núcleo, sin WebSocket (los mensajes se cuentan al salir del actor, codificados como los mandaría el servidor y comprimidos
-//! con zstd como él, que comprime toda trama de 256 bytes o más). Mide el coste del reparto (el actor con 500 sesiones frente al actor con la sola administración que mueve el reloj y frente al
-//! núcleo sin actor), el muestreo de `VISTA` y los bytes por minuto de cada clase de sesión con la economía en escalones.
-//!
-//! Desde el 2026-12-07 imprime además de qué está hecho ese tráfico (por ámbito × clase de entidad, niebla, eventos, resto y los nombres de héroe que añade la sesión), con el mismo
-//! desglose que el modo tráfico del servidor (`servidor::desglose`).
-//!
-//! `cargo test --release -p nucleo --test carga -- --ignored --nocapture`. Sobre el artefacto de mundo real (se omite si no está).
-
 mod comun;
 
 use base::{Instante, Mil, Punto, Rng, MS_POR_MINUTO};
@@ -32,13 +23,9 @@ const ADMINS: usize = 5;
 const MINUTOS: i64 = 5;
 const PASO_MS: i64 = 250;
 
-/// El mundo de la medición: una plaza por Facción (30, con auto-construcción y recursos: crecen y su almacén cambia cada minuto), 45 héroes dentro de su plaza y 450 columnas de campo que marchan
-/// a ±300 u de su plaza (una cuenta por columna). El reloj, parado.
 struct Mundo500 {
     n: Nucleo,
-    /// La cuenta de cada jugador del mapa, su columna y el héroe que la lleva.
     mapa: Vec<(String, u64, u64)>,
-    /// La cuenta de cada jugador dentro de su plaza.
     plaza: Vec<String>,
 }
 
@@ -61,7 +48,6 @@ fn montar() -> Option<Mundo500> {
     }
     let ok = |n: &mut Nucleo, actor: &str, id: String, c: Comando| {
         let p = Peticion::nueva(actor, &id, c);
-        // Andamiaje (5E): una orden de plaza de quien mandaba en ella antes del sistema 5 se da como administración (`comun::mandaba`).
         let r = n.aplicar_en(0, if actor == "admin" || comun::mandaba(&n, actor, &p.comando) { p.de_admin() } else { p });
         assert!(r.aceptada(), "{r:?}");
         r
@@ -87,13 +73,10 @@ fn montar() -> Option<Mundo500> {
         ok(&mut n, "admin", format!("e{k}"), Comando::DarEscuadra { heroe: h, tropa: Tropa::MiliciaLanceros, cantidad: 10 });
         mapa.push((cuenta, col, h));
     }
-    // Diez minutos para que las plazas arranquen y, después, cada columna a un destino a ±300 u de su plaza: marchan durante toda la medición.
     n.avanzar_hasta(10 * MS_POR_MINUTO + 1_000);
     let t = n.ahora();
     for (k, (cuenta, col, _)) in mapa.iter().enumerate() {
         let (_, centro, _) = plazas[k % plazas.len()];
-        // Un destino en tierra al que se llegue por tierra (los rechazados no dejan rastro).
-        // Con el mundo de hoy (ríos de una celda, 2026-11-03) alguna columna queda donde no llega a nada en 100 intentos: se queda quieta, y la medición la cuenta igual.
         for intento in 0..100 {
             let hacia = Punto::new(centro.x + rng.por_debajo(600 * U as u64) as Mil - 300 * U, centro.y + rng.por_debajo(600 * U as u64) as Mil - 300 * U);
             if m.0.transitable_en(hacia.x, hacia.y) && n.aplicar_en(t, Peticion::nueva(cuenta, &format!("m{k}-{intento}"), Comando::MarcharA { ejercito: *col, destino: hacia })).aceptada() {
@@ -106,10 +89,6 @@ fn montar() -> Option<Mundo500> {
     Some(Mundo500 { n, mapa, plaza: en_plaza })
 }
 
-// ───────────────────────────── Las sesiones, sin red ─────────────────────────────
-
-/// Lo que llegó a una sesión: bytes por tipo de ámbito (`Foto` y `Delta`), en crudo y comprimidos como los mandaría el servidor, y mensajes; la niebla aparte. En `partes`, el desglose
-/// (`ÁMBITO forma clase`, o `nombres`): bytes en crudo, su parte de los comprimidos, y cuántas entidades o cambios y `QUITA`.
 #[derive(Default, Clone)]
 struct Contador {
     crudo: BTreeMap<String, usize>,
@@ -146,11 +125,9 @@ fn cuerpo(d: Difusion) -> Option<ms::Cuerpo> {
     })
 }
 
-/// Lee todo lo que llega a una sesión y lo cuenta; los resultados de las órdenes van además a `resultados` (la administración que mueve el reloj los espera).
 async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, resultados: Option<mpsc::UnboundedSender<pb::ResultadoOrden>>, nombres: servidor::NombresHeroes) {
     let (mut secuencia, mut dados) = (1, std::collections::HashSet::new());
     while let Some(d) = rx.recv().await {
-        // Los avisos del reloj son de la medición (la administración lo avanza a pasos de 250 ms): en vivo no los hay.
         if matches!(&d, Difusion::Aviso(a) if a.codigo == "reloj.cambiado") {
             continue;
         }
@@ -177,7 +154,6 @@ async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, 
             for p in &d.partes {
                 sumar(format!("{a} {forma} {}", p.clase), p.bytes as usize, p.n, p.quitas);
             }
-            // y, aparte (no suma con las de arriba), lo que pesa cada campo de las entidades
             for &(clase, campo, b) in &d.campos {
                 sumar(format!("  campo {a} {forma} {clase}.{campo}"), b as usize, 0, 0);
             }
@@ -200,7 +176,6 @@ struct Sesion {
     cuenta: Arc<Mutex<Contador>>,
 }
 
-/// El actor con sus sesiones: la administración que mueve el reloj (la sesión 1) y las demás.
 struct Banco {
     tx: mpsc::Sender<ComandoSesion>,
     actor: tokio::task::JoinHandle<std::io::Result<Nucleo>>,
@@ -227,7 +202,6 @@ impl Banco {
         self.sesiones.push(Sesion { clase, cuenta: contador });
     }
 
-    /// Una orden de la sesión `sesion` (sin esperar su resultado, salvo la de la administración, que es la 1).
     async fn orden(&mut self, sesion: u64, cuerpo: orden::Cuerpo) {
         self.peticiones += 1;
         let orden = pb::Orden { peticion_id: format!("c{}", self.peticiones), cuerpo: Some(cuerpo), ..Default::default() };
@@ -242,7 +216,6 @@ impl Banco {
         self.orden(1, orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "avanzar_hasta".into(), factor_milesimas: None, hasta_ms: Some(t) })).await;
     }
 
-    /// Lo que llegó a las sesiones de cada clase hasta ahora, y la vuelve a cero.
     fn recoger(&self) -> BTreeMap<&'static str, (usize, Contador)> {
         let mut r: BTreeMap<&'static str, (usize, Contador)> = BTreeMap::new();
         for s in &self.sesiones {
@@ -277,7 +250,6 @@ async fn arrancar(mut n: Nucleo) -> Banco {
     b
 }
 
-/// Espera a que el actor haya atendido todo lo anterior (un `controlar_reloj` sin avance no se puede: se usa una orden de administración rechazada).
 async fn barrera(b: &mut Banco) {
     b.peticiones += 1;
     let orden = pb::Orden { peticion_id: format!("barrera{}", b.peticiones), cuerpo: Some(orden::Cuerpo::EstacionarEjercito(pb::OrdenEstacionarEjercito { ejercito_id: "ej-999999".into() })), ..Default::default() };
@@ -302,7 +274,6 @@ fn imprimir(titulo: &str, recogido: &BTreeMap<&'static str, (usize, Contador)>, 
     }
 }
 
-/// De qué está hecho lo que recibe cada clase de sesión, de más a menos comprimido: por sesión y minuto, KB con zstd y en crudo, y entidades o cambios (y cuántos `QUITA`).
 fn imprimir_desglose(titulo: &str, recogido: &BTreeMap<&'static str, (usize, Contador)>, minutos: f64) {
     println!("{titulo}");
     for (clase, (cuantas, k)) in recogido {
@@ -316,8 +287,6 @@ fn imprimir_desglose(titulo: &str, recogido: &BTreeMap<&'static str, (usize, Con
     }
 }
 
-/// El mismo guion para todos: `MINUTOS` minutos de mundo en pasos de 250 ms (lo que el actor despierta en vivo con alguna `VISTA` abierta), con lo que el mundo hace solo (las plazas crecen,
-/// las columnas marchan y llegan). Devuelve los segundos de pared.
 async fn guion(b: &mut Banco, desde: Instante) -> f64 {
     let i0 = Pared::now();
     let mut t = desde;
@@ -328,8 +297,6 @@ async fn guion(b: &mut Banco, desde: Instante) -> f64 {
     i0.elapsed().as_secs_f64()
 }
 
-/// Conecta las 499 sesiones que acompañan a la administración que mueve el reloj: 4 más de administración, 45 jugadores en su plaza (`HEROE`, `FACCION`, `ASENTAMIENTO`) y 450 en el mapa (`HEROE`,
-/// `FACCION` y `VISTA` de 600 × 600 u alrededor del campamento junto al que está su plaza). Devuelve los segundos de pared.
 async fn conectar_499(b: &mut Banco, mapa: &[(String, u64, u64)], en_plaza: &[String]) -> f64 {
     let m = real::mundo().unwrap();
     let i0 = Pared::now();
@@ -359,7 +326,6 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     let (mapa, en_plaza) = (base.mapa.clone(), base.plaza.clone());
     println!("mundo: {FACCIONES} plazas, {EN_PLAZA} héroes en su plaza, {EN_EL_MAPA} columnas que marchan; versión {}", base.n.version());
 
-    // 1. El núcleo solo (sin actor ni pertenencias), los mismos pasos.
     let mut n = montar().unwrap().n;
     let i0 = Pared::now();
     let mut t = t0;
@@ -369,7 +335,6 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     }
     let solo = i0.elapsed().as_secs_f64();
 
-    // 2. El actor con la sola administración que mueve el reloj.
     let mut b = arrancar(montar().unwrap().n).await;
     barrera(&mut b).await;
     b.recoger();
@@ -379,7 +344,6 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     drop(b.tx);
     let n1 = b.actor.await.unwrap().unwrap();
 
-    // 3. El actor con 500 sesiones, el mismo guion: la misma versión y el mismo hash.
     let mut b = arrancar(base.n).await;
     let conexion = conectar_499(&mut b, &mapa, &en_plaza).await;
     let fotos = b.recoger();
@@ -391,8 +355,6 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     assert_eq!((n500.version(), n500.hash_estado()), (n1.version(), n1.hash_estado()), "la versión y el hash no dependen de las sesiones");
     let versiones = n500.version();
 
-    // 4. Una orden por jugador del mapa (cambia de destino) con las 500 conectadas: con el reloj parado (todas las vistas al momento tras cada orden) y en marcha a ×1 (al momento solo la
-    // de quien la da; las demás, en el muestreo de 250 ms: decisión del autor del 2026-10-24).
     let m = real::mundo().unwrap();
     let mut b = arrancar(n500).await;
     conectar_499(&mut b, &mapa, &en_plaza).await;
@@ -441,9 +403,6 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     imprimir_desglose("desglose de las órdenes de marcha (por sesión, en total):", &por_orden, 1.0);
 }
 
-// ───────────────────────────── Entrar y salir de campamentos (2026-12-08, escalado) ─────────────────────────────
-
-/// `jugadores` héroes recién creados, repartidos entre los primeros `campamentos`, cada uno dentro del suyo (como nacen los bots y los jugadores).
 fn montar_campamentos(jugadores: usize, campamentos: usize) -> Option<(Nucleo, Vec<(String, u64, u32)>)> {
     let m = real::mundo()?;
     let mut n = Nucleo::nuevo(Arranque { reglas: Reglas::default(), ajustes: Ajustes::default(), semilla: 5, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
@@ -457,13 +416,9 @@ fn montar_campamentos(jugadores: usize, campamentos: usize) -> Option<(Nucleo, V
     Some((n, heroes))
 }
 
-/// Lo que cuesta al actor que un jugador salga de su campamento y vuelva a entrar, con todos conectados y la `VISTA` en pausa (como quien está dentro de un sitio): repartidos entre 10
-/// campamentos y todos en el mismo. La prueba con 1.000 bots del 2026-12-08 midió 63 ms por entrada con 1.046 repartidos y 182 ms con 211 juntos.
-/// `cargo test --release -p nucleo --test carga entrar_y_salir -- --ignored --nocapture`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "medición"]
 async fn entrar_y_salir_de_campamentos_con_muchas_sesiones() {
-    // Los primeros 100 de cada escenario salen y vuelven a entrar: basta para la media y la medida no dura minutos.
     const ORDENES: usize = 100;
     for (jugadores, campamentos) in [(200, 10), (200, 1), (1000, 10)] {
         let Some((n, heroes)) = montar_campamentos(jugadores, campamentos) else {
@@ -512,9 +467,6 @@ async fn entrar_y_salir_de_campamentos_con_muchas_sesiones() {
     }
 }
 
-/// Lo que cuesta al actor un muestreo de la `VISTA` con muchos jugadores sin Facción en el mapa, cada uno con su columna a la puerta de su campamento y el mapa abierto a su alrededor
-/// (los bots recién llegados de la prueba del 2026-12-08: entre 1.064 y 1.505 sesiones la fase de vistas pasó de 59 a 520 ms por segundo). Cada héroe sin Facción es una perspectiva.
-/// `cargo test --release -p nucleo --test carga muestreo_con_muchos_sin_faccion -- --ignored --nocapture`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "medición"]
 async fn muestreo_con_muchos_sin_faccion_en_el_mapa() {
@@ -538,7 +490,6 @@ async fn muestreo_con_muchos_sin_faccion_en_el_mapa() {
             let r = prx.recv().await.unwrap();
             assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
         }
-        // Con el reloj parado, cada avance es un muestreo de todas las vistas.
         b.orden(1, orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "pausar".into(), factor_milesimas: None, hasta_ms: None })).await;
         b.reloj_hasta(t0 + 600_000).await;
         let i0 = Pared::now();

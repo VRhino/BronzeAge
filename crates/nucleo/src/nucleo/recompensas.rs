@@ -1,40 +1,27 @@
-//! Dar la recompensa de una misión al reclamarla (mecánica 66; `Docs/Mechanics/Misiones.md` §4 y `Misiones_Recurrentes.md` §5): un solo reparto para las cadenas y las
-//! recurrentes. Cada orden de reclamar dice quién cobra ([`Cobro`]) y [`Nucleo::repartir`] lo da todo o nada. Lo puro (leer y validar la recompensa) es de `crate::recompensas`.
-
 use super::*;
 use crate::estado::Dato;
 use crate::recompensas::{Elemento, Fija, Recompensa};
 use asentamiento::Recurso;
 use militar::catalogo::Tropa;
 
-/// Adónde van los recursos, el oro y la tropa: una misión personal paga al héroe; una colectiva, a la plaza o a la capital de la Facción.
 pub(super) enum Destino {
-    /// El almacén personal del héroe y, la tropa, su campamento.
     Heroe(u64),
-    /// El almacén de la plaza.
     Plaza(u64),
-    /// El almacén de la capital efectiva de la Facción ([`Nucleo::capital_de`]).
     Capital(u32),
 }
 
-/// Quién cobra una recompensa.
 pub(super) struct Cobro {
     pub destino: Destino,
-    /// La Facción que suma la experiencia (la fija y la de la lista). `None`: no se suma.
     pub faccion: Option<u32>,
-    /// La plaza y los héroes entre los que se reparte la participación fija, a partes iguales (división entera; el resto se pierde).
     pub participacion: Option<(u64, Vec<u64>)>,
 }
 
-/// Lo que se dio, para el hecho `mision.reclamada`.
 pub(super) struct Dado {
     pub datos: Vec<(&'static str, i64)>,
     pub valores: Vec<(&'static str, Dato)>,
 }
 
 impl Nucleo {
-    /// Reclamar es todo o nada: comprueba que todo cabe y solo entonces lo da todo. Primero el destino de los recursos, el oro y la tropa (lo único que puede rechazar) y después la
-    /// participación, los objetos y la experiencia, que no fallan. Devuelve lo que se dio de verdad.
     pub(super) fn repartir(&mut self, t: Instante, r: &Recompensa, cobro: Cobro) -> Result<Dado, Respuesta> {
         let mut entregas = Vec::new();
         let mut tropas = Vec::new();
@@ -54,7 +41,6 @@ impl Nucleo {
         }
         let mut dado = Dado { datos: Vec::new(), valores: Vec::new() };
         let mut escuadras = Vec::new();
-        // Si la lista no lleva nada para el destino, no se mira.
         if !entregas.is_empty() || !tropas.is_empty() {
             match cobro.destino {
                 Destino::Heroe(h) => escuadras = self.dar_al_heroe(t, h, &entregas, &tropas)?,
@@ -66,7 +52,6 @@ impl Nucleo {
             }
         }
         if let (Some(Fija::Participacion(puntos)), Some((plaza, mut heroes))) = (r.fija, cobro.participacion) {
-            // Un mercenario contratado (marcado) no cobra Participación ni cuenta en el reparto: su parte es de los demás.
             heroes.retain(|&h| !self.es_marcado(h));
             let parte = puntos.checked_div(heroes.len() as u64).unwrap_or(0);
             if parte > 0 {
@@ -74,8 +59,6 @@ impl Nucleo {
                 dado.datos.push(("participacion", parte as i64));
             }
         }
-        // Los objetos (solo en una misión personal, que paga al héroe): a su mochila y, si no caben, a su almacén de objetos; si tampoco, se pierden. No impiden reclamar
-        // y los cuenta su hecho `heroe.botin` (D17 y D22).
         if let Destino::Heroe(h) = cobro.destino {
             self.entregar_objetos(t, h, "mision", objetos);
         }
@@ -97,12 +80,8 @@ impl Nucleo {
         Ok(dado)
     }
 
-    /// Los recursos y el oro de `entregas` al almacén personal de `heroe` y cada tropa a su escuadra, en su campamento ([`Nucleo::sumar_soldados`]; sin Liderazgo, ni rechazo si ya
-    /// la tiene llena: lo que sobra se pierde). Rechaza sin cambiar nada si no existe, no reside en ningún sitio (la tropa nace en el campamento donde reside) o el almacén no admite todo
-    /// junto. Devuelve, por tropa, los soldados que se sumaron de verdad y la escuadra.
     fn dar_al_heroe(&mut self, t: Instante, heroe: u64, entregas: &[(Recurso, Mil)], tropas: &[(Tropa, i64)]) -> Result<Vec<(Tropa, i64, u64)>, Respuesta> {
         let v = self.estado.version;
-        // Un mercenario no tiene almacén personal: lo que no es tropa no le llega.
         let entregas = if self.es_mercenario(heroe) { &[][..] } else { entregas };
         let hn = self.heroe(heroe).ok_or_else(|| Respuesta::rechazo(rechazos::HEROE_DESCONOCIDO, ids::heroe(heroe), v))?;
         if hn.heroe.residencia.is_none() {
@@ -128,7 +107,6 @@ impl Nucleo {
             .collect())
     }
 
-    /// Los recursos y el oro de `entregas` al almacén de la plaza `a`. Rechaza sin cambiar nada si no existe o alguno no cabe.
     fn dar_a_la_plaza(&mut self, a: u64, entregas: &[(Recurso, Mil)]) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let plaza = self.estado.asentamientos.get_mut(&a).ok_or_else(|| Respuesta::rechazo(rechazos::ASENTAMIENTO_DESCONOCIDO, ids::asentamiento(a), v))?;

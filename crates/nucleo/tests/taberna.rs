@@ -1,7 +1,3 @@
-//! La intel de las tabernas (4H T3d; Niebla_De_Guerra §6): comprar una Mirada (ve sin explorar, con cupo por taberna, enfriamiento por zona y precio por distancia) y el Informe de una plaza ajena que
-//! la Facción conoce (con su enfriamiento, su precio por nivel y el aviso sin firma a la plaza espiada), en un campamento de mercenarios (paga el héroe) y en una plaza con Taberna (paga su almacén); lo
-//! que la vista enseña de todo ello y lo que viaja en la foto. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 use asentamiento::catalogo::Tipo;
 use asentamiento::Recurso::{self, *};
@@ -25,7 +21,6 @@ const U: Mil = 1_000;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
     comun::real::mundo()
 }
@@ -62,7 +57,6 @@ fn codigo(r: &Respuesta) -> &'static str {
     }
 }
 
-/// `eva` (F1) reside y está dentro del campamento 0 con 500 de oro en su almacén personal; la plaza de F2 (`gus`) está cerca; la plaza de F1 (`fundador_a`), en otro sitio.
 struct Esc {
     n: Nucleo,
     eva: u64,
@@ -76,7 +70,6 @@ impl Esc {
         self.peticiones += 1;
         let p = Peticion::nueva(actor, &format!("p{}", self.peticiones), c);
         let t = self.n.ahora();
-        // 5I (5E-10): sin el andamiaje de `comun::mandaba`; cada cuenta da sus órdenes de plaza con la matriz real.
         self.n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p })
     }
 
@@ -86,7 +79,6 @@ impl Esc {
         r
     }
 
-    /// Un rechazo que no deja rastro.
     fn rechazada(&mut self, actor: &str, c: Comando) -> &'static str {
         let antes = (self.n.version(), self.n.hash_estado());
         let r = self.ord(actor, c);
@@ -140,12 +132,10 @@ fn todo() -> Rect {
     Rect { min: Punto::new(0, 0), max: Punto::new(2_667_000, 2_000_000) }
 }
 
-/// `d` unidades hacia el centro del mapa desde `p` (para no salirse de él).
 fn hacia_dentro(p: Punto, d: Mil) -> Punto {
     Punto::new(if p.x > 1_333_000 { p.x - d } else { p.x + d }, p.y)
 }
 
-/// Lo que la vista de F1 enseña: `(clase, id) → cuerpo`, y la niebla.
 fn vista_f1(n: &Nucleo) -> (BTreeMap<(TipoEntidad, String), Cuerpo>, Mascara, Mascara) {
     let m = Mirada::de(n, Perspectiva::Faccion(1));
     let v = m.contenido(None, todo(), &BTreeMap::new()).into_iter().filter_map(|x| x.cuerpo()).filter_map(|c| Some(((TipoEntidad::try_from(contrato::almacen::clave(&c).0).ok()?, contrato::almacen::clave(&c).1), c))).collect();
@@ -163,7 +153,6 @@ fn la_mirada_ve_sin_explorar_cuesta_segun_lo_lejos_tiene_cupo_y_enfria_su_zona()
     let as_ajena = ids::asentamiento(e.ajena);
     assert!(!vista_f1(&e.n).0.contains_key(&(TipoEntidad::Asentamiento, as_ajena.clone())), "sin Mirada, F1 no ve la plaza de F2");
 
-    // Lo que no se puede: fuera del mapa, sin estar en el campamento, sin Facción, sin oro.
     assert_eq!(codigo(&e.mirada(Punto::new(-1, 0))), rechazos::INTEL_FUERA_DEL_MAPA);
     let otro = e.ok("leo", Comando::CrearHeroe { cuenta: "leo".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     assert_eq!(e.rechazada("leo", Comando::ComprarMirada { heroe: otro, origen: OrigenIntel::Campamento(0), centro: sitio }), rechazos::INTEL_SIN_FACCION);
@@ -171,7 +160,6 @@ fn la_mirada_ve_sin_explorar_cuesta_segun_lo_lejos_tiene_cupo_y_enfria_su_zona()
     assert_eq!(e.rechazada("leo", Comando::ComprarMirada { heroe: otro, origen: OrigenIntel::Campamento(1), centro: sitio }), rechazos::INTEL_NO_PRESENTE);
     assert_eq!(e.rechazada("leo", Comando::ComprarMirada { heroe: otro, origen: OrigenIntel::Campamento(0), centro: sitio }), rechazos::INTEL_SIN_ORO, "leo no tiene oro");
 
-    // Eva compra una Mirada sobre la plaza de F2: 40 de oro más 0,5 por unidad de distancia a su ojo más cercano (la taberna del campamento), redondeado arriba.
     let antes = e.oro_de_eva();
     let r = e.mirada(sitio);
     assert!(r.aceptada(), "{r:?}");
@@ -184,7 +172,6 @@ fn la_mirada_ve_sin_explorar_cuesta_segun_lo_lejos_tiene_cupo_y_enfria_su_zona()
     assert!(visibles.explorado_en(sitio) && !celdas.explorado_en(sitio), "ve, pero no explora");
     assert!(e.n.estado().memoria.exploracion.get(&1).is_none_or(|m| !m.explorado_en(sitio)) && !e.n.estado().memoria.fichas.contains_key(&1), "ni deja memoria");
 
-    // El campamento admite una Mirada abierta por Facción; y una zona mirada se enfría.
     assert_eq!(codigo(&e.mirada(hacia_dentro(sitio, 300 * U))), rechazos::INTEL_CUPO_LLENO);
     e.n.avanzar_hasta(e.n.ahora() + 121 * MIN);
     let (v, _, visibles) = vista_f1(&e.n);
@@ -207,7 +194,6 @@ fn el_informe_de_una_plaza_ajena_exige_conocerla_cuesta_por_nivel_avisa_sin_firm
     assert_eq!(e.rechazada("eva", Comando::ComprarInformePlaza { heroe: eva, origen: OrigenIntel::Campamento(0), asentamiento: ajena }), rechazos::INTEL_PLAZA_DESCONOCIDA, "no la conoce");
     assert_eq!(codigo(&informe(&mut e, propia)), rechazos::INTEL_PLAZA_PROPIA);
 
-    // Con una Mirada abierta sobre ella, la conoce: el Informe cuesta 60 de oro por nivel.
     assert!(e.mirada(sitio).aceptada());
     let nivel = e.n.estado().asentamientos[&ajena].nivel();
     let antes = e.oro_de_eva();
@@ -224,7 +210,6 @@ fn el_informe_de_una_plaza_ajena_exige_conocerla_cuesta_por_nivel_avisa_sin_firm
     let (activo, en_obra) = (contrato::v1::EstadoEdificio::EdificioActivo as i32, contrato::v1::EstadoEdificio::EdificioEnConstruccion as i32);
     assert!(i.edificios.iter().all(|b| b.estado == activo || b.estado == en_obra), "solo lo levantado y lo que está en obra, nunca la cola");
 
-    // Otro de la misma plaza tiene que esperar su enfriamiento (6 horas); cuando se puede, sustituye al anterior.
     assert_eq!(codigo(&informe(&mut e, ajena)), rechazos::INTEL_INFORME_RECIENTE);
     e.n.avanzar_hasta(e.n.ahora() + 6 * HORA + MIN);
     e.n.avanzar_hasta(e.n.ahora() + 4 * HORA);
@@ -232,7 +217,6 @@ fn el_informe_de_una_plaza_ajena_exige_conocerla_cuesta_por_nivel_avisa_sin_firm
     assert!(informe(&mut e, ajena).aceptada());
     assert!(e.n.estado().memoria.informes[&1][&ajena].conocido_en > guardado.conocido_en);
 
-    // La intel viaja en la foto.
     let bytes = e.n.estado().serializar();
     let vuelta = Estado::deserializar(&bytes, &e.n.estado().reglas.clone(), m.0.hash()).unwrap();
     assert_eq!((vuelta.memoria.miradas.len(), vuelta.memoria.informes[&1].len()), (e.n.estado().memoria.miradas.len(), 1));
@@ -246,7 +230,6 @@ fn en_una_plaza_hace_falta_su_taberna_estar_dentro_y_paga_su_almacen() {
     let (propia, eva) = (e.propia, e.eva);
     let centro = e.n.estado().asentamientos[&propia].posicion;
     let comprar = |e: &mut Esc| e.ord("eva", Comando::ComprarMirada { heroe: eva, origen: OrigenIntel::Plaza(propia), centro: hacia_dentro(centro, 50 * U) });
-    // En una plaza compran el Rey, el Embajador o el Gobernador, dentro de ella (`compraIntel`, 5E): eva es la Embajadora de F1.
     let rey = e.n.faccion(1).and_then(|f| f.rey).expect("F1 tiene Rey");
     e.ok("admin", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: eva });
     assert_eq!(codigo(&comprar(&mut e)), rechazos::NO_AUTORIZADO, "eva está en el campamento: fuera de la plaza no compra");
@@ -254,7 +237,6 @@ fn en_una_plaza_hace_falta_su_taberna_estar_dentro_y_paga_su_almacen() {
     assert_eq!(codigo(&comprar(&mut e)), rechazos::INTEL_SIN_TABERNA);
     assert_eq!(codigo(&e.ord("eva", Comando::ComprarMirada { heroe: eva, origen: OrigenIntel::Plaza(e.ajena), centro })), rechazos::INTEL_PLAZA_AJENA);
 
-    // Una Taberna levantada (nivel 2) admite una Mirada; la paga el almacén de la plaza.
     e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: propia, nivel: 2 });
     for r in [Madera, Piedra, Oro, Trigo] {
         e.ok("admin", Comando::DarRecursos { asentamiento: propia, recurso: r, cantidad: 400_000 });

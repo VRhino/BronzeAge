@@ -1,9 +1,3 @@
-//! El recorte del lugar de una batalla de campo abierto o de caravana (entrada 78; `Docs/Design/Campo_De_Batalla_Del_Lugar.md` de Conquest §3): lo único
-//! del mundo que el servidor de batalla y los clientes necesitan para generar el campo. Es lo mismo que hace `recortar` en la mesa del campo de
-//! BronzeAgeClient (`pruebas/campo3d/generador.ts`), con las reglas del motor: el campo abierto es siempre terrestre y nunca queda pegado a un río sin
-//! vado (autor, 2026-11-23 y 2026-11-26). Las cifras del campo (escala, lados, anillo) son las de la §13 del diseño, que son de Conquest; aquí solo
-//! se usan para saber cuánto mundo recortar.
-
 use super::*;
 use base::Plan;
 use combate::ciclo::{Batalla, Contexto};
@@ -11,21 +5,14 @@ use contrato::v1 as pb;
 use mundo::{RelieveFino, TeselaFina, TAMANO_CELDA};
 use std::collections::HashMap;
 
-/// Metros del campo por unidad del mundo (`escala_campo`).
 const ESCALA_CAMPO: i64 = 75;
-/// Lado del área jugable de la batalla pequeña y de la grande, y el anillo de fondo alrededor, en metros del campo.
 const LADO_PEQUENA: i64 = 600;
 const LADO_GRANDE: i64 = 1000;
 const ANILLO: i64 = 700;
-/// Desde cuántos héroes en un bando la batalla es grande, y desde cuántos carros en la caravana de un defensor sin héroes (`heroes_grande`,
-/// `carros_grande`; autor, 2026-11-26). Conquest saca el tamaño del ticket con la misma regla.
 const HEROES_GRANDE: usize = 6;
 const CARROS_GRANDE: usize = 5;
-/// Cuánto se retrocede sobre el plan de un bando para su procedencia (`distancia_procedencia`), en milésimas.
 const DISTANCIA_PROCEDENCIA: i64 = 2_000;
-/// Lo que el centro queda, como poco, del borde de un río sin vado: la placa de un spawn (25 m) y un margen (15 m), en milésimas del mundo.
 const APARTAR_DEL_RIO: i64 = 40 * MILESIMAS / ESCALA_CAMPO;
-/// Medio ancho de un río del que el artefacto no trae el ancho (`ancho_rio_mundo`, 1,5 u).
 const MEDIO_ANCHO_SIN_DATO: i64 = 750;
 const MILESIMAS: i64 = 1_000;
 
@@ -33,8 +20,6 @@ fn metros_a_milesimas(m: i64) -> i64 {
     m * MILESIMAS / ESCALA_CAMPO
 }
 
-/// De dónde llegaba lo que se mueve sobre `plan`: el punto a [`DISTANCIA_PROCEDENCIA`] hacia atrás de su posición en `t` (o el primero del plan si anduvo
-/// menos). `None` si en `t` no venía de ningún sitio.
 pub(super) fn procedencia_en(plan: &Plan, t: Instante) -> Option<Punto> {
     let ahora = plan.posicion_en(t)?;
     let hechos = plan.vertices.partition_point(|v| v.en <= t);
@@ -55,7 +40,6 @@ fn distancia(a: Punto, b: Punto) -> f64 {
     ((a.x - b.x) as f64).hypot((a.y - b.y) as f64)
 }
 
-/// Las muestras del relieve fino, con las teselas que ya se descomprimieron.
 struct Muestras<'a> {
     relieve: &'a RelieveFino,
     teselas: HashMap<(i64, i64), TeselaFina>,
@@ -66,7 +50,6 @@ impl<'a> Muestras<'a> {
         Self { relieve, teselas: HashMap::new() }
     }
 
-    /// La altura y el agua del vértice `(i, j)` del paquete.
     fn vertice(&mut self, i: i64, j: i64) -> (u16, bool) {
         let (t, k) = self.relieve.donde(i, j);
         let r = self.relieve;
@@ -74,13 +57,11 @@ impl<'a> Muestras<'a> {
         (tesela.altura(k), tesela.agua(k))
     }
 
-    /// ¿Hay agua en el vértice más cercano a `(x, y)`?
     fn agua_en(&mut self, x: i64, y: i64) -> bool {
         let p = self.relieve.paso();
         self.vertice((x + p / 2).div_euclid(p), (y + p / 2).div_euclid(p)).1
     }
 
-    /// ¿Es agua más de la mitad del cuadrado de `lado` centrado en `c`? Por las muestras de su rejilla, como `fraccionDeAgua` de la mesa.
     fn mas_agua_que_tierra(&mut self, c: Punto, lado: i64) -> bool {
         let (agua, total) = self.agua_del_cuadrado(c, lado);
         2 * agua > total
@@ -99,8 +80,6 @@ impl<'a> Muestras<'a> {
     }
 }
 
-/// El campo abierto es siempre terrestre (autor, 2026-11-23): con más de la mitad de agua en el área jugable, el menor desplazamiento (en 8 direcciones, a
-/// pasos de una muestra, hasta dos lados) que deja más tierra que agua; en esa distancia, la dirección con menos agua.
 fn centro_en_tierra(m: &mut Muestras, punto: Punto, lado: i64) -> Punto {
     const DIRECCIONES: [(i64, i64); 8] = [(1000, 0), (707, 707), (0, 1000), (-707, 707), (-1000, 0), (-707, -707), (0, -1000), (707, -707)];
     if !m.mas_agua_que_tierra(punto, lado) {
@@ -123,7 +102,6 @@ fn centro_en_tierra(m: &mut Muestras, punto: Punto, lado: i64) -> Punto {
     punto
 }
 
-/// ¿Corta el tramo `a`-`b` la caja `[x0, x1] × [y0, y1]`? (Liang-Barsky)
 fn tramo_corta_caja(a: Punto, b: Punto, (x0, y0, x1, y1): (i64, i64, i64, i64)) -> bool {
     let (dx, dy) = ((b.x - a.x) as f64, (b.y - a.y) as f64);
     let (mut t0, mut t1) = (0.0f64, 1.0f64);
@@ -163,11 +141,7 @@ fn a_pb(p: Punto) -> pb::Punto {
     pb::Punto { x: p.x, y: p.y }
 }
 
-/// El campo nunca queda pegado a un río sin vado (autor, 2026-11-26): si un río que cruza el área jugable sin vado dentro pasa a menos de
-/// [`APARTAR_DEL_RIO`] de su borde del centro, el centro se aparta tierra adentro, del lado en que está, lo justo. Con el centro encima del cauce, hacia el
-/// lado del defensor (`punto`).
 fn apartar_de_rios(rios: &[pb::Rio], punto: Punto, mut centro: Punto, lado: i64) -> Punto {
-    // Apartarse de un tramo puede acercar a otro (un meandro, una trenza): se repite hasta que nada se mueve.
     for _ in 0..PASADAS_RIOS {
         let antes = centro;
         centro = apartar_una_vez(rios, punto, centro, lado);
@@ -187,7 +161,6 @@ fn apartar_una_vez(rios: &[pb::Rio], punto: Punto, mut centro: Punto, lado: i64)
         if !cruza || rio.vados.iter().any(|v| dentro(v, area)) {
             continue;
         }
-        // El punto del río más cercano al centro, el medio ancho allí y la dirección del segmento.
         let mut mejor: Option<(f64, (f64, f64), i64, (f64, f64))> = None;
         for (k, w) in rio.puntos.windows(2).enumerate() {
             let (a, b) = ((w[0].x as f64, w[0].y as f64), (w[1].x as f64, w[1].y as f64));
@@ -208,7 +181,6 @@ fn apartar_una_vez(rios: &[pb::Rio], punto: Punto, mut centro: Punto, lado: i64)
         }
         let (mut ux, mut uy) = (centro.x as f64 - q.0, centro.y as f64 - q.1);
         if ux.hypot(uy) < 1.0 {
-            // Encima del cauce: la normal del segmento hacia el defensor (o cualquiera de las dos si también está encima).
             let (nx, ny) = (-sy, sx);
             let lado_del_defensor = (punto.x as f64 - q.0) * nx + (punto.y as f64 - q.1) * ny;
             (ux, uy) = if lado_del_defensor < 0.0 { (-nx, -ny) } else { (nx, ny) };
@@ -224,8 +196,6 @@ fn apartar_una_vez(rios: &[pb::Rio], punto: Punto, mut centro: Punto, lado: i64)
 }
 
 impl Nucleo {
-    /// ¿Es grande la batalla? (§6.1 del diseño, autor, 2026-11-26): algún bando con [`HEROES_GRANDE`] héroes o más, o un defensor sin héroes con una
-    /// caravana de [`CARROS_GRANDE`] carros o más. Cuentan los del ticket al abrir.
     fn batalla_grande(b: &Batalla) -> bool {
         let carros: usize = match &b.ticket.contexto {
             Contexto::Caravana { caravanas, .. } | Contexto::SaqueoCaravana { caravanas, .. } => caravanas.iter().map(|k| k.carros).sum(),
@@ -235,9 +205,6 @@ impl Nucleo {
         a.participantes.len() >= HEROES_GRANDE || d.participantes.len() >= HEROES_GRANDE || (d.participantes.is_empty() && carros >= CARROS_GRANDE)
     }
 
-    /// El centro del recorte y el recorte del lugar de una batalla de campo abierto, de caravana (también su saqueo) o contra un campamento de bandidos (2026-12-03). `None` en los demás contextos o si el servidor no tiene
-    /// el paquete de relieve: entonces Conquest juega en su campo de siempre.
-    // ponytail: se calcula en cada proyección del ticket (unos pocos ms); si pesa, guardarlo por batalla.
     pub(crate) fn lugar_de_batalla(&self, b: &Batalla) -> Option<(Punto, pb::RecorteDelLugar)> {
         if !matches!(b.ticket.contexto, Contexto::CampoAbierto { .. } | Contexto::Caravana { .. } | Contexto::CampamentoBandidos { .. } | Contexto::SaqueoCaravana { .. }) {
             return None;
@@ -250,11 +217,9 @@ impl Nucleo {
         let centro = centro_en_tierra(&mut muestras, b.punto, lado_mundo);
         let centro = apartar_de_rios(mundo.rios(), b.punto, centro, lado_mundo);
 
-        // Las muestras del relieve del recorte, en sus vértices.
         let paso = relieve.paso();
         let (x0, y0) = ((centro.x - lado / 2).div_euclid(paso), (centro.y - lado / 2).div_euclid(paso));
         let n = (lado + paso - 1) / paso + 2;
-        // El agua, en 2 bits por muestra (0 tierra, 1 lago, 2 mar): el mar no sale de la altura, porque hay lagos por debajo del nivel del mar.
         let (mut alturas, mut agua) = (Vec::with_capacity((n * n * 2) as usize), vec![0u8; ((n * n + 3) / 4) as usize]);
         for j in 0..n {
             for i in 0..n {
@@ -267,7 +232,6 @@ impl Nucleo {
         }
         let relieve_del_lugar = pb::RelieveDelLugar { origen: Some(pb::Punto { x: x0 * paso, y: y0 * paso }), paso: paso as u32, columnas: n as u32, filas: n as u32, alturas, agua };
 
-        // Las celdas de 4 u que toca el recorte, con el valor de su centro. La clase de terreno no va: es la altura por los umbrales del mundo.
         let c = i64::from(TAMANO_CELDA);
         let (ci0, cj0) = ((centro.x - lado / 2).div_euclid(c), (centro.y - lado / 2).div_euclid(c));
         let (columnas, filas) = ((centro.x + lado / 2).div_euclid(c) - ci0 + 1, (centro.y + lado / 2).div_euclid(c) - cj0 + 1);
@@ -280,7 +244,6 @@ impl Nucleo {
         };
         let (bosque, humedad, fertilidad) = (celdas(&|x, y| mundo.densidad_bosque_en(x, y)), celdas(&|x, y| mundo.humedad_en(x, y)), celdas(&|x, y| mundo.fertilidad_en(x, y)));
 
-        // Los trozos de río que cruzan el recorte (con un punto de más a cada lado) y los vados de dentro.
         let (dentro_del_recorte, ampliada) = (caja(centro, lado, 0), caja(centro, lado, MILESIMAS));
         let rios = mundo
             .rios()
@@ -308,7 +271,6 @@ impl Nucleo {
                 humedad: Some(humedad),
                 fertilidad: Some(fertilidad),
                 rios,
-                // ponytail: sin caminos todavía (como la mesa); añadir los tramos de `RedCaminos` que cruzan el recorte.
                 caminos: vec![],
                 procedencia_atacante: Some(procedencia(b.procedencias[0])),
                 procedencia_defensor: Some(procedencia(b.procedencias[1])),
@@ -329,17 +291,13 @@ mod pruebas {
     fn la_procedencia_retrocede_sobre_el_plan_y_un_bando_quieto_no_tiene() {
         let p = |x, y| Punto::new(x, y);
         let plan = Plan::nuevo(0, vec![Vertice { p: p(0, 0), en: 0 }, Vertice { p: p(1_000, 0), en: 10 }, Vertice { p: p(1_000, 5_000), en: 60 }]);
-        // En t = 40 va por (1000, 3000): 2 u atrás son 2000 de vuelta por el segundo tramo, hasta (1000, 1000).
         assert_eq!(procedencia_en(&plan, 40), Some(p(1_000, 1_000)));
-        // En t = 20 (en (1000, 1000)) ha andado 2 u justas: llega al primer vértice.
         assert_eq!(procedencia_en(&plan, 20), Some(p(0, 0)));
-        // En t = 5 ha andado media unidad: el primer vértice.
         assert_eq!(procedencia_en(&plan, 5), Some(p(0, 0)));
         assert_eq!(procedencia_en(&plan, 0), None, "aún no se ha movido");
         assert_eq!(procedencia_en(&Plan::default(), 0), None);
     }
 
-    /// El mundo real con su relieve (`generador/salida/mundo/`), si está; si no, las pruebas sobre él se omiten.
     fn nucleo_del_mundo_real() -> Option<Nucleo> {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");
         let fichero = |prefijo: &str| std::fs::read_dir(&dir).ok()?.flatten().find(|e| e.file_name().to_string_lossy().starts_with(prefijo)).map(|e| e.path());
@@ -349,7 +307,6 @@ mod pruebas {
         Some(Nucleo::nuevo(Arranque { reglas: Reglas::default(), ajustes: Ajustes::default(), semilla: 1, inicio: 0, rutas, mundo_hash: m.hash().into(), mundo: Some(Arc::new(m)) }))
     }
 
-    /// Una batalla de campo abierto en `punto` con `heroes` héroes atacantes (6 o más, grande).
     fn batalla(n: &Nucleo, punto: Punto, heroes: u64) -> Batalla {
         let cr = &n.estado.reglas.economia.combate;
         let participante = |heroe| combate::ciclo::Participante { heroe, faccion: None, controlador: militar::heroe::Controlador::Humano, escuadras: vec![] };
@@ -382,7 +339,6 @@ mod pruebas {
         let mundo = n.geografia.as_ref().unwrap().mundo();
         let paso = mundo.relieve().unwrap().paso();
 
-        // Junto a un vado (que no esté junto al agua quieta): el centro no se mueve y el vado va en el recorte.
         let vado = mundo.rios().iter().flat_map(|r| r.vados.iter()).map(de_pb).find(|v| !Muestras::de(mundo.relieve().unwrap()).mas_agua_que_tierra(*v, metros_a_milesimas(LADO_PEQUENA))).expect("un vado en tierra");
         let (centro, r) = n.lugar_de_batalla(&batalla(&n, vado, 1)).expect("con relieve hay recorte");
         assert_eq!(centro, vado);
@@ -397,11 +353,9 @@ mod pruebas {
         let bytes = prost::Message::encoded_len(&r);
         assert!(bytes < 9_000, "la pequeña ocupa unos 7 KB, no {bytes}");
 
-        // La grande lee más mundo.
         let (_, grande) = n.lugar_de_batalla(&batalla(&n, vado, 6)).unwrap();
         assert_eq!(grande.lado as i64, metros_a_milesimas(LADO_GRANDE + 2 * ANILLO));
 
-        // En el agua, junto a la costa: el centro se va a tierra hasta que el área jugable tenga más tierra que agua.
         let lado = metros_a_milesimas(LADO_PEQUENA);
         let mut m = Muestras::de(mundo.relieve().unwrap());
         let (ancho, alto) = mundo.tamano();
@@ -414,7 +368,6 @@ mod pruebas {
         assert!(!m.mas_agua_que_tierra(centro, lado), "más tierra que agua tras apartarse");
         assert!(r.relieve.unwrap().agua.iter().any(|&a| a > 0), "lleva el agua de la que se apartó");
 
-        // Pegado a un río sin vado cerca: el centro se aparta del cauce lo que mide medio río más la placa con su margen.
         let sin_vado = mundo
             .rios()
             .iter()

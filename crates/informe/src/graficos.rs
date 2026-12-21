@@ -1,19 +1,15 @@
-//! Gráficos SVG hechos a mano: línea, barras agrupadas, histograma y mapa.
-
 use std::fmt::Write;
 
 use crate::{esc, num, Grafico, Mapa, TipoGrafico};
 
 const W: f64 = 480.0;
 const H: f64 = 300.0;
-const MI: f64 = 54.0; // margen izquierdo
+const MI: f64 = 54.0;
 const MD: f64 = 12.0;
 const MS: f64 = 12.0;
-const MB: f64 = 48.0; // margen inferior: marcas y título del eje
-/// Colores de serie: clases `s0`..`s5` (trazo) y `f0`..`f5` (relleno) del CSS de la página.
+const MB: f64 = 48.0;
 const N_COLORES: usize = 6;
 
-/// Rango de un eje y paso de las marcas.
 struct Escala {
     lo: f64,
     hi: f64,
@@ -21,7 +17,6 @@ struct Escala {
 }
 
 impl Escala {
-    /// Escala "redonda" que cubre [min, max]; con `cero` el rango incluye el 0.
     fn nueva(mut min: f64, mut max: f64, cero: bool) -> Escala {
         if cero {
             min = min.min(0.0);
@@ -53,28 +48,23 @@ impl Escala {
         (0..=n).map(|i| self.lo + i as f64 * self.paso).collect()
     }
 
-    /// Posición de `v` entre `a` (en `lo`) y `b` (en `hi`).
     fn pos(&self, v: f64, a: f64, b: f64) -> f64 {
         a + (v - self.lo) / (self.hi - self.lo) * (b - a)
     }
 }
 
-/// Coordenada con un decimal.
 fn c(v: f64) -> String {
     format!("{v:.1}")
 }
 
-/// Color recibido del JSON reducido a los caracteres de un color CSS (nada de inyectar estilos).
 fn color_seguro(s: &str) -> String {
     s.chars().filter(|ch| ch.is_ascii_alphanumeric() || "#(),.% -".contains(*ch)).collect()
 }
 
-/// Puntos finitos de una serie (descarta lo que no sea un número).
 fn limpios(puntos: &[(f64, f64)]) -> Vec<(f64, f64)> {
     puntos.iter().copied().filter(|(x, y)| x.is_finite() && y.is_finite()).collect()
 }
 
-/// Leyenda HTML con una muestra de color por serie.
 fn leyenda(g: &Grafico) -> String {
     let mut s = String::from("<ul class=\"leyenda\">");
     for (i, serie) in g.series.iter().enumerate() {
@@ -83,7 +73,6 @@ fn leyenda(g: &Grafico) -> String {
     s + "</ul>"
 }
 
-/// Un gráfico completo (título, SVG y leyenda), o un aviso si no hay datos.
 pub fn grafico(g: &Grafico) -> String {
     let series: Vec<Vec<(f64, f64)>> = g.series.iter().map(|s| limpios(&s.puntos)).collect();
     let mut o = format!("<section class=\"grafico\"><h3>{}</h3>", esc(&g.titulo));
@@ -102,7 +91,6 @@ pub fn grafico(g: &Grafico) -> String {
     o + "</section>"
 }
 
-/// Rejilla horizontal, marcas del eje Y, ejes y títulos de ambos ejes.
 fn marco(o: &mut String, g: &Grafico, ey: &Escala) {
     let (y0, y1) = (MS, H - MB);
     for v in ey.marcas() {
@@ -173,12 +161,10 @@ fn lineas(o: &mut String, g: &Grafico, series: &[Vec<(f64, f64)>]) {
     }
 }
 
-/// Mínimo y máximo de una lista no vacía de números.
 fn rango(it: impl Iterator<Item = f64>) -> (f64, f64) {
     it.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)))
 }
 
-/// Barras agrupadas por categoría (valor de x); `hueco` es la fracción de ancho que se deja libre.
 fn barras(o: &mut String, g: &Grafico, series: &[Vec<(f64, f64)>], hueco: f64) {
     let mut cats: Vec<f64> = Vec::new();
     for &(x, _) in series.iter().flatten() {
@@ -193,7 +179,7 @@ fn barras(o: &mut String, g: &Grafico, series: &[Vec<(f64, f64)>], hueco: f64) {
     let ancho_cat = (W - MD - MI) / cats.len() as f64;
     let ancho_barra = ancho_cat * (1.0 - hueco) / series.len() as f64;
     let base = ey.pos(0.0, H - MB, MS);
-    let cada = cats.len().div_ceil(12); // unas 12 etiquetas visibles como mucho
+    let cada = cats.len().div_ceil(12);
     for (j, &cat) in cats.iter().enumerate() {
         let x0 = MI + j as f64 * ancho_cat + ancho_cat * hueco / 2.0;
         if j % cada == 0 {
@@ -221,7 +207,6 @@ fn barras(o: &mut String, g: &Grafico, series: &[Vec<(f64, f64)>], hueco: f64) {
     }
 }
 
-/// Mapa del mundo con sus capas; `None` si el tamaño no es válido.
 pub fn mapa(m: &Mapa) -> Option<String> {
     if !(m.ancho.is_finite() && m.alto.is_finite() && m.ancho > 0.0 && m.alto > 0.0) {
         return None;

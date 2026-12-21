@@ -1,17 +1,3 @@
-//! Las órdenes del jugador del contrato 05 (`orders.proto`) como comandos del núcleo, con sus ids de texto (`<prefijo>-<n>`, `proyeccion::ids`), y la orden genérica de administración.
-//!
-//! - La **autorización** no es de aquí: la aplica el núcleo con el actor de la petición (el cliente) y su `admin`. Lo único que esta traducción decide por su cuenta es que la
-//!   orden de administración (`OrdenDeAdministracion`) solo la da una sesión de administración (`no_autorizado` en cualquier otra).
-//! - Lo que el contrato deja implícito se resuelve preguntando al mundo ([`Consulta`]): el héroe de la cuenta (`fundar`, `guardar_loadout`, `pasar_a_viveres`…), su columna, la plaza
-//!   a la que se marcha, la plaza o avanzada donde repostar (la más cercana a la puerta si no viene `lugar_id`), el campamento donde está, el pueblo o la avanzada de una obra y la
-//!   batalla de un UUID.
-//! - Un id que no tiene la forma de su entidad se rechaza con el código de «desconocida» de esa entidad (`heroe.desconocido`…); un valor fuera de un catálogo cerrado (recurso, tropa,
-//!   cargo, política, tipo de carro…), con `orden.forma_invalida`. Lo demás (que la entidad exista, las cantidades) lo valida el núcleo.
-//! - Desde 6D y 6E (2026-10-25) toda orden del contrato tiene su comando en el núcleo: ya ninguna sale `orden.no_disponible` (el código sigue en el catálogo para una orden nueva del
-//!   contrato que aún no tenga sistema). El `match` sobre `Cuerpo` no tiene comodín: una orden nueva del contrato no compila hasta clasificarla.
-//!
-//! La tabla orden ↔ comando, con lo que cada una ignora, está en `Docs/Mechanics/Comandos_Parametros.md`.
-
 use crate::comando::{rechazos, AccionReloj, Comando, LadoDelFondo, ObjetivoAtaque, OrigenIntel, PagarCon, Peticion, Respuesta, TipoInformeRegion, TipoRumor, PETICION_ID_MAX};
 use crate::estado_militar::{Aspecto, Relacion};
 use crate::nucleo::Nucleo;
@@ -35,34 +21,22 @@ use mercenarios::{Objetivo as ObjetivoMercenario, TipoOrden, Trabajo};
 use pb::orden::Cuerpo;
 use prost_types::{value::Kind, Struct};
 
-/// Lo que es una obra de mapa del contrato (`obra-N`): el pueblo o la avanzada que se levanta, se mejora o se repara.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Obra {
     Pueblo,
     Avanzada,
 }
 
-/// Lo que la traducción pregunta al mundo para resolver lo que la orden deja implícito. Lo implementa [`Nucleo`]; las pruebas, un mundo de mentira.
 pub trait Consulta {
-    /// La versión del mundo, para el rechazo.
     fn version(&self) -> u64;
-    /// El héroe de una cuenta (uno por cuenta y partida; no cuenta el de campo de la administración).
     fn heroe_de_cuenta(&self, cuenta: &str) -> Option<u64>;
-    /// La columna del héroe.
     fn columna_de(&self, heroe: u64) -> Option<u64>;
-    /// Dónde está la plaza: la posición donde termina una marcha «a un asentamiento» (queda dentro de la puerta).
     fn posicion_de_plaza(&self, plaza: u64) -> Option<Punto>;
-    /// La plaza o la avanzada operativa más cercana a la puerta de la columna del héroe (`Ubicacion::Asentamiento` o `Ubicacion::Avanzada`).
     fn lugar_de_repostar(&self, heroe: u64) -> Option<Ubicacion>;
-    /// El campamento de mercenarios donde está el héroe, dentro o a su puerta.
     fn campamento_del_heroe(&self, heroe: u64) -> Option<u32>;
-    /// Si `id` es un pueblo, una avanzada o ninguno.
     fn obra(&self, id: u64) -> Option<Obra>;
-    /// El id del núcleo de una batalla por su UUID.
     fn batalla(&self, uuid: &str) -> Option<u64>;
-    /// El índice de un alijo del artefacto por su id (el del contrato).
     fn alijo(&self, id: &str) -> Option<u32>;
-    /// El índice de una tecnología del catálogo por su id (el del contrato).
     fn tecnologia(&self, id: &str) -> Option<u8>;
 }
 
@@ -99,7 +73,6 @@ impl Consulta for Nucleo {
     }
 }
 
-/// El sigilo de `crear_faccion`, pieza a pieza: que cada una sea del catálogo lo mira el núcleo (`faccion.sigilo_invalido`).
 fn sigilo(s: &pb::orden_crear_faccion::Sigilo) -> politica::sigilo::Sigilo {
     politica::sigilo::Sigilo {
         forma: s.forma_id.clone(),
@@ -113,11 +86,8 @@ fn sigilo(s: &pb::orden_crear_faccion::Sigilo) -> politica::sigilo::Sigilo {
     }
 }
 
-/// De la orden del contrato a la petición del núcleo. `Err` = rechazo sin pasar por el núcleo (no deja rastro). `bot`: la sesión es `CLIENTE_BOT` (una cuenta de bot): el héroe que
-/// crea nace bot (lo decide la cuenta, no el cliente; Proyecciones §4, 2026-11-01).
 pub fn traducir(mundo: &dyn Consulta, orden: &pb::Orden, cliente: &str, admin: bool, bot: bool) -> Result<Peticion, Respuesta> {
     let x = Ctx { mundo, cliente, bot };
-    // La `peticion_id` que manda el cliente se guarda para la idempotencia: con tope. (Las que arma el núcleo para el servidor de batalla no pasan por aquí.)
     if orden.peticion_id.is_empty() {
         return Err(x.no(rechazos::ORDEN_FORMA_INVALIDA, "la peticion_id no puede estar vacía"));
     }
@@ -150,15 +120,12 @@ impl Ctx<'_> {
         parse(texto).ok_or_else(|| self.no(codigo, texto))
     }
 
-    // ───────────────────────────── Entidades ─────────────────────────────
-
     fn grupo(&self, s: &str) -> R<u64> {
         self.id(ids::parse_grupo, rechazos::GRUPO_INVITACION_CADUCADA, s)
     }
     fn heroe(&self, s: &str) -> R<u64> {
         self.id(ids::parse_heroe, rechazos::HEROE_DESCONOCIDO, s)
     }
-    /// `pagar_con` de una orden que lo admite sin él (`almacenPersonal` | `carro`); otro valor, `orden.forma_invalida`.
     fn pagar_con(&self, s: Option<&str>) -> R<Option<PagarCon>> {
         match s {
             None => Ok(None),
@@ -167,7 +134,6 @@ impl Ctx<'_> {
             Some(otro) => self.forma(format!("forma de pago desconocida: {otro}")),
         }
     }
-    /// `pagar_con` de un contrato de mercenario: además de las de [`Self::pagar_con`], `monedas`, `almacenPlaza`, `fondoPlaza` y `vale`.
     fn pagar_con_de_contrato(&self, s: Option<&str>) -> R<Option<PagarCon>> {
         match s {
             Some("monedas") => Ok(Some(PagarCon::Monedas)),
@@ -177,7 +143,6 @@ impl Ctx<'_> {
             _ => self.pagar_con(s),
         }
     }
-    /// Un hueco del equipo (`arma` | `casco` | `torso` | `guantes` | `pantalones` | `botas` | `montura`); otro valor, `orden.forma_invalida`.
     fn hueco(&self, s: &str) -> R<Hueco> {
         Ok(match s {
             "arma" => Hueco::Arma,
@@ -190,7 +155,6 @@ impl Ctx<'_> {
             otro => return self.forma(format!("hueco del equipo desconocido: {otro}")),
         })
     }
-    /// El cultivo de una aldea (`trigo`, el de sin él, | `vid` | `oliva`); otro valor, `orden.forma_invalida`.
     fn cultivo(&self, s: Option<&str>) -> R<Cultivo> {
         match s {
             None => Ok(Cultivo::Trigo),
@@ -239,7 +203,6 @@ impl Ctx<'_> {
     fn faccion(&self, s: &str) -> R<u32> {
         self.id(ids::parse_faccion, rechazos::ORDEN_FORMA_INVALIDA, s)
     }
-    /// El dueño de una misión: `heroe-N`, `as-N` o `f-N` (Misiones §4).
     fn dueno_de_mision(&self, s: &str) -> R<crate::misiones::Dueno> {
         use crate::misiones::Dueno;
         if let Some(h) = ids::parse_heroe(s) {
@@ -268,12 +231,10 @@ impl Ctx<'_> {
     fn tecnologia(&self, id: &str) -> R<u8> {
         self.mundo.tecnologia(id).ok_or_else(|| self.no(rechazos::TECNOLOGIA_DESCONOCIDA, id))
     }
-    /// `aeda-rN`: un Aeda residente (6E). Lo que no tiene esa forma no vive en ninguna plaza.
     fn aeda_residente(&self, s: &str) -> R<u32> {
         self.id(ids::parse_aeda_residente, rechazos::EPICA_NO_VIVE_AQUI, s)
     }
 
-    /// `ed-<plaza>-<n>`: el edificio `n` de esa plaza.
     fn edificio(&self, plaza: u64, s: &str) -> R<u32> {
         match ids::parse_edificio(s) {
             Some((p, n)) if p == plaza => Ok(n),
@@ -281,7 +242,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// `recinto-<plaza>-<n>`: el recinto `n` de esa plaza.
     fn recinto(&self, plaza: u64, s: &str) -> R<u32> {
         match ids::parse_recinto(s) {
             Some((p, n)) if p == plaza => Ok(n),
@@ -289,13 +249,11 @@ impl Ctx<'_> {
         }
     }
 
-    /// `obra-N`: el pueblo o la avanzada de esa obra.
     fn obra(&self, s: &str) -> R<(Obra, u64)> {
         let id = self.id(ids::parse_obra, rechazos::OBRA_DE_MAPA_DESCONOCIDA, s)?;
         self.mundo.obra(id).map(|o| (o, id)).ok_or_else(|| self.no(rechazos::OBRA_DE_MAPA_DESCONOCIDA, s))
     }
 
-    /// El héroe de la cuenta que da la orden: la del contrato no lo nombra porque solo hay uno.
     fn mi_heroe(&self) -> R<u64> {
         self.mundo.heroe_de_cuenta(self.cliente).ok_or_else(|| self.no(rechazos::HEROE_DESCONOCIDO, "la cuenta no tiene héroe"))
     }
@@ -303,8 +261,6 @@ impl Ctx<'_> {
     fn columna(&self, heroe: u64) -> R<u64> {
         self.mundo.columna_de(heroe).ok_or_else(|| self.no(rechazos::HEROE_SIN_COLUMNA, "el héroe no va en ninguna columna"))
     }
-
-    // ───────────────────────────── Catálogos y cantidades ─────────────────────────────
 
     fn recurso(&self, s: &str) -> R<Recurso> {
         Recurso::desde_nombre(s).map_or_else(|| self.forma(format!("recurso desconocido: {s}")), Ok)
@@ -335,12 +291,10 @@ impl Ctx<'_> {
         }
     }
 
-    /// La política opcional de una salida: sin ella, nadie se une.
     fn politica_o_rechazar(&self, s: Option<&str>) -> R<Politica> {
         s.map_or(Ok(Politica::Rechazar), |s| self.politica(s))
     }
 
-    /// `lado` de `aportar_a_refundacion` y `retirar_de_refundacion`: `almacen | carro`.
     fn lado_del_fondo(&self, s: &str) -> R<LadoDelFondo> {
         match s {
             "almacen" => Ok(LadoDelFondo::Almacen),
@@ -357,7 +311,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// `modo` de `encargar_caravana`: `ruta | envio`.
     fn modo_de_encargo(&self, s: &str) -> R<Modo> {
         match s {
             "ruta" => Ok(Modo::Ruta),
@@ -366,7 +319,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// `tipo` de `comprar_informe_region`: `plazas | ordenes`.
     fn tipo_de_informe_region(&self, s: &str) -> R<TipoInformeRegion> {
         match s {
             "plazas" => Ok(TipoInformeRegion::Plazas),
@@ -382,8 +334,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// Lo que hace la caravana en una punta del encargo; sin parada, no recoge ni deja nada.
-    /// Las paradas de la ruta compuesta después del destino (2026-11-23), cada una con su plaza.
     fn mas_paradas(&self, ps: &[pb::ParadaEncargoEn]) -> R<Vec<(u64, Parada)>> {
         ps.iter().map(|p| Ok((self.plaza(&p.asentamiento_id)?, self.parada(p.parada.as_ref())?))).collect()
     }
@@ -410,22 +360,18 @@ impl Ctx<'_> {
         p.map_or_else(|| self.forma("falta la posición"), |p| Ok(Punto::new(p.x, p.y)))
     }
 
-    /// `trabajo` de `contratar_mercenario`: `temporal | permanente | servicio_personal`.
     fn trabajo(&self, s: &str) -> R<Trabajo> {
         Trabajo::TODOS.into_iter().find(|t| t.id() == s).map_or_else(|| self.forma(format!("trabajo de mercenario desconocido: {s}")), Ok)
     }
 
-    /// `tipo` de `ordenar_mercenario`: `guardar | atacar | unirse`.
     fn tipo_de_orden(&self, s: &str) -> R<TipoOrden> {
         TipoOrden::desde_id(s).map_or_else(|| self.forma(format!("orden de mercenario desconocida: {s}")), Ok)
     }
 
-    /// Los días de un plazo de contrato: que quepan en un byte; que sea uno de la tabla lo mira el núcleo (`mercenario.plazo_invalido`).
     fn dias(&self, n: u32) -> R<u8> {
         u8::try_from(n).map_or_else(|_| self.forma(format!("plazo fuera de rango: {n} días")), Ok)
     }
 
-    /// El objetivo de un contrato o de una orden de mercenario (`ObjetivoMercenario`).
     fn objetivo_mercenario(&self, o: Option<&pb::ObjetivoMercenario>) -> R<ObjetivoMercenario> {
         use pb::objetivo_mercenario::Tipo;
         Ok(match o.and_then(|x| x.tipo.as_ref()) {
@@ -442,7 +388,6 @@ impl Ctx<'_> {
         })
     }
 
-    /// La taberna de una compra de intel: `{tipo: asentamiento | campamento, id}`.
     fn origen_de_intel(&self, o: Option<(&str, &str)>) -> R<OrigenIntel> {
         match o {
             Some(("asentamiento", id)) => Ok(OrigenIntel::Plaza(self.plaza(id)?)),
@@ -452,14 +397,9 @@ impl Ctx<'_> {
         }
     }
 
-    // ───────────────────────────── El comando de cada orden ─────────────────────────────
-
     fn comando(&self, cuerpo: &Cuerpo, admin: bool) -> R<Comando> {
         Ok(match cuerpo {
-            // ── Presencia y héroe ──
             Cuerpo::CrearHeroe(o) => {
-                // El nombre se guarda (2026-10-27; sin espacios a los lados, vacío = «Héroe N») y la clase la valida el núcleo contra `CLASES_HEROE` (2026-11-12). El género y
-                // el avatar se guardan desde el 2026-11-13 (pedido del autor): género vacío = masculino; las piezas las mira el núcleo por su forma, sin catálogo.
                 let nombre = Some(o.display_name.trim().to_owned()).filter(|x| !x.is_empty());
                 let controlador = if self.bot { Controlador::Bot } else { Controlador::Humano };
                 let femenino = match o.genero.as_str() {
@@ -509,7 +449,6 @@ impl Ctx<'_> {
             Cuerpo::ForjarObjeto(o) => Comando::ForjarObjeto { heroe: self.mi_heroe()?, objeto: o.objeto.clone() },
             Cuerpo::UsarObjeto(o) => Comando::UsarObjeto { heroe: self.mi_heroe()?, casilla: o.casilla, escuadra: o.escuadron_id.as_deref().map(|e| self.escuadra(e)).transpose()? },
             Cuerpo::ConfigurarForja(o) => {
-                // La forja se abre a los tres grupos de fuera de la puerta; los Aedas no forjan (Heroe_Y_Tropa §4.6).
                 let grupo = match politica::Grupo::desde_nombre(&o.grupo) {
                     Some(g @ (politica::Grupo::Aliados | politica::Grupo::Neutrales | politica::Grupo::Enemigos)) => g,
                     Some(politica::Grupo::Aedas) | None => return self.forma(format!("grupo de la forja desconocido: {}", o.grupo)),
@@ -521,7 +460,6 @@ impl Ctx<'_> {
             Cuerpo::PasarAViveres(o) => Comando::PasarAViveres { heroe: self.mi_heroe()?, cantidad: o.cantidad },
             Cuerpo::AsignarEscolta(o) => Comando::AsignarEscolta { caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)?, escuadras: self.escuadras(&o.escuadron_ids)? },
             Cuerpo::QuitarEscolta(o) => {
-                // Sin escuadrones, retira todas las que cedió.
                 let escuadras = if o.escuadron_ids.is_empty() { None } else { Some(self.escuadras(&o.escuadron_ids)?) };
                 Comando::QuitarEscolta { caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)?, escuadras }
             }
@@ -539,11 +477,9 @@ impl Ctx<'_> {
                 Comando::RepostarEnCampamento { heroe, campamento: self.campamento_o_el_del(heroe, o.campamento_id.as_deref())? }
             }
 
-            // ── Columnas y convocatorias ──
             Cuerpo::MarcharA(o) => {
                 use pb::orden_marchar_a::objetivo::Tipo;
                 let heroe = self.heroe(&o.heroe_id)?;
-                // Marchar a un asentamiento es marchar a su plaza: queda dentro del `radioPuerta`.
                 let destino = match o.objetivo.as_ref().and_then(|x| x.tipo.as_ref()) {
                     Some(Tipo::Punto(p)) => Punto::new(p.x, p.y),
                     Some(Tipo::AsentamientoId(s)) => self.mundo.posicion_de_plaza(self.plaza(s)?).ok_or_else(|| self.no(rechazos::ASENTAMIENTO_DESCONOCIDO, s.as_str()))?,
@@ -566,7 +502,6 @@ impl Ctx<'_> {
             Cuerpo::Fundar(_) => Comando::Fundar { ejercito: self.columna(self.mi_heroe()?)? },
             Cuerpo::SalirAlMundo(o) => Comando::SalirAlMundo { asentamiento: self.plaza(&o.asentamiento_id)?, heroe: self.heroe(&o.heroe_id)?, escuadras: self.escuadras(&o.escuadron_ids)?, carga: self.cantidades(o.carga.as_ref())? },
             Cuerpo::MovilizarEjercito(o) => {
-                // El ejército sale sin destino (Presencia_Y_Convocatoria): el `objetivo` de la orden se rechaza en vez de ignorarse; después, `marchar_a`.
                 if o.objetivo.is_some() {
                     return Err(self.no(rechazos::OBJETIVO_NO_SOPORTADO, "el ejército sale sin destino: después, marchar_a"));
                 }
@@ -596,7 +531,6 @@ impl Ctx<'_> {
             Cuerpo::SalirDeAsentamiento(o) => Comando::SalirDeAsentamiento { asentamiento: self.plaza(&o.asentamiento_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::Guarnecer(o) => Comando::Guarnecer { asentamiento: self.plaza(&o.asentamiento_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::EntrarEnCampamento(o) => Comando::EntrarEnCampamento { campamento: self.campamento(&o.campamento_id)?, heroe: self.heroe(&o.heroe_id)? },
-            // `OrdenUnirseAEjercito` no trae carga (la del TypeScript tampoco): se une sin sacarla de su plaza.
             Cuerpo::UnirseAEjercito(o) => {
                 Comando::UnirseAEjercito { asentamiento: self.plaza(&o.asentamiento_id)?, heroe: self.heroe(&o.heroe_id)?, ejercito: self.ejercito(&o.ejercito_id)?, escuadras: self.escuadras(&o.escuadron_ids)?, carga: vec![] }
             }
@@ -639,7 +573,6 @@ impl Ctx<'_> {
             Cuerpo::CancelarConvocatoria(o) => Comando::CancelarConvocatoria { heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::PartirConvocatoria(o) => Comando::PartirConvocatoria { heroe: self.heroe(&o.heroe_id)?, caravana_fundacion: o.caravana_fundacion_id.as_deref().map(|c| self.caravana(c)).transpose()? },
 
-            // ── Encuentros, combate y batalla ──
             Cuerpo::Perseguir(o) => {
                 use pb::orden_perseguir::objetivo::Tipo;
                 let objetivo = match o.objetivo.as_ref().and_then(|x| x.tipo.as_ref()) {
@@ -683,10 +616,8 @@ impl Ctx<'_> {
             Cuerpo::BajarseDeBatalla(o) => Comando::BajarseDeBatalla { heroe: self.mi_heroe()?, batalla: self.batalla(&o.battle_id)? },
             Cuerpo::ElegirEscuadrasDeBatalla(o) => Comando::ElegirEscuadrasDeBatalla { heroe: self.mi_heroe()?, batalla: self.batalla(&o.battle_id)?, escuadras: self.escuadras(&o.escuadron_ids)? },
 
-            // ── Avanzadas ──
             Cuerpo::ColocarAvanzada(o) => Comando::ColocarAvanzada { asentamiento: self.plaza(&o.asentamiento_id)?, heroe: self.heroe(&o.heroe_id)?, posicion: self.punto(o.posicion.as_ref())? },
             Cuerpo::EntregarEnObra(o) => {
-                // `materiales` se ignora: el núcleo entrega lo que falta, hasta lo que lleve la columna y sus caravanas adjuntas.
                 let ejercito = self.columna(self.heroe(&o.heroe_id)?)?;
                 match self.obra(&o.obra_id)? {
                     (Obra::Pueblo, pueblo) => Comando::EntregarMateriales { ejercito, pueblo },
@@ -697,7 +628,6 @@ impl Ctx<'_> {
                 let heroe = self.heroe(&o.heroe_id)?;
                 match self.obra(&o.obra_id)? {
                     (Obra::Avanzada, avanzada) => Comando::CancelarObraDeAvanzada { heroe, avanzada },
-                    // La de un pueblo (2026-11-19): la de levantarlo, o la subida de nivel de uno activo (su obra lleva el id del pueblo).
                     (Obra::Pueblo, pueblo) => Comando::CancelarObraDePueblo { pueblo },
                 }
             }
@@ -713,9 +643,7 @@ impl Ctx<'_> {
             Cuerpo::EntrarEnAvanzada(o) => Comando::EntrarEnAvanzada { avanzada: self.avanzada(&o.avanzada_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::SalirDeAvanzada(o) => Comando::SalirDeAvanzada { avanzada: self.avanzada(&o.avanzada_id)?, heroe: self.heroe(&o.heroe_id)? },
 
-            // ── Acceso y murallas ──
             Cuerpo::FijarPuerta(o) => {
-                // `cerrada_a` son los grupos a los que se cierra (los vasallos y los señores van con los aliados); repetidos, una vez.
                 let grupos = o.cerrada_a.iter().map(|g| politica::Grupo::desde_nombre(g).map_or_else(|| self.forma(format!("grupo de la puerta desconocido: {g}")), Ok)).collect::<R<Vec<_>>>()?;
                 Comando::FijarPuerta { heroe: self.heroe(&o.heroe_id)?, asentamiento: self.plaza(&o.asentamiento_id)?, cerrada_a: politica::Grupos::de(grupos) }
             }
@@ -734,9 +662,6 @@ impl Ctx<'_> {
                 Comando::AbandonarRecinto { asentamiento: plaza, recinto: self.recinto(plaza, &o.recinto_id)? }
             }
 
-            // ── Economía y construcción de una plaza ──
-            // El `cargo` de las órdenes de obras (Gobernador o Maestro de Obras) no viaja al núcleo: la matriz (5E) acepta al titular de cualquiera de los dos, residente y dentro; el de
-            // activar una política y el de las murallas, sí (la matriz comprueba que sea el titular de ese cargo y la orden, que sirva para lo que pide).
             Cuerpo::AnadirEdificioManualmente(o) => {
                 let tipo = Tipo::desde_nombre(&o.tipo).map_or_else(|| self.forma(format!("tipo de edificio desconocido: {}", o.tipo)), Ok)?;
                 Comando::AnadirEdificio { asentamiento: self.plaza(&o.asentamiento_id)?, tipo }
@@ -786,7 +711,6 @@ impl Ctx<'_> {
             Cuerpo::SolicitarAscenso(o) => Comando::SolicitarAscenso { asentamiento: self.plaza(&o.asentamiento_id)? },
             Cuerpo::ActivarPolitica(o) => Comando::ActivarPolitica { asentamiento: self.plaza(&o.asentamiento_id)?, politica: o.politica_id.clone(), cargo: self.cargo(&o.cargo)? },
 
-            // ── Comercio ──
             Cuerpo::ProponerTrueque(o) => {
                 let lineas_a = o.lineas_a.iter().map(|l| Ok((self.recurso(&l.recurso)?, l.cantidad))).collect::<R<_>>()?;
                 let lineas_b = o.lineas_b.iter().map(|l| Ok((self.recurso(&l.recurso)?, l.cantidad))).collect::<R<_>>()?;
@@ -845,7 +769,6 @@ impl Ctx<'_> {
             Cuerpo::ReservarCaravana(o) => Comando::ReservarCaravana { caravana: self.caravana(&o.caravana_id)?, reservada: o.reservada },
             Cuerpo::RenombrarCaravana(o) => Comando::RenombrarCaravana { caravana: self.caravana(&o.caravana_id)?, nombre: o.nombre.clone() },
             Cuerpo::PrepararCaravana(o) => {
-                // La escolta puede cederse en el mismo lanzamiento (como `asignar_escolta`, con `heroe_id` como quien cede); sin escuadras, no hay escolta nueva.
                 let escolta = if o.escolta_escuadron_ids.is_empty() { None } else { Some((self.heroe(&o.heroe_id)?, self.escuadras(&o.escolta_escuadron_ids)?)) };
                 Comando::PrepararCaravana { caravana: self.caravana(&o.caravana_id)?, destino: self.plaza(&o.destino_asentamiento_id)?, carga: self.cantidades(o.carga.as_ref())?, salir_en: o.salir_en, escolta }
             }
@@ -882,7 +805,6 @@ impl Ctx<'_> {
             Cuerpo::DetenerEncargo(o) => Comando::DetenerEncargo { caravana: self.caravana(&o.caravana_id)? },
             Cuerpo::TomarOrdenADistancia(o) => Comando::TomarOrdenADistancia { asentamiento: self.plaza(&o.asentamiento_id)?, orden: self.orden_de_mercado(&o.orden_id)?, cantidad: o.cantidad },
 
-            // ── Pueblos extractores ──
             Cuerpo::MarcarPueblo(o) => Comando::MarcarPueblo { asentamiento: self.plaza(&o.asentamiento_id)?, nodo: self.nodo(&o.nodo_id)? },
             Cuerpo::DestruirPueblo(o) => Comando::DestruirPueblo { pueblo: self.pueblo(&o.pueblo_id)? },
             Cuerpo::ReponerCarroDeAcarreo(o) => Comando::ReponerCarro { pueblo: self.pueblo(&o.pueblo_id)? },
@@ -911,7 +833,6 @@ impl Ctx<'_> {
             Cuerpo::Bloquear(o) => Comando::Bloquear { heroe: self.mi_heroe()?, nombre: o.nombre.clone() },
             Cuerpo::Desbloquear(o) => Comando::Desbloquear { heroe: self.mi_heroe()?, otro: self.heroe(&o.heroe_id)? },
 
-            // ── Administración ──
             Cuerpo::FijarMisionesUnicas(o) => Comando::FijarMisionesUnicas { catalogo: o.catalogo.clone() },
             Cuerpo::Administracion(o) => {
                 if !admin {
@@ -920,7 +841,6 @@ impl Ctx<'_> {
                 self.administracion(&o.codigo, o.parametros.as_ref().unwrap_or(&Struct::default()))?
             }
 
-            // ── La Facción, la ciudadanía y la residencia (sistema 5, 5B) ──
             Cuerpo::CrearFaccion(o) => Comando::CrearFaccion { heroe: self.mi_heroe()?, nombre: o.nombre.clone(), sigilo: o.sigilo.as_ref().map(sigilo) },
             Cuerpo::SolicitarIngreso(o) => Comando::SolicitarIngreso { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)? },
             Cuerpo::CancelarSolicitud(o) => Comando::CancelarSolicitud { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)? },
@@ -931,19 +851,16 @@ impl Ctx<'_> {
             Cuerpo::CambiarResidencia(o) => Comando::CambiarResidencia { heroe: self.heroe(&o.heroe_id)?, asentamiento: self.plaza(&o.destino_id)? },
             Cuerpo::ResidirEnCampamento(o) => Comando::ResidirEnCampamento { heroe: self.heroe(&o.heroe_id)?, campamento: self.campamento(&o.campamento_id)? },
             Cuerpo::DejarResidencia(o) => Comando::DejarResidencia { heroe: self.heroe(&o.heroe_id)? },
-            // ── La capital y el nombre de la plaza (5C) ──
             Cuerpo::DesignarCapital(o) => Comando::DesignarCapital { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, asentamiento: self.plaza(&o.asentamiento_id)? },
             Cuerpo::RenombrarAsentamiento(o) => Comando::RenombrarAsentamiento { heroe: self.mi_heroe()?, asentamiento: self.plaza(&o.asentamiento_id)?, nombre: o.nombre.clone() },
             Cuerpo::RenombrarPueblo(o) => Comando::RenombrarPueblo { heroe: self.mi_heroe()?, pueblo: self.pueblo(&o.pueblo_id)?, nombre: o.nombre.clone() },
 
-            // ── Las relaciones entre Facciones (5D) ──
             Cuerpo::ProponerRelacion(o) => {
                 let vasallaje = match o.tipo.as_str() {
                     "alianza" => false,
                     "vasallaje" => true,
                     otro => return self.forma(format!("una propuesta es de alianza o de vasallaje, no «{otro}»")),
                 };
-                // Sin tributo, trigo a 0 (`proponerRelacion` sin `tributo`); con uno de los dos campos, el otro toma su valor por defecto.
                 let tributo = match (o.tributo_recurso.as_deref(), o.tributo_cantidad) {
                     (None, None) => None,
                     (r, n) => Some((r.map_or(Ok(Recurso::Trigo), |r| self.recurso(r))?, n.unwrap_or(0))),
@@ -961,7 +878,6 @@ impl Ctx<'_> {
             Cuerpo::AdmitirOtrasFacciones(o) => Comando::AdmitirOtrasFacciones { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, admitir: o.admitir },
             Cuerpo::AlternarReabastecerAliados(o) => Comando::AlternarReabastecerAliados { asentamiento: self.plaza(&o.asentamiento_id)?, permitido: o.permitido },
 
-            // ── La anexión y la fusión (5F) ──
             Cuerpo::ProponerAnexion(o) => Comando::ProponerAnexion { heroe: self.mi_heroe()?, absorbente: self.faccion(&o.faccion_a_id)?, absorbida: self.faccion(&o.faccion_b_id)? },
             Cuerpo::ResponderAnexion(o) => Comando::ResponderAnexion { heroe: self.mi_heroe()?, propuesta: self.propuesta(&o.propuesta_id)?, aceptar: o.aceptar },
             Cuerpo::RetirarAnexion(o) => Comando::RetirarAnexion { heroe: self.mi_heroe()?, propuesta: self.propuesta(&o.propuesta_id)? },
@@ -975,7 +891,6 @@ impl Ctx<'_> {
             Cuerpo::ResponderFusion(o) => Comando::ResponderFusion { heroe: self.mi_heroe()?, propuesta: self.propuesta(&o.propuesta_id)?, aceptar: o.aceptar },
             Cuerpo::RetirarFusion(o) => Comando::RetirarFusion { heroe: self.mi_heroe()?, propuesta: self.propuesta(&o.propuesta_id)? },
 
-            // ── La tecnología, los Aedas y los alijos (sistema 6) ──
             Cuerpo::ComprarTecnologiaAeda(o) => Comando::ComprarTecnologiaAeda { heroe: self.mi_heroe()?, asentamiento: self.plaza(&o.asentamiento_id)?, tecnologia: self.tecnologia(&o.tecnologia_id)? },
             Cuerpo::EmpezarEpica(o) => Comando::EmpezarEpica { heroe: self.mi_heroe()?, asentamiento: self.plaza(&o.asentamiento_id)?, aeda: self.aeda_residente(&o.aeda_id)?, tecnologia: self.tecnologia(&o.tecnologia_id)? },
             Cuerpo::AbandonarEpica(o) => Comando::AbandonarEpica { heroe: self.mi_heroe()?, asentamiento: self.plaza(&o.asentamiento_id)?, aeda: self.aeda_residente(&o.aeda_id)? },
@@ -992,7 +907,6 @@ impl Ctx<'_> {
             Cuerpo::CerrarAlmacenACiudadanos(o) => Comando::CerrarAlmacenACiudadanos { asentamiento: self.plaza(&o.asentamiento_id)?, cerrado: o.cerrado },
             Cuerpo::CerrarReclutamientoACiudadanos(o) => Comando::CerrarReclutamientoACiudadanos { asentamiento: self.plaza(&o.asentamiento_id)?, cerrado: o.cerrado },
 
-            // ── Mercenarios por contrato (entrada 48) ──
             Cuerpo::ContratarMercenario(o) => Comando::ContratarMercenario {
                 heroe: self.mi_heroe()?,
                 mercenario: self.heroe(&o.mercenario_id)?,
@@ -1043,14 +957,12 @@ impl Ctx<'_> {
                 Comando::ComprarInformePlaza { heroe: self.mi_heroe()?, origen: self.origen_de_intel(o.origen.as_ref().map(|x| (x.tipo.as_str(), x.id.as_str())))?, asentamiento: self.plaza(&o.asentamiento_id)? }
             }
 
-            // ── Refundación y Caravana de Fundación (5G-b) ──
             Cuerpo::AportarARefundacion(o) => Comando::AportarARefundacion { heroe: self.mi_heroe()?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad, lado: self.lado_del_fondo(&o.lado)? },
             Cuerpo::RetirarDeRefundacion(o) => Comando::RetirarDeRefundacion { heroe: self.mi_heroe()?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad, lado: self.lado_del_fondo(&o.lado)? },
             Cuerpo::ComprarCaravanaDeRefundacion(_) => Comando::ComprarCaravanaDeRefundacion { heroe: self.mi_heroe()? },
             Cuerpo::LanzarCaravanaFundacion(o) => Comando::LanzarCaravanaFundacion { heroe: self.mi_heroe()?, asentamiento: self.plaza(&o.origen_asentamiento_id)? },
             Cuerpo::DesarmarCaravanaFundacion(o) => Comando::DesarmarCaravanaFundacion { heroe: self.mi_heroe()?, caravana: self.caravana(&o.caravana_id)? },
 
-            // ── Almacén personal y caravanas a mano (5G-a) ──
             Cuerpo::GuardarEnAlmacenPersonal(o) => Comando::GuardarEnAlmacenPersonal { heroe: self.mi_heroe()?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad },
             Cuerpo::SacarDelAlmacenPersonal(o) => Comando::SacarDelAlmacenPersonal { heroe: self.mi_heroe()?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad },
             Cuerpo::CargarCaravana(o) => Comando::CargarCaravana {
@@ -1069,15 +981,12 @@ impl Ctx<'_> {
         })
     }
 
-    /// El campamento de la orden o, si no lo dice, aquel en el que está el héroe.
     fn campamento_o_el_del(&self, heroe: u64, id: Option<&str>) -> R<u32> {
         match id {
             Some(s) => self.campamento(s),
             None => self.mundo.campamento_del_heroe(heroe).ok_or_else(|| self.no(rechazos::HEROE_NO_ESTA_EN_EL_CAMPAMENTO, "el héroe no está en ningún campamento")),
         }
     }
-
-    // ───────────────────────────── Administración ─────────────────────────────
 
     fn campo<'p>(&self, p: &'p Struct, k: &str) -> R<&'p Kind> {
         match p.fields.get(k).and_then(|v| v.kind.as_ref()) {
@@ -1086,7 +995,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// El parámetro opcional: ausente o nulo es `None`.
     fn campo_opcional<'p>(&self, p: &'p Struct, k: &str) -> Option<&'p Kind> {
         p.fields.get(k).and_then(|v| v.kind.as_ref()).filter(|v| !matches!(v, Kind::NullValue(_)))
     }
@@ -1106,7 +1014,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// Un número entero (los `Struct` solo llevan `double`: exacto hasta 2⁵³).
     fn entero(&self, p: &Struct, k: &str) -> R<i64> {
         match self.campo(p, k)? {
             Kind::NumberValue(n) if n.fract() == 0.0 && n.abs() <= 9_007_199_254_740_992.0 => Ok(*n as i64),
@@ -1114,7 +1021,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// Un sí o no; sin el campo, no.
     fn logico_opcional(&self, p: &Struct, k: &str) -> R<bool> {
         match self.campo_opcional(p, k) {
             None => Ok(false),
@@ -1137,7 +1043,6 @@ impl Ctx<'_> {
         }
     }
 
-    /// La plaza, el campamento o la columna que nombra un id de texto, como sitio de un héroe.
     fn sitio(&self, s: &str) -> R<Ubicacion> {
         if let Some(a) = ids::parse_asentamiento(s) {
             return u32::try_from(a).map_or_else(|_| self.forma(format!("sitio fuera de rango: {s}")), |a| Ok(Ubicacion::Asentamiento(a)));
@@ -1148,8 +1053,6 @@ impl Ctx<'_> {
         ids::parse_ejercito(s).map_or_else(|| self.forma(format!("sitio desconocido: {s}")), |e| Ok(Ubicacion::Columna(e)))
     }
 
-    /// Las órdenes de administración (`OrdenDeAdministracion.codigo`): una por comando de andamiaje del núcleo, con los ids del contrato y las cantidades en milésimas.
-    /// `Docs/Mechanics/Comandos_Parametros.md` lista los parámetros de cada una.
     fn administracion(&self, codigo: &str, p: &Struct) -> R<Comando> {
         let (t, n) = (|k| self.texto(p, k), |k| self.entero(p, k));
         let heroe = || self.heroe(t("heroe_id")?);

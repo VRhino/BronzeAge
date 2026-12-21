@@ -1,6 +1,3 @@
-//! El cambio parcial de una `Asentamiento` (contrato 05 §5, decisión 2 de 4H): la plaza vista desde dentro viaja con **máscara de campos**, solo lo que cambió. [`mascara`] es lo que calcula
-//! el servidor; [`aplicar`], lo que hace el cliente con el `Cambio` (`campos` y `datos`); [`todos_los_campos`], la máscara de quien reanuda sin saber qué tiene el cliente.
-
 use crate::v1 as pb;
 
 cambio_parcial!(Asentamiento, siempre: [version, version_interior], campos: [

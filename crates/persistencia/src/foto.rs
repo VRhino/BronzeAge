@@ -1,8 +1,3 @@
-//! Fotos: instantánea opaca del estado hasta una `secuencia`, comprimida con zstd, con hash sha256.
-//!
-//! Fichero `foto-<secuencia>.zst`: `"BAF1" | secuencia u64 | instante i64 | sha256 [32] | zstd(datos)`.
-//! El hash cubre `secuencia | instante | datos`, de modo que cualquier byte dañado se detecta.
-
 use base::Instante;
 use sha2::{Digest, Sha256};
 use std::fs::{self, File};
@@ -15,7 +10,6 @@ const NIVEL_ZSTD: i32 = 3;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Foto {
-    /// Última secuencia del registro que ya está reflejada en `datos`.
     pub secuencia: u64,
     pub instante: Instante,
     pub hash: [u8; 32],
@@ -50,7 +44,6 @@ fn nombre(secuencia: u64) -> String {
     format!("foto-{secuencia:020}.zst")
 }
 
-/// Fotos del directorio `(secuencia, ruta)`, de la más antigua a la más reciente.
 pub(crate) fn listar(dir: &Path) -> io::Result<Vec<(u64, PathBuf)>> {
     let mut v = Vec::new();
     for e in fs::read_dir(dir)? {
@@ -67,7 +60,7 @@ pub(crate) fn listar(dir: &Path) -> io::Result<Vec<(u64, PathBuf)>> {
     Ok(v)
 }
 
-/// Escritura atómica: fichero temporal, `sync_all`, renombrar. Un corte deja la foto vieja o la nueva, nunca media.
+// El orden temporal, `sync_all` y renombrar es lo que evita una foto a medias tras un corte.
 pub(crate) fn escribir(dir: &Path, f: &Foto) -> io::Result<()> {
     let comprimido = zstd::bulk::compress(&f.datos, NIVEL_ZSTD)?;
     let tmp = dir.join(temporal(f.secuencia));

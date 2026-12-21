@@ -1,6 +1,3 @@
-//! Catálogo de edificios (`EDIFICIO_CATALOGO`, Doc 4.2.1) y las reglas de construcción que lo acompañan (`NECESIDADES`,
-//! `SCORE_BANDAS`, `EDIFICIOS_UNICOS`…). Todo sale de los bloques de Mechanics; aquí solo se convierte a tipos y enteros.
-
 use crate::datos::{mil, ppm, UNO};
 use crate::recurso::{Costo, Recurso};
 use base::Mil;
@@ -13,7 +10,6 @@ macro_rules! tipos {
         pub enum Tipo { $($v),+ }
         pub const TIPOS: &[Tipo] = &[$(Tipo::$v),+];
         impl Tipo {
-            /// Clave en los datos (`"lenera"`, `"galeriaDeTiro"`).
             pub fn nombre(self) -> &'static str { match self { $(Tipo::$v => $n),+ } }
             pub fn desde_nombre(s: &str) -> Option<Tipo> { match s { $($n => Some(Tipo::$v),)+ _ => None } }
         }
@@ -28,32 +24,24 @@ tipos! {
     GaleriaDeTiro = "galeriaDeTiro", Caballerizas = "caballerizas", SalaConsejo = "salaConsejo", Taberna = "taberna",
     Palacio = "palacio", Mercado = "mercado", PuestoMercado = "puestoMercado", Plaza = "plaza", PlazaDeArmas = "plazaDeArmas",
     PatioDeGremios = "patioDeGremios", Pozo = "pozo", Parque = "parque", Maravilla = "maravilla",
-    // Al final: la foto guarda el tipo por su posición en esta lista.
     AlbergueCaravanas = "albergueCaravanas",
-    // Los de la comida y el prestigio de la tanda 69 (2026-11-08).
     Molino = "molino", Horno = "horno", Quesera = "quesera", Bodega = "bodega", Prensa = "prensa", Estatua = "estatua",
-    // El Tesoro de Economia_Construccion §9.4.
     Tesoro = "tesoro",
 }
 
 impl Tipo {
-    /// Los extractores que solo se explotan con un pueblo extractor (Doc 4.2.2): los minerales y la Cantera (también la primera, desde
-    /// el 2026-11-01: el pueblo extractor se funda desde el nivel 1). El Corral, la Leñera y la Granja nunca van por pueblo.
     pub fn es_de_pueblo(self) -> bool {
         matches!(self, Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro)
     }
 
-    /// El Corral solo existe en las aldeas agrícolas (Economia_Construccion §14.2): la ciudad no lo construye.
     pub fn solo_en_aldea(self) -> bool {
         self == Tipo::Corral
     }
 
-    /// Edificios que piden mano de obra de pesants (`trabajadoresRequeridosTotal`, §5.1).
     pub fn usa_pesants(self) -> bool {
         matches!(self, Tipo::Granja | Tipo::Lenera)
     }
 
-    /// Talleres: los edificios con recetas (los cinco de la comida de la tanda 69 incluidos).
     pub fn es_taller(self) -> bool {
         matches!(
             self,
@@ -61,22 +49,18 @@ impl Tipo {
         )
     }
 
-    /// Los cinco talleres de la comida: no los toca el factor de nutrición (Economia_Construccion §9.2).
     pub fn de_comida(self) -> bool {
         matches!(self, Tipo::Molino | Tipo::Horno | Tipo::Quesera | Tipo::Bodega | Tipo::Prensa)
     }
 
-    /// Los talleres con varias recetas en el catálogo: trabajan una sola a la vez, la activa (bodega y prensa desde 2026-11-09; el resto, Economia_Construccion §5.3).
     pub fn de_una_receta(self) -> bool {
         matches!(self, Tipo::Bodega | Tipo::Prensa | Tipo::Armeria | Tipo::Fundicion | Tipo::Curtiduria | Tipo::GranFundicion)
     }
 
-    /// Los talleres que trabajan los pesants: el molino y el horno, de pesants para pesants (autor, 2026-11-08). No traen artesanos.
     pub fn taller_de_pesants(self) -> bool {
         matches!(self, Tipo::Molino | Tipo::Horno)
     }
 
-    /// Los talleres que trabajan los artesanos, y que traen a los primeros.
     pub fn pide_artesanos(self) -> bool {
         self.es_taller() && !self.taller_de_pesants()
     }
@@ -85,15 +69,12 @@ impl Tipo {
 #[derive(Clone, Debug)]
 pub struct Receta {
     pub produce: Recurso,
-    /// Producción base por minuto (milésimas): el techo ideal.
     pub produccion_base: Mil,
     pub consume_por_unidad: Costo,
     pub tecnologia: Option<String>,
-    /// `requiereEdificio` de la receta: algún edificio activo de ese tipo con al menos ese nivel interno (§5.3).
     pub requiere_edificio: Option<(Tipo, u8)>,
 }
 
-/// Un nivel interno (el 1 es el edificio recién construido) con lo que cambia al mejorar.
 #[derive(Clone, Debug, Default)]
 pub struct NivelInterno {
     pub trabajadores: Mil,
@@ -105,16 +86,13 @@ pub struct NivelInterno {
     pub obra_minutos: Option<i64>,
     pub capacidad_nobles: Mil,
     pub capacidad_trigo: Mil,
-    /// Lo que suma a la capacidad del oro y la parte de ella que no se puede robar (solo el Tesoro).
     pub capacidad_oro: Mil,
     pub oro_protegido: Mil,
     pub produccion_base_trigo: Mil,
     pub cupo_caravanas: u32,
     pub cupo_carros: u32,
-    /// Lo que pueden tener apartado las órdenes de mercado de la plaza, en milésimas (solo el Mercado).
     pub espacio_comercio: Mil,
     pub cupo_miradas: u32,
-    /// Huella en celdas del trazado urbano (ancho, alto) si cambia con el nivel interno (hoy solo la Granja: 2×2, 2×3, 4×3, 6×6).
     pub tamano: Option<(i32, i32)>,
 }
 
@@ -123,26 +101,19 @@ pub struct TipoEdificio {
     pub tipo: Tipo,
     pub costo: Costo,
     pub tiempo_minutos: i64,
-    /// Nivel **operativo** mínimo del asentamiento para construirlo (0 = ninguno).
     pub nivel_construccion: u32,
     pub tecnologia: Option<String>,
     pub nivel_faccion_minimo: Option<u32>,
-    /// Cupos de habitantes (milésimas) que aporta cada edificio activo (Vivienda).
     pub capacidad_pesants: Mil,
     pub capacidad_artesanos: Mil,
-    /// Lo que suma a la capacidad de cada recurso (Almacén).
     pub capacidad_por_recurso: Mil,
-    /// Producción base por minuto (milésimas) del extractor o la granja del nivel 1.
     pub produccion: Option<(Recurso, Mil)>,
     pub trabajadores: Mil,
-    /// Cuánto multiplica su producción tener buey, en ppm (`factorBuey` del molino); `UNO` en los demás.
     pub factor_buey: i64,
-    /// Niveles internos; vacío si no mejora. `niveles[0]` es el nivel 1.
     pub niveles: Vec<NivelInterno>,
 }
 
 impl TipoEdificio {
-    /// El nivel interno `n` (1 en adelante), o el 1 si el tipo no mejora.
     pub fn nivel(&self, n: u8) -> Option<&NivelInterno> {
         self.niveles.get((n as usize).saturating_sub(1))
     }
@@ -161,10 +132,7 @@ pub struct Necesidades {
     pub maximo_en_construccion_simultanea: usize,
     pub maximo_transformacion_por_nivel: BTreeMap<u32, u32>,
     pub nivel_gate_anclas: u32,
-    /// El nivel desde el que el barrio de la industria crea su ancla (el patio de gremios): antes que los demás, para que el molino y el horno,
-    /// que se hacen desde el nivel 1, vayan con los talleres (`nivelGateAnclasIndustria`, autor, 2026-11-10).
     pub nivel_gate_anclas_industria: u32,
-    /// Lo mismo para el barrio militar (`nivelGateAnclasMilitar`, 2026-12-16): el barracón y la galería de tiro se hacen desde la plaza 1.
     pub nivel_gate_anclas_militar: u32,
     pub reserva_manual_maxima: Mil,
 }
@@ -185,25 +153,19 @@ pub struct ReglasConstruccion {
     pub multiplicador_mejora_por_nivel: i64,
     pub unicos: Vec<Tipo>,
     pub con_niveles: Vec<Tipo>,
-    /// Edificios que ignoran la reserva de su propio recurso (la Granja el trigo, la Leñera la madera).
     pub recurso_propio: BTreeMap<Tipo, Recurso>,
     pub horizonte_mantenimiento_min: i64,
     pub horizonte_comida_min: i64,
-    /// `TALLERES_DE_UNA_RECETA` (2026-11-09): los topes por plaza de la bodega y la prensa (el resto de talleres de una receta no tiene).
     pub talleres_de_una_receta: BTreeMap<Tipo, TallerDeUnaReceta>,
 }
 
-/// Un taller de `TALLERES_DE_UNA_RECETA` (2026-11-09): cada edificio trabaja una sola de sus recetas, la que se elige, y la plaza tiene topes.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TallerDeUnaReceta {
-    /// Cuántos edificios de ese tipo caben en una plaza, de cualquier estado.
     pub maximo_por_plaza: u32,
-    /// Cuántas recetas distintas puede trabajar la plaza en ese tipo, por nivel operativo.
     pub recetas_distintas_por_nivel: BTreeMap<u32, u32>,
 }
 
 impl TallerDeUnaReceta {
-    /// Las recetas distintas que caben en ese nivel: un nivel que no está usa el más alto por debajo y, por debajo del primero, el primero.
     pub fn recetas_distintas(&self, nivel: u32) -> u32 {
         let t = &self.recetas_distintas_por_nivel;
         t.range(..=nivel).next_back().or_else(|| t.iter().next()).map_or(1, |(_, &n)| n)
@@ -220,7 +182,6 @@ impl Catalogo {
         &self.tipos[&t]
     }
 
-    /// Todas las recetas de todos los talleres y niveles internos, en el orden del catálogo.
     pub fn recetas(&self) -> impl Iterator<Item = &Receta> + Clone {
         self.tipos.values().flat_map(|t| t.niveles.iter().flat_map(|n| n.recetas.iter()))
     }
@@ -250,7 +211,6 @@ fn receta(v: &Value) -> Receta {
     }
 }
 
-/// `requiereEdificio` en sus dos formas del catálogo: `{tipo, nivel}` (recetas) o el nombre con `requiereEdificioNivel` aparte (niveles; 1 por defecto).
 fn requiere_edificio(v: &Value) -> Option<(Tipo, u8)> {
     let tipo = |t: &str| Tipo::desde_nombre(t).unwrap_or_else(|| panic!("tipo «{t}»"));
     match v.get("requiereEdificio")? {
@@ -281,7 +241,6 @@ fn nivel_interno(v: &Value) -> NivelInterno {
     }
 }
 
-/// Un parámetro que el motor guarda como entero: un decimal en el documento no se trunca en silencio (hallazgo 56).
 pub fn entero(x: f64, que: &str) -> i64 {
     assert!(x.fract() == 0.0, "«{que}» ha de ser entero: {x}");
     x as i64
@@ -310,8 +269,6 @@ impl Catalogo {
                 }
                 _ => vec![],
             };
-            // Un dato que está arriba y en el nivel 1 se lee de los dos sitios (el de arriba, para la producción y los trabajadores; el del nivel, para sus mejoras):
-            // tienen que decir lo mismo, o cambiar uno no haría nada (hallazgo 56, la Granja).
             if let Some(n1) = v.get("niveles").and_then(|n| n.get("1")) {
                 for k in std::iter::once("trabajadoresRequeridos").chain(PRODUCCIONES.iter().map(|p| p.0)) {
                     if let (Some(a), Some(b)) = (f(v, k), f(n1, k)) {
@@ -421,9 +378,7 @@ mod pruebas {
         assert_eq!((vivienda.capacidad_pesants, vivienda.capacidad_artesanos, vivienda.tiempo_minutos), (15_000, 10_000, 10));
         assert_eq!(vivienda.costo, vec![(Recurso::Madera, 10_000)]);
         let granja = c.tipo(Tipo::Granja);
-        // El arranque rápido (2026-10-28): Vivienda 10, Granja 5 y Leñera 2 minutos a nivel 1.
         assert_eq!((granja.trabajadores, granja.tiempo_minutos, c.tipo(Tipo::Lenera).tiempo_minutos), (4_000, 5, 2));
-        // La Granja no sube de nivel y da 5,333 de trigo por minuto (2/3 de 8 desde el 2026-12-17, decisión del autor: 4 en vez de 6 con la fertilidad 0,75; 8 desde el 2026-12-05, Comida y logística; 80 desde el 2026-11-11).
         let trigo: Vec<Mil> = granja.niveles.iter().map(|n| n.produccion_base_trigo).collect();
         assert_eq!(trigo, vec![5_333], "un solo nivel, 5,333 por minuto");
         assert_eq!(c.tipo(Tipo::Almacen).capacidad_por_recurso, 600_000, "almacenes al doble desde el 2026-11-05");
@@ -446,7 +401,6 @@ mod pruebas {
         assert_eq!(c.tipo(Tipo::Lenera).produccion, Some((Recurso::Madera, 8_000)));
         assert_eq!(c.tipo(Tipo::Mercado).nivel(3).unwrap().cupo_carros, 18);
         assert_eq!([1, 2, 3].map(|n| c.tipo(Tipo::Mercado).nivel(n).unwrap().espacio_comercio), [1_000_000, 3_000_000, 5_000_000], "el espacio de comercio del Mercado, en milésimas");
-        // El ganado ya no es recurso: la Curtiduría cura piel (a la misma proporción de siempre) y la Maravilla pide 200 de piel.
         let cuero = c.tipo(Tipo::Curtiduria).nivel(1).unwrap().recetas.iter().find(|r| r.produce == Recurso::Cuero).unwrap();
         assert_eq!(cuero.consume_por_unidad, vec![(Recurso::Piel, 500)]);
         assert!(c.tipo(Tipo::Maravilla).costo.contains(&(Recurso::Piel, 200_000)));
@@ -485,7 +439,6 @@ mod pruebas {
         use Recurso::*;
         let c = Reglas::cargar().catalogo;
         let ritmo = |nivel: u8, pieza: Recurso| c.tipo(Tipo::Armeria).nivel(nivel).unwrap().recetas.iter().find(|rc| rc.produce == pieza).map(|rc| rc.produccion_base);
-        // Valores iniciales (Economia_Construccion §5.3) en el nivel 1, o los de su primer nivel dividido por el multiplicador de ese nivel.
         for (pieza, base) in [(ArmaMadera, 1_000), (ArmaCobre, 1_000), (ArmaBronce, 1_000), (ArmaHierro, 1_000), (ArmaduraBasica, 1_000), (ArmaduraIntermedia, 500), (ArmaduraBronce, 250), (ArmaBronceCalidad, 200), (ArmaHierroCalidad, 200), (ArmaduraBronceCalidad, 200)] {
             for (nivel, factor) in [(1u8, 1_000), (2, 1_500), (3, 2_000)] {
                 if let Some(rinde) = ritmo(nivel, pieza) {
@@ -496,7 +449,6 @@ mod pruebas {
         assert_eq!((ritmo(1, ArmaMadera), ritmo(2, ArmaMadera), ritmo(3, ArmaMadera)), (Some(1_000), Some(1_500), Some(2_000)));
     }
 
-    /// El material raro que lleva dentro una unidad de `rec` (en milésimas por raro), bajando por la primera receta del catálogo que la produce.
     fn raros_dentro(c: &Catalogo, rec: Recurso) -> BTreeMap<Recurso, Mil> {
         use Recurso::*;
         if [Alumbre, CobreArsenical, CasiteritaPura, HierroMeteorico, PielDeToro].contains(&rec) {
@@ -548,10 +500,8 @@ mod pruebas {
         assert_eq!(t.keys().copied().collect::<Vec<_>>(), vec![Tipo::Bodega, Tipo::Prensa], "solo ellas llevan topes");
         let (bodega, prensa) = (&t[&Tipo::Bodega], &t[&Tipo::Prensa]);
         assert_eq!((bodega.maximo_por_plaza, prensa.maximo_por_plaza), (3, 3));
-        // Bebidas: una en los niveles 3 y 4, las dos en el 5; un nivel por debajo del primero usa el primero.
         assert_eq!([1, 2, 3, 4, 5].map(|n| bodega.recetas_distintas(n)), [1, 1, 1, 1, 2]);
         assert_eq!([1, 4, 5].map(|n| prensa.recetas_distintas(n)), [1, 1, 1], "el aceite, de una sola fuente");
-        // Las recetas: vino de uva y cerveza de cebada; aceite (de oliva) de aceituna y aceite de sésamo de sésamo (Economia_Construccion §5.3, dos bienes).
         let recetas = |tipo: Tipo| r.catalogo.tipo(tipo).nivel(1).unwrap().recetas.iter().map(|rc| (rc.produce, rc.consume_por_unidad.clone())).collect::<Vec<_>>();
         assert_eq!(recetas(Tipo::Bodega), vec![(Recurso::Vino, vec![(Recurso::Uva, 2_000)]), (Recurso::Cerveza, vec![(Recurso::Cebada, 2_000)])]);
         assert_eq!(recetas(Tipo::Prensa), vec![(Recurso::Aceite, vec![(Recurso::Aceituna, 2_000)]), (Recurso::AceiteSesamo, vec![(Recurso::Sesamo, 2_000)])]);

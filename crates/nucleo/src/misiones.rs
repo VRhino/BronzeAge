@@ -1,9 +1,3 @@
-//! Las misiones (mecánica 49, `Docs/Mechanics/Misiones.md`): el catálogo del bloque `MISIONES` y el estado de cada dueño (héroe, plaza o Facción). Aquí está lo puro: qué misiones están
-//! activas, sumar a un contador, mirar un contador de estado y cumplir; de dónde sale cada avance, reclamar y la proyección son de `nucleo::misiones`.
-//!
-//! Formato en la foto (desde BAN46, little endian de `codec`): `catálogo vigente (JSON, texto) · n u64 · n × (dueño · contadores{n u64 · n × (texto, u64)} · cumplidas{n u64 · n × u16} · reclamadas{n u64 · n × u16})`; el
-//! dueño es una etiqueta u8 (0 héroe, 1 plaza, 2 Facción) y su id u64. Las misiones van por índice del catálogo vigente (el de la partida, que el admin puede cambiar: empieza en el orden del bloque).
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::recompensas::Recompensa;
 use serde_json::{json, Map, Value};
@@ -12,10 +6,8 @@ use std::sync::Arc;
 
 pub const DOC_MISIONES: &str = include_str!("../../../Docs/Mechanics/Misiones.md");
 
-/// Los contadores que no se suman: se leen del estado (Misiones §3).
 pub const DE_ESTADO: &[&str] = &["mercado", "barracon", "nivel", "artesanos", "nobles", "aldeas", "capital"];
 
-/// De quién es una misión.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Dueno {
     Heroe(u64),
@@ -44,22 +36,15 @@ pub enum ClaseDueno {
 pub struct Mision {
     pub id: String,
     pub clase: ClaseDueno,
-    /// La misión que hay que cumplir antes (índice del catálogo).
     pub previa: Option<u16>,
-    /// `false`: está en el catálogo pero no se activa nunca.
     pub habilitada: bool,
-    /// `conPlaza`: se da por cumplida en cuanto la Facción del héroe tiene alguna plaza (2026-11-22, la cadena «Tu primera plaza»: quien entra en una Facción con plaza
-    /// ya no puede aportar al Fondo, comprar la caravana ni fundar la primera, y sus compañeros ya pasaron por ahí para guiarle).
     pub con_plaza: bool,
-    /// Contador y umbral; se cumplen todos a la vez.
     pub condiciones: Vec<(String, u64)>,
     pub recompensa: Recompensa,
-    /// Los textos de una misión creada por el admin (las del bloque no los llevan: sus textos son los de `Misiones_Textos.md` y el cliente).
     pub titulo: Option<String>,
     pub texto: Option<String>,
 }
 
-/// El catálogo, en el orden del bloque: héroe, plaza y Facción.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reglas {
     pub misiones: Vec<Mision>,
@@ -71,7 +56,6 @@ impl Reglas {
         Self::desde(&v, militar).unwrap_or_else(|e| panic!("bloque MISIONES: {e}"))
     }
 
-    /// Lee y valida el catálogo; `militar` trae las tropas y los objetos que puede dar una recompensa.
     pub fn desde(v: &Value, militar: &militar::Reglas) -> Result<Self, String> {
         let mut misiones = Vec::new();
         let mut previas = Vec::new();
@@ -85,7 +69,6 @@ impl Reglas {
                     .iter()
                     .map(|(k, n)| n.as_u64().filter(|&n| n > 0).map(|n| (k.clone(), n)).ok_or_else(|| format!("{id}: umbral de «{k}»")))
                     .collect::<Result<_, _>>()?;
-                // Una cadena de héroe es una misión personal: solo ella puede dar tropa.
                 let recompensa = Recompensa::leer(m, clase, clase == ClaseDueno::Heroe, militar)?;
                 previas.push(m.get("previa").and_then(Value::as_str).map(str::to_owned));
                 let habilitada = m.get("habilitada").and_then(Value::as_bool).unwrap_or(true);
@@ -116,7 +99,6 @@ impl Reglas {
         Ok(Reglas { misiones })
     }
 
-    /// La forma JSON del catálogo (la inversa de [`Reglas::desde`]): `{ heroe, asentamiento, faccion }`.
     pub fn a_json(&self) -> Value {
         let lista = |clase| {
             Value::Array(
@@ -148,12 +130,10 @@ impl Reglas {
         json!({ "heroe": lista(ClaseDueno::Heroe), "asentamiento": lista(ClaseDueno::Asentamiento), "faccion": lista(ClaseDueno::Faccion) })
     }
 
-    /// El índice de la misión `id` de esa clase de dueño.
     pub fn buscar(&self, clase: ClaseDueno, id: &str) -> Option<u16> {
         self.misiones.iter().position(|m| m.clase == clase && m.id == id).map(|i| i as u16)
     }
 
-    /// Las misiones de esa clase de dueño, con su índice.
     pub fn de(&self, clase: ClaseDueno) -> impl Iterator<Item = (u16, &Mision)> {
         self.misiones.iter().enumerate().filter(move |(_, m)| m.clase == clase).map(|(i, m)| (i as u16, m))
     }
@@ -166,7 +146,6 @@ impl Default for Reglas {
     }
 }
 
-/// Lo de un dueño. Sin entrada, todo a 0 y nada cumplido.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct DeDueno {
     pub contadores: BTreeMap<String, u64>,
@@ -175,13 +154,11 @@ pub struct DeDueno {
 }
 
 impl DeDueno {
-    /// ¿Está activa la misión `i`? Habilitada, sin cumplir y con su previa cumplida.
     pub fn activa(&self, r: &Reglas, i: u16) -> bool {
         let m = &r.misiones[i as usize];
         m.habilitada && !self.cumplidas.contains(&i) && m.previa.is_none_or(|p| self.cumplidas.contains(&p))
     }
 
-    /// El avance de un contador (0 si no se cuenta).
     pub fn contador(&self, nombre: &str) -> u64 {
         self.contadores.get(nombre).copied().unwrap_or(0)
     }
@@ -189,7 +166,6 @@ impl DeDueno {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EstadoMisiones {
-    /// El catálogo vigente de las misiones únicas: el del bloque `MISIONES` hasta que el admin lo fije.
     pub catalogo: Arc<Reglas>,
     pub duenos: BTreeMap<Dueno, DeDueno>,
 }
@@ -199,14 +175,12 @@ impl EstadoMisiones {
         self.duenos.get(&d)
     }
 
-    /// ¿Usa alguna misión activa de `d` el contador?
     pub fn cuenta(&self, r: &Reglas, d: Dueno, contador: &str) -> bool {
         let vacio = DeDueno::default();
         let x = self.duenos.get(&d).unwrap_or(&vacio);
         r.de(d.clase()).any(|(i, m)| x.activa(r, i) && m.condiciones.iter().any(|(c, _)| c == contador))
     }
 
-    /// Suma `n` al contador de `d` si alguna misión activa lo usa; devuelve las misiones que se cumplen (en orden, con las que se activan y ya cumplían).
     pub fn sumar(&mut self, r: &Reglas, d: Dueno, contador: &str, n: u64) -> Vec<u16> {
         if n == 0 || !self.cuenta(r, d, contador) {
             return Vec::new();
@@ -215,7 +189,6 @@ impl EstadoMisiones {
         self.cumplir(r, d)
     }
 
-    /// Un contador de estado: se queda con el máximo visto, si alguna misión activa lo usa.
     pub fn record(&mut self, r: &Reglas, d: Dueno, contador: &str, valor: u64) -> Vec<u16> {
         if !self.cuenta(r, d, contador) || self.duenos.get(&d).is_some_and(|x| x.contador(contador) >= valor) {
             return Vec::new();
@@ -224,8 +197,6 @@ impl EstadoMisiones {
         self.cumplir(r, d)
     }
 
-    /// Fija las misiones activas de `d` que ya cumplen todas sus condiciones (y las que se activan con ellas y también cumplen), y borra los contadores que ya no usa ninguna misión sin
-    /// cumplir.
     pub fn cumplir(&mut self, r: &Reglas, d: Dueno) -> Vec<u16> {
         let Some(x) = self.duenos.get_mut(&d) else { return Vec::new() };
         let mut nuevas = Vec::new();
@@ -244,7 +215,6 @@ impl EstadoMisiones {
         nuevas
     }
 
-    /// Da por cumplidas las misiones habilitadas `conPlaza` de `d` que aún no lo están, estén activas o no (Misiones §2), y luego las activas que ya cumplen; devuelve las nuevas.
     pub fn cumplir_con_plaza(&mut self, r: &Reglas, d: Dueno) -> Vec<u16> {
         let x = self.duenos.entry(d).or_default();
         let mut nuevas: Vec<u16> = r.de(d.clase()).filter(|(i, m)| m.habilitada && m.con_plaza && !x.cumplidas.contains(i)).map(|(i, _)| i).collect();
@@ -261,7 +231,6 @@ impl EstadoMisiones {
         nuevas
     }
 
-    /// Los contadores de estado que usa alguna misión activa de `d`.
     pub fn de_estado_activos(&self, r: &Reglas, d: Dueno) -> Vec<&'static str> {
         DE_ESTADO.iter().copied().filter(|c| self.cuenta(r, d, c)).collect()
     }
@@ -375,7 +344,6 @@ mod pruebas {
         let mut e = EstadoMisiones::default();
         let f = Dueno::Faccion(1);
         let id = |s| r.buscar(ClaseDueno::Faccion, s).unwrap();
-        // F3 pide F1: sin capital, fundar no cuenta.
         assert!(e.sumar(&r, f, "fundaciones", 1).is_empty());
         assert_eq!(e.de(f), None);
         assert_eq!(e.record(&r, f, "capital", 1), vec![id("F1")]);
@@ -390,7 +358,6 @@ mod pruebas {
         assert_eq!(leer(&mut Lector::nuevo(&bytes), &militar::Reglas::cargar()).unwrap(), e);
     }
 
-    /// El catálogo de textos (`Misiones_Textos.md`, fuera de la huella) está entero: cada misión con su título, su texto y su explicación, cada contador con su nombre, y nada que no exista.
     #[test]
     fn cada_mision_y_cada_contador_tiene_su_texto() {
         let doc = include_str!("../../../Docs/Mechanics/Misiones_Textos.md");

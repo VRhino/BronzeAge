@@ -1,13 +1,8 @@
-//! La niebla parcial (contrato 05 §5, 4H T6): a quien ya tiene la `NieblaProyectada` le llegan solo los tramos de bytes que cambiaron de cada máscara. [`cambio_de_niebla`] es lo que calcula
-//! el servidor; [`aplicar_niebla`], lo que hace el cliente con la niebla de una `Foto` o de una `Delta`.
-
 use crate::v1 as pb;
 use prost::Message;
 
-/// Bytes iguales que se mandan dentro de un tramo antes que abrir otro (un tramo cuesta unos 5 bytes de cabecera).
 const HUECO_EN_UN_TRAMO: usize = 8;
 
-/// Los tramos de bytes de `ahora` que difieren de `antes` (de la misma longitud), juntando los separados por menos de [`HUECO_EN_UN_TRAMO`] bytes iguales.
 fn tramos(antes: &[u8], ahora: &[u8]) -> Vec<pb::TramoDeNiebla> {
     let mut v: Vec<pb::TramoDeNiebla> = Vec::new();
     let mut i = 0;
@@ -26,9 +21,6 @@ fn tramos(antes: &[u8], ahora: &[u8]) -> Vec<pb::TramoDeNiebla> {
     v
 }
 
-/// La niebla que se manda a quien tiene `antes` y le toca `ahora` (4H T6): un cambio parcial con los tramos de bytes que cambiaron de cada máscara, o la niebla entera si cambiaron las dimensiones
-/// o los tramos no ahorran nada. La máscara de lo visible cambia en casi cada muestreo de 250 ms (los ojos andan), pero solo en el borde de sus discos: unos cientos de bytes de los 26,7 KB de cada
-/// máscara del mapa real.
 pub fn cambio_de_niebla(antes: &pb::NieblaProyectada, ahora: &pb::NieblaProyectada) -> pb::NieblaProyectada {
     let dimensiones = |x: &pb::NieblaProyectada| (x.tamano_celda, x.columnas, x.filas, x.celdas.len(), x.visibles.len());
     if dimensiones(antes) != dimensiones(ahora) || antes.parcial || ahora.parcial {
@@ -39,8 +31,6 @@ pub fn cambio_de_niebla(antes: &pb::NieblaProyectada, ahora: &pb::NieblaProyecta
     if parcial.encoded_len() < ahora.encoded_len() { parcial } else { ahora.clone() }
 }
 
-/// Lo que hace el cliente con la niebla de una `Delta` o de una `Foto`: la entera sustituye a la que tiene; la parcial sobrescribe los bytes de sus tramos en la que tiene.
-/// Devuelve false sin modificar el destino si falta la base o algún tramo no cabe.
 pub fn aplicar_niebla(destino: &mut Option<pb::NieblaProyectada>, llega: &pb::NieblaProyectada) -> bool {
     if !llega.parcial {
         *destino = Some(llega.clone());
@@ -78,7 +68,7 @@ mod pruebas {
         let (mut celdas, mut visibles) = (antes.clone(), antes.clone());
         celdas[11] = 1;
         visibles[100] = 3;
-        visibles[104] = 3; // a menos de 8 bytes del anterior: el mismo tramo
+        visibles[104] = 3;
         visibles[300] = 7;
         let (a, b) = (niebla(&antes, &antes), niebla(&celdas, &visibles));
         let c = cambio_de_niebla(&a, &b);
@@ -88,7 +78,6 @@ mod pruebas {
         let mut cliente = Some(a.clone());
         aplicar_niebla(&mut cliente, &c);
         assert_eq!(cliente.as_ref(), Some(&b));
-        // Sin cambios: ningún tramo. Todo cambiado, o con otras dimensiones: la niebla entera.
         assert!(cambio_de_niebla(&b, &b).tramos_celdas.is_empty() && cambio_de_niebla(&b, &b).tramos_visibles.is_empty());
         let todo = niebla(&[0xAA; 400], &[0x55; 400]);
         assert_eq!(cambio_de_niebla(&a, &todo), todo);

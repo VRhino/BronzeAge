@@ -1,13 +1,8 @@
-//! El contorno de la zona de una Facción (`ZonaFaccion`, Niebla_De_Guerra §5.4): la unión de las zonas de sus plazas, que se solapan porque las de la misma Facción no se recortan
-//! entre sí. Es presentación, como [`crate::zona`]: no entra en ninguna regla ni en el hash, y usa `f64`. Un hueco que la Facción rodea sin reclamar sale al revés (horario): pintados
-//! juntos con la regla `nonzero` el hueco queda recortado solo.
-
 use base::Punto;
 use i_overlay::core::fill_rule::FillRule;
 use i_overlay::core::overlay_rule::OverlayRule;
 use i_overlay::float::single::SingleFloatOverlay;
 
-/// Los lazos cerrados del borde de la unión de `lazos` (exteriores antihorarios, huecos horarios; el último punto enlaza con el primero). Los de menos de 3 puntos no cuentan.
 pub fn contornos(lazos: &[Vec<Punto>]) -> Vec<Vec<Punto>> {
     let lazos: Vec<Vec<[f64; 2]>> = lazos.iter().filter(|l| l.len() >= 3).map(|l| l.iter().map(|p| [p.x as f64, p.y as f64]).collect()).collect();
     let nada: Vec<Vec<[f64; 2]>> = Vec::new();
@@ -42,7 +37,6 @@ mod pruebas {
 
     #[test]
     fn un_marco_deja_el_hueco_como_un_lazo_al_reves_y_sus_bordes_comunes_una_vez() {
-        // Cuatro rectángulos que comparten bordes rectos (mismo sentido en el exterior, sentido opuesto en los solapes).
         let marco = [rect(0, 0, 10_000, 2_000), rect(0, 8_000, 10_000, 10_000), rect(0, 0, 2_000, 10_000), rect(8_000, 0, 10_000, 10_000)];
         let l = contornos(&marco);
         let mut areas: Vec<f64> = l.iter().map(|x| area(x)).collect();
@@ -59,7 +53,6 @@ mod pruebas {
         let (a, b) = (disco(0.0), disco(120_000.0));
         let l = contornos(&[a.clone(), b.clone()]);
         assert_eq!(l.len(), 1);
-        // Área de la unión = A + B − intersección (la de dos polígonos convexos: el lazo de la unión la descuenta una vez).
         let suma = area(&a) + area(&b);
         assert!(area(&l[0]) < suma && area(&l[0]) > suma * 0.7, "{} frente a {suma}", area(&l[0]));
     }

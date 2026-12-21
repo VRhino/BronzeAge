@@ -1,7 +1,3 @@
-//! Pruebas de extremo a extremo de las reglas puras del comercio: un trueque entero (proponer → aceptar → reparto → viaje con peaje →
-//! entrega → abono → cierre), los invariantes de §14 (conservación de recursos y de oro, estados válidos), el determinismo y los casos
-//! límite de §15. El núcleo (fase 3B) hará lo mismo con eventos reales; aquí se ejecuta a mano, en el orden que él seguirá.
-
 use asentamiento::datos::UNO;
 use asentamiento::{Almacen, Recurso};
 use base::{Instante, Mil, Punto, Rng};
@@ -46,7 +42,6 @@ fn almacen(items: &[(Recurso, Mil)]) -> Almacen {
     a
 }
 
-/// Todo lo que hay de un recurso en el mundo del test: tres almacenes y lo que va en las caravanas.
 fn mundo(r: Recurso, almacenes: &[&Almacen], caravanas: &[&Caravana]) -> Mil {
     almacenes.iter().map(|a| a.cantidad(r)).sum::<Mil>() + caravanas.iter().map(|c| c.contenido.get(&r).copied().unwrap_or(0)).sum::<Mil>()
 }
@@ -61,14 +56,10 @@ struct Resultado {
     cierres: usize,
 }
 
-/// Un trueque entre dos Facciones (1 y 2) con una ciudad ajena (3) cruzada a mitad de camino en el viaje de A hacia B. Como el peaje se
-/// lleva el 2 % de lo que va de A a B, la línea de A queda corta y hace falta otro viaje (§4.4): se reparte, se viaja y se abona hasta que
-/// se salda, con las mismas dos caravanas (se reutilizan, no se reconstruyen).
 fn trueque_completo() -> Resultado {
     trueque(true)
 }
 
-/// El mismo trueque; `con_peaje` dice si el viaje de A hacia B cruza la ciudad ajena.
 fn trueque(con_peaje: bool) -> Resultado {
     let r = Reglas::cargar();
     let mut alm_a = almacen(&[(Madera, 300_000)]);
@@ -83,7 +74,6 @@ fn trueque(con_peaje: bool) -> Resultado {
     let distancia = |a: u32, b: u32| pos(a).dist(pos(b));
 
     while acuerdo.estado == EstadoTrueque::Activo && viajes < 10 {
-        // Reparto: qué asigno ahora.
         let existe = |_| true;
         let en_ruta = |_, _: Lado| false;
         let e = EntornoReparto { ahora, distancia: &distancia, existe: &existe, en_ruta: &en_ruta };
@@ -107,12 +97,10 @@ fn trueque(con_peaje: bool) -> Resultado {
             c.salir_por_reparto(s.destino, s.carga, s.acuerdo, s.lado, ruta, peajes, plan).unwrap();
             viajes += 1;
         }
-        // Conservación: lo que salió de los almacenes va en las caravanas.
         let (c0, c1) = (&caravanas[0], &caravanas[1]);
         assert_eq!(mundo(Madera, &[&alm_a, &alm_b, &ciudad], &[c0, c1]), 300_000);
         assert_eq!(mundo(Cobre, &[&alm_a, &alm_b, &ciudad], &[c0, c1]), 100_000);
 
-        // Peajes y llegadas, en orden de instante.
         let tasa = r.peaje;
         let precios_peaje = TablaPrecios::de(&r.precio, [&alm_a, &alm_b, &ciudad]);
         for c in caravanas.iter_mut().filter(|c| c.estado == EstadoCaravana::EnTransito) {
@@ -147,7 +135,6 @@ fn trueque(con_peaje: bool) -> Resultado {
                 cierres += 1;
             }
         }
-        // Las caravanas vuelven a casa por la ruta de ida y quedan libres para el siguiente envío.
         for c in caravanas.iter_mut().filter(|c| c.estado == EstadoCaravana::Retornando) {
             let fin = c.llegada_en().unwrap();
             ahora = ahora.max(fin);
@@ -169,16 +156,12 @@ fn un_trueque_entero_entre_facciones_se_cumple_y_conserva_los_recursos() {
     assert_eq!((r.a.cantidad(Cobre), r.b.cantidad(Madera)), (30_000, 100_000), "todo llegó entero");
     assert_eq!(r.a.cantidad(Madera) + r.b.cantidad(Madera) + r.ciudad.cantidad(Madera), 300_000);
     assert_eq!(r.a.cantidad(Cobre) + r.b.cantidad(Cobre), 100_000);
-    // El oro del mundo es exactamente lo acuñado en comisiones.
     assert_eq!(r.a.cantidad(Oro) + r.b.cantidad(Oro) + r.ciudad.cantidad(Oro), r.comisiones);
     assert!(r.comisiones > 0);
 }
 
 #[test]
 fn con_un_peaje_en_el_camino_la_ultima_unidad_llega_porque_el_peaje_nunca_deja_la_carga_en_cero() {
-    // EE-4 + EE-6 y la decisión del autor del 2026-10-24: el peaje cobra como mínimo una unidad, pero nunca deja la carga en cero, y ya no se salda una
-    // línea a la que falta menos de una. Ida 1: A→B 100 (peaje 2) y B→A 30; ida 2: A→B 2 (peaje 1, llega 1); ida 3: A→B 1, que pasa sin pagar y
-    // salda la línea. Tres viajes de A y uno de B; la ciudad se queda 3. Nada se pierde: lo que no está en A ni en B está en la ciudad.
     let r = trueque_completo();
     assert_eq!((r.acuerdo.estado, r.viajes, r.cierres), (EstadoTrueque::Cumplido, 4, 1));
     assert_eq!(r.acuerdo.pendiente(Lado::A), vec![]);
@@ -195,7 +178,6 @@ fn el_mismo_trueque_dos_veces_da_exactamente_lo_mismo() {
 
 #[test]
 fn con_el_peaje_la_linea_queda_corta_y_el_trueque_no_se_salda() {
-    // Si el peaje se lleva un 2 %, la línea de 100 de madera solo recibe 98: hace falta otro viaje (§4.4).
     let r = Reglas::cargar();
     let mut a = AcuerdoTrueque::proponer(&r.trueque, 1, A, B, &[(Madera, 100_000)], &[(Cobre, 30_000)], 0, true).unwrap();
     a.aceptar(&r.trueque, 0, true).unwrap();
@@ -250,7 +232,6 @@ fn caso_limite_un_expirado_que_se_salda_pasa_a_cumplido_y_reparte_la_recompensa(
         rep.aplicar(&r.reputacion, 0, *s);
     }
     assert_eq!(rep.valor_en(0), -16_000_000, "−8 −8 sobre la misma cuenta de prueba");
-    // Llegan tarde las dos cargas: se salda, pasa a cumplido y reparte el bonus aunque ya se hubiera penalizado.
     a.abonar(Lado::A, &[(Madera, 100_000)].into_iter().collect(), (1, 2));
     let cierre = a.abonar(Lado::B, &[(Cobre, 30_000)].into_iter().collect(), (1, 2)).unwrap();
     assert!(cierre.tras_vencer);
@@ -274,8 +255,6 @@ fn caso_limite_llevar_la_carga_al_propio_origen_no_acuna() {
     assert_eq!((e.comision, alm.cantidad(Oro)), (0, 0));
 }
 
-/// Invariante de §14: una caravana sometida a operaciones al azar solo hace transiciones permitidas, nunca pierde ni crea carga fuera de
-/// las vías previstas y el resultado es el mismo con la misma semilla.
 fn recorrido_aleatorio(semilla: u64) -> (Vec<EstadoCaravana>, Almacen, Caravana) {
     let r = Reglas::cargar();
     let mut rng = Rng::nuevo(semilla);
@@ -324,7 +303,6 @@ fn recorrido_aleatorio(semilla: u64) -> (Vec<EstadoCaravana>, Almacen, Caravana)
                             alm.agregar(rec, n);
                         }
                     } else if c.estado == EstadoCaravana::Retornando {
-                        // era una entrega: el contenido salió y se da por entregado (fuera del almacén del test)
                     }
                 }
             }
@@ -346,7 +324,6 @@ fn recorrido_aleatorio(semilla: u64) -> (Vec<EstadoCaravana>, Almacen, Caravana)
         }
         let despues = c.estado;
         assert!(antes == despues || transicion_valida(antes, despues), "{antes:?} → {despues:?} no es una transición válida");
-        // La carga que se pierde solo puede ser la que se entregó/cobró; el almacén más la caravana nunca crean madera.
         let total_despues = alm.cantidad(Madera) + c.contenido.get(&Madera).copied().unwrap_or(0);
         assert!(total_despues <= total_antes, "ninguna operación crea mercancía de la nada");
         assert!(c.contenido.values().all(|&n| n > 0), "el contenido no guarda ceros");
@@ -370,7 +347,6 @@ fn las_transiciones_de_una_caravana_siempre_son_validas_y_deterministas() {
         assert_eq!((&h1, &a1, &c1), (&h2, &a2, &c2), "semilla {semilla}");
         assert!(h1.windows(2).all(|w| transicion_valida(w[0], w[1])));
     }
-    // El recorrido aleatorio llega a usar la mayoría de los estados.
     let vistos: std::collections::BTreeSet<String> = (0..40).flat_map(|s| recorrido_aleatorio(s).0).map(|e| format!("{e:?}")).collect();
     assert!(vistos.len() >= 5, "estados alcanzados: {vistos:?}");
 }

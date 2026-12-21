@@ -1,30 +1,16 @@
-//! El botín de objetos del héroe (entradas 67, 68 y 70; Objetos_Del_Heroe §2.1 y §3.7, D5 a D7, D17 y D22): de dónde llega, con su tabla de
-//! `BOTIN_OBJETOS` tirada con el rng del estado, y adónde va: a la mochila; si no cabe, al almacén de objetos, aunque el héroe esté fuera; si tampoco cabe allí, se pierde.
-//! Las reglas (tirar una tabla y entregar) son del crate `objetos` (`Tabla::tirar` y `objetos::entregar`); aquí, qué tabla toca y el hecho `heroe.botin`, que dice de dónde
-//! llegó y qué fue a la mochila, qué al almacén y qué se perdió. Lo oye solo el héroe.
-//!
-//! Las fuentes: una batalla de Unity (cada héroe que participó), un campamento de bandidos destruido (dentro de las completas de la ventana del héroe), una diaria
-//! individual del tablón, un alijo y el objeto de la recompensa de una misión personal (este, sin tabla).
-
 use super::*;
 use crate::estado::Dato;
 use objetos::{entregar, Destino, Pieza};
 
-/// De dónde llega un botín con tabla, con lo que la elige.
 #[derive(Clone, Copy)]
 pub(super) enum Fuente {
-    /// Una batalla de Unity, a cada héroe que participó: lo de `soloSiGana`, solo si ganó su bando (D6 y D7).
     Unity { gana: bool },
-    /// Un campamento de bandidos de ese nivel destruido, dentro de las destrucciones completas de la ventana de 24 h del héroe.
     Bandidos(u8),
-    /// Una diaria individual del tablón, además de su recompensa (D5).
     Diaria,
-    /// Un alijo abierto, a quien lo abre.
     Alijo,
 }
 
 impl Fuente {
-    /// El `origen` del hecho.
     fn origen(self) -> &'static str {
         match self {
             Fuente::Unity { .. } => "unity",
@@ -36,8 +22,6 @@ impl Fuente {
 }
 
 impl Nucleo {
-    /// Tira la tabla de `fuente` con el rng del estado y entrega lo que sale a `heroe` ([`Nucleo::entregar_objetos`]). Sin tabla (un nivel o un rango que no la tiene) o
-    /// sin héroe, no tira nada.
     pub(super) fn botin_de_objetos(&mut self, t: Instante, heroe: u64, fuente: Fuente) {
         let mr = self.estado.reglas.economia.militar.clone();
         let b = &mr.objetos.botin;
@@ -52,8 +36,6 @@ impl Nucleo {
         self.entregar_objetos(t, heroe, fuente.origen(), sale);
     }
 
-    /// Entrega a `heroe` cada objeto de `objetos` (id del catálogo y cantidad; D17 y D22): a la mochila, si no cabe al almacén de objetos y si tampoco, se pierde. Emite
-    /// `heroe.botin` con `origen` y las tres listas (`[objeto, cantidad]`), si llega algo. Un mercenario no recibe nada: no tiene mochila ni almacén de objetos.
     pub(super) fn entregar_objetos(&mut self, t: Instante, heroe: u64, origen: &'static str, objetos: Vec<(String, u32)>) {
         if objetos.is_empty() || self.heroe(heroe).is_none() || self.es_mercenario(heroe) {
             return;
@@ -62,7 +44,6 @@ impl Nucleo {
         let h = &mut self.heroe_mut(heroe).heroe;
         let (mut mochila, mut almacen, mut perdido) = (Vec::new(), Vec::new(), Vec::new());
         for (objeto, cantidad) in objetos {
-            // Las fichas y las cantidades se validaron al cargar las tablas y las misiones: solo una pila que pasaría de u32::MAX no entra, y se pierde.
             let destino = entregar(&mut h.mochila, &mut h.almacen_objetos, &mr.objetos, Pieza::del_catalogo(&objeto), cantidad).unwrap_or(Destino::Perdido);
             let lista = match destino {
                 Destino::Mochila => &mut mochila,
@@ -78,8 +59,6 @@ impl Nucleo {
 
 #[cfg(test)]
 mod pruebas {
-    //! Cada fuente con su tabla y el rng del estado, lo de `soloSiGana` y adónde va lo que llega (D17 y D22), sobre un núcleo sin mundo con un héroe a mano. Cada fuente de punta a
-    //! punta (la batalla, el campamento, la diaria, el alijo, el rango y la misión) la prueba su `tests/`.
     use super::*;
     use crate::estado_militar::HeroeNucleo;
     use crate::{Ajustes, Arranque, Reglas};
@@ -105,7 +84,6 @@ mod pruebas {
         &mut n.estado.militar.heroes.get_mut(&HEROE).unwrap().heroe
     }
 
-    /// Los `heroe.botin` de la transición en curso (las llamadas directas no la cierran): (origen, mochila, almacén, perdido), cada lista con sus `(objeto, cantidad)`.
     type Hecho = (String, Vec<(String, i64)>, Vec<(String, i64)>, Vec<(String, i64)>);
 
     fn botines(n: &Nucleo) -> Vec<Hecho> {
@@ -157,7 +135,6 @@ mod pruebas {
         assert_eq!(botines(&n), esperado);
         let piezas: u32 = heroe(&mut n).mochila.casillas.values().map(|c| c.cantidad).sum();
         assert_eq!(i64::from(piezas), esperado.iter().flat_map(|h| &h.1).map(|(_, c)| c).sum::<i64>(), "todo en la mochila");
-        // Un héroe que no existe no gasta ninguna tirada.
         let antes = n.estado.rng.estado();
         n.botin_de_objetos(0, 99, Fuente::Alijo);
         assert_eq!(n.estado.rng.estado(), antes);
@@ -178,7 +155,6 @@ mod pruebas {
 
     #[test]
     fn lo_que_no_cabe_en_la_mochila_va_al_almacen_de_objetos_y_si_tampoco_se_pierde() {
-        // El alijo da siempre 3 crisoles y una medalla grande de tropa; los planos salen cada uno por su suerte: se avanza el rng hasta que salga exactamente uno.
         let mut n = nucleo();
         let tabla = n.estado.reglas.economia.militar.objetos.botin.alijo.clone();
         while tabla.tirar(false, &mut Rng::nuevo(n.estado.rng.estado())).iter().filter(|(o, _)| o.starts_with("plano_")).count() != 1 {

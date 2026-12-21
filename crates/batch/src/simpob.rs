@@ -1,8 +1,3 @@
-//! La población sintética del sistema «población, construcción y mantenimiento»: N asentamientos fundados a la vez sobre el mundo real
-//! que viven `dias` días minuto a minuto con la política más simple posible: pedir la subida cada hora si nada la bloquea, levantar la aldea de trigo y el
-//! pueblo de cantera, subir la aldea de nivel y encargar los talleres de la comida (`comida`). Un bucle global por minuto avanza todos, así que compiten de
-//! verdad por los nodos de piedra y las parcelas de bosque.
-
 use crate::comida;
 use crate::economia::{Mapa, Reclamos, Recursos, SinSitio, SinSitioCiudad, SitiosVilla};
 use asentamiento::asentamiento::{Asentamiento, Evento, Exterior};
@@ -24,18 +19,11 @@ use territorio::{Disco, DistanciasDeFundacion, Terreno, Viabilidad};
 use trazado::{Categoria, Rol};
 
 const MIN_POR_DIA: i64 = 1440;
-/// Cada cuántos minutos el «jugador» sintético mira si puede subir de nivel.
 pub const CADA_MIN_ASCENSO: i64 = 60;
-/// Candidatos por ronda y rondas máximas para colocar una plaza (si ninguno es fundable, otra ronda).
 pub const CANDIDATOS: usize = 25;
 pub const MAX_RONDAS: usize = 40;
-/// Anillo de búsqueda alrededor del campamento (milésimas): el del batch de comercio (`sim::ANILLO_CAMPAMENTO`, 60-150 u). Desde las 60 u de la exclusión del campamento:
-/// empezaba en 30 y una parte del anillo era roja seguro (hallazgo 39, que solo se había arreglado en `sim.rs`).
 pub const ANILLO_CAMPAMENTO: (i64, i64) = crate::sim::ANILLO_CAMPAMENTO;
-/// El recinto que compromete el jugador: la empalizada (nivel 1), en cuanto el nivel operativo de la plaza lo permite (Murallas §4, gate de nivel 2), como el bot
-/// del TypeScript (`bots/cerebro/gobierno.ts:197`). La mejora a piedra pide el nivel 3, al que este batch no llega.
 pub const NIVEL_RECINTO: u8 = 1;
-/// Ids de los dos pueblos de cada plaza de este batch: su aldea agrícola y su pueblo de cantera (los dos huecos del nivel 1).
 const ID_ALDEA: u64 = 1;
 const ID_CANTERA: u64 = 2;
 
@@ -44,7 +32,6 @@ fn clase(b: &Bloqueo) -> usize {
         Bloqueo::NivelMaximo => 0,
         Bloqueo::AscensoEnCurso => 1,
         Bloqueo::FaltaPoblacion => 2,
-        // El pueblo activo que pide el nivel 2 cuenta con los edificios que faltan.
         Bloqueo::FaltanEdificios | Bloqueo::FaltaPueblo => 3,
         Bloqueo::SinCupoDeFaccion => 4,
         Bloqueo::RecursosInsuficientes => 5,
@@ -52,10 +39,8 @@ fn clase(b: &Bloqueo) -> usize {
     }
 }
 
-/// Lo que se mide de cada plaza mientras vive.
 #[derive(Clone, Debug, Default)]
 pub struct Registro {
-    /// Minuto de mundo en que se completó la primera Leñera, el pueblo de cantera y la aldea agrícola.
     pub primera_lenera: Option<i64>,
     pub primera_cantera: Option<i64>,
     pub primera_aldea: Option<i64>,
@@ -63,42 +48,29 @@ pub struct Registro {
     pub nivel3: Option<i64>,
     pub ascenso_pedido: Option<i64>,
     pub ruinas: Option<i64>,
-    /// Recursos que no pudo pagar al caer en ruinas.
     pub ruinas_faltantes: Vec<Recurso>,
-    /// Habitantes muertos de hambre.
     pub muertes: i64,
     pub min_deficit_trigo: u64,
     pub pasos: u64,
     pub nutricion_min: Mil,
     pub medidor_min: Mil,
-    /// Cuánto bajó como mucho el nivel operativo respecto del alcanzado (0 = nunca).
     pub degradacion_max: u32,
     pub colapsos: u32,
     pub pesants_max: i64,
-    /// Minuto en que los pesants llegaron por primera vez al requisito del nivel 2 (`NIVEL_ASENTAMIENTO`).
     pub poblacion_nivel2: Option<i64>,
-    /// Pesants al final de cada día, del 0 al último.
     pub pesants_dia: Vec<i64>,
     pub viviendas_dia: Vec<u32>,
-    /// Edificios activos por tipo en cada día de foto (el de la primera foto y el final).
     pub edificios_a: BTreeMap<Tipo, u32>,
     pub edificios_fin: BTreeMap<Tipo, u32>,
     pub sin_sitio: SinSitio,
-    /// Lo que la ciudad le negó (por tipo) y las mejoras que esperaron hueco.
     pub ciudad: SinSitioCiudad,
-    /// Piezas de la ciudad en la foto intermedia y al final.
     pub piezas_a: usize,
     pub piezas_fin: usize,
-    /// Minuto en que el trazado creó la primera ancla de saturación.
     pub primera_ancla: Option<i64>,
-    /// En cuántas comprobaciones horarias (con el nivel 1) pesó cada bloqueo.
     pub bloqueos_horas: [u32; 8],
     pub comprobaciones_n1: u32,
-    /// Minuto en que por primera vez dejó de pesar cada bloqueo.
     pub libre_de: [Option<i64>; 8],
     pub ultimos_bloqueos: Vec<usize>,
-    /// La muralla (paso 7 del plan de Murallas): minuto en que se comprometió la empalizada y en que se cerró, celdas y puertas del anillo, lo que cuesta
-    /// levantarlo entero y, si nunca se pudo trazar, el último motivo.
     pub recinto_comprometido: Option<i64>,
     pub recinto_completado: Option<i64>,
     pub recinto_celdas: usize,
@@ -107,26 +79,19 @@ pub struct Registro {
     pub recinto_error: Option<trazado::ErrorMuralla>,
 }
 
-/// Una plaza viva.
 pub struct Villa {
     pub pos: Punto,
-    /// Nació en un sitio Verde (parcelas libres y piedra en la zona inicial).
     pub verde: bool,
-    /// Parcelas de bosque y nodos de piedra en el disco del techo del nivel 1 al fundar (lo que el sitio ofrece como máximo).
     pub parcelas_n1: usize,
-    /// Suma de las densidades (ppm, 1,0 = 1.000.000) de esas parcelas: la madera que da el bosque a 10 u si se explotase entero.
     pub densidad_n1: i64,
     pub piedra_n1: usize,
     pub a: Asentamiento,
-    /// La ciudad de la plaza: dónde está cada uno de sus edificios (Trazado_Urbano).
     pub urbe: Urbe,
-    /// Radio de la zona (milésimas): crece 1 u por edificio completado hasta el techo de su nivel.
     pub radio: Mil,
     pub parcelas: BTreeSet<u32>,
     pub reg: Registro,
 }
 
-/// Violaciones de los invariantes de §15 (todas deben ser 0).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Violaciones {
     pub almacen: u64,
@@ -143,26 +108,15 @@ impl Violaciones {
     }
 }
 
-/// Violaciones de los invariantes de la ciudad (Trazado_Urbano §13) y de su acuerdo con la economía; todas deben ser 0. Se comprueban
-/// al final en todas las plazas que siguen en pie.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ViolacionesCiudad {
-    /// Plazas comprobadas.
     pub plazas: u32,
-    /// Pares de piezas que se pisan.
     pub solape: u64,
-    /// Piezas sobre una celda de calle o de camino.
     pub suelo: u64,
-    /// Genéricos fuera del disco urbano o, en las afueras, piezas fuera de su banda (anclas y satélites no miran el disco: Trazado_Urbano §6.5, §7.2).
     pub disco: u64,
-    /// Piezas sin ninguna celda de calle o camino pegada, en plazas sin recintos.
     pub sin_salida: u64,
-    /// Lo mismo en las plazas con algún recinto: la red se recalcula con el muro puesto y una pieza anterior puede quedarse sin corredor dentro del
-    /// cap (Trazado_Urbano §5.1). Se cuenta aparte, fuera de [`Self::total`]: no es un fallo del código sino un hueco de las reglas (ver el informe).
     pub sin_salida_muralla: u64,
-    /// Piezas sin su edificio (mismo id y tipo) o edificios con huella en la rejilla sin pieza.
     pub economia: u64,
-    /// Piezas sobre una celda de muro o torre de un recinto, o ciudades cuyos recintos no son la proyección de los de la economía (Murallas §3).
     pub muro: u64,
 }
 
@@ -178,15 +132,12 @@ pub struct Corrida {
     pub reclamos: Reclamos,
     pub violaciones: Violaciones,
     pub ciudades: ViolacionesCiudad,
-    /// Plazas que se pidieron y no encontraron ningún punto fundable.
     pub sin_colocar: u32,
     pub pared: Duration,
     pub pasos: u64,
-    /// Día de la foto de edificios intermedia (7, o el último si el escenario es más corto).
     pub dia_foto: u32,
 }
 
-/// Lo mismo que mira el núcleo al fundar, salvo el bosque cerrado: `pendiente` es `FUNDACION.pendienteMaximaParaFundar` en milésimas.
 fn terreno(m: &Mundo, p: Punto, pendiente: Mil) -> Terreno {
     match m.terreno_en(p.x, p.y) {
         None => Terreno::FueraDelMapa,
@@ -197,13 +148,10 @@ fn terreno(m: &Mundo, p: Punto, pendiente: Mil) -> Terreno {
     }
 }
 
-/// Madera por minuto (milésimas) que daría el bosque a 10 u de `p` si se explotase entero: la producción base de la Leñera × la suma de densidades de sus parcelas,
-/// como `Nucleo::viabilidad` (revisión del 2026-11-29: aquí seguía el 5 de antes del 2026-11-01, y el núcleo usa la del catálogo, hoy 8).
 fn madera_potencial(mapa: &Mapa, base_lenera: Mil, p: Punto) -> Mil {
     base_lenera * mapa.parcelas_en(p, mapa.reglas.techo(1)).iter().map(|&i| mapa.densidad_ppm[i as usize]).sum::<i64>() / 1_000_000
 }
 
-/// Reparte las plazas entre los campamentos por igual y elige el sitio de cada una (ver la cabecera del módulo).
 fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil, base_lenera: Mil) -> (Vec<(Punto, bool)>, u32) {
     let mut rng = Rng::derivado(semilla, "poblacion");
     let r = &mapa.reglas;
@@ -221,7 +169,6 @@ fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil
                 if territorio::validar(p, terreno(mundo, p, pendiente), &discos, mapa.campamentos.iter().copied(), mapa.nodos.iter().map(|n| n.pos), &dist).is_err() {
                     continue;
                 }
-                // No se funda a ciegas (decidido el 2026-10-18): sin madera potencial suficiente a 10 u (`MADERA_MINIMA_POTENCIAL`) la plaza cae en ruinas.
                 if madera_potencial(mapa, base_lenera, p) < nucleo::economia::MADERA_MINIMA_POTENCIAL {
                     continue;
                 }
@@ -254,7 +201,6 @@ fn contar(a: &Asentamiento) -> BTreeMap<Tipo, u32> {
     m
 }
 
-/// Un minuto de una plaza: el paso del asentamiento, la política del jugador, la zona y los invariantes.
 #[allow(clippy::too_many_arguments)]
 fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Mapa, recursos: &mut Recursos, reclamos: &mut Reclamos, viol: &mut Violaciones, murallas: bool) {
     let t: Instante = minuto * MS_POR_MINUTO;
@@ -296,8 +242,6 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
     let mut ev = a.avanzar_hasta(t, &mut x);
     reg.pasos += 1;
 
-    // La aldea agrícola (mecánica 50; el nivel 2 la pide): el jugador la levanta en cuanto la plaza puede pagarla. Aquí los materiales salen del almacén y
-    // llegan a la obra al instante (sin columna ni carro, que son del núcleo); la aldea va al este de la plaza, con la fertilidad de la plaza (la de este batch, 1).
     if minuto % CADA_MIN_ASCENSO == 0 && !a.pueblos.iter().any(|p| p.es_aldea()) {
         let carro = comercio::acarreo::coste_reposicion(&re.comercio.flota);
         let coste = Asentamiento::costo_de_aldea(reglas, &carro);
@@ -308,7 +252,6 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
             a.entregar_a_pueblo(t, reglas, ID_ALDEA, &requerido, &mut ev).expect("todo entregado");
         }
     }
-    // Y la sube de nivel en cuanto puede pagar el siguiente (tanda 69: la aldea no sube sola), con los materiales también al instante.
     if let Some(p) = comida::aldea_que_sube(a, reglas).filter(|_| minuto % CADA_MIN_ASCENSO == 0) {
         let (id, coste) = (p.id, reglas.pueblos.aldea.niveles[&(p.nivel + 1)].coste.clone());
         if a.almacen.tiene(&coste) && a.mejorar_pueblo(reglas, id, &mut ev).is_ok() {
@@ -317,8 +260,6 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
             a.entregar_a_pueblo(t, reglas, id, &requerido, &mut ev).expect("todo entregado");
         }
     }
-    // Los talleres de la comida, a mano como cualquier jugador (la auto-construcción no los propone), y el buey del molino al precio del de una caravana; el
-    // encargo paga o se rechaza, y se reintenta a la hora siguiente.
     if minuto % CADA_MIN_ASCENSO == 0 {
         if let Some(tipo) = comida::taller_que_falta(a, reglas) {
             let _ = a.anadir_manual(t, reglas, &mut x, tipo, &mut ev);
@@ -330,13 +271,11 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
         }
     }
 
-    // La política del jugador: cada hora, si nada lo bloquea, pide la subida. Cada plaza es de una Facción distinta de nivel 1 (cupo ocupado 0: sin cupo solo si el cupo es 0).
     if minuto % CADA_MIN_ASCENSO == 0 && a.ascenso.is_none() {
         let sin_cupo = politica::nivel::cupo_nivel(&reglas_politica().nivel, 1, a.nivel + 1) == Some(0);
         let bloqueos = a.bloqueos_de_ascenso(reglas, sin_cupo);
         if a.nivel == 1 {
             let mut clases: Vec<usize> = bloqueos.iter().map(clase).collect();
-            // La clase 6 es la advertencia de solvencia del nivel siguiente: desde el 2026-11-10 no bloquea la subida, pero se sigue midiendo.
             if !a.insolvencia_de_ascenso(t, reglas, &x).is_empty() {
                 clases.push(6);
             }
@@ -356,9 +295,6 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
     }
     drop(x);
 
-    // El pueblo de cantera (desde el 2026-11-01 la Cantera solo se explota por pueblo extractor, y de él sale la piedra del mantenimiento del nivel 2): el jugador lo
-    // levanta en el nodo de piedra libre más cercano de su zona en cuanto la plaza puede pagarlo. Como en la aldea, los materiales llegan a la obra al instante, y el
-    // acarreo vuelca cada minuto en la plaza lo que el pueblo sacó (sin carro, que es del núcleo); cuenta para la solvencia aunque no quepa.
     if minuto % CADA_MIN_ASCENSO == 0 && !a.pueblos.iter().any(|p| p.tipo == Tipo::Cantera) {
         let reclamos = &*sitios.reclamos;
         let libre = mapa.piedra_en(*pos, *radio).into_iter().filter(|&n| reclamos.nodo[n as usize].is_none()).min_by_key(|&n| (mapa.nodos[n as usize].pos.dist(*pos), n));
@@ -377,8 +313,6 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
             }
         }
     }
-    // El acarreo de los dos pueblos vuelca cada minuto en la plaza todo lo que sacaron: la piedra del de cantera y, de la aldea, el trigo (el trigo de más de la
-    // ciudad, Doc 4.2: desde el 2026-11-02 la ciudad no hace otra Granja) y el ganado, la carne y la leche de su rebaño.
     let mut sacado = Vec::new();
     for p in &mut a.pueblos {
         for recurso in p.recursos(reglas) {
@@ -407,7 +341,6 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
             Evento::Ruinas { faltantes } => {
                 reg.ruinas.get_or_insert(minuto);
                 reg.ruinas_faltantes = faltantes;
-                // Como en el núcleo (`construccion.rs`), la plaza arruinada suelta sus parcelas y sus nodos (revisión del motor, 2026-11-29).
                 for d in reclamos.parcela.iter_mut().chain(reclamos.nodo.iter_mut()).filter(|d| **d == Some(indice)) {
                     *d = None;
                 }
@@ -416,11 +349,9 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
         }
     }
 
-    // La zona crece 1 u por cada edificio completado, con el techo del nivel alcanzado.
     let hechos = a.tomar_completados() as i64;
     *radio = (*radio + hechos * mapa.reglas.crecimiento_por_edificio).min(mapa.reglas.techo(a.nivel));
 
-    // Medidas y invariantes.
     reg.min_deficit_trigo += a.poblacion.historial.last().is_some_and(|&(comido, necesario)| comido < necesario) as u64;
     reg.nutricion_min = reg.nutricion_min.min(a.poblacion.nutricion);
     reg.medidor_min = reg.medidor_min.min(a.medidor.valor);
@@ -429,7 +360,6 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
     if <[i64; 3]>::from(a.poblacion.enteros()).iter().sum::<i64>() >= reglas.nivel.requisitos[&2].poblacion {
         reg.poblacion_nivel2.get_or_insert(minuto);
     }
-    // Fuera de [0, capacidad], o con una fracción (C3b: el almacén guarda unidades enteras y un resto oculto en (−1000, 1000)).
     let (cantidad, _, resto) = a.almacen.partes();
     viol.almacen += TODOS.iter().filter(|&&r| a.almacen.cantidad(r) < 0 || a.almacen.disponible(r) > a.almacen.capacidad(r) || cantidad[r.indice()] % 1000 != 0 || !(-999..1000).contains(&resto[r.indice()]) || a.almacen.disponible(r) < 0).count() as u64;
     viol.poblacion += (a.poblacion.pesants < 0 || a.poblacion.artesanos < 0 || a.poblacion.nobleza < 0 || a.poblacion.nutricion < 0 || a.poblacion.nutricion > 100_000) as u64;
@@ -437,9 +367,6 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
     viol.nivel += (a.nivel < nivel_antes || a.medidor.nivel_actual > a.nivel) as u64;
 }
 
-/// La política de murallas del jugador, en su turno horario y **antes** del paso del minuto (la primera celda se levanta en ese mismo paso, como en el núcleo, que la
-/// levanta en el instante de la orden): sin recintos y con el nivel operativo que pide la empalizada, la traza con la ciudad de la plaza y la compromete. Comprometer
-/// es gratis; cada celda se paga al levantarla y respeta la reserva (Murallas §5).
 fn comprometer_muralla(v: &mut Villa, t: Instante, minuto: i64, re: &ReglasEconomia) {
     let (a, reg) = (&mut v.a, &mut v.reg);
     let m = &re.datos.muralla;
@@ -459,7 +386,6 @@ fn comprometer_muralla(v: &mut Villa, t: Instante, minuto: i64, re: &ReglasEcono
     }
 }
 
-/// La ciudad deriva sus recintos de los de la economía (`asentamiento::recintos::proyeccion`), como `Nucleo::sincronizar_recintos`: al comprometer y al cerrarse el anillo.
 fn sincronizar_recintos(a: &Asentamiento, urbe: &mut Urbe) {
     let proyeccion = asentamiento::recintos::proyeccion(&a.recintos);
     if urbe.ciudad().recintos() != proyeccion.as_slice() {
@@ -467,14 +393,10 @@ fn sincronizar_recintos(a: &Asentamiento, urbe: &mut Urbe) {
     }
 }
 
-/// Edificios con fuente de todas las plazas: ¿alguna parcela o nodo aparece dos veces? ¿Cuadran con los reclamos?
 fn comprobar_fuentes(villas: &[Villa], reclamos: &Reclamos, viol: &mut Violaciones) {
     let mut vistas = HashSet::new();
-    // Cada fuente con la plaza que la usa: los reclamos tienen que ser exactamente estos, no solo tantos como estos (revisión del 2026-11-29, hallazgo 39).
     let mut usadas = BTreeSet::new();
-    // Una plaza en ruinas ya soltó sus fuentes y no juega.
     for (i, v) in villas.iter().enumerate().filter(|(_, v)| v.reg.ruinas.is_none()) {
-        // El nodo del pueblo de cantera.
         for n in v.a.pueblos.iter().filter_map(|p| p.nodo()) {
             viol.duplicados += !vistas.insert((1u8, n)) as u64;
             usadas.insert((1u8, n, i as u32));
@@ -493,13 +415,11 @@ fn comprobar_fuentes(villas: &[Villa], reclamos: &Reclamos, viol: &mut Violacion
     viol.reclamos += reclamadas.symmetric_difference(&usadas).count() as u64;
 }
 
-/// Semidiagonal de una huella en milésimas de unidad local (la de `trazado`, que no la exporta).
 fn media_diagonal_mil(r: &trazado::Rect) -> i64 {
     let (a, b) = (r.ancho as i128, r.alto as i128);
     base::isqrt((a * a + b * b) * 1500 * 1500) as i64
 }
 
-/// Los invariantes de §13 de `Trazado_Urbano.md` y el acuerdo ciudad-economía, en todas las plazas que siguen en pie.
 fn comprobar_ciudades(villas: &[Villa], re: &ReglasEconomia, out: &mut ViolacionesCiudad) {
     for v in villas.iter().filter(|v| !v.a.destruido) {
         out.plazas += 1;
@@ -516,7 +436,6 @@ fn comprobar_ciudades(villas: &[Villa], re: &ReglasEconomia, out: &mut Violacion
             out.suelo += p.rect.celdas().any(|cl| c.es_calle(cl) || c.es_camino(cl)) as u64;
             let centro2 = p.rect.dist2_centro_al_origen();
             let dentro = match p.categoria {
-                // T §6.3: el campo vive en la banda de las afueras, a >= `radioAfuerasMin` del centro (borde) y hasta `max(radio, 60 + 36)` más la semidiagonal.
                 Categoria::Afueras => {
                     let tope = radio.max(afueras_min + banda) * 1000 + media_diagonal_mil(&p.rect);
                     centro2 <= tope * tope && p.rect.dist2_borde_al_origen() >= (afueras_min * 1000).pow(2)
@@ -537,8 +456,6 @@ fn comprobar_ciudades(villas: &[Villa], re: &ReglasEconomia, out: &mut Violacion
     }
 }
 
-/// Corre `plazas` plazas durante `dias` días de mundo.
-/// Con `murallas`, el jugador compromete la empalizada en cuanto puede ([`NIVEL_RECINTO`]).
 pub fn simular(mundo: &Mundo, mapa: &Arc<Mapa>, plazas: u32, dias: u32, semilla: u64, murallas: bool) -> Corrida {
     let re = ReglasEconomia::default();
     let reglas = &*re.datos;
@@ -550,7 +467,6 @@ pub fn simular(mundo: &Mundo, mapa: &Arc<Mapa>, plazas: u32, dias: u32, semilla:
         .enumerate()
         .map(|(i, (pos, verde))| {
             let a = Asentamiento::fundar(reglas, 0, &reglas.materiales_iniciales, reglas.viviendas_iniciales);
-            // La ciudad de cada plaza: semilla determinista del escenario y del indice de la plaza, con los mismos edificios iniciales que la economia.
             let urbe = Urbe::fundar(&re, semilla, i as u64);
             let reg = Registro { nutricion_min: a.poblacion.nutricion, medidor_min: a.medidor.valor, pesants_dia: vec![a.poblacion.pesants], viviendas_dia: vec![reglas.viviendas_iniciales], ..Registro::default() };
             Villa { pos, verde, parcelas_n1: mapa.parcelas_en(pos, mapa.reglas.techo(1)).len(), densidad_n1: mapa.parcelas_en(pos, mapa.reglas.techo(1)).iter().map(|&i| mapa.densidad_ppm[i as usize]).sum(), piedra_n1: mapa.piedra_en(pos, mapa.reglas.techo(1)).len(), a, urbe, radio: mapa.reglas.radio_inicial, parcelas: BTreeSet::new(), reg }
@@ -587,7 +503,6 @@ pub fn simular(mundo: &Mundo, mapa: &Arc<Mapa>, plazas: u32, dias: u32, semilla:
     Corrida { villas, recursos, reclamos, violaciones: viol, ciudades, sin_colocar, pared, pasos, dia_foto }
 }
 
-/// Hash del estado final de todas las plazas y del mapa (para comprobar el determinismo).
 pub fn hash_estado(c: &Corrida) -> u64 {
     let mut h = std::collections::hash_map::DefaultHasher::new();
     for v in &c.villas {
@@ -629,7 +544,6 @@ mod pruebas {
         let re = ReglasEconomia::default();
         let mut v = villa(&re);
         assert_eq!(comprobar(&v, &re), ViolacionesCiudad { plazas: 1, ..Default::default() }, "una plaza recién fundada cumple todo");
-        // Un Almacén (genérico) en la economía y en la ciudad, pero lejos del disco y de cualquier calle.
         let c = v.urbe.ciudad();
         let mut piezas = c.piezas().to_vec();
         let pieza = |id, col| Pieza { id, tipo: Tipo::Almacen as u8 as u16, categoria: Categoria::Generico, rol: Rol::Normal, rect: Rect::new(col, 0, 1, 1), rotado: false, ancla_llena: false, semilla_saturada: false };
@@ -638,7 +552,6 @@ mod pruebas {
         v.a.edificios.push(Edificio::nuevo(50, Tipo::Almacen, Estado::Activo));
         let o = comprobar(&v, &re);
         assert_eq!((o.disco, o.sin_salida, o.solape, o.suelo, o.economia), (1, 1, 0, 0, 0), "{o:?}");
-        // Sin su edificio, la pieza desacuerda con la economía.
         v.a.edificios.pop();
         assert_eq!(comprobar(&v, &re).economia, 1);
     }
@@ -657,13 +570,11 @@ mod pruebas {
         assert_eq!(comprobar(&v, &re).total(), 0);
         comprometer_muralla(&mut v, 120_000, 2, &re);
         assert_eq!(v.a.recintos.len(), 1, "con un recinto en obra no se compromete otro");
-        // Una ciudad que no lleva los recintos de la economía se detecta.
         v.urbe.set_recintos(vec![]);
         assert_eq!(comprobar(&v, &re).muro, 1);
     }
 }
 
-/// Las reglas de la política (el cupo de nivel de Facción), leídas una vez.
 fn reglas_politica() -> &'static politica::Reglas {
     static R: std::sync::OnceLock<politica::Reglas> = std::sync::OnceLock::new();
     R.get_or_init(politica::Reglas::cargar)

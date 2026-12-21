@@ -1,16 +1,3 @@
-//! La economía de las plazas sobre el mundo real: los nodos de piedra y de mineral con su stock finito, las parcelas de bosque y los
-//! adaptadores que ponen al [`asentamiento::asentamiento::Asentamiento`] sobre ellos. Lo comparten el núcleo y el batch de población.
-//!
-//! - [`Mapa`]: lo inmutable del artefacto (posiciones, cantidades, densidades) con una rejilla para buscar por radio, y la elección de
-//!   sitio de cada tipo de edificio ([`Mapa::proponer`]).
-//! - [`StockNodo`]: el stock vivo de un nodo y su regeneración. Es **estado del núcleo** (entra en el hash y en las fotos); se guarda solo
-//!   el de los nodos que alguien ha tocado.
-//! - [`FuentesMundo`] y [`SitiosPlaza`]: los `Fuentes` y `Sitios` de una plaza dentro del núcleo (los yacimientos del mapa más la
-//!   ciudad de la plaza, [`crate::urbanismo`]).
-
-/// Madera por minuto mínima que debe poder dar el bosque a 10 u de una plaza para que no caiga en ruinas (decidido el 2026-10-18; la
-/// cifra es un placeholder a calibrar: el mantenimiento pide ~1,65 al día 1 y ~2,5 con 40 edificios). Se mide como `produccionBaseMadera × Σ densidades`
-/// (8 desde el 2026-11-01; antes 5).
 pub const MADERA_MINIMA_POTENCIAL: Mil = 3_000;
 
 use asentamiento::asentamiento::{Gratuito, Sitios, Urbano};
@@ -27,12 +14,9 @@ use territorio::{Disco, Parcela};
 use crate::estado::Asentamiento;
 use crate::urbanismo::{Urbanismo, Urbe};
 
-/// Lado de la celda de la rejilla de búsqueda (milésimas): 10 unidades.
 const CELDA: i64 = 10_000;
-/// Regeneración de un nodo agotado (`REGENERACION_NODOS`): 10 minutos.
 pub const REGENERA_MINERAL_MIN: i64 = 10;
 
-/// Puntos indexados por celda para preguntar «los que caen en este disco». La usan también los alijos (`nucleo/alijos.rs`).
 pub(crate) struct Rejilla {
     columnas: i64,
     filas: i64,
@@ -50,10 +34,7 @@ impl Rejilla {
         Self { columnas, filas, celdas }
     }
 
-    /// Ids cuyo punto está a `radio` o menos de `centro`, en orden ascendente de id.
     pub(crate) fn en_disco(&self, centro: Punto, radio: Mil, posicion: impl Fn(u32) -> Punto) -> Vec<u32> {
-        // Los dos extremos se acotan a la rejilla: un punto fuera del mapa vive en la celda del borde, y un disco que empieza más allá
-        // del borde aún puede alcanzarlo.
         let celda = |v: i64, n: i64| v.div_euclid(CELDA).clamp(0, n - 1);
         let (c0, c1) = (celda(centro.x - radio, self.columnas), celda(centro.x + radio, self.columnas));
         let (f0, f1) = (celda(centro.y - radio, self.filas), celda(centro.y + radio, self.filas));
@@ -68,15 +49,12 @@ impl Rejilla {
     }
 }
 
-/// Un nodo finito del mapa.
 pub struct NodoMapa {
     pub pos: Punto,
-    /// El extractor que lo explota: `Cantera` (piedra) o una mina (oro, cobre, estaño o hierro: solo con un pueblo extractor).
     pub tipo: Tipo,
     pub inicial: Mil,
 }
 
-/// Dónde está un pueblo en el mapa: la posición de su nodo (un extractor) o su punto (una aldea agrícola). `None` si el nodo no está en `nodos`.
 pub fn posicion_de_pueblo(nodos: &[NodoMapa], p: &asentamiento::pueblos::Pueblo) -> Option<Punto> {
     match p.sitio {
         asentamiento::pueblos::Sitio::Nodo(n) => nodos.get(n as usize).map(|x| x.pos),
@@ -84,12 +62,9 @@ pub fn posicion_de_pueblo(nodos: &[NodoMapa], p: &asentamiento::pueblos::Pueblo)
     }
 }
 
-/// Lo que la economía necesita del artefacto, inmutable.
 pub struct Mapa {
-    /// Piedra y minerales en una sola lista: `Pueblo::nodo` indexa aquí.
     pub nodos: Vec<NodoMapa>,
     pub parcelas: Vec<Parcela>,
-    /// Densidad de cada parcela en ppm (la del contrato son milésimas: ×1000).
     pub densidad_ppm: Vec<i64>,
     pub campamentos: Vec<Punto>,
     pub ancho: i64,
@@ -128,7 +103,6 @@ impl Mapa {
         Self::nuevo(nodos, parcelas, m.campamentos().iter().map(|c| pt!(c.posicion)).collect(), ancho, alto)
     }
 
-    /// El mapa a partir de sus partes (también para los mundos de pruebas).
     pub fn nuevo(nodos: Vec<NodoMapa>, parcelas: Vec<Parcela>, campamentos: Vec<Punto>, ancho: i64, alto: i64) -> Arc<Mapa> {
         let densidad_ppm = parcelas.iter().map(|p| p.densidad as i64 * 1000).collect();
         let de_tipo = |t: Tipo| nodos.iter().enumerate().filter(move |(_, n)| n.tipo == t).map(|(i, n)| (i as u32, n.pos)).collect::<Vec<_>>();
@@ -151,10 +125,7 @@ impl Mapa {
         self.rej_minerales.en_disco(centro, radio, |i| self.nodos[i as usize].pos)
     }
 
-    /// La parcela para una Leñera nueva de la plaza en `centro` con zona de `radio` (`territorio::elegir_parcela` sobre todo el mapa, con el
-    /// mismo resultado). `en_zona` recorta el disco por las fronteras con otras Facciones.
     pub(crate) fn parcela(&self, centro: Punto, radio: Mil, libre: &dyn Fn(u32) -> bool, en_zona: &dyn Fn(Punto) -> bool) -> Option<u32> {
-        // Solo las parcelas del disco: el resto no cambia la respuesta de `elegir`.
         let mut locales = self.parcelas_en(centro, radio);
         locales.sort_unstable();
         let ps: Vec<Parcela> = locales.iter().map(|&g| self.parcelas[g as usize]).collect();
@@ -162,11 +133,6 @@ impl Mapa {
         territorio::elegir_parcela(&ps, centro, |i| libre(locales[i as usize]), |c| c.dist2(centro) <= r2 && en_zona(c)).map(|i| locales[i as usize])
     }
 
-    /// Dónde puede ir un edificio de esa plaza (el contrato de `Sitios::proponer`, sin tomar nada):
-    /// Leñera → parcela de bosque libre en la zona; Cantera y
-    /// minas → `None` (van por pueblo extractor, Doc 4.2.2); el resto, `Some(None)`: este método solo conoce los yacimientos, y que
-    /// el edificio **quepa en la ciudad** lo decide el trazado urbano ([`crate::urbanismo::Urbe`]) en las plazas del núcleo; el batch de
-    /// población no lo usa y deja que siempre quepa. `en_zona` recorta el disco `(centro, radio)` por las fronteras con otras Facciones.
     pub fn proponer(
         &self,
         tipo: Tipo,
@@ -177,23 +143,18 @@ impl Mapa {
     ) -> Option<Option<Fuente>> {
         match tipo {
             Tipo::Lenera => self.parcela(centro, radio, parcela_libre, en_zona).map(|p| Some(Fuente::Parcela(p))),
-            // Van por pueblo extractor (Doc 4.2.2), no por la ciudad.
             Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro => None,
-            // Sin yacimiento: el sitio lo decide la ciudad de la plaza, no el mapa.
             _ => Some(None),
         }
     }
 }
 
-/// Stock vivo de un nodo: cuánto queda y, si se agotó, desde cuándo. Un nodo agotado vuelve a su cantidad inicial pasado el cooldown de
-/// su categoría; es un estado determinista en enteros, sin eventos.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StockNodo {
     pub stock: Mil,
     pub vacio_desde: Option<Instante>,
 }
 
-/// Cooldown de regeneración de un nodo de ese tipo, en ms.
 pub fn regeneracion_ms() -> i64 {
     MS_POR_MINUTO * REGENERA_MINERAL_MIN
 }
@@ -203,7 +164,6 @@ impl StockNodo {
         Self { stock: inicial, vacio_desde: None }
     }
 
-    /// Saca hasta `pedido` en `ahora`: regenera antes si el cooldown venció. Devuelve lo que salió y si con ello se agotó.
     pub fn extraer(&mut self, inicial: Mil, regenera_ms: i64, ahora: Instante, pedido: Mil) -> (Mil, bool) {
         if self.stock == 0 {
             match self.vacio_desde {
@@ -224,18 +184,12 @@ impl StockNodo {
     }
 }
 
-/// Los yacimientos y parcelas que ve una plaza al avanzar su minuto.
 pub(crate) struct FuentesMundo<'a> {
     pub mapa: &'a Mapa,
     pub nodos: &'a mut BTreeMap<u32, StockNodo>,
     pub ahora: Instante,
-    /// El catálogo de edificios: qué recurso saca el extractor de cada nodo.
     pub catalogo: &'a asentamiento::catalogo::Catalogo,
-    /// Lo que salió de los nodos y lo que fabricaron las recetas, en milésimas, por contador de los logros (`tecnologia::Contador::indice`, 6B): se cuenta **en origen**, en plazas y
-    /// pueblos (D17), y quien avanza la plaza lo suma al estado de tecnología.
     pub contado: [Mil; tecnologia::Contador::N],
-    /// Los nodos que se agotaron en este paso y los que volvieron a su cantidad inicial (la regeneración se aplica al volver a extraer, pasado su cooldown), en orden: los hechos
-    /// `construccion.yacimiento_agotado` y `mapa.yacimiento_regenerado`.
     pub agotados: Vec<u32>,
     pub regenerados: Vec<u32>,
 }
@@ -250,7 +204,6 @@ impl Fuentes for FuentesMundo<'_> {
         let stock = self.nodos.entry(nodo).or_insert_with(|| StockNodo::nuevo(n.inicial));
         let vacio = stock.stock == 0;
         let (salido, agotado) = stock.extraer(n.inicial, regeneracion_ms(), self.ahora, pedido);
-        // Un nodo vacío del que vuelve a salir algo se regeneró en esta misma extracción.
         if vacio && salido > 0 {
             self.regenerados.push(nodo);
         }
@@ -270,18 +223,14 @@ impl Fuentes for FuentesMundo<'_> {
     }
 }
 
-/// El `Sitios` de una plaza dentro del núcleo. La zona es el disco recortado por las fronteras con las plazas de otras Facciones que ya
-/// la tocan (`Estado::contactos`); esas vecinas se buscan solo cuando hace falta (la mayoría de los minutos no se pregunta por un sitio).
 pub(crate) struct SitiosPlaza<'a> {
     pub mapa: &'a Mapa,
     pub id: u64,
     pub yo: Disco,
     pub parcelas: &'a mut BTreeSet<u32>,
-    /// La ciudad de la plaza y la tabla de huellas: dónde cae cada edificio dentro de ella.
     pub urbe: &'a mut Urbe,
     pub urbanismo: &'a Urbanismo,
     pub parcelas_ocupadas: &'a mut BTreeMap<u32, u64>,
-    /// Las demás plazas (la propia no está: el llamante la saca del mapa mientras avanza).
     pub otras: &'a BTreeMap<u64, Asentamiento>,
     pub contactos: &'a BTreeSet<(u64, u64)>,
     pub vecinos: OnceCell<Vec<Disco>>,
@@ -302,11 +251,8 @@ impl SitiosPlaza<'_> {
 }
 
 impl Sitios for SitiosPlaza<'_> {
-    /// Hay sitio si lo hay en el mapa (los que ligan a un yacimiento) y en la ciudad (caché). Se mira antes el mapa, que es barato: una
-    /// Leñera sin parcela libre no tiene sitio, y no hace falta barrer la ciudad para saberlo.
     fn proponer(&mut self, tipo: Tipo, u: &Urbano, ids: &mut u32, anclas: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
         let yo = self.yo;
-        // Solo los tipos que ligan a un yacimiento miran la geometría de la zona.
         let ligado = matches!(tipo, Tipo::Lenera | Tipo::Cantera);
         let vecinos: &[Disco] = if ligado { self.vecinos() } else { &[] };
         let po = &*self.parcelas_ocupadas;
@@ -316,7 +262,6 @@ impl Sitios for SitiosPlaza<'_> {
         cabe.then_some(fuente)
     }
 
-    /// Coloca el edificio en la ciudad y, solo si cabe, toma su yacimiento. `None` = otro proyecto de la misma pasada se quedó el sitio.
     fn tomar(&mut self, id: u32, tipo: Tipo, fuente: Option<Fuente>, u: &Urbano, ids: &mut u32) -> Option<Vec<Gratuito>> {
         let gratuitos = self.urbe.tomar(self.urbanismo, id, tipo, u, ids)?;
         match fuente {

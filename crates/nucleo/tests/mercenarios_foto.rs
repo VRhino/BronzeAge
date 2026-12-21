@@ -1,5 +1,3 @@
-//! La foto de los mercenarios por contrato (BAN54, entrada 48): las ofertas, los contratos, las fichas, las esperas, lo que se puede valorar y las marcas de ciudadanía dan la vuelta.
-
 use mercenarios::contrato::duracion;
 use mercenarios::{Ambito, Contratante, Contrato, Ficha, Medalla, Objetivo, Oferta, Orden, Puesto, Terminado, TipoOrden, Trabajo};
 use nucleo::{Estado, Reglas};
@@ -38,7 +36,6 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
             juramentado: false,
         },
     );
-    // Un Séquito: lo paga el héroe 10, sin cargo, con la orden de acompañarle.
     let acompanar = Orden { tipo: TipoOrden::Unirse, objetivo: Objetivo::Heroe(10), dada_por: 10, puesto: None, dada_en: 200, vence: None, unido: false };
     s.contratos.contratos.insert(
         21,

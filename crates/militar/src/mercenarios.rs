@@ -1,6 +1,3 @@
-//! La tropa en un campamento de mercenarios (Campamentos_Mercenarios §4-§6, Doc 5.8 y 1.9b): reclutar con oro y población del campamento.
-//! La planta, el mercado y el almacén personal son de otros módulos y sistemas.
-
 use crate::catalogo::{DefTropa, Tropa};
 use crate::datos::Reglas;
 use crate::escuadra::{Contenedor, Escuadra};
@@ -12,38 +9,29 @@ use asentamiento::Tipo;
 use base::{Instante, Mil, MS_POR_MINUTO};
 
 const MS_POR_HORA: i64 = 60 * MS_POR_MINUTO;
-/// El escalón de las levas (leñadores, granjeros y mineros): el campamento las ofrece siempre y las cobra a `oroPorSoldadoDeLeva`.
 pub const ESCALON_LEVA: u8 = 1;
 
-/// Los reclutas de un campamento: se guardan como valor e instante y la cantidad de ahora se calcula al mirar (no se escribe por minuto).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reclutas {
-    /// Reclutas en `en`, en milésimas.
     pub poblacion: Mil,
     pub en: Instante,
 }
 
 impl Reclutas {
-    /// Un campamento nace lleno hasta `tope`.
     pub fn llenos(tope: Mil, ahora: Instante) -> Self {
         Self { poblacion: tope, en: ahora }
     }
 
-    /// Reclutas disponibles en `t`, en milésimas: `min(tope, poblacion + horas(t − en) × poblacionPorHora)`.
     pub fn actual(&self, r: &Reglas, tope: Mil, t: Instante) -> Mil {
         let crece = (t - self.en).max(0) as i128 * (r.mercenarios.poblacion_por_hora * 1_000) as i128 / MS_POR_HORA as i128;
         (self.poblacion as i128 + crece).min(tope as i128) as Mil
     }
 }
 
-/// El tope de reclutas: viviendas × `poblacionPorVivienda` más `poblacionPorHeroe` por cada héroe que reside en el campamento, en milésimas.
 pub fn tope(r: &Reglas, viviendas: usize, residentes: usize) -> Mil {
     (viviendas as i64 * r.mercenarios.poblacion_por_vivienda + residentes as i64 * r.mercenarios.poblacion_por_heroe) * 1_000
 }
 
-/// Las tropas que un campamento ofrece (`tropasDelCampamento`): su edificio existe en él (Barracón, Galería de tiro o Caballerizas) o es una
-/// leva (`ESCALON_LEVA`, del Centro Urbano, que el campamento no tiene), su nivel entra en `nivelEdificios` y su tecnología está desbloqueada
-/// en el campamento (`tecnologia`, del sistema 6).
 pub fn tropas_del_campamento(r: &Reglas, edificios: &[Tipo], tecnologia: &dyn Fn(&str) -> bool) -> Vec<Tropa> {
     r.tropas
         .iter()
@@ -52,11 +40,6 @@ pub fn tropas_del_campamento(r: &Reglas, edificios: &[Tipo], tecnologia: &dyn Fn
         .collect()
 }
 
-/// Lo que cobra el campamento por reclutar `cantidad` soldados, en oro y en milésimas (siempre unidades enteras de oro). Una leva (`ESCALON_LEVA`)
-/// cuesta `oroPorSoldadoDeLeva` por soldado, sin recargo ni descuento; el resto:
-/// `base = oroDeLaBanda + caballos × oroPorCaballo + unidadesDeEquipo × valorEquipoEnOro`, `× recargo × factorReputación`, y
-/// `× descuentoSinAsentamientos` si la Facción no tiene ninguno; el total se redondea hacia arriba. El campamento **cobra todo en oro**: no
-/// recibe equipo fabricado. Un héroe sin Facción no tiene recargo por reputación ni descuento (`UNO`, `false`).
 pub fn precio(r: &Reglas, def: &DefTropa, cantidad: i64, factor_reputacion: i64, sin_asentamientos: bool) -> Mil {
     if def.escalon == ESCALON_LEVA {
         return r.mercenarios.oro_por_soldado_de_leva * cantidad;
@@ -69,8 +52,6 @@ pub fn precio(r: &Reglas, def: &DefTropa, cantidad: i64, factor_reputacion: i64,
     ((numerador + denominador - 1) / denominador) as Mil * 1_000
 }
 
-/// Lo que cuesta un soldado de `def` antes de redondear (milésimas de oro, truncado): el `base × recargo × factorReputación × descuento` de [`precio`], que cobra
-/// `⌈precio_por_soldado × cantidad / 1.000⌉` unidades de oro. Lo enseña el campamento a su residente (2026-10-27).
 pub fn precio_por_soldado(r: &Reglas, def: &DefTropa, factor_reputacion: i64, sin_asentamientos: bool) -> Mil {
     if def.escalon == ESCALON_LEVA {
         return r.mercenarios.oro_por_soldado_de_leva;
@@ -83,45 +64,32 @@ pub fn precio_por_soldado(r: &Reglas, def: &DefTropa, factor_reputacion: i64, si
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorMercenarios {
-    /// Solo se recluta en el campamento donde se reside.
     NoResides,
-    /// Hay que estar en él: dentro o con la columna a la puerta.
     Lejos,
-    /// El campamento no ofrece esa tropa.
     NoDisponible,
-    /// Ya tienes una escuadra de esa tropa y no está aquí (campamento, o columna a la puerta): solo se repone donde está.
     YaLaTienesFuera(Contenedor),
     AlTope,
-    /// El campamento no tiene tantos reclutas.
     SinReclutas { hacen_falta: i64, hay: i64 },
     SinOro,
-    /// La escuadra que se repondría está reservada para una batalla (como al reponer en una plaza).
     Reservada,
 }
 
 pub struct Campamento<'a> {
     pub id: CampamentoId,
-    /// El tope de reclutas de ahora (`tope`).
     pub tope: Mil,
     pub reclutas: &'a mut Reclutas,
-    /// Qué ofrece (`tropas_del_campamento`).
     pub ofrece: &'a [Tropa],
 }
 
 pub struct Pedido<'a> {
     pub heroe: &'a mut Heroe,
     pub tropa: Tropa,
-    /// Reside en este campamento.
     pub reside: bool,
-    /// Está en él: dentro, o con la columna a la puerta.
     pub esta_en_el_campamento: bool,
-    /// A cuánto de la puerta del campamento está una columna.
     pub distancia_de_columna: &'a dyn Fn(ColumnaId) -> Option<Mil>,
-    /// Oro con el que paga (su almacén personal, o el carro de su columna a la puerta).
     pub oro_disponible: Mil,
     pub factor_reputacion: i64,
     pub sin_asentamientos: bool,
-    /// La columna a la puerta de la que es Líder, si la hay: una escuadra nueva que le cabe en el Liderazgo nace directamente en ella.
     pub columna_del_lider: Option<ColumnaId>,
 }
 
@@ -129,16 +97,10 @@ pub struct Pedido<'a> {
 pub struct Reclutado {
     pub escuadra: EscuadraId,
     pub cantidad: i64,
-    /// Oro cobrado, en milésimas (enteras).
     pub oro: Mil,
-    /// La columna a la que se unió la escuadra nueva (para que quien llama la añada a sus ids).
     pub se_une: Option<ColumnaId>,
 }
 
-/// `reclutarEnCampamento`. Cuesta **solo oro** y reclutas del campamento: sin equipo fabricado, sin reserva de trigo y sin población de plaza.
-/// Una escuadra por tropa en toda la partida: si ya la tiene, repone hasta el tope y solo cobra lo que falta. La escuadra nueva nace en el
-/// campamento, salvo que su héroe sea el Líder de una columna a la puerta y le quepa en el Liderazgo contando lo que ya lleva fuera del
-/// campamento: entonces se une a la columna, para no obligarle a entrar y volver a salir. Reponer no mueve la escuadra.
 pub fn reclutar(r: &Reglas, campamento: Campamento, pedido: Pedido, nuevo_id: impl FnOnce() -> EscuadraId, ahora: Instante) -> Result<Reclutado, ErrorMercenarios> {
     let Pedido { heroe, tropa, reside, esta_en_el_campamento, distancia_de_columna, oro_disponible, factor_reputacion, sin_asentamientos, columna_del_lider } = pedido;
     if !reside {
@@ -153,7 +115,6 @@ pub fn reclutar(r: &Reglas, campamento: Campamento, pedido: Pedido, nuevo_id: im
     let def = r.tropas.tropa(tropa);
     let existente = heroe.escuadra_de(tropa);
     if let Some(e) = existente {
-        // Como en una plaza (`reclutamiento.rs`): lo reservado para una batalla no se repone (revisión del motor, 2026-11-29).
         if e.reserva_batalla.is_some() {
             return Err(ErrorMercenarios::Reservada);
         }
@@ -251,8 +212,6 @@ mod pruebas {
         reclutar(&r, camp, pedido, || 50, ahora)
     }
 
-    // ───────────── reclutas del campamento ─────────────
-
     #[test]
     fn nace_lleno_cien_con_diez_viviendas_y_recupera_treinta_por_hora() {
         let r = r();
@@ -290,14 +249,10 @@ mod pruebas {
         assert!(sin_hierro.contains(&Tropa::Arqueros));
     }
 
-    // ───────────── el precio ─────────────
-
     #[test]
     fn el_precio_es_oro_de_banda_mas_caballos_mas_equipo_a_ocho_por_recargo() {
         let r = r();
-        // Lanceros de mimbre: banda 1 (4) + (1 arma de madera + 1 armadura básica) × 8 = 20; × 1,5 = 30 por soldado; 25 soldados.
         assert_eq!(precio(&r, r.tropas.tropa(Tropa::LancerosMimbre), 25, UNO, false), 750_000);
-        // Carros de guerra: banda 3 (20) + 2 caballos × 5 + (1 carro + 1 arma + 1 armadura) × 8 = 54; × 1,5 = 81; 15 soldados = 1.215.
         assert_eq!(precio(&r, r.tropas.tropa(Tropa::CarrosGuerra), 15, UNO, false), 1_215_000);
     }
 
@@ -338,13 +293,9 @@ mod pruebas {
     #[test]
     fn el_precio_se_redondea_hacia_arriba_una_sola_vez_sobre_el_total() {
         let r = r();
-        // Un soldado de arqueros (banda 2: 10 + (1 arma + 1 armadura) × 8 = 26 → 39).
         assert_eq!(precio(&r, r.tropas.tropa(Tropa::Arqueros), 1, UNO, false), 39_000);
-        // Con 0,6: 23,4 por soldado → 23,4 × 3 = 70,2 → 71 (y no 3 × 24).
         assert_eq!(precio(&r, r.tropas.tropa(Tropa::Arqueros), 3, UNO, true), 71_000);
     }
-
-    // ───────────── reclutar ─────────────
 
     #[test]
     fn recluta_cobra_el_oro_gasta_reclutas_y_deja_la_escuadra_nueva_en_el_campamento() {
@@ -432,7 +383,6 @@ mod pruebas {
         let mut m = mundo();
         m.columna = Some(8);
         m.h.liderazgo_base = r.liderazgo.tope;
-        // Lleva fuera 3 pesadas (96) del Liderazgo de 100 (el del nivel 30): una veterana más (22) no cabe, una leva... tampoco (103); sin nada fuera cabe todo.
         for (i, t) in [Tropa::Shardana, Tropa::Espartiatas, Tropa::LancerosPesados].into_iter().enumerate() {
             let mut e = Escuadra::nueva(&r, 10 + i as u64, 1, t, 15, None, 0);
             e.contenedor = Contenedor::Ejercito(8);
@@ -441,14 +391,12 @@ mod pruebas {
         let res = recluta(&mut m, Tropa::Arqueros, 0).unwrap();
         assert_eq!(res.se_une, None, "96 + 22 > 100: nace en el campamento");
         assert_eq!(m.h.escuadra(50).unwrap().contenedor, Contenedor::Campamento);
-        // Sin lo que llevaba fuera, cabe y nace ya en la columna.
         let mut m = mundo();
         m.columna = Some(8);
         m.h.liderazgo_base = r.liderazgo.tope;
         let res = recluta(&mut m, Tropa::Arqueros, 0).unwrap();
         assert_eq!(res.se_une, Some(8));
         assert_eq!(m.h.escuadra(50).unwrap().contenedor, Contenedor::Ejercito(8));
-        // Una repuesta no se mueve aunque haya columna.
         m.h.escuadra_mut(50).unwrap().cantidad = 3;
         m.h.escuadra_mut(50).unwrap().contenedor = Contenedor::Campamento;
         assert_eq!(recluta(&mut m, Tropa::Arqueros, 0).map(|x| x.se_une), Ok(None));

@@ -1,7 +1,3 @@
-//! La guarnición de una plaza (Doc 5.15.3, Heroe_Y_Tropa §7): las escuadras que sus residentes han entregado a la IA. Defienden siempre, aun
-//! con su dueño herido o desconectado. Cada héroe residente tiene un **cupo** propio, en la escala del coste de Liderazgo, que decide la
-//! plaza y que **no gasta** su Liderazgo.
-
 use crate::datos::Reglas;
 use crate::escuadra::Contenedor;
 use crate::heroe::{ErrorHeroe, Heroe, Residencia};
@@ -10,10 +6,6 @@ use crate::tipos::{AsentamientoId, EscuadraId};
 use asentamiento::edificio::Edificio;
 use asentamiento::Tipo;
 
-/// Cupo de guarnición **por héroe residente** de la plaza, en puntos de Liderazgo:
-/// el **primer** Barracón y la **primera** Galería de tiro activos (por su nivel interno) + las Caballerizas (la primera activa) + el mejor
-/// recinto de muralla completo (`nivel_recinto`, 0 si no hay) + la política «Levas de guarnición» (`extra`). Sin Barracón, Galería ni
-/// Caballerizas de nivel 2 no hay guarnición, aunque haya muralla.
 pub fn cupo(r: &Reglas, edificios: &[Edificio], nivel_recinto: u32, extra: i64) -> i64 {
     let primero = |t: Tipo| edificios.iter().find(|e| e.tipo == t && e.activo());
     let tabla = |tabla: &[i64], e: Option<&Edificio>| e.map_or(0, |e| tabla.get(e.nivel_interno as usize - 1).copied().unwrap_or(0));
@@ -28,13 +20,10 @@ pub fn cupo(r: &Reglas, edificios: &[Edificio], nivel_recinto: u32, extra: i64) 
     por_edificios + muralla + extra
 }
 
-/// Cupo que ya ocupa un héroe: el Liderazgo de sus escuadras en guarnición.
 pub fn ocupada(r: &Reglas, heroe: &Heroe) -> i64 {
     liderazgo::comprometido(r, heroe.escuadras.iter().filter(|e| e.en_guarnicion))
 }
 
-/// Entrega una escuadra de su campamento a la guarnición de la plaza `plaza` (donde reside), dentro de su `cupo` (el de [`cupo`]). Si el cupo
-/// baja después, lo asignado se queda: solo impide asignar más.
 pub fn asignar(r: &Reglas, heroe: &mut Heroe, plaza: AsentamientoId, cupo: i64, escuadra: EscuadraId) -> Result<(), ErrorHeroe> {
     if heroe.residencia != Some(Residencia::Asentamiento(plaza)) {
         return Err(ErrorHeroe::SinResidencia);
@@ -49,7 +38,6 @@ pub fn asignar(r: &Reglas, heroe: &mut Heroe, plaza: AsentamientoId, cupo: i64, 
     if e.en_guarnicion {
         return Err(ErrorHeroe::YaEnGuarnicion);
     }
-    // Lo que dejó de visita en esta plaza también ocupa su cupo, como en la orden desde la puerta (hallazgo 46).
     let de_visita = liderazgo::comprometido(r, heroe.escuadras.iter().filter(|x| x.contenedor == Contenedor::Plaza(plaza as u64)));
     let ocupado = ocupada(r, heroe) + de_visita + liderazgo::coste(r, e.tropa);
     if ocupado > cupo {
@@ -59,7 +47,6 @@ pub fn asignar(r: &Reglas, heroe: &mut Heroe, plaza: AsentamientoId, cupo: i64, 
     Ok(())
 }
 
-/// Devuelve la escuadra a su campamento. Una reservada para una batalla no entra ni sale mientras dura.
 pub fn retirar(heroe: &mut Heroe, escuadra: EscuadraId) -> Result<(), ErrorHeroe> {
     let e = heroe.escuadra_mut(escuadra).filter(|e| e.en_guarnicion).ok_or(ErrorHeroe::NoEnGuarnicion)?;
     if e.reserva_batalla.is_some() {
@@ -69,7 +56,6 @@ pub fn retirar(heroe: &mut Heroe, escuadra: EscuadraId) -> Result<(), ErrorHeroe
     Ok(())
 }
 
-/// Suelta la guarnición de un héroe que deja de residir donde la tenía: solo se guarnece la residencia.
 pub fn soltar(heroe: &mut Heroe) {
     heroe.escuadras.iter_mut().for_each(|e| e.en_guarnicion = false);
 }
@@ -118,9 +104,7 @@ mod pruebas {
         let r = r();
         assert_eq!(cupo(&r, &[activo(1, Tipo::Caballerizas, 1)], 0, 0), 0);
         assert_eq!(cupo(&r, &[activo(1, Tipo::Caballerizas, 3)], 0, 0), 32);
-        // Sin Barracón ni Galería, aunque haya muralla y política, no hay guarnición.
         assert_eq!(cupo(&r, &[activo(1, Tipo::CentroUrbano, 1), activo(2, Tipo::Vivienda, 1)], 3, 14), 0);
-        // La muralla y la política suman solo cuando ya hay algún edificio que dé cupo.
         assert_eq!(cupo(&r, &[activo(1, Tipo::Barracon, 1)], 2, 0), 7 + 15);
     }
 
@@ -134,7 +118,7 @@ mod pruebas {
     #[test]
     fn lo_que_dejo_de_visita_en_la_plaza_ocupa_el_cupo() {
         let r = r();
-        let mut h = heroe_en(5, &[Tropa::Honderos, Tropa::Arqueros]); // 14, 22
+        let mut h = heroe_en(5, &[Tropa::Honderos, Tropa::Arqueros]);
         h.escuadras[1].contenedor = Contenedor::Plaza(5);
         assert_eq!(asignar(&r, &mut h, 5, 30, 10), Err(ErrorHeroe::SuperaElCupo { ocupado: 36, cupo: 30 }));
         assert_eq!(asignar(&r, &mut h, 5, 36, 10), Ok(()));
@@ -143,7 +127,7 @@ mod pruebas {
     #[test]
     fn asignar_respeta_el_cupo_y_no_gasta_liderazgo() {
         let r = r();
-        let mut h = heroe_en(5, &[Tropa::Hequetai, Tropa::Honderos, Tropa::Arqueros]); // 45, 14, 22
+        let mut h = heroe_en(5, &[Tropa::Hequetai, Tropa::Honderos, Tropa::Arqueros]);
         h.liderazgo_base = r.liderazgo.tope;
         assert_eq!(asignar(&r, &mut h, 5, 40, 10), Err(ErrorHeroe::SuperaElCupo { ocupado: 45, cupo: 40 }));
         assert_eq!(asignar(&r, &mut h, 5, 40, 11), Ok(()));
@@ -179,7 +163,6 @@ mod pruebas {
         asignar(&r, &mut h, 5, 40, 10).unwrap();
         asignar(&r, &mut h, 5, 40, 11).unwrap();
         assert_eq!(ocupada(&r, &h), 36);
-        // El cupo cae a 10 (expira la política, se daña un edificio): nada se retira.
         assert!(h.escuadras.iter().all(|e| e.en_guarnicion));
         let mut otra = heroe_en(5, &[Tropa::Lenadores]);
         otra.id = 2;

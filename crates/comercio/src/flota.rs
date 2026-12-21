@@ -1,29 +1,16 @@
-//! La flota de un asentamiento (Comercio_Caravanas §5.1, §5.4): cupos que da el Mercado activo y factores de las políticas del origen.
-//!
-//! Los cupos salen del **Mercado activo** y valen 0 sin él: `cupoCaravanas` y `cupoCarros` del nivel interno del Mercado (más
-//! `cupoCaravanaExtra` de "Ampliación de Flota", que se suma), y `cupoEscolta` en puntos de Liderazgo **por caravana**. Las políticas
-//! "Carga Ampliada" (capacidad ×1,5), "Rutas Rápidas" (velocidad ×1,5) y las de comisión externa entran como factores ya multiplicados;
-//! el **carro de acarreo no recibe** ni "Carga Ampliada" ni "Rutas Rápidas" (decidido el 2026-10-18: se pasan `UNO`).
-
 use crate::datos::ReglasFlota;
 use asentamiento::datos::{ReglasPoliticas, UNO};
 use asentamiento::{Catalogo, Politicas, Tipo};
 
-/// Los factores de comercio de las políticas activas de un asentamiento (ppm; `UNO` si ninguna los trae).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FactoresPolitica {
-    /// `factorComisionExterna`: producto de "Comercio Abierto" ×0,6, "Aranceles Proteccionistas" ×1,5 y "Arterias Comerciales" ×0,8.
     pub comision_externa: i64,
-    /// `factorCapacidadCaravana` ("Carga Ampliada" ×1,5): se aplica al **cargar** (reparto, `prepararCaravana`, adjunta, aparcada).
     pub capacidad: i64,
-    /// `factorVelocidadCaravana` ("Rutas Rápidas" ×1,5): se aplica al **mover** una comercial, ida y vuelta.
     pub velocidad: i64,
-    /// `cupoCaravanaExtra` ("Ampliación de Flota" +1): se suma al cupo de caravanas.
     pub cupo_caravana_extra: i64,
 }
 
 impl FactoresPolitica {
-    /// Sin ninguna política (también el caso del origen que ya no existe: «sin política»).
     pub const NINGUNO: FactoresPolitica = FactoresPolitica { comision_externa: UNO, capacidad: UNO, velocidad: UNO, cupo_caravana_extra: 0 };
 
     pub fn de(p: &Politicas, r: &ReglasPoliticas) -> Self {
@@ -36,14 +23,10 @@ impl FactoresPolitica {
     }
 }
 
-/// Los tres cupos de la flota de un asentamiento.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cupos {
-    /// Caravanas `comercial` con este origen, en cualquier estado.
     pub caravanas: u32,
-    /// Carros de la flota entera, repartidos como se quiera entre sus caravanas.
     pub carros: u32,
-    /// Puntos de Liderazgo de escolta, **por caravana**.
     pub escolta: i64,
 }
 
@@ -51,8 +34,6 @@ impl Cupos {
     pub const NINGUNO: Cupos = Cupos { caravanas: 0, carros: 0, escolta: 0 };
 }
 
-/// Los cupos de un asentamiento: `nivel_mercado` es el nivel interno del Mercado **activo** (`None` = sin Mercado ⇒ todo 0) y `nivel_albergue` el
-/// del Albergue de caravanas activo, que suma sus `cupoCaravanas` y `cupoCarros` a los del Mercado (2026-11-03; sin Mercado no da nada).
 pub fn cupos(catalogo: &Catalogo, flota: &ReglasFlota, nivel_mercado: Option<u8>, nivel_albergue: Option<u8>, f: &FactoresPolitica) -> Cupos {
     let Some(n) = nivel_mercado else { return Cupos::NINGUNO };
     let Some(nivel) = catalogo.tipo(Tipo::Mercado).nivel(n) else { return Cupos::NINGUNO };
@@ -65,13 +46,11 @@ pub fn cupos(catalogo: &Catalogo, flota: &ReglasFlota, nivel_mercado: Option<u8>
     }
 }
 
-/// `CARAVANA_ESCOLTA.liderazgoPorNivelMercado[nivel − 1]` (el último valor si el nivel se pasa de la tabla).
 pub fn escolta_de_nivel(flota: &ReglasFlota, nivel: u8) -> i64 {
     let t = &flota.liderazgo_por_nivel_mercado;
     t.get((nivel as usize).saturating_sub(1)).or_else(|| t.last()).copied().unwrap_or(0)
 }
 
-/// Cupo de escolta del carro de acarreo (Doc 3.13.8): el del Mercado de la plaza madre si lo tiene (100/200/300) y **100** si no.
 pub fn cupo_escolta_de_acarreo(flota: &ReglasFlota, nivel_mercado_madre: Option<u8>) -> i64 {
     escolta_de_nivel(flota, nivel_mercado_madre.unwrap_or(1))
 }

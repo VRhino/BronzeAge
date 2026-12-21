@@ -1,9 +1,3 @@
-//! Los campamentos de bandidos (Doc 1.9, Combate §7.2, Generacion_Del_Mundo §13): cuándo aparecen y reaparecen, cuándo acosan a una caravana,
-//! qué pasa cuando una columna los ataca y el botín que dan. Planes y decisiones puras: el sitio donde caen (el bosque no reclamado más cercano)
-//! y la geometría del acoso (el radio, las zonas) son del núcleo, que programa los eventos y llama aquí.
-//!
-//! Los bandidos **no actúan dentro de ninguna zona de influencia**, ni junto a un campamento de mercenarios. Es PvE: no exige guerra.
-
 use crate::caravana::{defensa_de, Defensa};
 use crate::datos::{NivelBandidos, Reglas, Rendimientos};
 use crate::resolucion::{aplicar_bajas, ganador_de, poder_de_bando, tirada, Baja, Bando, CombateInvalido, Lado};
@@ -13,12 +7,10 @@ use base::{Instante, Mil, Punto, Rng};
 use comercio::caravana::EstadoCaravana;
 use militar::{sumar, Carga, HeroeId};
 
-/// Niveles de un campamento: 1, 2 y 3.
 pub fn nivel_de(r: &Reglas, nivel: u8) -> &NivelBandidos {
     &r.bandidos.niveles[nivel.clamp(1, 3) as usize - 1]
 }
 
-/// `nivelAlAzar`: una tirada; `t −= peso` para los niveles 1, 2, 3 en ese orden y el primero que deja `t < 0`. Si ninguno, el 1.
 pub fn nivel_al_azar(r: &Reglas, rng: &mut Rng) -> u8 {
     let mut t = rng.por_debajo(UNO as u64) as i64;
     for (i, n) in r.bandidos.niveles.iter().enumerate() {
@@ -30,8 +22,6 @@ pub fn nivel_al_azar(r: &Reglas, rng: &mut Rng) -> u8 {
     1
 }
 
-/// Hasta `porPlaza` campamentos por plaza, que llegan **de golpe** (2026-11-02, decisión del autor: 10 cada 2 horas): cuántos aparecen ahora junto a una plaza que tiene
-/// `tiene` y cuya oleada vence en `oleada_en` (una plaza sin oleada pendiente recibe ya los que le falten).
 pub fn faltan_junto_a_plaza(r: &Reglas, tiene: i64, oleada_en: Option<Instante>, ahora: Instante) -> i64 {
     if oleada_en.is_some_and(|t| ahora < t) {
         return 0;
@@ -39,25 +29,19 @@ pub fn faltan_junto_a_plaza(r: &Reglas, tiene: i64, oleada_en: Option<Instante>,
     (r.bandidos.por_plaza - tiene).max(0)
 }
 
-/// Destruido un campamento de una plaza sin oleada pendiente, ese es el instante en que llega la siguiente, que repone todos los que falten entonces.
 pub fn reaparece_en(r: &Reglas, ahora: Instante) -> Instante {
     ahora + r.bandidos.respawn
 }
 
-/// Cuántos campamentos le tocan al anillo de un campamento de mercenarios según su demanda: `residentes sin plaza × bandidosPorResidente`
-/// entre el mínimo y el máximo. Cuentan los residentes cuya Facción no tiene asentamientos o que no tienen Facción.
 pub fn campamentos_que_tocan(r: &Reglas, residentes_sin_plaza: i64) -> i64 {
     let b = &r.bandidos;
     (residentes_sin_plaza * b.bandidos_por_residente).clamp(b.anillo_minimo, b.anillo_maximo)
 }
 
-/// ¿Toca crear uno en el anillo? Faltan campamentos y ya venció su plazo (`bandidosEn`).
 pub fn toca_crear_en_el_anillo(r: &Reglas, existentes: i64, residentes_sin_plaza: i64, bandidos_en: Option<Instante>, ahora: Instante) -> bool {
     bandidos_en.is_none_or(|t| ahora >= t) && existentes < campamentos_que_tocan(r, residentes_sin_plaza)
 }
 
-/// Cuántos crear ahora en el anillo (2026-11-03, decisión del autor: «siempre haya como mínimo 5, hasta un máximo de 10»): por debajo del mínimo, **de golpe**
-/// los que falten hasta él (así nace la partida con el mínimo en cada anillo); por encima, uno, mientras falten según la demanda.
 pub fn cuantos_crear_en_el_anillo(r: &Reglas, existentes: i64, residentes_sin_plaza: i64) -> i64 {
     if existentes < r.bandidos.anillo_minimo {
         r.bandidos.anillo_minimo - existentes
@@ -66,18 +50,12 @@ pub fn cuantos_crear_en_el_anillo(r: &Reglas, existentes: i64, residentes_sin_pl
     }
 }
 
-/// Tras crear uno en el anillo, cuándo puede aparecer el siguiente.
 pub fn proxima_aparicion_en_el_anillo(r: &Reglas, ahora: Instante) -> Instante {
     ahora + r.bandidos.reaparicion_anillo
 }
 
-/// Intentos de colocar un campamento en el anillo antes de dejarlo para la próxima cita.
 pub const INTENTOS_ANILLO: usize = 20;
 
-/// Un punto del anillo (`anillo.radioMin`‥`radioMax`) alrededor de `centro` que cumpla `valido` (tierra firme, fuera de toda zona y de la
-/// protección de cualquier campamento: lo sabe el núcleo). Como el TypeScript (`puntoDelAnillo`), cada intento sortea primero el ángulo y
-/// luego el radio, uniforme en el radio; en enteros, con el ángulo en grados enteros y la tabla de senos del trazado. Hasta
-/// [`INTENTOS_ANILLO`] intentos de **dos** tiradas cada uno; sin sitio, `None` (y se reintenta en la próxima cita, gastando tiradas).
 pub fn punto_del_anillo(r: &Reglas, centro: Punto, rng: &mut Rng, mut valido: impl FnMut(Punto) -> bool) -> Option<Punto> {
     let (min, max) = (r.bandidos.anillo_min, r.bandidos.anillo_max);
     for _ in 0..INTENTOS_ANILLO {
@@ -91,8 +69,6 @@ pub fn punto_del_anillo(r: &Reglas, centro: Punto, rng: &mut Rng, mut valido: im
     None
 }
 
-/// ¿Puede el campamento acosar a esta caravana? No si está parada en una plaza (`disponible`, `en_taller`, `preparando`, `aparcada`, `esperando`), ni si está dentro de
-/// cualquier zona de influencia, ni en la protección de un campamento de mercenarios, ni más lejos que `radioAtaqueCaravana`.
 pub fn puede_acosar(r: &Reglas, estado: EstadoCaravana, distancia: Mil, en_zona: bool, en_proteccion_de_campamento: bool) -> bool {
     !matches!(estado, EstadoCaravana::Disponible | EstadoCaravana::EnTaller | EstadoCaravana::Preparando | EstadoCaravana::Aparcada | EstadoCaravana::Esperando)
         && !en_zona
@@ -100,25 +76,18 @@ pub fn puede_acosar(r: &Reglas, estado: EstadoCaravana, distancia: Mil, en_zona:
         && distancia <= r.bandidos.radio_ataque_caravana
 }
 
-/// La emboscada a una columna que lleva caravanas (2026-11-06, pedido del autor): el ataque a un campamento al revés.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Emboscada {
-    /// Las caravanas que lleva la columna se pierden; si no, el campamento cae.
     pub gana_el_bandido: bool,
     pub poder_bandido: Mil,
-    /// El poder de la columna con sus héroes, sin tirada (la tira el campamento).
     pub defensa: Mil,
-    /// Las de la columna: el 25 % si pierde y el 5 % si gana.
     pub bajas: Vec<Baja>,
 }
 
-/// Los bandidos atacan a la columna: [`resolver_ataque_fijo`] con el poder de su campamento de ese nivel.
 pub fn resolver_emboscada(r: &Reglas, nivel: u8, columna: Bando, rng: &mut Rng) -> Emboscada {
     resolver_ataque_fijo(r, nivel_de(r, nivel).poder, columna, rng)
 }
 
-/// Un atacante de poder fijo (bandidos, rebeldes) contra un bando: `poder × tirada > poder del bando` con **una** tirada, como [`resolver_campamento`] con los
-/// papeles cambiados. El bando sufre las bajas del combate (25 % si pierde, 5 % si gana) y el atacante no tiene ventaja de tipo. Un bando sin nadie que combata no se defiende.
 pub fn resolver_ataque_fijo(r: &Reglas, poder: Mil, bando: Bando, rng: &mut Rng) -> Emboscada {
     let poder = (poder as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
     let defensa = poder_de_bando(r, bando.escuadras, bando.heroes.len());
@@ -130,15 +99,12 @@ pub fn resolver_ataque_fijo(r: &Reglas, poder: Mil, bando: Bando, rng: &mut Rng)
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Acoso {
-    /// Los bandidos vencen a la defensa: roban a la caravana (o la Caravana de Fundación se pierde entera).
     pub gana_el_bandido: bool,
     pub poder_bandido: Mil,
     pub defensa: Mil,
     pub bajas_escolta: Vec<Baja>,
 }
 
-/// El saqueo a una caravana que viaja sola: **una** tirada, `poder del campamento × tirada > defensa`. La defensa es la escolta sin héroe (25 % de bajas si el
-/// bandido gana, 5 % si no) o la base. Los bandidos no tienen ventaja de tipo. La que va con una columna es una [`Emboscada`].
 pub fn resolver_acoso(r: &Reglas, nivel: u8, defensa: Defensa, rng: &mut Rng) -> Acoso {
     let poder = (nivel_de(r, nivel).poder as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
     let d = defensa_de(r, &defensa);
@@ -155,26 +121,20 @@ pub fn resolver_acoso(r: &Reglas, nivel: u8, defensa: Defensa, rng: &mut Rng) ->
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AtaqueACampamento {
-    /// El campamento cae (su botín lo da [`botin_de_bandidos`]); si no, aguanta.
     pub destruido: bool,
     pub poder_atacante: Mil,
     pub poder_campamento: Mil,
     pub bajas: Vec<Baja>,
-    /// Si el campamento aguanta, los héroes de la columna quedan heridos y la columna pierde la mitad del carro (`tras_derrota`; nadie se la queda).
     pub heridos: Vec<HeroeId>,
 }
 
-/// Lo que sale de que un bando ataque algo de poder fijo (un campamento de bandidos, los rebeldes de una estructura ocupada).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AtaqueAPoderFijo {
     pub gana_el_atacante: bool,
     pub poder_atacante: Mil,
-    /// Las del atacante: el 5 % si gana y el 25 % si pierde.
     pub bajas: Vec<Baja>,
 }
 
-/// Un bando ataca un objetivo de poder fijo `objetivo`: `poder × tirada > objetivo` con **una** tirada. Gana → bajas del 5 %; pierde → del 25 %. Basta con
-/// un bando que combata (el TypeScript pedía soldados): un héroe solo puede atacar.
 pub fn resolver_contra_poder_fijo(r: &Reglas, atacante: Bando, objetivo: Mil, rng: &mut Rng) -> Result<AtaqueAPoderFijo, CombateInvalido> {
     if atacante.escuadras.iter().all(|e| !e.con_soldados()) && atacante.heroes.is_empty() {
         return Err(CombateInvalido::BandoVacio(Lado::Atacante));
@@ -186,7 +146,6 @@ pub fn resolver_contra_poder_fijo(r: &Reglas, atacante: Bando, objetivo: Mil, rn
     Ok(AtaqueAPoderFijo { gana_el_atacante: gana, poder_atacante: poder, bajas })
 }
 
-/// Una columna ataca un campamento: [`resolver_contra_poder_fijo`] con el poder del nivel (un héroe solo nunca lo destruye: 15 × 1,15 < 20, Combate §7.2). Si el campamento aguanta, los héroes quedan heridos.
 pub fn resolver_campamento(r: &Reglas, atacante: Bando, nivel: u8, rng: &mut Rng) -> Result<AtaqueACampamento, CombateInvalido> {
     let objetivo = nivel_de(r, nivel).poder;
     let heroes = atacante.heroes;
@@ -194,8 +153,6 @@ pub fn resolver_campamento(r: &Reglas, atacante: Bando, nivel: u8, rng: &mut Rng
     Ok(AtaqueACampamento { destruido: a.gana_el_atacante, poder_atacante: a.poder_atacante, poder_campamento: objetivo, bajas: a.bajas, heridos: if a.gana_el_atacante { vec![] } else { heroes.to_vec() } })
 }
 
-/// El factor (ppm) de una vez más de algo con rendimientos decrecientes ([`Rendimientos`]). `recientes` son los instantes de las veces anteriores:
-/// se podan los de fuera de la ventana y se anota esta.
 pub fn factor_de_rendimiento(r: &Rendimientos, recientes: &mut Vec<Instante>, ahora: Instante) -> i64 {
     recientes.retain(|&t| t > ahora - r.ventana);
     let n = recientes.len() as i64 + 1;
@@ -209,14 +166,10 @@ pub fn factor_de_rendimiento(r: &Rendimientos, recientes: &mut Vec<Instante>, ah
     }
 }
 
-/// Las monedas que da un campamento de ese nivel a cada héroe que lo destruye (`monedasPorHeroe`): siempre, también fuera de las completas de su ventana.
 pub fn monedas_de_bandidos(r: &Reglas, nivel: u8) -> i64 {
     nivel_de(r, nivel).monedas_por_heroe
 }
 
-/// El botín de un campamento destruido para **un** héroe: las monedas del nivel siempre ([`monedas_de_bandidos`]) y, solo si esta destrucción es una de las `completas` de su
-/// ventana de 24 h, madera y piedra del nivel (`botinPorHeroe`, de cada uno) y su trigo (`trigoPorHeroe`), en unidades enteras. `recientes` son los instantes en que ese héroe
-/// destruyó campamentos: se podan los de fuera de la ventana y se anota esta (una sola llamada por héroe y campamento).
 pub fn botin_de_bandidos(r: &Reglas, recientes: &mut Vec<Instante>, nivel: u8, ahora: Instante) -> (Carga, i64) {
     recientes.retain(|&t| t > ahora - r.bandidos.ventana);
     recientes.push(ahora);
@@ -309,7 +262,6 @@ mod pruebas {
         let mut rng = Rng::nuevo(5);
         let n = 20_000;
         let cerca = (0..n).filter(|_| punto_del_anillo(r, Punto::default(), &mut rng, |_| true).unwrap().dist(Punto::default()) < 18_500).count();
-        // Uniforme en el radio, la mitad interior (12-18,5) recibe la mitad; uniforme en el área recibiría bastante menos.
         let pct = cerca as f64 * 100.0 / n as f64;
         assert!((pct - 50.0).abs() < 1.5, "{pct} %");
     }
@@ -373,7 +325,6 @@ mod pruebas {
     fn en_la_emboscada_la_columna_combate_con_sus_heroes_y_sufre_bajas() {
         let r = r();
         let unidades = r.militar.tropas.tropa(Tropa::Shardana).unidades;
-        // Gana la columna: el 5 % de bajas y un consumo de una tirada.
         let mut fuerte = [escuadra(4, 6, Tropa::Shardana)];
         let (mut rng, mut espejo) = (Rng::nuevo(1), Rng::nuevo(1));
         espejo.siguiente();
@@ -381,10 +332,8 @@ mod pruebas {
         assert_eq!(rng.estado(), espejo.estado(), "una tirada");
         assert!(!e.gana_el_bandido && e.defensa > e.poder_bandido, "{e:?}");
         assert_eq!(e.bajas[0].antes - e.bajas[0].despues, (unidades * 5 + 50) / 100, "el 5 %");
-        // Un héroe solo, sin tropa, contra un nivel 3: gana el bandido, sin bajas que repartir.
         let e = resolver_emboscada(r, 3, Bando { escuadras: &mut [], heroes: &[7] }, &mut Rng::nuevo(1));
         assert!(e.gana_el_bandido && e.bajas.is_empty());
-        // Pierde la columna: el 25 % y sigue en pie (no queda a 0, como la escolta).
         let mut floja = [escuadra(5, 1, Tropa::MiliciaLanceros)];
         let e = resolver_emboscada(r, 3, Bando { escuadras: &mut floja, heroes: &[] }, &mut Rng::nuevo(1));
         assert!(e.gana_el_bandido);
@@ -400,7 +349,6 @@ mod pruebas {
         let fijo = resolver_ataque_fijo(r, poder, Bando { escuadras: &mut a, heroes: &[] }, &mut rng);
         assert_eq!(fijo, resolver_emboscada(r, 3, Bando { escuadras: &mut b, heroes: &[] }, &mut espejo));
         assert_eq!(rng.estado(), espejo.estado(), "una tirada");
-        // El poder es el que se da, no el de un nivel: con 0 no gana nunca.
         let e = resolver_ataque_fijo(r, 0, Bando { escuadras: &mut a, heroes: &[] }, &mut Rng::nuevo(2));
         assert!(!e.gana_el_bandido && e.poder_bandido == 0);
     }
@@ -428,7 +376,7 @@ mod pruebas {
     #[test]
     fn una_columna_con_tropa_destruye_el_campamento_y_sufre_el_cinco_por_ciento() {
         let r = r();
-        let mut col = [escuadra(1, 1, Tropa::ArquerosCompuesto)]; // 181,8 > 120 × 1,0
+        let mut col = [escuadra(1, 1, Tropa::ArquerosCompuesto)];
         let a = resolver_campamento(r, Bando { escuadras: &mut col, heroes: &[1] }, 3, &mut Rng::nuevo(2)).unwrap();
         assert!(a.destruido && a.heridos.is_empty());
         assert_eq!((a.poder_campamento, a.bajas[0].antes - a.bajas[0].despues), (120_000, 1), "round(12 × 0,05) = 1");
@@ -438,7 +386,7 @@ mod pruebas {
     #[test]
     fn si_el_campamento_aguanta_las_bajas_son_del_25_y_los_heroes_se_hieren() {
         let r = r();
-        let mut col = [escuadra(1, 1, Tropa::MiliciaLanceros)]; // 50,5 < 120 × 0,85
+        let mut col = [escuadra(1, 1, Tropa::MiliciaLanceros)];
         let a = resolver_campamento(r, Bando { escuadras: &mut col, heroes: &[1, 2] }, 3, &mut Rng::nuevo(2)).unwrap();
         assert!(!a.destruido);
         assert_eq!((a.bajas[0].despues, a.heridos), (25 - 6, vec![1, 2]));
@@ -491,7 +439,6 @@ mod pruebas {
         let ventana = r.bandidos.ventana;
         assert_eq!(botin_de_bandidos(r, &mut hist, 1, ventana + 14).1, nivel_de(r, 1).monedas_por_heroe, "pasadas 24 h vuelve a ser completo");
         assert_eq!(hist.len(), 1, "se podan los antiguos");
-        // Justo en el borde de la ventana ya no cuenta (t > ahora − ventana).
         let mut h = vec![0];
         botin_de_bandidos(r, &mut h, 1, ventana);
         assert_eq!(h, vec![ventana]);

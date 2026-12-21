@@ -1,6 +1,3 @@
-//! Cuánto pesa cada campo de una entidad (2026-12-07, para repartir los datos por ventana): los bytes de cada campo de primer nivel del cuerpo de una `Entidad`, con su nombre
-//! del `proto/`. Lee el formato de cable, no los tipos, así que vale para todas las entidades sin listarlas; los nombres salen del descriptor que deja `build.rs`.
-
 use std::{collections::HashMap, sync::OnceLock};
 
 use prost::Message as _;
@@ -29,7 +26,6 @@ fn mensajes() -> &'static HashMap<String, prost_types::DescriptorProto> {
     })
 }
 
-/// Por número de campo del `oneof cuerpo` de `Entidad`: el nombre de cada campo de esa entidad, por su número.
 pub(crate) fn nombres() -> &'static HashMap<u32, HashMap<u32, String>> {
     static NOMBRES: OnceLock<HashMap<u32, HashMap<u32, String>>> = OnceLock::new();
     NOMBRES.get_or_init(|| {
@@ -46,7 +42,6 @@ pub(crate) fn nombres() -> &'static HashMap<u32, HashMap<u32, String>> {
     })
 }
 
-/// Un varint desde `i`: su valor y dónde acaba.
 fn varint(b: &[u8], mut i: usize) -> Option<(u64, usize)> {
     let mut v = 0u64;
     for k in 0..10 {
@@ -60,7 +55,6 @@ fn varint(b: &[u8], mut i: usize) -> Option<(u64, usize)> {
     None
 }
 
-/// Los campos de primer nivel de un mensaje codificado: (número, sus bytes con su marca y su longitud), en el orden en que van; un campo repetido sale una vez por elemento.
 pub(crate) fn campos_de(b: &[u8]) -> impl Iterator<Item = (u32, std::ops::Range<usize>)> + '_ {
     let mut i = 0;
     std::iter::from_fn(move || {
@@ -82,14 +76,12 @@ pub(crate) fn campos_de(b: &[u8]) -> impl Iterator<Item = (u32, std::ops::Range<
     })
 }
 
-/// El cuerpo de una `Entidad` codificada: su número en el `oneof` y desde dónde empieza su contenido (es el único campo de `Entidad`: tras su marca y su longitud).
 pub(crate) fn cuerpo_de(codificada: &[u8]) -> Option<(u32, usize)> {
     let (marca, j) = varint(codificada, 0)?;
     let (_, dentro) = varint(codificada, j)?;
     Some(((marca >> 3) as u32, dentro))
 }
 
-/// Visita las referencias a héroes del mensaje de salida ya codificado, sin interpretar texto ni bytes opacos.
 pub fn referencias_de_heroe(bytes: &[u8], mut visitar: impl FnMut(&str)) {
     fn recorrer(bytes: &[u8], tipo: &str, visitar: &mut impl FnMut(&str)) {
         let Some(m) = mensajes().get(tipo) else { return };
@@ -125,7 +117,6 @@ pub fn referencias_de_heroe(bytes: &[u8], mut visitar: impl FnMut(&str)) {
     recorrer(bytes, ".bronzeage.v1.MensajeDeServidor", &mut visitar);
 }
 
-/// Los bytes de cada campo del cuerpo de `e`, sumados por nombre (`?` si el contrato no lo conoce). Vacío sin cuerpo.
 pub fn bytes_por_campo(e: &Entidad) -> Vec<(&'static str, u64)> {
     let codificada = e.encode_to_vec();
     let Some((cuerpo, dentro)) = cuerpo_de(&codificada) else { return Vec::new() };

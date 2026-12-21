@@ -1,8 +1,3 @@
-//! La ciudad de cada plaza (Docs/Mechanics/Trazado_Urbano.md) dentro del núcleo: los edificios de la economía se colocan de verdad en
-//! su ciudad, con anclas gratuitas y su gate de nivel, puestos del Mercado, reubicación de la Granja al mejorar, y todo ello guardado en
-//! las fotos. Las pruebas de la economía con una ciudad usan [`SitiosUrbe`] (sin mundo); las de la plaza viva usan el artefacto de mundo
-//! real (`generador/salida/mundo/mundo-*.bin`) y se omiten si no está.
-
 mod comun;
 use asentamiento::asentamiento::{Asentamiento, Evento, Exterior, Urbano};
 use asentamiento::catalogo::{Tipo, TIPOS};
@@ -23,8 +18,6 @@ use trazado::{Categoria, Celda, CeldaMuro, Ciudad, ClaseCelda, Recinto, Rol, CEL
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 
-// ───────────────────────────── La economía sobre una ciudad (sin mundo) ─────────────────────────────
-
 struct SinMundo;
 impl Fuentes for SinMundo {
     fn densidad_parcela(&self, _: u32) -> i64 {
@@ -35,7 +28,6 @@ impl Fuentes for SinMundo {
     }
 }
 
-/// Una plaza rica y quieta (sin auto-construcción) con su ciudad recién fundada: solo se construye lo que se pide.
 fn plaza_rica(re: &ReglasEconomia) -> (Asentamiento, Urbe) {
     let r = &re.datos;
     let mut a = Asentamiento::fundar(r, 0, &[], r.viviendas_iniciales);
@@ -47,7 +39,6 @@ fn plaza_rica(re: &ReglasEconomia) -> (Asentamiento, Urbe) {
     (a, Urbe::fundar(re, 7, 1))
 }
 
-/// Con el `Exterior` de una plaza que solo tiene ciudad (sin yacimientos), ejecuta `f`.
 fn con_ciudad<R>(re: &ReglasEconomia, urbe: &mut Urbe, f: impl FnOnce(&mut Exterior) -> R) -> R {
     let mut s = SitiosUrbe { urbe, urbanismo: &re.urbanismo };
     let mut mundo = SinMundo;
@@ -80,7 +71,6 @@ fn con_ciudad<R>(re: &ReglasEconomia, urbe: &mut Urbe, f: impl FnOnce(&mut Exter
     f(&mut x)
 }
 
-/// Avanza los minutos `desde+1 ..= hasta` y devuelve los sucesos.
 fn avanzar(re: &ReglasEconomia, a: &mut Asentamiento, urbe: &mut Urbe, desde: i64, hasta: i64) -> Vec<Evento> {
     let mut ev = vec![];
     for minuto in desde + 1..=hasta {
@@ -93,7 +83,6 @@ fn urbano(nivel: u32) -> Urbano<'static> {
     Urbano { nivel, nivel_operativo: nivel, completados: 0, perfil: None, siguiente_id: 100 }
 }
 
-/// Cada pieza de la ciudad tiene su edificio en la economía (mismo id y tipo) y cada edificio con sitio en la ciudad tiene su pieza.
 fn ciudad_y_economia_cuadran(re: &ReglasEconomia, a: &Asentamiento, c: &Ciudad) {
     for p in c.piezas() {
         let e = a.edificio(p.id).unwrap_or_else(|| panic!("la pieza {} ({:?}) no tiene edificio", p.id, TIPOS[p.tipo as usize]));
@@ -114,7 +103,6 @@ fn la_fundacion_pone_en_la_ciudad_los_mismos_edificios_iniciales_que_en_la_econo
     assert_eq!(pares, vec![(0, Tipo::CentroUrbano), (1, Tipo::Vivienda), (2, Tipo::Vivienda), (3, Tipo::Vivienda), (4, Tipo::Vivienda), (5, Tipo::Vivienda), (6, Tipo::Vivienda), (7, Tipo::Granja)]);
     assert_eq!(a.edificios.iter().map(|e| (e.id, e.tipo)).collect::<Vec<_>>(), pares, "mismos ids y tipos que Asentamiento::fundar");
     ciudad_y_economia_cuadran(&re, &a, c);
-    // Dos plazas, dos ciudades; la misma plaza en el mismo mundo, la misma ciudad.
     assert_ne!(Urbe::fundar(&re, 7, 1).ciudad().semilla(), Urbe::fundar(&re, 7, 2).ciudad().semilla());
     assert_ne!(Urbe::fundar(&re, 7, 1).ciudad().semilla(), Urbe::fundar(&re, 8, 1).ciudad().semilla());
     assert_eq!(Urbe::fundar(&re, 7, 1), Urbe::fundar(&re, 7, 1));
@@ -124,13 +112,9 @@ fn la_fundacion_pone_en_la_ciudad_los_mismos_edificios_iniciales_que_en_la_econo
 fn el_gate_de_anclas_los_barrios_de_la_industria_y_militar_nacen_ya_en_el_1() {
     let re = ReglasEconomia::default();
     let mut urbe = Urbe::fundar(&re, 7, 1);
-    // El Almacén y la Vivienda no tienen ancla que esperar (genérico y residencial: el Centro Urbano es su ancla).
     for t in [Tipo::Almacen, Tipo::Vivienda] {
         assert_eq!(urbe.proponer(&re.urbanismo, t, &urbano(1), &mut 100), (true, vec![]), "{t:?}");
     }
-    // El molino y el horno van con los talleres (autor, 2026-11-10), y el barrio de la industria crea su ancla desde el nivel 1
-    // (`nivelGateAnclasIndustria`): preguntar ya la crea (como el TypeScript al proponer), un edificio gratuito con el id siguiente que se queda
-    // aunque el proyecto no se llegue a comprometer.
     assert_eq!(re.urbanismo.clase(Tipo::Molino).map(|c| c.categoria), Some(Categoria::Industria));
     assert_eq!(re.urbanismo.clase(Tipo::Horno).map(|c| c.categoria), Some(Categoria::Industria));
     let antes = urbe.ciudad().piezas().len();
@@ -141,15 +125,11 @@ fn el_gate_de_anclas_los_barrios_de_la_industria_y_militar_nacen_ya_en_el_1() {
     assert_eq!(urbe.ciudad().piezas().len(), antes + 1, "el ancla ya está en la ciudad");
     let ancla = urbe.ciudad().pieza(50).unwrap();
     assert_eq!((ancla.rol, ancla.categoria), (Rol::AnclaSaturacion, Categoria::Industria));
-    // Quien pregunta después encuentra el ancla: no nace otra.
     assert_eq!(urbe.proponer(&re.urbanismo, Tipo::Horno, &urbano(1), &mut ids), (true, vec![]));
     assert_eq!(ids, 51);
-    // Al comprometer, el molino se coloca en su núcleo sin crear nada más.
     let gratuitos = urbe.tomar(&re.urbanismo, 51, Tipo::Molino, &urbano(1), &mut 52).expect("hay sitio");
     assert!(gratuitos.is_empty());
     assert_eq!(urbe.ciudad().pieza(51).unwrap().categoria, Categoria::Industria);
-    // El barrio militar también abre en el nivel 1 (`nivelGateAnclasMilitar`, 2026-12-16: barracón y galería de tiro son de la plaza 1):
-    // el Barracón crea la Plaza de Armas al proponer.
     let mut ids = 52;
     let (cabe, anclas) = urbe.proponer(&re.urbanismo, Tipo::Barracon, &urbano(1), &mut ids);
     assert!(cabe);
@@ -160,7 +140,6 @@ fn el_gate_de_anclas_los_barrios_de_la_industria_y_militar_nacen_ya_en_el_1() {
 fn una_obra_de_industria_en_nivel_2_crea_su_ancla_al_proponer_como_edificio_gratuito_y_activo() {
     let re = ReglasEconomia::default();
     let (mut a, mut urbe) = plaza_rica(&re);
-    // En el nivel 1 la economía ni lo intenta (nivel insuficiente); en el 2, sí.
     a.nivel = 2;
     a.medidor.nivel_actual = 2;
     let mut ev = vec![];
@@ -172,7 +151,6 @@ fn una_obra_de_industria_en_nivel_2_crea_su_ancla_al_proponer_como_edificio_grat
     assert!(ev.contains(&Evento::EdificioGratuito { id: 8, tipo: Tipo::PatioDeGremios, nivel: 1 }), "{ev:?}");
     assert_eq!(a.edificio(id).unwrap().estado, EstadoEdificio::EnConstruccion, "hay cuadrilla libre: arranca en el instante de la orden");
     ciudad_y_economia_cuadran(&re, &a, urbe.ciudad());
-    // Las anclas son piezas gratuitas: cuentan a la mitad en el mantenimiento y no agrandan la ciudad.
     assert!(re.datos.mantenimiento.piezas_gratuitas.contains(&Tipo::PatioDeGremios));
     assert_eq!(a.urbano(&re.datos).completados, 0, "ni los edificios de la fundación ni los gratuitos agrandan la ciudad");
     assert_eq!(a.tomar_completados(), 0, "ni la zona del mapa");
@@ -182,8 +160,6 @@ fn una_obra_de_industria_en_nivel_2_crea_su_ancla_al_proponer_como_edificio_grat
 fn con_las_anclas_naciendo_al_proponer_cada_pieza_tiene_su_edificio_y_cada_edificio_su_pieza() {
     let re = ReglasEconomia::default();
     let (mut a, mut urbe) = plaza_rica(&re);
-    // Nivel 3 con la auto-construcción en marcha: propone cada minuto (muchas veces sin comprometer: la cola, la reserva, la cuadrilla), y cada
-    // pregunta que necesita ancla la crea en ese momento.
     (a.nivel, a.medidor.nivel_actual, a.auto_pausada) = (3, 3, false);
     let mut gratuitas = 0;
     for hora in 0..48 {
@@ -200,7 +176,6 @@ fn con_las_anclas_naciendo_al_proponer_cada_pieza_tiene_su_edificio_y_cada_edifi
 fn quitar_un_proyecto_de_la_cola_libera_su_sitio_en_la_ciudad() {
     let re = ReglasEconomia::default();
     let (mut a, mut urbe) = plaza_rica(&re);
-    // Las dos cuadrillas ocupadas: lo siguiente espera en la cola (una obra en curso no se quita).
     for _ in 0..2 {
         con_ciudad(&re, &mut urbe, |x| a.anadir_manual(0, &re.datos, x, Tipo::Vivienda, &mut vec![])).unwrap();
     }
@@ -208,7 +183,6 @@ fn quitar_un_proyecto_de_la_cola_libera_su_sitio_en_la_ciudad() {
     assert_eq!(a.edificio(id).unwrap().estado, EstadoEdificio::EnCola);
     let con = urbe.ciudad().clone();
     assert!(con.pieza(id).is_some());
-    // La baja es del núcleo (economía y ciudad a la vez): aquí, lo que hace su orden.
     a.quitar_de_cola(&re.datos, id).unwrap();
     urbe.quitar(id);
     assert!(urbe.ciudad().pieza(id).is_none());
@@ -226,7 +200,6 @@ fn los_puestos_del_mercado_nacen_gratis_y_activos_al_completarse_y_al_mejorar() 
     assert_eq!((m.rol, m.categoria), (Rol::AnclaPrimaria, Categoria::Mercado), "el Mercado es su propia ancla");
     let puestos = |a: &Asentamiento| a.edificios.iter().filter(|e| e.tipo == Tipo::PuestoMercado).map(|e| (e.nivel_interno, e.estado)).collect::<Vec<_>>();
     assert!(puestos(&a).is_empty(), "todavía en obras: sin puestos");
-    // Al completarse (480 min de obra) nacen los del nivel 1, con la forma de cada uno en `nivel_interno`.
     let ev = avanzar(&re, &mut a, &mut urbe, 0, 481);
     assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1 }), "se completó");
     let nuevos: Vec<_> = ev.iter().filter(|e| matches!(e, Evento::EdificioGratuito { tipo: Tipo::PuestoMercado, .. })).collect();
@@ -236,7 +209,6 @@ fn los_puestos_del_mercado_nacen_gratis_y_activos_al_completarse_y_al_mejorar() 
         forma
     }).collect();
     assert_eq!(formas, vec![1, 1, 2, 2, 3]);
-    // Y cada puesto tiene su pieza con la huella de su forma (alto 2, 2, 3, 3, 1 o girada).
     for e in a.edificios.iter().filter(|e| e.tipo == Tipo::PuestoMercado) {
         let r = urbe.ciudad().pieza(e.id).expect("el puesto está en la ciudad").rect;
         let lados = (r.ancho.min(r.alto), r.ancho.max(r.alto));
@@ -247,7 +219,6 @@ fn los_puestos_del_mercado_nacen_gratis_y_activos_al_completarse_y_al_mejorar() 
     assert_eq!(a.edificios.iter().filter(|e| e.tipo == Tipo::Mercado).count(), 1);
     assert!(a.edificios.iter().filter(|e| e.tipo == Tipo::PuestoMercado).all(|e| !e.ocupa_cuadrilla()), "los puestos no ocupan cuadrilla");
 
-    // Mejorar el Mercado al nivel 2 (pide el nivel 2 de asentamiento): al terminar, siete puestos más (1·1·2·2·3·3·3).
     a.nivel = 2;
     a.medidor.nivel_actual = 2;
     con_ciudad(&re, &mut urbe, |x| a.mejorar_ahora(482 * MIN, &re.datos, x, mercado, &mut vec![])).expect("se puede mejorar");
@@ -259,7 +230,6 @@ fn los_puestos_del_mercado_nacen_gratis_y_activos_al_completarse_y_al_mejorar() 
     ciudad_y_economia_cuadran(&re, &a, urbe.ciudad());
 }
 
-/// Revisión del 2026-11-29 (hallazgo 24): un Mercado dañado (por una conquista) que termina su reparación no vuelve a levantar sus puestos, que siguen en la ciudad.
 #[test]
 fn reparar_un_mercado_danado_no_levanta_otra_vez_sus_puestos() {
     let re = ReglasEconomia::default();
@@ -268,7 +238,6 @@ fn reparar_un_mercado_danado_no_levanta_otra_vez_sus_puestos() {
     avanzar(&re, &mut a, &mut urbe, 0, 481);
     let puestos = |a: &Asentamiento| a.edificios.iter().filter(|e| e.tipo == Tipo::PuestoMercado).count();
     assert_eq!(puestos(&a), 5);
-    // La reparación: dañado y en obras, como lo deja la conquista cuando empieza a pagarse.
     let e = a.edificios.iter_mut().find(|e| e.id == mercado).unwrap();
     (e.estado, e.completa_en, e.danado) = (EstadoEdificio::EnConstruccion, Some(600 * MIN), true);
     let ev = avanzar(&re, &mut a, &mut urbe, 481, 601);
@@ -282,7 +251,6 @@ fn un_puesto_sin_sitio_se_salta_en_silencio() {
     let re = ReglasEconomia::default();
     let (mut a, mut urbe) = plaza_rica(&re);
     let mercado = con_ciudad(&re, &mut urbe, |x| a.anadir_manual(0, &re.datos, x, Tipo::Mercado, &mut vec![])).unwrap();
-    // Todo el suelo del anillo del Mercado lo ocupa un muro: ningún puesto cabe, y la plaza sigue.
     let c = urbe.ciudad();
     let m = c.pieza(mercado).unwrap().rect;
     let mut muros = vec![];
@@ -302,7 +270,6 @@ fn un_puesto_sin_sitio_se_salta_en_silencio() {
     assert_eq!(a.siguiente_edificio, antes, "un puesto sin sitio no gasta ids");
 }
 
-/// Un recinto que ocupa toda la ventana salvo la ciudad (a menos de 55 u.l. del centro) y las celdas de la pieza `id`.
 fn muros_menos(c: &Ciudad, id: u32) -> Vec<Celda> {
     let propia = c.pieza(id).unwrap().rect;
     let mut muros = vec![];
@@ -318,8 +285,6 @@ fn muros_menos(c: &Ciudad, id: u32) -> Vec<Celda> {
     muros
 }
 
-/// Las reglas con la Granja de antes del 2026-11-11, que subía a los niveles 2, 3 y 4 (2×3, 4×3 y 6×6): la de hoy no sube, pero la huella que crece al
-/// mejorar sigue siendo una regla de la ciudad y se prueba con ella.
 fn con_granja_mejorable() -> ReglasEconomia {
     let mut re = ReglasEconomia::default();
     let mut datos = (*re.datos).clone();
@@ -365,13 +330,11 @@ fn la_mejora_de_la_granja_espera_su_hueco_y_la_manual_lo_exige() {
     let (mut a, mut urbe) = plaza_rica(&re);
     let granja = 7;
 
-    // Manual sin hueco: se rechaza antes de cobrar nada.
     urbe.set_recintos(vec![Recinto { muros: muros_menos(urbe.ciudad(), granja), puertas: vec![], completo: false, ..Default::default() }]);
     let madera = a.almacen.cantidad(asentamiento::Recurso::Madera);
     assert_eq!(con_ciudad(&re, &mut urbe, |x| a.mejorar_ahora(0, &re.datos, x, granja, &mut vec![])), Err(ErrorObra::SinSitio));
     assert_eq!((a.almacen.cantidad(asentamiento::Recurso::Madera), a.edificio(granja).unwrap().mejora), (madera, None), "ni cobra ni arranca");
 
-    // Con hueco arranca; si el hueco desaparece antes de acabar, la mejora espera conservando su cuadrilla.
     urbe.set_recintos(vec![]);
     con_ciudad(&re, &mut urbe, |x| a.mejorar_ahora(0, &re.datos, x, granja, &mut vec![])).expect("ahora sí hay hueco");
     let completa_en = a.edificio(granja).unwrap().mejora.unwrap().completa_en;
@@ -385,7 +348,6 @@ fn la_mejora_de_la_granja_espera_su_hueco_y_la_manual_lo_exige() {
     assert_eq!(a.edificios.cuadrillas_ocupadas(), 1, "y su cuadrilla");
     assert_eq!(urbe.ciudad().pieza(granja).unwrap().rect, rect, "la granja no se movió");
 
-    // En cuanto aparece el hueco, el minuto siguiente la completa.
     urbe.set_recintos(vec![]);
     let ev = avanzar(&re, &mut a, &mut urbe, termina + 30, termina + 31);
     assert!(ev.contains(&Evento::MejoraCompletada { id: granja, nivel: 2 }), "{ev:?}");
@@ -410,7 +372,6 @@ fn el_perfil_de_la_ordenanza_manda_sobre_la_tradicion_y_solo_afecta_a_lo_nuevo()
     let piezas = urbe.ciudad().piezas().to_vec();
     colocar(&mut urbe, Some("gremial"), 1);
     assert_eq!(&urbe.ciudad().piezas()[..piezas.len()], &piezas[..], "cambiar de perfil no recoloca lo ya colocado");
-    // Un nombre desconocido cae a la tradición de la plaza.
     let mut a = Urbe::fundar(&re, 7, 1);
     let mut b = Urbe::fundar(&re, 7, 1);
     let tradicion = a.ciudad().perfil_por_tradicion();
@@ -427,8 +388,6 @@ fn el_perfil_de_la_ordenanza_manda_sobre_la_tradicion_y_solo_afecta_a_lo_nuevo()
     assert_eq!(a, b, "sin ordenanza (o con una desconocida) manda el perfil de la tradición");
 }
 
-// ───────────────────────────── Serialización ─────────────────────────────
-
 #[test]
 fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra() {
     let reglas = Reglas::default();
@@ -441,7 +400,6 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
     for k in 0..10 {
         urbe.tomar(&s.reglas.economia.urbanismo, 8 + k, Tipo::Vivienda, &urbano(1), &mut ids).unwrap();
     }
-    // Los recintos viven en la economía de la plaza; la ciudad guarda solo su proyección y la foto no la persiste.
     let anillo = vec![CeldaMuro { celda: Celda::new(40, 40), clase: ClaseCelda::Muro }, CeldaMuro { celda: Celda::new(41, 40), clase: ClaseCelda::Muro }, CeldaMuro { celda: Celda::new(42, 40), clase: ClaseCelda::Puerta }];
     economia.recintos.push(asentamiento::recintos::Recinto { id: 1, nivel: 1, celdas: anillo, red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(42, 40), camino: false }], tras_pieza: 3, avance: 2, mejora: Some(asentamiento::recintos::Mejora { nivel: 2, avance: 0 }), siguiente_celda_en: Some(77), comprometido_en: 5, completado_en: Some(9) });
     urbe.set_recintos(asentamiento::recintos::proyeccion(&economia.recintos));
@@ -460,7 +418,6 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
     assert_eq!((a.calles(), a.caminos(), a.recintos()), (b.calles(), b.caminos(), b.recintos()), "el suelo y la red se derivan igual");
     assert_eq!(a.piezas(), b.piezas());
 
-    // Colocar una pieza cambia el hash; quitar una, también.
     let mut mas = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     let rec = mas.reglas.economia.clone();
     mas.asentamientos.get_mut(&1).unwrap().urbe.tomar(&rec.urbanismo, 99, Tipo::Almacen, &urbano(1), &mut 100).unwrap();
@@ -470,7 +427,6 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
     assert_ne!(menos.hash(), s.hash());
     assert_ne!(menos.hash(), mas.hash());
 
-    // Una foto de otra revisión de la geometría se rechaza; también el formato anterior.
     let semilla = a.semilla().to_le_bytes();
     let pos = bytes.windows(12).position(|w| w[4..] == semilla).expect("la ciudad empieza con su versión y su semilla");
     let mut otra = bytes.clone();
@@ -482,11 +438,8 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
     assert!(Estado::deserializar(&vieja, &reglas, "h").is_err());
 }
 
-// ───────────────────────────── Una plaza viva sobre el mundo real ─────────────────────────────
-
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
     comun::real::mundo()
 }
@@ -511,7 +464,6 @@ fn admin(id: &str, c: Comando) -> Peticion {
     Peticion::nueva("admin", id, c).de_admin()
 }
 
-/// La dueña de las plazas de estas pruebas (5E: sus órdenes de plaza, como administración: `comun::como_dueno`).
 fn ana(id: &str, c: Comando) -> Peticion {
     comun::como_dueno(Peticion::nueva("ana", id, c))
 }
@@ -552,7 +504,6 @@ fn conexa(c: &Ciudad) -> bool {
     vistas.len() == red.len()
 }
 
-/// Los invariantes de T §13 sobre la ciudad de una plaza viva.
 fn verificar(n: &Nucleo, id: u64) {
     let c = n.ciudad(id).expect("la plaza tiene ciudad");
     let radio_ul = n.vista_ciudad(id).unwrap().radio_ul as i64;
@@ -585,7 +536,6 @@ fn verificar(n: &Nucleo, id: u64) {
             assert!(c0.x * c0.x + c0.y * c0.y <= r * r, "la pieza {} ({:?}) se sale del disco de {radio_ul} u.l.", p.id, TIPOS[p.tipo as usize]);
         }
     }
-    // Un barrio con satélites tiene su ancla: el gate de nivel 2 lo respeta.
     for cat in [Categoria::Industria, Categoria::Militar] {
         if piezas.iter().any(|p| p.categoria == cat && p.rol == Rol::Normal) {
             assert!(piezas.iter().any(|p| p.categoria == cat && p.rol == Rol::AnclaSaturacion), "hay satélites {cat:?} sin ancla");
@@ -618,20 +568,17 @@ fn una_plaza_vive_diez_dias_y_su_ciudad_cumple_los_invariantes() {
     assert!(cuenta(Tipo::Lenera) >= 1, "construye su Leñera sola");
     assert_eq!(cuenta(Tipo::Cantera), 0, "y ninguna Cantera: desde el 2026-11-01 solo va por pueblo extractor");
     assert!(cuenta(Tipo::Vivienda) > 3, "y más Viviendas");
-    // La Leñera es una pieza de la ciudad (genérico, 1×1).
     for e in eco.edificios.iter().filter(|e| e.tipo == Tipo::Lenera) {
         assert_eq!(c.pieza(e.id).unwrap().categoria, Categoria::Generico);
     }
     verificar(&n, id);
 
-    // La vista para pintar: piezas con su rectángulo en unidades locales, calles y caminos.
     let v = n.vista_ciudad(id).unwrap();
     assert_eq!(v.piezas.len(), c.piezas().len());
     assert!(!v.calles.is_empty() && !v.caminos.is_empty());
     let cu = v.piezas.iter().find(|p| p.tipo == Tipo::CentroUrbano).unwrap();
     assert_eq!((cu.rect.x, cu.rect.y, cu.rect.ancho, cu.rect.alto, cu.centro), (-6, -6, 12, 12, Punto::new(0, 0)));
 
-    // Foto y vuelta: la misma ciudad, el mismo hash.
     let e2 = Estado::deserializar(&n.estado().serializar(), &Reglas::default(), m.0.hash()).unwrap();
     assert_eq!(e2.hash(), n.hash_estado());
     assert_eq!(e2.asentamientos[&id].urbe, n.estado().asentamientos[&id].urbe);
@@ -647,7 +594,6 @@ fn encolar_y_quitar_un_edificio_en_la_plaza_viva_coloca_y_libera_su_pieza() {
     for (recurso, cantidad) in [(asentamiento::Recurso::Madera, 300_000), (asentamiento::Recurso::Piedra, 300_000)] {
         assert!(n.aplicar_en(0, admin(&format!("dar-{recurso:?}"), Comando::DarRecursos { asentamiento: id, recurso, cantidad })).aceptada());
     }
-    // Las dos cuadrillas ocupadas: lo siguiente espera en la cola (una obra en curso no se quita).
     for k in 0..2 {
         assert!(n.aplicar_en(0, ana(&format!("t{k}"), Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda })).aceptada());
     }
@@ -663,7 +609,6 @@ fn encolar_y_quitar_un_edificio_en_la_plaza_viva_coloca_y_libera_su_pieza() {
     assert!(n.ciudad(id).unwrap().pieza(v).is_none());
     assert_eq!(n.ciudad(id).unwrap().piezas().len(), piezas0);
     verificar(&n, id);
-    // La Cantera, de ámbito de mapa, ya no se encola en la ciudad (va por pueblo extractor): se rechaza sin tocar la ciudad.
     let c = n.aplicar_en(0, ana("c1", Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Cantera }));
     assert!(matches!(c.resultado, nucleo::Resultado::Rechazada { codigo, .. } if codigo == nucleo::rechazos::OBRA_SOLO_POR_PUEBLO), "{c:?}");
     assert_eq!(n.ciudad(id).unwrap().piezas().len(), piezas0);

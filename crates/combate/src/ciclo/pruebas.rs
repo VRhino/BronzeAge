@@ -20,7 +20,6 @@ fn part(heroe: HeroeId, controlador: Controlador, escuadras: &[(EscuadraId, i64)
     }
 }
 
-/// Atacante: héroe 1 (humano, escuadra 10 de 25). Defensor: héroe 2 (bot, escuadra 20 de 25) y una escuadra sin dueño (30, 13).
 fn ticket(contexto: Contexto) -> Ticket {
     Ticket::nuevo(
         r(),
@@ -44,7 +43,6 @@ fn asignacion(intento: &str, servidor: &str, revision: u32, tokens: &[HeroeId]) 
     }
 }
 
-/// Una batalla asignada y en curso.
 fn en_curso(contexto: Contexto) -> Batalla {
     let convocatoria = contexto.tiene_convocatoria();
     let mut b = batalla(contexto);
@@ -54,7 +52,6 @@ fn en_curso(contexto: Contexto) -> Batalla {
     b
 }
 
-/// Un resultado válido para `b`: todos sobreviven menos 5 por escuadra; gana el atacante.
 fn resultado(b: &Batalla) -> Resultado {
     Resultado {
         resultado_id: "res-1".into(),
@@ -108,20 +105,15 @@ fn el_contexto_decide_capacidad_duracion_y_convocatoria() {
         assert!(!c.tiene_convocatoria());
     }
     assert!(ASEDIO.tiene_convocatoria());
-    // El saqueo de una caravana: cinco por bando, 15 minutos y convocatoria (Orden_Publico §7.6).
     assert_eq!((SAQUEO.capacidad(r), SAQUEO.duracion(r)), (5, 15 * MIN));
     assert!(SAQUEO.tiene_convocatoria());
-    // El intento de ocupación, igual: cinco por bando, 15 minutos y convocatoria (Orden_Publico §8.3).
     assert_eq!((INTENTO.capacidad(r), INTENTO.duracion(r)), (5, 15 * MIN));
     assert!(INTENTO.tiene_convocatoria());
-    // «Recuperar»: lo mismo, con convocatoria; el ataque de un enemigo a la estructura ocupada, sin ella, como el de un pueblo.
     assert_eq!((RECUPERAR.capacidad(r), RECUPERAR.duracion(r)), (5, 15 * MIN));
     assert!(RECUPERAR.tiene_convocatoria() && !CONTRA_REBELDES.tiene_convocatoria());
-    // El levantamiento popular: capacidad y duración de asedio, con convocatoria (Orden_Publico §9.3).
     let levantamiento = Contexto::Levantamiento { asentamiento: 1, nivel_plaza: 2, gravedad: 4, campamentos: vec![1], punto: p };
     assert_eq!((levantamiento.capacidad(r), levantamiento.duracion(r)), (15, 30 * MIN));
     assert!(levantamiento.tiene_convocatoria());
-    // La retoma de una plaza tomada, como un asedio: quince por bando, 30 minutos y convocatoria (Orden_Publico §10.5).
     let retoma = Contexto::Retoma { asentamiento: 1, nivel_plaza: 2, punto: p };
     assert_eq!((retoma.capacidad(r), retoma.duracion(r)), (15, 30 * MIN));
     assert!(retoma.tiene_convocatoria());
@@ -238,7 +230,6 @@ fn sin_servidores_el_asedio_se_resuelve_con_numeros_al_acabar_la_convocatoria() 
     assert_eq!(batalla(CAMPAL).resolver_con_numeros(99_000), None, "solo lo que tiene convocatoria");
 }
 
-/// Los bandidos de un saqueo no tienen héroes y el defensor es solo `part(3)`, humano, con una escuadra.
 fn saqueo_con_un_humano(contexto: Contexto) -> Batalla {
     let ticket = Ticket::nuevo(r(), contexto, BandoDeTicket::nuevo(None, vec![], vec![]), BandoDeTicket::nuevo(Some(2), vec![part(3, Controlador::Humano, &[(40, 25)])], vec![]));
     Batalla::abrir(r(), 1, 0, Punto::default(), ticket, Bloqueo::default(), 1_000)
@@ -250,7 +241,6 @@ fn un_saqueo_tiene_convocatoria_de_30_s_y_quien_se_une_y_se_baja_no_lo_cancela()
     assert_eq!((b.convocatoria_hasta, b.expira_en), (Some(1_000 + 30_000), 1_000 + 30_000 + 5 * MIN));
     let sec = b.unirse(1_010, Lado::Defensor, vec![part(4, Controlador::Humano, &[(41, 25)])], Some(300)).unwrap();
     assert!(sec.is_empty() && b.ticket.defensor.participantes.len() == 2, "en la convocatoria entra en el ticket");
-    // Se bajan los dos humanos: un asedio se cancela sin castigo, un saqueo sigue en pie (si no, bastaría unirse y bajarse para salvar a la caravana).
     for h in [3, 4] {
         assert!(!b.bajarse(r(), 1_020, h).unwrap().cancelada);
     }
@@ -305,7 +295,7 @@ fn unirse_despues_es_una_incorporacion_con_secuencia_y_el_ticket_no_cambia() {
 
 #[test]
 fn un_bando_lleno_no_admite_a_nadie_y_la_cola_es_solo_de_los_del_principio() {
-    let mut b = batalla(CAMPAL); // 1 atacante dentro, capacidad 5
+    let mut b = batalla(CAMPAL);
     b.unirse(2_000, Lado::Atacante, (3..=6).map(|h| part(h, Controlador::Bot, &[])).collect(), Some(300)).unwrap();
     assert_eq!(b.unirse(2_001, Lado::Atacante, vec![part(7, Controlador::Bot, &[])], Some(301)), Err(ErrorBatalla::LadoLleno));
     assert!(!b.bloqueo.ejercitos.contains(&301), "rechazado no bloquea nada");
@@ -414,7 +404,6 @@ fn no_conectado_antes_de_empezar_sube_la_revision_reabre_y_no_castiga() {
     assert_eq!((b.estado, b.ticket.revision, b.asignacion.is_none(), b.expira_en), (EstadoBatalla::Convocando, 1, true, 2_500 + 5 * MIN));
     assert!(b.participante(3).is_none() && b.incorporaciones.is_empty(), "su participación se quita y no entra nadie en su lugar");
     assert!(!b.escuadras_con_candado().contains(&40));
-    // Repetir la salida de quien ya salió no cambia nada, aunque la revisión y la asignación ya no sean las del mensaje.
     let foto = b.clone();
     assert_eq!(b.registrar_salida(r(), 2_600, "srv", salida(3, MotivoSalida::NoConectado, false, &[], 0)), Ok(Efecto::SinCambios));
     assert_eq!(b, foto);
@@ -438,7 +427,6 @@ fn si_no_queda_ningun_humano_o_el_atacante_se_queda_sin_heroes_se_cancela_sin_ca
     assert_eq!((b.estado, b.cerrada_en), (EstadoBatalla::Cancelada, Some(2_100)));
     assert_eq!(s.liberar, vec![20, 10], "todos los candados");
 
-    // Con humanos en el otro bando pero sin ningún héroe atacante tampoco sigue.
     let mut c = Batalla::abrir(
         r(),
         2,
@@ -463,7 +451,6 @@ fn eliminado_en_curso_aplica_las_bajas_hiere_si_derrotado_y_no_toca_el_ticket() 
     assert_eq!((b.estado, b.ticket == ticket), (EstadoBatalla::EnCurso, true));
     assert!(b.salio(3) && b.participante(3).is_none());
     assert_eq!(b.salidas[0], Salida { heroe: 3, motivo: MotivoSalida::Eliminado, derrotado: true, en: 4_000 });
-    // El resultado final ya no lo repite: ni su héroe ni sus escuadras.
     let res = resultado(&b);
     assert!(res.por_heroe.iter().all(|h| h.heroe != 3) && res.por_escuadra.iter().all(|e| e.escuadra != 40));
     assert_eq!(b.validar_resultado("srv", &res), Ok(()));
@@ -556,8 +543,8 @@ fn quien_no_participo_no_gana_experiencia_ni_sus_escuadras() {
 fn el_herido_sale_de_derrotado_y_no_del_bando() {
     let mut b = en_curso(CAMPAL);
     let mut res = resultado(&b);
-    res.por_heroe[0].derrotado = Some(true); // gana el atacante, pero Unity lo da por derrotado
-    res.por_heroe[1].derrotado = Some(false); // pierde el defensor, pero explícitamente no
+    res.por_heroe[0].derrotado = Some(true);
+    res.por_heroe[1].derrotado = Some(false);
     let Ok(Efecto::Aplicado(e)) = b.aplicar_resultado(5_000, "srv", res) else { panic!() };
     assert_eq!(e.heridos, vec![1]);
 }
@@ -612,7 +599,6 @@ fn el_checklist_rechaza_cada_fallo_y_nunca_aplica_a_medias() {
     assert_eq!(rechazo(|r| r.razon = Razon::TiempoAgotado), TiempoAgotadoSinDefensor);
     assert_eq!(rechazo(|r| r.fin = r.inicio), Duracion);
     assert_eq!(rechazo(|r| r.fin = r.inicio + 15 * MIN + 1), Duracion);
-    // Unos instantes extremos no desbordan la resta (revisión del 2026-11-29, hallazgo 105): se rechazan.
     assert_eq!(rechazo(|r| (r.inicio, r.fin) = (i64::MIN, 1)), Duracion);
 }
 
@@ -641,13 +627,11 @@ fn el_tiempo_agotado_lo_gana_el_defensor_y_la_duracion_maxima_es_valida() {
     assert_eq!(efectos.heridos, vec![1], "pierde el atacante");
 }
 
-/// Dos caravanas en juego: la 1 con 3 carros y la 7 con 2.
 fn en_caravana() -> Batalla {
     let c = |id, carros| CaravanaEnBatalla { id, carros, lado: Lado::Defensor, clase: crate::ciclo::ClaseCaravana::Comercial };
     en_curso(Contexto::Caravana { caravanas: vec![c(1, 3), c(7, 2)], punto: Punto::default(), modalidad: Modalidad::Disputa })
 }
 
-/// Un resultado válido de caravana: los 5 carros, `a` para el atacante y el resto para el defensor.
 fn resultado_caravana(b: &Batalla) -> Resultado {
     let mut res = resultado(b);
     res.objetivos = ["car-1:0", "car-1:1", "car-1:2", "car-7:0", "car-7:1"].iter().enumerate().map(|(n, c)| (c.to_string(), Some(if n < 2 { Lado::Atacante } else { Lado::Defensor }))).collect();
@@ -674,7 +658,6 @@ fn en_caravana_cada_carro_del_ticket_va_una_vez_con_su_bando() {
     for malo in ["car-1:3", "car-7:2", "car-9:0", "car-x:0", "car-1:x", "1:0", "car-1", "car-1:-1", "bandera", ""] {
         assert_eq!(con(&|r| r.objetivos.push((malo.into(), Some(Lado::Atacante)))), Err(CarroInexistente(malo.into())), "{malo:?}");
     }
-    // Fuera de una batalla de caravana los objetivos no son carros.
     let campal = en_curso(CAMPAL);
     assert_eq!(campal.validar_resultado("srv", &resultado(&campal)), Ok(()));
     assert_eq!(campal.efectos_del_resultado(&resultado(&campal)).carros, vec![]);
@@ -696,7 +679,6 @@ fn el_empate_solo_vale_en_caravana_con_tiempo_o_todos_asegurados() {
         (res.razon, res.empate) = (razon, true);
         assert_eq!(b.validar_resultado("srv", &res), Err(EmpateInvalido), "{razon:?}");
     }
-    // Fuera de caravana, ni con tiempo agotado.
     let campal = en_curso(CAMPAL);
     let mut res = resultado(&campal);
     (res.razon, res.empate) = (Razon::TiempoAgotado, true);
@@ -721,7 +703,6 @@ fn todos_asegurados_pide_empate_y_en_caravana_el_tiempo_agotado_tambien() {
 
 #[test]
 fn la_ia_no_se_rinde() {
-    // El defensor del banco de pruebas es un bot.
     let b = en_caravana();
     let mut res = resultado_caravana(&b);
     res.razon = Razon::Rendicion;
@@ -780,8 +761,6 @@ fn el_battle_id_es_un_uuid_determinista_del_game_id_y_el_contador() {
     assert!(u.chars().all(|c| c == '-' || c.is_ascii_hexdigit()));
 }
 
-/// Propiedad: sea cual sea la secuencia de mensajes, un rechazo no cambia nada, una cerrada no vuelve a cambiar, la revisión solo sube, nadie combate
-/// dos veces y todo candado es de una escuadra de la batalla.
 #[test]
 fn ninguna_secuencia_de_mensajes_deja_la_batalla_incoherente() {
     use base::Rng;

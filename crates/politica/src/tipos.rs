@@ -1,20 +1,14 @@
-//! Tipos comunes de la política: identificadores, los cinco cargos locales y los grupos de la puerta.
-
 pub type FaccionId = u32;
 pub type HeroeId = u64;
 pub type AsentamientoId = u32;
 pub type CampamentoId = u32;
-/// Las relaciones y las propuestas toman ids del contador común de la partida: un mismo par puede tener varias relaciones a lo largo del tiempo.
 pub type RelacionId = u64;
 pub type PropuestaId = u64;
 
-/// Los cargos locales (Doc 2.2) son los de la economía (`asentamiento::Cargo`): el Gobernador designa a los otros cuatro; al Gobernador lo designa el Rey.
 pub use asentamiento::Cargo;
 
-/// Los cinco cargos, en el orden del enum.
 pub const CARGOS: [Cargo; 5] = [Cargo::Gobernador, Cargo::Tesorero, Cargo::General, Cargo::MaestroObras, Cargo::MaestroCaravanas];
 
-/// Los titulares de los cargos locales de una plaza (`Asentamiento.cargos`). Un héroe puede ocupar varios.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Cargos([Option<HeroeId>; 5]);
 
@@ -23,22 +17,18 @@ impl Cargos {
         self.0[c as usize]
     }
 
-    /// ¿Está cubierto el puesto? Pregunta de regla de juego («¿hay Gobernador?»), distinta de [`Cargos::es_titular`].
     pub fn ocupado(&self, c: Cargo) -> bool {
         self.titular(c).is_some()
     }
 
-    /// ¿Es `h` quien lo ocupa? Pregunta de autorización («¿puedes tú?»).
     pub fn es_titular(&self, c: Cargo, h: HeroeId) -> bool {
         self.titular(c) == Some(h)
     }
 
-    /// Escribe el titular (o lo libera con `None`) sin validar: las reglas de quién puede están en `cargos`.
     pub fn fijar(&mut self, c: Cargo, h: Option<HeroeId>) {
         self.0[c as usize] = h;
     }
 
-    /// Vacía los cargos que ocupa `h` (al dejar de residir, al dejar la Facción, en la conquista, la ruina y el traslado) y dice cuáles eran.
     pub fn vaciar_de(&mut self, h: HeroeId) -> Vec<Cargo> {
         let vaciados: Vec<Cargo> = CARGOS.into_iter().filter(|&c| self.es_titular(c, h)).collect();
         vaciados.iter().for_each(|&c| self.fijar(c, None));
@@ -46,7 +36,6 @@ impl Cargos {
     }
 }
 
-/// Los grupos a los que se puede cerrar la puerta de una plaza (Doc 1.10.5; contrato `GrupoPuerta`). La propia Facción no es un grupo: nunca se cierra.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Grupo {
     Neutrales,
@@ -72,7 +61,6 @@ impl Grupo {
     }
 }
 
-/// Un conjunto de grupos, sin repetidos y en orden fijo.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Grupos(u8);
 
@@ -89,7 +77,6 @@ impl Grupos {
         Grupo::TODOS.into_iter().filter(move |&g| self.contiene(g))
     }
 
-    /// Para la foto: un byte.
     pub fn bits(self) -> u8 {
         self.0
     }

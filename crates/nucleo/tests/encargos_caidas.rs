@@ -1,7 +1,3 @@
-//! Las plazas que caen y las caravanas destruidas con encargo (Comercio_Caravanas §10 y §12): qué pasa con una caravana de ruta o de envío cuando
-//! una de sus dos plazas cae en ruinas o es conquistada, y cuando la caravana se destruye. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas
-//! se omiten si no está.
-
 mod comun;
 
 use asentamiento::catalogo::Tipo;
@@ -32,7 +28,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// Sin acoso ni anillo de bandidos y sin mantenimiento por distancia: la plaza conquistada, lejos de la capital del conquistador, no debe arruinarse por ello.
 fn arranque(m: &M, semilla: u64) -> Arranque {
     let mut reglas = Reglas::default();
     let b = &mut std::sync::Arc::make_mut(&mut reglas.economia.combate).bandidos;
@@ -59,12 +54,10 @@ fn pos(n: &Nucleo, plaza: u64) -> Punto {
     n.estado().asentamientos[&plaza].posicion
 }
 
-/// Lo que recoge (`recurso`, `cantidad`) en una parada de plaza propia; `esperar` es esperar existencias.
 fn recoger(lineas: &[(Recurso, i64)], esperar: bool) -> Parada {
     Parada { recoger: lineas.iter().map(|&(recurso, cantidad)| LineaRecoger { recurso, cantidad, precio_max: None }).collect(), esperar_existencias: esperar, ..Parada::default() }
 }
 
-/// Lo que deja sin tope en una parada de plaza propia.
 fn dejar(recursos: &[Recurso]) -> Parada {
     Parada { dejar: recursos.iter().map(|&recurso| LineaDejar { recurso, tope: None, precio_min: None }).collect(), ..Parada::default() }
 }
@@ -73,7 +66,6 @@ fn encargar(caravana: u64, destino: u64, modo: Modo, salir_en: Option<Instante>,
     Comando::EncargarCaravana { caravana, destino, modo, salir_en, en_origen, en_destino, mas: vec![] }
 }
 
-/// Dos plazas de la Facción 1 con Mercado (`a`, con el Rey de la Facción, y `b`, de campamentos distintos), con el tiempo parado en el instante en que los dos Mercados ya están activos.
 struct Escenario {
     n: Nucleo,
     a: u64,
@@ -108,7 +100,6 @@ impl Escenario {
         let r = self.ord("admin", Comando::DarRecursos { asentamiento: plaza, recurso, cantidad });
         assert!(r.aceptada() || r.resultado == Resultado::SinCambios, "{r:?}");
     }
-    /// Una caravana de `carros` carros con buey en la plaza.
     fn caravana(&mut self, plaza: u64, carros: u32) -> u64 {
         let id = self.admin(Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
         for k in 0..carros {
@@ -130,14 +121,12 @@ impl Escenario {
     fn fin_del_plan(&self, id: u64) -> Instante {
         self.k(id).plan.as_ref().and_then(|p| p.fin()).expect("la caravana tiene plan")
     }
-    /// Un héroe de la Facción 1 con una escuadra de milicia asignada de escolta a la caravana; devuelve (héroe, escuadra).
     fn escoltar(&mut self, cuenta: &str, plaza: u64, caravana: u64) -> (u64, u64) {
         let h = self.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
         self.admin(Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
         self.admin(Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
         self.admin(Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
         let escuadra = self.admin(Comando::DarEscuadra { heroe: h, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
-        // Sin encargo, la escolta se cede en el taller.
         let disponible = self.k(caravana).estado == EstadoCaravana::Disponible;
         if disponible {
             self.admin(Comando::LlevarCaravanaAlTaller { caravana });
@@ -151,14 +140,12 @@ impl Escenario {
     fn contenedor(&self, heroe: u64, escuadra: u64) -> Contenedor {
         self.n.heroe(heroe).unwrap().heroe.escuadra(escuadra).unwrap().contenedor
     }
-    /// Los `encargo_terminado` de la caravana: (instante, motivo, volcado, perdido).
     fn terminados(&self, caravana: u64) -> Vec<(Instante, i64, i64, i64)> {
         hechos(&self.n, "comercio.encargo_terminado").iter().filter(|h| dato(h, "caravana") == caravana as i64).map(|h| (h.0, dato(h, "motivo"), dato(h, "volcado"), dato(h, "perdido"))).collect()
     }
     fn perdidas(&self) -> Vec<i64> {
         hechos(&self.n, "comercio.caravana_perdida").iter().map(|h| dato(h, "caravana")).collect()
     }
-    /// El ejército de la Facción 2 asedia `plaza` (sin defensores) y la conquista al acabar la convocatoria. Devuelve el instante de la conquista.
     fn conquistar(&mut self, plaza: u64) -> Instante {
         let ahora = self.n.ahora();
         let p = pos(&self.n, plaza);
@@ -174,7 +161,6 @@ impl Escenario {
     }
 }
 
-/// Funda las dos plazas de la Facción 1 y les construye el Mercado. Con `ruina`, la plaza `a` queda con poca madera y sin auto-construcción: acabará en ruinas.
 fn escenario(m: &M, ruina: bool) -> Escenario {
     let mut n = Nucleo::nuevo(arranque(m, 7));
     let pa = sitio_rico(&n, &m.0, 0, 1);
@@ -195,7 +181,6 @@ fn escenario(m: &M, ruina: bool) -> Escenario {
     e
 }
 
-/// El escenario de la ruina de `a`, con una caravana de un carro en cada plaza (las dos plazas cuestan lo mismo en el ensayo que en la prueba).
 fn escenario_ruina(m: &M) -> (Escenario, u64, u64) {
     let mut e = escenario(m, true);
     let (a, b) = (e.a, e.b);
@@ -203,7 +188,6 @@ fn escenario_ruina(m: &M) -> (Escenario, u64, u64) {
     (e, ca, cb)
 }
 
-/// El instante en que la plaza `a` cae en ruinas en `escenario_ruina` (un ensayo previo: el mundo es determinista).
 fn hora_de_la_ruina(m: &M) -> Instante {
     let (mut e, ..) = escenario_ruina(m);
     let a = e.a;
@@ -217,7 +201,6 @@ fn hora_de_la_ruina(m: &M) -> Instante {
     panic!("la plaza A no cayó en ruinas en 150 días");
 }
 
-/// El escenario de la ruina de `a`, parado `antes` antes de que caiga, con la hora de la ruina y las caravanas de `a` y de `b`.
 fn antes_de_la_ruina(m: &M, antes: i64) -> (Escenario, Instante, u64, u64) {
     let ruina = hora_de_la_ruina(m);
     let (mut e, ca, cb) = escenario_ruina(m);
@@ -225,7 +208,6 @@ fn antes_de_la_ruina(m: &M, antes: i64) -> (Escenario, Instante, u64, u64) {
     (e, ruina, ca, cb)
 }
 
-/// Deja que la plaza `a` caiga: avanza hasta el instante de la ruina, que llega a su hora.
 fn arruinar(e: &mut Escenario, ruina: Instante) {
     e.avanzar_hasta(ruina - 1);
     assert!(e.n.economia(e.a).is_some(), "la ruina llega exactamente a su hora");
@@ -233,14 +215,11 @@ fn arruinar(e: &mut Escenario, ruina: Instante) {
     assert!(e.n.economia(e.a).is_none(), "la plaza cayó en ruinas");
 }
 
-/// Da a la caravana `car` de la plaza `b` un encargo hacia la `a` que carga 50 de cobre en el origen.
 fn de_b_a_a(e: &mut Escenario, car: u64, modo: Modo, en_destino: Parada) {
     let (a, b) = (e.a, e.b);
     e.dar(b, Cobre, 100_000);
     e.admin(encargar(car, a, modo, None, recoger(&[(Cobre, 50_000)], false), en_destino));
 }
-
-// ───────────────────────────── 1. El destino cae en ruinas ─────────────────────────────
 
 #[test]
 fn la_plaza_destino_cae_en_ruinas_con_la_caravana_esperando_dentro_y_se_destruye_con_todo() {
@@ -248,7 +227,6 @@ fn la_plaza_destino_cae_en_ruinas_con_la_caravana_esperando_dentro_y_se_destruye
     let (mut e, ruina, ca, car) = antes_de_la_ruina(m, 5 * HORA);
     let (a, b) = (e.a, e.b);
     assert!(cantidad(&e.n, a, Estano) < 1_000, "A no tiene el estaño que la caravana espera");
-    // Llega a A, deja su cobre y espera allí un estaño que no hay (el viaje dura menos de cuatro horas: unas tres con las plazas del 2026-11-23).
     de_b_a_a(&mut e, car, Modo::Ruta, Parada { dejar: dejar(&[Cobre]).dejar, ..recoger(&[(Estano, 10_000)], true) });
     let (h, escuadra) = e.escoltar("carla", b, car);
     e.avanzar_hasta(ruina - 30 * MIN);
@@ -293,9 +271,6 @@ fn la_plaza_destino_cae_en_ruinas_con_la_caravana_en_camino_regresa_vuelca_y_ter
     assert_eq!(hechos(&e.n, "comercio.encargo_terminado").len(), 1);
 }
 
-// ───────────────────────────── 2. El destino es conquistado ─────────────────────────────
-
-/// Escenario sin ruina con la plaza `a` ya atacable, una caravana de `b` a `a` en camino, y la conquista de `a`. Devuelve (escenario, caravana, instante de la conquista).
 fn conquista_del_destino(m: &M, modo: Modo) -> (Escenario, u64, Instante) {
     let mut e = escenario(m, false);
     let a = e.a;
@@ -339,22 +314,17 @@ fn la_plaza_destino_de_un_envio_es_conquistada_con_la_caravana_en_camino_regresa
     assert_eq!(e.terminados(car), vec![(llegada, 1, 50_000, 0)], "el envío a una plaza que cambió de dueño sigue existiendo: termina cancelado");
 }
 
-// ───────────────────────────── 3. El origen cae ─────────────────────────────
-
 #[test]
 fn la_plaza_origen_es_conquistada_con_la_caravana_esperando_dentro_pasa_al_conquistador_sin_encargo_y_vuelca_en_el_almacen() {
     let m = con_mundo!();
     let mut e = escenario(m, false);
     let (a, b) = (e.a, e.b);
-    // Da una vuelta: carga en A todo el cobre que hay, lo lleva a B y vuelve con él; en A espera (más cobre del que queda) con su carga a bordo.
-    // La vuelta se da mientras A está protegida: sin Leñera, a A se le acaba la madera unas horas después de que deja de estarlo.
     e.dar(a, Cobre, 50_000);
     let cobre = cantidad(&e.n, a, Cobre);
     assert_eq!(cobre, 50_000, "todo el cobre de A cabe en un viaje");
     let car = e.caravana(a, 2);
     let (h, escuadra) = e.escoltar("carla", a, car);
     e.admin(encargar(car, b, Modo::Ruta, None, recoger(&[(Cobre, cobre)], true), Parada::default()));
-    // Va, no deja nada y vuelve con todo (en B no hay nada que hacer): una vuelta después espera en A.
     while e.encargo(car).vueltas == 0 {
         e.avanzar(MIN);
     }
@@ -382,7 +352,6 @@ fn la_plaza_origen_cae_en_ruinas_y_la_caravana_se_pierde_con_destruida() {
     let (mut e, ruina, car, _) = antes_de_la_ruina(m, 20 * MIN);
     let (a, b) = (e.a, e.b);
     e.dar(a, Cobre, 100_000);
-    // Un envío hacia B, ya cargado y en camino cuando A cae.
     e.admin(encargar(car, b, Modo::Envio, None, recoger(&[(Cobre, 50_000)], false), Parada::default()));
     e.avanzar(5 * MIN);
     assert_eq!((e.k(car).estado, e.a_bordo(car, Cobre)), (EstadoCaravana::EnTransito, 50_000), "va hacia B cargada");
@@ -392,8 +361,6 @@ fn la_plaza_origen_cae_en_ruinas_y_la_caravana_se_pierde_con_destruida() {
     assert_eq!(e.perdidas(), vec![car as i64]);
     assert_eq!(e.terminados(car), vec![(ruina, 3, 0, 50_000)], "destruida: volcado 0 y perdido lo que llevaba");
 }
-
-// ───────────────────────────── 4. La caravana se destruye ─────────────────────────────
 
 #[test]
 fn una_caravana_con_encargo_que_pierde_todos_sus_carros_termina_destruida_y_una_sin_encargo_no_emite_nada() {

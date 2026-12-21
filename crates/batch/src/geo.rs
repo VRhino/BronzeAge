@@ -1,5 +1,3 @@
-//! Lo que el batch necesita del artefacto de mundo, ya preparado: campamentos, piedra, metales, parcelas y anillos.
-
 use base::Punto;
 use mundo::{Mundo, OpcionesValidacion};
 use rutas::Rutas;
@@ -7,20 +5,16 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// Nombres de los anillos de tierra, por distancia al campamento de mercenarios más cercano (Doc 1.9c).
 pub const ANILLOS: [&str; 3] = ["foco", "frontera", "lejana"];
 const LIMITE_FOCO: i64 = 150_000;
 const LIMITE_FRONTERA: i64 = 250_000;
 
-/// El mundo cargado y su grafo de rutas.
 pub struct Cargado {
     pub mundo: Arc<Mundo>,
     pub rutas: Arc<Rutas>,
 }
 
-/// Un nodo de estaño u oro.
 pub struct Metal {
-    /// 0 = estaño, 1 = oro.
     pub tipo: usize,
     pub anillo: usize,
     pub p: Punto,
@@ -30,22 +24,18 @@ pub struct Geo {
     pub campamentos: Vec<Punto>,
     pub piedra: Vec<Punto>,
     pub metales: Vec<Metal>,
-    /// Centro de cada parcela y su masa de bosque.
     pub parcelas: Vec<(Punto, usize)>,
     pub total_por_masa: Vec<usize>,
     pub ancho: i64,
     pub alto: i64,
 }
 
-/// Punto del contrato (`Option<contrato::v1::Punto>`) a `base::Punto`, sin depender de ese crate.
 macro_rules! pt {
     ($o:expr) => {
         $o.as_ref().map(|p| Punto::new(p.x, p.y)).unwrap_or_default()
     };
 }
 
-/// Ruta del artefacto `mundo-*.bin` de una carpeta: el único que haya o, si hay varios, el acordado (`mundo-acordado.json` dos carpetas arriba,
-/// el de `generador/salida/mundo`; revisión del 2026-11-29: con un segundo mundo generado por el panel, las pruebas de `batch` se omitían).
 pub fn artefacto_en(dir: &Path) -> Result<PathBuf, String> {
     let mut hallados: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(|e| format!("no se puede leer {}: {e}", dir.display()))?
@@ -64,7 +54,6 @@ pub fn artefacto_en(dir: &Path) -> Result<PathBuf, String> {
     }
 }
 
-/// Carpeta por defecto de los artefactos: la del repositorio (relativa a este crate) si no existe en el directorio actual.
 pub fn carpeta_por_defecto() -> PathBuf {
     let local = PathBuf::from("generador/salida/mundo");
     if local.is_dir() {
@@ -103,13 +92,11 @@ impl Geo {
         Geo { campamentos, piedra, metales, parcelas, total_por_masa, ancho, alto }
     }
 
-    /// (anillo, índice del campamento más cercano) de un punto.
     pub fn anillo(&self, p: Punto) -> (usize, usize) {
         anillo_de(&self.campamentos, p)
     }
 }
 
-/// (anillo, campamento más cercano) de un punto.
 pub fn anillo_de(campamentos: &[Punto], p: Punto) -> (usize, usize) {
     let (i, d) = campamentos.iter().enumerate().map(|(i, c)| (i, p.dist(*c))).min_by_key(|&(_, d)| d).unwrap_or((0, i64::MAX));
     let anillo = if d <= LIMITE_FOCO {
@@ -126,7 +113,6 @@ pub fn anillo_de(campamentos: &[Punto], p: Punto) -> (usize, usize) {
 mod pruebas {
     use super::artefacto_en;
 
-    /// Con dos artefactos en la carpeta se toma el acordado; sin acordado entre ellos, error (revisión del 2026-11-29).
     #[test]
     fn con_varios_artefactos_toma_el_acordado() {
         let raiz = std::env::temp_dir().join(format!("batch-artefacto-{}", std::process::id()));

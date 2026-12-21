@@ -1,6 +1,3 @@
-//! El estado determinista del mundo: arena de ejércitos, cola de eventos, generaciones, azar, versión y reloj. Es TODO lo
-//! que entra en `hash_estado` y en las fotos; lo que no está aquí (sesiones, registro de cambios, métricas) se reconstruye.
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_batallas;
 use crate::codec_ciudad;
@@ -31,111 +28,65 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, OnceLock};
 
-/// Prioridad de la salida del mundo de quien se desconectó: la de «cierre de batallas vencidas y salidas del mundo» (Reloj_Y_Eventos §2). Sale
-/// antes que todo lo demás del mismo instante.
 pub const PRIO_SALIDA: u8 = 1;
-/// Prioridad de los plazos de una batalla de Unity: el fin de la convocatoria, el vencimiento de su estado y la retirada de la cerrada. Es la misma
-/// fila que la salida del mundo (Reloj_Y_Eventos §2): una batalla que vence en un instante ya no bloquea en ese mismo instante.
 pub const PRIO_BATALLA: u8 = 1;
-/// Prioridad de la regeneración, la aparición y el ataque de los bandidos (Reloj_Y_Eventos §2): ven a las columnas tal como estaban antes de moverse
-/// en ese instante (las llegadas y los encuentros son de la 8).
 pub const PRIO_BANDIDOS: u8 = 7;
-/// Prioridad de los umbrales de víveres y de la deserción por hambre: «consumo de población y de tropa» (Reloj_Y_Eventos §2).
 pub const PRIO_UMBRAL: u8 = 3;
-/// Prioridad del comercio: «comercio, trueques, órdenes de mercado, caravanas» (Reloj_Y_Eventos §2). Va después de los mantenimientos y las ruinas
-/// (5): una plaza arruinada ya no existe para el comercio de ese instante. Dentro de la prioridad el orden es el de [`SucesoComercio::rango`].
 pub const PRIO_COMERCIO: u8 = 6;
-/// Prioridad de las llegadas: «llegadas y encuentros de columnas». También la de la caducidad de una formación y de una petición de unión (son
-/// asuntos de la columna que no tienen fila propia en la tabla de Reloj_Y_Eventos §2).
 pub const PRIO_LLEGADA: u8 = 8;
-/// Prioridad de la reputación: «diplomacia, tributos, experiencia, reputación».
 pub const PRIO_REPUTACION: u8 = 9;
-/// Prioridad del fin de una obra, una mejora o un ascenso de una plaza (`Carga::FinDeObras`, Reloj_Y_Eventos §2): la fila 1, compartida con las
-/// batallas y las salidas del mundo (no interactúan con ellas). Sale **antes** del paso de minuto de la plaza del mismo instante, para que el
-/// edificio terminado (o el nivel nuevo) cuente en ese minuto, como siempre.
 pub const PRIO_FIN_DE_OBRAS: u8 = 1;
-/// Prioridad del paso de un minuto de una plaza (Reloj_Y_Eventos §2). El paso es atómico y, dentro de él, el crate `asentamiento` ya respeta el
-/// orden de la regla: pueblos y arranque de la cola, producción y recetas, auto-construcción, comida, crecimiento y recaudación, y por último
-/// mantenimiento y ruinas. La plaza come antes que las tropas (3) y que el comercio (6).
 pub const PRIO_ASENTAMIENTO: u8 = 2;
-/// Prioridad de la caducidad de una política (`Carga::CaducaPolitica`): **después** del paso de minuto de la plaza (2), para que una política de
-/// `d` minutos se aplique en los `d` pasos de su duración, incluido el que cae en su instante de caducidad. Comparte fila con el consumo (3).
-///
-/// Es la regla (decisión del autor, 2026-10-23, Economia_Construccion §1): el fin de obra va antes del paso y la caducidad de una política, después, como
-/// en el TypeScript (`caducar` iba después de producir).
 pub const PRIO_CADUCA_POLITICA: u8 = 3;
 
-/// Prioridad del plazo de los títulos (`Reloj_Y_Eventos` §2: los títulos van después de todo lo demás del mismo instante).
 pub const PRIO_TITULOS: u8 = 10;
 
-/// La entidad del plazo de los títulos: una sola para todo el mundo (etiqueta 17 de `estado_comercio::ETIQUETA`).
 pub fn entidad_titulos() -> u64 {
     17 * crate::estado_comercio::ETIQUETA
 }
 
-/// ¿Está la tecnología `id` (su id de cadena) entre las `adoptadas`? Se mira en el paso de minuto de cada plaza (recetas, auto-construcción): compara solo con las adoptadas, que son pocas (las dos de
-/// arranque en una Facción que no ha adoptado nada), en lugar de buscar el id en el catálogo entero.
 pub(crate) fn adopta(r: &tecnologia::Reglas, adoptadas: tecnologia::Conjunto, id: &str) -> bool {
     adoptadas.iter().any(|t| r.def(t).id == id)
 }
 
-/// Prioridad del plazo de la tabla de precios de mercado (`Carga::Precios`, Reloj_Y_Eventos §2: con los títulos, después de todo lo demás del mismo instante).
 pub const PRIO_PRECIOS: u8 = 10;
 
-/// La entidad del plazo de la tabla de precios de mercado: una sola para todo el mundo (etiqueta 22 de `estado_comercio::ETIQUETA`).
 pub fn entidad_precios() -> u64 {
     22 * crate::estado_comercio::ETIQUETA
 }
 
-/// Prioridad de la renovación del tablón de misiones recurrentes (`Carga::Tablon`, Reloj_Y_Eventos §2: con los títulos y los precios, después de todo lo demás del mismo instante).
 pub const PRIO_TABLON: u8 = 10;
 
-/// La entidad de la renovación del tablón: una sola para todo el mundo (etiqueta 23 de `estado_comercio::ETIQUETA`).
 pub fn entidad_tablon() -> u64 {
     23 * crate::estado_comercio::ETIQUETA
 }
 
-/// Prioridad de la cita del fin del plazo de la Era (`Carga::Era`, Reloj_Y_Eventos §2: con los títulos, después de todo lo demás del mismo instante).
 pub const PRIO_ERA: u8 = 10;
 
-/// La entidad de la cita de la Era: una sola para todo el mundo (etiqueta 18 de `estado_comercio::ETIQUETA`).
 pub fn entidad_era() -> u64 {
     18 * crate::estado_comercio::ETIQUETA
 }
 
-/// Prioridad de las citas de cada tecnología descubierta (`Carga::Tecnologia`, Reloj_Y_Eventos §2: la de la Era y los títulos, después de todo lo demás del mismo instante).
 pub const PRIO_TECNOLOGIA: u8 = 10;
 
-/// La entidad de las citas de una tecnología descubierta (la de conocimiento y la del campamento): una por tecnología, por su índice del catálogo (etiqueta 19 de
-/// `estado_comercio::ETIQUETA`). Nunca sube de generación: cada cita vence una sola vez.
 pub fn entidad_tecnologia(t: tecnologia::TecId) -> u64 {
     19 * crate::estado_comercio::ETIQUETA | u64::from(t)
 }
 
-/// Prioridad del único evento de un Aeda itinerante (`Carga::Aeda`: su llegada o el fin de su estancia; decisión técnica 2 del plan del sistema 6: con las citas de la tecnología, después de todo lo
-/// demás del mismo instante).
 pub const PRIO_AEDAS: u8 = 10;
 
-/// La entidad de un Aeda itinerante `aeda-N` (etiqueta 20 de `estado_comercio::ETIQUETA`): sube de generación cuando su evento pendiente deja de valer (le cierran la puerta, su plaza o su destino
-/// desaparecen).
 pub fn entidad_aeda(n: u32) -> u64 {
     20 * crate::estado_comercio::ETIQUETA | u64::from(n)
 }
 
-/// Prioridad de la cita de llegada de un Aeda residente (`Carga::Residentes`, Reloj_Y_Eventos §2: con las demás citas de la tecnología, después de todo lo demás del mismo instante).
 pub const PRIO_RESIDENTES: u8 = 10;
 
-/// La entidad de la cita de llegada de un Aeda residente a una plaza que espera con cupo libre (etiqueta 21 de `estado_comercio::ETIQUETA`; la 20 es la de los itinerantes): una por
-/// plaza. Sube de generación cada vez que cambia el instante de la cita o la plaza deja de esperar.
 pub fn entidad_residentes(plaza: u64) -> u64 {
     21 * crate::estado_comercio::ETIQUETA | plaza
 }
 
-/// Prioridad de los plazos de los contratos de mercenarios (`Carga::Contrato`): la fila de la diplomacia (Reloj_Y_Eventos §2), con la reputación.
 pub const PRIO_CONTRATO: u8 = 9;
 
-/// La entidad de los plazos del contrato de un mercenario (etiqueta 24 de `estado_comercio::ETIQUETA`): una por héroe para sus tres clases de cita. Nunca sube de generación: cada cita
-/// mira al vencer si su instante sigue siendo el del contrato y, si no, no hace nada.
 pub fn entidad_contrato(mercenario: u64) -> u64 {
     (24 * crate::estado_comercio::ETIQUETA) | mercenario
 }
@@ -151,25 +102,15 @@ pub const FORMATO: &str = formato!();
 pub const FORMATO_ANTERIOR: &str = "BAN92";
 const MAGIA: &[u8] = FORMATO.as_bytes();
 
-/// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
-/// pueden confundir (recuperar con otras reglas es un error).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reglas {
-    /// Aviso de víveres bajos al caer por debajo de este porcentaje de la capacidad (0 = sin aviso).
     pub viveres_bajos_pct: u32,
-    /// Peticiones que se recuerdan **de cada actor** (cuenta o servidor de batalla) para la idempotencia (`INFRA.limiteIdempotenciaPorCuenta`, 64; decisión del
-    /// autor, 2026-10-24): un reintento de cualquiera de sus últimas órdenes responde `Duplicada`, por muchos jugadores que haya.
     pub limite_idempotencia: usize,
-    /// El proceso tiene servidores de batalla (`SERVIDORES_BATALLA`, Batalla_Unity_Ciclo §8): `atacar` abre siempre una batalla de Unity, también bot contra bot
-    /// (cuarta ronda de Entrar con todo, 2026-10-22). Sin ellos el combate se resuelve con números (Combate.md). Es una regla de la partida y no puede
-    /// cambiar entre una foto y su recuperación.
     pub batallas_en_unity: bool,
     pub territorio: ReglasTerritorio,
-    /// Las reglas de población, economía y construcción de las plazas (Economia_Construccion).
     pub economia: ReglasEconomia,
 }
 
-/// `INFRA.limiteIdempotenciaPorCuenta` de `Reloj_Y_Eventos.md` (se lee una vez).
 fn limite_idempotencia_del_documento() -> usize {
     static LIMITE: OnceLock<usize> = OnceLock::new();
     *LIMITE.get_or_init(|| {
@@ -184,42 +125,25 @@ impl Default for Reglas {
     }
 }
 
-/// Las reglas del crate `asentamiento` (datos del documento de Mechanics, ya convertidos a enteros), las huellas del trazado urbano
-/// (bloques del documento `Trazado_Urbano.md`), las del comercio (crate `comercio`), las militares (crate `militar`), las del combate (crate `combate`) y las de la política (crate `politica`). No se serializan: en las fotos va su **huella**, el
-/// sha256 de los bloques de parámetros de los documentos incrustados (no de su prosa); recuperar con otras reglas falla igual que con
-/// `ReglasTerritorio`.
 #[derive(Clone, Debug)]
 pub struct ReglasEconomia {
     pub datos: Arc<asentamiento::Reglas>,
-    /// Tipo → huella y categoría de la ciudad de cada plaza.
     pub urbanismo: Arc<Urbanismo>,
-    /// Las cifras del comercio (precios, comisiones, trueques, mercado, flota, reputación).
     pub comercio: Arc<comercio::Reglas>,
-    /// Las cifras militares (tropas, Liderazgo, guarnición, reclutamiento, ración, presencia, campamentos de mercenarios).
     pub militar: Arc<militar::Reglas>,
-    /// Las cifras del combate (poder, bajas, botín, ocupación, bandidos, pueblos, capacidad de las batallas).
     pub combate: Arc<combate::Reglas>,
-    /// Las cifras de la política (ciudadanía, capital, puerta, propuestas, nivel de Facción y sigilo; Diplomacia_Facciones).
     pub politica: Arc<politica::Reglas>,
-    /// El catálogo de tecnologías, las Eras, los Aedas y los logros (Tecnologia_Aedas; crate `tecnologia`). Sus bloques ya entran en la huella con los militares.
     pub tecnologia: Arc<tecnologia::Reglas>,
-    /// El catálogo inicial de misiones únicas (`MISIONES` de Misiones.md, mecánica 49); el vigente es `EstadoMisiones::catalogo`.
     pub misiones: Arc<crate::misiones::Reglas>,
-    /// Los puntos de participación (`PARTICIPACION` de Participacion.md, mecánica 54).
     pub participacion: Arc<crate::participacion::Reglas>,
-    /// El tamaño del grupo y lo que viven sus invitaciones (`GRUPO` de Grupos_Y_Chat.md).
     pub grupos: Arc<crate::grupos::Reglas>,
-    /// El catálogo inicial de las misiones recurrentes (`MISIONES_RECURRENTES` de Misiones_Recurrentes.md, mecánica 55); el vigente es `EstadoRecurrentes::catalogo`.
     pub recurrentes: Arc<crate::recurrentes::Catalogo>,
-    /// Los contratos de mercenarios: plazos, tarifas, renombre, rangos, trabajos y medallas (Mercenarios_Por_Contrato, entrada 48).
     pub contratos: Arc<mercenarios::Datos>,
-    /// Los topes de amigos, bloqueados y solicitudes (`SOCIAL` de Grupos_Y_Chat.md).
     pub social: Arc<crate::social::Reglas>,
     huella: String,
 }
 
 impl ReglasEconomia {
-    /// Carga las cifras de los documentos incrustados (parsea los bloques JSON: hágase una vez).
     pub fn cargar() -> Self {
         let bloques = asentamiento::datos::texto_de_parametros()
             + &asentamiento::datos::texto_de_parametros_de(crate::urbanismo::DOC_TRAZADO)
@@ -243,7 +167,6 @@ impl ReglasEconomia {
             .unwrap_or_else(|e| panic!("bloque MISIONES_RECURRENTES: {e}"));
         Self { datos: Arc::new(datos), urbanismo, comercio: Arc::new(comercio::Reglas::cargar()), militar: Arc::new(militar), combate: Arc::new(combate::Reglas::cargar()), politica: Arc::new(politica::Reglas::cargar()), tecnologia: Arc::new(tecnologia::Reglas::cargar()), misiones: Arc::new(misiones), participacion: Arc::new(crate::participacion::Reglas::cargar()), grupos: Arc::new(crate::grupos::Reglas::cargar()), recurrentes: Arc::new(recurrentes), contratos: Arc::new(mercenarios::Datos::cargar()), social: Arc::new(crate::social::Reglas::cargar()), huella }
     }
-    /// Identidad de las reglas (sha256 en hexadecimal de los bloques de parámetros de los documentos de Mechanics de los que salen).
     pub fn huella(&self) -> &str {
         &self.huella
     }
@@ -263,26 +186,17 @@ impl PartialEq for ReglasEconomia {
 }
 impl Eq for ReglasEconomia {}
 
-/// Mundo y territorio (Doc 1.0a, 1.2, 1.7, 1.9c). Distancias y radios en milésimas de unidad estratégica.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasTerritorio {
-    /// Radio con el que nace la zona de una plaza (`ZONA_INFLUENCIA.radioInicial`: 24).
     pub radio_inicial: Mil,
-    /// Techo del radio por nivel del asentamiento (`ZONA_INFLUENCIA.radioMaximoPorNivel`: 30 / 50 / 70 / 80 / 90).
     pub techos: Vec<Mil>,
-    /// Cuánto agranda la zona cada edificio completado (`crecimientoPorEdificioCompletado`: 2). La zona no crece con el tiempo.
     pub crecimiento_por_edificio: Mil,
-    /// Distancia mínima entre plazas, de centro a centro (`FUNDACION.separacionPlazas`: 60).
     pub separacion_plazas: Mil,
-    /// Distancia mínima a un campamento de mercenarios para fundar (`radioExclusionFundar`: 60).
     pub exclusion_campamento: Mil,
-    /// Distancia mínima del centro de una plaza nueva a cualquier nodo de recurso (`FUNDACION.distanciaMinimaANodo`: 12; desde el 2026-11-23).
     pub distancia_nodo: Mil,
 }
 
 impl Default for ReglasTerritorio {
-    /// Las cifras de los bloques del documento (2026-11-04, decisión del autor: nada de esto va escrito en el código): `ZONA_INFLUENCIA` (radio inicial, crecimiento por edificio,
-    /// techos por nivel) y `FUNDACION.separacionPlazas` de `Economia_Construccion.md`, y `MERCENARIOS.radioExclusionFundar` de `Campamentos_Mercenarios.md`.
     fn default() -> Self {
         let (zona, fundacion) = (asentamiento::datos::bloque("ZONA_INFLUENCIA"), asentamiento::datos::bloque("FUNDACION"));
         let mercenarios = militar::datos::bloque(militar::datos::CAMPAMENTOS, "MERCENARIOS");
@@ -308,51 +222,31 @@ impl Default for ReglasTerritorio {
 }
 
 impl ReglasTerritorio {
-    /// Techo del radio de un asentamiento de ese nivel (los niveles fuera de la tabla usan el último).
     pub fn techo(&self, nivel: u32) -> Mil {
         let i = (nivel.max(1) as usize).min(self.techos.len().max(1)) - 1;
         self.techos.get(i).copied().unwrap_or(self.radio_inicial)
     }
 }
 
-/// Bandera que ve la visión y la rejilla de encuentros en una columna sin Facción (`Columna::faccion = None`): una que no coincide con ninguna
-/// Facción real, así que esas columnas no se ven como compañeras de nadie.
 pub const SIN_BANDERA: u32 = u32::MAX;
 
-/// Una columna en el mapa, personal o ejército (Movimiento_Ejercitos §2). Lo que la compone y la manda —tipo, Líder, participantes, política de
-/// unión, escuadras, carro y víveres— es de [`Columna`] (crate `militar`); aquí están su posición y su plan, y lo que solo existe en el mundo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ejercito {
     pub id: u64,
     pub columna: Columna,
-    /// Dónde está cuando no tiene plan.
     pub posicion: Punto,
-    /// Sin vértices = quieta en `posicion`.
     pub plan: Plan,
-    /// Solo la administración (`CrearEjercito`): milésimas de unidad por segundo, antes del coste del terreno (30 unidades/min = 500), con las que
-    /// marcha esta columna sea cual sea su composición. Sin ella (`None`, lo normal) la velocidad es el mínimo de sus escuadras con soldados y de
-    /// sus caravanas adjuntas (`Nucleo::velocidad_de_columna`).
     pub velocidad_fija: Option<Mil>,
-    /// Caravanas enganchadas a la columna (ids ascendentes, §9): viajan con ella y el reparto automático no las ve.
     pub caravanas_adjuntas: Vec<u64>,
-    /// A quién persigue (Movimiento_Ejercitos §7): la **entidad** de la presa, que es el id de una columna o, con etiqueta, el de una caravana
-    /// (`entidad_caravana`). Se borra al alcanzarla, perderla de vista o a cubierto, y con `marcharA`, `estacionar` o `dejarDePerseguir`.
     pub persiguiendo: Option<u64>,
-    /// Apartada por una batalla de Unity (Reloj_Y_Eventos §6): no se mueve, no se la persigue ni se la ataca, no tiene encuentros y no se le dan
-    /// órdenes de movimiento. La pone y la quita el sistema militar (`Nucleo::columna_entra_en_batalla`).
     pub en_batalla: bool,
-    /// El plan que llevaba cuando una batalla de Unity la apartó, si marchaba: al acabar la batalla lo retoma desde donde está (`columna_sale_de_batalla`).
     pub plan_en_pausa: Option<PlanEnPausa>,
-    /// Versión de mundo del último cambio.
     pub version: u64,
 }
 
-/// El plan de una columna apartada por una batalla, tal como lo llevaba al entrar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PlanEnPausa {
-    /// Cuándo la apartó la batalla.
     pub desde: Instante,
-    /// La velocidad (por segundo) que llevaba: si cambia con las bajas, el resto del plan se reescala.
     pub velocidad: Mil,
     pub plan: Plan,
 }
@@ -361,82 +255,50 @@ impl Ejercito {
     pub fn marchando(&self) -> bool {
         !self.plan.vertices.is_empty()
     }
-    /// Posición en `t`, evaluada del plan vigente (o la fija si está quieta).
     pub fn posicion_en(&self, t: Instante) -> Punto {
         self.plan.posicion_en(t).unwrap_or(self.posicion)
     }
-    /// La bandera de la columna para la visión y los encuentros (`SIN_BANDERA` si no tiene Facción).
     pub fn bandera(&self) -> u32 {
         self.columna.faccion.unwrap_or(SIN_BANDERA)
     }
 }
 
-/// Una plaza. La zona de influencia es un disco cuyo radio crece con cada edificio completado, hasta el techo de su nivel; el polígono
-/// recortado por las fronteras se deriva (`Nucleo::lazos_zona`) y no se guarda. Lleva su economía (población, almacén, edificios,
-/// políticas, ascenso: el crate `asentamiento`), que avanza sola un minuto de mundo por evento.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asentamiento {
     pub id: u64,
     pub faccion: u32,
     pub posicion: Punto,
-    /// Instante de fundación (el mismo que `economia.fundado_en`): la fase de los pasos de minuto.
     pub fundado_en: Instante,
-    /// Radio de la zona, en milésimas.
     pub radio: Mil,
-    /// Parcelas de bosque que explota (índices del artefacto).
     pub parcelas: BTreeSet<u32>,
     pub version: u64,
     pub economia: asentamiento::asentamiento::Asentamiento,
-    /// Su ciudad: dónde está cada edificio de la economía (los mismos ids). Se guarda en las fotos y entra en el hash.
     pub urbe: Urbe,
-    /// Inatacable hasta este instante (`OCUPACION.proteccionMinutos` tras una conquista): un asedio no se admite mientras `ahora < protegida_hasta`.
     pub protegida_hasta: Option<Instante>,
-    /// El factor `conquista` del orden público dura hasta este instante (lo mismo que la protección tras una conquista, pero la protección también se pone al fundar y se quita antes si hace falta).
     pub conquistada_hasta: Option<Instante>,
-    /// Ocupada hasta este instante (`OCUPACION.duracionMinutos`): su recaudación y su crecimiento valen el `factorRecaudacion` y el `factorCrecimiento` de la
-    /// ocupación y su mantenimiento está congelado (`economia.ocupado`). Un evento de la cola la levanta.
     pub ocupada_hasta: Option<Instante>,
-    /// Su puerta (5E, Q1; Diplomacia_Facciones §4.3): los grupos a los que está cerrada (`None` = los de `PUERTA.cerradaAPorDefecto`, neutrales y enemigos) y los vetados. La fijan el
-    /// Gobernador o el Rey (`FijarPuerta`), veta el Gobernador (`VetarJugador`) y la heredan sus pueblos extractores y sus avanzadas. La conquista la devuelve a la de por defecto.
     pub puerta: Puerta,
-    /// Sus cargos locales (5E, Doc 2.2; Diplomacia_Facciones §3.4): el titular de cada uno, que reside en la plaza (Q4). Al dejar de residir, el cargo se vacía; la conquista los vacía todos.
     pub cargos: Cargos,
-    /// Su nombre (`nombreDeCiudadLibre` al fundar, `RenombrarAsentamiento`); vacío = sin nombre (se muestra su id). Es presentación (5C).
     pub nombre: String,
-    /// `capitalDeFaccionId`: la marca que deja `DesignarCapital` (5C). Sobrevive a un cambio de dueño, y entonces no vale (Diplomacia_Facciones §3.7).
     pub capital_de: Option<u32>,
-    /// Desde cuándo es de su Facción (5C-1, decisión del autor del 2026-10-24): al fundarla, su fundación; al conquistarla, el instante de la conquista. La capital efectiva sin
-    /// designar es la plaza que lleva más tiempo en la Facción, así que conquistar una plaza más antigua no cambia la capital.
     pub de_la_faccion_desde: Instante,
-    /// El resto oculto de su tributo de vasalla (millonésimas de unidad, `politica::tributo`, Q3): lo pagado por minuto en unidades enteras y la fracción que se acumula aquí.
     pub resto_tributo: i64,
-    /// `permiteReabastecerAliados` (5D, Movimiento_Ejercitos §8): abre su almacén a las columnas aliadas (alianza o vasallaje) para repostar y cargar caravanas.
     pub permite_reabastecer_aliados: bool,
-    /// El Gobernador cerró a los ciudadanos el sacar de su almacén al carro (`cargarDePlaza`, 2026-10-29; BAN51). Solo él sigue pudiendo.
     pub almacen_cerrado_a_ciudadanos: bool,
-    /// El Gobernador o un General cerró a los ciudadanos que no residen en ella el reclutar escuadras nuevas (`cerrarReclutamientoACiudadanos`, 2026-11-10; BAN61): solo reponen.
     pub reclutamiento_cerrado_a_ciudadanos: bool,
-    /// `heroesFundadoresIds` (5H, 5B-9): quienes la fundaron, en su orden (el Líder primero), residan en ella o no: desde el 2026-12-11 «fundador» es solo un título y mudarse no lo quita. La
-    /// conquista la deja sin ninguno; el traslado de una Facción no los toca (la plaza se va con ellos).
     pub fundadores: Vec<u64>,
-    /// La forja de su Armería para los de fuera y el fondo de su impuesto (Heroe_Y_Tropa §4.6; el fondo, Mercenarios_Por_Contrato §5.1).
     pub forja: Forja,
-    /// Su estilo de época (Tecnologia_Aedas §4.2, decisión del autor del 2026-11-16): el máximo (Era, grado) al que llegó por las tecnologías adoptadas de las Facciones que la tuvieron. Solo sube:
-    /// al adoptar su Facción, al fundarla (el de su Facción) y al cambiar de dueño (el del nuevo, si va por delante). Es presentación: el aspecto de sus edificios en el cliente.
     pub estilo: tecnologia::estilo::Estilo,
 }
 
-/// La forja de la Armería de una plaza (Heroe_Y_Tropa §4.6): para cada grupo de fuera, si está abierta y su recargo, y el fondo de monedas donde entra el impuesto de forjar en ella.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Forja {
     pub aliados: AperturaForja,
     pub neutrales: AperturaForja,
     pub enemigos: AperturaForja,
-    /// Monedas del impuesto de la forja: pagan contratos de mercenarios firmados desde la Taberna de la plaza (Mercenarios_Por_Contrato §5.1).
     pub fondo: i64,
 }
 
-/// La forja abierta o cerrada a un grupo de fuera y su recargo sobre el impuesto base, en % (uno de `OBJETOS.forja.recargosPct`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AperturaForja {
     pub abierta: bool,
@@ -444,14 +306,11 @@ pub struct AperturaForja {
 }
 
 impl Forja {
-    /// La de una plaza nueva: cerrada a los tres grupos de fuera, con el recargo de partida, y el fondo vacío.
     pub fn de_partida(r: &objetos::datos::ReglasForja) -> Self {
         let cerrada = AperturaForja { abierta: false, recargo_pct: r.recargo_inicial_pct };
         Forja { aliados: cerrada, neutrales: cerrada, enemigos: cerrada, fondo: 0 }
     }
 
-    /// La apertura de un grupo de fuera de la puerta (`politica::puerta::grupo_de_puerta`). Los Aedas no forjan: `grupo_de_puerta` nunca los da para un héroe y
-    /// `configurar_forja` no los admite.
     pub(crate) fn de(&self, g: politica::Grupo) -> AperturaForja {
         match g {
             politica::Grupo::Aliados => self.aliados,
@@ -461,7 +320,6 @@ impl Forja {
         }
     }
 
-    /// La de [`Forja::de`], para cambiarla.
     pub(crate) fn de_mut(&mut self, g: politica::Grupo) -> &mut AperturaForja {
         match g {
             politica::Grupo::Aliados => &mut self.aliados,
@@ -473,123 +331,69 @@ impl Forja {
 }
 
 impl Asentamiento {
-    /// Nivel alcanzado (vive en la economía; fija el techo de la zona y de la población).
     pub fn nivel(&self) -> u32 {
         self.economia.nivel
     }
-    /// Nivel operativo (baja si el mantenimiento no se paga).
     pub fn nivel_actual(&self) -> u32 {
         self.economia.nivel_actual()
     }
 }
 
-/// Qué ocurre cuando vence un evento de la cola.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Carga {
-    /// El plan llegó a su último vértice.
     Llegada,
-    /// Los víveres cruzaron este valor (milésimas).
     Umbral(Mil),
-    /// Paso de un minuto de la economía de la plaza (la entidad del evento). Recurrente: cada paso programa el siguiente.
     Minuto,
-    /// Acaba una obra, una mejora o un ascenso de la plaza (la entidad del evento; prioridad [`PRIO_FIN_DE_OBRAS`]): cumple lo que vence, libera la
-    /// cuadrilla y arranca la cola en ese instante. Una por obra, mejora o ascenso en curso, programada al empezar; no es recurrente.
     FinDeObras,
-    /// Caduca una política de la plaza (la entidad del evento; prioridad [`PRIO_CADUCA_POLITICA`]). Una por política activa, programada al activarla.
     CaducaPolitica,
-    /// Evento de un [`GeneradorDeEventos`](crate::GeneradorDeEventos): `generador` es su posición en la lista.
     Externa { generador: u16, tipo: u16, a: u64, b: u64 },
-    /// Un plazo del comercio (la entidad del evento es el trueque, la orden o la caravana, con la etiqueta de `estado_comercio`).
-    /// `aplazos` cuenta las veces que ya se dejó pasar a los de rango menor del mismo instante ([`SucesoComercio::rango`]).
     Comercio { suceso: SucesoComercio, aplazos: u8 },
-    /// Cita de la reputación de una Facción (la entidad): cruza el 0 o sale del umbral bajo. Se recalcula tras cada cambio.
     Reputacion(CitaReputacion),
-    /// Vence la salida del mundo de un héroe que se desconectó (la entidad es el héroe): `desconectarse` la programa a `retardoDesconexionMs` y
-    /// `conectarse` la invalida.
     SalidaDelMundo,
-    /// Un plazo de una columna o de una convocatoria (la clave de la entidad depende del suceso).
     Militar(SucesoMilitar),
-    /// El primer acercamiento exacto a ≤ `radioEncuentro` (Reloj_Y_Eventos §2, prioridad 8) entre la entidad del evento —la columna o la caravana
-    /// cuyo plan acaba de cambiar— y `otra` (una columna, una caravana o una plaza). Vale mientras ninguna de las dos cambie de plan: `otra_generacion`
-    /// es la de `otra` al calcularlo (se ignora si `otra` es una plaza, que no se mueve).
     Encuentro { otra: u64, otra_generacion: u32 },
-    /// Un plazo del combate: la aparición de bandidos, el fin de la protección o de la ocupación de una plaza, la reposición de la guarnición de
-    /// un pueblo (la clave de la entidad depende del suceso).
     Combate(SucesoCombate),
-    /// Un plazo de una batalla de Unity (la entidad es `entidad_batalla`; prioridad 1).
     Batalla(SucesoBatalla),
-    /// Un plazo de una Caravana de Fundación (la entidad es `entidad_fundacion`; prioridad 6, la de las caravanas).
     Fundacion(SucesoFundacion),
-    /// Se recalculan los títulos de prestigio (5F; la entidad es `entidad_titulos`, una sola para todo el mundo; prioridad [`PRIO_TITULOS`]).
     Titulos,
-    /// Se recalcula la tabla de precios de mercado (la entidad es `entidad_precios`, una sola para todo el mundo; prioridad [`PRIO_PRECIOS`]).
     Precios,
-    /// Las 00:00 de mundo: se renuevan los tablones de misiones recurrentes (mecánica 55; la entidad es `entidad_tablon`, una sola para todo el mundo; prioridad [`PRIO_TABLON`]).
     Tablon,
-    /// Se mira si empieza la Era siguiente (6B; la entidad es `entidad_era`, una sola para todo el mundo; prioridad [`PRIO_ERA`]): al fin del plazo de la vigente, o en el instante en que empezó
-    /// una Era cuyos logros ya estaban todos cumplidos.
     Era,
-    /// Una cita de una tecnología descubierta (6C; la entidad es `entidad_tecnologia`; prioridad [`PRIO_TECNOLOGIA`]).
     Tecnologia(SucesoTecnologia),
-    /// El único evento pendiente de un Aeda itinerante (6D; la entidad es `entidad_aeda`; prioridad [`PRIO_AEDAS`]): llega a su destino si va de camino, y si no, acaba su estancia y parte.
     Aeda,
-    /// Se mira si llega un Aeda residente a una plaza que espera con cupo libre (6E; la entidad es `entidad_residentes`; prioridad [`PRIO_RESIDENTES`]).
     Residentes,
-    /// Un plazo del contrato de un mercenario (la entidad es `entidad_contrato`; prioridad [`PRIO_CONTRATO`]).
     Contrato(SucesoContrato),
 }
 
-/// Qué plazo del contrato de un mercenario vence (Mercenarios_Por_Contrato; decisión 17 del plan). Cada uno comprueba al vencer que su instante sigue siendo el guardado.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SucesoContrato {
-    /// El plazo de un temporal (`Contrato::vence`).
     Vence,
-    /// El plazo de su orden `ir_a` o `atacar` (`Orden::vence`).
     VenceOrden,
-    /// Un umbral de la medalla Leal de un permanente, contado desde su firma.
     Leal,
-    /// El plazo de la propuesta de cesión abierta del mercenario (`Cesion::hasta`).
     VenceCesion,
-    /// Un aviso al comandante de que su contrato personal vence en las horas de `avisosHoras`; se reconoce por lo que falta para `Contrato::vence`.
     Aviso,
-    /// El mercenario del motor sin contrato aún no está en su campamento: reintenta volver, o comprueba que ha llegado.
     Volver,
-    /// El mercenario del motor da el paso que toca para cumplir su orden: lo despierta una orden nueva, la llegada de su columna, el fin de una batalla suya o un reintento.
     Conducta,
-    /// El mercenario del motor con la orden «Contigo» no ha podido seguir a su comandante, o va de camino: reintenta, o comprueba que ha llegado (`Contigo::cita` guarda el instante vigente).
     Seguir,
-    /// El plazo de la pieza que quien manda está eligiendo (`Eleccion::vence`): pasado, se pone sola la del peor hueco.
     VenceEleccion,
 }
 
-/// Qué cita de una tecnología descubierta vence (Tecnologia_Aedas §5 y §6.1). Se programan las dos al registrarse su descubridora (`primeros`), por cualquier vía, y cada una vence una vez.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SucesoTecnologia {
-    /// `primeros.en + retrasoConocimiento`: los Aedas ya la conocen y la cantan (`aedas.canta_descubrimiento`).
     Conocimiento,
-    /// `primeros.en + horasTrasLaPrimera`: los campamentos de mercenarios la desbloquean.
     Campamento,
 }
 
-/// Qué plazo de una Caravana de Fundación vence (Fundacion_Y_Refundacion §7). Cada cambio de situación sube su generación: a una caravana solo le queda en la cola el plazo de la situación en
-/// que está, y a la que va enganchada, ninguno.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SucesoFundacion {
-    /// La suelta caduca (`caduca_en`): se desarma y devuelve lo que costó.
     Caduca,
-    /// La que vuelve sola llega a su origen: se desarma y devuelve lo que costó.
     Llega,
 }
 
-/// Qué plazo de una batalla de Unity vence (Batalla_Unity_Ciclo §6 y §3.3). Los tres comparten la entidad de la batalla: cada cambio de estado sube su
-/// generación y se reprograman los que sigan haciendo falta, así que a una batalla activa solo le quedan en la cola los suyos y nunca hay uno por entidad ociosa.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SucesoBatalla {
-    /// Acaba la convocatoria de un asedio (`convocatoria_hasta`, 30 s exactos): el ticket ya puede publicarse y asignarse.
     FinConvocatoria,
-    /// Vence el plazo del estado en que está (`expira_en`): pasa a `fallida` sin que nadie pierda nada.
     Vence,
-    /// Una cerrada cumple su retención (`conservarCerradasMinutos`): sale del estado.
     Retira,
 }
 
@@ -611,39 +415,20 @@ impl SucesoBatalla {
     }
 }
 
-/// Qué plazo del combate vence. Ninguno es recurrente por entidad ociosa: cada uno se programa cuando hay algo que esperar y se detiene solo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SucesoCombate {
-    /// Toca que la plaza (la entidad, con su generación) tenga campamento de bandidos: al fundarla y al vencer el plazo de reaparición del que se
-    /// destruyó. Prioridad 7. Consume el generador de la partida solo si encuentra sitio.
     BandidosDeLaPlaza,
-    /// Toca mirar si al anillo del campamento de mercenarios (la entidad es `entidad_anillo`) le falta un campamento de bandidos. Prioridad 7. Al
-    /// crear uno programa la siguiente cita a `reaparicionMinutos`; si ya no falta ninguno, se detiene.
     BandidosDelAnillo,
-    /// Acaba la protección de una plaza conquistada (la entidad es `entidad_conquista`). Prioridad 2.
     FinProteccion,
-    /// Acaba la ocupación de una plaza conquistada (la entidad es `entidad_conquista`): vuelven su recaudación, su crecimiento y su mantenimiento.
-    /// Prioridad 2.
     FinOcupacion,
-    /// Se repone la guarnición de serie de un pueblo (la entidad es `entidad_guarnicion`). Prioridad 3 (el consumo de población y de tropa).
     ReponeGuarnicion,
-    /// Acaba la invulnerabilidad de un fuerte en ruinas (la entidad es `entidad_avanzada`): vuelve a poder atacarse. Prioridad 2, como el fin de la protección
-    /// de una plaza conquistada.
     FinInvulnerabilidad,
-    /// Se repone la guarnición de serie de una avanzada (la entidad es `entidad_avanzada`). Prioridad 3, como la de un pueblo.
     ReponeAvanzada,
-    /// Acaba la obra de una avanzada (la entidad es `entidad_obra_de_avanzada`): en ese instante exacto la avanzada pasa a operativa, sube de etapa o sale de sus
-    /// ruinas. Prioridad 1 ([`PRIO_FIN_DE_OBRAS`]), como el fin de cualquier obra de la plaza.
     FinObraAvanzada,
-    /// Toca que la plaza (la entidad es `entidad_descontento`) tenga otro campamento de bandidos de descontento (Orden_Publico §6.2). Prioridad 7.
     DescontentoAparece,
-    /// Toca dispersar campamentos de descontento de la plaza (la entidad es `entidad_descontento`), uno o todos (Orden_Publico §6.3). Prioridad 7.
     DescontentoDispersa,
-    /// Toca una resistencia nueva o retirar una de la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §8.2). Prioridad 7.
     ResistenciaToca,
-    /// Toca un intento de ocupación rebelde en la plaza (la entidad es `entidad_incidentes`) (Orden_Publico §8.2). Prioridad 7.
     OcupacionToca,
-    /// Toca liberar una ocupación de la plaza por recuperación administrativa (la entidad es `entidad_incidentes`) (Orden_Publico §8.2). Prioridad 7.
     LiberacionToca,
 }
 
@@ -685,26 +470,14 @@ impl SucesoCombate {
     }
 }
 
-/// Qué plazo militar vence. Ninguno es recurrente por entidad ociosa: la deserción solo existe mientras una columna se está quedando sin tropa
-/// por hambre, los tres siguientes duran lo que una formación o una petición de unión (10 s y 10 min) y el último, lo que dure una persecución.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SucesoMilitar {
-    /// Toca desertar a alguna escuadra de la columna sin víveres (la entidad es la columna, con su generación: cualquier cambio de ritmo la
-    /// reprograma, prioridad 3 como el resto del hambre). Cada escuadra deserta en su propia fase (`Escuadra::desercion_a_partir_de`).
     Desercion,
-    /// Vence el plazo de una formación sin llegar al mínimo (la entidad es `entidad_formacion(columna)`): se deshace.
     CaducaFormacion,
-    /// Caduca una petición de unión en campo (la entidad es `entidad_peticion_de_union(solicitante)`): se retira y se avisa.
     CaducaPeticion { columna: u64 },
-    /// Caduca una petición de unión a una convocatoria (la entidad es `entidad_peticion_de_convocatoria(solicitante)`).
     CaducaPeticionDeConvocatoria { convocatoria: u64 },
-    /// Vence la pregunta al Líder sobre una caravana llamada a casa (la entidad es `entidad_caravana(caravana)`): si nadie contestó, se entrega (2026-12-11).
     CaducaLlamada,
-    /// La presa de la persecución de la columna (la entidad del evento) sale del alcance de vista de quien la persigue (Movimiento_Ejercitos §7): la
-    /// persecución se cancela. Es el primer instante, plan contra plan, en que la distancia pasa de `alcanceDeVista`; se reprograma cada vez que
-    /// cualquiera de las dos cambia de plan. `presa_generacion` es la de la presa al calcularlo (se compara al vencer).
     PresaFueraDeVista { presa: u64, presa_generacion: u32 },
-    /// Vence el plazo de la fundación pendiente de mudanza de la columna (la entidad es `entidad_fundacion_pendiente`): funda con lo contestado hasta ahora.
     VenceMudanza,
 }
 
@@ -744,12 +517,9 @@ impl SucesoMilitar {
     }
 }
 
-/// Qué cita de la reputación de una Facción vence (Reputación como ritmo, Comercio_Caravanas §4.6).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CitaReputacion {
-    /// La reputación negativa sube hasta cruzar el 0: el ritmo cambia de régimen y se reancla.
     CruceDeCero,
-    /// La reputación sale del umbral bajo (`umbralBajoParaComision`): deja de pagar el recargo.
     SalidaDelUmbral,
 }
 
@@ -769,40 +539,22 @@ impl CitaReputacion {
     }
 }
 
-/// Qué plazo de comercio vence. El orden de salida dentro de la prioridad 6 es: llegadas y peajes, fin de preparación, caducidades y reparto
-/// (lo que llega cambia de estado antes de lo que caduca): se consigue con [`SucesoComercio::rango`], porque la cola solo ordena por
-/// `(instante, prioridad, secuencia)`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SucesoComercio {
-    /// El fin del tiempo de preparación de una caravana lanzada a mano (la entidad es la caravana): sale con su plan.
     FinPreparacion,
-    /// Caducidad de un trueque `propuesto` o `activo` (la entidad es el trueque).
     CaducaTrueque,
-    /// Caducidad de una orden de mercado (la entidad es la orden).
     CaducaOrden,
-    /// El plan de una caravana llegó a su último vértice (la entidad es la caravana): entrega, regreso o llegada a casa.
     LlegadaCaravana,
-    /// El plan de una caravana cruza una ciudad ajena que cobra peaje (la entidad es la caravana; un evento por peaje pendiente).
     PeajeCaravana,
-    /// Pulso del reparto automático de una plaza de origen con un lado pendiente sin cargar (la entidad es la plaza); recurrente cada minuto
-    /// mientras haya algo que repartir y nada que lo impida, y se detiene solo.
     PulsoReparto,
-    /// Reposición de los mercados de mercenarios (la entidad es el mercado, único); solo se programa si algo cambió.
     ReponeMercenarios,
-    /// Acaba el paso en curso de una caravana `Esperando` con encargo (la entidad es la caravana): la hora de salida de un envío, la descarga o la carga.
     FinPasoEncargo,
-    /// Pulso de un minuto de una caravana con encargo que espera existencias en su parada (la entidad es la caravana); se repite mientras falte algo.
     PulsoEncargo,
-    /// Acaba la estancia de una caravana dentro de una plaza (la entidad es la caravana; 2026-11-23): el carro de acarreo que descargó en su madre, o la caravana
-    /// que hizo escala en una plaza de paso, vuelve al mapa.
     SalidaDeLaPlaza,
-    /// Una caravana comercial llega al contorno de una plaza de paso y entra en ella (la entidad es la caravana; bloque E, 2026-11-23): paga el peaje si es ajena y sale del mapa.
     EntradaEnPlaza,
 }
 
 impl SucesoComercio {
-    /// Posición dentro de la prioridad 6: 0 = llegadas y peajes, 1 = fin de preparación y de paso de un encargo, 2 = caducidades, 3 = reparto, reposición y pulso de un encargo. Un evento
-    /// de rango `r` deja pasar `r` veces a los eventos del mismo instante que ya estaban en la cola antes de ejecutarse.
     pub fn rango(self) -> u8 {
         match self {
             SucesoComercio::LlegadaCaravana | SucesoComercio::PeajeCaravana | SucesoComercio::EntradaEnPlaza => 0,
@@ -844,7 +596,6 @@ impl SucesoComercio {
     }
 }
 
-/// Un dato de un hecho que no es un entero suelto (los enteros van en `EventoNucleo::datos`): un texto o una lista (de números, textos o listas). Viaja en el `payload` como su valor de `Struct`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Dato {
     Numero(i64),
@@ -852,52 +603,33 @@ pub enum Dato {
     Lista(Vec<Dato>),
 }
 
-/// Las claves de `datos` que nombran a un héroe: lo oye aunque no vea la plaza (como `heroesNombrados` del TypeScript: `heroeId` y `liderId`).
 const NOMBRAN_HEROE: [&str; 2] = ["heroe", "lider"];
-/// La clave de `datos` que nombra la columna de la que trata el hecho (la que entra, la que conquista...): la oyen sus participantes, como las de `ejercitos`.
 const NOMBRA_COLUMNA: &str = "ejercito";
-/// Las claves de `datos` que nombran a una Facción: la oye entera (los dos bandos de un combate o de un encuentro, la Facción de un ajuste de reputación...).
 const NOMBRAN_FACCION: [&str; 6] = ["faccion", "faccionA", "faccionB", "faccionAtacante", "faccionDefensora", "faccionAnterior"];
 
-/// Un hecho ocurrido (crónica y avisos), no el cambio de estado: ese viaja en las entidades.
-///
-/// **Quién lo oye** (contrato 05 §8, 4H T5) lo dicen `heroes`, `facciones`, `asentamientos` y `publico`, que se completan al emitirlo ([`EventoNucleo::completar`], con el estado de ese instante: una
-/// columna que se disuelve en la misma transición sigue nombrando a sus héroes): los héroes de las columnas que nombra (en `ejercitos` y en la clave `ejercito` de `datos`) y los de las claves `heroe` y
-/// `lider`, y las Facciones dueñas de sus plazas y las de las claves de Facción de `datos`. Un hecho sin nadie a quien contárselo solo lo oye la administración; los de todos (`publico`) son solo los que no revelan nada que oculte la niebla.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EventoNucleo {
-    /// `familia.nombre`, como `ejercito.llega`.
     pub codigo: Cow<'static, str>,
     pub en: Instante,
-    /// Columnas implicadas: sus participantes lo oyen.
     pub ejercitos: Vec<u64>,
-    /// Plazas a las que se atribuye: lo oyen su Facción y quien está dentro.
     pub asentamientos: Vec<u64>,
     pub punto: Option<Punto>,
     pub datos: Vec<(&'static str, i64)>,
-    /// Los datos que no son un entero suelto (textos y listas).
     pub valores: Vec<(&'static str, Dato)>,
-    /// Los héroes nombrados (ordenados, sin repetir): lo oyen aunque no vean la plaza.
     pub heroes: Vec<u64>,
-    /// Las Facciones que lo oyen enteras (ordenadas, sin repetir).
     pub facciones: Vec<u32>,
-    /// Lo oyen todos los jugadores: solo los hechos públicos (la crónica, la reposición de los mercados), que no nombran a nadie ni dicen dónde.
     pub publico: bool,
 }
 
 impl EventoNucleo {
-    /// Un hecho con sus datos enteros y sin nadie más a quien contárselo que lo que se le añada.
     pub fn nuevo(codigo: impl Into<Cow<'static, str>>, en: Instante, datos: Vec<(&'static str, i64)>) -> Self {
         EventoNucleo { codigo: codigo.into(), en, datos, ..Default::default() }
     }
 
-    /// El dato entero `clave`, si lo lleva.
     pub fn dato(&self, clave: &str) -> Option<i64> {
         self.datos.iter().find(|(k, _)| *k == clave).map(|&(_, v)| v)
     }
 
-    /// Completa a quién se cuenta con el estado del instante en que ocurre: los participantes de sus columnas y los héroes que nombran sus datos, que existan; las Facciones dueñas de sus plazas (también
-    /// la de una plaza que acaba de caer en ruinas en la misma transición, `arruinadas`) y las que nombran sus datos (no la «sin bandera» de los bandidos).
     pub(crate) fn completar(&mut self, e: &Estado, arruinadas: &[(u64, u32)]) {
         let columna = self.dato(NOMBRA_COLUMNA).map(|c| c as u64);
         let participantes = self.ejercitos.iter().chain(&columna).filter_map(|id| e.ejercitos.get(id)).flat_map(|x| x.columna.participantes.iter().map(|p| p.heroe));
@@ -916,43 +648,28 @@ impl EventoNucleo {
     }
 }
 
-/// La clase de una entidad con identidad propia en el contrato 05 (las que un cambio de estado puede tocar). Los ids son los del núcleo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Clase {
     Ejercito,
     Asentamiento,
-    /// Lo que cambia del interior de una plaza sin cambiar su ficha (id de la plaza): quién y qué hay dentro (los héroes presentes, los residentes, la guarnición, las caravanas aparcadas y la flota). Solo lo lee
-    /// `ASENTAMIENTO`, así que no mueve la ficha de `FACCION` ni los derechos. Solo se marca si hay sesiones (`Nucleo::seguir_pertenencias`) y siempre dentro de una versión que ya se cierra por otra razón (un héroe o una
-    /// caravana tocados). **No lo marca el paso de minuto**: lo que este cambia en la plaza (almacén, población, medidor, nutrición, tendencia, almacén local de sus pueblos) lleva su propia secuencia por plaza,
-    /// `Nucleo::version_interior`, y no sube la versión del mundo.
     Interior,
-    /// La Facción (5B: la entidad, con sus ciudadanos, solicitudes, Rey y Embajador), su nivel, reputación, tecnologías y relaciones.
     Faccion,
     Heroe,
-    /// Las escuadras de un héroe tocado se dan por tocadas (viajan con él).
     Escuadra,
     Caravana,
     Acuerdo,
     OrdenMercado,
     Pueblo,
     Avanzada,
-    /// Campamento de mercenarios (su índice del artefacto de mundo).
     Campamento,
     Bandidos,
     Convocatoria,
     Batalla,
-    /// Una relación entre dos Facciones (`Estado::politica.relaciones`, 5D): su id es el de la relación (`rel-N`), que sale del contador común; un mismo par tiene varias a lo largo del tiempo.
     Relacion,
-    /// Un título de prestigio (5F): su id es su posición en `politica::titulos::TituloId::TODOS`. Público: va a `VISTA` y a `ADMIN`.
     Titulo,
-    /// Una propuesta pendiente entre dos Facciones (5H; relación, anexión o fusión, `Estado::politica.propuestas`): su id es el de la propuesta (`prop-N`). Va a `FACCION` de las dos y a `ADMIN`.
     Propuesta,
-    /// Un Aeda residente (6G; `Estado::residentes`): su id es el N de `aeda-rN`. Va a `FACCION` de la dueña de su plaza y a `ADMIN`.
     Residente,
-    /// La parte pública del estado de tecnología del mundo (6G; id 0): la Era, los logros, las descubridoras y lo cantado. Va a `HEROE` de todos (es pública) y a `ADMIN`; sus contadores no
-    /// se marcan (los cambia el paso de minuto): `ADMIN` los mira en cada reparto.
     Tecnologia,
-    /// Un grupo de héroes (`Estado::grupos`): su id es el de `grupo-N`. Va a `HEROE` de cada miembro.
     Grupo,
 }
 
@@ -982,7 +699,6 @@ impl Clase {
     ];
 }
 
-/// Las entidades cuyo estado cambió en una versión, por clase. Al cerrar la versión cada lista queda ordenada y sin repetir.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tocados([Vec<u64>; 21]);
 
@@ -996,7 +712,6 @@ impl Tocados {
     pub fn esta_vacio(&self) -> bool {
         self.0.iter().all(Vec::is_empty)
     }
-    /// Ordena y quita los repetidos de cada lista.
     pub(crate) fn cerrar(&mut self) {
         for ids in &mut self.0 {
             ids.sort_unstable();
@@ -1008,9 +723,6 @@ impl Tocados {
     }
 }
 
-/// A qué ámbitos pertenece una entidad al cerrarse una versión y de cuáles salió (4H, T3b): es lo que dice **quién recibe qué**. Solo entran las entidades que viajan a los ámbitos de
-/// un jugador (`HEROE`, `FACCION`, `ASENTAMIENTO` y `BATALLA`; la `VISTA` la decide la niebla, no el registro) y solo las tocadas en la versión o las que cambiaron de ámbito sin que nadie las tocara (los pueblos de una plaza
-/// que cambia de dueño). `quitan` son los ámbitos que tenían la entidad antes y ya no (porque desapareció o porque dejó de ser suya): reciben un `QUITA`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pertenencia {
     pub clase: Clase,
@@ -1019,14 +731,11 @@ pub struct Pertenencia {
     pub quitan: Vec<Ambito>,
 }
 
-/// Registro de cambios de una versión: lo que alimenta `Delta` y `Foto`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CambioVersion {
     pub version: u64,
     pub en: Instante,
-    /// Las entidades cuyo estado cambió, por clase (ordenadas, sin repetir).
     pub tocados: Tocados,
-    /// A qué ámbitos de jugador pertenece cada entidad que viaja a ellos y de cuáles salió, por clase e id.
     pub pertenencias: Vec<Pertenencia>,
     pub eventos: Vec<EventoNucleo>,
 }
@@ -1034,9 +743,7 @@ pub struct CambioVersion {
 #[derive(Clone)]
 pub struct Estado {
     pub reglas: Reglas,
-    /// Hash del artefacto de mundo con el que se calcularon las rutas: reproducir sobre otro mundo no tiene sentido.
     pub mundo_hash: String,
-    /// Semilla original de la partida, independiente del estado actual del generador.
     pub semilla: u64,
     pub(crate) id_partida: String,
     pub(crate) hash_relieve: String,
@@ -1048,66 +755,35 @@ pub struct Estado {
     pub siguiente_id: u64,
     pub ejercitos: BTreeMap<u64, Ejercito>,
     pub asentamientos: BTreeMap<u64, Asentamiento>,
-    /// Parcela de bosque (índice del artefacto) → asentamiento que la explota.
     pub parcelas_ocupadas: BTreeMap<u32, u64>,
-    /// Nodo de piedra o mineral (índice de `economia::Mapa::nodos`) → asentamiento que lo explota (con un edificio o con un pueblo
-    /// extractor). Se reconstruye de las fuentes de los edificios y de los pueblos, igual que `parcelas_ocupadas` de las parcelas.
     pub nodos_reclamados: BTreeMap<u32, u64>,
-    /// Stock de los nodos que alguien ha tocado (los demás tienen su cantidad inicial).
     pub yacimientos: BTreeMap<u32, StockNodo>,
-    /// Pares de plazas `(menor id, mayor id)` de Facciones distintas cuyas zonas ya se han tocado (nunca se separan).
     pub contactos: BTreeSet<(u64, u64)>,
-    /// Trueques, órdenes de mercado, flota de caravanas y reputación entre Facciones (Comercio_Caravanas §2).
     pub comercio: EstadoComercio,
-    /// Héroes con sus escuadras y reclutas de los campamentos (Heroe_Y_Tropa, Campamentos_Mercenarios).
     pub militar: EstadoMilitar,
-    /// La tecnología del mundo (6B, Tecnologia_Aedas §1): la Era, los contadores y los logros, las descubridoras y las tecnologías de cada Facción.
     pub tecnologia: tecnologia::EstadoTecnologia,
-    /// Cuándo vence la cita de la Era que está en la cola (`Carga::Era`), si hay una: se arma como el plazo de los títulos, al pasar algo en el mundo con alguna Facción.
     pub era_en: Option<Instante>,
-    /// Los Aedas itinerantes (6D, Tecnologia_Aedas §6.2), por su número: el de `aeda-N` es su posición más uno. Nunca se eliminan.
     pub aedas: Vec<tecnologia::itinerantes::AedaItinerante>,
-    /// Los Aedas residentes y sus épicas (6E, Tecnologia_Aedas §7): quiénes viven en cada plaza, desde cuándo espera cada una con cupo libre y las épicas cumplidas por Facción.
     pub residentes: tecnologia::Residentes,
-    /// El instante de la cita de llegada que está en la cola para cada plaza que espera (`Carga::Residentes`, generación de `entidad_residentes`).
     pub residentes_citas: BTreeMap<u64, Instante>,
-    /// Campamentos de bandidos, guarnición de serie de los pueblos y rendimientos de lo que se destruye (Combate, Generacion_Del_Mundo §13).
     pub combate: EstadoCombate,
-    /// Las batallas de Unity abiertas y las cerradas recientes (Batalla_Unity_Ciclo §3).
     pub batallas: EstadoBatallas,
-    /// Lo que cada Facción ha explorado y recuerda de lo ajeno (Niebla_De_Guerra §2, §4).
     pub memoria: Memoria,
-    /// Las Facciones como entidad, con su índice de ciudadanía, y (desde 5D y 5F) sus relaciones y propuestas (Diplomacia_Facciones; crate `politica`).
     pub politica: politica::Politica,
-    /// Las Caravanas de Fundación y el fondo de refundación de los campamentos (Fundacion_Y_Refundacion; 5G-b).
     pub fundacion: EstadoFundacion,
-    /// Cuándo vence el plazo de los títulos que está en la cola (`Carga::Titulos`, 5F), si hay uno: se arma al pasar algo en el mundo y no se repite solo.
     pub titulos_en: Option<Instante>,
-    /// La tabla de precios de mercado vigente (Comercio_Caravanas §3.1): se calcula al armar su plazo por primera vez y se rehace cada minuto mientras pase algo en el mundo.
-    /// `None` hasta entonces: quien la necesite la calcula con lo de ahora.
     pub precios: Option<comercio::precio::TablaPrecios>,
-    /// Cuándo vence el plazo de la tabla de precios que está en la cola (`Carga::Precios`), si hay uno: se arma como el de los títulos, al pasar algo en el mundo.
     pub precios_en: Option<Instante>,
-    /// Pasó algo en el mundo con el plazo de la tabla pendiente: al vencer, se rearma.
     pub precios_rearmar: bool,
-    /// Las misiones de cada dueño (mecánica 49, Misiones §2; BAN46).
     pub misiones: crate::misiones::EstadoMisiones,
-    /// La participación de cada héroe en cada plaza (mecánica 54, Participacion §2; BAN49).
     pub participacion: crate::participacion::EstadoParticipacion,
-    /// El catálogo vigente de las misiones recurrentes y el tablón de cada plaza y cada Facción (mecánica 55, Misiones_Recurrentes; BAN50).
     pub recurrentes: crate::recurrentes::EstadoRecurrentes,
-    /// Las ofertas del tablón, los contratos, las fichas de progresión, las esperas tras un despido y lo que aún se puede valorar (Mercenarios_Por_Contrato; BAN54).
     pub contratos: mercenarios::EstadoContratos,
-    /// Los amigos, las solicitudes de amistad y los bloqueados de cada héroe (Grupos_Y_Chat §5).
     pub social: crate::social::EstadoSocial,
-    /// Los pares `(Facción que ve, Facción vista)` que ya tuvieron su primer contacto (`vision.contacto`, Niebla_De_Guerra §3): lo lleva la visión muestreada
-    /// (`espacial::GeneradorVision`) y va en la foto, para que un reinicio no repita contactos (BAN71).
     pub contactos_vision: BTreeSet<(u32, u32)>,
-    /// Los grupos de héroes con sus invitaciones y solicitudes (Grupos_Y_Chat §3).
     pub grupos: crate::grupos::EstadoGrupos,
     pub generaciones: Generaciones,
     pub cola: Cola<Carga>,
-    /// De cada actor, sus últimas `peticion_id` aceptadas en orden de llegada, con la versión que produjeron (a lo sumo `Reglas::limite_idempotencia`).
     vistos: BTreeMap<String, VecDeque<Recordada>>,
 }
 
@@ -1165,24 +841,20 @@ impl Estado {
         }
     }
 
-    /// ¿Tiene la Facción **adoptada** esa tecnología (por su id de cadena)? Las de arranque las tiene toda Facción desde que nace (Tecnologia_Aedas §4.1: es lo que miran las cuatro puertas).
     pub fn tiene_tecnologia(&self, faccion: u32, tecnologia: &str) -> bool {
         let r = &self.reglas.economia.tecnologia;
         adopta(r, self.tecnologia.de(r, faccion).adoptadas, tecnologia)
     }
 
-    /// La columna de un héroe: aquella en la que va o con la que entró de visita en un lugar ajeno (dentro, fuera del mapa).
     pub fn ejercito_de_heroe(&self, heroe: u64) -> Option<u64> {
         self.militar.heroes.get(&heroe)?.columna
     }
 
-    /// La columna a la que va adjunta la caravana, si puede contestar a su llamada a casa: la caravana va `adjunta` y la columna no está apartada por una batalla.
     pub fn columna_de_llamada(&self, caravana: u64) -> Option<u64> {
         let k = self.comercio.caravana(caravana).filter(|k| k.estado == comercio::caravana::EstadoCaravana::Adjunta)?;
         self.ejercitos.iter().find(|(_, e)| e.caravanas_adjuntas.contains(&k.id) && !e.en_batalla).map(|(&id, _)| id)
     }
 
-    /// La clase de la relación **activa** entre dos Facciones, en cualquier sentido (5D: la de `politica`, con su índice por par: O(log n)).
     pub fn relacion(&self, a: u32, b: u32) -> Option<Relacion> {
         self.politica.relaciones.activa_entre(a, b).map(|r| match r.tipo {
             TipoRelacion::Alianza => Relacion::Alianza,
@@ -1191,13 +863,10 @@ impl Estado {
         })
     }
 
-    /// ¿Comercian las dos Facciones? Misma Facción, acuerdo comercial firmado, alianza o vasallaje (la regla de rutas, encargos y órdenes visibles de las plazas ajenas).
     pub fn comercian(&self, a: u32, b: u32) -> bool {
         self.politica.relaciones.comercian(a, b)
     }
 
-    /// Cómo trata una plaza de la Facción `plaza` a alguien de la Facción `visitante` (sin Facción: neutral): alianza y vasallaje, en cualquier sentido, cuentan igual; la
-    /// guerra es «enemiga».
     pub fn trato(&self, plaza: u32, visitante: Option<u32>) -> Trato {
         match visitante {
             Some(f) if f == plaza => Trato::Propia,
@@ -1210,18 +879,14 @@ impl Estado {
         }
     }
 
-    /// ¿Defendería a una plaza de la Facción `plaza` quien es de la Facción `visitante` estando dentro? Solo la misma Facción, los aliados y los vasallos (y la señora)
-    /// (neutrales y enemigos nunca, aunque estén dentro).
     pub fn defiende_a(&self, plaza: u32, visitante: Option<u32>) -> bool {
         matches!(self.trato(plaza, visitante), Trato::Propia | Trato::Aliada)
     }
 
-    /// ¿Son aliadas? Solo la alianza: el vasallaje comparte visión pero no es lo que impide perseguir ni atacar (Movimiento_Ejercitos §7). Una columna sin Facción no tiene aliados.
     pub fn aliadas(&self, a: Option<u32>, b: Option<u32>) -> bool {
         a.zip(b).is_some_and(|(a, b)| self.relacion(a, b) == Some(Relacion::Alianza))
     }
 
-    /// Versión que produjo una petición ya aceptada.
     pub fn visto(&self, actor: &str, peticion_id: &str) -> Option<u64> {
         self.vistos.get(actor)?.iter().find(|p| p.id == peticion_id).map(|p| p.version)
     }
@@ -1263,8 +928,6 @@ impl Estado {
         w.texto(&self.hash_relieve);
     }
 
-    /// Estado canónico en bytes: orden fijo (ejércitos por id, cola por `(instante, prioridad, secuencia)`), solo eventos
-    /// vigentes (los invalidados que aún no salieron de la cola no son estado: depende de cuándo se descartaron).
     pub fn serializar(&self) -> Vec<u8> {
         let mut w = Escritor::default();
         self.cabecera(&mut w);
@@ -1532,7 +1195,6 @@ impl Estado {
         Ok(s)
     }
 
-    /// Inversa de [`Estado::serializar`]. Falla si las reglas o el mundo de la foto no son los que se piden.
     pub fn deserializar(bytes: &[u8], reglas: &Reglas, mundo_hash: &str) -> Result<Estado, ErrorFormato> {
         let mut r = Lector::nuevo(bytes);
         let mut s = Self::leer_cabecera(&mut r, reglas, mundo_hash, 0)?;

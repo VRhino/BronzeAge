@@ -1,5 +1,3 @@
-//! Monta el `Informe` del sistema «política y Facciones» (5I): el del batch militar (la misma población de héroes bots, con todos sus invariantes) con lo político delante.
-
 use crate::armar::{max, metrica, parametro, serie, INFO};
 use crate::armarmil;
 use crate::armarpob::{mediana, pct, percentil};
@@ -18,7 +16,6 @@ pub struct Entrada<'a> {
     pub geo: &'a Geo,
     pub e: &'a EscenarioPolitica,
     pub corrida: &'a Corrida,
-    /// (misma semilla ⇒ mismo hash, foto a mitad ⇒ mismo hash que sin ella) en el escenario reducido.
     pub determinismo: Option<(bool, bool)>,
     pub pared_total: Duration,
 }
@@ -36,7 +33,6 @@ pub fn armar(x: &Entrada) -> Informe {
     metricas.extend(capital_y_distancia(x, p));
     metricas.extend(nobleza(x, p));
     metricas.extend(invariantes(p));
-    // Las del militar detrás, sin la línea de «Andamiaje» de su escenario.
     metricas.append(&mut i.metricas);
     i.anomalias = armarmil::anomalias(&metricas);
     i.metricas = metricas;
@@ -202,8 +198,6 @@ fn invariantes(p: &Pol) -> Vec<Metrica> {
         uno("inv_xp_faccion", "Experiencia de Facción que baja", v.experiencia, "Diplomacia_Facciones §3.5", "Cada media hora."),
     ]
 }
-
-// ───────────────────────────── Gráficos ─────────────────────────────
 
 fn por_dia(m: &[MuestraPolitica], f: impl Fn(&MuestraPolitica) -> Option<f64>) -> Vec<(f64, f64)> {
     m.iter().filter_map(|u| Some((u.dia as f64, f(u)?))).collect()

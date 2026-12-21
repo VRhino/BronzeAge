@@ -1,7 +1,3 @@
-//! El rango y la tropa del mercenario (entrada 48; Mercenarios_Por_Contrato §8.1 y §8.3): la leva propia con que nace el mercenario, la tropa que se repone al firmar y al prorrogar y la licencia que ya no deja reclutar.
-//! Los premios de tropa de cada rango, en `mercenarios_premios.rs`. Ningún comando da todavía renombre: el rango se pone con `mc::retocado`, que pasa el estado por la foto. Sobre el artefacto de mundo real
-//! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 
 use asentamiento::{Recurso, Tipo};
@@ -29,31 +25,25 @@ macro_rules! con_mundo {
 
 const HORA: Instante = 60 * MS_POR_MINUTO;
 
-/// La leva propia, en el orden de `levaPropia`.
 const LEVA: [Tropa; 4] = [Tropa::MiliciaLanceros, Tropa::Granjeros, Tropa::Mineros, Tropa::Lenadores];
 
-/// Un campamento cuyo edificio militar es el barracón (donde se reclutan los lanceros de mimbre y los espadachines).
 fn barracon(n: &Nucleo, m: &M) -> u32 {
     (0..m.0.campamentos().len() as u32).find(|&c| n.edificio_militar(c) == Some(Tipo::Barracon)).expect("el mundo tiene un campamento con barracón")
 }
 
-/// Las escuadras del héroe como `(tropa, soldados)`, en orden de creación.
 fn escuadras(n: &Nucleo, heroe: u64) -> Vec<(Tropa, i64)> {
     n.heroe(heroe).unwrap().heroe.escuadras.iter().map(|e| (e.tropa, e.cantidad)).collect()
 }
 
-/// Los soldados de una escuadra completa de `tropa`.
 fn completa(tropa: Tropa) -> i64 {
     militar::Reglas::cargar().tropas.tropa(tropa).unidades
 }
 
-/// La tecnología ha sido descubierta (aparecida para la Facción 1) y nadie la tiene adoptada: el campamento no la abre hasta pasadas 72 horas.
 fn descubierta(n: &mut Nucleo, tecnologia: &str) {
     mc::ok(n, "admin", Comando::FijarTecnologias { faccion: 1, tecnologias: vec![tecnologia.into()] });
     mc::ok(n, "admin", Comando::FijarTecnologias { faccion: 1, tecnologias: vec![] });
 }
 
-/// `n` con el rango alcanzado por `bot` ganando justo el renombre que pide (y, con él, una escuadra de premio por rango): lo único que da hoy un rango.
 fn con_rango(m: &M, n: &Nucleo, bots: &[(u64, u8)]) -> (Nucleo, TempDir) {
     mc::retocado(m, n, |e| {
         let d = e.reglas.economia.contratos.clone();
@@ -63,12 +53,9 @@ fn con_rango(m: &M, n: &Nucleo, bots: &[(u64, u8)]) -> (Nucleo, TempDir) {
     })
 }
 
-/// El bot reclutando `tropa` con el oro de su almacén personal.
 fn reclutar(bot: u64, tropa: Tropa) -> Comando {
     Comando::ReclutarEnCampamento { heroe: bot, tropa, pagar_con: PagarCon::AlmacenPersonal }
 }
-
-// ───────────────────────────── La leva propia ─────────────────────────────
 
 #[test]
 fn la_leva_propia_llega_al_nacer_y_no_se_pierde_al_mudarse() {
@@ -76,7 +63,6 @@ fn la_leva_propia_llega_al_nacer_y_no_se_pierde_al_mudarse() {
     let mut n = mc::nucleo_con_leva(m);
     let bot = mc::mercenario_ofrecido(&mut n, "bot-1", 0);
 
-    // Una escuadra completa de cada tropa de la leva, suya (ni de ninguna plaza) y en su campamento.
     assert_eq!(escuadras(&n, bot), LEVA.map(|t| (t, completa(t))));
     for e in &n.heroe(bot).unwrap().heroe.escuadras {
         assert_eq!((e.contenedor, e.plaza_origen, e.nivel), (Contenedor::Campamento, None, 1), "{:?}", e.tropa);
@@ -86,7 +72,6 @@ fn la_leva_propia_llega_al_nacer_y_no_se_pierde_al_mudarse() {
     assert_eq!((hechos.len(), hechos[0].dato("heroe"), hechos[0].dato("escuadras")), (1, Some(bot as i64), Some(4)));
     assert_eq!((hechos[0].heroes.clone(), hechos[0].facciones.clone()), (vec![bot], vec![]), "lo oye el mercenario");
 
-    // Al mudarse de residencia se queda con ella.
     mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
     let sitio = sitio_rico(&n, &m.0, 3, 1);
     let plaza = fundar(&mut n, "fundador", 1, sitio);
@@ -94,10 +79,6 @@ fn la_leva_propia_llega_al_nacer_y_no_se_pierde_al_mudarse() {
     assert_eq!(escuadras(&n, bot), LEVA.map(|t| (t, completa(t))));
 }
 
-// ───────────────────────────── Reponer la tropa ─────────────────────────────
-
-/// Un comandante con Facción y monedas, un bot ofrecido con la leva propia herida (granjeros 12 y mineros 3) y una escuadra propia en batalla
-/// (leñadores, 4): al firmar le reponen gratis las dos que no combaten, y la otra se queda como está.
 #[test]
 fn al_firmar_y_al_prorrogar_el_mercenario_llega_con_su_tropa_propia_completa_gratis() {
     let m = con_mundo!();
@@ -123,15 +104,12 @@ fn al_firmar_y_al_prorrogar_el_mercenario_llega_con_su_tropa_propia_completa_gra
     assert_eq!((mc::oro_personal(&n, bot), n.heroe(bot).unwrap().heroe.monedas > 0), (almacen, true), "gratis");
     assert!(n.heroe(cmd).unwrap().heroe.monedas < monedas);
 
-    // Al prorrogar llega completo otra vez.
     let (mut n, _dir) = mc::retocado(m, &n, |e| {
         e.militar.heroes.get_mut(&bot).unwrap().heroe.escuadras.iter_mut().find(|s| s.tropa == Tropa::Granjeros).unwrap().cantidad = 1;
     });
     mc::ok(&mut n, "cmd", Comando::ProrrogarContrato { heroe: cmd, mercenario: bot, plazo: 1, pagar_con: Some(PagarCon::Monedas) });
     assert_eq!(por_tropa(&n, Tropa::Granjeros), completa(Tropa::Granjeros));
 }
-
-// ───────────────────────────── La licencia ya no deja reclutar ─────────────────────────────
 
 #[test]
 fn la_licencia_ya_no_deja_reclutar() {
@@ -143,18 +121,15 @@ fn la_licencia_ya_no_deja_reclutar() {
     for bot in [sin_rango, lanza, capitan] {
         mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: bot, recurso: Recurso::Oro, cantidad: 900_000 });
     }
-    // Dos tecnologías de su edificio descubiertas hace una hora y, por tanto, aún cerradas a todos los campamentos: lanceros de mimbre (escalón 2) y espadachines de bronce (escalón 3).
     descubierta(&mut n, "escudos_ligeros");
     descubierta(&mut n, "aleacion_bronce");
     let descubiertas = n.ahora();
     n.avanzar_hasta(descubiertas + HORA);
 
-    // Con licencia de rango 2 o 3 no reclutan lo que su licencia abriría: el campamento no se lo ofrece.
     let no = rechazos::MERCENARIOS_TROPA_NO_DISPONIBLE;
     assert_eq!(mc::rechazo(&mut n, "admin", reclutar(lanza, Tropa::LancerosMimbre)), no);
     assert_eq!(mc::rechazo(&mut n, "admin", reclutar(capitan, Tropa::EspadachinesBronce)), no);
     assert!(escuadras(&n, lanza).is_empty() && escuadras(&n, capitan).is_empty());
-    // A las 72 horas el campamento abre la tecnología a todos, como a cualquier residente.
     n.avanzar_hasta(descubiertas + 72 * HORA);
     mc::ok(&mut n, "admin", reclutar(sin_rango, Tropa::LancerosMimbre));
 }

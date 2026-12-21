@@ -1,16 +1,3 @@
-//! El mostrador (Comercio_Caravanas §8.3): un jugador toma una orden **en persona**, con su columna en la puerta de la plaza. Aquí está
-//! la aritmética: cuánto se sirve, cuánto oro cambia de manos y cómo se aplica a la plaza y a la orden. El carro de la columna lo
-//! modifica quien llama con los deltas devueltos.
-//!
-//! **El oro se conserva**: se calcula `oroMovido` **una vez** y se aplica simétrico (lo que sale de uno entra en el otro). La cantidad
-//! servida se redondea hacia abajo y el coste hacia arriba, de modo que ni la plaza ni el carro pagan más de lo que tienen. La comisión
-//! no se acuña: la paga quien toma la orden y se la queda la plaza (comprando se paga de más, vendiendo se cobra de menos); no lleva
-//! bonus por distancia ni recargo por reputación. Lo que se acuña entre Facciones (Comercio_Caravanas §3.3) no es esta comisión: lo calcula el núcleo aparte con
-//! [`crate::precio::acunado_externo`].
-//!
-//! La caravana con encargo usa las mismas cuentas en una plaza ajena: [`vender`] y [`comprar`] sirven sus líneas a las órdenes de la plaza con
-//! `servir`, en vez de tocar el almacén (Comercio_Caravanas §5.8.8); su oro no sale del carro sino de la bolsa de su capital.
-
 use crate::datos::Reglas;
 use crate::orden_mercado::{EstadoOrden, OrdenMercado, TipoOrden};
 use crate::precio::tasa;
@@ -20,79 +7,56 @@ use asentamiento::datos::{por, UNO};
 use asentamiento::{Almacen, Recurso};
 use base::{entero, entero_arriba, Instante, Mil, UNIDAD};
 
-/// El carro de la columna, en lo que importa a esta orden.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Carro {
     pub oro: Mil,
-    /// El oro de la cuenta viaja en el carro y ocupa sitio (la columna en persona); si no, sale de una bolsa aparte (la capital de la caravana con encargo) y solo la mercancía carga el carro.
     pub oro_ocupa: bool,
-    /// Lo que lleva del recurso de la orden.
     pub recurso: Mil,
-    /// `max(0, capacidadCargaDe(columna, caravanas) − Σ suministro)`.
     pub espacio: Mil,
 }
 
-/// Lo que el núcleo comprueba de la persona y de la plaza.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ContextoMostrador {
     pub ahora: Instante,
-    /// El actor es el Líder de **su** columna.
     pub es_lider: bool,
-    /// La columna está a `≤ radioPuerta` de la plaza.
     pub en_puerta: bool,
     pub mercado_activo: bool,
     pub misma_faccion: bool,
-    /// `factorComisionExterna` de las políticas de la plaza (ppm; `UNO` si no hay).
     pub factor_comision_externa: i64,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorMostrador {
     NoEsLider,
-    /// La orden no es de esta plaza.
     OrdenAjena,
-    /// La orden ya no está `activa` (cumplida o expirada).
     OrdenNoActiva,
     OrdenCaducada,
     FueraDeLaPuerta,
     SinMercado,
     CantidadNoPositiva,
-    /// La comisión se come el precio (precio neto ≤ 0): no se liquida.
     PrecioNoPositivo,
-    /// Ninguno de los topes deja servir nada (sin stock, sin oro, sin sitio…).
     NadaQueServir,
 }
 
-/// Lo que se sirvió.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Servido {
     pub cantidad: Mil,
-    /// `cantidad × precio` y su comisión (informativos; la comisión ya va incluida en `oro_movido`).
     pub valor: Mil,
     pub comision: Mil,
-    /// El oro que cambia de manos, calculado una vez.
     pub oro_movido: Mil,
-    /// Variación del recurso en el carro (`+cantidad` si la plaza vende, `−cantidad` si compra).
     pub delta_carro_recurso: Mil,
-    /// Variación del oro del carro (`−oroMovido` si la plaza vende, `+oroMovido` si compra).
     pub delta_carro_oro: Mil,
-    /// La orden queda `cumplida`.
     pub cumplida: bool,
 }
 
-/// `ceil(a × b / UNO)` con `a, b ≥ 0`, saturado una unidad por debajo de `Mil::MAX` para que `entero_arriba` del resultado no desborde.
 pub(crate) fn por_arriba(a: Mil, b: i64) -> Mil {
     ((a as i128 * b as i128 + UNO as i128 - 1) / UNO as i128).min((Mil::MAX - UNIDAD) as i128) as Mil
 }
 
-/// `floor(oro / precio_neto)` en milésimas de unidad: la mayor `q` con `por_arriba(q, pn) <= oro`.
 fn max_por_oro(oro: Mil, pn: i64) -> Mil {
     (oro.max(0) as i128 * UNO as i128 / pn as i128) as Mil
 }
 
-/// `comerciarEnPlaza` del motor. `plaza` es el almacén de la plaza de la orden. Comprueba, en este orden: Líder, orden de esta plaza,
-/// `activa` y sin caducar, puerta, Mercado, `pedida > 0` y precio > 0. Sirve `min(pedida, pendiente, lo que tenga cada parte, topes del
-/// carro)`; si no se puede servir nada, error (no se devuelve «0 servido»).
 pub fn comerciar(
     r: &Reglas,
     orden: &mut OrdenMercado,
@@ -123,8 +87,6 @@ pub fn comerciar(
     servir(r, orden, plaza, carro, pedida, c.misma_faccion, c.factor_comision_externa)
 }
 
-/// Sirve `orden` desde `plaza` contra `carro`: comprueba `pedida > 0`, precio > 0 y que el recurso no sea el oro, y aplica la aritmética a la plaza y a la
-/// orden. Es lo que comparten el mostrador en persona y la caravana con encargo (Comercio_Caravanas §8.3).
 fn servir(r: &Reglas, orden: &mut OrdenMercado, plaza: &mut Almacen, carro: &Carro, pedida: Mil, misma_faccion: bool, factor_comision_externa: i64) -> Result<Servido, ErrorMostrador> {
     if pedida <= 0 {
         return Err(ErrorMostrador::CantidadNoPositiva);
@@ -135,9 +97,7 @@ fn servir(r: &Reglas, orden: &mut OrdenMercado, plaza: &mut Almacen, carro: &Car
     if precio_neto <= 0 {
         return Err(ErrorMostrador::PrecioNoPositivo);
     }
-    // Unidades enteras (C3b): la mercancía se sirve en unidades y el oro de cada lote se cobra en unidades enteras, hacia arriba (como en el campamento).
     let oro_de = |q: Mil| entero_arriba(por_arriba(q, precio_neto));
-    // Cuánto crece el carro con `q` unidades: vende → entra mercancía y sale oro; compra → sale mercancía y entra oro. El oro solo cuenta si ocupa sitio en el carro.
     let crece = |q: Mil| {
         let oro = if carro.oro_ocupa { oro_de(q) } else { 0 };
         if vende { q - oro } else { oro - q }
@@ -146,12 +106,10 @@ fn servir(r: &Reglas, orden: &mut OrdenMercado, plaza: &mut Almacen, carro: &Car
     let mut q = pedida.min(orden.pendiente());
     if vende {
         q = q.min(orden.apartado).min(max_por_oro(carro.oro, precio_neto));
-        // Topado también por el oro que cabe en el almacén de la plaza: si no, parte del oro cobrado se perdería (Comercio_Caravanas §8.3).
         q = q.min(max_por_oro(plaza.espacio(Recurso::Oro), precio_neto));
     } else {
         q = q.min(carro.recurso).min(plaza.espacio(orden.recurso)).min(max_por_oro(orden.apartado, precio_neto));
     }
-    // Tope del carro: cuánto puede crecer. Aproximación cerrada y ajuste fino en unidades enteras (el redondeo del oro mueve el borde).
     let oro_por_unidad = if carro.oro_ocupa { precio_neto } else { 0 };
     let por_unidad = if vende { UNO - oro_por_unidad } else { oro_por_unidad - UNO };
     if por_unidad > 0 {
@@ -176,7 +134,6 @@ fn servir(r: &Reglas, orden: &mut OrdenMercado, plaza: &mut Almacen, carro: &Car
         plaza.agregar(orden.recurso, q);
     }
     orden.cantidad_cumplida += q;
-    // Una compra cuyo apartado ya no paga ni una unidad más (el oro de cada toma se redondea hacia arriba) también se cierra: si no, ocuparía su recurso sin servir.
     let cumplida = orden.cantidad_cumplida >= orden.cantidad || (!vende && oro_de(UNIDAD) > orden.apartado);
     if cumplida {
         orden.estado = EstadoOrden::Cumplida;
@@ -185,36 +142,27 @@ fn servir(r: &Reglas, orden: &mut OrdenMercado, plaza: &mut Almacen, carro: &Car
     Ok(Servido { cantidad: q, valor, comision, oro_movido, delta_carro_recurso, delta_carro_oro, cumplida })
 }
 
-/// La plaza ajena donde comercia una caravana con encargo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ContextoParada {
     pub plaza_id: AsentamientoId,
     pub ahora: Instante,
-    /// `factorComisionExterna` de las políticas de la plaza (ppm; `UNO` si no hay).
     pub factor_comision_externa: i64,
-    /// La carga máxima de la caravana.
     pub capacidad: Mil,
 }
 
-/// Una orden servida a la caravana.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Trato {
     pub orden: OrdenId,
     pub servido: Servido,
 }
 
-/// Lo que una línea del encargo pide a las órdenes de la plaza.
 struct Pedido {
     recurso: Recurso,
-    /// Tipo de las órdenes que se toman: las de compra al vender la caravana, las de venta al comprar.
     tipo: TipoOrden,
-    /// Precio mínimo (órdenes de compra) o máximo (órdenes de venta) que acepta la caravana.
     limite: i64,
-    /// Lo que le falta a la línea.
     falta: Mil,
 }
 
-/// Suma `delta` al recurso de la carga y quita la entrada si queda a 0.
 fn aplicar(a_bordo: &mut Carga, recurso: Recurso, delta: Mil) {
     let n = de(a_bordo, recurso) + delta;
     if n > 0 {
@@ -224,11 +172,8 @@ fn aplicar(a_bordo: &mut Carga, recurso: Recurso, delta: Mil) {
     }
 }
 
-/// Sirve una línea a las órdenes activas de la plaza, sin caducar y del recurso, que cumplan el precio límite: la que mejor trata a la caravana primero
-/// y, a igual precio, por id ascendente. Una orden que `servir` rechaza se salta. Se detiene al no faltar nada o al no quedar órdenes.
 fn atender(r: &Reglas, ordenes: &mut [OrdenMercado], plaza: &mut Almacen, a_bordo: &mut Carga, bolsa: &mut Mil, c: &ContextoParada, p: Pedido) -> Vec<Trato> {
     let mut tratos = Vec::new();
-    // Las de compra se ordenan de mayor a menor precio y las de venta de menor a mayor: con el signo, ambas son «menor clave primero».
     let signo = match p.tipo {
         TipoOrden::Compra => -1,
         TipoOrden::Venta => 1,
@@ -260,13 +205,6 @@ fn atender(r: &Reglas, ordenes: &mut [OrdenMercado], plaza: &mut Almacen, a_bord
     tratos
 }
 
-/// La caravana con encargo vende en una plaza ajena (Comercio_Caravanas §5.8.8 y §8.3). Línea a línea, en el orden de `lineas`, toma las
-/// órdenes de **compra** de la plaza con `precio_unitario >= precio_min`, de la que mejor paga a la que peor (a igual precio, por id ascendente), y vende
-/// como mucho `min(tope, lo que lleva)` del recurso (sin tope, todo lo que lleva). `ordenes` es el libro entero: solo cuentan las de `c.plaza_id`,
-/// activas y sin caducar. Una línea sin precio mínimo o de oro no comercia. Cada orden se sirve con las cuentas del mostrador como una columna de
-/// otra facción; la mercancía se aplica a `a_bordo` y a `plaza`, y el oro a `bolsa` y a `plaza`, así que el oro se conserva. `bolsa` es el oro del comprador
-/// (la capital de la caravana): lo que se vende entra en ella y lo que se compra sale de ella, hasta donde llegue; el oro que `a_bordo` lleve como mercancía no cuenta; la carga máxima de la caravana
-/// es `c.capacidad`.
 pub fn vender(r: &Reglas, lineas: &[LineaDejar], ordenes: &mut [OrdenMercado], plaza: &mut Almacen, a_bordo: &mut Carga, bolsa: &mut Mil, c: &ContextoParada) -> Vec<Trato> {
     let mut tratos = Vec::new();
     for l in lineas {
@@ -278,9 +216,6 @@ pub fn vender(r: &Reglas, lineas: &[LineaDejar], ordenes: &mut [OrdenMercado], p
     tratos
 }
 
-/// La caravana con encargo compra en una plaza ajena (Comercio_Caravanas §5.8.8 y §8.3). Línea a línea, en el orden de `lineas`, toma las
-/// órdenes de **venta** de la plaza con `precio_unitario <= precio_max`, de la más barata a la más cara (a igual precio, por id ascendente), y compra
-/// como mucho la `cantidad` de la línea. Mismas reglas que [`vender`] para el libro, las líneas sin precio o de oro, la `bolsa`, el mostrador y la conservación del oro.
 pub fn comprar(r: &Reglas, lineas: &[LineaRecoger], ordenes: &mut [OrdenMercado], plaza: &mut Almacen, a_bordo: &mut Carga, bolsa: &mut Mil, c: &ContextoParada) -> Vec<Trato> {
     let mut tratos = Vec::new();
     for l in lineas {
@@ -320,7 +255,6 @@ mod pruebas {
         Carro { oro, oro_ocupa: true, recurso, espacio }
     }
 
-    /// El oro de la plaza más el del carro es el mismo antes y después.
     fn oro_total(plaza: &Almacen, carro_oro: Mil, s: Option<&Servido>) -> Mil {
         plaza.cantidad(Recurso::Oro) + carro_oro + s.map_or(0, |s| s.delta_carro_oro)
     }
@@ -331,7 +265,6 @@ mod pruebas {
         let mut o = orden(TipoOrden::Venta, 100_000, 1_000_000);
         let mut plaza = almacen(0, 0);
         let s = comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(500_000, 0, 1_000_000), 50_000, &ctx()).unwrap();
-        // Misma Facción: 3 % → 1,03 por unidad; 50 unidades = 51,5 de oro, que se cobran como 52 (oro en unidades enteras, hacia arriba).
         assert_eq!((s.cantidad, s.oro_movido, s.comision, s.valor), (50_000, 52_000, 1_500, 50_000));
         assert_eq!((s.delta_carro_recurso, s.delta_carro_oro), (50_000, -52_000));
         assert_eq!((plaza.cantidad(Recurso::Madera), plaza.cantidad(Recurso::Oro)), (0, 52_000), "el oro cobrado entra en el almacén, con la comisión; la mercancía salió de lo apartado");
@@ -345,7 +278,6 @@ mod pruebas {
         let mut plaza = almacen(0, 0);
         let c = ContextoMostrador { misma_faccion: false, ..ctx() };
         let s = comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(0, 40_000, 1_000_000), 40_000, &c).unwrap();
-        // Externa: 8 % → 2 × 0,92 = 1,84 por unidad; 40 unidades = 73,6 de oro, que la plaza paga como 74.
         assert_eq!((s.cantidad, s.oro_movido, s.comision), (40_000, 74_000, 6_400));
         assert_eq!((s.delta_carro_recurso, s.delta_carro_oro), (-40_000, 74_000));
         assert_eq!((plaza.cantidad(Recurso::Madera), plaza.cantidad(Recurso::Oro), o.apartado), (40_000, 0, 200_000 - 74_000), "el oro sale de lo apartado, no del almacén");
@@ -356,7 +288,7 @@ mod pruebas {
         let r = reglas();
         let mut o = orden(TipoOrden::Venta, 100_000, 1_000_000);
         let mut plaza = almacen(0, 0);
-        let c = ContextoMostrador { misma_faccion: false, factor_comision_externa: 600_000, ..ctx() }; // Comercio Abierto
+        let c = ContextoMostrador { misma_faccion: false, factor_comision_externa: 600_000, ..ctx() };
         let s = comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(500_000, 0, 1_000_000), 10_000, &c).unwrap();
         assert_eq!(s.oro_movido, 11_000, "8 % × 0,6 = 4,8 %: 10,48 de oro, cobrados como 11");
     }
@@ -364,7 +296,6 @@ mod pruebas {
     #[test]
     fn sirve_lo_que_puede_cada_tope_y_el_oro_se_conserva() {
         let r = reglas();
-        // Tope por el oro del carro: 10 de oro a 1,03 → 9,708 unidades, que en enteras son 9 (cuestan 9,27 → 10 de oro).
         let mut o = orden(TipoOrden::Venta, 100_000, 1_000_000);
         let mut plaza = almacen(0, 0);
         let (c0, antes) = (carro(10_000, 0, 1_000_000), oro_total(&plaza, 10_000, None));
@@ -372,18 +303,15 @@ mod pruebas {
         assert_eq!(s.cantidad, 9_000);
         assert!(s.oro_movido <= 10_000);
         assert_eq!(oro_total(&plaza, 10_000, Some(&s)), antes, "el oro se conserva");
-        // Tope por lo que queda apartado (el almacén de la plaza no cuenta).
         let mut o = orden(TipoOrden::Venta, 100_000, 1_000_000);
         o.apartado = 7_000;
         let mut plaza = almacen(100_000, 0);
         assert_eq!(comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(1_000_000, 0, 1_000_000), 100_000, &ctx()).unwrap().cantidad, 7_000);
-        // Tope por lo pendiente de la orden y cierre al cumplirse.
         let mut o = orden(TipoOrden::Venta, 20_000, 1_000_000);
         let mut plaza = almacen(0, 0);
         let s = comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(1_000_000, 0, 1_000_000), 50_000, &ctx()).unwrap();
         assert_eq!(s.cantidad, 20_000);
         assert!(s.cumplida && o.estado == EstadoOrden::Cumplida);
-        // Tope por el oro apartado al comprar, por lo que lleva el carro y por el hueco del almacén.
         let mut o = orden(TipoOrden::Compra, 100_000, 1_000_000);
         o.apartado = 10_000;
         let mut plaza = almacen(0, 1_000_000);
@@ -398,17 +326,14 @@ mod pruebas {
     #[test]
     fn el_oro_ocupa_carro_el_techo_fisico() {
         let r = reglas();
-        // La plaza compra a 3 (neto 2,91 > 1): el carro crece 1,91 por unidad vendida; con 10 de espacio, 5 unidades enteras (15 de oro: crece 10).
         let mut o = orden(TipoOrden::Compra, 100_000, 3_000_000);
         let mut plaza = almacen(0, 0);
         let s = comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(0, 100_000, 10_000), 100_000, &ctx()).unwrap();
         assert!(s.delta_carro_oro + s.delta_carro_recurso <= 10_000, "no se pasa del espacio");
         assert!(s.delta_carro_oro + s.delta_carro_recurso > 10_000 - 2, "y casi lo llena: {s:?}");
         assert_eq!(s.cantidad, 5_000);
-        // Con el carro lleno no se sirve nada.
         let mut o = orden(TipoOrden::Compra, 100_000, 3_000_000);
         assert_eq!(comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(0, 100_000, 0), 100_000, &ctx()), Err(ErrorMostrador::NadaQueServir));
-        // Si el precio neto es < 1 al comprar de la plaza, el carro crece por la mercancía: 0,5 de precio → crece 0,485 por unidad.
         let mut o = orden(TipoOrden::Venta, 100_000, 500_000);
         let mut plaza = almacen(0, 0);
         let s = comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(1_000_000, 0, 4_850), 100_000, &ctx()).unwrap();
@@ -452,15 +377,13 @@ mod pruebas {
         let r = reglas();
         let mut plaza = almacen(0, 0);
         let mut o = orden(TipoOrden::Compra, 100_000, 1_000_000);
-        let c = ContextoMostrador { misma_faccion: false, factor_comision_externa: 13 * UNO, ..ctx() }; // 8 % × 13 > 100 %
+        let c = ContextoMostrador { misma_faccion: false, factor_comision_externa: 13 * UNO, ..ctx() };
         assert_eq!(comerciar(&r, &mut o, PLAZA, &mut plaza, &carro(0, 1_000, 1_000_000), 1_000, &c), Err(ErrorMostrador::PrecioNoPositivo));
     }
 
     #[test]
     fn la_compra_no_paga_mas_de_lo_apartado() {
         let r = reglas();
-        // 3 unidades a 0,5 de oro: aparta 2 (1,5 hacia arriba). Cada unidad suelta se paga como 1 de oro entero (0,485 hacia arriba), así que la tercera ya no tiene con qué
-        // y la orden se cierra en vez de quedarse ocupando su recurso.
         let mut o = orden(TipoOrden::Compra, 3_000, 500_000);
         assert_eq!(o.apartado, 2_000);
         let mut plaza = almacen(0, 0);
@@ -514,7 +437,6 @@ mod pruebas {
         ContextoParada { plaza_id: PLAZA, ahora: 10, factor_comision_externa: UNO, capacidad: 1_000_000 }
     }
 
-    /// Una orden del libro con id propio, en la plaza de las pruebas.
     fn en_libro(id: OrdenId, tipo: TipoOrden, cantidad: Mil, precio: i64) -> OrdenMercado {
         OrdenMercado { id, ..orden(tipo, cantidad, precio) }
     }
@@ -595,7 +517,6 @@ mod pruebas {
         let tratos = vender(&r, &[dejar(MADERA, Some(4_000), Some(1_000_000))], &mut libro, &mut plaza, &mut bordo, &mut bolsa, &ctx_parada());
         assert_eq!(cantidades(&tratos), [(1, 4_000)]);
         assert_eq!(de(&bordo, MADERA), 6_000);
-        // Un tope mayor que lo que lleva no hace vender más.
         let tratos = vender(&r, &[dejar(MADERA, Some(50_000), Some(1_000_000))], &mut libro, &mut plaza, &mut bordo, &mut bolsa, &ctx_parada());
         assert_eq!(cantidades(&tratos), [(1, 6_000)]);
     }
@@ -617,7 +538,6 @@ mod pruebas {
         let r = reglas();
         let mut libro = vec![en_libro(1, TipoOrden::Venta, 100_000, 1_000_000)];
         let mut plaza = almacen(100_000, 0);
-        // Externa: 1,08 por unidad. 5 de oro dan 4,6 unidades, que en enteras son 4 (cuestan 4,32 → 5 de oro).
         let mut bordo = a_bordo(&[]);
         let mut bolsa = 5_000;
         let tratos = comprar(&r, &[recoger(MADERA, 100_000, Some(2_000_000))], &mut libro, &mut plaza, &mut bordo, &mut bolsa, &ctx_parada());
@@ -631,7 +551,6 @@ mod pruebas {
         let r = reglas();
         let mut libro = vec![en_libro(1, TipoOrden::Venta, 100_000, 1_000_000)];
         let mut plaza = almacen(100_000, 0);
-        // Lleva 100 de oro como mercancía, pero la bolsa de su capital está vacía: no se compra nada y el oro del carro queda como estaba.
         let mut bordo = a_bordo(&[(Recurso::Oro, 100_000)]);
         let mut bolsa = 0;
         let tratos = comprar(&r, &[recoger(MADERA, 10_000, Some(2_000_000))], &mut libro, &mut plaza, &mut bordo, &mut bolsa, &ctx_parada());
@@ -644,7 +563,6 @@ mod pruebas {
         let r = reglas();
         let mut libro = vec![en_libro(1, TipoOrden::Compra, 100_000, 3_000_000)];
         let mut plaza = almacen(0, 1_000_000);
-        // Lleva 10 y la capacidad es 14: como el oro no viaja en el carro, el hueco no limita al vender; todo se vende y el oro que paga la plaza entra en la bolsa.
         let mut bordo = a_bordo(&[(MADERA, 10_000)]);
         let mut bolsa = 0;
         let tratos = vender(&r, &[dejar(MADERA, None, Some(1_000_000))], &mut libro, &mut plaza, &mut bordo, &mut bolsa, &ContextoParada { capacidad: 14_000, ..ctx_parada() });
@@ -659,7 +577,6 @@ mod pruebas {
         let r = reglas();
         let mut libro = vec![en_libro(1, TipoOrden::Venta, 100_000, 500_000)];
         let mut plaza = almacen(100_000, 0);
-        // Lleva 10 de madera y la capacidad es 12: quedan 2 de hueco. Como el oro sale de la bolsa y no del carro, la carga crece 1 por unidad comprada: 2 unidades.
         let mut bordo = a_bordo(&[(MADERA, 10_000)]);
         let mut bolsa = 10_000;
         let tratos = comprar(&r, &[recoger(MADERA, 100_000, Some(1_000_000))], &mut libro, &mut plaza, &mut bordo, &mut bolsa, &ContextoParada { capacidad: 12_000, ..ctx_parada() });

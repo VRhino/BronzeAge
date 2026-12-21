@@ -1,7 +1,3 @@
-//! Lo que el comandante ve de cada mercenario de su Séquito para equiparlo, fijar su loadout y saber si están juntos (Mercenarios_Por_Contrato §10): sus escuadras, su Liderazgo y
-//! dónde está, solo en el `Heroe.sequito` del comandante. Que no le llega a nadie más (ni al mercenario, ni a la Facción, ni a otro ciudadano, ni a la `VISTA`), que se va con el contrato o la cesión
-//! y que lo que cambia del mercenario le llega al comandante. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 
 use comun::mercenarios as mc;
@@ -29,8 +25,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// La Facción 1 con su Rey y dos ciudadanos, «cmd» y «otro», a la puerta del campamento 0. «cmd» tiene en su Séquito un personal (`personal`, con una escuadra) y un
-/// permanente cedido (`cedido`).
 struct E {
     n: Nucleo,
     rey: u64,
@@ -57,7 +51,6 @@ impl E {
         let personal = mc::mercenario_ofrecido(&mut n, "bot-2", 0);
         let lanceros = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades;
         mc::ok(&mut n, "admin", Comando::DarEscuadra { heroe: personal, tropa: Tropa::MiliciaLanceros, cantidad: lanceros });
-        // Con Mando para dos plazas.
         let (mut n, _dir) = mc::retocado(m, &n, |s| {
             s.contratos.mando.insert(cmd, 1_620);
         });
@@ -72,7 +65,6 @@ impl E {
         }
     }
 
-    /// La plaza de la Facción como la recibe `quien`, un ciudadano suyo: con el pool de mercenarios que cuelgan de ella.
     fn plaza_de(&self, quien: u64) -> pb::Asentamiento {
         match propios::proyectar(&self.n, Espectador::Heroe(Some(quien)), Clase::Asentamiento, self.plaza).existen.into_iter().next() {
             Some((_, _, Cuerpo::Asentamiento(a))) => a,
@@ -80,14 +72,11 @@ impl E {
         }
     }
 
-    /// El contrato de `mercenario` en el `Heroe.sequito` del comandante.
     fn del_sequito(&self, mercenario: u64) -> Option<pb::Contrato> {
         self.su_heroe(self.cmd).sequito.into_iter().find(|c| c.mercenario_id == ids::heroe(mercenario))
     }
 }
 
-/// ¿Lleva el contrato algo de lo que solo ve el comandante?
-/// Lo que solo ve el comandante. Dónde está (`ubicacion`) no: va también en `Asentamiento.contratos` (2026-12-12).
 fn con_detalle(c: &pb::Contrato) -> bool {
     !c.escuadras.is_empty() || c.liderazgo.is_some() || c.equipamiento.is_some()
 }
@@ -113,14 +102,12 @@ fn el_comandante_ve_las_escuadras_el_liderazgo_y_donde_esta_cada_mercenario_de_s
 fn nadie_mas_ve_lo_del_mercenario_ni_el_propio_mercenario_ni_la_faccion_ni_otro_ciudadano_ni_la_vista() {
     let m = con_mundo!();
     let e = E::nuevo(m);
-    // El héroe del comandante solo va a su `HEROE`.
     assert_eq!(audiencia::de(e.n.estado(), Clase::Heroe, e.cmd), vec![Ambito::Heroe(e.cmd)]);
     for mercenario in [e.personal, e.cedido] {
         let suyo = e.su_heroe(mercenario).contrato.expect("su contrato");
         assert!(!con_detalle(&suyo), "el mercenario no lo recibe en su contrato: {suyo:?}");
         assert!(vista::heroe_publico(&e.n, mercenario, true).contrato.is_none());
     }
-    // El cedido va en los contratos de su plaza, que ven todos los miembros: sin nada de esto.
     for quien in [e.rey, e.cmd, e.otro] {
         let p = e.plaza_de(quien);
         let c = p.contratos.iter().find(|c| c.mercenario_id == ids::heroe(e.cedido)).expect("el contrato del cedido");
@@ -157,7 +144,6 @@ fn lo_que_cambia_del_mercenario_le_llega_al_comandante() {
     assert_eq!(e.del_sequito(personal).unwrap().escuadras.len(), 2);
 }
 
-/// El comandante entra en su campamento, donde ya está su mercenario personal, y a las dos escuadras de este le faltan tres y dos soldados. Devuelve lo que cuesta cada una, en monedas, por la tabla de las reglas.
 fn con_faltas(m: &M, e: &mut E) -> [i64; 2] {
     mc::ok(&mut e.n, "cmd", Comando::EntrarEnCampamento { campamento: 0, heroe: e.cmd });
     let (personal, tropa) = (e.personal, Tropa::MiliciaLanceros);
@@ -184,7 +170,6 @@ fn el_comandante_ve_lo_que_cuesta_reponer_cada_escuadra_y_todas_juntas_cuando_lo
     let unidades = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades as u32;
     assert_eq!(p.escuadras.iter().map(|s| (s.unidades, s.precio_reponer)).collect::<Vec<_>>(), precios.map(|x| (unidades, Some(x))));
     assert_eq!(p.precio_reponer_todo, Some(precios.iter().sum()));
-    // El cedido reside en la plaza, no en el campamento del comandante: no se le repone nada.
     assert_eq!(e.del_sequito(e.cedido).unwrap().precio_reponer_todo, None);
 }
 
@@ -196,7 +181,6 @@ fn el_precio_se_va_cuando_uno_de_los_dos_sale_y_vuelve_al_entrar_y_el_comandante
     let (cmd, personal) = (e.cmd, e.personal);
     let con_precio = |e: &E| e.del_sequito(personal).unwrap().precio_reponer_todo.is_some();
     assert!(con_precio(&e));
-    // El comandante sale y su mercenario lo sigue (su orden es acompañarlo): al salir se le toca y el precio se va; al volver a entrar, vuelve.
     let antes = e.n.version_de(Clase::Heroe, cmd);
     mc::ok(&mut e.n, "cmd", Comando::SalirDelCampamento { campamento: 0, heroe: cmd, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
     assert!(e.n.version_de(Clase::Heroe, cmd) > antes, "el HEROE del comandante se vuelve a mandar al salir");
@@ -205,7 +189,6 @@ fn el_precio_se_va_cuando_uno_de_los_dos_sale_y_vuelve_al_entrar_y_el_comandante
     mc::ok(&mut e.n, "cmd", Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
     assert!(e.n.version_de(Clase::Heroe, cmd) > antes, "y al volver a entrar");
     assert!(con_precio(&e));
-    // Con el mercenario en otra parte tampoco hay precio.
     let (n, dir) = mc::retocado(m, &e.n, |s| s.militar.heroes.get_mut(&personal).unwrap().heroe.presencia.ubicacion = Ubicacion::Desconectado(Default::default()));
     (e.n, e._dir) = (n, dir);
     assert!(!con_precio(&e));
@@ -232,14 +215,11 @@ fn nadie_mas_ve_el_precio_de_reponer() {
     assert!(vista::heroe_publico(&e.n, e.cmd, true).sequito.is_empty());
 }
 
-/// La tira del grupo (Grupos_Y_Chat): cada miembro lleva los mercenarios que manda, con nombre, nivel y rango; y un cambio del mercenario vuelve a mandar el grupo
-/// (`tocar_comandantes` toca al comandante y `tocar_grupos`, a su grupo).
 #[test]
 fn el_grupo_ensena_los_mercenarios_de_cada_miembro_y_se_vuelve_a_mandar_si_cambian() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (cmd, otro, personal, cedido) = (e.cmd, e.otro, e.personal, e.cedido);
-    // «otro» nació sin nombre (`heroe_en`); se invita por nombre
     let (n, _dir) = mc::retocado(m, &e.n, |s| {
         s.militar.nombres.insert(otro, "Otro".into());
     });

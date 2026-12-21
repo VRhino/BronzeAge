@@ -1,20 +1,14 @@
-//! Los mensajes entre el lanzador y un proceso de batalla, por su socket local: cada uno es un mensaje de Protobuf con su longitud delante en un varint (lo que escriben
-//! `WriteDelimitedTo` y leen `ParseDelimitedFrom` en C#, y `encode_length_delimited` en Rust).
-
 use std::io;
 
 use prost::Message;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// El mayor mensaje que se admite: un ticket de asedio con su plaza cabe de sobra.
 pub const MAXIMO: usize = 16 << 20;
 
-/// Mantener el flujo entre iteraciones de select! conserva el prefijo y el cuerpo parcial.
 pub fn mensajes<M: Message + Default, R: AsyncRead + Unpin>(r: R) -> impl futures_util::Stream<Item = io::Result<M>> {
     futures_util::stream::try_unfold(r, |mut r| async move { Ok(leer(&mut r).await?.map(|m| (m, r))) })
 }
 
-/// El siguiente mensaje, o `None` si el otro lado cerró limpio (antes de empezar uno).
 pub async fn leer<M: Message + Default, R: AsyncRead + Unpin>(r: &mut R) -> io::Result<Option<M>> {
     let (mut largo, mut desplazamiento) = (0u64, 0u32);
     loop {
@@ -37,7 +31,6 @@ pub async fn leer<M: Message + Default, R: AsyncRead + Unpin>(r: &mut R) -> io::
     M::decode(bytes.as_slice()).map(Some).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
 }
 
-/// Escribe un mensaje con su longitud delante.
 pub async fn escribir<M: Message, W: AsyncWrite + Unpin>(w: &mut W, m: &M) -> io::Result<()> {
     w.write_all(&m.encode_length_delimited_to_vec()).await?;
     w.flush().await

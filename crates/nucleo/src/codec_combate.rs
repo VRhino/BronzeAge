@@ -1,14 +1,3 @@
-//! Serialización canónica del estado del combate (`EstadoCombate`) para el hash y las fotos (formato BAN19; de BAN13 a BAN19 es igual que en BAN12, salvo las avanzadas de BAN15). Cada estructura se desestructura
-//! **entera** (sin `..`): si el estado gana un campo, esto deja de compilar y obliga a decidir cómo se guarda.
-//!
-//! Formato (little endian, el de `codec`): `bandidos{n u64 · n × campamento} · siguiente_bandidos u64 · reaparecen{n u64 · n × (plaza u64, en i64)}
-//! · anillos{n u64 · n × (campamento u32, en i64)} · descontento{n u64 · n × (plaza u64, ancla opt_i64, reintento_en opt_i64, aparece_en opt_i64, dispersa_en opt_i64)} · incidentes{n u64 · n × (plaza u64, resistencia_en opt_i64, ocupacion_en opt_i64, liberacion_en opt_i64)} · levantamientos{n u64 · n × (plaza u64, convoca_en opt_i64, batalla_en opt_i64, en_calma_hasta opt_i64)} (BAN87) · guarniciones{n u64 · n × (pueblo u64, escuadra, repone_en opt_i64)} ·
-//! avanzadas{n u64 · n × (avanzada u64, elegidas{k u64 · k × (escalón u8, tropa u8)}, escuadras{k u64 · k × escuadra}, repone_en opt_i64)} · huérfanas{n u64 · n × avanzada} ·
-//! destruidos{n u64 · n × (héroe u64, k u64, k × instante i64)} · encuentros{n u64 · n × (Facción menor u32, Facción mayor u32, k u64, k × instante i64)}`
-//! (el orden en que se escriben; hasta el 2026-11-29 este comentario ponía `destruidos` antes que `avanzadas`).
-//! Un campamento de bandidos: `id u64 · posición punto · nivel u8 · origen{u8 · u64: 0 plaza, 1 anillo, 2 veta, 3 administración, 4 fundacional, 5 descontento} · bosque opt_u64 · ultimo_saqueo opt_i64`.
-//! Una escuadra, como en el estado militar (`codec_militar`); una avanzada, como en la economía de la plaza (`codec_economia`).
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{escribir_avanzada, leer_avanzada};
 use crate::codec_militar::{escuadra_escribir, escuadra_leer, tropa_a_u8, tropa_de_u8};

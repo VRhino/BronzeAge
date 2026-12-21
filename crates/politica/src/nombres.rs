@@ -1,37 +1,25 @@
-//! El nombre de una ciudad nueva (Fundacion_Y_Refundacion §8, `nombreDeCiudadLibre`): ciudades reales de Grecia y el Egeo, Chipre, Anatolia, Mesopotamia, el Levante y Egipto, de la
-//! Edad del Bronce a Alejandro. Cada partida saca de aquí sin repetir (comparando sin tildes ni mayúsculas); agotadas, la plaza se queda sin nombre. Es presentación: no cambia lo que hace
-//! una plaza y no gasta el azar de la partida.
-
 use crate::sigilo::hash32;
 
-/// `NOMBRES_DE_CIUDADES` (`typescript-final:src/engine/nombresDeCiudades.ts`), en su orden.
 pub const NOMBRES_DE_CIUDADES: &[&str] = &[
-    // Grecia y el Egeo
     "Micenas", "Tirinto", "Pilos", "Orcómeno", "Gla", "Argos", "Esparta", "Atenas", "Corinto", "Eleusis",
     "Lerna", "Asine", "Midea", "Yolcos", "Dimini", "Lefkandi", "Calcis", "Eretria", "Delfos", "Olimpia",
     "Mégara", "Egina", "Naxos", "Delos", "Akrotiri", "Filakopi", "Platea", "Queronea", "Pela", "Olinto",
     "Potidea", "Dodona", "Cnosos", "Festos", "Malia", "Zakros", "Gurnia", "Cidonia",
-    // Chipre
     "Enkomi", "Kition", "Salamina", "Pafos",
-    // Anatolia
     "Troya", "Hattusa", "Alacahöyük", "Kanesh", "Purushanda", "Tarso", "Mileto", "Éfeso", "Colofón", "Focea",
     "Esmirna", "Halicarnaso", "Cnido", "Sardes", "Gordio", "Pérgamo", "Sinope", "Lámpsaco", "Cícico", "Aspendos",
     "Side", "Janto", "Pátara", "Telmeso", "Milasa", "Ancira", "Pesinunte",
-    // Mesopotamia
     "Ur", "Uruk", "Lagash", "Girsu", "Umma", "Nippur", "Kish", "Eridú", "Larsa", "Isin",
     "Babilonia", "Borsippa", "Sippar", "Acad", "Assur", "Nínive", "Calah", "Mari", "Terqa", "Eshnunna",
     "Nagar", "Harrán", "Susa", "Dur-Kurigalzu", "Opis", "Shuruppak", "Adab", "Carquemish",
-    // Levante
     "Ugarit", "Biblos", "Tiro", "Sidón", "Arvad", "Sarepta", "Beirut", "Alalakh", "Ebla", "Qatna",
     "Cades", "Damasco", "Hamat", "Alepo", "Hazor", "Meguido", "Jericó", "Jerusalén", "Siquem", "Laquis",
     "Gezer", "Ascalón", "Gaza", "Asdod", "Jaffa", "Samaria", "Betseán", "Dor", "Ecrón", "Aco", "Tadmor",
-    // Egipto y Nubia
     "Menfis", "Tebas", "Heliópolis", "Hermópolis", "Abidos", "Ajetatón", "Pi-Ramsés", "Avaris", "Tanis", "Bubastis",
     "Sais", "Mendes", "Busiris", "Buto", "Elefantina", "Edfu", "Nejeb", "Hieracómpolis", "Coptos", "Licópolis",
     "Heracleópolis", "Crocodilópolis", "Naucratis", "Pelusio", "Dendera", "Esna", "Kom Ombo", "Giza", "Buhen", "Kerma", "Napata",
 ];
 
-/// El nombre como se compara: sin tildes (las vocales acentuadas, la diéresis y la eñe pasan a su letra base, como `normalize('NFD')` sin las marcas) y en minúsculas.
 pub fn normalizar(nombre: &str) -> String {
     nombre
         .chars()
@@ -49,8 +37,6 @@ pub fn normalizar(nombre: &str) -> String {
         .collect()
 }
 
-/// `nombreDeCiudadLibre`: un nombre de la lista que `usados` (los de las plazas de la partida) no lleve ya, el `hash32(semilla) mod libres` de los libres. El mismo id sobre las mismas
-/// plazas da el mismo nombre. `None` si ya se usaron todos.
 pub fn ciudad_libre<'a>(usados: impl IntoIterator<Item = &'a str>, semilla: &str) -> Option<&'static str> {
     let ocupados: std::collections::BTreeSet<String> = usados.into_iter().filter(|n| !n.is_empty()).map(normalizar).collect();
     let libres: Vec<&'static str> = NOMBRES_DE_CIUDADES.iter().copied().filter(|n| !ocupados.contains(&normalizar(n))).collect();
@@ -59,7 +45,6 @@ pub fn ciudad_libre<'a>(usados: impl IntoIterator<Item = &'a str>, semilla: &str
 
 #[cfg(test)]
 mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/nombresDeCiudades.test.ts`.
     use super::*;
 
     #[test]

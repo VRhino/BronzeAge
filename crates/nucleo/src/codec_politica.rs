@@ -1,19 +1,3 @@
-//! Serialización canónica del estado político (`politica::Politica`) para el hash y las fotos (desde BAN28, tanda 5B). Cada estructura se desestructura **entera**
-//! (sin `..`): si el crate `politica` añade un campo, esto deja de compilar y obliga a decidir cómo se guarda.
-//!
-//! Formato (little endian, el de `codec`): `facciones{n u64 · n × facción} · salidas{n u64 · n × (héroe u64, instante i64)} · relaciones{n u64 · n × relación} ·
-//! propuestas{n u64 · n × propuesta} · títulos{n u64 · n × (título u8 · poseedor u32 · valor i64)} · mayor_desaparecida u32` (desde BAN33, 5F: el título es su posición en
-//! `TituloId::TODOS`).
-//!
-//! Una facción: `id u32 · nombre texto · sigilo{forma, campo, emblema, color_primario, color_secundario, color_emblema, orla, color_orla: 8 × texto} · rey opt_u64 ·
-//! embajador opt_u64 · capital_designada_en opt_i64 · experiencia i64 · ciudadanos{n u64 · n × u64} (en orden de ingreso) · solicitudes{n u64 · n × u64} ·
-//! derrota{u8: 0 ninguna, 1 por una Facción (· u32), 2 colapso} · admite_otras_en_ataques bool · marcas{n u64 · n × (héroe u64 · marca u8: 0 temporal, 1 permanente, 2 Séquito)} ·
-//! prestigio i64` (las marcas, desde BAN54: los mercenarios por contrato, y desde BAN73 la del Séquito; el prestigio, desde BAN59).
-//! Una relación: `id u64 · tipo u8 (0 vasallaje, 1 alianza, 2 guerra) · a u32 · b u32 · tributo · creada_en i64 · estado u8 (0 activa, 1 rota) · rota_por opt_u64 ·
-//! rota_en opt_i64 · paz_propuesta_por opt_u64`, con un tributo `hay bool · recurso u8 · cantidad_por_minuto i64`.
-//! Una propuesta: `id u64 · clase{u8: 0 relación (pacto u8: 0 alianza, 1 vasallaje · a u32 · b u32 · tributo), 1 anexión (absorbente u32 · absorbida u32), 2 fusión (a u32 · b u32 ·
-//! nombre texto · rey u64)} · propuesta_por u64 · creada_en i64 · expira_en i64`.
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{recurso_a_u8, recurso_de_u8};
 use politica::faccion::{Derrota, Faccion, Facciones, Marca};

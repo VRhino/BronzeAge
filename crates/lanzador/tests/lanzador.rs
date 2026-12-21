@@ -1,7 +1,3 @@
-//! El lanzador de punta a punta: un núcleo real con su servidor del contrato 05 y su servicio de acceso (la cuenta de servidor de batalla de verdad, con su login), una batalla
-//! que abre un humano, y el lanzador, que la reclama, arranca `bronzeage-batalla-de-mentira` (el Unity de mentira) y le devuelve su resultado al núcleo. Sobre una retícula
-//! sintética: no hace falta el artefacto de mundo.
-
 use std::{sync::Arc, time::Duration};
 
 use acceso::{Acceso, Config as ConfigAcceso, Coste};
@@ -24,7 +20,6 @@ fn c(x: i64, y: i64) -> Punto {
     Punto::new(x * ESP + ESP / 2, y * ESP + ESP / 2)
 }
 
-/// Retícula `w × h` abierta con 8 vecinos (la de las pruebas del núcleo).
 fn reticula(w: i64, h: i64) -> Arc<Rutas> {
     let mut g = GrafoNavegacion { espaciado_min: ESP as u32, ..Default::default() };
     for y in 0..h {
@@ -52,13 +47,10 @@ fn admin(n: &mut Nucleo, id: &str, c: Comando) -> Vec<u64> {
     r.creadas
 }
 
-/// Ana (F1, humana, espadachines) ataca a la columna de beto (F2, bot, milicia) en guerra: se abre una batalla de Unity sin convocatoria, que espera servidor.
-/// Devuelve el núcleo, la batalla, el héroe de ana y sus escuadras.
 fn nucleo_con_batalla() -> (Nucleo, u64, u64, Vec<u64>) {
     nucleo_con_batalla_de("ana", [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto])
 }
 
-/// La misma batalla con la cuenta y las dos tropas de ana que se quieran.
 fn nucleo_con_batalla_de(cuenta_ana: &str, tropas_ana: [Tropa; 2]) -> (Nucleo, u64, u64, Vec<u64>) {
     let arranque = Arranque { reglas: Reglas { batallas_en_unity: true, ..Reglas::default() }, ajustes: Ajustes::default(), semilla: 42, inicio: 0, rutas: reticula(40, 5), mundo_hash: "hash-de-prueba".into(), mundo: None };
     let mut n = Nucleo::nuevo(arranque);
@@ -83,7 +75,6 @@ fn nucleo_con_batalla_de(cuenta_ana: &str, tropas_ana: [Tropa; 2]) -> (Nucleo, u
     (n, id, ana.1, suyas)
 }
 
-/// El motor sirviendo el núcleo con el acceso real; la cuenta del lanzador registrada con el código de servidores.
 struct Motor {
     acceso: Acceso,
     srv: servidor::Servidor,
@@ -112,7 +103,6 @@ impl Motor {
     }
 }
 
-/// El lanzador corriendo contra `motor`; devuelve el canal de sus informes y cómo pararlo.
 fn lanzar(config: Config) -> (mpsc::UnboundedReceiver<Informe>, oneshot::Sender<()>, tokio::task::JoinHandle<()>) {
     let (itx, irx) = mpsc::unbounded_channel();
     let (ptx, prx) = oneshot::channel::<()>();
@@ -130,7 +120,6 @@ fn config(m: &Motor, nick: &str) -> Config {
     c
 }
 
-/// Los informes hasta el primero que cumpla `fin` (incluido), o falla a los 30 s.
 async fn hasta(rx: &mut mpsc::UnboundedReceiver<Informe>, fin: impl Fn(&Informe) -> bool) -> Vec<Informe> {
     let mut v = Vec::new();
     loop {
@@ -147,7 +136,6 @@ async fn hasta(rx: &mut mpsc::UnboundedReceiver<Informe>, fin: impl Fn(&Informe)
 async fn el_lanzador_reclama_la_batalla_arranca_el_proceso_y_su_resultado_llega_al_nucleo() {
     let (n, id, ana, suyas) = nucleo_con_batalla();
     let m = motor(n).await;
-    // Un lanzador nuevo, con el código de servidores: se da de alta solo al entrar (la cuenta u-3, tras lanzador-1 y ana).
     let mut c = config(&m, "lanzador-nuevo");
     c.codigo = Some("servidores".into());
     let (mut rx, parar, h) = lanzar(c);
@@ -168,7 +156,6 @@ async fn el_lanzador_reclama_la_batalla_arranca_el_proceso_y_su_resultado_llega_
     let _ = parar.send(());
     h.await.unwrap();
 
-    // En el núcleo: la batalla se jugó en la instancia del lanzador, el token de ana quedó custodiado y la experiencia del resultado llegó a sus escuadras.
     let n = m.parar().await;
     let b = n.batalla(id).expect("retenida tras cerrarse");
     assert_eq!(b.estado, EstadoBatalla::Aplicada);
@@ -184,7 +171,6 @@ async fn el_lanzador_reclama_la_batalla_arranca_el_proceso_y_su_resultado_llega_
 async fn un_proceso_que_acaba_sin_resultado_suelta_el_puerto_y_la_batalla_queda_para_su_plazo() {
     let (n, id, ..) = nucleo_con_batalla();
     let m = motor(n).await;
-    // Con la de mentira que lleva dentro el propio lanzador (`LANZADOR_PROCESO=mentira`: él mismo con `mentira` delante).
     let mut c = config(&m, "lanzador-1");
     c.proceso = env!("CARGO_BIN_EXE_bronzeage-lanzador").into();
     c.argumentos = vec!["mentira".into(), "--sin-resultado".into()];
@@ -202,13 +188,11 @@ async fn un_proceso_que_acaba_sin_resultado_suelta_el_puerto_y_la_batalla_queda_
 async fn sin_cuenta_de_servidor_no_entra_y_un_proceso_que_no_existe_no_deja_la_batalla_cogida() {
     let (n, id, ..) = nucleo_con_batalla();
     let m = motor(n).await;
-    // Una cuenta humana no sirve: el lanzador lo dice y sigue intentándolo.
     let (mut rx, parar, h) = lanzar(config(&m, "ana"));
     let v = hasta(&mut rx, |i| matches!(i, Informe::Desconectado(_))).await;
     assert!(matches!(&v[0], Informe::Desconectado(m) if m.contains("no es de servidor de batalla")), "{v:#?}");
     let _ = parar.send(());
     h.await.unwrap();
-    // Con la cuenta buena pero un ejecutable que no existe, la reclama, no arranca y suelta el puerto.
     let mut c = config(&m, "lanzador-1");
     c.proceso = "/no/existe/servidor-de-batalla".into();
     let (mut rx, parar, h) = lanzar(c);
@@ -220,11 +204,6 @@ async fn sin_cuenta_de_servidor_no_entra_y_un_proceso_que_no_existe_no_deja_la_b
     assert_eq!(n.batalla(id).unwrap().estado, EstadoBatalla::Asignada, "asignada a un proceso que no arrancó: la vence el núcleo por su plazo");
 }
 
-// Con Conquest de verdad (Conquest_prototype, `Builds/PruebaRed/PruebaRed.exe`): el mismo camino, con el servidor de batalla de Unity en lugar del de mentira.
-// Solo corren con `CONQUEST_BATALLA=<ruta al ejecutable>`; sin ella se saltan. Ana lleva milicia y arqueros, que Conquest conoce (con una tropa que no
-// tiene, rechaza la batalla). Su cuenta es `u-2`, la que le da el acceso tras `lanzador-1`, para que vea su batalla al conectarse.
-
-/// El ejecutable de Conquest, o `None` (y la prueba se salta).
 fn conquest() -> Option<String> {
     let ruta = std::env::var("CONQUEST_BATALLA").ok().filter(|r| !r.is_empty());
     if ruta.is_none() {
@@ -233,7 +212,6 @@ fn conquest() -> Option<String> {
     ruta
 }
 
-/// Un registro de Unity junto al ejecutable, para mirar qué pasó dentro.
 fn registro(exe: &str, nombre: &str) -> String {
     std::path::Path::new(exe).with_file_name(format!("{nombre}.log")).to_string_lossy().into_owned()
 }
@@ -246,7 +224,6 @@ fn config_conquest(m: &Motor, exe: &str, espera_s: u32, nombre: &str) -> Config 
     c
 }
 
-/// Lo que el núcleo aplicó: la batalla cerrada con el resultado de Conquest, y cuántos soldados le quedan a ana.
 fn aplicada(n: &Nucleo, id: u64, ana: u64, suyas: &[u64]) -> i64 {
     let b = n.batalla(id).expect("retenida tras cerrarse");
     assert_eq!(b.estado, EstadoBatalla::Aplicada, "{b:?}");
@@ -264,8 +241,6 @@ async fn con_conquest_sin_jugadores_la_ia_juega_la_batalla_y_el_resultado_se_apl
     let (mut rx, parar, h) = lanzar(config_conquest(&m, &exe, 2, "conquest-ia"));
     let v = hasta_en(&mut rx, Duration::from_secs(180), |i| matches!(i, Informe::Terminada { .. })).await;
     let aceptado = |mensaje: &str| v.iter().any(|i| matches!(i, Informe::Acuse { mensaje: x, resultado: Resultado::OrdenAceptada, .. } if x == mensaje));
-    // La batalla de verdad (`CONQUEST_BATALLA_REAL=1`) sigue el canon (Doc 5.15.1): quien no llega a conectarse sale sin castigo. Ana era la
-    // única humana, así que el motor cancela la batalla y el proceso acaba sin resultado, con los soldados de ana intactos.
     if std::env::var("CONQUEST_BATALLA_REAL").as_deref() == Ok("1") {
         assert!(aceptado("salida"), "{v:#?}");
         assert!(matches!(v.last(), Some(Informe::Terminada { con_resultado: false, .. })), "{v:#?}");
@@ -277,7 +252,6 @@ async fn con_conquest_sin_jugadores_la_ia_juega_la_batalla_y_el_resultado_se_apl
         assert_eq!(despues, antes, "sale sin castigo");
         return;
     }
-    // Las cápsulas de prueba no tienen esa regla: pasada la espera, al héroe de ana lo juega la IA, y chocan siempre.
     assert!(matches!(v.last(), Some(Informe::Terminada { con_resultado: true, .. })), "{v:#?}");
     assert!(aceptado("inicio") && aceptado("resultado"), "{v:#?}");
     let _ = parar.send(());
@@ -295,7 +269,6 @@ async fn con_conquest_ana_entra_con_el_token_que_le_da_el_motor_y_lleva_a_su_her
     let m = motor(n).await;
     let (mut rx, parar, h) = lanzar(config_conquest(&m, &exe, 60, "conquest-servidor"));
 
-    // Ana entra en el motor como jugadora y espera a que su batalla le traiga la asignación propia: la instancia y su token.
     let sesion = m.acceso.entrar("ana", CLAVE).await.expect("login de ana");
     let (mut cliente, _) = ClientePrueba::entrar(m.srv.direccion, hola(&sesion.token, TipoCliente::ClienteUnity)).await;
     let (token, host, puerto) = tokio::time::timeout(Duration::from_secs(60), async {
@@ -310,7 +283,6 @@ async fn con_conquest_ana_entra_con_el_token_que_le_da_el_motor_y_lleva_a_su_her
     .await
     .expect("ana recibe su asignación");
 
-    // Su cliente de Conquest, con lo que le dio el motor.
     let mut unity = tokio::process::Command::new(&exe)
         .args(["-batchmode", "-nographics", "-red", "cliente", "-ip", &host, "-puerto", &puerto.to_string(), "-bot", "-token", &token, "-logFile", &registro(&exe, "conquest-cliente")])
         .kill_on_drop(true)
@@ -329,7 +301,6 @@ async fn con_conquest_ana_entra_con_el_token_que_le_da_el_motor_y_lleva_a_su_her
     assert!(servidor.contains(&format!("lleva a {}", ids::heroe(ana))), "el servidor de Conquest le dio a ana su héroe por el token");
 }
 
-/// Como `hasta`, con el plazo que se quiera: Unity tarda en arrancar y la batalla se juega de verdad.
 async fn hasta_en(rx: &mut mpsc::UnboundedReceiver<Informe>, plazo: Duration, fin: impl Fn(&Informe) -> bool) -> Vec<Informe> {
     let limite = tokio::time::Instant::now() + plazo;
     let mut v = Vec::new();
@@ -343,7 +314,6 @@ async fn hasta_en(rx: &mut mpsc::UnboundedReceiver<Informe>, plazo: Duration, fi
     }
 }
 
-/// Las batallas que trae un mensaje del servidor, de cualquier ámbito.
 fn batallas(m: &contrato::v1::MensajeDeServidor) -> Vec<&contrato::v1::Batalla> {
     use contrato::v1::{entidad::Cuerpo, mensaje_de_servidor::Cuerpo as Ms};
     let entidades: Vec<&contrato::v1::Entidad> = match &m.cuerpo {

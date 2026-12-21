@@ -1,23 +1,14 @@
-//! La puerta de una plaza (Diplomacia_Facciones §4.3, Presencia §8, Doc 1.10.5), con la decisión **Q1** del autor (2026-10-24): se cierra **por grupos**
-//! (neutrales, aliados —también vasallos y señores—, enemigos en guerra y los Aedas), el Gobernador veta a jugadores concretos, una plaza que nadie ha tocado
-//! está **cerrada a neutrales y enemigos** (`PUERTA.cerradaAPorDefecto`) y **cerrar o vetar expulsa** a quien ya no puede entrar. Las capas, en este orden:
-//! un residente entra siempre; un vetado no entra; si no, entra si su grupo no está cerrado; la propia Facción nunca se bloquea.
-//! Sustituye al acceso provisional por relación (`FijarAcceso`, 2026-10-22).
-
 use crate::datos::Reglas;
 use crate::relaciones::Relaciones;
 use crate::tipos::{FaccionId, Grupo, Grupos, HeroeId};
 use std::collections::BTreeSet;
 
-/// A qué grupo pertenece quien llega respecto a la Facción de la plaza.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GrupoDePuerta {
     Propia,
     De(Grupo),
 }
 
-/// `grupoDePuerta`: la misma Facción → propia; alianza o vasallaje activos en cualquier sentido → aliados; guerra activa → enemigos; el resto (y quien no
-/// tiene Facción) → neutrales.
 pub fn grupo_de_puerta(relaciones: &Relaciones, del_heroe: Option<FaccionId>, de_la_plaza: FaccionId) -> GrupoDePuerta {
     match del_heroe {
         Some(f) if f == de_la_plaza => GrupoDePuerta::Propia,
@@ -29,18 +20,15 @@ pub fn grupo_de_puerta(relaciones: &Relaciones, del_heroe: Option<FaccionId>, de
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorPuerta {
-    /// A un residente no se le veta: eso sería el exilio.
     Residente,
 }
 
-/// La puerta de una plaza: los grupos cerrados (`None` = los de por defecto, también tras una conquista) y los vetados, ordenados.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Puerta {
     pub cerrada_a: Option<Grupos>,
     pub vetados: BTreeSet<HeroeId>,
 }
 
-/// Quien llega a la puerta.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Visitante {
     pub heroe: HeroeId,
@@ -49,12 +37,10 @@ pub struct Visitante {
 }
 
 impl Puerta {
-    /// Los grupos que cierra ahora.
     pub fn cerrada(&self, r: &Reglas) -> Grupos {
         self.cerrada_a.unwrap_or(r.puerta_por_defecto)
     }
 
-    /// `puedeEntrarEn`, por capas.
     pub fn puede_entrar(&self, r: &Reglas, relaciones: &Relaciones, de_la_plaza: FaccionId, v: Visitante) -> bool {
         if v.residente {
             return true;
@@ -68,17 +54,14 @@ impl Puerta {
         }
     }
 
-    /// ¿Entran los Aedas (Tecnologia_Aedas)? Solo los mira el grupo `aedas`.
     pub fn admite_aedas(&self, r: &Reglas) -> bool {
         !self.cerrada(r).contiene(Grupo::Aedas)
     }
 
-    /// `fijarPuerta`: sustituye el conjunto de grupos cerrados; no caduca y manda el último.
     pub fn fijar(&mut self, cerrada_a: Grupos) {
         self.cerrada_a = Some(cerrada_a);
     }
 
-    /// `vetarJugador`: añade (o quita, con `vetar = false`) a `heroe`. A un residente no se le veta. Devuelve si cambió.
     pub fn vetar(&mut self, heroe: HeroeId, vetar: bool, es_residente: bool) -> Result<bool, ErrorPuerta> {
         match vetar {
             true if es_residente => Err(ErrorPuerta::Residente),
@@ -87,8 +70,6 @@ impl Puerta {
         }
     }
 
-    /// Tras cerrar o vetar: de quienes están dentro (de la plaza, de sus pueblos o de sus avanzadas, que heredan su puerta), los que ya no pueden entrar
-    /// salen al mapa con todo lo suyo (lo hace el núcleo). La misma Facción y los residentes no salen nunca.
     pub fn expulsados(&self, r: &Reglas, relaciones: &Relaciones, de_la_plaza: FaccionId, dentro: impl IntoIterator<Item = Visitante>) -> Vec<HeroeId> {
         dentro.into_iter().filter(|&v| !self.puede_entrar(r, relaciones, de_la_plaza, v)).map(|v| v.heroe).collect()
     }
@@ -96,7 +77,6 @@ impl Puerta {
 
 #[cfg(test)]
 mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/puerta.test.ts` y de la parte de puerta de `comandosPresencia.test.ts`.
     use super::*;
     use crate::relaciones::pruebas::facciones;
     use crate::relaciones::TipoRelacion;
@@ -167,7 +147,6 @@ mod pruebas {
         assert!(!p.puede_entrar(&r, &con(None), PROPIA, forastero(OTRA)));
         assert!(!p.puede_entrar(&r, &con(None), PROPIA, forastero(PROPIA)), "el veto alcanza también a la propia Facción");
         assert_eq!(p.vetar(8, true, true), Err(ErrorPuerta::Residente));
-        // Un vetado que acaba residiendo (reubicado desde una ruina) entra siempre.
         p.fijar(Grupos::de(Grupo::TODOS));
         assert!(p.puede_entrar(&r, &con(None), PROPIA, Visitante { heroe: 7, faccion: Some(OTRA), residente: true }));
         assert_eq!(p.vetar(7, false, false), Ok(true));

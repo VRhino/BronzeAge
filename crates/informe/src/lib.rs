@@ -1,7 +1,3 @@
-//! Informe de batch de un sistema (fase 6): del JSON medido a una página HTML autónoma.
-//!
-//! Uso: `informe <entrada.json> <salida.html>` o, desde código, `renderizar(&informe)`.
-
 mod graficos;
 mod imagen;
 mod render;
@@ -11,7 +7,6 @@ use serde::{Deserialize, Serialize};
 pub use imagen::bmp_uri;
 pub use render::renderizar;
 
-/// Informe completo: lo que la simulación midió frente a lo esperado.
 #[derive(Serialize, Deserialize, Debug, Clone, Default)]
 pub struct Informe {
     pub sistema: String,
@@ -99,7 +94,6 @@ pub struct Mapa {
     pub alto: f64,
     #[serde(default)]
     pub capas: Vec<Capa>,
-    /// Imagen de fondo (URI de datos, p. ej. de `bmp_uri`) que cubre todo el mundo: terreno, bosque, ríos...
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fondo: Option<String>,
 }
@@ -113,7 +107,6 @@ pub struct Capa {
     pub circulos: Vec<Circulo>,
     #[serde(default)]
     pub puntos: Vec<Punto>,
-    /// Polilíneas (caminos, rutas): cada una es una lista de puntos unidos por segmentos.
     #[serde(default)]
     pub lineas: Vec<Vec<Punto>>,
 }
@@ -135,7 +128,6 @@ pub struct Punto {
     pub y: f64,
 }
 
-/// Qué clase de problema es una anomalía: del código, del diseño o de la medición.
 #[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum Causa {
@@ -172,7 +164,6 @@ pub struct Opcion {
     pub efecto: Option<String>,
 }
 
-/// Estado de una métrica frente a lo esperado.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Semaforo {
     Verde,
@@ -182,8 +173,6 @@ pub enum Semaforo {
     SinDato,
 }
 
-/// Verde dentro del rango; ámbar si se queda fuera por menos que el margen
-/// (por defecto el 20 % del límite incumplido, o 0,5 si ese límite es 0); rojo si no.
 pub fn semaforo(m: &Metrica) -> Semaforo {
     let Some(v) = m.medido else {
         return Semaforo::SinDato;
@@ -191,7 +180,6 @@ pub fn semaforo(m: &Metrica) -> Semaforo {
     if m.esperado_min.is_none() && m.esperado_max.is_none() {
         return Semaforo::Informativa;
     }
-    // (distancia al rango, límite incumplido)
     let (dist, limite) = match (m.esperado_min, m.esperado_max) {
         (Some(lo), _) if v < lo => (lo - v, lo),
         (_, Some(hi)) if v > hi => (v - hi, hi),
@@ -207,7 +195,6 @@ pub fn semaforo(m: &Metrica) -> Semaforo {
     }
 }
 
-/// Escapa el HTML de cualquier texto que venga del JSON.
 pub(crate) fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
@@ -223,7 +210,6 @@ pub(crate) fn esc(s: &str) -> String {
     o
 }
 
-/// Número en español: coma decimal, hasta 3 decimales, sin ceros sobrantes.
 pub(crate) fn num(v: f64) -> String {
     if !v.is_finite() {
         return "—".to_string();

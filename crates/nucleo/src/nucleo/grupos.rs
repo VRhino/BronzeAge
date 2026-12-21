@@ -1,9 +1,3 @@
-//! Los grupos (Grupos_Y_Chat §3): las siete órdenes, sus reglas y salir del grupo al salir del mundo. El estado y su foto son de [`crate::grupos`].
-//!
-//! Invitar y pedir entrar no tocan nada más que la invitación o la solicitud, que viven `GRUPO.invitacionSegundos` y se miran con `vence` al contestarlas. Las vencidas se podan al
-//! final de la siguiente orden de grupo aceptada ([`Nucleo::podar_grupos`]): una orden rechazada no deja rastro, así que no puede podar. Si quien invita no tiene grupo, la invitación
-//! lleva el id que tendrá el grupo (el mismo para todas sus invitaciones vivas) y el grupo nace al aceptar el primero.
-
 use super::*;
 use crate::estado::{Dato, EventoNucleo};
 use crate::grupos::{Grupo, Invitacion, Solicitud};
@@ -11,13 +5,11 @@ use asentamiento::datos::{por, UNO};
 use combate::ciclo::Batalla;
 use combate::resolucion::Lado;
 
-/// Por qué sale alguien del grupo (`grupo.sale.motivo`).
 pub(super) const POR_SU_PIE: &str = "propio";
 const EXPULSADO: &str = "expulsado";
 const FUERA_DEL_MUNDO: &str = "fuera_del_mundo";
 
 impl Nucleo {
-    /// Las siete órdenes del grupo.
     pub(super) fn ejecutar_grupos(&mut self, t: Instante, p: &Peticion) -> Result<(), Respuesta> {
         let (Comando::InvitarAGrupo { heroe, .. }
         | Comando::ResponderInvitacionGrupo { heroe, .. }
@@ -65,7 +57,6 @@ impl Nucleo {
         Respuesta::rechazo(codigo, texto, self.estado.version)
     }
 
-    /// Un jugador de verdad: ni un bot, ni un héroe del motor (un mercenario), ni uno de campo del andamiaje.
     pub(crate) fn es_de_jugador(&self, heroe: u64) -> bool {
         self.heroe(heroe).is_some_and(|h| h.heroe.controlador == militar::heroe::Controlador::Humano && !h.del_motor() && !h.sintetico)
     }
@@ -74,12 +65,10 @@ impl Nucleo {
         self.estado.grupos.grupos.get(&grupo).map(|g| g.miembros.clone()).unwrap_or_default()
     }
 
-    /// Si alguno de `miembros` (menos `heroe`) combate en el bando `lado` de la batalla `b`.
     fn companero_en_el_lado(b: &Batalla, miembros: &[u64], heroe: u64, lado: Lado) -> bool {
         miembros.iter().any(|&m| m != heroe && !b.salio(m) && b.lado_de(m) == Some(lado))
     }
 
-    /// Unirse a `b` por `lado` no puede dejar a `heroe` frente a un compañero de grupo que ya combate en ella (`grupo.companero_enfrente`).
     pub(super) fn exigir_sin_companero_enfrente(&self, b: &Batalla, heroe: u64, lado: Lado) -> Result<(), Respuesta> {
         let miembros = self.estado.grupos.de_heroe(heroe).map_or(&[][..], |g| &g.miembros[..]);
         if Self::companero_en_el_lado(b, miembros, heroe, lado.otro()) {
@@ -88,7 +77,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Que `nuevo` entre en el grupo de `miembros` no puede dejar a dos en bandos contrarios de una batalla viva (`grupo.companero_enfrente`).
     fn exigir_sin_enfrentados(&self, t: Instante, miembros: &[u64], nuevo: u64) -> Result<(), Respuesta> {
         let enfrente = |b: &Batalla| b.lado_de(nuevo).filter(|_| !b.salio(nuevo)).is_some_and(|l| Self::companero_en_el_lado(b, miembros, nuevo, l.otro()));
         if self.estado.batallas.batallas.values().filter(|b| b.activa(t)).any(enfrente) {
@@ -97,7 +85,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// No se abre un ataque contra una columna o una caravana donde va un compañero de grupo de quien ataca (`grupo.companero`).
     pub(super) fn exigir_sin_companeros(&self, atacantes: &[u64], defensores: &[u64]) -> Result<(), Respuesta> {
         let juntos = |a: &u64| self.estado.grupos.de_heroe(*a).is_some_and(|g| defensores.iter().any(|d| g.miembros.contains(d)));
         if atacantes.iter().any(juntos) {
@@ -106,7 +93,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// La experiencia `ganada` de `heroe` (o de una escuadra suya) con el bono del grupo: `GRUPO.bonoExperiencia` fijo si está en un grupo, sean cuantos sean.
     pub(super) fn con_bono_de_grupo(&self, ganada: Mil, heroe: u64) -> Mil {
         if self.estado.grupos.de_heroe(heroe).is_none() {
             return ganada;
@@ -114,7 +100,6 @@ impl Nucleo {
         por(ganada, UNO + self.estado.reglas.economia.grupos.bono_experiencia)
     }
 
-    /// El grupo de `heroe`, que ha de ser su jefe, y `miembro`, que ha de ser otro miembro suyo (expulsar y pasar el mando).
     fn exigir_miembro_al_jefe(&self, heroe: u64, miembro: u64) -> Result<u64, Respuesta> {
         let Some(g) = self.estado.grupos.de_heroe(heroe) else { return Err(self.no(rechazos::GRUPO_NO_EN_GRUPO, "no estás en un grupo")) };
         if g.jefe != heroe {
@@ -126,7 +111,6 @@ impl Nucleo {
         Ok(g.id)
     }
 
-    /// El héroe de ese nombre, que ha de ser un jugador en el mundo y no haberte bloqueado.
     fn heroe_para_el_grupo(&self, actor: u64, nombre: &str) -> Result<u64, Respuesta> {
         let no_conectado = || self.no(rechazos::GRUPO_NO_CONECTADO, "ese héroe no está conectado");
         let id = self.estado.militar.heroe_por_nombre(nombre).ok_or_else(no_conectado)?;
@@ -181,7 +165,6 @@ impl Nucleo {
             match self.estado.grupos.grupos.get(&grupo) {
                 Some(g) if g.miembros.len() >= self.estado.reglas.economia.grupos.maximo => return Err(self.no(rechazos::GRUPO_LLENO, "el grupo está lleno")),
                 Some(_) => {}
-                // El grupo nace ahora: quien invitó sigue sin grupo y sigue en el mundo (si se fue, sus invitaciones se fueron con él).
                 None if self.estado.grupos.de_heroe(inv.de).is_some() => return Err(self.no(rechazos::GRUPO_INVITACION_CADUCADA, "quien te invitó ya está en otro grupo")),
                 None => {}
             }
@@ -252,7 +235,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// `heroe` entra en el grupo `grupo` (que existe): lo que tuviera pendiente deja de valer.
     fn entrar_en_grupo(&mut self, t: Instante, grupo: u64, heroe: u64) {
         let g = &mut self.estado.grupos;
         g.grupos.get_mut(&grupo).expect("existe").miembros.push(heroe);
@@ -262,7 +244,6 @@ impl Nucleo {
         self.hecho_de_grupo(t, "grupo.entra", self.miembros_del_grupo(grupo), vec![("grupo", grupo as i64), ("heroe", heroe as i64)], vec![]);
     }
 
-    /// `heroe` deja su grupo por `motivo`: si el grupo se queda en uno, se deshace; si era el jefe, el mando pasa al miembro más antiguo. Lo que invitó deja de valer.
     pub(super) fn sacar_del_grupo(&mut self, t: Instante, heroe: u64, motivo: &'static str) {
         let Some(g) = self.estado.grupos.de_heroe(heroe) else { return };
         let (id, oyen) = (g.id, g.miembros.clone());
@@ -286,18 +267,15 @@ impl Nucleo {
         }
     }
 
-    /// Salir del mundo es salir del grupo, y sus invitaciones y solicitudes pendientes, las que hizo y las que recibió, dejan de valer (`heroe.sale_del_mundo`).
     pub(super) fn salir_del_grupo_al_irse(&mut self, t: Instante, heroe: u64) {
         self.sacar_del_grupo(t, heroe, FUERA_DEL_MUNDO);
         self.retirar_pendientes(|i| i.de == heroe || i.para == heroe, |s| s.heroe == heroe);
     }
 
-    /// Quita las invitaciones y solicitudes vencidas y toca a quien las veía.
     fn podar_grupos(&mut self, t: Instante) {
         self.retirar_pendientes(|i| i.vence <= t, |s| s.vence <= t);
     }
 
-    /// Quita las invitaciones y solicitudes que cumplen `inv` y `sol` y toca a quien las ve: el invitado (en su `HEROE`) y el grupo al que se pedía entrar (lo ve su jefe).
     fn retirar_pendientes(&mut self, inv: impl Fn(&crate::grupos::Invitacion) -> bool, sol: impl Fn(&crate::grupos::Solicitud) -> bool) {
         let g = &mut self.estado.grupos;
         let heroes: Vec<u64> = g.invitaciones.iter().filter(|i| inv(i)).map(|i| i.para).collect();
@@ -308,8 +286,7 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Grupo, grupos);
     }
 
-    /// El grupo viaja en el `HEROE` de cada miembro y dice dónde está cada uno: lo que toca a un miembro toca a su grupo. Se mira al cerrar cada versión.
-    // shortcut: busca el grupo de cada héroe tocado recorriendo los grupos; un índice héroe → grupo cuando haya miles.
+    // shortcut: busca el grupo de cada héroe tocado recorriendo los grupos, un índice héroe → grupo cuando haya miles.
     pub(super) fn tocar_grupos(&mut self) {
         if self.estado.grupos.grupos.is_empty() {
             return;
@@ -319,7 +296,6 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Grupo, grupos);
     }
 
-    /// Un hecho del grupo: lo oyen `oyen`.
     fn hecho_de_grupo(&mut self, t: Instante, codigo: &'static str, oyen: Vec<u64>, datos: Vec<(&'static str, i64)>, valores: Vec<(&'static str, Dato)>) {
         self.tr.emitir(&self.estado, EventoNucleo { heroes: oyen, valores, ..EventoNucleo::nuevo(codigo, t, datos) });
     }

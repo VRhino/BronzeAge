@@ -1,7 +1,3 @@
-//! Las misiones de hoy, una a una (mecánica 59, `Docs/Mechanics/Misiones.md`): cada misión del catálogo se cumple haciendo lo que dice su texto
-//! (`Misiones_Textos.md`). Las cadenas y sus previas ya las prueba `tests/misiones.rs`; aquí el catálogo va **sin previas**, para que cada misión esté activa desde
-//! el principio y cada prueba mire solo la suya: sin cumplir antes del hecho y cumplida después. Sobre el artefacto de mundo real; las pruebas se omiten si no está.
-
 mod comun;
 use asentamiento::catalogo::Tipo;
 use asentamiento::edificio::Edificios;
@@ -34,7 +30,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// Las reglas de siempre con el catálogo de misiones sin previas, y sin bandidos que acosen o aparezcan solos (no son de estas pruebas).
 fn reglas() -> Reglas {
     let mut r = Reglas::default();
     for x in &mut Arc::make_mut(&mut r.economia.misiones).misiones {
@@ -42,11 +37,9 @@ fn reglas() -> Reglas {
     }
     let b = &mut Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
-    // Almacenes grandes (las plazas con la construcción parada viven de lo que da la administración) y la nobleza con un solo ciudadano (A10).
     let d = Arc::make_mut(&mut r.economia.datos);
     d.capacidad_inicial = 100_000_000;
     d.poblacion.min_ciudadanos_nobleza = 1;
-    // La cantería aparece con una plaza de nivel 2 (F5) y tiene una épica (F12), como en `tests/aedas_residentes.rs`.
     let t = Arc::make_mut(&mut r.economia.tecnologia);
     let c = t.buscar("canteria").unwrap();
     t.catalogo[c as usize].logro = Some(Logro::fijo(Contador::PlazasEnNivel2, 1));
@@ -55,7 +48,6 @@ fn reglas() -> Reglas {
         capitulos: vec![Capitulo { hecho: HechoEpico::Obra, cantidad: 1, edificio: Some(Tipo::Almacen) }, Capitulo { hecho: HechoEpico::Obra, cantidad: 1, edificio: None }],
     });
     t.indexar();
-    // Las misiones de combate sacan más tropa de la que cabe en los 14 con que nace un héroe.
     comun::con_liderazgo_de_tope(r)
 }
 
@@ -85,7 +77,6 @@ impl X {
         let t = self.n.ahora() + ms;
         self.n.avanzar_hasta(t);
     }
-    /// Avanza de `paso` en `paso`, como mucho `veces`, hasta que se cumple `listo`.
     fn hasta(&mut self, paso: i64, veces: u32, listo: impl Fn(&X) -> bool) -> bool {
         for _ in 0..veces {
             if listo(self) {
@@ -99,7 +90,6 @@ impl X {
         let r = &self.n.estado().reglas.economia.misiones;
         self.n.misiones_de(d).is_some_and(|x| x.cumplidas.iter().any(|&i| r.misiones[i as usize].id == id))
     }
-    /// La misión `id` de `d` no está cumplida antes de `hecho` y sí después.
     fn cumple(&mut self, d: Dueno, id: &str, hecho: impl FnOnce(&mut X)) {
         assert!(!self.cumplida(d, id), "{id} ya estaba cumplida antes de su hecho");
         hecho(self);
@@ -108,18 +98,15 @@ impl X {
     fn heroe(&mut self, cuenta: &str, campamento: u32) -> u64 {
         self.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0]
     }
-    /// Una columna de administración de la cuenta en `p`: (columna, héroe).
     fn columna(&mut self, cuenta: &str, faccion: u32, p: Punto, viveres: i64) -> (u64, u64) {
         let t = self.n.ahora();
         let col = self.n.crear_ejercito(t, cuenta, faccion, p, 500, viveres).unwrap();
         (col, self.n.ejercito(col).unwrap().columna.lider)
     }
-    /// Una plaza de la Facción `faccion` fundada por `cuenta` junto al campamento `i`.
     fn plaza(&mut self, m: &M, cuenta: &str, faccion: u32, i: usize) -> u64 {
         let p = sitio_rico(&self.n, &m.0, i, faccion);
         real::fundar(&mut self.n, cuenta, faccion, p)
     }
-    /// Un héroe de la cuenta, ciudadano de la Facción de la plaza, que reside en ella y está dentro.
     fn heroe_en(&mut self, cuenta: &str, plaza: u64) -> u64 {
         let h = self.heroe(cuenta, 0);
         let f = self.n.estado().asentamientos[&plaza].faccion;
@@ -128,13 +115,11 @@ impl X {
         self.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
         h
     }
-    /// De todo para semanas: sin auto-construcción la plaza no se sostiene sola.
     fn llenar(&mut self, plaza: u64) {
         for r in asentamiento::recurso::TODOS {
             let _ = self.ord("admin", Comando::DarRecursos { asentamiento: plaza, recurso: r, cantidad: 20_000_000 });
         }
     }
-    /// Una plaza de la Facción 1 de «ana» con la construcción automática parada y el nivel dado (la administración lo fija).
     fn plaza_quieta(&mut self, m: &M, nivel: u32) -> u64 {
         let a = self.plaza(m, "ana", 1, 0);
         self.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
@@ -144,7 +129,6 @@ impl X {
         self.llenar(a);
         a
     }
-    /// Encarga el edificio y espera a que esté activo.
     fn levantar(&mut self, plaza: u64, tipo: Tipo) {
         self.llenar(plaza);
         self.ok("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo });
@@ -158,8 +142,6 @@ impl X {
         self.n.estado().asentamientos[&plaza].posicion
     }
 }
-
-// ───────────────────────────── Héroe ─────────────────────────────
 
 #[test]
 fn h1_salir_al_mundo() {
@@ -207,7 +189,6 @@ fn h5_entrar_en_una_faccion() {
     x.cumple(Dueno::Heroe(h), "H5", |x| {
         x.ok("ana", Comando::CrearFaccion { heroe: h, nombre: "Micenas".into(), sigilo: None });
     });
-    // Y entrando en una que ya existe.
     let b = x.heroe("beto", 0);
     let f = x.n.heroe(h).unwrap().faccion.unwrap();
     x.cumple(Dueno::Heroe(b), "H5", |x| {
@@ -221,7 +202,7 @@ fn h6_reclutar_una_escuadra_nueva() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 1, 0);
-    x.avanzar(24 * HORA); // población que no haga falta para producir
+    x.avanzar(24 * HORA);
     let h = x.heroe_en("ana", a);
     x.cumple(Dueno::Heroe(h), "H6", |x| {
         x.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros });
@@ -230,7 +211,6 @@ fn h6_reclutar_una_escuadra_nueva() {
 
 #[test]
 fn h7_reclutar_un_ejercito_de_verdad() {
-    // 50 de infantería (milicia, del Centro Urbano, y lanceros de mimbre, del Barracón: los granjeros ya nacen con el héroe y no se reclutan), 20 de tiro (honderos, de la Galería de tiro) y 10 de caballería (exploradores, de las Caballerizas).
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let a = x.plaza_quieta(m, 2);
@@ -238,7 +218,6 @@ fn h7_reclutar_un_ejercito_de_verdad() {
     for t in [Tipo::GaleriaDeTiro, Tipo::Caballerizas, Tipo::Barracon] {
         x.levantar(a, t);
     }
-    // Población que no haga falta para producir: la plaza vuelve a construir sola (Viviendas) unos días.
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: false });
     for _ in 0..6 {
         x.avanzar(24 * HORA);
@@ -269,8 +248,6 @@ fn h8_unirse_a_un_ejercito() {
     });
 }
 
-/// Un campamento de bandidos de nivel 1 junto a una columna de `cuenta` con una escuadra completa de arqueros; devuelve (campamento, héroe).
-/// Si junto a `donde` no se pueden poner bandidos (cae en la zona de una plaza), se apartan hacia el este, de 12 en 12 u, y la columna con ellos.
 fn bandidos_y_arqueros(x: &mut X, m: &M, cuenta: &str, faccion: u32, donde: Punto) -> (u64, u64) {
     let (b, cerca) = (0..12)
         .find_map(|j| {
@@ -285,7 +262,6 @@ fn bandidos_y_arqueros(x: &mut X, m: &M, cuenta: &str, faccion: u32, donde: Punt
     (b, h)
 }
 
-/// Lejos de los campamentos de mercenarios y de las plazas: un sitio para los bandidos.
 fn descampado(m: &M, k: i64) -> Punto {
     pisable(&m.0, campamento(&m.0, 0), 40_000 + k * 8_000, 30_000)
 }
@@ -323,7 +299,6 @@ fn h11_abrir_un_alijo() {
     });
 }
 
-/// Los alijos y los bandidos cuentan para todos los del ejército, no solo para quien manda u abre (decisión del autor, 2026-10-31): «beto» va en la columna de «ana».
 #[test]
 fn alijos_y_bandidos_cuentan_para_todo_el_ejercito() {
     let m = con_mundo!();
@@ -354,7 +329,6 @@ fn h12_entregar_materiales_a_una_obra() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 1, 0);
-    // La aldea agrícola marcada en el sitio del panel; una columna de «beto», de la Facción, a su puerta con el material.
     let punto = x.n.sitio_de_aldea(a, Cultivo::Trigo).expect("hay sitio de aldea");
     let pueblo = x.ok("admin", Comando::MarcarAldea { asentamiento: a, punto, cultivo: Cultivo::Trigo }).creadas[0];
     let sitio = x.n.posicion_de_pueblo(pueblo).unwrap();
@@ -369,9 +343,6 @@ fn h12_entregar_materiales_a_una_obra() {
 
 #[test]
 fn h13_repartir_los_puntos_de_atributo() {
-    // Desde el 2026-11-12 el héroe gana un punto de atributo por nivel (Heroe_Y_Tropa §4.3), así que H13 ya tiene camino en la partida; esta prueba aún no lo
-    // recorre (la entrada 61 de `Docs/Mecanicas a desarrollar.md` estaba parada por decisión del autor del 2026-10-28). Lo que sí se prueba: sin
-    // puntos, repartir se rechaza y no cuenta.
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let h = x.heroe("ana", 0);
@@ -379,8 +350,6 @@ fn h13_repartir_los_puntos_de_atributo() {
     assert!(matches!(&r.resultado, nucleo::Resultado::Rechazada { codigo, .. } if *codigo == "heroe.puntos_insuficientes"), "{r:?}");
     assert!(!x.cumplida(Dueno::Heroe(h), "H13"));
 }
-
-// ───────────────────────────── Héroe: «Tu primera plaza» (H14 a H18, 2026-11-22) ─────────────────────────────
 
 #[test]
 fn h14_fundar_o_entrar_en_una_faccion() {
@@ -402,7 +371,6 @@ fn h15_destruir_un_campamento_de_bandidos() {
     });
 }
 
-/// Una Facción sin plazas con dos ciudadanos en el campamento 0: (ana, la que la crea, y beto).
 fn faccion_sin_plazas(x: &mut X) -> (u32, u64, u64) {
     let ana = x.heroe("ana", 0);
     let f = x.ok("ana", Comando::CrearFaccion { heroe: ana, nombre: "Troya".into(), sigilo: None }).creadas[0] as u32;
@@ -423,7 +391,6 @@ fn h16_aportar_veinte_al_fondo_del_campamento() {
     let mut x = X::nuevo(m);
     let (_, ana, _) = faccion_sin_plazas(&mut x);
     aportar(&mut x, "ana", ana, Recurso::Madera, 15_000);
-    // Retirar no descuenta.
     x.ok("ana", Comando::RetirarDeRefundacion { heroe: ana, recurso: Recurso::Madera, cantidad: 5_000, lado: nucleo::LadoDelFondo::Almacen });
     x.cumple(Dueno::Heroe(ana), "H16", |x| aportar(x, "ana", ana, Recurso::Trigo, 5_000));
 }
@@ -436,7 +403,6 @@ fn h17_comprar_la_caravana_cuenta_para_quien_la_compra_y_para_quien_aporto() {
     let carol = x.heroe("carol", 0);
     x.ok("carol", Comando::SolicitarIngreso { heroe: carol, faccion: f });
     x.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: f, solicitante: carol, aceptar: true });
-    // Beto pone todo el coste y ana, que no aporta nada, la compra; carol no hace nada.
     let costo = x.n.costo_refundacion();
     for (&r, &n) in &costo {
         aportar(&mut x, "beto", beto, r, n);
@@ -461,7 +427,6 @@ fn h18_fundar_tu_plaza_cuenta_para_cada_fundador() {
     });
 }
 
-/// `conPlaza` (Misiones §2): quien entra en una Facción que ya tiene plaza recibe H16 a H18 por cumplidas, y también el ciudadano que no iba en la columna que funda la primera.
 #[test]
 fn h16_a_h18_se_dan_por_cumplidas_con_la_faccion_con_plaza() {
     let m = con_mundo!();
@@ -471,14 +436,12 @@ fn h16_a_h18_se_dan_por_cumplidas_con_la_faccion_con_plaza() {
     let todas = |x: &X, h: u64| cadena.iter().all(|id| x.cumplida(Dueno::Heroe(h), id));
     let ninguna = |x: &X, h: u64| cadena.iter().all(|id| !x.cumplida(Dueno::Heroe(h), id));
     assert!(ninguna(&x, ana) && ninguna(&x, beto), "sin plaza, nada");
-    // Ana funda con una columna; beto no va en ella y también las recibe.
     let p = sitio_rico(&x.n, &m.0, 0, f);
     let t = x.n.ahora();
     let col = x.n.crear_ejercito(t, "ana2", f, p, 500, 100_000).unwrap();
     x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
     x.ok("ana2", Comando::Fundar { ejercito: col });
     assert!(todas(&x, ana) && todas(&x, beto), "la Facción ya tiene plaza");
-    // Y quien entra después, al entrar.
     let carol = x.heroe("carol", 0);
     assert!(ninguna(&x, carol));
     x.ok("carol", Comando::SolicitarIngreso { heroe: carol, faccion: f });
@@ -486,8 +449,6 @@ fn h16_a_h18_se_dan_por_cumplidas_con_la_faccion_con_plaza() {
     assert!(todas(&x, carol), "entra en una Facción con plaza");
     assert!(!x.cumplida(Dueno::Heroe(carol), "H15"), "los bandidos, sí tiene que hacerlos");
 }
-
-// ───────────────────────────── Plaza ─────────────────────────────
 
 #[test]
 fn a1_fundar_una_aldea_agricola() {
@@ -513,7 +474,6 @@ fn a2_a3_un_mercado_y_un_barracon_activos() {
 
 #[test]
 fn a4_subir_la_plaza_a_nivel_2_pidiendolo() {
-    // Como `tests/asentamientos.rs`: la plaza vive sola, el jugador pide el ascenso cada hora, levanta su pueblo de cantera a la segunda hora (la piedra del nivel 2 ya no sale de la ciudad) y su aldea agrícola el primer día.
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 1, 0);
@@ -527,7 +487,6 @@ fn a4_subir_la_plaza_a_nivel_2_pidiendolo() {
             if hora == 24 {
                 comun::levantar_aldea(&mut x.n, "ana", a).expect("hay sitio fértil para la aldea");
             }
-            // El nivel 2 pide comer carne (Economia_Construccion §11.2): la compra cada hora.
             let _ = x.ord("admin", Comando::DarRecursos { asentamiento: a, recurso: asentamiento::Recurso::Carne, cantidad: 300_000 });
             let _ = x.ord("admin", Comando::SolicitarAscenso { asentamiento: a });
             if x.cumplida(d, "A4") {
@@ -540,7 +499,6 @@ fn a4_subir_la_plaza_a_nivel_2_pidiendolo() {
 
 #[test]
 fn a9_subir_la_plaza_a_nivel_3() {
-    // El nivel 3 por la administración (el ascenso de verdad lo prueba A4): también lo mira.
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let a = x.plaza_quieta(m, 2);
@@ -613,7 +571,6 @@ fn a8_completar_una_avanzada() {
     let sitio = real::en_tierra(&m.0, x.posicion(a), 16_000, 0);
     let (col, h) = x.columna("ana", 1, sitio, 100_000);
     comun::coloca_avanzadas(&mut x.n, a, h);
-    // La coloca la administración (desde el 2026-11-04 se coloca desde dentro de la madre; esta prueba mide la misión, no quién la coloca).
     let av = x.ok("admin", Comando::ColocarAvanzada { asentamiento: a, heroe: h, posicion: sitio }).creadas[0];
     let d = Dueno::Asentamiento(a);
     x.cumple(d, "A8", |x| {
@@ -644,7 +601,6 @@ fn a10_tener_nobles() {
     });
 }
 
-/// Dos plazas de Facciones distintas: la de «ana» (F1) junto al campamento 0 y la de «beto» (F2) junto al 3.
 fn dos_plazas(x: &mut X, m: &M) -> (u64, u64) {
     let a = x.plaza(m, "ana", 1, 0);
     let b = x.plaza(m, "beto", 2, 3);
@@ -655,7 +611,6 @@ fn dos_plazas(x: &mut X, m: &M) -> (u64, u64) {
     (a, b)
 }
 
-/// Un asedio de «ana» a la plaza B con lo que lleve de ataque; «beto» la defiende dentro con lo que lleve de defensa.
 fn asediar(x: &mut X, m: &M, b: u64, ataque: &[Tropa], defensa: &[Tropa]) {
     let h = x.heroe("beto", 3);
     x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(2) });
@@ -693,8 +648,6 @@ fn a11_resistir_un_asedio() {
     });
 }
 
-// ───────────────────────────── Facción ─────────────────────────────
-
 #[test]
 fn f1_la_primera_plaza_es_la_capital() {
     let m = con_mundo!();
@@ -712,7 +665,6 @@ fn f1_la_primera_plaza_es_la_capital() {
 fn f2_nombrar_un_embajador() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    // Sin Gobernador de oficio: darlo ya contaría como un cargo (F2 pide uno).
     let p = sitio_rico(&x.n, &m.0, 0, 1);
     let (a, _) = real::fundar_sin_gobernador(&mut x.n, "ana", 1, p);
     let rey = x.rey("ana");
@@ -727,7 +679,6 @@ fn f3_f4_fundar_dos_y_cinco_plazas() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let d = Dueno::Faccion(1);
-    // El cupo de plazas de la Facción sube con su nivel (Diplomacia_Facciones §3.5): la administración lo fija.
     let fundar = |x: &mut X, i: usize, cuenta: &str| {
         let p = sitio_rico(&x.n, &m.0, i, 1);
         real::fundar(&mut x.n, cuenta, 1, p);
@@ -749,7 +700,6 @@ fn f5_adoptar_una_tecnologia() {
     let a = real::fundar(&mut x.n, "ana", 1, p);
     let rey = x.rey("ana");
     x.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
-    // La cantería aparece con una cantera activa, que ya solo es un pueblo extractor.
     comun::levantar_cantera(&mut x.n, "ana", a).expect("hay una cantera en el panel");
     let canteria = x.n.estado().reglas.economia.tecnologia.buscar("canteria").unwrap();
     let aparecida = |x: &X| x.n.tecnologia().de(&x.n.estado().reglas.economia.tecnologia, 1).aparecidas.contiene(canteria);
@@ -773,7 +723,6 @@ fn f6_activar_una_politica() {
     });
 }
 
-/// Un trueque de cobre por estaño entre A y B, con una caravana en cada plaza: se propone, se acepta y se espera a que se cumpla.
 fn trueque(x: &mut X, a: u64, b: u64) {
     for (p, r) in [(a, Recurso::Cobre), (b, Recurso::Estano)] {
         x.ok("admin", Comando::DarRecursos { asentamiento: p, recurso: r, cantidad: 100_000 });
@@ -866,7 +815,6 @@ fn f12_empezar_una_epica() {
     });
 }
 
-/// Las misiones que prueba este archivo, una a una: todo el catálogo. Una misión nueva sin su prueba aquí la hace fallar.
 const PROBADAS: &[&str] = &[
     "H1", "H3", "H4", "H5", "H6", "H7", "H8", "H9", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17", "H18", "H19", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
     "F9", "F10", "F11", "F12",

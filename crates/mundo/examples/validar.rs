@@ -1,5 +1,3 @@
-//! Valida un artefacto de mundo con las reglas del servidor, y su paquete de relieve si está al lado (`relieve-<hash>.bin`):
-//! `cargo run -p mundo --example validar -- ruta/mundo-<hash>.bin`
 use mundo::{validar_relieve, Mundo, OpcionesValidacion};
 
 fn main() {

@@ -1,26 +1,14 @@
-//! Tipos y matemática comunes del núcleo (fase 5): tiempo de mundo, punto fijo, planes de movimiento, ritmos, reloj y
-//! generador aleatorio determinista. Todo en enteros de 64 bits: dos máquinas dan el mismo resultado (Arquitectura/13 §4).
-//!
-//! - **Instante**: milisegundos de mundo desde la época. «Vence» significa `instante >= vencimiento`.
-//! - **Mil**: milésimas (espacio en milésimas de unidad estratégica; cantidades de juego en milésimas).
-
-/// Milisegundos de mundo desde la época (`2026-01-01T00:00:00.000Z`).
 pub type Instante = i64;
-/// Milésimas de unidad (espacio y cantidades).
 pub type Mil = i64;
 
 pub const MS_POR_MINUTO: i64 = 60_000;
 
-/// Una unidad entera de recurso, en milésimas. **Todo lo almacenado va en unidades enteras** (decisión C3b del autor, 2026-10-24): almacenes,
-/// carros, caravanas, almacén personal y existencias guardan múltiplos de `UNIDAD`; lo continuo acumula un resto oculto aparte.
 pub const UNIDAD: Mil = 1000;
 
-/// `x` redondeado hacia abajo a unidades enteras (nunca se crea de más).
 pub const fn entero(x: Mil) -> Mil {
     x.div_euclid(UNIDAD) * UNIDAD
 }
 
-/// `x` redondeado hacia arriba a unidades enteras (lo que se cobra: un coste fraccionario nunca sale más barato).
 pub const fn entero_arriba(x: Mil) -> Mil {
     -entero(-x)
 }
@@ -35,13 +23,10 @@ impl Punto {
     pub const fn new(x: Mil, y: Mil) -> Self {
         Self { x, y }
     }
-    /// Distancia al cuadrado, sin desbordar (milésimas²).
     pub fn dist2(self, o: Punto) -> i128 {
-        // La resta, ya en i128 (revisión del 2026-11-29, hallazgo 31): en i64 desbordaba con un punto extremo mandado por un cliente.
         let (dx, dy) = (self.x as i128 - o.x as i128, self.y as i128 - o.y as i128);
         dx.saturating_mul(dx).saturating_add(dy.saturating_mul(dy))
     }
-    /// Distancia redondeada hacia abajo.
     pub fn dist(self, o: Punto) -> Mil {
         isqrt(self.dist2(o)) as Mil
     }
@@ -57,7 +42,6 @@ pub fn clave_arista(a: Punto, b: Punto) -> ((Mil, Mil), (Mil, Mil)) {
     }
 }
 
-/// Raíz cuadrada entera (suelo) exacta.
 pub fn isqrt(n: i128) -> i128 {
     if n <= 0 {
         return 0;
@@ -72,17 +56,14 @@ pub fn isqrt(n: i128) -> i128 {
     x
 }
 
-/// Un vértice del plan: dónde está la entidad en un instante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Vertice {
     pub p: Punto,
     pub en: Instante,
 }
 
-/// Plan de movimiento: tramos rectos con el instante de paso por cada vértice (monótono). Sin vértices, no hay plan.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Plan {
-    /// Sube cada vez que el plan cambia; los eventos que dependían del plan viejo se descartan.
     pub generacion: u32,
     pub vertices: Vec<Vertice>,
 }
@@ -100,7 +81,6 @@ impl Plan {
         self.vertices.last().map(|v| v.en)
     }
 
-    /// Posición en `t`: antes del primer vértice, la del primero; después del último, la del último.
     pub fn posicion_en(&self, t: Instante) -> Option<Punto> {
         let (primero, ultimo) = (self.vertices.first()?, self.vertices.last()?);
         Some(match self.tramo_en(t) {
@@ -110,7 +90,6 @@ impl Plan {
         })
     }
 
-    /// Tramo `(a, b)` activo en `t` (para el cálculo de encuentros), o `None` si `t` está fuera.
     pub fn tramo_en(&self, t: Instante) -> Option<(Vertice, Vertice)> {
         let i = self.vertices.partition_point(|v| v.en <= t);
         if i == 0 || i >= self.vertices.len() {
@@ -119,13 +98,11 @@ impl Plan {
         Some((self.vertices[i - 1], self.vertices[i]))
     }
 
-    /// Longitud total (milésimas), suma de tramos redondeados hacia abajo.
     pub fn longitud(&self) -> Mil {
         self.vertices.windows(2).map(|w| w[0].p.dist(w[1].p)).sum()
     }
 }
 
-/// Interpolación lineal exacta (i128) entre dos vértices; el redondeo es hacia el primero.
 pub fn interpolar(a: Vertice, b: Vertice, t: Instante) -> Punto {
     let dt = (b.en - a.en) as i128;
     if dt == 0 {
@@ -138,13 +115,10 @@ pub fn interpolar(a: Vertice, b: Vertice, t: Instante) -> Punto {
     }
 }
 
-/// Una cantidad que crece o se gasta de forma continua: valor en `t0` más un ritmo por minuto, con tope y suelo.
-/// Nada se «actualiza por tick»: el valor en cualquier instante sale de la fórmula.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ritmo {
     pub valor_en_t0: Mil,
     pub t0: Instante,
-    /// Variación por minuto de mundo (negativa si se gasta).
     pub por_minuto: Mil,
     pub maximo: Option<Mil>,
     pub minimo: Option<Mil>,
@@ -163,8 +137,6 @@ impl Ritmo {
         self.minimo.map_or(v, |m| v.max(m))
     }
 
-    /// Primer instante `>= desde` en que el valor alcanza `objetivo` (por arriba si crece, por abajo si decrece).
-    /// `None` si no lo alcanza nunca (ritmo cero, sentido contrario o tope/suelo antes del objetivo).
     pub fn instante_de_valor(&self, objetivo: Mil, desde: Instante) -> Option<Instante> {
         let actual = self.valor_en(desde);
         if actual == objetivo {
@@ -180,7 +152,6 @@ impl Ritmo {
         if !sube && self.minimo.is_some_and(|m| objetivo < m) {
             return None;
         }
-        // valor_en_t0 + por_minuto * dt / 60000 >= objetivo  →  dt = ceil((objetivo - valor_en_t0) * 60000 / por_minuto)
         let num = (objetivo as i128 - self.valor_en_t0 as i128) * MS_POR_MINUTO as i128;
         let den = self.por_minuto as i128;
         let dt = -(-num * den.signum()).div_euclid(den.abs());
@@ -188,7 +159,6 @@ impl Ritmo {
         Some(t.max(desde))
     }
 
-    /// El mismo ritmo, reanclado en `t` con el valor que tenía (cambia `por_minuto` sin saltos).
     pub fn reanclado(&self, t: Instante, nuevo_por_minuto: Mil) -> Self {
         if nuevo_por_minuto == self.por_minuto {
             return *self;
@@ -197,13 +167,10 @@ impl Ritmo {
     }
 }
 
-/// Reloj de mundo = reloj de pared × factor. Se pausa y se congela sin perder el instante (Reloj_Y_Eventos §1 y §10).
-/// El reloj de pared no entra en el estado del mundo: solo convierte «ahora» en un instante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RelojMundo {
     pared_base_ms: i64,
     mundo_base: Instante,
-    /// Segundos de mundo por segundo real × 1000 (1000 = tiempo real).
     factor_milesimas: u32,
     pausado: bool,
 }
@@ -236,7 +203,6 @@ impl RelojMundo {
         self.pared_base_ms = pared_ms;
         self.pausado = false;
     }
-    /// Pared en que el mundo llegará a `t` (con el factor actual), o `None` si está pausado o `t` ya pasó.
     pub fn pared_de(&self, t: Instante) -> Option<i64> {
         if self.pausado || self.factor_milesimas == 0 || t < self.mundo_base {
             return None;
@@ -250,7 +216,6 @@ impl RelojMundo {
     }
 }
 
-/// Generador aleatorio determinista (SplitMix64). Mismo `semilla` y mismo uso → misma secuencia en cualquier máquina.
 #[derive(Clone, Debug)]
 pub struct Rng(u64);
 
@@ -258,7 +223,6 @@ impl Rng {
     pub fn nuevo(semilla: u64) -> Self {
         Self(semilla)
     }
-    /// Semilla derivada de otra y de un nombre de etapa (FNV-1a), como `derivarSeed` del generador de mundo.
     pub fn derivado(semilla: u64, etapa: &str) -> Self {
         let mut h: u64 = 0xcbf29ce484222325 ^ semilla;
         for b in etapa.bytes() {
@@ -273,12 +237,10 @@ impl Rng {
         z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
         z ^ (z >> 31)
     }
-    /// Entero en `[0, n)`. Con `n == 0` (lista vacía) falla sin avanzar el estado.
     pub fn por_debajo(&mut self, n: u64) -> u64 {
         assert!(n > 0, "por_debajo(0): no hay nada que sortear");
         ((self.siguiente() as u128 * n as u128) >> 64) as u64
     }
-    /// Estado interno, para guardarlo en las fotos y retomar la misma secuencia.
     pub fn estado(&self) -> u64 {
         self.0
     }
@@ -296,7 +258,6 @@ mod tests {
         ])
     }
 
-    /// Hallazgo 31: la distancia entre puntos extremos no desborda (la resta ya va en i128).
     #[test]
     fn la_distancia_entre_puntos_extremos_no_desborda() {
         let (a, b) = (Punto::new(i64::MIN, 0), Punto::new(0, 0));
@@ -394,7 +355,7 @@ mod tests {
     fn reloj_factor_pausa_y_reanuda_sin_saltos() {
         let mut r = RelojMundo::nuevo(1_000, 50_000);
         assert_eq!(r.mundo_en(3_000), 52_000);
-        r.fijar_factor(3_000, 60_000); // ×60
+        r.fijar_factor(3_000, 60_000);
         assert_eq!(r.mundo_en(4_000), 52_000 + 60_000);
         assert_eq!(r.pared_de(52_000 + 120_000), Some(5_000));
         r.pausar(4_000);

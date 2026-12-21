@@ -1,29 +1,19 @@
-//! Usar un consumible de la mochila (`usar_objeto`, Objetos_Del_Heroe §3.5): gasta uno y devuelve su efecto, que aplica quien llama. Dónde se puede
-//! usar (D2) y si el efecto cabe (una escuadra en el nivel máximo no puede usar una medalla de tropa) lo comprueba quien llama antes.
-
 use crate::botin::uno_de;
 use crate::datos::{Catalogo, Consumo, Tipo};
 use crate::inventario::{ErrorInventario, Inventario};
 use base::Rng;
 
-/// El efecto de un consumible usado.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Efecto {
-    /// Experiencia para una escuadra del héroe.
     ExperienciaTropa(i64),
-    /// Este porcentaje de la experiencia que pide el nivel del héroe.
     ExperienciaHeroePct(i64),
-    /// La montura (id del catálogo) que sale del cofre, al 100 %.
     Montura(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorUso {
-    /// Al sacar de la mochila (una casilla vacía o fuera de rango).
     Inventario(ErrorInventario),
-    /// El objeto no está en el catálogo.
     Desconocido,
-    /// No es un consumible.
     NoConsumible,
 }
 
@@ -33,7 +23,6 @@ impl From<ErrorInventario> for ErrorUso {
     }
 }
 
-/// Usa uno del consumible de la casilla `casilla`. El cofre de monturas tira cuál con el generador que pasa quien llama.
 pub fn usar(mochila: &mut Inventario, cat: &Catalogo, casilla: u32, rng: &mut Rng) -> Result<Efecto, ErrorUso> {
     let objeto = &mochila.casillas.get(&casilla).ok_or(ErrorInventario::SinCasilla)?.pieza.objeto;
     let Tipo::Consumible(consumo) = &cat.objetos.get(objeto).ok_or(ErrorUso::Desconocido)?.tipo else { return Err(ErrorUso::NoConsumible) };

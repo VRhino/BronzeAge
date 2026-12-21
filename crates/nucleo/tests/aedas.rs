@@ -1,11 +1,3 @@
-//! Los Aedas itinerantes en el núcleo (sistema 6, tanda 6D; Tecnologia_Aedas §6). Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`; las pruebas se omiten si no
-//! está). Portan los casos de `typescript-final:src/engine/__tests__/aedas.test.ts` que miran el mundo (cuántos nacen y dónde, el recorrido, la puerta, revelar y vender; las reglas puras de
-//! cuántos y de los candidatos están en `tecnologia::itinerantes`, 6A) y la parte de la compra de `session/__tests__/comandosTecnologia.test.ts`; además, la puerta que se cierra con un Aeda
-//! dentro (Q5 del autor), que ningún Aeda queda ocioso, la foto `BAN39` (hoy `BAN42`) y el determinismo.
-//!
-//! Dos plazas: A, de la Facción 1 («ana»), y B, de la Facción 2 («bea»). La metalurgia del cobre tiene en estas pruebas el logro `plazasEnNivel.2 ≥ 1` (lo cumple `FijarNivelAsentamiento`);
-//! la descubre la Facción 1 por administración (`FijarTecnologias`), y desde entonces los Aedas la conocen a las 24 h.
-
 mod comun;
 
 use asentamiento::Recurso;
@@ -32,7 +24,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// Las reglas por defecto sin bandidos, con almacenes grandes y la metalurgia del cobre con el logro de nivel 2; `tec` cambia algo más del catálogo.
 fn reglas_con(tec: impl FnOnce(&mut tecnologia::Reglas)) -> Reglas {
     let mut r = comun::reglas();
     let b = &mut std::sync::Arc::make_mut(&mut r.economia.combate).bandidos;
@@ -59,9 +50,7 @@ const POR_DEFECTO: [Grupo; 2] = [Grupo::Neutrales, Grupo::Enemigos];
 
 struct Escenario {
     n: Nucleo,
-    /// La plaza de la Facción 1.
     a: u64,
-    /// La plaza de la Facción 2.
     b: u64,
     k: u32,
 }
@@ -114,7 +103,6 @@ impl Escenario {
         self.n.tecnologia().de(&self.n.estado().reglas.economia.tecnologia, f)
     }
 
-    /// La Facción 1 cumple el logro del cobre y lo descubre ahora; devuelve el instante (los Aedas la conocen 24 h después).
     fn descubrir_cobre(&mut self) -> Instante {
         let a = self.a;
         self.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
@@ -122,15 +110,12 @@ impl Escenario {
         self.n.ahora()
     }
 
-    /// Los Aedas parados en `plaza`.
     fn en_plaza(&self, plaza: u64) -> Vec<u32> {
         self.n.aedas().iter().filter(|a| a.en == Some(plaza as u32)).map(|a| a.id).collect()
     }
 
-    /// El Rey de la Facción `f` (quien fundó su plaza), dentro de `plaza`.
     fn rey_dentro(&mut self, f: u32, plaza: u64) -> u64 {
         let rey = self.n.facciones().find(|x| x.id == f).and_then(|x| x.rey).unwrap();
-        // Si fundó esa plaza ya está dentro (la columna que funda entra); si no, entra con su columna (se deshace dentro) o la administración lo coloca.
         if self.n.heroe(rey).unwrap().heroe.presencia.ubicacion == militar::presencia::Ubicacion::Asentamiento(plaza as u32) {
             return rey;
         }
@@ -160,7 +145,6 @@ fn texto(h: &EventoNucleo, clave: &str) -> Option<String> {
     h.valores.iter().find(|(k, _)| *k == clave).and_then(|(_, v)| if let Dato::Texto(s) = v { Some(s.clone()) } else { None })
 }
 
-/// Cada Aeda tiene en la cola exactamente un evento vigente, el suyo (`Carga::Aeda`), en el instante de su siguiente evento: nada más, ni nada por un Aeda ocioso.
 fn un_evento_por_aeda(n: &Nucleo) {
     let e = n.estado();
     for a in n.aedas() {
@@ -170,8 +154,6 @@ fn un_evento_por_aeda(n: &Nucleo) {
         assert!(a.en.is_some() != a.plan.is_some() || (a.en.is_none() && a.plan.is_none() && a.hasta.is_some()), "parado, de camino o varado esperando: aeda-{} {a:?}", a.id);
     }
 }
-
-// ───────────────────────────── 1. Cuántos y dónde nacen ─────────────────────────────
 
 #[test]
 fn nacen_el_minimo_con_la_primera_plaza_parados_en_ella_y_no_nacen_mas_con_la_segunda_faccion() {
@@ -191,8 +173,6 @@ fn nacen_el_minimo_con_la_primera_plaza_parados_en_ella_y_no_nacen_mas_con_la_se
     un_evento_por_aeda(&n);
 }
 
-// ───────────────────────────── 2. El recorrido ─────────────────────────────
-
 #[test]
 fn salen_de_su_plaza_tras_la_estancia_y_llegan_a_la_otra_por_la_red_sin_quedar_nunca_ociosos() {
     let m = con_mundo!();
@@ -208,18 +188,14 @@ fn salen_de_su_plaza_tras_la_estancia_y_llegan_a_la_otra_por_la_red_sin_quedar_n
     assert!(salio, "alguno sale de camino");
     for x in e.n.aedas() {
         assert!(x.recientes.contains(&a) && x.recientes.contains(&b), "aeda-{} pasó por las dos: {:?}", x.id, x.recientes);
-        // Una estancia empieza al llegar y dura lo que dice el bloque.
         if let (Some(_), Some(hasta)) = (x.en, x.hasta) {
             assert!(hasta - e.n.ahora() <= estancia);
         }
     }
-    // A la velocidad de los Aedas, por el plan de la red: sale cuando acaba la estancia y su plan empieza en la plaza de la que parte.
     let velocidad = e.n.estado().reglas.economia.tecnologia.aedas.velocidad;
     assert_eq!(velocidad, 20_000, "las cifras del TypeScript (Q3)");
     assert!(hechos(&e.n, "aedas.revela").is_empty(), "sin descubrimientos no revelan nada");
 }
-
-// ───────────────────────────── 3. La puerta ─────────────────────────────
 
 #[test]
 fn una_plaza_que_les_cerro_la_puerta_no_los_recibe_pero_el_cierre_por_defecto_no_cuenta() {
@@ -232,7 +208,6 @@ fn una_plaza_que_les_cerro_la_puerta_no_los_recibe_pero_el_cierre_por_defecto_no
         assert!(e.en_plaza(b).is_empty() && e.n.aedas().iter().all(|x| x.destino != Some(b as u32)), "B les cerró la puerta: nadie va ni se para en ella");
         un_evento_por_aeda(&e.n);
     }
-    // El cierre por defecto (neutrales y enemigos) no incluye a los Aedas: vuelven.
     e.puerta(b, &POR_DEFECTO);
     let mut llego = false;
     for h in 49..=72 {
@@ -247,7 +222,6 @@ fn cerrarles_la_puerta_con_un_aeda_dentro_lo_hace_salir_al_instante_y_lo_revelad
     let m = con_mundo!();
     let mut e = Escenario::nuevo(m, reglas());
     let (a, b) = (e.a, e.b);
-    // Todos a B: A les cierra la puerta (salen al instante, Q5) y no hay otra plaza.
     assert_eq!(e.en_plaza(a).len(), 3);
     e.puerta(a, &SIN_AEDAS);
     let t = e.n.ahora();
@@ -257,28 +231,22 @@ fn cerrarles_la_puerta_con_un_aeda_dentro_lo_hace_salir_al_instante_y_lo_revelad
     let llegan = e.n.aedas().iter().map(|x| x.siguiente_evento().unwrap()).max().unwrap();
     e.n.avanzar_hasta(llegan);
     assert_eq!(e.en_plaza(b).len(), 3, "llegan a B");
-    // Con el cobre conocido, el Aeda de B se lo revela a la Facción 2.
     let desde = e.descubrir_cobre();
     e.n.avanzar_hasta(desde + DIA);
     let cobre = e.tec("metalurgia_cobre");
     assert!(e.propias(2).reveladas.contiene(cobre));
-    // B les cierra la puerta: salen al instante hacia A... que también está cerrada, así que se quedan varados donde están, esperando otra estancia; lo revelado sigue revelado.
     e.puerta(b, &SIN_AEDAS);
     let t = e.n.ahora();
     assert!(e.en_plaza(b).is_empty());
     assert!(e.n.aedas().iter().all(|x| x.en.is_none() && x.destino.is_none() && x.hasta == Some(t + e.n.estado().reglas.economia.tecnologia.aedas.estancia)));
     un_evento_por_aeda(&e.n);
     assert!(e.propias(2).reveladas.contiene(cobre), "lo que ya reveló queda revelado");
-    // A les abre la puerta: al acabar su espera van a A.
     e.puerta(a, &POR_DEFECTO);
     e.n.avanzar_hasta(t + DIA);
     assert_eq!(e.en_plaza(a).len(), 3);
     un_evento_por_aeda(&e.n);
 }
 
-// ───────────────────────────── 4. Revelar ─────────────────────────────
-
-/// El escenario con los tres Aedas parados en B (A les cerró la puerta).
 fn todos_en_b(m: &M, reglas: Reglas) -> Escenario {
     let mut e = Escenario::nuevo(m, reglas);
     let a = e.a;
@@ -309,7 +277,6 @@ fn la_ventaja_del_primero_hasta_que_pasa_el_retraso_no_la_conocen_y_entonces_se_
     assert_eq!(faltan, Some(Dato::Lista(vec![Dato::Numero(0)])), "le falta la fundición (la condición 0 del hito)");
     let t = e.propias(2);
     assert!(t.reveladas.contiene(cobre) && !t.aparecidas.contiene(cobre), "revelada, no aparecida");
-    // Se revela una sola vez.
     e.n.avanzar_hasta(desde + 3 * DIA);
     assert_eq!(hechos(&e.n, "aedas.revela").len(), 1);
     un_evento_por_aeda(&e.n);
@@ -318,14 +285,12 @@ fn la_ventaja_del_primero_hasta_que_pasa_el_retraso_no_la_conocen_y_entonces_se_
 #[test]
 fn no_se_revela_a_quien_ya_la_tiene_aparecida_y_al_llegar_a_una_plaza_se_revela_lo_que_ya_conocen() {
     let m = con_mundo!();
-    // A quien ya la tiene aparecida, no.
     let mut e = todos_en_b(m, reglas());
     let desde = e.descubrir_cobre();
     e.ok("admin", Comando::FijarTecnologias { faccion: 2, tecnologias: vec!["metalurgia_cobre".into()] });
     e.n.avanzar_hasta(desde + 2 * DIA);
     assert!(hechos(&e.n, "aedas.revela").is_empty());
 
-    // Al llegar: los Aedas esperan en A (B cerrada) cuando la conocen, y se la revelan a la Facción 2 en cuanto llegan a B.
     let mut e = Escenario::nuevo(m, reglas());
     let b = e.b;
     e.puerta(b, &SIN_AEDAS);
@@ -339,11 +304,8 @@ fn no_se_revela_a_quien_ya_la_tiene_aparecida_y_al_llegar_a_una_plaza_se_revela_
     assert_eq!(r.len(), 1);
     let llegada = r[0].en;
     assert!(llegada > abierta && r[0].asentamientos == vec![b]);
-    // En el día que pasa puede haber seguido camino: basta con que B esté entre las plazas que acaba de visitar.
     assert!(e.n.aedas().iter().any(|x| x.recientes.contains(&(b as u32))), "llegó a B");
 }
-
-// ───────────────────────────── 5. Vender ─────────────────────────────
 
 #[test]
 fn comprarla_cuesta_el_doble_del_oro_de_la_tarifa_sale_del_almacen_de_la_plaza_y_aparece_sin_hito_sin_adoptar_y_se_adopta_despues() {
@@ -372,7 +334,6 @@ fn comprarla_cuesta_el_doble_del_oro_de_la_tarifa_sale_del_almacen_de_la_plaza_y
     assert_eq!((v[0].dato("faccion"), v[0].dato("aeda"), v[0].dato("precio"), v[0].asentamientos.clone(), v[0].publico), (Some(2), Some(i64::from(aeda)), Some(precio), vec![b], false));
     assert_eq!(texto(&v[0], "tecnologia").as_deref(), Some("metalurgia_cobre"));
     assert_eq!(e.n.tecnologia().primeros[cobre as usize].map(|p| p.faccion), Some(1), "la descubridora sigue siendo la Facción 1");
-    // Y se adopta como cualquier aparecida, pagando la tarifa.
     e.ok("bea", Comando::AdoptarTecnologia { heroe: rey, faccion: 2, tecnologia: cobre });
     assert!(e.n.tiene_tecnologia(2, "metalurgia_cobre"));
     un_evento_por_aeda(&e.n);
@@ -385,32 +346,25 @@ fn rechazos_de_la_compra_sin_rastro() {
     let (a, b) = (e.a, e.b);
     let rey = e.rey_dentro(2, b);
     let desde = e.descubrir_cobre();
-    // Antes de que la conozca.
     let c = e.comprar(rey, b, "metalurgia_cobre");
     assert_eq!(e.rechazo("bea", c), rechazos::AEDAS_NO_LA_CONOCE);
     e.n.avanzar_hasta(desde + DIA);
-    // Sin logro cumplido (la aleación del bronce): tampoco la conoce.
     let c = e.comprar(rey, b, "aleacion_bronce");
     assert_eq!(e.rechazo("bea", c), rechazos::AEDAS_NO_LA_CONOCE);
-    // Una tecnología que no existe; una plaza que no existe.
     assert_eq!(e.rechazo("bea", Comando::ComprarTecnologiaAeda { heroe: rey, asentamiento: b, tecnologia: 200 }), rechazos::TECNOLOGIA_DESCONOCIDA);
     assert_eq!(e.rechazo("bea", Comando::ComprarTecnologiaAeda { heroe: rey, asentamiento: 9_999, tecnologia: 0 }), rechazos::ASENTAMIENTO_DESCONOCIDO);
-    // Sin Aeda en la plaza: en A (cerrada a los Aedas), su Rey dentro.
     let rey_a = e.rey_dentro(1, a);
     let c = e.comprar(rey_a, a, "metalurgia_cobre");
     assert_eq!(e.rechazo("ana", c), rechazos::AEDAS_NO_HAY_AEDA);
-    // Solo el Rey o el Gobernador, dentro: el Rey de la Facción 1 no manda en B, y el de la 2 fuera de B tampoco compra.
     let c = e.comprar(rey_a, b, "metalurgia_cobre");
     assert_eq!(e.rechazo("ana", c), rechazos::NO_AUTORIZADO);
     e.ok("admin", Comando::ColocarHeroe { heroe: rey, ubicacion: militar::presencia::Ubicacion::Asentamiento(a as u32) });
     let c = e.comprar(rey, b, "metalurgia_cobre");
     assert_eq!(e.rechazo("bea", c), rechazos::NO_AUTORIZADO);
     e.ok("admin", Comando::ColocarHeroe { heroe: rey, ubicacion: militar::presencia::Ubicacion::Asentamiento(b as u32) });
-    // Comprada, ya no se vuelve a comprar.
     let c = e.comprar(rey, b, "metalurgia_cobre");
     e.ok("bea", c.clone());
     assert_eq!(e.rechazo("bea", c), rechazos::AEDAS_YA_APARECIDA);
-    // Una Era que no se vende (con el máximo bajado a 0 para la prueba: las Eras IV y V aún no existen).
     let mut e = todos_en_b(m, reglas_con(|r| r.aedas.orden_era_maximo_venta = 0));
     let b = e.b;
     let rey = e.rey_dentro(2, b);
@@ -418,7 +372,6 @@ fn rechazos_de_la_compra_sin_rastro() {
     e.n.avanzar_hasta(desde + DIA);
     let c = e.comprar(rey, b, "metalurgia_cobre");
     assert_eq!(e.rechazo("bea", c), rechazos::AEDAS_ERA_NO_VENDIBLE);
-    // Sin el oro del precio en el almacén de la plaza (con el factor subido para la prueba: la plaza recién fundada ya tiene oro de sobra para el de verdad).
     let mut e = todos_en_b(m, reglas_con(|r| r.aedas.factor_oro_venta = 1_000));
     let b = e.b;
     let rey = e.rey_dentro(2, b);
@@ -430,13 +383,10 @@ fn rechazos_de_la_compra_sin_rastro() {
     assert_eq!(e.rechazo("bea", c), rechazos::AEDAS_SIN_ORO);
 }
 
-// ───────────────────────────── 6. La foto y el determinismo ─────────────────────────────
-
 #[test]
 fn la_foto_lleva_los_aedas_y_su_evento() {
     let m = con_mundo!();
     let mut e = Escenario::nuevo(m, reglas());
-    // Hora a hora hasta que alguno vaya de camino: cuándo sale el primero depende del mundo (con el de 2026-10-28, más tarde que a las 7 h).
     let mut t = 7 * HORA;
     while !e.n.aedas().iter().any(|x| x.plan.is_some()) && t < 3 * DIA {
         e.n.avanzar_hasta(t);
@@ -452,7 +402,6 @@ fn la_foto_lleva_los_aedas_y_su_evento() {
     assert_eq!(vuelta.hash(), e.n.estado().hash());
     assert_eq!(vuelta.aedas, e.n.estado().aedas);
     assert_eq!(vuelta.cola.volcar().iter().filter(|x| x.carga == Carga::Aeda && vuelta.generaciones.es_vigente(x.clave)).count(), 3, "su evento viaja en la cola");
-    // Cada campo de un Aeda cambia el hash.
     let base = e.n.estado().hash();
     let cambios: Vec<Box<dyn Fn(&mut Estado)>> = vec![
         Box::new(|s| s.aedas[0].posicion.x += 1),
@@ -469,7 +418,6 @@ fn la_foto_lleva_los_aedas_y_su_evento() {
     }
 }
 
-/// Dos plazas, el cobre descubierto, la puerta de B cerrada y abierta, una compra y tres días.
 fn guion(m: &M, n: Nucleo, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> Nucleo {
     let mut e = Escenario::en(n, m);
     let b = e.b;
@@ -519,8 +467,6 @@ fn los_aedas_dan_el_mismo_mundo_de_una_vez_a_trozos_y_tras_una_foto() {
     cortado.apagar().unwrap();
 }
 
-// ───────────────────────────── 7. Por la sesión ─────────────────────────────
-
 #[tokio::test]
 async fn por_la_sesion_el_rey_compra_al_aeda_de_su_plaza_y_su_faccion_oye_la_venta() {
     use comun::sesion::*;
@@ -528,7 +474,6 @@ async fn por_la_sesion_el_rey_compra_al_aeda_de_su_plaza_y_su_faccion_oye_la_ven
     let m = con_mundo!();
     let mut e = todos_en_b(m, reglas());
     let (a, b) = (e.a, e.b);
-    // Por la sesión se juega con un héroe de verdad: «bea» crea el suyo, entra en la Facción 2, el fundador le cede el trono y la administración lo pone dentro de B.
     let r = e.ord("bea", Comando::CrearHeroe { cuenta: "bea".into(), campamento: 0, controlador: militar::heroe::Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() });
     let rey = r.creadas[0];
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: rey, faccion: Some(2) });
@@ -556,9 +501,6 @@ async fn por_la_sesion_el_rey_compra_al_aeda_de_su_plaza_y_su_faccion_oye_la_ven
     assert!(n.tecnologia().de(r, 2).aparecidas.contiene(r.buscar("metalurgia_cobre").unwrap()));
 }
 
-// ───────────────────────────── 6G: lo que ve cada ámbito ─────────────────────────────
-
-/// Las entidades de una lista de mensajes del servidor (fotos y deltas), en orden, con la clave de su ámbito.
 fn cuerpos(mensajes: &[contrato::v1::mensaje_de_servidor::Cuerpo]) -> Vec<(String, contrato::v1::entidad::Cuerpo)> {
     use contrato::v1::mensaje_de_servidor::Cuerpo as M;
     let ambito = |a: &Option<contrato::v1::Ambito>| contrato::almacen::clave_de_ambito(a);
@@ -573,16 +515,11 @@ fn cuerpos(mensajes: &[contrato::v1::mensaje_de_servidor::Cuerpo]) -> Vec<(Strin
     v
 }
 
-/// La `CambiarVista` del mapa entero.
 fn vista_de_todo() -> contrato::v1::mensaje_de_cliente::Cuerpo {
     use contrato::v1 as pb;
     pb::mensaje_de_cliente::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: 0, y: 0 }), max: Some(pb::Punto { x: 100_000_000, y: 100_000_000 }) }), ..Default::default() })
 }
 
-/// 6G por el WebSocket real, con la metalurgia del cobre descubierta por la Facción 1 y revelada a la 2 por los tres Aedas parados en su plaza B. **HEROE**: la forma pública del estado de
-/// tecnología (la Era, el logro cumplido como hecho del mundo, el descubrimiento ya cantado con su descubridora y, desde el 2026-11-06, los contadores en curso), sin logros por tecnología. **FACCION**: las tecnologías de la
-/// propia, con el detalle de la revelada (descubridora y qué condiciones del hito cumple); nunca las de la otra. **VISTA**: los Aedas que se ven, redactados (su plaza; ni hasta cuándo, ni adónde, ni
-/// dónde estuvieron); quien no los ve, no los recibe. **ADMIN**: el estado entero con los contadores, y los Aedas enteros, que se ponen al día cuando cambian sin que cambie la versión.
 #[tokio::test]
 async fn por_la_sesion_cada_ambito_lleva_lo_suyo_de_la_tecnologia_y_de_los_aedas_y_nada_de_lo_ajeno() {
     use comun::sesion::*;
@@ -604,7 +541,6 @@ async fn por_la_sesion_cada_ambito_lleva_lo_suyo_de_la_tecnologia_y_de_los_aedas
     let w = arrancar_con(e.n).await;
     let tec_de = |x: &Cuerpo| if let Cuerpo::Tecnologias(t) = x { Some(t.clone()) } else { None };
 
-    // bea (Facción 2): su HEROE, su FACCION y su plaza; después, su VISTA del mapa entero.
     let (mut c, _, mut recibido) = w.conectar(hola("ok:bea", TipoCliente::ClienteUnity)).await;
     c.enviar(vista_de_todo()).await;
     recibido.push(c.esperar().await.cuerpo.unwrap());
@@ -635,7 +571,6 @@ async fn por_la_sesion_cada_ambito_lleva_lo_suyo_de_la_tecnologia_y_de_los_aedas
     assert!(!todo.iter().any(|(_, x)| matches!(x, Cuerpo::AedaResidente(_) | Cuerpo::Alijo(_))));
     c.cerrar().await;
 
-    // ana (Facción 1), con la vista del mapa entero, no ve a los Aedas de B ni las tecnologías de la 2.
     let (mut c, _, mut recibido) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
     c.enviar(vista_de_todo()).await;
     recibido.push(c.esperar().await.cuerpo.unwrap());
@@ -645,7 +580,6 @@ async fn por_la_sesion_cada_ambito_lleva_lo_suyo_de_la_tecnologia_y_de_los_aedas
     assert!(f1.len() == 1 && f1[0].faccion_id == "f-1" && f1[0].aparecidas.contains(&"metalurgia_cobre".to_owned()), "{f1:?}");
     c.cerrar().await;
 
-    // ADMIN: entero, y al día cuando un Aeda cambia (la estancia acaba: sin otra plaza que los acepte, esperan otra) sin que cambie la versión.
     let (mut adm, _, recibido) = w.conectar(hola("ok:admin", TipoCliente::ClienteAdminWeb)).await;
     let todo = cuerpos(&recibido);
     let t = todo.iter().find_map(|(_, x)| if let Cuerpo::EstadoTecnologia(t) = x { Some(t) } else { None }).expect("el estado entero en ADMIN");
@@ -674,7 +608,6 @@ fn las_ordenes_de_administracion_de_prueba_dan_monedas_llenan_el_fondo_y_colocan
     let rey = x.n.facciones().find(|f| f.id == 1).and_then(|f| f.rey).unwrap();
     let t = x.n.ahora() + MIN;
     x.n.avanzar_hasta(t);
-    // Monedas al héroe y al fondo de la plaza; solo la administración y solo cantidades positivas.
     let monedas0 = x.n.heroe(rey).unwrap().heroe.monedas;
     assert_eq!(x.rechazo("ana", Comando::DarMonedas { heroe: rey, cantidad: 10 }), rechazos::NO_AUTORIZADO);
     assert_eq!(x.rechazo("admin", Comando::DarMonedas { heroe: rey, cantidad: 0 }), rechazos::CANTIDAD_NO_POSITIVA);
@@ -685,7 +618,6 @@ fn las_ordenes_de_administracion_de_prueba_dan_monedas_llenan_el_fondo_y_colocan
     assert_eq!(x.rechazo("admin", Comando::DarFondoMonedas { asentamiento: a, cantidad: -5 }), rechazos::CANTIDAD_NO_POSITIVA);
     x.ok("admin", Comando::DarFondoMonedas { asentamiento: a, cantidad: 1_000 });
     assert_eq!(x.n.estado().asentamientos[&a].forja.fondo, fondo0 + 1_000);
-    // Un itinerante: el más cercano se para en la plaza con su estancia entera; repetirlo deja al mismo.
     assert!(x.en_plaza(b).is_empty());
     let r = x.ord("admin", Comando::ColocarAeda { asentamiento: b, residente: false });
     assert!(r.aceptada(), "{r:?}");
@@ -694,7 +626,6 @@ fn las_ordenes_de_administracion_de_prueba_dan_monedas_llenan_el_fondo_y_colocan
     let total = x.n.aedas().len();
     assert_eq!(x.ord("admin", Comando::ColocarAeda { asentamiento: b, residente: false }).creadas, vec![u64::from(aeda)]);
     assert_eq!(x.n.aedas().len(), total, "no nace otro");
-    // Un residente: llega a la plaza aunque no tenga Palacio.
     let r = x.ord("admin", Comando::ColocarAeda { asentamiento: a, residente: true });
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(x.n.estado().residentes.de_plaza(a as u32).iter().map(|r| u64::from(r.id)).collect::<Vec<_>>(), r.creadas);

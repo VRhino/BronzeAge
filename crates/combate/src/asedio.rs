@@ -1,29 +1,16 @@
-//! El asedio de una plaza con números (Combate §6): el orden de las ramas y a quién hiere. Las consecuencias de que la plaza caiga (saqueo,
-//! desalojo, derrota de Facción) están en `conquista`.
-//!
-//! # El multiplicador del recinto
-//! Quien resuelve un asedio con números le da el **multiplicador del defensor**: el de la plaza (`asentamiento::recintos::multiplicador_defensivo`, Murallas §9.1) cuando se
-//! asedia una plaza, y [`SIN_RECINTO`] (1,0) cuando no hay recinto que valga —la avanzada, cuya fortaleza son sus guarniciones de serie, K16—. El multiplicador es una
-//! constante de la plaza en ese instante: no consume tirada, así que un asedio sin recinto es bit a bit el de antes.
-
 use crate::datos::Reglas;
 use crate::resolucion::{resolver_combate, Bando, Informe};
 use asentamiento::datos::UNO;
 use base::Rng;
 use militar::HeroeId;
 
-/// El multiplicador del defensor cuando no hay recinto que cuente (columna, caravana, avanzada o plaza sin muralla): 1,0 (ppm).
 pub const SIN_RECINTO: i64 = UNO;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asedio {
-    /// La plaza fue conquistada hace menos de `proteccionMinutos`: rebota sin combate ni tirada.
     Protegida,
-    /// Sin atacantes con soldados: «sin nadie con quien combatir», no cae.
     SinAtacantes,
-    /// Sin defensores con soldados: cae sin combate y sin tirada.
     CaeSinCombate,
-    /// Combate con números; la plaza cae si gana el atacante.
     Combate(Informe),
 }
 
@@ -37,9 +24,6 @@ impl Asedio {
     }
 }
 
-/// Resuelve un asedio. Las ramas sin combate **no consumen aleatoriedad**: una partida sin asedios hace las mismas llamadas al generador que
-/// antes de existir los asedios. Cuentan los defensores y atacantes **con soldados**: un héroe sin escuadras no basta para abrir el combate,
-/// aunque sí suma su poder cuando lo hay. `multiplicador_defensor` (ppm) multiplica solo el poder del defensor, además de la ventaja del defensor.
 pub fn resolver_asedio(r: &Reglas, protegida: bool, atacante: Bando, defensor: Bando, multiplicador_defensor: i64, rng: &mut Rng) -> Asedio {
     if protegida {
         return Asedio::Protegida;
@@ -54,8 +38,6 @@ pub fn resolver_asedio(r: &Reglas, protegida: bool, atacante: Bando, defensor: B
     Asedio::Combate(resolver_combate(r, atacante, defensor, multiplicador_defensor, rng).expect("los dos bandos tienen escuadras con soldados"))
 }
 
-/// Quiénes quedan heridos tras un asedio: si hubo combate real, los **defensores en persona** si la plaza cae, o **todos los participantes del
-/// ejército** si resiste (la derrota es de la columna, hayan entrado o no a la batalla). Sin combate, nadie.
 pub fn heridos_del_asedio(resultado: &Asedio, participantes_del_ejercito: &[HeroeId]) -> Vec<HeroeId> {
     match resultado {
         Asedio::Combate(i) if resultado.conquistada() => i.defensor.heroes.clone(),
@@ -129,7 +111,6 @@ mod pruebas {
     #[test]
     fn el_multiplicador_del_recinto_solo_cambia_el_poder_del_defensor_y_con_uno_es_el_de_antes() {
         let r = r();
-        // 12 arqueros con arco compuesto (los de una escuadra completa hasta la entrada 72): bastan sin muralla y no con una sola puerta.
         let mut compuesto = escuadra(1, 1, Tropa::ArquerosCompuesto);
         compuesto.cantidad = 12;
         let (a0, d0) = ([compuesto], [escuadra(2, 2, Tropa::MiliciaLanceros), escuadra(4, 2, Tropa::MiliciaLanceros)]);
@@ -142,7 +123,6 @@ mod pruebas {
         };
         let (sin, estado_sin) = resolver(SIN_RECINTO);
         assert_eq!(sin.ganador, Lado::Atacante, "sin muralla cae");
-        // Los ejemplos del documento (nivel 3, anillo entero): ×2,5 con una puerta, ×1,375 con cuatro y ×1,1875 con ocho.
         for (puertas, mult) in [(1, 2_500_000), (4, 1_375_000), (8, 1_187_500)] {
             let (con, estado_con) = resolver(mult);
             assert_eq!(con.atacante.poder, sin.atacante.poder, "{puertas} puertas: el atacante no cambia");

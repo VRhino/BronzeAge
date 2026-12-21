@@ -1,14 +1,3 @@
-//! La medida de carga del motor (2026-11-05, visibilidad de rendimiento, pedido del autor), en dos niveles. Hay dos clases de hilo y cada una mide lo suyo: el **hilo principal** (aplica las órdenes y
-//! avanza el mundo) lleva el [`Medidor`], y cada **repartidor** (con su réplica del núcleo y sus sesiones) anota su trozo en su [`Parte`]. El hilo principal cierra la ventana y junta lo suyo con lo de todas las partes.
-//! - **Lo básico**, encendido salvo `BRONZEAGE_CARGA=0` al arrancar: cuánto tiempo de pared estuvo trabajando el hilo principal y cada repartidor, cuánto de eso fue poner al día las `VISTA`, las órdenes
-//!   que atendió el motor con lo que tardó cada una (de que el hilo principal la saca de su fila a que el repartidor de la sesión deposita su resultado: media, p50, p95, p99 y la más lenta), cuántos mensajes
-//!   llegó a tener esperando en la fila, las sesiones, las que tienen `VISTA`, las réplicas que hubo que rehacer y lo que movieron por la red (de los contadores de `servidor::MetricasRed`). Son un par de
-//!   lecturas del reloj por mensaje.
-//! - **El detalle**, apagado salvo que la administración lo encienda en caliente (`POST /v1/admin/carga`): el tiempo de cada fase (del hilo principal y de los repartidores), las órdenes por tipo (las diez
-//!   más lentas), las órdenes rechazadas por tipo y código, las sesiones con el canal a medio llenar y, con la carpeta de la partida, una línea JSON por ventana en `carga.jsonl`.
-//!
-//! Cada [`CADA_MEDIDA`] de pared se cierra una ventana: escribe su línea `carga:` en el registro, la guarda como la última (la que devuelve `GET /v1/admin/carga`) y vuelve a cero.
-
 use serde_json::{json, Value};
 use servidor::MetricasRed;
 use std::collections::BTreeMap;
@@ -18,19 +7,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant as Pared, SystemTime, UNIX_EPOCH};
 
-/// Cada cuánto (de pared) se cierra una ventana de la medida.
 pub const CADA_MEDIDA: Duration = Duration::from_secs(10);
 
-/// El historial de la medida con el detalle encendido, una línea JSON por ventana, junto a la carpeta `mundo/` de la partida.
 pub const HISTORIAL_DE_CARGA: &str = "carga.jsonl";
 
-/// Cuántos tipos de orden lleva el detalle de cada ventana (los más lentos por su tiempo total).
 const TIPOS_EN_DETALLE: usize = 10;
 
-/// Cuántos rechazos (tipo de orden y código) lleva el detalle de cada ventana (los más frecuentes).
 const RECHAZOS_EN_DETALLE: usize = 20;
 
-/// Los contadores de red en un instante, para sacar la diferencia de una ventana.
 #[derive(Clone, Copy, Default)]
 struct Red {
     mensajes: u64,
@@ -48,34 +32,23 @@ impl Red {
     }
 }
 
-/// Lo que se acumula en una ventana.
 #[derive(Default)]
 struct Ventana {
     ocupado: Duration,
     vistas: Duration,
-    /// Las veces que un repartidor puso al día las vistas de sus sesiones (cada 250 ms de mundo y, con el reloj parado, en cada cambio).
     muestreos: u32,
-    /// Lo que tardó cada orden, en microsegundos.
     ordenes: Vec<u32>,
     fila_maxima: usize,
-    /// Sesiones que se descartaron porque su canal estaba lleno (cliente lento).
     descartadas: u32,
-    // Con el detalle:
     fases: BTreeMap<&'static str, Duration>,
-    /// Por tipo de orden: cuántas, tiempo total y la más lenta.
     por_tipo: BTreeMap<String, (u32, Duration, Duration)>,
-    /// El máximo de sesiones con el canal a medio llenar o más en un reparto.
     canales_medio_llenos: usize,
-    /// Las sesiones y las que tienen `VISTA` de un repartidor ahora mismo: se guardan, no se acumulan, y no se borran al cerrar la ventana.
     sesiones: usize,
     vistas_abiertas: usize,
-    /// Órdenes rechazadas, por tipo de orden y código del rechazo (solo con el detalle).
     rechazos: BTreeMap<(String, String), u32>,
-    /// Las veces que se rehízo la réplica de un repartidor.
     rehechas: u32,
 }
 
-/// Lo que comparten el hilo principal y los repartidores: si se mide y una ventana por repartidor (su mutex casi nunca tiene contienda).
 struct Compartido {
     activo: AtomicBool,
     detalle: AtomicBool,
@@ -95,7 +68,6 @@ impl Compartido {
         self.partes[indice].lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Saca la ventana de un repartidor y la deja a cero, salvo sus sesiones y vistas de ahora.
     fn vaciar(&self, indice: usize) -> Ventana {
         let mut v = self.ventana(indice);
         let nueva = Ventana { sesiones: v.sesiones, vistas_abiertas: v.vistas_abiertas, ..Ventana::default() };
@@ -103,16 +75,13 @@ impl Compartido {
     }
 }
 
-/// La medida de carga del hilo principal.
 pub(super) struct Medidor {
     c: Arc<Compartido>,
     desde: Pared,
     v: Ventana,
     red: Option<Arc<MetricasRed>>,
     red_antes: Red,
-    /// Dónde va el historial con el detalle encendido (`<carpeta de la partida>/carga.jsonl`).
     historial: Option<PathBuf>,
-    /// La última ventana cerrada, en JSON.
     ultima: Option<Value>,
 }
 
@@ -124,22 +93,18 @@ impl Medidor {
         Self { c: Arc::new(c), desde: Pared::now(), v: Ventana::default(), red, red_antes, historial, ultima: None }
     }
 
-    /// El manejador del repartidor `indice`, para que anote su trozo de la medida desde su hilo.
     pub fn parte(&self, indice: usize) -> Parte {
         Parte { c: self.c.clone(), indice }
     }
 
-    /// El instante de empezar a medir algo (`None` con la medida apagada: no se lee el reloj).
     pub fn inicio(&self) -> Option<Pared> {
         self.c.medir().then(Pared::now)
     }
 
-    /// Como [`Medidor::inicio`], solo con el detalle encendido.
     pub fn inicio_detalle(&self) -> Option<Pared> {
         self.c.con_detalle().then(Pared::now)
     }
 
-    /// ¿Está el detalle encendido y la medida activa?
     pub fn detalle(&self) -> bool {
         self.c.con_detalle()
     }
@@ -156,26 +121,22 @@ impl Medidor {
         }
     }
 
-    /// El tiempo de una fase del hilo principal (solo con el detalle: `inicio` viene de [`Medidor::inicio_detalle`]).
     pub fn fase(&mut self, nombre: &'static str, inicio: Option<Pared>) {
         if let Some(i) = inicio {
             *self.v.fases.entry(nombre).or_default() += i.elapsed();
         }
     }
 
-    /// Una orden rechazada (solo con el detalle).
     pub fn rechazo(&mut self, tipo: &str, codigo: &str) {
         *self.v.rechazos.entry((tipo.to_owned(), codigo.to_owned())).or_default() += 1;
     }
 
-    /// Se rehízo la réplica de un repartidor.
     pub fn rehecha(&mut self) {
         if self.c.medir() {
             self.v.rehechas += 1;
         }
     }
 
-    /// Enciende o apaga en caliente. Al cambiar empieza una ventana nueva.
     pub fn fijar(&mut self, activo: Option<bool>, detalle: Option<bool>) {
         let (antes_a, antes_d) = (self.c.activo.load(Ordering::Relaxed), self.c.detalle.load(Ordering::Relaxed));
         let (a, d) = (activo.unwrap_or(antes_a), detalle.unwrap_or(antes_d));
@@ -186,7 +147,6 @@ impl Medidor {
         }
     }
 
-    /// Lo que devuelve `GET /v1/admin/carga`.
     pub fn estado(&self) -> Value {
         json!({ "activo": self.c.activo.load(Ordering::Relaxed), "detalle": self.c.detalle.load(Ordering::Relaxed), "cada_s": CADA_MEDIDA.as_secs(), "ultima": self.ultima })
     }
@@ -200,7 +160,6 @@ impl Medidor {
         self.red_antes = self.red.as_deref().map(Red::de).unwrap_or_default();
     }
 
-    /// Cierra la ventana si toca: devuelve su línea del registro (ninguna sin sesiones ni órdenes) y, con el detalle, la apunta en el historial.
     pub fn cerrar_si_toca(&mut self) -> Option<String> {
         if !self.c.medir() {
             return None;
@@ -307,24 +266,20 @@ impl Medidor {
     }
 }
 
-/// El trozo de la medida de un repartidor: lo anota desde su hilo, en su propia ventana.
 pub(super) struct Parte {
     c: Arc<Compartido>,
     indice: usize,
 }
 
 impl Parte {
-    /// El instante de empezar a medir algo (`None` con la medida apagada: no se lee el reloj).
     pub fn inicio(&self) -> Option<Pared> {
         self.c.medir().then(Pared::now)
     }
 
-    /// Como [`Parte::inicio`], solo con el detalle encendido.
     pub fn inicio_detalle(&self) -> Option<Pared> {
         self.c.con_detalle().then(Pared::now)
     }
 
-    /// ¿Está el detalle encendido y la medida activa?
     pub fn detalle(&self) -> bool {
         self.c.con_detalle()
     }
@@ -345,15 +300,12 @@ impl Parte {
         self.c.ventana(self.indice).muestreos += 1;
     }
 
-    /// El tiempo de una fase del reparto (solo con el detalle: `inicio` viene de [`Parte::inicio_detalle`]).
     pub fn fase(&self, nombre: &'static str, inicio: Option<Pared>) {
         if let Some(i) = inicio {
             *self.c.ventana(self.indice).fases.entry(nombre).or_default() += i.elapsed();
         }
     }
 
-    /// Una orden cuyo resultado se acaba de depositar, con su tipo si el detalle está encendido. `recibida` es cuándo la sacó de la fila el hilo principal. No suma al ocupado: el tiempo incluye la espera entre
-    /// hilos, y lo que trabaja cada hilo se anota aparte con `ocupado`.
     pub fn orden(&self, recibida: Option<Pared>, tipo: Option<String>) {
         let Some(i) = recibida else { return };
         let tardo = i.elapsed();
@@ -378,7 +330,6 @@ impl Parte {
         v.canales_medio_llenos = v.canales_medio_llenos.max(cuantos);
     }
 
-    /// Las sesiones y las que tienen `VISTA` de este repartidor ahora mismo.
     pub fn sesiones(&self, cuantas: usize, vistas: usize) {
         let mut v = self.c.ventana(self.indice);
         (v.sesiones, v.vistas_abiertas) = (cuantas, vistas);
@@ -390,7 +341,6 @@ fn redondear(x: f64, decimales: i32) -> f64 {
     (x * f).round() / f
 }
 
-/// El tipo de una orden del contrato para el detalle (`MarcharA`, `Construir`...): el nombre de la variante de su cuerpo.
 pub(super) fn tipo_de_orden(cuerpo: &Option<contrato::v1::orden::Cuerpo>) -> String {
     let Some(c) = cuerpo else { return "vacia".into() };
     let d = format!("{c:?}");
@@ -422,7 +372,6 @@ mod pruebas {
         m.rechazo("MarcharA", crate::comando::rechazos::NO_AUTORIZADO);
         red.bytes_crudos.fetch_add(2_000, Ordering::Relaxed);
         red.bytes_enviados.fetch_add(500, Ordering::Relaxed);
-        // Sin pasar la ventana, nada.
         assert!(m.cerrar_si_toca().is_none());
         m.desde -= CADA_MEDIDA;
         let linea = m.cerrar_si_toca().expect("la ventana se cierra");
@@ -439,7 +388,6 @@ mod pruebas {
         assert!(u["detalle"]["fases_ms"]["vistas"].as_f64().unwrap() >= 5.0, "{u}");
         let escrito = std::fs::read_to_string(&historial).unwrap();
         assert_eq!(escrito.lines().count(), 1);
-        // Apagada, ni mide ni cierra.
         m.fijar(Some(false), None);
         assert!(m.inicio().is_none());
         m.desde -= CADA_MEDIDA;

@@ -1,20 +1,12 @@
-//! La tienda de la Armería (D1): comprar y vender con las monedas del héroe (Objetos_Del_Heroe §3.3). Dónde se puede comprar y vender lo comprueba
-//! quien llama; si una tecnología está adoptada por la Facción de la plaza, también (`adoptada`).
-
 use crate::datos::{Catalogo, Tipo};
 use crate::inventario::{ErrorInventario, Inventario, Pieza};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorTienda {
-    /// Al meter en la mochila lo comprado (`NoCabe`: mochila llena) o al sacar de ella lo vendido.
     Inventario(ErrorInventario),
-    /// El objeto no está en el catálogo.
     Desconocido,
-    /// La tienda no lo vende: no es arma, armadura ni montura, su tier pasa de `tiendaHastaTier` o su ficha lleva `enTienda: false`.
     NoSeVende,
-    /// La Facción de la plaza no tiene adoptada la tecnología de su metal.
     MetalCerrado,
-    /// El héroe no tiene las monedas del precio.
     SinMonedas,
 }
 
@@ -24,8 +16,6 @@ impl From<ErrorInventario> for ErrorTienda {
     }
 }
 
-/// `comprar`: una pieza de la ficha al 100 %, a su precio. Solo armas, armaduras y monturas hasta `tiendaHastaTier`, con el metal abierto. Con la
-/// mochila llena se rechaza sin cobrar (D17).
 pub fn comprar(mochila: &mut Inventario, cat: &Catalogo, objeto: &str, monedas: &mut i64, adoptada: impl Fn(&str) -> bool) -> Result<(), ErrorTienda> {
     let ficha = cat.objetos.get(objeto).ok_or(ErrorTienda::Desconocido)?;
     let tecnologia = match &ficha.tipo {
@@ -47,8 +37,6 @@ pub fn comprar(mochila: &mut Inventario, cat: &Catalogo, objeto: &str, monedas: 
     Ok(())
 }
 
-/// `vender`: `cantidad` de la casilla `casilla`, cada una a `ventaPct` del precio de su ficha, hacia abajo; también una pieza forjada, porque la
-/// calidad no cambia el precio (D18). Devuelve lo que cobra el héroe, que ya está sumado a `monedas`.
 pub fn vender(mochila: &mut Inventario, cat: &Catalogo, casilla: u32, cantidad: u32, monedas: &mut i64) -> Result<i64, ErrorTienda> {
     let objeto = &mochila.casillas.get(&casilla).ok_or(ErrorInventario::SinCasilla)?.pieza.objeto;
     let ficha = cat.objetos.get(objeto).ok_or(ErrorTienda::Desconocido)?;

@@ -1,5 +1,3 @@
-//! Las reglas de 06 Â§3. `validar` consume el artefacto y devuelve el `Mundo` o la primera regla incumplida.
-
 use crate::{sha256_hex, ErrorMundo, Mundo, OpcionesValidacion, MILESIMAS, TAMANO_CELDA};
 use contrato::v1::*;
 use prost::Message;
@@ -7,11 +5,9 @@ use std::collections::{HashMap, HashSet};
 
 type R<T> = Result<T, ErrorMundo>;
 
-/// Reparto del estaÃ±o y el oro por anillo, en %: foco, frontera, lejana (Doc 1.9c).
 const REPARTO: [(&str, u32); 3] = [("foco", 5), ("frontera", 25), ("lejana", 70)];
 
 pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mundo> {
-    // 1. Hash del contenido (con `manifiesto.hash` vacÃ­o).
     let m = a.manifiesto.as_mut().ok_or(ErrorMundo::SinManifiesto)?;
     let declarado = std::mem::take(&mut m.hash);
     let obtenido = sha256_hex(&a.encode_to_vec());
@@ -19,9 +15,8 @@ pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mun
         return Err(ErrorMundo::HashDelContenido { esperado: declarado, obtenido });
     }
     a.manifiesto.as_mut().unwrap().hash = declarado;
-    a.navegacion.get_or_insert_with(Default::default); // sin grafo = grafo vacÃ­o
+    a.navegacion.get_or_insert_with(Default::default);
 
-    // 2. TamaÃ±o y rejilla.
     let m = a.manifiesto.as_ref().unwrap();
     let t = m.tamano.map_or((0, 0), |p| (p.x, p.y));
     if t.0 <= 0 || t.1 <= 0 {
@@ -35,7 +30,6 @@ pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mun
     let celda = TAMANO_CELDA as i64;
     let (columnas, filas) = (((t.0 + celda - 1) / celda) as usize, ((t.1 + celda - 1) / celda) as usize);
 
-    // 3. Capas: sha256 declarado y contenido de cada raster.
     let n = columnas * filas;
     let dim = (columnas as u32, filas as u32, TAMANO_CELDA);
     let u8s = (EncodingRaster::EncodingU8, n);
@@ -57,7 +51,6 @@ pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mun
     let transitable = capa("transitable", &a.transitable, (EncodingRaster::EncodingBits, n.div_ceil(8)))?;
     let u16s = |b: Vec<u8>| -> Vec<u16> { b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect() };
     let altura = u16s(altura_bytes);
-    // Opcional: sin coste, el servidor no suaviza las rutas. Con él, vale más de 0 justo en las celdas transitables.
     let coste = match &a.coste {
         Some(r) => u16s(raster("coste", m, r, dim, (EncodingRaster::EncodingU16Le, 2 * n))?),
         None => Vec::new(),
@@ -82,7 +75,6 @@ pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mun
         transitable, coste, vados, relieve: Default::default(), mar: Default::default(),
     };
 
-    // 4. Regiones y vectoriales.
     regiones(&mundo)?;
     ids_unicos(&mundo)?;
     grafo(&mundo)?;
@@ -95,7 +87,6 @@ pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mun
     Ok(mundo)
 }
 
-/// Comprueba sha256 de la capa contra el manifiesto, dimensiones, encoding y longitud; devuelve los datos descomprimidos.
 fn raster(nombre: &'static str, m: &Manifiesto, r: &Raster, dim: (u32, u32, u32), (enc, largo): (EncodingRaster, usize)) -> R<Vec<u8>> {
     let mut declaradas = m.capas.iter().filter(|c| c.nombre == nombre);
     let declarada = declaradas.next().ok_or(ErrorMundo::CapaSinDeclarar { capa: nombre })?;
@@ -114,7 +105,6 @@ fn raster(nombre: &'static str, m: &Manifiesto, r: &Raster, dim: (u32, u32, u32)
         return Err(ErrorMundo::RasterEncoding { capa: nombre, esperado: enc as i32, obtenido: r.encoding });
     }
     let datos = if r.zstd {
-        // `largo` acota la salida: un zstd que se expande mÃ¡s no pasa.
         zstd::bulk::decompress(&r.datos, largo).map_err(|e| ErrorMundo::RasterDescompresion { capa: nombre, detalle: e.to_string() })?
     } else {
         r.datos.clone()
@@ -125,7 +115,6 @@ fn raster(nombre: &'static str, m: &Manifiesto, r: &Raster, dim: (u32, u32, u32)
     Ok(datos)
 }
 
-/// Todo id del raster `region` es el de una región de `regiones`.
 fn regiones(m: &Mundo) -> R<()> {
     let mut existe = [false; 256];
     for r in m.regiones() {
@@ -170,7 +159,6 @@ fn grafo(m: &Mundo) -> R<()> {
     for e in &g.aristas {
         for nodo in [e.a, e.b] {
             let &(x, y) = pos.get(&nodo).ok_or(ErrorMundo::AristaConNodoInexistente { a: e.a, b: e.b, nodo })?;
-            // El nodo de un vado está en el cauce (cerrado) justo en el punto del vado (2026-11-18).
             if !m.pisable_en(x, y) {
                 return Err(ErrorMundo::AristaNoTransitable { a: e.a, b: e.b, nodo, posicion: (x, y) });
             }
@@ -179,7 +167,6 @@ fn grafo(m: &Mundo) -> R<()> {
     Ok(())
 }
 
-/// Nodos de recurso, campamentos, bandidos y alijos: dentro del mundo, fuera del agua y en celda transitable.
 fn en_tierra(m: &Mundo) -> R<()> {
     let comprobar = |coleccion: &'static str, id: &str, p: &Option<Punto>| -> R<()> {
         let p = p.ok_or_else(|| ErrorMundo::SinPosicion { coleccion, id: id.into() })?;
@@ -207,7 +194,6 @@ fn en_tierra(m: &Mundo) -> R<()> {
     Ok(())
 }
 
-/// Cada alijo trae una sola cosa (Generacion_Del_Mundo §12): oro o un recurso de fundar, en cantidad positiva.
 fn alijos(m: &Mundo) -> R<()> {
     match m.alijos().iter().find(|a| !matches!(a.recurso.as_str(), "oro" | "madera" | "piedra" | "trigo") || a.cantidad <= 0) {
         Some(a) => Err(ErrorMundo::AlijoInvalido { id: a.id.clone(), recurso: a.recurso.clone(), cantidad: a.cantidad }),
@@ -215,11 +201,10 @@ fn alijos(m: &Mundo) -> R<()> {
     }
 }
 
-/// Reparto por resto mayor (el empate lo gana el anillo que va antes: foco, frontera, lejana).
 pub(crate) fn cuotas(total: u32) -> [u32; 3] {
     let mut cuota = REPARTO.map(|(_, pct)| total * pct / 100);
     let mut orden = [0, 1, 2];
-    orden.sort_by_key(|&i| std::cmp::Reverse(total * REPARTO[i].1 % 100)); // sort estable
+    orden.sort_by_key(|&i| std::cmp::Reverse(total * REPARTO[i].1 % 100));
     for &i in orden.iter().take((total - cuota.iter().sum::<u32>()) as usize) {
         cuota[i] += 1;
     }
@@ -232,7 +217,6 @@ fn cuotas_de_metales(m: &Mundo) -> R<()> {
         for n in m.nodos().iter().filter(|n| n.tipo == tipo) {
             let i = REPARTO.iter().position(|(a, _)| Some(*a) == n.anillo.as_deref());
             let i = i.ok_or_else(|| ErrorMundo::AnilloInvalido { tipo: tipo.into(), id: n.id.clone(), anillo: n.anillo.clone() })?;
-            // El anillo declarado es el del ráster en su posición: el reparto que se valida es el que se juega (hallazgo 55). REPARTO va en el orden del enum.
             if n.posicion.and_then(|p| m.anillo_en(p.x, p.y)).map(|a| a as usize) != Some(i + 1) {
                 return Err(ErrorMundo::AnilloNoCoincide { tipo: tipo.into(), id: n.id.clone(), anillo: REPARTO[i].0 });
             }
@@ -248,12 +232,8 @@ fn cuotas_de_metales(m: &Mundo) -> R<()> {
     Ok(())
 }
 
-/// Lo más cerca del trazo de un río que puede quedar un nodo, en milésimas: lo que pide el motor para levantar su pueblo con el río navegable (`ORILLA_RIO`: 1,5 u de media
-/// anchura más 1,27 u del radio del pueblo de `TAMANOS_MAPA`), redondeado. El generador deja 3 u.
 pub(crate) const ORILLA_NODO: i64 = 2_800;
 
-/// Ningún nodo en la orilla de un río (2026-11-29): antes el motor los dejaba sin explotar y el aviso de viabilidad de una fundación los contaba. Los tramos van en una
-/// rejilla de [`TAMANO_CELDA`], ensanchados en [`ORILLA_NODO`]: cada nodo solo mira los de su celda.
 fn nodos_fuera_de_la_orilla(m: &Mundo) -> R<()> {
     let lado = TAMANO_CELDA as i64;
     let mut celdas: HashMap<(i64, i64), Vec<(Punto, Punto)>> = HashMap::new();
@@ -289,7 +269,6 @@ fn distancia(a: Punto, b: Punto) -> i64 {
     dx.hypot(dy) as i64
 }
 
-/// Parcelas: bosque existente y separaciÃ³n â‰¥ `minima` entre todas (rejilla de lado `minima`: solo se miran las vecinas).
 fn parcelas(m: &Mundo, minima: i64) -> R<()> {
     let bosques: HashSet<&str> = m.bosques().iter().map(|b| b.id.as_str()).collect();
     let mut rejilla: HashMap<(i64, i64), Vec<&ParcelaBosque>> = HashMap::new();
@@ -314,7 +293,7 @@ fn campamentos(m: &Mundo, minima: i64) -> R<()> {
     let cs = m.campamentos();
     for (i, b) in cs.iter().enumerate() {
         for a in &cs[..i] {
-            let d = distancia(a.posicion.unwrap(), b.posicion.unwrap()); // posiciÃ³n ya comprobada en `en_tierra`
+            let d = distancia(a.posicion.unwrap(), b.posicion.unwrap());
             if d < minima {
                 return Err(ErrorMundo::CampamentosCercanos { a: a.id.clone(), b: b.id.clone(), distancia: d, minima });
             }

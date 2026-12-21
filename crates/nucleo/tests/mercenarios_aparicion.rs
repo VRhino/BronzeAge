@@ -1,6 +1,3 @@
-//! Los mercenarios que crea el motor (diseño «mercenarios al motor», paso 4; Mercenarios_Por_Contrato §3.1): nacen sin cuenta y ofrecidos (mínimo por campamento y uno por humano que entra),
-//! el menos apto se retira al pasar del máximo, y al acabar su contrato vuelven a su campamento y se ofrecen de nuevo. Sobre el artefacto de mundo real; se omiten si no está.
-
 mod comun;
 
 use base::{Instante, MS_POR_MINUTO};
@@ -27,12 +24,10 @@ macro_rules! con_mundo {
     };
 }
 
-/// Los ofrecidos del tablón del campamento `c`, por id.
 fn ofrecidos(n: &Nucleo, c: u32) -> Vec<u64> {
     n.estado().contratos.ofertas.iter().filter(|(_, o)| o.campamento == c).map(|(&h, _)| h).collect()
 }
 
-/// Los héroes del motor (sin cuenta) que hay, por id.
 fn del_motor(n: &Nucleo) -> Vec<u64> {
     n.heroes().filter(|h| h.cuenta.is_empty()).map(|h| h.heroe.id).collect()
 }
@@ -41,7 +36,6 @@ fn campamentos(m: &M) -> u32 {
     m.0.campamentos().len() as u32
 }
 
-/// Las reglas con el mínimo de ofrecidos, el máximo y los que nacen por humano que se pidan.
 fn con(minimo: u32, maximo: u32, por_humano: u32) -> impl FnOnce(&mut nucleo::Reglas) {
     move |r| {
         let a = &mut Arc::make_mut(&mut r.economia.contratos).aparicion;
@@ -49,7 +43,6 @@ fn con(minimo: u32, maximo: u32, por_humano: u32) -> impl FnOnce(&mut nucleo::Re
     }
 }
 
-/// Facción 1 con su Rey a la puerta del campamento 0 con oro y su plaza, y la plaza de la Facción 2: lo que hace falta para contratar.
 fn con_rey(m: &M, mut n: Nucleo) -> (Nucleo, u64) {
     let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
     let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));
@@ -114,7 +107,6 @@ fn al_pasar_del_maximo_se_va_el_menos_apto_sin_dejar_rastro() {
     let n = mc::nucleo_con_aparicion(m, con(3, 4, 1));
     let ids = ofrecidos(&n, 0);
     assert_eq!(ids.len(), 3);
-    // Uno con su ficha, sus esperas y su lealtad que el menos apto se llevaría; los niveles dicen quién es el peor.
     let (peor, otros) = (ids[0], [ids[1], ids[2]]);
     let (mut n, _dir) = mc::retocado(m, &n, |e| {
         e.militar.heroes.get_mut(&peor).unwrap().heroe.nivel = 1;
@@ -123,7 +115,6 @@ fn al_pasar_del_maximo_se_va_el_menos_apto_sin_dejar_rastro() {
         }
         e.contratos.esperas.insert((peor, mercenarios::Contratante::Faccion(1)), 1_000);
     });
-    // Un humano entra en el campamento 0: nace uno (4), y otro más pasaría del máximo.
     mc::heroe_en(&mut n, "ana", 0, Controlador::Humano);
     assert_eq!(ofrecidos(&n, 0).len(), 4);
     mc::heroe_en(&mut n, "beto", 0, Controlador::Humano);
@@ -141,7 +132,6 @@ fn al_pasar_del_maximo_se_va_el_menos_apto_sin_dejar_rastro() {
     }
 }
 
-/// El Rey contrata a un mercenario del campamento 0 para su servicio personal y le manda guardar la plaza: con «Contigo» se sumaría a su columna, y estas pruebas son de lo que pasa al acabar el contrato.
 fn contratar_uno(n: &mut Nucleo, rey: u64) -> u64 {
     let mercenario = ofrecidos(n, 0)[0];
     let r = mc::contratar(n, rey, mercenario, Trabajo::ServicioPersonal, Some(1), None);
@@ -150,9 +140,7 @@ fn contratar_uno(n: &mut Nucleo, rey: u64) -> u64 {
     mercenario
 }
 
-/// La administración saca al mercenario del campamento 0 y lo manda lejos; llega allí.
 fn llevar_lejos(n: &mut Nucleo, m: &M, mercenario: u64) {
-    // Contratado a la puerta, ya va en la columna de su comandante: se separa; si no, sale del campamento.
     if n.estado().ejercito_de_heroe(mercenario).is_some() {
         mc::ok(n, "admin", Comando::SepararseDelEjercito { heroe: mercenario });
     } else {
@@ -201,7 +189,6 @@ fn al_acabar_el_contrato_lejos_el_mercenario_viaja_a_su_campamento_entra_y_se_of
 #[test]
 fn dos_ejecuciones_iguales_dan_el_mismo_estado() {
     let m = con_mundo!();
-    // Los ids de petición van fijos: los de `mc::dar` salen de un contador del binario y cambiarían entre una ejecución y otra.
     let correr = || {
         let mut n = mc::nucleo_con_aparicion(m, con(3, 4, 1));
         for (i, cuenta) in ["ana", "beto", "carla"].into_iter().enumerate() {

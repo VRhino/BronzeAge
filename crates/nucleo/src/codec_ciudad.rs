@@ -1,19 +1,3 @@
-//! Serialización canónica de la ciudad de una plaza (`trazado::Ciudad`) para el hash y las fotos. Se guarda lo único persistente
-//! (semilla, parámetros, piezas en su orden de construcción); el suelo ocupado y la red de calles se **derivan** al leer
-//! (`Ciudad::desde_partes`). Los **recintos de muralla no se guardan aquí** (desde BAN20): viven en la economía de la plaza (`codec_economia`) y la ciudad los
-//! recibe, ya proyectados, al leerla (`leer`). Cada estructura se desestructura **entera** (sin `..`): si el crate añade un campo, esto deja de compilar y
-//! obliga a decidir cómo se guarda.
-//!
-//! Formato (little endian, el de `codec`): `layout_version u32 · semilla u64 · parámetros{largo_fila_min i32, largo_fila_max i32,
-//! radio_afueras_min_ul i32, ancho_banda_afueras_ul i32, separacion_minima_anclas i32, separacion_seguridad_anclas i32, ancho_calle i32,
-//! cap_corredor_urbano u16, cap_corredor_afueras u16, fondo_manzana i32, nivel_gate_anclas u8, radio_inicial_ul i32,
-//! crecimiento_por_edificio_ul i32, maximo_por_nivel_ul 5 × i32, viviendas_iniciales u32} · piezas{n u64 · n × pieza}`. Una pieza: `id u32 · tipo u16 ·
-//! categoría u8 · rol u8 · rect{col i32, row i32, ancho i32, alto i32} · rotado bool · ancla_llena bool · semilla_saturada bool`.
-//! Categoría: Afueras 0, Genérico 1, Residencial 2, Industria 3, Militar 4, Mercado 5. Rol: Normal 0, Centro 1, Ancla primaria 2, Ancla
-//! de saturación 3.
-//!
-//! Una foto con otra `LAYOUT_VERSION` se **rechaza**: las huellas y la red se derivan de la geometría y se reinterpretarían en silencio.
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use asentamiento::catalogo::TIPOS;
 use trazado::{Categoria, Ciudad, Parametros, Pieza, Recinto, Rect, Rol, LAYOUT_VERSION};
@@ -105,7 +89,6 @@ pub(crate) fn escribir(w: &mut Escritor, c: &Ciudad) {
     }
 }
 
-/// Lee la ciudad con los `recintos` ya derivados de la economía de la plaza (`asentamiento::recintos::proyeccion`).
 pub(crate) fn leer(r: &mut Lector, recintos: Vec<Recinto>) -> Result<Ciudad, ErrorFormato> {
     let version = r.u32()?;
     if version != LAYOUT_VERSION {
@@ -129,7 +112,6 @@ pub(crate) fn leer(r: &mut Lector, recintos: Vec<Recinto>) -> Result<Ciudad, Err
         maximo_por_nivel_ul: [r.i32()?, r.i32()?, r.i32()?, r.i32()?, r.i32()?],
         viviendas_iniciales: r.u32()?,
     };
-    // Valores con los que la geometría dividiría por cero o no avanzaría: una foto así está corrupta.
     if params.largo_fila_min < 1 || params.largo_fila_max < params.largo_fila_min || params.ancho_calle < 1 || params.fondo_manzana < 1 || params.separacion_minima_anclas < 1 {
         return Err(ErrorFormato("parámetros de la ciudad inválidos"));
     }

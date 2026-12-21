@@ -1,8 +1,3 @@
-//! Quién entra en la batalla y el comandante en el ticket (entrada 82; Combate §3.1, Batalla_Unity_Ciclo §4): con más héroes que plazas entran
-//! primero los humanos, luego los mercenarios de los Séquitos por rondas (uno por comandante presente, en la prioridad que cada uno fijó) y al final los demás bots; un bando sin humanos se
-//! ordena como siempre. El comando `priorizar_sequito` fija esa prioridad. La ordenación es pura (`combate::seleccion`) y se prueba con datos; las pruebas sobre el mundo real (artefacto
-//! `generador/salida/mundo/mundo-*.bin`; se omiten si no está) montan un combate con números en campo abierto y la batalla de Unity.
-
 mod comun;
 
 use base::{Instante, Punto, MS_POR_MINUTO};
@@ -33,8 +28,6 @@ macro_rules! con_mundo {
     };
 }
 
-// ───────────────────────────── 1. La ordenación, con datos ─────────────────────────────
-
 fn humano(heroe: u64, nivel: u32, poder: i64) -> Candidato {
     Candidato { heroe, nivel, poder, humano: true, sequito: None }
 }
@@ -43,12 +36,10 @@ fn bot(heroe: u64, nivel: u32, poder: i64) -> Candidato {
     Candidato { heroe, nivel, poder, humano: false, sequito: None }
 }
 
-/// Un mercenario del Séquito de `comandante`, en el puesto `puesto` de su prioridad.
 fn mercenario(heroe: u64, nivel: u32, poder: i64, comandante: u64, puesto: usize) -> Candidato {
     Candidato { heroe, nivel, poder, humano: false, sequito: Some((comandante, puesto)) }
 }
 
-/// El orden de siempre (Combate §3.1), tal como estaba antes del Séquito: nivel, poder, id.
 fn orden_de_siempre(candidatos: &[Candidato], tope: usize) -> (Vec<u64>, Vec<u64>) {
     let mut v = candidatos.to_vec();
     v.sort_by(|a, b| b.nivel.cmp(&a.nivel).then(b.poder.cmp(&a.poder)).then(a.heroe.cmp(&b.heroe)));
@@ -62,7 +53,6 @@ fn entran(candidatos: &[Candidato], tope: usize) -> Vec<u64> {
 
 #[test]
 fn los_humanos_entran_primero_y_entre_ellos_en_el_orden_de_siempre() {
-    // El bot es el de más nivel y más poder; aun así, con dos humanos y un solo hueco más allá de ellos, es el que se aparta.
     let cs = [bot(1, 9, 900), humano(2, 1, 10), humano(3, 3, 5), humano(4, 3, 50)];
     let s = seleccionar(&cs, 3);
     assert_eq!(s.entran, vec![4, 3, 2], "humanos por nivel, luego poder, luego id");
@@ -71,7 +61,6 @@ fn los_humanos_entran_primero_y_entre_ellos_en_el_orden_de_siempre() {
 
 #[test]
 fn los_mercenarios_de_los_sequitos_entran_por_rondas_en_la_prioridad_de_cada_comandante_y_los_demas_bots_al_final() {
-    // A (nivel 5) y B (nivel 4); el Séquito de A, con su prioridad (el de id 22 primero); el de B; y un bot suelto, el de más nivel de todos.
     let cs = [
         humano(11, 4, 10),
         humano(10, 5, 10),
@@ -83,7 +72,6 @@ fn los_mercenarios_de_los_sequitos_entran_por_rondas_en_la_prioridad_de_cada_com
         bot(40, 99, 999),
     ];
     let s = seleccionar(&cs, 15);
-    // Humanos (A, B); ronda 1: el primero de A y el primero de B; ronda 2: el segundo de cada uno; ronda 3: el tercero de A; los demás bots.
     assert_eq!(s.entran, vec![10, 11, 22, 30, 20, 31, 21, 40]);
     assert!(s.apartados.is_empty());
 }
@@ -113,21 +101,18 @@ fn un_comandante_con_cuatro_mercenarios_llena_su_bando_de_campo_abierto() {
 
 #[test]
 fn el_que_falta_cede_su_ronda_al_siguiente_de_su_comandante() {
-    // Del Séquito de A solo están el segundo y el tercero de su prioridad (el primero está destacado en otra parte): entran en las rondas 1 y 2.
     let cs = [humano(10, 1, 1), humano(11, 1, 1), mercenario(21, 1, 1, 10, 1), mercenario(22, 1, 1, 10, 2), mercenario(30, 1, 1, 11, 0)];
     assert_eq!(entran(&cs, 15), vec![10, 11, 21, 30, 22]);
 }
 
 #[test]
 fn un_mercenario_sin_su_comandante_en_el_bando_va_con_los_demas_bots() {
-    // El comandante 10 no está entre los candidatos (herido, o su mercenario va destacado sin él): su mercenario no es del Séquito aquí, y entra por nivel y poder con los bots.
     let cs = [humano(11, 1, 1), mercenario(20, 5, 5, 10, 0), mercenario(30, 1, 1, 11, 0), bot(40, 3, 3)];
     assert_eq!(entran(&cs, 15), vec![11, 30, 20, 40]);
 }
 
 #[test]
 fn un_bando_sin_humanos_se_ordena_exactamente_como_hoy() {
-    // Cientos de bandos de bots (mercenarios de Séquito incluidos, con comandantes que no están en el bando), con todos los topes: el mismo orden y los mismos apartados que antes.
     let mut semilla = 0x2545_f491_u64;
     let mut azar = |n: u64| {
         semilla = semilla.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
@@ -157,9 +142,6 @@ fn con_humanos_pero_sin_sequitos_van_los_humanos_y_luego_los_bots_en_el_orden_de
     assert_eq!(entran(&cs, 15), vec![4, 2, 1, 5, 3]);
 }
 
-// ───────────────────────────── 2. El mundo real ─────────────────────────────
-
-/// Facción 1 (humana) con su Rey y su plaza, y la plaza de la Facción 2 en guerra con ella.
 struct E {
     n: Nucleo,
 }
@@ -175,12 +157,10 @@ impl E {
         E { n }
     }
 
-    /// Un jugador de la Facción 1 con oro en el carro a la puerta del campamento 0.
     fn comandante(&mut self, cuenta: &str) -> u64 {
         mc::firmante(&mut self.n, cuenta, 1, 0, mc::ORO, Controlador::Humano)
     }
 
-    /// El jugador `cmd` contrata a un mercenario nuevo a siete días para su Séquito.
     fn con_mercenario(&mut self, cmd: u64) -> u64 {
         let cuenta = self.n.heroe(cmd).unwrap().cuenta.clone();
         let nombre = format!("bot-{cuenta}-{}", self.n.sequito_de(cmd).len());
@@ -190,14 +170,12 @@ impl E {
         bot
     }
 
-    /// Como [`E::con_mercenario`], pero con una escuadra de espadachines: el motor lo lleva «Contigo» a la columna de su comandante, con su escuadra, y devuelve (mercenario, escuadra).
     fn con_mercenario_de_campo(&mut self, cmd: u64) -> (u64, u64) {
         let cuenta = self.n.heroe(cmd).unwrap().cuenta.clone();
         let nombre = format!("bot-{cuenta}-{}", self.n.sequito_de(cmd).len());
         let bot = mc::mercenario_ofrecido(&mut self.n, &nombre, 0);
         let unidades = militar::Reglas::cargar().tropas.tropa(Tropa::EspadachinesBronce).unidades;
         let escuadra = mc::ok(&mut self.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::EspadachinesBronce, cantidad: unidades }).creadas[0];
-        // Quien va en la columna de otro no paga con su carro: paga con monedas.
         mc::ok(&mut self.n, "admin", Comando::DarMonedas { heroe: cmd, cantidad: 1_000_000 });
         let r = mc::dar(&mut self.n, &cuenta, Comando::ContratarMercenario { heroe: cmd, mercenario: bot, trabajo: Trabajo::ServicioPersonal, plazo: Some(7), residencia: None, pagar_con: Some(PagarCon::Monedas) });
         assert!(r.aceptada(), "{r:?}");
@@ -205,17 +183,14 @@ impl E {
         (bot, escuadra)
     }
 
-    /// La cuenta de `h`; un mercenario no la tiene y quien lo mueve es la administración.
     fn cuenta(&self, h: u64) -> String {
         let cuenta = self.n.heroe(h).expect("existe").cuenta.clone();
         if cuenta.is_empty() { "admin".to_owned() } else { cuenta }
     }
 
-    /// Da a `heroe` una escuadra de `tropa` y la saca del campamento 0 en su propia columna.
     fn salir(&mut self, heroe: u64, tropa: Tropa, politica: Politica) -> u64 {
         let cuenta = self.cuenta(heroe);
         let unidades = militar::Reglas::cargar().tropas.tropa(tropa).unidades;
-        // Un firmante espera a la puerta, en su columna; un bot ofrecido ya está dentro.
         if self.n.heroe(heroe).unwrap().columna.is_some() {
             mc::ok(&mut self.n, &cuenta, Comando::EntrarEnCampamento { campamento: 0, heroe });
         }
@@ -224,7 +199,6 @@ impl E {
         escuadra
     }
 
-    /// La columna se aleja del campamento y un ejército de la Facción 2 le sale al paso. Devuelve el héroe enemigo.
     fn enemigo_al_paso(&mut self, m: &M, columna: u64) -> u64 {
         let lejos = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
         let cuenta = self.cuenta(self.n.ejercito(columna).unwrap().columna.lider);
@@ -237,7 +211,6 @@ impl E {
         lider
     }
 
-    /// `heroe` (jugador o bot) sale con su escuadra y se une a la columna `columna`.
     fn unir(&mut self, heroe: u64, tropa: Tropa, columna: u64) -> u64 {
         let escuadra = self.salir(heroe, tropa, Politica::Rechazar);
         let cuenta = self.cuenta(heroe);
@@ -246,8 +219,6 @@ impl E {
     }
 }
 
-/// Una columna de tres jugadores con un mercenario cada uno y un bot suelto de la Facción 1, y un ejército de la Facción 2 al lado. Con el tope de 5 héroes de campo abierto entran los tres
-/// jugadores y dos mercenarios; los mercenarios y el bot suelto llevan tropa más fuerte que los jugadores: con el orden de siempre entrarían ellos.
 struct Cruce {
     humanos: [u64; 3],
     mercenarios: Vec<u64>,
@@ -263,10 +234,7 @@ fn cruce(m: &M) -> (Nucleo, Cruce) {
     al_cruce(e, m, humanos, &humanos, Some(suelto), |_, _| {})
 }
 
-/// Los jugadores `humanos` en una columna con los mercenarios que contratan sus `duenos` (uno por mercenario, en ese orden) y el bot `suelto`, lejos del campamento y con el ejército enemigo al
-/// lado. Los mercenarios se contratan con la columna ya formada y el motor los une a ella; `tras_contratar` ve el núcleo y los mercenarios antes de que se aleje.
 fn al_cruce(mut e: E, m: &M, humanos: [u64; 3], duenos: &[u64], suelto: Option<u64>, tras_contratar: impl FnOnce(&mut Nucleo, &[u64])) -> (Nucleo, Cruce) {
-    // El jugador «a» abre la columna, con la tropa más débil; los demás se le unen.
     let primera = e.salir(humanos[0], Tropa::MiliciaLanceros, Politica::Aceptar);
     let columna = e.n.heroe(humanos[0]).unwrap().columna.unwrap();
     let mut escuadras = vec![(humanos[0], primera)];
@@ -287,7 +255,6 @@ fn al_cruce(mut e: E, m: &M, humanos: [u64; 3], duenos: &[u64], suelto: Option<u
     (e.n, Cruce { humanos, mercenarios, escuadras, columna, atacante })
 }
 
-/// Quiénes de la columna combatieron al atacarla el ejército enemigo en `n` (los que cambiaron de escuadra), por id.
 fn combatieron(n: &mut Nucleo, c: &Cruce) -> Vec<u64> {
     let escuadra = |n: &Nucleo, h: u64, s: u64| n.heroe(h).unwrap().heroe.escuadras.iter().find(|x| x.id == s).cloned();
     let antes: Vec<_> = c.escuadras.iter().map(|&(h, s)| (h, s, escuadra(n, h, s))).collect();
@@ -310,7 +277,6 @@ fn en_campo_abierto_entran_los_humanos_luego_sus_mercenarios_por_rondas_y_al_fin
 
 #[test]
 fn el_orden_de_los_comandantes_en_la_ronda_es_el_de_los_humanos() {
-    // Si «c» sube de nivel, pasa a ser el primero de los jugadores: su mercenario abre la ronda y el del último (ahora «b») queda fuera.
     let m = con_mundo!();
     let (n, c) = cruce(m);
     let [a, b, cc] = c.humanos;
@@ -322,7 +288,6 @@ fn el_orden_de_los_comandantes_en_la_ronda_es_el_de_los_humanos() {
 
 #[test]
 fn con_dos_mercenarios_entra_el_que_su_comandante_puso_primero() {
-    // «a» tiene el Mando 10 y dos mercenarios; «b», uno. Con cinco plazas entran los tres jugadores y una ronda: el primero de «a» y el de «b».
     let m = con_mundo!();
     for el_segundo_primero in [false, true] {
         let mut e = E::nuevo(m, |_| {});
@@ -345,9 +310,6 @@ fn con_dos_mercenarios_entra_el_que_su_comandante_puso_primero() {
     }
 }
 
-// ───────────────────────────── 3. El comando de prioridad ─────────────────────────────
-
-/// Un jugador con el Mando 25 (tres plazas) y su Séquito lleno.
 fn con_tres(m: &M) -> (Nucleo, tempfile::TempDir, u64, [u64; 3]) {
     let mut e = E::nuevo(m, |_| {});
     let cmd = e.comandante("cmd");
@@ -385,11 +347,9 @@ fn el_comandante_fija_el_orden_de_su_sequito_y_lo_ve_en_ese_orden() {
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(n.sequito_de(cmd), vec![c, a, b]);
     assert_eq!(su_heroe(&n, cmd).sequito.iter().map(|x| x.mercenario_id.clone()).collect::<Vec<_>>(), vec![ids::heroe(c), ids::heroe(a), ids::heroe(b)], "la foto del comandante lo lleva en su orden");
-    // Lo mismo otra vez no cambia nada; otro orden, sí.
     mc::sin_cambios(&mut n, "cmd", Comando::PriorizarSequito { heroe: cmd, mercenarios: vec![c, a, b] });
     assert!(priorizar(&mut n, cmd, &[b, c, a]).aceptada());
     assert_eq!(n.sequito_de(cmd), vec![b, c, a]);
-    // Quien deja el Séquito sale de la lista y los demás conservan su orden.
     assert!(mc::dar(&mut n, "cmd", Comando::DespedirMercenario { heroe: cmd, mercenario: c }).aceptada());
     assert_eq!(n.sequito_de(cmd), vec![b, a]);
 }
@@ -403,7 +363,6 @@ fn la_lista_ha_de_ser_el_sequito_entero_sin_repetidos_y_solo_la_fija_su_comandan
     for lista in [vec![a, b], vec![], vec![a, b, c, ajeno], vec![a, b, ajeno], vec![a, a, b], vec![a, b, c, c], vec![a, b, c, otro]] {
         assert_eq!(priorizar_rechazado(&mut n, cmd, cmd, &lista), rechazos::MERCENARIO_LISTA_INVALIDA, "{lista:?}");
     }
-    // Quien no es comandante (sin Séquito) no fija nada, ni siquiera con la lista de otro; un bot, tampoco; ni se fija el Séquito de otro.
     assert_eq!(priorizar_rechazado(&mut n, otro, otro, &[a, b, c]), rechazos::MERCENARIO_LISTA_INVALIDA);
     assert_eq!(priorizar_rechazado(&mut n, otro, otro, &[]), rechazos::MERCENARIO_LISTA_INVALIDA);
     let bot = mc::firmante(&mut n, "bot-libre", 1, 0, mc::ORO, Controlador::Bot);
@@ -427,8 +386,6 @@ fn el_orden_de_prioridad_da_la_vuelta_por_la_foto() {
     assert_eq!(reabierto.sequito_de(cmd), vec![b, c, a]);
 }
 
-// ───────────────────────────── 4. El ticket de Unity ─────────────────────────────
-
 #[test]
 fn el_ticket_dice_el_comandante_de_cada_mercenario_y_la_composicion_se_cierra_al_abrir() {
     let m = con_mundo!();
@@ -451,7 +408,6 @@ fn el_ticket_dice_el_comandante_de_cada_mercenario_y_la_composicion_se_cierra_al
     mc::ok(&mut e.n, "otro", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Ejercito(columna), declara_guerra: false });
     let id = e.n.batallas().next().expect("se abrió una batalla").id;
 
-    // El ticket: el mercenario nombra a su comandante; el comandante y el héroe del enemigo, no.
     let t = batalla::ticket(&e.n, e.n.batalla(id).unwrap());
     let comandante = |lado: &pb::BattleSide, h: u64| lado.participantes.iter().find(|p| p.heroe_id == ids::heroe(h)).unwrap_or_else(|| panic!("{h} no está")).comandante_id.clone();
     let (atacante_, defensor) = (t.atacante.as_ref().unwrap(), t.defensor.as_ref().unwrap());
@@ -459,7 +415,6 @@ fn el_ticket_dice_el_comandante_de_cada_mercenario_y_la_composicion_se_cierra_al
     assert_eq!(comandante(defensor, cmd), None);
     assert_eq!(comandante(atacante_, lider), None);
 
-    // La composición se cierra al abrir: una batalla campal no admite a nadie de fuera, aunque sea un humano de la misma Facción, y quien ya combate, mercenario o no, no está en dos batallas: su columna queda bloqueada.
     let cuenta_tardio = e.cuenta(tardio);
     assert_eq!(mc::rechazo(&mut e.n, &cuenta_tardio, Comando::UnirseABatalla { heroe: tardio, batalla: id, lado: Some(Lado::Defensor), escuadras: vec![] }), rechazos::BATALLA_NADIE_DE_FUERA);
     let cuenta_cmd = e.cuenta(cmd);
@@ -471,7 +426,6 @@ fn el_ticket_dice_el_comandante_de_cada_mercenario_y_la_composicion_se_cierra_al
     assert!(b.incorporaciones.is_empty());
 }
 
-/// Los héroes del bando defensor en el ticket de la batalla que abre el ataque de `atacante` a `columna`, en su orden.
 fn defensores_del_ticket(n: &mut Nucleo, atacante: u64, columna: u64) -> Vec<u64> {
     mc::ok(n, "otro", Comando::Atacar { heroe: atacante, objetivo: ObjetivoAtaque::Ejercito(columna), declara_guerra: false });
     n.batallas().next().expect("se abrió una batalla").ticket.defensor.participantes.iter().map(|p| p.heroe).collect()
@@ -479,7 +433,6 @@ fn defensores_del_ticket(n: &mut Nucleo, atacante: u64, columna: u64) -> Vec<u64
 
 #[test]
 fn el_ticket_de_unity_lleva_al_bando_con_humanos_en_el_orden_de_entrada() {
-    // La columna va a, b, c, sus mercenarios y el bot suelto; «c» tiene más nivel y pasa a ser el primero de los jugadores, y su mercenario, el primero de la ronda.
     let m = con_mundo!();
     let mut e = E::nuevo(m, |r| r.batallas_en_unity = true);
     let humanos = ["a", "b", "c"].map(|c| e.comandante(c));
@@ -493,7 +446,6 @@ fn el_ticket_de_unity_lleva_al_bando_con_humanos_en_el_orden_de_entrada() {
 
 #[test]
 fn el_ticket_de_unity_de_un_bando_sin_humanos_va_como_venia() {
-    // Dos bots en una columna: el segundo tiene más nivel, y aun así el ticket los lleva en el orden de la columna.
     let m = con_mundo!();
     let mut e = E::nuevo(m, |r| r.batallas_en_unity = true);
     let [uno, otro] = ["uno", "otro-bot"].map(|c| mc::firmante(&mut e.n, c, 1, 0, mc::ORO, Controlador::Bot));

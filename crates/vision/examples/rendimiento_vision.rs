@@ -1,6 +1,3 @@
-//! Mide el muestreo con 10.000 móviles y 200 Facciones en el mundo real (2.667 × 2.000 u) y el barrido de lo explorado:
-//! `cargo run --release -p vision --example rendimiento_vision [-- ruta/mundo.bin]`
-//! Con ruta, la rejilla de la niebla sale de los límites del artefacto; sin ella, la del mundo real (534 × 400 celdas de 5 u).
 use base::{Plan, Punto, Rng, Vertice};
 use std::time::Instant;
 use vision::{diff, niebla_proyectada, radios, recorrido, rejilla, Donde, Mascara, Movil, Observador, Vision};
@@ -29,7 +26,6 @@ fn main() {
     };
     let planes: Vec<Plan> = (0..n_mov).map(|_| plan_al_azar(&mut rng)).collect();
     let plazas: Vec<Punto> = (0..n_plazas).map(|_| Punto::new(rng.por_debajo(2_667_000) as i64, rng.por_debajo(2_000_000) as i64)).collect();
-    // Peor caso: cada móvil es además un ojo de ejército de su Facción; más 1.000 plazas.
     let mut obs: Vec<Observador> = planes.iter().enumerate().map(|(i, p)| Observador::movil(i as u32 % n_fac, p, radios::EJERCITO)).collect();
     obs.extend(plazas.iter().enumerate().map(|(i, &p)| Observador::fijo(i as u32 % n_fac, p, 20_000)));
     let mov: Vec<Movil> = planes.iter().enumerate().map(|(i, p)| Movil::new(i as u64, i as u32 % n_fac, Donde::Plan(p))).collect();

@@ -1,20 +1,13 @@
-//! Amigos y bloqueados en el núcleo (Grupos_Y_Chat §5). El estado y la foto son de `crate::social`; la proyección, de `proyeccion::propios`.
-//!
-//! La amistad es mutua: se pide por nombre y el otro acepta (si los dos se piden, queda hecha). Bloquear rompe la amistad y quita las solicitudes entre los dos. Quien te tiene bloqueado no
-//! lo nota: tu solicitud se acepta como la de cualquiera y se queda sin llegar. Ninguna orden emite hechos: lo que cambia llega por el `Heroe` propio de cada uno.
-
 use super::*;
 use crate::social::Relaciones;
 use militar::heroe::Controlador;
 
 impl Nucleo {
-    /// «`a` tiene bloqueado a `b` o `b` a `a`»: lo mira el grupo (invitar, pedir entrar) (el chat lo mira con los bloqueados de la ficha de cada sesión).
     pub fn bloquea(&self, a: u64, b: u64) -> bool {
         let bloqueado = |de: u64, a_quien: u64| self.estado.social.get(&de).is_some_and(|r| r.bloqueados.contains(&a_quien));
         bloqueado(a, b) || bloqueado(b, a)
     }
 
-    /// Aplica `f` a las relaciones de `h`. Si dice que cambió algo, toca al héroe para que le llegue; el héroe sin ninguna relación no ocupa sitio en el estado.
     fn cambiar_relaciones(&mut self, h: u64, f: impl FnOnce(&mut Relaciones) -> bool) -> bool {
         let r = self.estado.social.entry(h).or_default();
         let cambio = f(r);
@@ -27,8 +20,7 @@ impl Nucleo {
         cambio
     }
 
-    /// El héroe de jugador de nombre `nombre` (sin distinguir mayúsculas, como el nombre único del héroe).
-    // shortcut: solo se encuentra al que eligió nombre al crearse (no al «Héroe N» de por defecto), y se recorre la tabla entera; con un índice por nombre si pesa.
+    // shortcut: solo se encuentra al que eligió nombre al crearse y se recorre la tabla entera, un índice por nombre si pesa.
     fn heroe_social(&self, nombre: &str) -> Result<u64, Respuesta> {
         let v = self.estado.version;
         let id = self.estado.militar.heroe_por_nombre(nombre.trim());
@@ -37,7 +29,6 @@ impl Nucleo {
         Ok(id)
     }
 
-    /// Rechaza al bot y al héroe que no es de un jugador (el sintético de la administración, el mercenario del motor).
     fn exigir_de_jugador(&self, id: u64) -> Result<(), Respuesta> {
         match self.heroe(id) {
             Some(h) if h.heroe.controlador != Controlador::Bot && !h.sintetico && !h.del_motor() => Ok(()),
@@ -45,7 +36,6 @@ impl Nucleo {
         }
     }
 
-    /// Hace amigos a `a` y a `b`, si ninguno está en el tope, y quita las solicitudes entre los dos en los dos sentidos.
     fn hacer_amigos(&mut self, a: u64, b: u64) -> Result<(), Respuesta> {
         let tope = self.estado.reglas.economia.social.max_amigos;
         if [a, b].iter().any(|h| self.estado.social.get(h).is_some_and(|r| r.amigos.len() >= tope)) {
@@ -56,7 +46,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Las cinco órdenes de amigos y bloqueados. `Ok(false)`: no cambia nada.
     pub(super) fn ejecutar_social(&mut self, p: &Peticion) -> Result<bool, Respuesta> {
         let v = self.estado.version;
         let reglas = self.estado.reglas.economia.social.clone();
@@ -86,7 +75,6 @@ impl Nucleo {
                 if !tuyas.enviadas.contains(&b) && tuyas.enviadas.len() >= reglas.max_solicitudes {
                     return Err(Respuesta::rechazo(rechazos::SOCIAL_TOPE_SOLICITUDES, format!("ya tienes {} solicitudes enviadas", reglas.max_solicitudes), v));
                 }
-                // Quien te bloqueó, o tiene la bandeja llena, no la recibe; tú la ves enviada igual.
                 let llega = !mias.bloqueados.contains(&a) && mias.recibidas.len() < reglas.max_solicitudes;
                 let enviada = self.cambiar_relaciones(a, |r| r.enviadas.insert(b));
                 let recibida = self.cambiar_relaciones(b, |r| llega && r.recibidas.insert(a));

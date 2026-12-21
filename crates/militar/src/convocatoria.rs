@@ -1,26 +1,15 @@
-//! La convocatoria (Doc 5.14.5, Presencia_Y_Convocatoria §9): un ejército **en preparación dentro** de una plaza o de un campamento, antes de
-//! salir. Nadie ha salido todavía: las escuadras siguen en su campamento y el almacén intacto, así que cancelar o separarse no devuelve nada.
-//! Espera **sin caducidad** hasta que el Líder parte o cancela. Partir es **todo o nada**.
-//!
-//! Aquí solo las reglas de quién convoca, quién se une y quién parte. Comprobar que cada uno «saldría con lo que eligió» (Liderazgo, almacén,
-//! reserva de trigo…) y sacar de verdad a la gente lo hace el núcleo, que simula la salida real; llega a estas funciones como una función
-//! que dice si puede salir.
-
 use crate::columna::Politica;
 use crate::datos::Reglas;
 use crate::presencia::Ubicacion;
 use crate::tipos::{AsentamientoId, CampamentoId, Carga, EscuadraId, FaccionId, HeroeId};
 use base::Instante;
 
-/// El lugar donde se prepara: una plaza o un campamento de mercenarios.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Lugar {
     Asentamiento(AsentamientoId),
     Campamento(CampamentoId),
 }
 
-/// Dónde está dentro un héroe, si está dentro de una plaza o un campamento. Una columna en el mapa, fuera del mundo o dentro de un pueblo o una avanzada (donde no se
-/// convoca) no es un lugar.
 pub fn lugar_de(ubicacion: Ubicacion) -> Option<Lugar> {
     match ubicacion {
         Ubicacion::Asentamiento(id) => Some(Lugar::Asentamiento(id)),
@@ -29,7 +18,6 @@ pub fn lugar_de(ubicacion: Ubicacion) -> Option<Lugar> {
     }
 }
 
-/// Con qué saldría un integrante: sus escuadras **en el orden en que quiere que entren en combate** y su carga.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Seleccion {
     pub escuadras: Vec<EscuadraId>,
@@ -39,12 +27,10 @@ pub struct Seleccion {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Integrante {
     pub heroe: HeroeId,
-    /// Decide la sucesión del mando.
     pub unido_en: Instante,
     pub seleccion: Seleccion,
 }
 
-/// Una petición de unión al Líder (política `Preguntar`): vive `vidaPeticionUnion` y el silencio vale como «no».
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Peticion {
     pub heroe: HeroeId,
@@ -53,51 +39,38 @@ pub struct Peticion {
     pub seleccion: Seleccion,
 }
 
-/// Quién quiere unirse y qué se sabe de él: lo reúne quien llama.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Aspirante {
     pub heroe: HeroeId,
     pub lugar: Option<Lugar>,
     pub faccion: Option<FaccionId>,
-    /// Ya va en alguna convocatoria (un héroe va como mucho en una).
     pub ya_en_convocatoria: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorConvocatoria {
-    /// Se convoca desde dentro de una plaza o de un campamento.
     FueraDeUnLugar,
-    /// Sin Facción no hay compañeros con quienes formar un ejército.
     SinFaccion,
     YaEnConvocatoria,
-    /// La política de una convocatoria es `Aceptar` o `Preguntar`, nunca `Rechazar`.
     PoliticaInvalida,
-    /// Solo se une quien está dentro del mismo lugar.
     OtroLugar,
-    /// Un ejército lo componen ciudadanos de una sola Facción.
     OtraFaccion,
     NoEstas,
-    /// El Líder no se separa de su ejército: lo cancela.
     ElLiderCancela,
     SoloElLider,
     NoHayPeticion,
     PeticionCaducada,
 }
 
-/// Qué pasó al pedir unirse.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Union {
-    /// Política `Aceptar`: ya está dentro.
     Unido,
-    /// Política `Preguntar`: queda una petición que caduca en `expira_en`.
     Pedida { expira_en: Instante },
 }
 
-/// Por qué no se parte. Es todo o nada: si falla, nadie sale y el mensaje dice quién y por qué.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorPartir<E> {
     SoloElLider,
-    /// El Líder tiene que ser el primero de los que siguen dentro.
     LiderFuera,
     NoPuedeSalir { heroe: HeroeId, motivo: E },
 }
@@ -108,21 +81,17 @@ pub struct Convocatoria {
     pub faccion: FaccionId,
     pub lugar: Lugar,
     pub lider: HeroeId,
-    /// `Aceptar` o `Preguntar`.
     pub politica: Politica,
-    /// El Líder primero.
     pub integrantes: Vec<Integrante>,
     pub peticiones: Vec<Peticion>,
     pub creada_en: Instante,
 }
 
-/// La convocatoria en la que ya va este héroe, si va en alguna.
 pub fn convocatoria_de(convocatorias: &[Convocatoria], heroe: HeroeId) -> Option<&Convocatoria> {
     convocatorias.iter().find(|c| c.integrantes.iter().any(|i| i.heroe == heroe))
 }
 
 impl Convocatoria {
-    /// `convocarEjercito`: un héroe dentro de un lugar, con Facción y sin otra convocatoria, convoca con él de Líder e integrante único.
     #[allow(clippy::too_many_arguments)]
     pub fn convocar(convocatorias: &[Convocatoria], id: u64, heroe: HeroeId, lugar: Option<Lugar>, faccion: Option<FaccionId>, politica: Politica, seleccion: Seleccion, ahora: Instante) -> Result<Self, ErrorConvocatoria> {
         let lugar = lugar.ok_or(ErrorConvocatoria::FueraDeUnLugar)?;
@@ -149,8 +118,6 @@ impl Convocatoria {
         Ok(())
     }
 
-    /// `unirseAConvocatoria`: con `Aceptar` entra ya (y quita su petición, si la había); con `Preguntar` deja una petición al Líder que vive
-    /// `vidaPeticionUnion`, barriendo de paso las caducadas y la suya anterior. Que pueda salir con `seleccion` lo ha comprobado quien llama.
     pub fn unirse(&mut self, r: &Reglas, a: &Aspirante, seleccion: Seleccion, ahora: Instante) -> Result<Union, ErrorConvocatoria> {
         self.exigir_puede_unirse(a)?;
         if self.politica == Politica::Aceptar {
@@ -163,8 +130,6 @@ impl Convocatoria {
         Ok(Union::Pedida { expira_en })
     }
 
-    /// Retira la petición que el Líder contesta: solo el Líder, con la petición viva («el silencio cuenta como un no»). Para aceptar, quien
-    /// llama **revalida todo** con la selección de la petición (sigue dentro, misma Facción, puede salir) y llama a [`Convocatoria::aceptar`].
     pub fn retirar_peticion(&mut self, lider: HeroeId, solicitante: HeroeId, ahora: Instante) -> Result<Peticion, ErrorConvocatoria> {
         if self.lider != lider {
             return Err(ErrorConvocatoria::SoloElLider);
@@ -176,7 +141,6 @@ impl Convocatoria {
         Ok(self.peticiones.remove(i))
     }
 
-    /// Une al que el Líder aceptó (ya revalidado).
     pub fn aceptar(&mut self, a: &Aspirante, seleccion: Seleccion, ahora: Instante) -> Result<(), ErrorConvocatoria> {
         self.exigir_puede_unirse(a)?;
         self.integrar(a.heroe, seleccion, ahora);
@@ -188,14 +152,12 @@ impl Convocatoria {
         self.integrantes.push(Integrante { heroe, unido_en: ahora, seleccion });
     }
 
-    /// Cada integrante, también el Líder, cambia **solo la suya**: el orden de sus escuadras es el orden con el que su columna sale y combate.
     pub fn cambiar_seleccion(&mut self, heroe: HeroeId, seleccion: Seleccion) -> Result<(), ErrorConvocatoria> {
         let i = self.integrantes.iter_mut().find(|i| i.heroe == heroe).ok_or(ErrorConvocatoria::NoEstas)?;
         i.seleccion = seleccion;
         Ok(())
     }
 
-    /// Un integrante se va mientras se prepara: sigue dentro del lugar, no hay nada que devolver. El Líder cancela.
     pub fn separarse(&mut self, heroe: HeroeId) -> Result<(), ErrorConvocatoria> {
         if !self.integrantes.iter().any(|i| i.heroe == heroe) {
             return Err(ErrorConvocatoria::NoEstas);
@@ -207,7 +169,6 @@ impl Convocatoria {
         Ok(())
     }
 
-    /// `cancelarConvocatoria`: solo el Líder; no mueve nada. Devuelve a quién avisar: los integrantes y también los que tenían una petición.
     pub fn cancelar(&self, lider: HeroeId) -> Result<Vec<HeroeId>, ErrorConvocatoria> {
         if self.lider != lider {
             return Err(ErrorConvocatoria::SoloElLider);
@@ -215,14 +176,10 @@ impl Convocatoria {
         Ok(self.integrantes.iter().map(|i| i.heroe).chain(self.peticiones.iter().map(|p| p.heroe)).collect())
     }
 
-    /// Los integrantes que siguen dentro del lugar (`dentro`): quien se fue o se desconectó no sale con los demás.
     pub fn integrantes_dentro(&self, dentro: &dyn Fn(HeroeId) -> bool) -> Vec<&Integrante> {
         self.integrantes.iter().filter(|i| dentro(i.heroe)).collect()
     }
 
-    /// `partirConvocatoria`: solo el Líder, que debe ser el **primero** de los que siguen dentro. Cada integrante de los de dentro, en orden,
-    /// tiene que poder salir con lo que eligió (`puede_salir`); si **alguien** no puede, no sale nadie y se dice quién y por qué. Si todo va
-    /// bien devuelve los que salen, el Líder primero. Los que ya no estaban dentro se quedan fuera de la salida.
     pub fn partir<E>(&self, quien: HeroeId, dentro: &dyn Fn(HeroeId) -> bool, puede_salir: &mut dyn FnMut(&Integrante) -> Result<(), E>) -> Result<Vec<&Integrante>, ErrorPartir<E>> {
         if self.lider != quien {
             return Err(ErrorPartir::SoloElLider);
@@ -320,7 +277,6 @@ mod pruebas {
         assert_eq!(c.unirse(&r, &aspirante(8), sel(&[3]), 0), Ok(Union::Pedida { expira_en: 10_000 }));
         assert_eq!(c.unirse(&r, &aspirante(9), sel(&[4]), 4_000), Ok(Union::Pedida { expira_en: 14_000 }));
         assert_eq!(c.integrantes.len(), 1, "preguntar no une todavía");
-        // La del 8 caducó; la del 9 se renueva; el 10 entra en la lista.
         c.unirse(&r, &aspirante(9), sel(&[5]), 12_000).unwrap();
         c.unirse(&r, &aspirante(10), sel(&[6]), 12_500).unwrap();
         assert_eq!(c.peticiones.iter().map(|p| (p.heroe, p.pedido_en, p.seleccion.clone())).collect::<Vec<_>>(), vec![(9, 12_000, sel(&[5])), (10, 12_500, sel(&[6]))]);
@@ -339,7 +295,6 @@ mod pruebas {
         assert!(c.peticiones.is_empty());
         assert_eq!(c.aceptar(&aspirante(8), p.seleccion, 9_999), Ok(()));
         assert_eq!(c.integrantes.len(), 2);
-        // Aceptar revalida: si ya no está dentro, no entra.
         assert_eq!(c.aceptar(&Aspirante { lugar: None, ..aspirante(11) }, sel(&[]), 0), Err(ErrorConvocatoria::OtroLugar));
     }
 

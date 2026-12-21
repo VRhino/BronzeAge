@@ -1,7 +1,3 @@
-//! Cuánto cuesta que los ojos graben lo que ven (4H T3d): el mundo real con nueve plazas y 300 columnas de 30 Facciones que marchan sin parar durante dos horas de mundo, con órdenes a cada rato
-//! (cada orden y cada llegada tocan la columna y la hacen barrer lo andado). Solo usa la API del núcleo de antes de T3d, para medirse igual contra la base:
-//! `cargo test --release -p nucleo --test coste_niebla -- --ignored --nocapture`. Se omite sin el artefacto de mundo real.
-
 mod comun;
 
 use base::{Punto, Rng, MS_POR_MINUTO};
@@ -11,12 +7,10 @@ use rutas::Rutas;
 use std::sync::Arc;
 use std::time::Instant;
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<(Arc<Mundo>, Arc<Rutas>)> {
     comun::real::mundo().cloned()
 }
 
-/// Un punto en tierra al azar dentro de `r` milésimas de `c`.
 fn en_tierra(m: &Mundo, rng: &mut Rng, c: Punto, r: i64) -> Punto {
     loop {
         let p = Punto::new(c.x + rng.por_debajo(2 * r as u64) as i64 - r, c.y + rng.por_debajo(2 * r as u64) as i64 - r);
@@ -39,7 +33,6 @@ fn coste_de_avanzar_dos_horas_con_300_columnas_que_marchan() {
     let mut n = Nucleo::nuevo(Arranque { reglas, ajustes: Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
     let mut rng = Rng::nuevo(11);
     let campamentos: Vec<Punto> = m.0.campamentos().iter().map(|c| c.posicion.map(|p| Punto::new(p.x, p.y)).unwrap()).collect();
-    // Una plaza por campamento, con su construcción automática en marcha (crecen, y con ellas su zona: lo que se ve de ellas cambia).
     for (i, &c) in campamentos.iter().enumerate() {
         let f = i as u32 + 1;
         let sitio = (0..8).map(|k| 50_000 + k * 10_000).flat_map(|r| (0..36).map(move |g| (r, g))).map(|(r, g): (i64, i64)| {

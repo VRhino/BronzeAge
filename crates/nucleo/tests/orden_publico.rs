@@ -1,6 +1,3 @@
-//! El orden público en el núcleo (Orden_Publico fase 1): lo que el núcleo le pasa al medidor de cada plaza (la guarnición propia, los Aedas residentes y la ocupación tras una
-//! conquista), el límite que deja una conquista y la foto. Sobre el artefacto de mundo real; se omiten si no está.
-
 mod comun;
 
 use base::{Instante, Punto, MS_POR_MINUTO};
@@ -46,9 +43,6 @@ fn factor(n: &Nucleo, plaza: u64, id: &str) -> Option<i64> {
     n.economia(plaza).unwrap().orden.calculo.factores.iter().find(|f| f.0 == id).map(|f| f.1)
 }
 
-// ───────────────────────────── La guarnición, los Aedas y la foto ─────────────────────────────
-
-/// Una plaza de la Facción 1 con su fundador (que reside en ella), el mundo real y nada más.
 fn plaza_sola(m: &comun::real::M) -> (Nucleo, u64, u64) {
     let mut n = Nucleo::nuevo(arranque(m, sin_bandidos()));
     let p = sitio_rico(&n, &m.0, 0, 1);
@@ -56,14 +50,12 @@ fn plaza_sola(m: &comun::real::M) -> (Nucleo, u64, u64) {
     (n, plaza, lider)
 }
 
-/// El núcleo de `n` con `retocar` aplicado a su estado, dos minutos después (el paso de minuto de la plaza recalcula el orden).
 fn con(m: &comun::real::M, n: &Nucleo, retocar: impl FnOnce(&mut Estado)) -> (Nucleo, tempfile::TempDir) {
     let (mut n, dir) = retocado(m, n, retocar);
     n.avanzar_hasta(n.ahora() + 2 * MIN);
     (n, dir)
 }
 
-/// Mete en la guarnición de la plaza una escuadra del héroe con `cantidad` soldados.
 fn guarnecer(e: &mut Estado, heroe: u64, id: u64, tropa: Tropa, cantidad: i64) {
     let mr = e.reglas.economia.militar.clone();
     let mut s = Escuadra::nueva(&mr, id, heroe, tropa, cantidad, None, 0);
@@ -80,13 +72,10 @@ fn g_es_el_liderazgo_de_la_guarnicion_propia_por_los_vivos_sobre_el_tamano_compl
         let (n, _dir) = con(m, &n, |e| retocar(e));
         n.economia(plaza).unwrap().orden.calculo.guarnicion
     };
-    // Una milicia (Liderazgo 14, 25 por escuadra) completa y con 10 vivos: 14.000 y 14.000 × 10 / 25 = 5.600. Unos leñadores (Liderazgo 7, 30 por escuadra) con 1 superviviente:
-    // 7.000 / 30 = 233 (se multiplica antes de dividir; al revés saldría 0).
     assert_eq!(g(&|_| {}), 0, "sin guarnición");
     assert_eq!(g(&|e| guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 25)), 14_000);
     assert_eq!(g(&|e| guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 10)), 5_600);
     assert_eq!(g(&|e| guarnecer(e, lider, 9_002, Tropa::Lenadores, 1)), 233);
-    // Se suman las escuadras, y una aniquilada no suma nada.
     assert_eq!(
         g(&|e| {
             guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 10);
@@ -95,7 +84,6 @@ fn g_es_el_liderazgo_de_la_guarnicion_propia_por_los_vivos_sobre_el_tamano_compl
         }),
         12_600
     );
-    // Lo que no es guarnición (la tropa en el campamento del héroe) tampoco.
     assert_eq!(g(&|e| {
         guarnecer(e, lider, 9_001, Tropa::MiliciaLanceros, 25);
         e.militar.heroes.get_mut(&lider).unwrap().heroe.escuadras[0].en_guarnicion = false;
@@ -117,7 +105,6 @@ fn los_aedas_residentes_suman_5_cada_uno_hasta_15() {
 fn la_foto_conserva_el_orden_de_la_plaza_con_su_calculo() {
     let m = con_mundo!();
     let (n, plaza, _) = plaza_sola(m);
-    // Con dos Aedas el objetivo está por encima del efectivo: sube poco a poco y la foto se hace con el efectivo a medias y su desglose.
     let (mut n, _dir) = con(m, &n, |e| (0..2).for_each(|_| { e.residentes.llega(plaza as u32, 1, 0); }));
     n.avanzar_hasta(n.ahora() + 10 * MIN);
     let antes = n.economia(plaza).unwrap().orden.clone();
@@ -129,15 +116,10 @@ fn la_foto_conserva_el_orden_de_la_plaza_con_su_calculo() {
     assert_eq!(vuelta.hash(), n.hash_estado());
 }
 
-// ───────────────────────────── La conquista ─────────────────────────────
-
-/// Dos plazas vecinas, la A de «ana» (Facción 1) y la B de «beto» (Facción 2) con su orden efectivo en `efectivo_b`, y un ejército de «ana» a la puerta de la B listo para
-/// asediarla: devuelve el núcleo, la B, el héroe de «ana» y el directorio de la foto.
 fn asedio(m: &comun::real::M, efectivo_b: i64) -> (Nucleo, u64, u64, u64, tempfile::TempDir) {
     asedio_con(m, efectivo_b, |_, _| {})
 }
 
-/// Como [`asedio`], con `retocar(estado, B)` aplicado a la vez que el efectivo de la B.
 fn asedio_con(m: &comun::real::M, efectivo_b: i64, retocar: impl FnOnce(&mut Estado, u64)) -> (Nucleo, u64, u64, u64, tempfile::TempDir) {
     let mut reglas = Reglas::default();
     let combate = std::sync::Arc::make_mut(&mut reglas.economia.combate);
@@ -156,7 +138,6 @@ fn asedio_con(m: &comun::real::M, efectivo_b: i64, retocar: impl FnOnce(&mut Est
     for plaza in [a, b] {
         n.avanzar_hasta(n.protegida_hasta(plaza).unwrap_or(0).max(n.ahora()));
     }
-    // El ejército de «ana» a 1 u de la puerta de la B, con tropa de sobra.
     let pos = n.estado().asentamientos[&b].posicion;
     let e = n.crear_ejercito(n.ahora(), "ana", 1, Punto::new(pos.x + 1_000, pos.y), 500, 350_000).unwrap();
     let h = n.ejercito(e).unwrap().columna.lider;
@@ -179,7 +160,6 @@ fn asedio_con(m: &comun::real::M, efectivo_b: i64, retocar: impl FnOnce(&mut Est
 #[test]
 fn la_conquista_deja_el_efectivo_entre_menos_40_y_mas_30_y_el_factor_conquista_dura_24_horas() {
     let m = con_mundo!();
-    // Una plaza que estaba muy mal queda en −40 y una que estaba muy bien, en +30 (en el instante de la conquista, antes del primer paso de minuto).
     for (antes, despues) in [(-90_000, -40_000), (90_000, 30_000), (10_000, 10_000)] {
         let (n, b, _, _, _dir) = asedio(m, antes);
         let a = &n.estado().asentamientos[&b];
@@ -198,11 +178,8 @@ fn la_conquista_deja_el_efectivo_entre_menos_40_y_mas_30_y_el_factor_conquista_d
     assert_eq!(n.estado().asentamientos[&b].protegida_hasta, None);
 }
 
-// ───────────────────────────── Los campamentos de descontento (fase 2) ─────────────────────────────
-
 use nucleo::{CampamentoBandidos, OrigenBandidos, SucesoCombate};
 
-/// Una plaza sola cuyo efectivo ni sube ni baja por su cuenta (para fijarlo donde se quiera) y con `ajustar` aplicado a las reglas del orden.
 fn plaza_congelada(m: &comun::real::M, ajustar: impl FnOnce(&mut asentamiento::orden::ReglasOrden)) -> (Nucleo, u64) {
     let mut reglas = sin_bandidos();
     let o = &mut std::sync::Arc::make_mut(&mut reglas.economia.datos).orden;
@@ -214,7 +191,6 @@ fn plaza_congelada(m: &comun::real::M, ajustar: impl FnOnce(&mut asentamiento::o
     (n, plaza)
 }
 
-/// El núcleo de `n` con el efectivo de la plaza en `efectivo` (y `retocar` aplicado), dos minutos después: el primer paso de minuto de la plaza ya ajustó sus plazos de descontento.
 fn con_efectivo(m: &comun::real::M, n: &Nucleo, plaza: u64, efectivo: i64, retocar: impl FnOnce(&mut Estado)) -> (Nucleo, tempfile::TempDir) {
     con(m, n, |e| {
         e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = efectivo;
@@ -226,7 +202,6 @@ fn descontentos(n: &Nucleo, plaza: u64) -> Vec<&CampamentoBandidos> {
     n.campamentos_de_bandidos().filter(|b| b.origen == OrigenBandidos::Descontento(plaza)).collect()
 }
 
-/// Las citas de descontento vigentes en la cola.
 fn citas(n: &Nucleo) -> Vec<(Instante, SucesoCombate)> {
     let e = n.estado();
     let mut v: Vec<_> = e.cola.volcar().into_iter().filter(|x| e.generaciones.es_vigente(x.clave)).filter_map(|x| match x.carga {
@@ -237,7 +212,6 @@ fn citas(n: &Nucleo) -> Vec<(Instante, SucesoCombate)> {
     v
 }
 
-/// Los hechos con ese código desde la versión `desde` (el registro de cambios no sobrevive a un reinicio desde foto).
 fn hechos(n: &Nucleo, desde: u64, codigo: &str) -> usize {
     n.cambios_desde(desde).expect("el registro llega a esa versión").flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).count()
 }
@@ -256,7 +230,6 @@ fn con_orden_de_menos_10_o_mejor_no_aparece_nada_ni_hay_cita() {
 fn en_descontento_aparece_el_primero_al_cumplirse_el_intervalo_y_no_antes_y_con_el_tope_lleno_no_hay_cita() {
     let m = con_mundo!();
     let (n, plaza) = plaza_congelada(m, |_| {});
-    // Orden −20: un campamento como mucho, cada 4 h desde que entra en el tramo (el primer paso de minuto tras bajar).
     let (mut n, _dir) = con_efectivo(m, &n, plaza, -20_000, |_| {});
     let (ancla, v0) = (n.estado().combate.descontento[&plaza].ancla.expect("entró en el tramo"), n.estado().version);
     assert!(ancla <= n.ahora());
@@ -284,7 +257,6 @@ fn el_tope_y_el_ritmo_dependen_del_tramo_y_el_sitio_cae_dentro_de_la_zona_a_12_u
         n.avanzar_hasta(n.ahora() + 12 * HORA);
         let vivos = descontentos(&n, plaza);
         assert_eq!(vivos.len(), tope, "orden {efectivo}");
-        // La zona crece con los edificios: sin caminos, el campamento cae en la corona de 12 u de su borde de entonces, así que a lo sumo en el radio de ahora.
         let radio = n.estado().asentamientos[&plaza].radio;
         for c in vivos {
             let d = c.posicion.dist(centro);
@@ -300,7 +272,6 @@ fn con_caminos_el_campamento_nace_a_entre_3_y_6_u_de_uno() {
     let m = con_mundo!();
     let (n0, plaza) = plaza_congelada(m, |_| {});
     let c = n0.estado().asentamientos[&plaza].posicion;
-    // Un camino recto a 16 u al este de la plaza, de punta a punta de su zona (extremos en unidades enteras).
     let x = (c.x / 1000 + 16) * 1000;
     let (a, b) = (Punto::new(x, (c.y / 1000 - 16) * 1000), Punto::new(x, (c.y / 1000 + 16) * 1000));
     let (mut n, _dir) = con_efectivo(m, &n0, plaza, -80_000, |e| {
@@ -338,7 +309,6 @@ fn el_nivel_del_campamento_sale_del_nivel_de_la_plaza() {
 #[test]
 fn sin_sitio_se_reintenta_a_los_30_minutos_sin_gastar_la_tirada_de_nivel() {
     let m = con_mundo!();
-    // Sin intentos no hay sitio válido nunca.
     let (n, plaza) = plaza_congelada(m, |o| o.ubicacion.intentos = 0);
     let (mut n, _dir) = con_efectivo(m, &n, plaza, -20_000, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.nivel = 2);
     let ancla = n.estado().combate.descontento[&plaza].ancla.unwrap();
@@ -364,18 +334,15 @@ fn al_cambiar_de_tramo_se_recalcula_con_la_misma_ancla_y_si_ya_venció_sale_uno_
     let mut n = n;
     n.avanzar_hasta(ancla + 90 * MIN);
     assert!(descontentos(&n, plaza).is_empty());
-    // Orden −50 (4 como mucho, uno por hora): con la ancla de hace 90 minutos ya venció; sale uno en el paso siguiente y no dos.
     let (mut n, _dir) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -50_000);
     let t = n.ahora();
     assert_eq!(descontentos(&n, plaza).len(), 1, "uno solo");
-    // Salió en el primer paso tras el cambio (con la ancla vieja, no una hora después de él) y es la ancla nueva.
     let ultima = n.estado().combate.descontento[&plaza].ancla.unwrap();
     assert!(ultima > ancla + 90 * MIN && ultima <= t, "{ultima} {t}");
     n.avanzar_hasta(ultima + HORA - 1);
     assert_eq!(descontentos(&n, plaza).len(), 1);
     n.avanzar_hasta(ultima + HORA);
     assert_eq!(descontentos(&n, plaza).len(), 2, "el siguiente, una hora después del primero");
-    // Salir del tramo y volver a entrar reinicia la ancla: no sale uno al entrar.
     let (n, _dir) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = 50_000);
     assert_eq!(n.estado().combate.descontento[&plaza].ancla, None);
     let (n, _dir) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -80_000);
@@ -395,7 +362,6 @@ fn bajado_el_tope_se_dispersa_uno_cada_2_horas_el_mas_antiguo_primero_sin_tocar_
     let otros = |n: &Nucleo| n.campamentos_de_bandidos().filter(|b| b.origen != OrigenBandidos::Descontento(plaza)).map(|b| b.id).collect::<Vec<_>>();
     let ajenos = otros(&n);
     assert!(n.campamentos_de_bandidos().any(|b| b.origen == OrigenBandidos::Fundacional(plaza)), "la plaza tiene sus fundacionales");
-    // El orden mejora a −30 (tope 2): cuatro de más, uno cada 2 h, desde el primer paso de minuto tras la mejora.
     let (mut n, _dir) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -30_000);
     let v0 = n.estado().version;
     let desde = n.estado().combate.descontento[&plaza].dispersa_en.expect("hay cita de dispersión") - 2 * HORA;
@@ -421,7 +387,6 @@ fn con_orden_de_menos_10_o_mejor_se_dispersan_todos_a_la_vez_y_empeorar_cancela_
     let (mut n, _dir) = con_efectivo(m, &n, plaza, -80_000, |_| {});
     n.avanzar_hasta(n.ahora() + 4 * HORA);
     assert_eq!(descontentos(&n, plaza).len(), 6);
-    // Con el orden en −5 todos se van, a la vez, a las 2 h.
     let (mut todos, _d1) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -5_000);
     let en = todos.estado().combate.descontento[&plaza].dispersa_en.unwrap();
     todos.avanzar_hasta(en - 1);
@@ -429,7 +394,6 @@ fn con_orden_de_menos_10_o_mejor_se_dispersan_todos_a_la_vez_y_empeorar_cancela_
     todos.avanzar_hasta(en);
     assert!(descontentos(&todos, plaza).is_empty());
     assert!(todos.estado().combate.descontento.is_empty() && citas(&todos).is_empty(), "sin tramo y sin campamentos no queda nada");
-    // Si el orden vuelve a empeorar antes, la dispersión se cancela.
     let (cancela, _d2) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -30_000);
     assert!(cancela.estado().combate.descontento[&plaza].dispersa_en.is_some());
     let (mut cancela, _d3) = con(m, &cancela, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -80_000);
@@ -454,7 +418,6 @@ fn la_conquista_dispersa_los_campamentos_de_descontento_sin_botin_y_reinicia_el_
     assert!(n.campamentos_de_bandidos().any(|c| c.origen == OrigenBandidos::Fundacional(b)), "el fundacional se queda");
     let v0 = n.estado().version;
     let d = &n.estado().combate.descontento[&b];
-    // El plazo empieza en la conquista: ni el ancla ni la cita vienen de antes.
     assert!(d.ancla.is_some_and(|a| a >= fin as Instante), "el ancla es la conquista");
     let aparece = d.aparece_en.expect("hay tramo con campamentos tras la conquista");
     assert_eq!(citas(&n), vec![(aparece, SucesoCombate::DescontentoAparece)]);
@@ -499,7 +462,6 @@ fn la_foto_conserva_la_cita_la_ancla_y_la_dispersion_y_dos_ejecuciones_dan_lo_mi
         (n, plaza, dir)
     };
     let (n, plaza, _dir) = marcha();
-    // Con la cita de aparición viva, y la de dispersión recién armada tras mejorar el orden.
     let (mut n, _d) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.orden.efectivo = -50_000);
     assert!(n.estado().combate.descontento[&plaza].dispersa_en.is_some() && n.estado().combate.descontento[&plaza].aparece_en.is_none() || descontentos(&n, plaza).len() <= 4);
     n.avanzar_hasta(n.ahora() + 10 * MIN);
@@ -509,13 +471,11 @@ fn la_foto_conserva_la_cita_la_ancla_y_la_dispersion_y_dos_ejecuciones_dan_lo_mi
     let vuelta = Estado::deserializar(&n.estado().serializar(), &reglas, n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.combate.descontento[&plaza], plazos);
     assert_eq!(vuelta.hash(), n.hash_estado());
-    // Reiniciar desde la foto y seguir da lo mismo que seguir sin reiniciar.
     let (mut reiniciado, _d2) = retocado(m, &n, |_| {});
     let hasta = n.ahora() + 6 * HORA;
     n.avanzar_hasta(hasta);
     reiniciado.avanzar_hasta(hasta);
     assert_eq!(reiniciado.hash_estado(), n.hash_estado());
-    // Y dos ejecuciones desde cero llegan al mismo estado.
     let (a, _, _da) = marcha();
     let (b, _, _db) = marcha();
     assert_eq!(a.hash_estado(), b.hash_estado());
@@ -526,7 +486,6 @@ fn la_foto_conserva_la_cita_la_ancla_y_la_dispersion_y_dos_ejecuciones_dan_lo_mi
 fn si_la_plaza_cae_en_ruinas_sus_campamentos_de_descontento_y_sus_citas_se_van_con_ella() {
     let m = con_mundo!();
     let (mut n, plaza) = plaza_congelada(m, |_| {});
-    // Sin auto-construcción no hay Leñera, ni madera para el mantenimiento: acaba en ruinas.
     assert!(n.aplicar_en(0, admin("pausa", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true })).aceptada());
     let (mut n, _dir) = con_efectivo(m, &n, plaza, -80_000, |_| {});
     n.avanzar_hasta(n.ahora() + 4 * HORA);
@@ -544,8 +503,6 @@ fn si_la_plaza_cae_en_ruinas_sus_campamentos_de_descontento_y_sus_citas_se_van_c
     assert!(hechos(&n, v0, "bandidos.campamento_disperso") >= 6, "se dispersan con la plaza");
 }
 
-// ───────────────────────────── Las resistencias y las ocupaciones (fase 3, cadencias) ─────────────────────────────
-
 use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, Etapa};
 use asentamiento::orden::{Incidente, TramoResistencia};
 use asentamiento::pueblos::{Cultivo, EstadoPueblo, Pueblo, Sitio};
@@ -560,7 +517,6 @@ fn avanzada(id: u64, etapa: Etapa) -> Avanzada {
     Avanzada { id, posicion: Punto::new(0, 0), etapa, estado: EstadoAvanzada::Operativa, obra: None, almacen: asentamiento::Almacen::nuevo(0), incidente: None }
 }
 
-/// Los incidentes de la plaza: (estructura, resistencia?) con su `desde`.
 fn incidentes(n: &Nucleo, plaza: u64) -> Vec<(u64, bool, Instante)> {
     let e = n.economia(plaza).unwrap();
     let mut v: Vec<_> = e.pueblos.iter().filter_map(|p| p.incidente.map(|i| (p.id, i))).chain(e.avanzadas.iter().filter_map(|a| a.incidente.map(|i| (a.id, i)))).map(|(id, i)| match i {
@@ -579,7 +535,6 @@ fn resistencias(n: &Nucleo, plaza: u64) -> usize {
     incidentes(n, plaza).iter().filter(|x| x.1).count()
 }
 
-/// Las citas de incidentes vigentes en la cola.
 fn citas_de_incidentes(n: &Nucleo) -> Vec<(Instante, SucesoCombate)> {
     let e = n.estado();
     let mut v: Vec<_> = e.cola.volcar().into_iter().filter(|x| e.generaciones.es_vigente(x.clave)).filter_map(|x| match x.carga {
@@ -590,7 +545,6 @@ fn citas_de_incidentes(n: &Nucleo) -> Vec<(Instante, SucesoCombate)> {
     v
 }
 
-/// Una plaza congelada con esas estructuras y ese efectivo (`ajustar` retoca las reglas del orden). Devuelve el núcleo dos minutos después.
 fn con_estructuras(m: &comun::real::M, efectivo: i64, extractores: u64, aldeas: u64, atalayas: u64, fuertes: u64, ajustar: impl FnOnce(&mut asentamiento::orden::ReglasOrden)) -> (Nucleo, u64, tempfile::TempDir) {
     let (n, plaza) = plaza_congelada(m, ajustar);
     let (n, dir) = con_efectivo(m, &n, plaza, efectivo, |e| {
@@ -603,12 +557,10 @@ fn con_estructuras(m: &comun::real::M, efectivo: i64, extractores: u64, aldeas: 
     (n, plaza, dir)
 }
 
-/// Sin resistencias (tope 0 en todo el rango), para medir solo las ocupaciones.
 fn sin_resistencias(o: &mut asentamiento::orden::ReglasOrden) {
     o.cadencias.resistencias = vec![TramoResistencia { desde: -100_000, tope: 0 }];
 }
 
-/// Sin ocupaciones (el umbral por debajo de todo), para medir solo las resistencias.
 fn sin_ocupaciones(o: &mut asentamiento::orden::ReglasOrden) {
     o.cadencias.ocupacion_bajo_de = -100_001;
 }
@@ -668,15 +620,12 @@ fn si_sobran_se_retira_una_cada_2_horas_la_mas_antigua_primero() {
 #[test]
 fn nunca_una_resistencia_sobre_la_ultima_aldea_sin_incidente() {
     let m = con_mundo!();
-    // Una sola aldea: nada, aunque el tramo admita dos.
     let (mut n, plaza, _dir) = con_estructuras(m, -80_000, 0, 1, 0, 0, sin_ocupaciones);
     n.avanzar_hasta(n.ahora() + 12 * HORA);
     assert_eq!(resistencias(&n, plaza), 0);
-    // Dos aldeas: solo una de las dos, aunque el tope sea 2.
     let (mut n, plaza, _dir) = con_estructuras(m, -80_000, 0, 2, 0, 0, sin_ocupaciones);
     n.avanzar_hasta(n.ahora() + 12 * HORA);
     assert_eq!(resistencias(&n, plaza), 1);
-    // Con un extractor sí llegan las dos: la aldea que queda y el extractor.
     let (mut n, plaza, _dir) = con_estructuras(m, -80_000, 1, 2, 0, 0, sin_ocupaciones);
     n.avanzar_hasta(n.ahora() + 12 * HORA);
     assert_eq!(resistencias(&n, plaza), 2);
@@ -700,7 +649,6 @@ fn la_ocupacion_llega_tras_4_horas_seguidas_bajo_70_un_intento_cada_4_horas_y_co
     assert_eq!(ocupadas(&n, plaza), 2);
     n.avanzar_hasta(ancla + 24 * HORA);
     assert_eq!(ocupadas(&n, plaza), 2, "el tope es 2");
-    // La gravedad es la del orden de ese instante (−80: media).
     let eco = n.economia(plaza).unwrap();
     assert!(eco.pueblos.iter().filter_map(|p| p.incidente).chain(eco.avanzadas.iter().filter_map(|a| a.incidente)).all(|i| matches!(i, Incidente::Ocupacion { gravedad: 2, .. })));
 }
@@ -711,7 +659,6 @@ fn fuertes_y_ciudadelas_nunca_se_ocupan_y_sin_objetivo_no_hay_intento() {
     let (mut n, plaza, _dir) = con_estructuras(m, -80_000, 0, 0, 0, 4, sin_resistencias);
     n.avanzar_hasta(n.ahora() + 24 * HORA);
     assert!(incidentes(&n, plaza).is_empty());
-    // Sin acumular: aparece un objetivo y el intento llega en su turno, de uno en uno.
     let (n2, _d) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.avanzadas.extend([avanzada(9_500, Etapa::Atalaya), avanzada(9_501, Etapa::Atalaya)]));
     let mut n2 = n2;
     n2.avanzar_hasta(n2.ahora() + 4 * HORA + MIN);
@@ -837,11 +784,8 @@ fn la_foto_a_mitad_de_los_plazos_y_dos_ejecuciones_dan_lo_mismo() {
     assert_eq!(a.hash_estado(), b.hash_estado());
 }
 
-// ───────────────────────────── La plaza tomada: sus efectos (fase 4, bloque A) ─────────────────────────────
-
 use asentamiento::asentamiento::Tomada;
 
-/// Pone la plaza tomada desde `desde`, con el nivel que tenga ahora como reservado.
 fn tomar(e: &mut Estado, plaza: u64, desde: Instante) {
     let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
     eco.tomada = Some(Tomada { desde, suelo_poblacion: 20, nivel_reservado: eco.nivel_actual() });
@@ -859,7 +803,6 @@ fn una_plaza_tomada_cuenta_en_el_cupo_de_su_nivel_reservado_y_al_dejar_de_estarl
     };
     let (n3, _d3) = con(m, &n, degradada);
     assert_eq!((ocupadas(&n3, 3), ocupadas(&n3, 2)), (1, 0), "sin tomar, cuenta por su nivel operativo");
-    // Tomada con el 3 reservado y ya degradada al 2: sigue ocupando el cupo del 3 y no el del 2.
     let (n2, _d2) = con(m, &n, |e| {
         degradada(e);
         let ahora = 0;
@@ -867,7 +810,6 @@ fn una_plaza_tomada_cuenta_en_el_cupo_de_su_nivel_reservado_y_al_dejar_de_estarl
         e.asentamientos.get_mut(&plaza).unwrap().economia.medidor.nivel_actual = 2;
     });
     assert_eq!((ocupadas(&n2, 3), ocupadas(&n2, 2)), (1, 0));
-    // Al dejar de estar tomada vuelve a contar por el operativo.
     let (nr, _dr) = con(m, &n2, |e| {
         let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
         eco.tomada = None;
@@ -883,7 +825,6 @@ fn en_tomada_no_aparecen_campamentos_de_descontento_ni_se_dispersan_los_que_hay_
     n.avanzar_hasta(n.ahora() + 4 * HORA);
     let vivos: Vec<u64> = descontentos(&n, plaza).iter().map(|c| c.id).collect();
     assert_eq!(vivos.len(), 6, "sin tomar, aparecen hasta el tope");
-    // Tomada y con el orden en −100 (tope 6): sin plazos, y con las citas viejas no pasa nada. Aunque el orden se «recuperase» hasta −10 (que dispersa todos), no se dispersa ninguno.
     let ahora = n.ahora();
     let (mut n, _dir) = con(m, &n, |e| tomar(e, plaza, ahora));
     assert!(n.estado().combate.descontento.is_empty() && citas(&n).is_empty());
@@ -893,7 +834,6 @@ fn en_tomada_no_aparecen_campamentos_de_descontento_ni_se_dispersan_los_que_hay_
     n.avanzar_hasta(n.ahora() + DIA);
     assert_eq!(descontentos(&n, plaza).len(), 6, "ni siquiera con el orden que dispersaría todos");
     assert!(n.estado().combate.descontento.is_empty() && citas(&n).is_empty());
-    // Con la plaza tomada desde el principio, tampoco aparece ninguno nuevo.
     let (n0, plaza0) = plaza_congelada(m, |_| {});
     let (mut n0, _d0) = con_efectivo(m, &n0, plaza0, -80_000, |e| tomar(e, plaza0, 0));
     n0.avanzar_hasta(n0.ahora() + 2 * DIA);
@@ -910,12 +850,10 @@ fn en_tomada_no_nacen_resistencias_ni_ocupaciones_ni_se_liberan_y_las_que_hay_se
         eco.pueblos.push(pueblo(9_001, false, Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 1 })));
         (0..4).for_each(|i| eco.pueblos.push(pueblo(9_100 + i, false, None)));
     };
-    // Sin tomar y con el orden en −80, nacen más resistencias y hay citas.
     let (mut libre, _dl) = con_efectivo(m, &n, plaza, -80_000, resistencia);
     assert!(!citas_de_incidentes(&libre).is_empty());
     libre.avanzar_hasta(libre.ahora() + 12 * HORA);
     assert!(resistencias(&libre, plaza) > 1);
-    // Tomada: nada nuevo, nada liberado (con el orden en −10 se liberarían) y ni una cita.
     let (mut n, _dir) = con_efectivo(m, &n, plaza, -80_000, |e| {
         resistencia(e);
         tomar(e, plaza, 0);
@@ -950,10 +888,8 @@ fn la_proyeccion_enseña_la_plaza_tomada_a_un_extraño_sin_los_campos_propios_y_
     assert_eq!((t.desde_ms, t.nivel, t.poblacion_minima, t.proximo_deterioro_ms), (5 * MIN, 3, 20, Some(5 * MIN + dia)));
     assert_eq!(dentro.retomada_hasta_ms, Some(9 * MIN));
     assert_eq!(propios::solo_lo_propio(&dentro).tomada, dentro.tomada, "la plaza propia lo recibe por FACCION");
-    // En el nivel 1 ya no pierde más: no hay próximo deterioro.
     let (n1, _d1) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.medidor.nivel_actual = 1);
     assert_eq!(interior::asentamiento(&n1, plaza).unwrap().tomada.unwrap().proximo_deterioro_ms, None);
-    // Sin tomar, nada.
     let (n0, _d0) = con(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.tomada = None);
     assert!(vista::plaza_avistada(&n0, plaza).tomada.is_none() && interior::asentamiento(&n0, plaza).unwrap().tomada.is_none());
 }
@@ -967,7 +903,6 @@ fn la_proyeccion_da_el_fin_del_empuje_de_fundacion_mientras_dura_y_nada_despues(
     let dentro = interior::asentamiento(&n, plaza).unwrap();
     assert_eq!(dentro.empuje_hasta_ms, Some(fundado + 24 * 60 * MIN));
     assert_eq!(propios::solo_lo_propio(&dentro).empuje_hasta_ms, dentro.empuje_hasta_ms, "la plaza propia lo recibe por FACCION");
-    // Una plaza fundada hace 25 horas ya no está en el empuje: ausente.
     let (n2, _dir) = con(m, &n, |e| {
         let a = e.asentamientos.get_mut(&plaza).unwrap();
         a.fundado_en -= 25 * 60 * MIN;

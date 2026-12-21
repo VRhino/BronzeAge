@@ -1,7 +1,3 @@
-//! El trueque (Comercio_Caravanas §4): el acuerdo y su máquina de estados
-//! `propuesto → activo → cumplido | expirado`, o `propuesto → rechazado`. Reglas puras; la autorización por cargo (Tesorero o
-//! Gobernador, residente y dentro) la decide quien llama y llega como un booleano.
-
 use crate::datos::{Reglas, ReglasTrueque};
 use crate::reputacion::Suceso;
 use crate::tipos::{AcuerdoId, AsentamientoId, Carga, FaccionId, Lado};
@@ -9,13 +5,8 @@ use asentamiento::datos::{razon, UNO};
 use asentamiento::Recurso;
 use base::{Instante, Mil};
 
-/// Tope de la cantidad de una línea de trueque y de una orden de mercado (regla del autor del 2026-11-29): lo más que puede llevar de una vez
-/// la flota de un asentamiento, redondeado hacia arriba. El cupo de carros es de la flota entera: 18 del Mercado de nivel 3 + 22 del Albergue
-/// de caravanas de nivel 3 = 40 carros; el más grande es el reforzado (800 u.) con buey (`factorCarga` 1), y «Carga Ampliada» lo multiplica
-/// por 1,5: 40 × 800 × 1,5 = 48.000 u. Se cierra en 50.000 u. Sin tope, una suma de líneas desborda el `i64` y tumba el núcleo.
 pub const TOPE_CANTIDAD: Mil = 50_000 * base::UNIDAD;
 
-/// Una línea de un lado: un recurso con lo pactado y lo ya entregado.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Linea {
     pub recurso: Recurso,
@@ -28,13 +19,10 @@ impl Linea {
         Self { recurso, cantidad_total, cantidad_entregada: 0 }
     }
 
-    /// ¿Saldada? Entregada entera. (La regla del 2026-10-19 que daba por saldada una línea a la que faltaba menos de una unidad se retiró el
-    /// 2026-10-24, EE-6: con la economía entera lo pactado y lo entregado son unidades enteras.)
     pub fn saldada(&self) -> bool {
         self.cantidad_entregada >= self.cantidad_total
     }
 
-    /// Lo que falta por entregar (nunca negativo).
     pub fn faltante(&self) -> Mil {
         (self.cantidad_total - self.cantidad_entregada).max(0)
     }
@@ -47,7 +35,6 @@ pub enum EstadoTrueque {
     Cumplido,
     Expirado,
     Rechazado,
-    /// Quien lo propuso lo retiró antes de que lo aceptaran (2026-12-12).
     Retirado,
 }
 
@@ -59,21 +46,13 @@ impl EstadoTrueque {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorTrueque {
-    /// Los dos lados son el mismo asentamiento.
     MismoAsentamiento,
-    /// Un lado sin ninguna línea.
     LadoVacio,
-    /// Una cantidad ≤ 0.
     CantidadNoPositiva,
-    /// Una cantidad por encima de [`TOPE_CANTIDAD`].
     CantidadExcesiva,
-    /// Un lado repite recurso (se suman en una sola línea).
     RecursoRepetido,
-    /// El actor no es Tesorero ni Gobernador del asentamiento que le toca (residente y dentro).
     NoAutorizado,
-    /// Solo se contesta una propuesta, y una sola vez.
     NoEstaPropuesto,
-    /// El plazo para contestar ya venció (la caducidad la cierra a continuación).
     PropuestaVencida,
 }
 
@@ -85,36 +64,24 @@ pub struct AcuerdoTrueque {
     pub lineas_a: Vec<Linea>,
     pub lineas_b: Vec<Linea>,
     pub creado_en: Instante,
-    /// Instante de la aceptación; la urgencia del reparto se cuenta desde aquí (decidido el 2026-10-18).
     pub aceptado_en: Option<Instante>,
-    /// Propuesto: plazo para contestar. Activo: plazo para cumplir, desde el sí.
     pub expira_en: Instante,
     pub estado: EstadoTrueque,
-    /// El héroe que lo propuso: solo él lo retira (Víctor, 2026-12-12). `None` si lo puso el administrador.
     pub propuesto_por: Option<u64>,
 }
 
-/// Qué pasó cuando un acuerdo llegó a su `expira_en`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Vencimiento {
-    /// Una propuesta sin contestar caduca sin penalizar a nadie.
     PropuestaCaducada,
-    /// Un acuerdo activo venció: lo ya entregado no se devuelve; la reputación (solo entre Facciones distintas) baja en proporción a
-    /// lo no entregado de cada lado.
     Incumplido { reputacion: Vec<(FaccionId, Suceso)> },
 }
 
-/// Lo que ocurre al saldarse el último abono.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cierre {
     pub entre_facciones: bool,
-    /// `Σ cantidadTotal` por recurso, de los dos lados (lo que lee el mercado de mercenarios).
     pub intercambiado: Carga,
-    /// `bonusTruequeCumplido` a cada Facción (solo entre Facciones distintas).
     pub reputacion: Vec<(FaccionId, Suceso)>,
-    /// Facciones que ganan `NIVEL_FACCION.xp.truequeCumplido` (solo entre Facciones distintas).
     pub experiencia: Vec<FaccionId>,
-    /// El acuerdo ya estaba `expirado` y un abono tardío lo saldó (rareza (a) de §15: se deja así).
     pub tras_vencer: bool,
 }
 
@@ -139,8 +106,6 @@ fn validar(lineas: &[(Recurso, Mil)]) -> Result<Vec<Linea>, ErrorTrueque> {
 }
 
 impl AcuerdoTrueque {
-    /// `proponerTrueque` (§4.1): A ≠ B y líneas válidas. No se mira Mercado, stock ni relación entre las Facciones. `puede_proponer` es
-    /// la autorización del actor sobre A. Nace `propuesto` con `expira_en = ahora + plazo`.
     #[allow(clippy::too_many_arguments)]
     pub fn proponer(
         r: &ReglasTrueque,
@@ -162,7 +127,6 @@ impl AcuerdoTrueque {
         Ok(Self { id, a, b, lineas_a: la, lineas_b: lb, creado_en: ahora, aceptado_en: None, expira_en: ahora + r.plazo, estado: EstadoTrueque::Propuesto, propuesto_por: None })
     }
 
-    /// `aceptarTrueque` (§4.2): `activo`, y el plazo se **cuenta desde el sí**. Devuelve el nuevo `expira_en` (para agendar el evento).
     pub fn aceptar(&mut self, r: &ReglasTrueque, ahora: Instante, puede_contestar: bool) -> Result<Instante, ErrorTrueque> {
         self.comprobar_contestable(ahora, puede_contestar)?;
         self.estado = EstadoTrueque::Activo;
@@ -171,15 +135,12 @@ impl AcuerdoTrueque {
         Ok(self.expira_en)
     }
 
-    /// `rechazarTrueque`: queda `rechazado` (no se borra).
     pub fn rechazar(&mut self, ahora: Instante, puede_contestar: bool) -> Result<(), ErrorTrueque> {
         self.comprobar_contestable(ahora, puede_contestar)?;
         self.estado = EstadoTrueque::Rechazado;
         Ok(())
     }
 
-    /// `retirarTrueque` (2026-12-12): la plaza que lo propuso lo retira mientras sigue propuesto; queda `retirado` (no se borra). `puede_retirar`
-    /// es la autorización del actor sobre A, la misma que para proponer.
     pub fn retirar(&mut self, ahora: Instante, puede_retirar: bool) -> Result<(), ErrorTrueque> {
         self.comprobar_contestable(ahora, puede_retirar)?;
         self.estado = EstadoTrueque::Retirado;
@@ -193,7 +154,6 @@ impl AcuerdoTrueque {
         if !puede_contestar {
             return Err(ErrorTrueque::NoAutorizado);
         }
-        // Lo que ya venció (`ahora >= expira_en`) no se acepta, aunque aún no se haya cerrado (el TypeScript lo cerraba en el paso del reparto; §4.2).
         if ahora >= self.expira_en {
             return Err(ErrorTrueque::PropuestaVencida);
         }
@@ -214,7 +174,6 @@ impl AcuerdoTrueque {
         }
     }
 
-    /// Asentamiento del que sale el cargamento de `lado` (A sale de A hacia B; B al revés).
     pub fn origen_de(&self, lado: Lado) -> AsentamientoId {
         match lado {
             Lado::A => self.a,
@@ -226,18 +185,14 @@ impl AcuerdoTrueque {
         self.origen_de(lado.otro())
     }
 
-    /// Las líneas de `lado` a las que aún les falta algo, en el orden del acuerdo, con su faltante.
     pub fn pendiente(&self, lado: Lado) -> Vec<(Recurso, Mil)> {
         self.lineas(lado).iter().filter(|l| l.faltante() > 0).map(|l| (l.recurso, l.faltante())).collect()
     }
 
-    /// ¿Todas las líneas de los dos lados saldadas?
     pub fn saldado(&self) -> bool {
         self.lineas_a.iter().chain(&self.lineas_b).all(Linea::saldada)
     }
 
-    /// Fracción (ppm) de lo pactado en `lado` que no se entregó: `1 − Σ (total − faltante) / Σ total`, sumando cantidades de recursos
-    /// distintos sin ponderar por precio. Línea a línea: lo que sobra en una no tapa lo que falta en otra (Comercio_Caravanas §4.3).
     pub fn fraccion_incumplida(&self, lado: Lado) -> i64 {
         let (total, cumplido) = self.lineas(lado).iter().fold((0, 0), |(t, c), l| (t + l.cantidad_total, c + l.cantidad_total - l.faltante()));
         if total <= 0 {
@@ -246,8 +201,6 @@ impl AcuerdoTrueque {
         UNO - razon(cumplido, total)
     }
 
-    /// Lo que se puede entregar a mano con una caravana adjunta (§4.5): por línea `min(lo que lleva, lo que falta)`. Vacío = error de
-    /// entrega para quien llama.
     pub fn entregable(&self, lado: Lado, lleva: &Carga) -> Carga {
         let mut c = Carga::new();
         for l in self.lineas(lado) {
@@ -259,8 +212,6 @@ impl AcuerdoTrueque {
         c
     }
 
-    /// El primer lado (A antes que B) que debe la Facción del ejército con líneas pendientes (`ladoPendienteParaEjercito`); solo con el
-    /// trueque `activo`.
     pub fn lado_que_debe(&self, faccion: FaccionId, faccion_a: FaccionId, faccion_b: FaccionId) -> Option<Lado> {
         if self.estado != EstadoTrueque::Activo {
             return None;
@@ -268,13 +219,10 @@ impl AcuerdoTrueque {
         [(Lado::A, faccion_a), (Lado::B, faccion_b)].into_iter().find(|&(l, f)| f == faccion && !self.pendiente(l).is_empty()).map(|(l, _)| l)
     }
 
-    /// El instante en que hay que mirar este acuerdo (propuesto o activo); los terminados no caducan.
     pub fn proxima_caducidad(&self) -> Option<Instante> {
         matches!(self.estado, EstadoTrueque::Propuesto | EstadoTrueque::Activo).then_some(self.expira_en)
     }
 
-    /// Al llegar a `expira_en` (§4.3 pasos 1 y 3): la propuesta caduca sin penalizar; el acuerdo activo vence y cada lado con
-    /// `fraccionIncumplida > 0` recibe `penalizacionTruequeIncumplido × fracción` **si las Facciones son distintas**. `None` si aún no vence.
     pub fn vencer(&mut self, ahora: Instante, facciones: (FaccionId, FaccionId)) -> Option<Vencimiento> {
         if ahora < self.expira_en {
             return None;
@@ -301,8 +249,6 @@ impl AcuerdoTrueque {
         }
     }
 
-    /// Cancela el acuerdo por la ruina de una de las dos plazas o por la conquista de una (§10): `expirado` **sin penalizar a nadie**.
-    /// Devuelve `true` si estaba vivo (`propuesto` o `activo`).
     pub fn cancelar_por_plaza(&mut self) -> bool {
         let vivo = matches!(self.estado, EstadoTrueque::Propuesto | EstadoTrueque::Activo);
         if vivo {
@@ -311,11 +257,7 @@ impl AcuerdoTrueque {
         vivo
     }
 
-    /// `aplicarEntregaATrueque` (§4.4): abona lo que la caravana **llevaba al llegar** (tras los peajes) a las líneas del `lado` de su
-    /// recurso; lo que ninguna línea pide no suma. No mira el estado salvo para no reabrir lo cerrado: un `activo` o un `expirado` que se
-    /// salda pasa a `cumplido` (rareza (a) de §15, decisión del 2026-10-11) y reparte la recompensa aunque ya se hubiera penalizado.
     pub fn abonar(&mut self, lado: Lado, carga: &Carga, facciones: (FaccionId, FaccionId)) -> Option<Cierre> {
-        // Lo cumplido no se reabre ni vuelve a anunciar su cierre (el TypeScript lo reemitía; Comercio_Caravanas §15).
         if !matches!(self.estado, EstadoTrueque::Activo | EstadoTrueque::Expirado) {
             return None;
         }
@@ -343,8 +285,6 @@ impl AcuerdoTrueque {
     }
 }
 
-/// `podarAcuerdosTerminados` (§4.7): quita el `cumplido`, `expirado` o `rechazado` con `ahora > expira_en + retención` que ninguna
-/// caravana cite. Devuelve cuántos quitó (0 = el vector queda intacto).
 pub fn podar(acuerdos: &mut Vec<AcuerdoTrueque>, r: &Reglas, ahora: Instante, citado: impl Fn(AcuerdoId) -> bool) -> usize {
     let antes = acuerdos.len();
     acuerdos.retain(|a| !(a.estado.terminado() && ahora > a.expira_en + r.trueque.retencion_terminados && !citado(a.id)));
@@ -433,7 +373,6 @@ mod pruebas {
         let r = reglas();
         let mut a = acuerdo(&r);
         a.aceptar(&r.trueque, 2_000, true).unwrap();
-        // Lado A: 100 de madera + 50 de piedra; entrega 100 de madera y 0 de piedra → falta 50/150 = 1/3. Lado B: nada → 100 %.
         let mut c = Carga::new();
         c.insert(Madera, 100_000);
         assert!(a.abonar(Lado::A, &c, (1, 2)).is_none());
@@ -451,7 +390,6 @@ mod pruebas {
             v => panic!("{v:?}"),
         }
         assert_eq!(entre.estado, EstadoTrueque::Expirado);
-        // Misma Facción: vence igual pero sin tocar la reputación.
         assert_eq!(a.vencer(a.expira_en, (3, 3)), Some(Vencimiento::Incumplido { reputacion: vec![] }));
     }
 
@@ -477,7 +415,7 @@ mod pruebas {
         let mut ca = Carga::new();
         ca.insert(Madera, 100_000);
         ca.insert(Piedra, 50_000);
-        ca.insert(Hierro, 9_999); // ninguna línea lo pide: no suma
+        ca.insert(Hierro, 9_999);
         assert!(a.abonar(Lado::A, &ca, (1, 2)).is_none());
         assert!(!a.saldado());
         assert_eq!(a.pendiente(Lado::A), vec![]);
@@ -527,7 +465,6 @@ mod pruebas {
         assert_eq!(a.estado, EstadoTrueque::Cumplido);
         assert!(c.tras_vencer, "reparte la recompensa aunque ya se hubiera penalizado");
         assert_eq!(c.reputacion.len(), 2);
-        // Y no se reabre: otro abono sobre lo cumplido no reemite el cierre.
         assert!(a.abonar(Lado::B, &cb, (1, 2)).is_none());
     }
 
@@ -547,7 +484,7 @@ mod pruebas {
         let mut a = acuerdo(&r);
         a.aceptar(&r.trueque, 0, true).unwrap();
         let mut c = Carga::new();
-        c.insert(Madera, 500_000); // sobra mucho en una línea…
+        c.insert(Madera, 500_000);
         a.abonar(Lado::A, &c, (1, 2));
         assert_eq!(a.fraccion_incumplida(Lado::A), 333_333, "…pero la piedra sigue sin llegar");
     }
@@ -564,7 +501,6 @@ mod pruebas {
         let e = a.entregable(Lado::A, &lleva);
         assert_eq!((e[&Madera], e[&Piedra], e.len()), (100_000, 20_000, 2));
         assert!(a.entregable(Lado::A, &Carga::new()).is_empty());
-        // Qué lado debe una Facción: el primero (A antes que B) con pendientes.
         assert_eq!(a.lado_que_debe(1, 1, 2), Some(Lado::A));
         assert_eq!(a.lado_que_debe(2, 1, 2), Some(Lado::B));
         assert_eq!(a.lado_que_debe(1, 1, 1), Some(Lado::A), "misma Facción en los dos lados: A primero");
@@ -601,7 +537,6 @@ mod pruebas {
         assert_eq!(v.iter().map(|a| a.id).collect::<Vec<_>>(), vec![2, 4]);
     }
 
-    /// Un trueque de `a` de madera por 1 de cobre, ya aceptado.
     fn activo(madera: Mil) -> AcuerdoTrueque {
         let r = reglas();
         let mut a = AcuerdoTrueque::proponer(&r.trueque, 1, 10, 20, &[(Madera, madera)], &[(Cobre, 1_000)], 0, true).unwrap();
@@ -611,7 +546,6 @@ mod pruebas {
 
     #[test]
     fn una_linea_solo_se_salda_entregada_entera_y_lo_que_falta_se_repesca() {
-        // EE-6 (2026-10-24): se retira la regla de «menos de una unidad salda la línea». 1000 u con un 2 % de peaje: llegan 980 y faltan 20, que se repescan.
         let mut a = activo(1_000_000);
         a.abonar(Lado::A, &[(Madera, 980_000)].into_iter().collect(), (1, 2));
         assert_eq!(a.pendiente(Lado::A), vec![(Madera, 20_000)]);
@@ -619,7 +553,6 @@ mod pruebas {
         a.abonar(Lado::A, &[(Madera, 20_000)].into_iter().collect(), (1, 2));
         assert!(a.pendiente(Lado::A).is_empty());
         assert_eq!(a.fraccion_incumplida(Lado::A), 0);
-        // Una sola unidad que falte aún pide repesca, y una línea sin tocar también.
         let mut b = activo(10_000);
         b.abonar(Lado::A, &[(Madera, 9_000)].into_iter().collect(), (1, 2));
         assert_eq!(b.pendiente(Lado::A), vec![(Madera, 1_000)]);

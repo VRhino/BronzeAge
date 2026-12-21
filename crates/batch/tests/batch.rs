@@ -1,5 +1,3 @@
-//! El batch de «mundo y territorio» sobre el artefacto real; se omite si no está generado.
-
 use batch::{artefacto_en, cargar, carpeta_por_defecto, semaforo, territorio, Cargado, Escenario, Informe, Semaforo};
 use std::sync::OnceLock;
 
@@ -24,7 +22,6 @@ fn pequeno() -> Escenario {
     Escenario { facciones: 20, dias: 2, semilla: 42, verificar_determinismo: true, estres_fronteras: false }
 }
 
-/// El informe sin lo que depende del reloj de pared (fecha y tiempos), para comparar dos ejecuciones.
 fn sin_tiempos(mut i: Informe) -> String {
     i.fecha.clear();
     for m in i.metricas.iter_mut().filter(|m| ["pared_total", "pared_por_dia", "viabilidad_tiempo"].contains(&m.id.as_str())) {

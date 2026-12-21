@@ -1,6 +1,3 @@
-//! Las recompensas de las misiones, únicas y recurrentes (mecánica 66, `Docs/Mechanics/Misiones.md` §4 y `Misiones_Recurrentes.md` §5): una **fija**, que marca el tipo de
-//! misión, y una **lista libre**. Aquí está lo puro: leerlas del JSON de un catálogo, validarlas y escribirlas de vuelta. Darlas al reclamar es de `nucleo::recompensas`.
-
 use crate::misiones::ClaseDueno;
 use asentamiento::Recurso;
 use base::{Mil, UNIDAD};
@@ -9,28 +6,22 @@ use objetos::datos::Tipo;
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 
-/// La recompensa fija de una misión, según su tipo: la de plaza da participación y la de Facción experiencia; la de héroe no tiene.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Fija {
-    /// Participación en la plaza (Participacion §2), en puntos enteros.
     Participacion(u64),
-    /// Experiencia de Facción, en milésimas.
     Experiencia(Mil),
 }
 
-/// Un elemento de la lista libre. Las cantidades van en milésimas, salvo los soldados de una tropa y las piezas de un objeto.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Elemento {
     Recurso(Recurso, Mil),
     Oro(Mil),
     Experiencia(Mil),
     Tropa(Tropa, i64),
-    /// Un objeto del catálogo (`OBJETOS`) y cuántas piezas (entrada 67): va a la mochila del héroe que cobra (D17 y D22).
     Objeto(String, u32),
 }
 
 impl Elemento {
-    /// El `tipo` del JSON y, en un recurso, una tropa o un objeto, su id.
     pub fn clave(&self) -> (&'static str, &str) {
         match self {
             Elemento::Recurso(r, _) => ("recurso", r.nombre()),
@@ -52,19 +43,13 @@ impl Elemento {
     }
 }
 
-/// Lo que da una misión al reclamarla.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recompensa {
-    /// `None` solo en una misión de héroe.
     pub fija: Option<Fija>,
     pub lista: Vec<Elemento>,
 }
 
 impl Recompensa {
-    /// Lee la fija de su clase (`participacion` en una de plaza, `xp` en una de Facción) y la lista `recompensas` de la misión `m`, y lo valida todo: la fija es mayor que 0,
-    /// una de héroe lleva alguna recompensa, cada elemento tiene un `tipo` conocido y una cantidad mayor que 0 (entera en los recursos y el oro), la lista no repite nada ni la fija, solo una misión
-    /// `personal` (individual o cadena de héroe) da tropa u objetos, una tropa no pide más soldados de los que lleva su escuadra y un objeto existe y no es material (ni crisol ni planos,
-    /// Objetos_Del_Heroe §2.1).
     pub fn leer(m: &Value, clase: ClaseDueno, personal: bool, militar: &militar::Reglas) -> Result<Recompensa, String> {
         let id = m.get("id").and_then(Value::as_str).unwrap_or("?");
         let (clave_fija, ajenas): (Option<&str>, &[&str]) = match clase {
@@ -72,7 +57,6 @@ impl Recompensa {
             ClaseDueno::Asentamiento => (Some("participacion"), &["xp"]),
             ClaseDueno::Faccion => (Some("xp"), &["participacion"]),
         };
-        // Las claves de antes (y la fija de otro tipo) no se ignoran en silencio: se perdería la recompensa.
         if let Some(k) = ajenas.iter().chain(&["oro", "recursos"]).find(|k| m.get(**k).is_some()) {
             return Err(format!("{id}: «{k}» no es la recompensa fija de su tipo: va en «recompensas»"));
         }
@@ -108,7 +92,6 @@ impl Recompensa {
         Ok(Recompensa { fija, lista })
     }
 
-    /// Escribe las mismas claves en el JSON de la misión (la inversa de [`Recompensa::leer`]).
     pub fn escribir(&self, m: &mut Map<String, Value>) {
         match self.fija {
             Some(Fija::Participacion(n)) => {
@@ -125,12 +108,10 @@ impl Recompensa {
     }
 }
 
-/// Un elemento de la lista, validado.
 fn elemento(id: &str, e: &Value, militar: &militar::Reglas) -> Result<Elemento, String> {
     let texto = |k: &str| e.get(k).and_then(Value::as_str).ok_or_else(|| format!("{id}: un elemento de «recompensas» sin «{k}»"));
     let cantidad = e.get("cantidad").ok_or_else(|| format!("{id}: un elemento de «recompensas» sin «cantidad»"))?;
     let mil = || milesimas(cantidad).ok_or_else(|| format!("{id}: la «cantidad» de cada recompensa es mayor que 0"));
-    // Los almacenes solo guardan unidades enteras (Economia_Construccion, C3b): una fracción de recurso o de oro se perdería al darla.
     let entera = || mil().and_then(|n| if n % UNIDAD == 0 { Ok(n) } else { Err(format!("{id}: los recursos y el oro van en unidades enteras")) });
     Ok(match texto("tipo")? {
         "recurso" => {
@@ -156,7 +137,6 @@ fn elemento(id: &str, e: &Value, militar: &militar::Reglas) -> Result<Elemento, 
         "objeto" => {
             let nombre = texto("objeto")?;
             let ficha = militar.objetos.objetos.get(nombre).ok_or_else(|| format!("{id}: el objeto «{nombre}» no existe"))?;
-            // Los crisoles y los planos son escasos a propósito y solo salen del botín: una misión no los da.
             if ficha.tipo == Tipo::Material {
                 return Err(format!("{id}: «{nombre}» es un material de la forja: una misión no da ni crisoles ni planos"));
             }
@@ -174,12 +154,10 @@ fn describir(e: &Elemento) -> String {
     }
 }
 
-/// Una cantidad del JSON en milésimas, si es mayor que 0.
 fn milesimas(v: &Value) -> Option<Mil> {
     v.as_f64().map(|f| (f * UNIDAD as f64).round() as Mil).filter(|&n| n > 0)
 }
 
-/// Unas milésimas en el JSON: entero si es exacto.
 fn mil_a_json(x: Mil) -> Value {
     if x % UNIDAD == 0 {
         json!(x / UNIDAD)
@@ -256,7 +234,6 @@ mod pruebas {
         assert!(mal(con(soldados(tope + 1)), ClaseDueno::Asentamiento, true).contains(&format!("como mucho {tope}")));
         assert!(mal(con(json!([{ "tipo": "tropa", "tropa": "dragones", "cantidad": 1 }])), ClaseDueno::Asentamiento, true).contains("«dragones» no existe"));
         assert!(leer(con(soldados(tope)), ClaseDueno::Asentamiento, true).is_ok());
-        // Un objeto (entrada 67): solo en una personal, que exista, que no sea material de la forja y en piezas enteras; no se repite.
         let objeto = |o: &str, n: Value| json!([{ "tipo": "objeto", "objeto": o, "cantidad": n }]);
         assert!(mal(con(objeto("dagas_cobre", json!(1))), ClaseDueno::Asentamiento, false).contains("solo una misión personal"));
         assert!(mal(json!({ "id": "X", "xp": 5, "recompensas": objeto("dagas_cobre", json!(1)) }), ClaseDueno::Faccion, false).contains("da objetos"));

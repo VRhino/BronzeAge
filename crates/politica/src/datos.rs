@@ -1,7 +1,3 @@
-//! Las cifras de la política. Fuente única: los bloques `<!-- parametros:NOMBRE -->` de `Docs/Mechanics/Diplomacia_Facciones.md`, incrustados en el
-//! binario. Los días pasan a milisegundos de mundo; la experiencia a **milésimas** (`xp.combate` es 2,5); el ratio del combate digno a ppm.
-//! Las cifras de reputación (umbral para proponer alianzas, ventana de la guerra tras romper) son de `comercio::datos::ReglasReputacion`.
-
 use crate::sigilo::Catalogo;
 use crate::tipos::{Grupo, Grupos};
 use asentamiento::datos::{bloque_de, mil, num, ppm, texto_de_parametros_de};
@@ -10,10 +6,8 @@ use serde_json::Value;
 
 pub const DIPLOMACIA: &str = include_str!("../../../Docs/Mechanics/Diplomacia_Facciones.md");
 
-/// Un día de mundo en milisegundos.
 pub const DIA: Instante = 24 * 60 * MS_POR_MINUTO;
 
-/// Los bloques de parámetros del documento, para la identidad de las reglas (hash del núcleo, desde 5B).
 pub fn texto_de_parametros() -> String {
     texto_de_parametros_de(DIPLOMACIA)
 }
@@ -34,7 +28,6 @@ fn lista_u32(v: &Value) -> Vec<u32> {
     v.as_array().expect("lista").iter().map(|x| x.as_u64().expect("entero") as u32).collect()
 }
 
-/// `NIVEL_FACCION.xp`: experiencia por hecho, en milésimas.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct XpPorHecho {
     pub combate: Mil,
@@ -49,51 +42,36 @@ pub struct XpPorHecho {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasNivel {
     pub nivel_maximo: u32,
-    /// Umbrales acumulados de experiencia (milésimas) para pasar del nivel `i + 1` al `i + 2`.
     pub umbrales: Vec<Mil>,
     pub xp: XpPorHecho,
-    /// Desde este nivel de Facción los bandidos ya no dan experiencia.
     pub nivel_sin_xp_bandidos: u32,
-    /// `ratioCombateDigno` en ppm: el bando débil tiene al menos esta parte del poder del fuerte (el `Informe::digno` de `combate`).
     pub ratio_combate_digno: i64,
-    /// `CAP_FUNDACION_POR_NIVEL`: plazas que la Facción puede fundar en total, por nivel 1..=10.
     pub cap_fundacion: Vec<u32>,
-    /// `MAXIMO_MIEMBROS_POR_NIVEL`: ciudadanos sin marca que caben en la Facción, por nivel 1..=10.
     pub maximo_miembros: Vec<u32>,
-    /// `TOPE_PERMANENTES`: `base` permanentes con `miembros_base` miembros máximos y, por cada miembro máximo de más, `por_miembro` (ppm) permanente más, hacia abajo.
     pub permanentes_base: u32,
     pub permanentes_miembros_base: u32,
     pub permanentes_por_miembro: i64,
-    /// `CUPO_NIVEL_ASENTAMIENTO.maxNivel2|maxNivel3|maxNivel4|maxNivel5`, por nivel de Facción 1..=10.
     pub cupo_nivel2: Vec<u32>,
     pub cupo_nivel3: Vec<u32>,
     pub cupo_nivel4: Vec<u32>,
     pub cupo_nivel5: Vec<u32>,
 }
 
-/// `PRESTIGIO` (tanda 69): lo que suma cada hecho al prestigio de la Facción y los umbrales que lo usan. El prestigio no se gasta ni se pierde.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasPrestigio {
     pub victoria: i64,
     pub conquista: i64,
     pub fundacion: i64,
-    /// Por subir una plaza de nivel: esto por el nivel nuevo.
     pub ascenso_por_nivel: i64,
     pub comercio: i64,
-    /// En una orden de mercado, `comercio` por cada tantas unidades servidas (un carro lleno, 500): por cantidad y no por toma, para que partir una orden en
-    /// tomas pequeñas no dé más prestigio que servirla de una vez (decisión del autor del 2026-11-29).
     pub comercio_cada_unidades: i64,
-    /// Alianzas activas a la vez: `alianzas_base` y una más cada `alianza_cada` de prestigio.
     pub alianzas_base: u32,
     pub alianza_cada: i64,
-    /// Los umbrales que desbloquean cada estatua de la capital, crecientes.
     pub estatuas: Vec<i64>,
-    /// El que pide la Maravilla.
     pub maravilla: i64,
 }
 
 impl ReglasPrestigio {
-    /// Cuántas alianzas puede tener activas a la vez una Facción con ese prestigio.
     pub fn tope_de_alianzas(&self, prestigio: i64) -> u32 {
         self.alianzas_base.saturating_add(u32::try_from(prestigio.max(0) / self.alianza_cada).unwrap_or(u32::MAX))
     }
@@ -101,22 +79,14 @@ impl ReglasPrestigio {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reglas {
-    /// `CIUDADANIA.cooldownIngresoFaccionHoras` (ms): tras dejar una Facción no se pide el ingreso en ninguna (tampoco en la que deja) hasta que pase. Crear una sí se puede
-    /// (decisión del autor, 2026-11-19).
     pub cooldown_ingreso: Instante,
-    /// `CIUDADANIA.cooldownCambioResidenciaDias` (ms).
     pub cooldown_residencia: Instante,
-    /// `CAPITAL.cooldownDias` (ms).
     pub cooldown_capital: Instante,
-    /// `PUERTA.cerradaAPorDefecto`.
     pub puerta_por_defecto: Grupos,
-    /// Caducidad (ms) de las propuestas de relación, anexión y fusión.
     pub caducidad_relacion: Instante,
     pub caducidad_anexion: Instante,
     pub caducidad_fusion: Instante,
-    /// `TITULOS.cadenciaMinutos` (ms): cada cuánto se recalculan los títulos mientras pasa algo en el mundo (§7, 5F).
     pub cadencia_titulos: Instante,
-    /// `TITULOS.margenAspirante` (ppm): cuánto tiene que superar la aspirante a la poseedora para quitarle un título (§7, P2 del 2026-10-25).
     pub margen_titulos: i64,
     pub nivel: ReglasNivel,
     pub prestigio: ReglasPrestigio,
@@ -227,7 +197,6 @@ mod pruebas {
         let p = &r.prestigio;
         assert_eq!((p.victoria, p.conquista, p.fundacion, p.ascenso_por_nivel, p.comercio), (5, 50, 20, 10, 2), "tanda 69");
         assert_eq!((p.alianzas_base, p.alianza_cada, p.estatuas.as_slice(), p.maravilla), (1, 100, [200, 500, 1000].as_slice(), 2000));
-        // Una alianza, y una más cada 100 de prestigio (tanda 69 §13).
         assert_eq!([0, 99, 100, 250].map(|x| p.tope_de_alianzas(x)), [1, 1, 2, 3]);
     }
 

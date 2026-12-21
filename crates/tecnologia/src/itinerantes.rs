@@ -1,32 +1,18 @@
-//! Aedas itinerantes (TA §6.2): cuántos hay, dónde nacen, cuánto se quedan y adónde van después. Sin azar: el reparto sale del orden de ids y el destino
-//! de la distancia. El viaje es un `base::Plan` por la red de caminos que traza el núcleo con el planificador de las columnas a `AEDAS.velocidad` (6D);
-//! cada Aeda tiene **un solo evento pendiente** ([`AedaItinerante::siguiente_evento`]): la llegada o el fin de la estancia.
-//!
-//! Qué plazas los aceptan lo decide la puerta de la plaza (grupo `aedas`, `politica::puerta`; el cierre por defecto no los incluye): el núcleo pasa
-//! solo esas. Q5 del autor: cerrarles la puerta con un Aeda dentro lo hace salir al instante hacia su siguiente destino (el núcleo llama a
-//! [`AedaItinerante::candidatos`] y [`AedaItinerante::salir`]); lo que ya reveló queda revelado.
-
 use crate::datos::Reglas;
 use crate::AsentamientoId;
 use base::{Instante, Plan, Punto};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AedaItinerante {
-    /// El N de `aeda-N` (decisión 7).
     pub id: u32,
-    /// Donde se detuvo por última vez (o de donde salió). En marcha, la posición sale del plan.
     pub posicion: Punto,
-    /// La plaza donde está detenido.
     pub en: Option<AsentamientoId>,
-    /// Fin de la estancia (o de la espera de un Aeda varado, sin camino a ninguna plaza).
     pub hasta: Option<Instante>,
     pub destino: Option<AsentamientoId>,
     pub plan: Option<Plan>,
-    /// Las últimas `memoriaVisitas` plazas visitadas, de la más vieja a la más reciente.
     pub recientes: Vec<AsentamientoId>,
 }
 
-/// `itinerantesObjetivo`: `max(minimo, ⌈vivas / faccionesPorAeda⌉)` con alguna Facción viva; 0 sin ninguna. Nunca se eliminan si baja.
 pub fn objetivo(r: &Reglas, vivas: u32) -> u32 {
     if vivas == 0 {
         return 0;
@@ -34,8 +20,6 @@ pub fn objetivo(r: &Reglas, vivas: u32) -> u32 {
     r.aedas.minimo_itinerantes.max(vivas.div_ceil(r.aedas.facciones_por_aeda))
 }
 
-/// Los que faltan hasta el objetivo: `aeda-<i+1>` para `i` desde `existentes`, cada uno ya llegado (con su estancia) a la plaza `i mod n` de las que los
-/// aceptan, **ordenadas por id**. Sin plazas que los acepten, ninguno.
 pub fn nacer(r: &Reglas, existentes: u32, vivas: u32, aceptan: &[(AsentamientoId, Punto)], ahora: Instante) -> Vec<AedaItinerante> {
     let mut plazas = aceptan.to_vec();
     plazas.sort_by_key(|p| p.0);
@@ -52,13 +36,11 @@ pub fn nacer(r: &Reglas, existentes: u32, vivas: u32, aceptan: &[(AsentamientoId
         .collect()
 }
 
-/// `aedaEn`: el Aeda detenido en esa plaza, si lo hay (el único al que se le compra).
 pub fn aeda_en(aedas: &[AedaItinerante], plaza: AsentamientoId) -> Option<&AedaItinerante> {
     aedas.iter().find(|a| a.en == Some(plaza))
 }
 
 impl AedaItinerante {
-    /// `llegado`: detenido en la plaza el tiempo de su estancia; la plaza pasa a la cola de `recientes`.
     pub fn llegar(&mut self, r: &Reglas, plaza: AsentamientoId, pos: Punto, ahora: Instante) {
         self.posicion = pos;
         self.en = Some(plaza);
@@ -71,8 +53,6 @@ impl AedaItinerante {
         self.recientes.drain(..sobran);
     }
 
-    /// Los destinos posibles, en el orden en que se prueban: las plazas que los aceptan distintas de la actual, primero las que no ha visitado hace
-    /// poco (si no queda ninguna, todas), de cerca a lejos y, a igual distancia, por id. El núcleo sale hacia la primera a la que haya camino.
     pub fn candidatos(&self, aceptan: &[(AsentamientoId, Punto)]) -> Vec<AsentamientoId> {
         let otras: Vec<(AsentamientoId, Punto)> = aceptan.iter().copied().filter(|&(p, _)| Some(p) != self.en).collect();
         let frescas: Vec<(AsentamientoId, Punto)> = otras.iter().copied().filter(|(p, _)| !self.recientes.contains(p)).collect();
@@ -81,7 +61,6 @@ impl AedaItinerante {
         lista.into_iter().map(|(p, _)| p).collect()
     }
 
-    /// Sale hacia `destino` por `plan` (que empieza ahora en su posición).
     pub fn salir(&mut self, destino: AsentamientoId, plan: Plan) {
         self.en = None;
         self.hasta = None;
@@ -89,12 +68,10 @@ impl AedaItinerante {
         self.plan = Some(plan);
     }
 
-    /// Sin camino a ninguna candidata: se queda donde está otra estancia antes de volver a buscar ruta.
     pub fn esperar(&mut self, r: &Reglas, ahora: Instante) {
         self.hasta = Some(ahora + r.aedas.estancia);
     }
 
-    /// Su destino desapareció en marcha (ruina): se para donde va y elige otro desde ahí, sin plaza actual.
     pub fn perder_destino(&mut self, ahora: Instante) {
         if let Some(p) = self.plan.as_ref().and_then(|p| p.posicion_en(ahora)) {
             self.posicion = p;
@@ -105,8 +82,6 @@ impl AedaItinerante {
         self.hasta = None;
     }
 
-    /// Su único evento pendiente: la llegada (fin del plan) o el fin de la estancia. `None` solo si está parado sin plazo (recién perdido el destino:
-    /// el núcleo elige otro en la misma transición).
     pub fn siguiente_evento(&self) -> Option<Instante> {
         self.plan.as_ref().and_then(Plan::fin).or(self.hasta)
     }
@@ -114,8 +89,6 @@ impl AedaItinerante {
 
 #[cfg(test)]
 mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/aedas.test.ts` («cuántos itinerantes hay», «recorrido»; la parte de reglas: el viaje por la red y
-    //! la puerta son del núcleo, 6D).
     use super::*;
     use base::Vertice;
 
@@ -154,7 +127,6 @@ mod pruebas {
         assert_eq!(a.candidatos(&plazas), vec![3, 4], "las frescas primero");
         a.recientes = vec![1, 2, 3, 4];
         assert_eq!(a.candidatos(&plazas), vec![2, 3, 4], "sin frescas, todas menos la actual");
-        // A igual distancia, por id.
         a.recientes.clear();
         assert_eq!(a.candidatos(&[(9, p(-10)), (2, p(10))]), vec![2, 9]);
     }

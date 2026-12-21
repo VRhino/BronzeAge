@@ -1,27 +1,3 @@
-//! Las rutas de administración del proceso (fase 7, a petición del admin web): solo desde la máquina del servidor o una IP de `BRONZEAGE_IPS_ADMIN` (si no, `403 ip_no_permitida`;
-//! detrás de un proxy inverso en la misma máquina todas las conexiones parecen locales y la protección es solo la cuenta) y con el token de una cuenta con la marca de administrador
-//! (`Authorization: sesion <token>`; la marca se da con el código de un solo uso del arranque, con estas rutas o con `admin dar <nick>` por la entrada estándar). Sin token o con uno
-//! caducado, `401 token_invalido`; con el de otra cuenta, `403 no_autorizado`.
-//!
-//! | Ruta | Qué |
-//! |---|---|
-//! | `GET /v1/admin/partida` | la partida que sirve el proceso: carpeta, id (`partida.id`, el `gameId` del contrato de batalla), hash del mundo, semilla, versión e instante del núcleo, cuentas, bots y servidores de batalla, código de registro, `solo_consulta` |
-//! | `GET /v1/admin/registro/codigo` | `{ codigo }`: el código de invitación vigente (`null`: registro abierto) |
-//! | `PUT /v1/admin/registro/codigo` | `{ codigo }` (texto, o `null` para abrir el registro): lo cambia en caliente, hasta el próximo reinicio (luego vuelve `CODIGO_REGISTRO`) |
-//! | `POST /v1/admin/respaldos` | respaldo ahora: foto y copia de `mundo/` y `acceso/` en `<datos>/respaldos/<id>/`; `201` con el respaldo |
-//! | `GET /v1/admin/respaldos` | `{ respaldos: [...] }`, del más nuevo al más viejo; uno dañado, `{ id, danado: true }` |
-//! | `GET /v1/admin/carga` | la medida de carga del actor: `{ activo, detalle, cada_s, ultima }`, con la última ventana de `cada_s` segundos (ver `Docs/Arquitectura/Medida_De_Carga.md`) |
-//! | `POST /v1/admin/carga` | `{ activo?, detalle? }` (booleanos): la enciende o la apaga en caliente, sin reiniciar; contesta como el `GET` |
-//! | `GET /v1/admin/trafico` | el modo tráfico: `{ activo, desde_ms, ahora_ms, total, por_mensaje, por_ambito, por_entidad, extras, jugadores }`, acumulados desde que se encendió (ver `Docs/Arquitectura/Medida_De_Carga.md`) |
-//! | `POST /v1/admin/trafico` | `{ activo }` (booleano): lo enciende (a cero, si estaba apagado) o lo apaga en caliente; contesta como el `GET` |
-//! | `GET /v1/admin/misiones/catalogo` | el catálogo **vigente** de las misiones recurrentes (Misiones_Recurrentes §6), en el JSON que acepta la orden de administración `fijar_catalogo_misiones`: `{ asentamiento: [...], faccion: [...] }` |
-//! | `GET /v1/admin/misiones/unicas` | el catálogo **vigente** de las misiones únicas (Misiones.md), en el JSON que acepta la orden `fijar_misiones_unicas`: `{ heroe: [...], asentamiento: [...], faccion: [...] }` |
-//! | `GET /v1/admin/administradores` | `{ administradores: [nick, ...] }`, ordenados |
-//! | `PUT /v1/admin/administradores` | `{ nick, admin }`: da (`true`) o quita (`false`) la marca de administrador a la cuenta; `200 { nick, admin }`. `404 no_encontrado` si no existe, `400 es_bot` si es de bot, `400 es_servidor` si es de servidor de batalla, `409 ultimo_administrador` si se quita al único |
-//!
-//! El manifiesto de un respaldo incluye id de copia y partida, fecha, versión, instante, mundo, semilla, modo de batalla, relieve y bytes.
-//! En una carpeta vacía, con el servidor parado, restaurar mundo/, acceso/ y partida.id. Proporcionar los mismos artefactos y reglas.
-
 use std::{
     io,
     net::IpAddr,
@@ -33,26 +9,20 @@ use serde_json::{json, Value};
 use servidor::{ip_de_administracion, trafico::Cifras, ComandoSesion, EstadoNucleo, MetricasRed, PeticionAdmin, PeticionHttp, RespuestaHttp};
 use tokio::sync::{mpsc, oneshot};
 
-/// El prefijo de las rutas de administración.
 pub const RUTA_ADMIN: &str = "/v1/admin/";
-/// La subcarpeta de los respaldos dentro de la carpeta de datos.
 pub const RESPALDOS: &str = "respaldos";
 
-/// Lo que las rutas necesitan del proceso.
 pub(crate) struct Admin {
     pub acceso: Acceso,
     pub nucleo: mpsc::Sender<ComandoSesion>,
     pub carpeta: PathBuf,
     pub mundo_hash: String,
     pub semilla: u64,
-    /// El `gameId` de la partida (`partida.id`).
     pub id_partida: String,
     pub batallas_en_unity: bool,
     pub hash_relieve: Option<String>,
     pub solo_consulta: bool,
-    /// Las IPs desde las que se administra además de esta máquina (`BRONZEAGE_IPS_ADMIN`).
     pub ips_admin: Vec<IpAddr>,
-    /// Los contadores de red de las sesiones (el modo tráfico se lee y se cambia aquí, sin pasar por el núcleo).
     pub red: std::sync::Arc<MetricasRed>,
 }
 
@@ -60,12 +30,10 @@ fn tamano(dir: &Path) -> u64 {
     std::fs::read_dir(dir).into_iter().flatten().flatten().map(|e| if e.path().is_dir() { tamano(&e.path()) } else { e.metadata().map_or(0, |m| m.len()) }).sum()
 }
 
-/// Las cifras de una clave del modo tráfico, en JSON (lo enviado, redondeado a bytes).
 fn cifras(c: &Cifras) -> Value {
     json!({ "mensajes": c.mensajes, "crudo": c.crudo, "enviado": c.enviado.round() as u64 })
 }
 
-/// El JSON de `GET /v1/admin/trafico` (forma en `Docs/Arquitectura/Medida_De_Carga.md`).
 fn trafico(red: &MetricasRed) -> Value {
     let l = red.trafico.leer();
     let a = &l.acumulado;

@@ -1,13 +1,3 @@
-//! Demo del núcleo con el artefacto de mundo real: N columnas salen de los campamentos, marchan a destinos aleatorios
-//! deterministas (rutas A* sobre el grafo del mundo), y al llegar reciben una orden nueva; 1 hora de mundo en modo
-//! acelerado. Escribe un `demo.json` para `demo/visor` (formato en `demo/visor/FORMATO.md`) y mide el núcleo.
-//!
-//!   cargo run --release -p nucleo --example demo -- <artefacto.bin> <salida.json> [n_ejercitos=1000] [semilla=42]
-//!
-//! Cada 30 s de mundo el conductor lee del registro de cambios las llegadas y da órdenes de marcha (en lote, con las rutas
-//! en paralelo); además redirige a mitad de camino a un 0,5 % de las columnas en marcha por paso (órdenes desde la posición
-//! real). Todo entra por el mismo camino que una orden de un jugador: `Nucleo::marchas_en_lote`.
-
 use base::{Instante, Punto, Rng};
 use mundo::{Mundo, OpcionesValidacion, TAMANO_CELDA};
 use nucleo::espacial::GeneradorVision;
@@ -19,14 +9,12 @@ use std::time::Instant as Cronometro;
 
 const DURACION: Instante = 3_600_000;
 const PASO: Instante = 30_000;
-/// 18, 24, 30 y 42 unidades por minuto (pesada, media, ligera, montada) en milésimas por segundo.
 const VELOCIDADES: [i64; 4] = [300, 400, 500, 700];
 const COLORES: [&str; 4] = ["#3b82f6", "#ef4444", "#22a35a", "#d97706"];
 const MAX_EVENTOS_JSON: usize = 6_000;
 const RADIO: i64 = 300_000;
 const RADIO_MIN: i64 = 60_000;
 
-/// Punto transitable a entre 60 y 300 unidades de `desde` (rechazo con enteros: nada de coma flotante).
 fn destino(mundo: &Mundo, rng: &mut Rng, desde: Punto) -> Punto {
     let (ancho, alto) = mundo.tamano();
     for _ in 0..500 {
@@ -81,7 +69,6 @@ fn main() {
     let n: usize = args.get(2).map_or(1000, |s| s.parse().expect("n_ejercitos"));
     let semilla: u64 = args.get(3).map_or(42, |s| s.parse().expect("semilla"));
 
-    // ── Mundo y rutas ──
     let t = Cronometro::now();
     let bytes = std::fs::read(&args[0]).expect("leer el artefacto");
     let mundo = Mundo::cargar(&bytes, &OpcionesValidacion::default()).expect("artefacto válido");
@@ -90,22 +77,19 @@ fn main() {
     let rutas = Arc::new(Rutas::desde_mundo(&mundo));
     println!("mundo {}: cargar y validar {:?}; rutas ({} nodos, espaciado {}): {:?}", &mundo.hash()[..12], t_carga, rutas.nodos(), rutas.espaciado(), t.elapsed());
 
-    // ── El núcleo y las columnas ──
     let ajustes = Ajustes { retencion_cambios: 1 << 20, muestreo_ms: 250, ..Ajustes::default() };
     let mut nucleo = Nucleo::nuevo(Arranque { reglas: Reglas::default(), ajustes, semilla, inicio: 0, rutas, mundo_hash: mundo.hash().to_owned(), mundo: None });
-    // Encuentros exactos entre columnas y visión muestreada cada 250 ms (generadores espaciales del núcleo).
     nucleo.agregar_generador(Box::new(GeneradorVision::nuevo()));
     let campamentos: Vec<(String, Punto)> =
         mundo.campamentos().iter().map(|c| (c.id.clone(), c.posicion.map(|p| Punto::new(p.x, p.y)).expect("campamento con posición"))).collect();
     assert!(!campamentos.is_empty(), "el mundo no tiene campamentos");
     let mut rng = Rng::derivado(semilla, "demo");
     let mut ids = Vec::with_capacity(n);
-    // Planes grabados para el visor: vértices (x, y, t) por columna.
     let mut grabado: Vec<Vec<(i64, i64, i64)>> = Vec::with_capacity(n);
     for i in 0..n {
         let (_, pos) = &campamentos[i % campamentos.len()];
         let velocidad = VELOCIDADES[rng.por_debajo(4) as usize];
-        let viveres = 20_000 + rng.por_debajo(330_000) as i64; // algunas se quedan sin víveres durante la hora
+        let viveres = 20_000 + rng.por_debajo(330_000) as i64;
         let id = nucleo
             .crear_ejercito(0, &format!("bot-{i}"), (i % 4) as u32, *pos, velocidad, viveres)
             .expect("alta");
@@ -113,7 +97,6 @@ fn main() {
         grabado.push(vec![(pos.x, pos.y, 0)]);
     }
 
-    // ── Conducción ──
     let (mut t_ordenes, mut t_bucle) = (std::time::Duration::ZERO, std::time::Duration::ZERO);
     let (mut ordenes, mut rechazadas, mut redirigidas) = (0u64, 0u64, 0u64);
     let mut eventos: Vec<EventoNucleo> = Vec::new();
@@ -135,7 +118,6 @@ fn main() {
                 }
             }
             visto = nucleo.version();
-            // Redirecciones a mitad de camino.
             for &id in &ids {
                 if nucleo.estado().ejercitos[&id].marchando() && rng.por_debajo(200) == 0 && !a_ordenar.contains(&id) {
                     a_ordenar.push(id);
@@ -166,7 +148,7 @@ fn main() {
             let plan = &nucleo.estado().ejercitos[&id].plan;
             let g = &mut grabado[(id - 1) as usize];
             let t0 = plan.vertices[0].en;
-            g.retain(|v| v.2 < t0); // lo que quedaba del plan anterior más allá de la orden ya no ocurre
+            g.retain(|v| v.2 < t0);
             g.extend(plan.vertices.iter().map(|v| (v.p.x, v.p.y, v.en)));
         }
     }
@@ -176,7 +158,6 @@ fn main() {
     }
     let m = nucleo.metricas().clone();
 
-    // ── Informe ──
     let segundos = t_bucle.as_secs_f64();
     println!("{n} columnas, {} h de mundo en modo acelerado (semilla {semilla})", DURACION / 3_600_000);
     println!("órdenes: {ordenes} ({rechazadas} rechazadas), {redirigidas} redirecciones a mitad de camino; {} rutas A*, {:?} en total", m.rutas_calculadas, t_ordenes);
@@ -190,8 +171,6 @@ fn main() {
     );
     println!("estado final: {} bytes serializados, hash {}", nucleo.estado().serializar().len(), nucleo::hex(&nucleo.hash_estado()));
 
-    // ── demo.json ──
-    // El visor lleva la cuenta de los vértices de cada plan: se recorta a la duración de la demo.
     let recortar = |v: &[(i64, i64, i64)]| -> Vec<(i64, i64, i64)> {
         let plan = base::Plan::nuevo(0, v.iter().map(|&(x, y, t)| base::Vertice { p: Punto::new(x, y), en: t }).collect());
         let mut r: Vec<_> = v.iter().copied().filter(|p| p.2 < DURACION).collect();
@@ -224,7 +203,6 @@ fn main() {
         }
         j.push_str("]}");
     }
-    // Se conservan todos los avisos de víveres y se muestrean las llegadas hasta no pasar de MAX_EVENTOS_JSON.
     let muestreable = |c: &str| c == "ejercito.llega" || c == "ejercito.encuentro";
     let llegadas = eventos.iter().filter(|e| muestreable(&e.codigo)).count();
     let resto = eventos.len() - llegadas;

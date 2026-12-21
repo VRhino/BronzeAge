@@ -1,23 +1,16 @@
-//! Los nombres de los héroes que viajan con cada mensaje (`MensajeDeServidor.nombres_heroes`, 2026-10-27, pedido por el cliente de jugador).
-//!
-//! Cada sesión envía el nombre una vez, al encontrar la primera referencia estructurada al héroe.
-
 use contrato::v1::MensajeDeServidor;
 use prost::Message;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 
-/// El directorio compartido de nombres de héroe, por id numérico. Vacío: ningún mensaje lleva nombres.
 #[derive(Clone, Debug, Default)]
 pub struct NombresHeroes(Arc<RwLock<HashMap<u64, String>>>);
 
 impl NombresHeroes {
-    /// Apunta el nombre del héroe `id`.
     pub fn poner(&self, id: u64, nombre: &str) {
         self.0.write().unwrap_or_else(|e| e.into_inner()).insert(id, nombre.to_owned());
     }
 
-    /// Marca en `dados` los nombres que la conexión recibe por primera vez.
     pub fn de(&self, bytes: &[u8], dados: &mut HashSet<u64>) -> BTreeMap<String, String> {
         let mut ids = ids_de_heroe(bytes);
         ids.retain(|id| !dados.contains(id));
@@ -30,8 +23,6 @@ impl NombresHeroes {
         nombres.into_iter().map(|(id, n)| (format!("heroe-{id}"), n)).collect()
     }
 
-    /// Añade a un `MensajeDeServidor` ya codificado los nombres de los héroes que nombra y que la conexión aún no mandó (`dados`, uno por conexión). Un campo
-    /// repetido (el mapa) al final de los bytes es Protobuf válido: el que decodifica lo junta con lo demás.
     pub fn anadir(&self, bytes: &mut Vec<u8>, dados: &mut HashSet<u64>) {
         let nombres = self.de(bytes, dados);
         if !nombres.is_empty() {
@@ -80,7 +71,6 @@ mod pruebas {
         let vuelta = MensajeDeServidor::decode(bytes.as_slice()).unwrap();
         assert_eq!(vuelta.cuerpo, m.cuerpo);
         assert_eq!(vuelta.nombres_heroes, [("heroe-12".to_owned(), "Vrhino".to_owned())].into());
-        // La misma conexión ya lo mandó: no vuelve a ir; el 9, cuando tenga nombre, sí. Otra conexión (otro `dados`) lo recibe de nuevo.
         d.poner(9, "Nueve");
         let mut bytes = m.encode_to_vec();
         d.anadir(&mut bytes, &mut dados);

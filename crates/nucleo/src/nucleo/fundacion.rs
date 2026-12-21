@@ -1,14 +1,3 @@
-//! La Caravana de Fundación de verdad y la refundación (sistema 5, tanda 5G-b; Fundacion_Y_Refundacion §4, §6, §7 y §9; Movimiento_Ejercitos §9). Todo en unidades enteras (C3b): lo que
-//! se mueve se redondea hacia abajo y nada se crea ni se pierde salvo lo que la regla pierde (lo que no cabe al devolver, lo de quien dejó la Facción, la caravana sin camino a casa).
-//!
-//! - **Nace parada en su origen** (`Situacion::Disponible`), sin destino, con un titular: la lanza desde una plaza quien reside y está en ella (`lanzarCaravanaFundacion`) o la compra en un
-//!   campamento una Facción sin plazas con su fondo (`comprarCaravanaDeRefundacion`). Suelta, caduca a las 48 h (cita `SucesoFundacion::Caduca`) y devuelve lo que costó.
-//! - **La engancha su titular** a un ejército en el que va, a la puerta de donde está (`adjuntarCaravana` con su id), y funda con ella (`fundar`, que la gasta).
-//! - **La de la administración** (`DarCaravanaFundacion`, sin origen ni coste) va con su columna mientras la columna exista; sin ella, se pierde.
-//! - **Sin titular vuelve sola** a su origen (`Situacion::Retornando`, cita `SucesoFundacion::Llega`): lo decide [`Nucleo::vigilar_fundaciones`] al cerrar cada versión, solo para las
-//!   caravanas cuya columna o cuyo titular tocó la transición, en vez de mirarlas a cada tick. Por el camino la reclama otro héroe de su Facción (`reclamarCaravana`); al llegar se desarma.
-//! - **El fondo de refundación** es por campamento y por héroe (`EstadoFundacion::fondos`); el de una Facción es lo de sus ciudadanos.
-
 use super::*;
 use crate::codec_economia::recurso_a_u8;
 use crate::comando::{Detalle, LadoDelFondo};
@@ -23,7 +12,6 @@ use militar::heroe::Residencia;
 use militar::presencia::Ubicacion;
 use std::collections::BTreeMap;
 
-/// Quita `n` de `r` de la carga, borrando la línea que queda a cero.
 fn quitar(carga: &mut Mercancia, r: Recurso, n: Mil) {
     if let Some(x) = carga.get_mut(&r) {
         *x -= n;
@@ -34,8 +22,6 @@ fn quitar(carga: &mut Mercancia, r: Recurso, n: Mil) {
 }
 
 impl Reglas {
-    /// `costoCaravanaFundacion` (§3): los materiales iniciales, la Granja, las Viviendas iniciales y la madera de fabricar la caravana. Con las cifras de hoy, 160 de madera, 20 de piedra,
-    /// 100 de trigo y 100 de oro. Solo depende de las reglas: el archivo de datos de juego (fase 7) lo publica tal cual.
     pub fn costo_caravana_fundacion(&self) -> Mercancia {
         let eco = &self.economia.datos;
         let mut c = Mercancia::new();
@@ -52,8 +38,6 @@ impl Reglas {
         c
     }
 
-    /// `costoRefundacion` (§3): cada recurso del coste normal por `porcentajeCoste`, **redondeado hacia arriba** a unidades, sin los que quedan en 0 y sin los que la refundación no pide
-    /// (`excluir`: el oro, tanda 69). Hoy 64 de madera, 8 de piedra y 40 de trigo.
     pub fn costo_refundacion(&self) -> Mercancia {
         let mercenarios = &self.economia.comercio.mercenarios;
         let pct = mercenarios.porcentaje_refundacion as i128;
@@ -67,29 +51,22 @@ impl Reglas {
 }
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// [`Reglas::costo_caravana_fundacion`] de esta partida.
     pub fn costo_caravana_fundacion(&self) -> Mercancia {
         self.estado.reglas.costo_caravana_fundacion()
     }
 
-    /// [`Reglas::costo_refundacion`] de esta partida.
     pub fn costo_refundacion(&self) -> Mercancia {
         self.estado.reglas.costo_refundacion()
     }
 
-    /// El cap de fundación de la Facción: el de su nivel por experiencia (`politica::nivel::cap_fundacion`, 5C), el mismo que mira `fundar`.
     fn cap_de_fundacion_de(&self, faccion: u32) -> usize {
         politica::nivel::cap_fundacion(&self.estado.reglas.economia.politica.nivel, self.nivel_de_faccion(faccion)) as usize
     }
 
-    /// Las Caravanas de Fundación vivas de la Facción (el cupo del cap se reserva al lanzar, §4.6).
     pub(super) fn fundaciones_de(&self, faccion: u32) -> usize {
         self.estado.fundacion.caravanas.values().filter(|c| c.faccion == Some(faccion)).count()
     }
 
-    /// `fondoDeFaccion` (§9.1): lo aportado en el campamento por los héroes que **son** ciudadanos de esa Facción, por recurso.
     pub fn fondo_de_faccion(&self, campamento: u32, faccion: u32) -> Mercancia {
         let mut fondo = Mercancia::new();
         for (h, suyo) in self.estado.fundacion.fondos.get(&campamento).into_iter().flatten() {
@@ -100,9 +77,6 @@ impl Nucleo {
         fondo
     }
 
-    /// Dónde está la puerta del origen de la caravana: `None` si no tiene (la de la administración) o si la plaza ya no existe.
-    /// La puerta del origen de una caravana de la Facción `faccion`, si sigue en pie. Una plaza solo cuenta si sigue siendo de esa Facción: conquistada, la caravana
-    /// que volvía a ella le regalaba lo que costó al conquistador (revisión del motor, 2026-11-29, hallazgo 81).
     fn puerta_de_origen(&self, origen: Origen, faccion: Option<u32>) -> Option<Punto> {
         match origen {
             Origen::Plaza(a) => self.estado.asentamientos.get(&a).filter(|a| Some(a.faccion) == faccion).map(|a| a.posicion),
@@ -111,7 +85,6 @@ impl Nucleo {
         }
     }
 
-    /// Un hecho de la Caravana de Fundación: lo oyen su Facción y su titular (y quien esté en su plaza de origen).
     fn hecho_de_fundacion(&mut self, t: Instante, codigo: &'static str, c: &CaravanaFundacion, plazas: Vec<u64>, extra: Vec<(&'static str, i64)>) {
         let mut datos = vec![("caravana", c.id as i64), ("heroe", c.titular as i64)];
         datos.extend(c.faccion.map(|f| ("faccion", i64::from(f))));
@@ -120,9 +93,6 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { asentamientos: plazas, punto, ..EventoNucleo::nuevo(codigo, t, datos) });
     }
 
-    // ───────────────────────────── Nacer, devolver, perder ─────────────────────────────
-
-    /// Da de alta una Caravana de Fundación parada en su origen, que caduca a `caducidadCaravanaHoras`. Devuelve su id (del contador de las caravanas: en el contrato es `car-N`).
     #[allow(clippy::too_many_arguments)]
     fn nueva_fundacion(&mut self, t: Instante, faccion: u32, titular: u64, origen: Origen, posicion: Punto, contenido: Mercancia, aportes: BTreeMap<u64, Mercancia>) -> u64 {
         let id = self.estado.comercio.siguiente_caravana;
@@ -131,12 +101,10 @@ impl Nucleo {
         self.estado.fundacion.caravanas.insert(id, CaravanaFundacion { id, faccion: Some(faccion), titular, origen, posicion, contenido, aportes, situacion: Situacion::Disponible, caduca_en: Some(caduca_en) });
         self.programar_fundacion(id, caduca_en, SucesoFundacion::Caduca);
         self.tr.tocar(Clase::Caravana, id);
-        // Gasta cap de fundación: lo dice la Facción (`Faccion.cap_fundacion`).
         self.tr.tocar(Clase::Faccion, u64::from(faccion));
         id
     }
 
-    /// Programa el plazo de la caravana con una generación nueva: el de la situación anterior queda descartado.
     fn programar_fundacion(&mut self, id: u64, en: Instante, suceso: SucesoFundacion) {
         let entidad = entidad_fundacion(id);
         self.estado.generaciones.subir(entidad);
@@ -144,7 +112,6 @@ impl Nucleo {
         self.estado.cola.programar(en.max(self.estado.ahora), PRIO_COMERCIO, clave, Carga::Fundacion(suceso));
     }
 
-    /// Saca la caravana del estado (sus plazos se descartan) y la devuelve para quien la gasta, la devuelve o la pierde.
     fn quitar_fundacion(&mut self, id: u64) -> Option<CaravanaFundacion> {
         let c = self.estado.fundacion.caravanas.remove(&id)?;
         self.estado.generaciones.subir(entidad_fundacion(id));
@@ -154,9 +121,7 @@ impl Nucleo {
         Some(c)
     }
 
-    /// Mientras una fundación espera las respuestas de la mudanza (60 s), su columna está parada (Víctor, 2026-12-11): se rechazan con `fundacion.en_mudanza` las órdenes que la nombran y las
-    /// de sus héroes que la mueven o la cambian (entrar en un lugar, unirse, separarse, perseguir, atacar...). Contestar al aviso y cancelar pasan. La administración no lleva este candado.
-    // shortcut: la lista de órdenes de héroe que mueven su columna es a mano, una orden nueva que mueva a un héroe de columna hay que añadirla aquí; al convertir `implicados` en `mueve_la_columna`.
+    // shortcut: la lista de órdenes que mueven la columna de un héroe es a mano, quitarla al convertir `implicados` en `mueve_la_columna`.
     pub(super) fn rechazo_por_fundacion_pendiente(&self, p: &Peticion) -> Option<Respuesta> {
         let pendientes = &self.estado.fundacion.pendientes;
         if p.admin || pendientes.is_empty() {
@@ -188,20 +153,15 @@ impl Nucleo {
         );
         let i = p.comando.implicados();
         let parada = |e: &u64| pendientes.contains_key(e);
-        // La columna parada sigue siendo atacable: en atacar, perseguir e inspeccionar la columna nombrada es el objetivo, no quien da la orden.
         let contra_otra = matches!(p.comando, Comando::Atacar { .. } | Comando::Perseguir { .. } | Comando::Inspeccionar { .. });
         let toca = (!contra_otra && i.ejercitos.iter().any(parada)) || (mueve_a_su_heroe && i.heroes.iter().any(|&h| self.estado.ejercito_de_heroe(h).is_some_and(|e| parada(&e))));
         toca.then(|| Respuesta::rechazo(rechazos::FUNDACION_EN_MUDANZA, "la columna espera la mudanza de su fundación: está parada hasta que contesten o pasen 60 s (el Líder puede cancelarla)", self.estado.version))
     }
 
-    /// La caravana se gasta en la plaza que funda (`fundar`).
     pub(super) fn gastar_fundacion(&mut self, id: u64) {
         self.quitar_fundacion(id);
     }
 
-    /// `devolverCaravana` (§7.1): la de una plaza devuelve lo que costó a su almacén, hasta donde quepa (lo demás se pierde); la de un campamento, al fondo de ese campamento a nombre de cada
-    /// aportante que siga siendo ciudadano de su Facción (lo de los demás se pierde). Sin origen en pie, se pierde. `codigo` es el hecho (`fundacion.caravana_devuelta`, o
-    /// `expansion.caravana_desarmada` si la desarma su titular).
     pub(super) fn devolver_fundacion(&mut self, id: u64, t: Instante, codigo: &'static str) {
         let Some(c) = self.quitar_fundacion(id) else { return };
         match c.origen {
@@ -228,20 +188,16 @@ impl Nucleo {
         }
     }
 
-    /// La velocidad de `ejercito` antes de que cambie la Caravana de Fundación que lleva (la columna marcha a su velocidad).
     pub(super) fn velocidad_antes(&self, ejercito: u64) -> Option<Mil> {
         self.estado.ejercitos.get(&ejercito).map(|e| self.velocidad_de_columna(e))
     }
 
-    /// Tras enganchar o soltar una Caravana de Fundación, la columna recompone su marcha a la velocidad nueva.
     pub(super) fn recomponer_por_fundacion(&mut self, ejercito: u64, t: Instante, antes: Option<Mil>) {
         if let Some(antes) = antes.filter(|_| self.estado.ejercitos.contains_key(&ejercito)) {
             self.recomponer_columna(ejercito, t, antes);
         }
     }
 
-    /// La caravana se queda sin su titular (§7): vuelve sola a su origen desde donde está, a `CARAVANA_CATALOGO.construccion.velocidad`. Ya en su puerta, llega en el acto y se desarma;
-    /// sin origen o sin camino por tierra, se pierde.
     fn volver_sola(&mut self, id: u64, t: Instante) {
         let c = &self.estado.fundacion.caravanas[&id];
         let desde = match c.situacion {
@@ -254,7 +210,6 @@ impl Nucleo {
         };
         let (origen, faccion) = (c.origen, c.faccion);
         let c = self.estado.fundacion.caravanas.get_mut(&id).expect("existe");
-        // Deja la columna ya: lo que sigue (perderse, llegar o volver) no la lleva.
         (c.posicion, c.situacion) = (desde, if llevaba.is_some() { Situacion::Disponible } else { c.situacion.clone() });
         if let Some((e, antes)) = llevaba {
             self.recomponer_por_fundacion(e, t, antes);
@@ -279,7 +234,6 @@ impl Nucleo {
                 let c = self.estado.fundacion.caravanas.get_mut(&id).expect("existe");
                 (c.situacion, c.posicion, c.caduca_en) = (Situacion::Retornando(plan.clone()), desde, None);
                 let c = c.clone();
-                // En el mapa (decisión del autor 5G-b-5): en la rejilla de encuentros, como cualquier caravana que viaja.
                 self.anunciar_caravana(entidad_fundacion(id), Some(plan));
                 self.tr.tocar(Clase::Caravana, id);
                 self.hecho_de_fundacion(t, "fundacion.caravana_vuelve", &c, vec![], vec![("llegaEn", fin)]);
@@ -287,8 +241,6 @@ impl Nucleo {
         }
     }
 
-    /// Una caravana enganchada sigue con su columna mientras **la columna exista, su titular vaya en ella y siga siendo ciudadano de su Facción** (§7). Se mira al cerrar cada versión, y solo
-    /// en las caravanas cuya columna o cuyo titular tocó la transición: ninguna otra cosa puede cambiar la respuesta.
     pub(super) fn vigilar_fundaciones(&mut self, t: Instante) {
         if self.estado.fundacion.caravanas.is_empty() {
             return;
@@ -300,9 +252,6 @@ impl Nucleo {
             .caravanas
             .values()
             .filter(|c| match c.situacion {
-                // La de la administración (`DarCaravanaFundacion`) es andamiaje para montar escenarios: va con su columna mientras exista, sea quien sea quien la lleve.
-                // Decidido por el autor (2026-10-24, 5G-b-2): así `fundacion.sin_fundadores` sigue pudiendo darse (con la regla real, el titular va en la columna y es ciudadano: siempre
-                // hay un fundador).
                 Situacion::Adjunta(e) if c.origen == Origen::Ninguno => tocados.contiene(Clase::Ejercito, e) && !self.estado.ejercitos.contains_key(&e),
                 Situacion::Adjunta(e) => (tocados.contiene(Clase::Ejercito, e) || tocados.contiene(Clase::Heroe, c.titular)) && !self.la_lleva_su_titular(c, e),
                 _ => false,
@@ -318,13 +267,11 @@ impl Nucleo {
         self.estado.ejercitos.get(&ejercito).is_some_and(|e| e.columna.participa(c.titular)) && self.heroe(c.titular).is_some_and(|h| h.faccion == c.faccion)
     }
 
-    /// La columna `id` sale del mundo: sus Caravanas de Fundación se quedan donde estaba (desde ahí vuelven solas si nadie las recoge).
     pub(super) fn fijar_fundaciones_de(&mut self, id: u64) {
         let Some(p) = self.estado.ejercitos.get(&id).map(|e| e.posicion_en(self.estado.ahora)) else { return };
         self.estado.fundacion.caravanas.values_mut().filter(|c| c.situacion == Situacion::Adjunta(id)).for_each(|c| c.posicion = p);
     }
 
-    /// La columna `otra` se funde en `base`: sus Caravanas de Fundación pasan a ir en `base`, con su titular.
     pub(super) fn reenganchar_fundaciones(&mut self, otra: u64, base: u64) {
         let ids: Vec<u64> = self.estado.fundacion.caravanas.values().filter(|c| c.situacion == Situacion::Adjunta(otra)).map(|c| c.id).collect();
         for id in ids {
@@ -333,7 +280,6 @@ impl Nucleo {
         }
     }
 
-    /// Un plazo de la cola: la suelta caduca y la que vuelve sola llega. Cada uno solo vale en la situación para la que se programó (la generación lo asegura; esto es defensivo).
     pub(super) fn suceso_de_fundacion(&mut self, id: u64, suceso: SucesoFundacion, t: Instante) {
         let Some(c) = self.estado.fundacion.caravanas.get(&id) else { return };
         let vence = match (suceso, &c.situacion) {
@@ -350,7 +296,6 @@ impl Nucleo {
             if let Some(p) = fin {
                 self.estado.fundacion.caravanas.get_mut(&id).expect("existe").posicion = p;
             }
-            // La que vuelve sola entra otra vez en su origen y espera dentro (decisión del autor del 2026-10-27), con su caducidad de nuevo; sin origen en pie, se pierde.
             if let Some(puerta) = self.puerta_de_origen(origen, faccion) {
                 return self.entrar_en_su_origen(id, t, puerta);
             }
@@ -358,7 +303,6 @@ impl Nucleo {
         self.devolver_fundacion(id, t, "fundacion.caravana_devuelta");
     }
 
-    /// La que vuelve sola llega a su origen: deja el mapa y espera dentro, suelta, y vuelve a caducar a las 48 h. Hecho `fundacion.caravana_de_vuelta`.
     fn entrar_en_su_origen(&mut self, id: u64, t: Instante, puerta: Punto) {
         self.apartar(entidad_fundacion(id));
         let caduca_en = t + self.estado.reglas.economia.datos.caducidad_caravana;
@@ -374,9 +318,6 @@ impl Nucleo {
         self.hecho_de_fundacion(t, "fundacion.caravana_de_vuelta", &c, plazas, vec![]);
     }
 
-    // ───────────────────────────── Engancharla y reclamarla ─────────────────────────────
-
-    /// `adjuntarCaravana` con una Caravana de Fundación (Movimiento_Ejercitos §9): suelta en su origen, con un ejército de su Facción a la puerta en el que va **su titular**. Deja de caducar.
     pub(super) fn adjuntar_fundacion(&mut self, t: Instante, p: &Peticion, caravana: u64, ejercito: u64) -> Result<Option<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
@@ -400,7 +341,6 @@ impl Nucleo {
         if !p.admin && !self.a_la_puerta(c.posicion, self.radio_en(c.posicion), e.posicion_en(t)) {
             return Err(rechazo(rechazos::CARAVANA_FUERA_DE_LA_PUERTA, "el ejército no está a la puerta de donde está la caravana"));
         }
-        // La lleva cualquier ejército de su Facción (decisión del autor del 2026-10-27): su titular sigue siéndolo si va en él; si no, lo pasa a ser el Líder que la engancha.
         let lider = if e.columna.participa(c.titular) { c.titular } else { e.columna.lider };
         self.estado.generaciones.subir(entidad_fundacion(caravana));
         let antes = self.velocidad_antes(ejercito);
@@ -413,8 +353,6 @@ impl Nucleo {
         Ok(None)
     }
 
-    /// La Caravana de Fundación que un ejército quiere llevarse al salir de `lugar` (Fundacion_Y_Refundacion §6.1): de su Facción (`faccion`, la del héroe que sale o del Líder que parte) y
-    /// esperando dentro de ese lugar. Se mira antes de salir, para que el rechazo no deje rastro.
     pub(super) fn validar_fundacion_al_salir(&self, caravana: u64, lugar: militar::convocatoria::Lugar, faccion: Option<u32>) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
@@ -433,8 +371,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// El ejército `ejercito`, que acaba de salir, se lleva la Caravana de Fundación ya validada. Su titular sigue siéndolo si va en él; si no, lo pasa a ser `lider` (el que sale o el Líder
-    /// que parte). Deja de caducar.
     pub(super) fn llevar_fundacion_al_salir(&mut self, t: Instante, caravana: u64, ejercito: u64, lider: u64) {
         let actual = self.estado.fundacion.caravanas[&caravana].titular;
         let titular = if self.estado.ejercitos.get(&ejercito).is_some_and(|e| e.columna.participa(actual)) { actual } else { lider };
@@ -448,8 +384,6 @@ impl Nucleo {
         self.evento("ejercito.caravana_adjuntada", t, ejercito, None, vec![("caravana", caravana as i64), ("heroe", titular as i64)]);
     }
 
-    /// `reclamarCaravana` (Movimiento_Ejercitos §9): en mundo abierto, un héroe de su Facción, a bordo de su columna y a `radioEncuentro` o menos de la Caravana de Fundación que vuelve sola,
-    /// la reclama y pasa a ser su titular. Una columna personal se convierte al instante en un ejército, con él de Líder y la política de unión que elige; si ya iba en un ejército, va con él.
     pub(super) fn reclamar_fundacion(&mut self, t: Instante, heroe: u64, caravana: u64, politica: Politica) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
@@ -485,9 +419,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `soltarCaravana` con la Caravana de Fundación (decisión del autor 5G-b-4): solo **dentro de su origen**, la plaza o el campamento donde se enganchó, con la columna dentro (entró con
-    /// ella). Queda suelta allí y vuelve a caducar a las 48 h. En cualquier otro sitio, `caravana.soltar_solo_dentro`. Si era lo último que llevaba la columna de un residente en su residencia, la
-    /// columna se deshace como al entrar sin caravanas.
     pub(super) fn soltar_fundacion(&mut self, t: Instante, ejercito: u64, caravana: u64, heroe: u64) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let c = &self.estado.fundacion.caravanas[&caravana];
@@ -503,7 +434,6 @@ impl Nucleo {
         let (Some(lugar), true) = (lugar, hn.columna == Some(ejercito)) else {
             return Err(Respuesta::rechazo(rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "la Caravana de Fundación solo se suelta dentro de su origen, la plaza o el campamento donde se enganchó", v));
         };
-        // Dentro de su origen, pero puede que ya no sea de su Facción (conquistado): ahí tampoco se suelta.
         let puerta = self.puerta_de_origen(c.origen, c.faccion).ok_or_else(|| Respuesta::rechazo(rechazos::CARAVANA_SOLTAR_SOLO_DENTRO, "su plaza de origen ya no es de su Facción", v))?;
         self.dejar_fundacion_en_origen(t, ejercito, caravana, heroe, puerta);
         let e = &self.estado.ejercitos[&ejercito];
@@ -518,7 +448,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// La caravana deja la columna y queda suelta en su origen (`puerta`), donde vuelve a caducar a las 48 h. Hecho `ejercito.caravana_soltada`.
     fn dejar_fundacion_en_origen(&mut self, t: Instante, ejercito: u64, caravana: u64, heroe: u64, puerta: Punto) {
         let caduca_en = t + self.estado.reglas.economia.datos.caducidad_caravana;
         let antes = self.velocidad_antes(ejercito);
@@ -532,8 +461,6 @@ impl Nucleo {
         self.evento("ejercito.caravana_soltada", t, ejercito, None, vec![("caravana", caravana as i64), ("heroe", heroe as i64)]);
     }
 
-    /// La columna entra en una plaza: la Caravana de Fundación que lleva, si esa plaza es su origen y sigue siendo de su Facción, se suelta allí como la comercial vuelve a su flota
-    /// (playtest del 2026-12-07; antes la columna del Líder seguía viva para llevarla).
     pub(super) fn soltar_fundacion_en_casa(&mut self, t: Instante, ejercito: u64, plaza: u64, heroe: u64) {
         let Some(id) = self.estado.fundacion.de_columna(ejercito) else { return };
         let c = &self.estado.fundacion.caravanas[&id];
@@ -545,7 +472,6 @@ impl Nucleo {
         }
     }
 
-    /// Una plaza cae (conquista o ruina): la Caravana de Fundación suelta en ella se destruye con la plaza y lo que costó se pierde (decisión del autor 5G-b-11, como las aparcadas, canon 3.13.7).
     pub(super) fn destruir_fundaciones_en(&mut self, plaza: u64, t: Instante) {
         let sueltas: Vec<u64> = self.estado.fundacion.caravanas.values().filter(|c| c.situacion == Situacion::Disponible && c.origen == Origen::Plaza(plaza)).map(|c| c.id).collect();
         for id in sueltas {
@@ -554,9 +480,6 @@ impl Nucleo {
         }
     }
 
-    /// La Caravana de Fundación cae en manos de quien la intercepta (Combate §7.1, decisión del autor del 2026-10-24): no lleva carros, así que en una **disputa** se la llevan entera
-    /// —se pierde y su carga entera es el botín— y en un **aguante** pierde el 70 % de lo que lleva, redondeado hacia abajo (también de los aportes, por héroe en orden de id, para
-    /// que lo que vuelva a nombre de cada uno sume lo que queda), y sigue su vuelta con el 30 %. Devuelve lo perdido (lo carga quien llama) y si se perdió la caravana.
     pub(super) fn caer_fundacion(&mut self, t: Instante, x: u64, modalidad: combate::caravana::Modalidad) -> (Mercancia, bool) {
         use combate::caravana::Modalidad;
         let fraccion = self.estado.reglas.economia.combate.numericas.carga_perdida_aguante as i128;
@@ -596,8 +519,6 @@ impl Nucleo {
         (perdido, destruida)
     }
 
-    /// La Caravana de Fundación que pierde su carro en una batalla de caravana (DISENO_CARAVANAS §7) se destruye entera, también en aguante: sin el 70 % de `caer_fundacion`. Si iba
-    /// enganchada a una columna, esta recompone su marcha. Devuelve lo que llevaba, que es botín en materiales de quien la gana.
     pub(super) fn destruir_fundacion_perdida(&mut self, t: Instante, x: u64) -> Mercancia {
         let Some(c) = self.estado.fundacion.caravanas.get(&x) else { return Mercancia::new() };
         let columna = match c.situacion {
@@ -613,7 +534,6 @@ impl Nucleo {
         c.contenido
     }
 
-    /// Una batalla de Unity aparta a la Caravana de Fundación que vuelve sola: se queda quieta donde está (un plan de un solo punto, sin llegada) y sale del espacio.
     pub(super) fn apartar_fundacion(&mut self, t: Instante, x: u64) -> bool {
         let Some(c) = self.estado.fundacion.caravanas.get(&x) else { return false };
         let Situacion::Retornando(plan) = &c.situacion else { return false };
@@ -627,7 +547,6 @@ impl Nucleo {
         true
     }
 
-    /// La batalla acaba y la Caravana de Fundación, si sigue, retoma su vuelta desde donde se quedó.
     pub(super) fn reponer_fundacion(&mut self, t: Instante, x: u64) -> bool {
         if !self.estado.fundacion.caravanas.get(&x).is_some_and(|c| matches!(c.situacion, Situacion::Retornando(_))) {
             return false;
@@ -636,9 +555,6 @@ impl Nucleo {
         true
     }
 
-    /// `atacar` contra la Caravana de Fundación que vuelve sola (decisión del autor 5G-b-5; Combate §7.1, canon 1.8: «interceptable igual que las demás, tipo A o B según la zona»). Exige guerra con
-    /// su Facción o la declara; se defienden los carreteros (`defensaBaseCaravana`: no lleva escolta) con la ventaja del aguante en la zona de su dueño o de un aliado. Con servidores de
-    /// batalla abre una batalla de caravana en Unity, como las comerciales (decisión del autor del 2026-10-24); sin ellos se resuelve con números. Lo que pierde: [`Nucleo::caer_fundacion`].
     pub(super) fn atacar_fundacion(&mut self, t: Instante, heroe: u64, id: u64, x: u64, declara_guerra: bool) -> Result<(), Respuesta> {
         use combate::caravana::{self as asalto, Defensa, Modalidad};
         use combate::resolucion::Bando;
@@ -666,10 +582,8 @@ impl Nucleo {
         if let Some((a, b)) = guerra {
             self.declarar_guerra(t, a, b);
         }
-        // `persecuciones.deCaballeria` (Tecnologia_Aedas §2.1), como contra cualquier caravana.
         let persecucion = tecnologia::contador::persecucion(&self.bando_de_batalla(&atac.heroes, atac.escuadras.iter().map(|s| (s.tropa, s.cantidad, s.cantidad))));
         let r = asalto::resolver_asalto(&cr, Bando { escuadras: &mut atac.escuadras, heroes: &atac.heroes }, Defensa::Base, modalidad, &mut self.estado.rng).expect("la columna lleva al menos un héroe sano");
-        // Como el asalto a una caravana comercial (al integrar 5D): la experiencia de un combate digno (5C-3) y la defensa del vasallo, sin señora presente (§5.9).
         self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas_atacante, &atac.heroes, r.gana_atacante);
         self.experiencia_de_asalto(t, &atac.heroes, r.poder_atacante, r.defensa);
         self.defensa_de_vasallo(t, dueno, &[], !r.gana_atacante);
@@ -696,16 +610,12 @@ impl Nucleo {
         ];
         datos.extend(dueno.map(|f| ("faccionDefensora", i64::from(f))));
         self.hecho_de_combate(if r.gana_atacante { "combate.caravana_interceptada" } else { "combate.caravana_resiste" }, t, vec![id], vec![], punto, datos);
-        // Regla (decisión del autor, 2026-10-25, 6B-3): la Caravana de Fundación capturada cuenta para `caravanas.destruidasOCapturadas` como cualquier caravana (el hecho es el mismo;
-        // el TypeScript no la distinguía).
         if r.gana_atacante {
             self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
         }
         self.contar(t, persecucion);
         Ok(())
     }
-
-    // ───────────────────────────── Las órdenes ─────────────────────────────
 
     pub(super) fn ejecutar_fundacion(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
@@ -718,8 +628,6 @@ impl Nucleo {
         }
     }
 
-    /// `lanzarCaravanaFundacion` (§4), en este orden: la plaza; su titular es ciudadano de su Facción y reside y está en ella (Proyecciones §5.2.4); nivel operativo 2; el cooldown de caravanas
-    /// de la plaza (compartido con las comerciales); el cupo del cap contando las caravanas vivas; y el coste en su almacén.
     fn lanzar_fundacion(&mut self, t: Instante, p: &Peticion, heroe: u64, plaza: u64) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -758,7 +666,6 @@ impl Nucleo {
         Ok(vec![id])
     }
 
-    /// `desarmarCaravanaFundacion` (§6): solo su titular, suelta y parada en su origen (es donde está siempre la suelta). Devuelve lo que costó.
     fn desarmar_fundacion(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: u64) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         self.autorizar_heroe(p, heroe, false)?;
@@ -773,7 +680,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// El campamento donde está el héroe (dentro, o con su columna a la puerta) y su Facción.
     fn campamento_y_faccion(&self, heroe: u64) -> Result<(u32, u32), Respuesta> {
         let v = self.estado.version;
         let campamento = self.campamento_del_heroe(heroe).ok_or_else(|| Respuesta::rechazo(rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA, "el héroe no está en un campamento ni con su columna a su puerta", v))?;
@@ -781,10 +687,6 @@ impl Nucleo {
         Ok((campamento, faccion))
     }
 
-    /// `aportarARefundacion` (`aporta`) y `retirarDeRefundacion` (§9.1): con el almacén personal (residiendo en ese campamento) o con el carro: dentro del campamento, el que lleva
-    /// (2026-11-02, pedido del autor: la columna con la que entró o, en su residencia, la que conserva o el que trajo); con la columna a la puerta, el de ella, siendo su Líder.
-    /// Aportar mueve `min(pedido, lo que hay)`; retirar, `min(pedido, lo aportado, el hueco)`. Solo aporta una Facción sin plazas; retirar lo propio se puede siempre que se siga siendo
-    /// ciudadano.
     #[allow(clippy::too_many_arguments)]
     fn mover_fondo(&mut self, t: Instante, p: &Peticion, heroe: u64, recurso: Recurso, cantidad: Mil, lado: LadoDelFondo, aporta: bool) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
@@ -798,7 +700,6 @@ impl Nucleo {
         if pedido <= 0 {
             return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que mover al menos una unidad".into()));
         }
-        // `carro`: `None` = el almacén personal; si no, el carro (su columna, o `None` si va con el héroe) y lo que admite.
         let carro = match lado {
             LadoDelFondo::Almacen => {
                 if self.heroe(heroe).expect("existe").heroe.residencia != Some(Residencia::Campamento(campamento)) {
@@ -807,7 +708,6 @@ impl Nucleo {
                 None
             }
             LadoDelFondo::Carro => {
-                // A la puerta, solo el Líder: lo mira `carro_en_campamento`.
                 let (columna, capacidad, _) = self.carro_en_campamento(heroe, campamento)?;
                 Some((columna, capacidad))
             }
@@ -873,15 +773,12 @@ impl Nucleo {
         let datos = vec![("campamento", i64::from(campamento)), ("heroe", heroe as i64), ("faccion", i64::from(faccion)), ("recurso", recurso_a_u8(recurso) as i64), ("cantidad", movido)];
         let sentido = Dato::Texto(if aporta { "aporta" } else { "retira" }.into());
         self.tr.emitir(&self.estado, EventoNucleo { valores: vec![("sentido", sentido)], ..EventoNucleo::nuevo("mercenarios.fondo_refundacion", t, datos) });
-        // H16 (Misiones §3, 2026-11-22): las unidades que aporta; retirar no descuenta.
         if aporta {
             self.avance(t, crate::misiones::Dueno::Heroe(heroe), "aportes", (movido / UNIDAD) as u64);
         }
         Ok(vec![])
     }
 
-    /// `comprarCaravanaDeRefundacion` (§9.2): ciudadano de una Facción sin plazas ni otra Caravana de Fundación, con cap ≥ 1 y el fondo de su Facción en el campamento cubriendo
-    /// `costoRefundacion`. Se gasta recurso a recurso de sus ciudadanos **en orden de ciudadanía**; lo de cada uno queda anotado en la caravana para devolvérselo. No toca el cooldown.
     fn comprar_refundacion(&mut self, t: Instante, p: &Peticion, heroe: u64) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -927,7 +824,6 @@ impl Nucleo {
         }
         self.tr.tocar(Clase::Campamento, u64::from(campamento));
         let puerta = self.puerta_de_campamento(campamento).expect("el campamento existe");
-        // H17 (Misiones §3, 2026-11-22): la caravana cuenta para quien la compra y para cada uno de los que pusieron algo en ella.
         let mut compradores: Vec<u64> = aportes.keys().copied().collect();
         if !compradores.contains(&heroe) {
             compradores.push(heroe);
@@ -939,9 +835,6 @@ impl Nucleo {
         Ok(vec![id])
     }
 
-    // ───────────────────────────── Administración ─────────────────────────────
-
-    /// `DarCaravanaFundacion` (andamiaje): una Caravana de Fundación sin origen ni coste, enganchada a la columna, con su Líder de titular. `false` si ya lleva una.
     pub(super) fn dar_fundacion(&mut self, t: Instante, ejercito: u64) -> bool {
         if self.estado.fundacion.de_columna(ejercito).is_some() {
             return false;

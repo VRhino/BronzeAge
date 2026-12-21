@@ -1,5 +1,3 @@
-//! El servicio de acceso (7B) por el puerto real: HTTP para el alta y el login, el WebSocket del contrato 05 con el token, y lo que sobrevive a un reinicio.
-
 use std::{net::SocketAddr, time::Duration};
 
 use acceso::{ahora_ms, Acceso, Config, Coste, ErrorAdmin, ErrorLogin, ErrorRegistro};
@@ -30,7 +28,6 @@ async fn arrancar(acceso: Acceso) -> (Servidor, NucleoFalso) {
     (srv, nucleo)
 }
 
-/// Una petición HTTP/1.1 a mano; devuelve el estado y el cuerpo.
 async fn http(dir: SocketAddr, metodo: &str, ruta: &str, cabeceras: &[(&str, &str)], cuerpo: &str) -> (u16, String) {
     let mut tcp = tokio::net::TcpStream::connect(dir).await.unwrap();
     let mut p = format!("{metodo} {ruta} HTTP/1.1\r\nHost: prueba\r\nContent-Length: {}\r\n", cuerpo.len());
@@ -60,7 +57,6 @@ async fn registrar_y_entrar(dir: SocketAddr, nick: &str, codigo: &str) -> Value 
     s
 }
 
-/// Abre una sesión del contrato 05 y devuelve el código de error de sesión, si lo hubo.
 async fn abrir(dir: SocketAddr, token: &str, tipo: TipoCliente) -> Result<(), String> {
     let mut c = ClientePrueba::conectar(dir).await;
     c.enviar(mc::Cuerpo::Hola(hola(token, tipo))).await;
@@ -82,7 +78,6 @@ async fn alta_login_y_sesion_por_el_mismo_puerto() {
     assert_eq!(http(dir, "GET", "/salud", &[], "").await, (200, "ok".into()));
     assert_eq!(http(dir, "OPTIONS", "/v1/registro", &[], "").await.0, 204);
 
-    // Un bot: rol de jugador, solo `CLIENTE_BOT`.
     let s = registrar_y_entrar(dir, "  Bot-001 ", "bots").await;
     assert_eq!((s["nick"].as_str(), s["bot"].as_bool(), s["cuenta_id"].as_str()), (Some("bot-001"), Some(true), Some("u-1")));
     let token = s["token"].as_str().unwrap();
@@ -92,7 +87,6 @@ async fn alta_login_y_sesion_por_el_mismo_puerto() {
     assert_eq!(abrir(dir, token, TipoCliente::ClienteUnity).await, Err("rol_no_permitido".into()));
     assert_eq!(abrir(dir, "no-es-un-token", TipoCliente::ClienteBot).await, Err("token_invalido".into()));
 
-    // Un humano con el código de invitación, y el administrador global (con el código de un solo uso).
     let h = registrar_y_entrar(dir, "ana", "humanos").await;
     assert_eq!(h["bot"], json!(false));
     abrir(dir, h["token"].as_str().unwrap(), TipoCliente::ClienteUnity).await.unwrap();
@@ -100,13 +94,11 @@ async fn alta_login_y_sesion_por_el_mismo_puerto() {
     let a = registrar_y_entrar(dir, "VÍCTOR", &codigo_admin).await;
     abrir(dir, a["token"].as_str().unwrap(), TipoCliente::ClienteAdminWeb).await.unwrap();
 
-    // La sesión actual por cabecera.
     let (e, c) = http(dir, "GET", "/v1/sesiones/actual", &[("Authorization", &format!("sesion {token}"))], "").await;
     assert_eq!(e, 200);
     assert_eq!(serde_json::from_str::<Value>(&c).unwrap()["cuenta_id"], json!("u-1"));
     assert_eq!(http(dir, "GET", "/v1/sesiones/actual", &[("Authorization", "sesion nada")], "").await.0, 401);
 
-    // Los errores del alta y del login.
     let mal = |nick: &str, clave: &str, codigo: &str| json!({ "nick": nick, "clave": clave, "codigo": codigo });
     assert_eq!(post(dir, "/v1/registro", mal("ana", "otra clave larga", "humanos")).await.0, 409);
     assert_eq!(post(dir, "/v1/registro", mal("luis", "otra clave larga", "otro")).await.0, 403);
@@ -158,7 +150,6 @@ async fn cuentas_y_tokens_sobreviven_a_un_reinicio() {
         let a = Acceso::abrir(dir.path(), config()).unwrap();
         a.registrar("bot-1", "una clave larga", Some("bots")).await.unwrap();
         a.registrar("ana", "una clave larga", Some("humanos")).await.unwrap();
-        // Uno caducado (se descarta al abrir) y uno vigente.
         a.entrar_en("ana", "una clave larga", 0).await.unwrap();
         a.entrar("bot-1", "una clave larga").await.unwrap().token
     };
@@ -170,11 +161,9 @@ async fn cuentas_y_tokens_sobreviven_a_un_reinicio() {
     assert_eq!(sesiones.lines().count(), 1, "la caducada se quitó al abrir");
     assert!(!sesiones.contains(&token), "solo se guarda el hash del token");
     assert_eq!(a.registrar("ana", "una clave larga", Some("humanos")).await.unwrap_err(), ErrorRegistro::NickRepetido);
-    // El id sigue la numeración y la clave se comprueba contra el hash guardado.
     assert_eq!(a.registrar("luis", "una clave larga", Some("humanos")).await.unwrap().id, "u-3");
     assert!(a.entrar("ana", "una clave larga").await.is_ok());
 
-    // Una última línea cortada (el proceso murió escribiendo) no impide abrir.
     drop(a);
     let mut f = std::fs::OpenOptions::new().append(true).open(dir.path().join("cuentas.jsonl")).unwrap();
     std::io::Write::write_all(&mut f, b"{\"id\":\"u-4\",\"ni").unwrap();
@@ -191,10 +180,8 @@ async fn el_codigo_de_administrador_hace_admin_una_sola_vez() {
     let a = Acceso::en_memoria(config());
     let codigo = a.codigo_admin().unwrap();
     assert_eq!(codigo.len(), 19, "{codigo}");
-    // El de bots manda: un bot nunca es administrador y no gasta el código.
     assert!(!a.registrar("bot-1", "una clave larga", Some("bots")).await.unwrap().admin);
     assert_eq!(a.codigo_admin(), Some(codigo.clone()));
-    // Dos altas a la vez con el código: solo una es administradora; la otra no cumple el código de invitación.
     let (x, y) = tokio::join!(a.registrar("ana", "una clave larga", Some(&codigo)), a.registrar("luis", "una clave larga", Some(&codigo)));
     assert_eq!([&x, &y].iter().filter(|r| r.as_ref().is_ok_and(|c| c.admin)).count(), 1, "{x:?} {y:?}");
     assert!([&x, &y].iter().any(|r| matches!(r, Err(ErrorRegistro::CodigoIncorrecto))), "{x:?} {y:?}");
@@ -226,7 +213,6 @@ async fn la_marca_de_administrador_se_da_se_quita_y_sobrevive_a_un_reinicio() {
     assert_eq!((lineas(), a.administradores(), a.cuentas()), (5, vec!["luis".to_owned()], 3));
     drop(a);
 
-    // Con un administrador, el reinicio no genera código; la última línea de cada cuenta manda y la numeración sigue.
     let a = Acceso::abrir(dir.path(), config()).unwrap();
     assert_eq!((a.codigo_admin(), a.administradores(), a.cuentas()), (None, vec!["luis".to_owned()], 3));
     assert_eq!(a.registrar("eva", "una clave larga", Some("humanos")).await.unwrap().id, "u-4");
@@ -235,7 +221,6 @@ async fn la_marca_de_administrador_se_da_se_quita_y_sobrevive_a_un_reinicio() {
     let token = a.entrar("ana", "una clave larga").await.unwrap().token;
     assert_eq!(a.identidad(&token, ahora_ms()).unwrap().rol, RolTecnico::Jugador);
 
-    // Una carpeta sin ningún administrador genera otro código.
     let vacia = tempfile::tempdir().unwrap();
     let b = Acceso::abrir(vacia.path(), config()).unwrap();
     b.registrar("ana", "una clave larga", Some("humanos")).await.unwrap();
@@ -245,19 +230,15 @@ async fn la_marca_de_administrador_se_da_se_quita_y_sobrevive_a_un_reinicio() {
 
 #[tokio::test]
 async fn con_un_solo_turno_de_argon_el_segundo_login_a_la_vez_recibe_ocupado_y_el_turno_se_suelta() {
-    // Un hash que dure bastante más que la resolución del reloj de Windows (~15 ms): con el perfil `suite` (opt-level 1) uno de 8 MiB acababa antes de que venciera
-    // la espera y el segundo login cogía el turno. Con espera cero, quien no lo tiene libre al pedirlo recibe `Ocupado`.
     let caro = Coste { memoria_kib: 65_536, pasadas: 3 };
     let a = Acceso::en_memoria(Config { coste: caro, argon_a_la_vez: 1, argon_espera: Duration::ZERO, ..Config::default() });
     a.registrar("ana", "una clave larga", None).await.unwrap();
     let (x, y) = tokio::join!(a.entrar("ana", "una clave larga"), a.entrar("ana", "una clave larga"));
     assert!(x.is_ok(), "{x:?}");
     assert_eq!(y.unwrap_err(), ErrorLogin::Ocupado);
-    // El permiso se soltó: un tercero entra, y el alta también pasa por el mismo tope.
     assert!(a.entrar("ana", "una clave larga").await.is_ok());
     let (r, l) = tokio::join!(a.registrar("luis", "una clave larga", None), a.entrar("ana", "una clave larga"));
     assert_eq!((r.is_ok(), l.unwrap_err()), (true, ErrorLogin::Ocupado));
-    // Lo que se rechaza solo no gasta turno: un nick que no existe o repetido contesta aunque el turno esté tomado.
     let (_, inexistente, repetido) = tokio::join!(a.entrar("ana", "una clave larga"), a.entrar("nadie", "una clave larga"), a.registrar("ana", "una clave larga", None));
     assert_eq!((inexistente.unwrap_err(), repetido.unwrap_err()), (ErrorLogin::Credenciales, ErrorRegistro::NickRepetido));
 }
@@ -309,7 +290,6 @@ async fn la_cuenta_de_servidor_de_batalla_solo_abre_esa_sesion_nunca_es_admin_y_
         let acceso = Acceso::abrir(dir.path(), config()).unwrap();
         let (srv, _n) = arrancar(acceso.clone()).await;
         let d = srv.direccion;
-        // Con el código de servidores, la cuenta es de servidor de batalla: entra con nick y clave como cualquiera y su token solo abre `CLIENTE_SERVIDOR_BATALLA`.
         let s = registrar_y_entrar(d, "lanzador-1", "servidores").await;
         assert_eq!((s["servidor"].as_bool(), s["bot"].as_bool(), s["admin"].as_bool()), (Some(true), Some(false), Some(false)));
         let token = s["token"].as_str().unwrap();
@@ -321,17 +301,14 @@ async fn la_cuenta_de_servidor_de_batalla_solo_abre_esa_sesion_nunca_es_admin_y_
         assert_eq!((i.cliente_id.as_str(), i.roles.as_slice(), i.rol), ("u-1", &[TipoCliente::ClienteServidorBatalla][..], RolTecnico::Jugador));
         let (e, c) = http(d, "GET", "/v1/sesiones/actual", &[("Authorization", &format!("sesion {token}"))], "").await;
         assert_eq!((e, serde_json::from_str::<Value>(&c).unwrap()["servidor"].as_bool()), (200, Some(true)));
-        // Una humana sigue sin poder abrir la sesión de un servidor de batalla.
         let h = registrar_y_entrar(d, "ana", "humanos").await;
         assert_eq!(h["servidor"], json!(false));
         assert_eq!(abrir(d, h["token"].as_str().unwrap(), TipoCliente::ClienteServidorBatalla).await, Err("rol_no_permitido".into()));
-        // Nunca es administrador, ni con la marca ni con el código de un solo uso.
         assert_eq!(acceso.fijar_admin("lanzador-1", true).unwrap_err(), ErrorAdmin::EsServidor);
         assert!(acceso.administrador(token, ahora_ms()).is_none());
         assert_eq!((acceso.servidores(), acceso.bots(), acceso.cuentas()), (1, 0, 2));
         srv.detener().await;
     }
-    // La marca va en `cuentas.jsonl`.
     let a = Acceso::abrir(dir.path(), config()).unwrap();
     assert!(a.cuenta("u-1").unwrap().servidor && !a.cuenta("u-2").unwrap().servidor);
     let s = a.entrar("lanzador-1", "una clave larga").await.unwrap();
@@ -347,14 +324,11 @@ async fn sin_codigo_de_servidores_no_hay_cuentas_de_servidor_de_batalla() {
     assert!(!c.servidor && !c.bot);
     let s = a.entrar("lanzador", "una clave larga").await.unwrap();
     assert_eq!(a.identidad(&s.token, ahora_ms()).unwrap().roles, vec![TipoCliente::ClienteUnity]);
-    // Con los dos códigos iguales manda el de bots.
     let a = Acceso::en_memoria(Config { codigo_registro_bots: Some("x".into()), codigo_registro_servidores: Some("x".into()), coste: Coste::PRUEBAS, ..Config::default() });
     let c = a.registrar("quien", "una clave larga", Some("x")).await.unwrap();
     assert!(c.bot && !c.servidor);
 }
 
-/// Revisión del 2026-11-29 (hallazgo 14): tras cinco claves malas seguidas para un nick desde una IP, las siguientes se frenan un minuto sin probar la
-/// clave (ni la buena); desde otra IP no, y pasado el minuto vuelve a entrar.
 #[tokio::test]
 async fn las_claves_malas_seguidas_frenan_el_login_un_minuto() {
     let a = Acceso::en_memoria(Config { coste: Coste::PRUEBAS, ..Config::default() });

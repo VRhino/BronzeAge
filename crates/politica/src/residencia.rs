@@ -1,24 +1,15 @@
-//! Residencia (Diplomacia_Facciones §4.1-§4.2, Doc 2.5): el cooldown entre cambios y qué plaza admite a un héroe que se muda. Mover al héroe, soltar su
-//! guarnición, vaciar sus cargos y llevarlo al campamento más cercano es del núcleo (5B). También aquí, **Q8**: quién cuenta para la nobleza.
-
 use crate::datos::Reglas;
 use crate::tipos::FaccionId;
 use base::Instante;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorResidencia {
-    /// Cambió hace menos de `cooldownCambioResidenciaDias`.
     Cooldown { libre_en: Instante },
-    /// Solo se reside en una plaza de la propia Facción.
     PlazaAjena,
-    /// Ya reside ahí.
     YaReside,
-    /// La plaza lo ha vetado.
     Vetado,
 }
 
-/// `exigirSinCooldownDeResidencia`: `cambiarResidencia`, `dejarResidencia` y `residirEnCampamento` exigen que haya pasado el cooldown desde el último cambio.
-/// El primero es libre; la reubicación forzosa (conquista, ruina) no lo estampa.
 pub fn sin_cooldown(r: &Reglas, ultimo_cambio: Option<Instante>, ahora: Instante) -> Result<(), ErrorResidencia> {
     match ultimo_cambio.map(|t| t + r.cooldown_residencia) {
         Some(libre_en) if ahora < libre_en => Err(ErrorResidencia::Cooldown { libre_en }),
@@ -26,7 +17,6 @@ pub fn sin_cooldown(r: &Reglas, ultimo_cambio: Option<Instante>, ahora: Instante
     }
 }
 
-/// `cambiarResidencia(destino)`: el destino es de **su** Facción, aún no reside ahí y no lo ha vetado; y sin cooldown.
 pub fn puede_mudarse(r: &Reglas, ultimo_cambio: Option<Instante>, ahora: Instante, faccion_del_heroe: Option<FaccionId>, dueña: FaccionId, ya_reside: bool, vetado: bool) -> Result<(), ErrorResidencia> {
     sin_cooldown(r, ultimo_cambio, ahora)?;
     if faccion_del_heroe != Some(dueña) {
@@ -41,15 +31,12 @@ pub fn puede_mudarse(r: &Reglas, ultimo_cambio: Option<Instante>, ahora: Instant
     Ok(())
 }
 
-/// **Q8** (decisión del autor, 2026-10-24): los «ciudadanos en el asentamiento» que pide la nobleza (`nobleza.minCiudadanos`) son **todos sus residentes**,
-/// fundadores y quienes se mudaron.
 pub fn ciudadanos_para_nobleza(residentes: usize) -> u32 {
     residentes as u32
 }
 
 #[cfg(test)]
 mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/faccion.test.ts` (`cambiarResidencia`) y del cooldown de `comandosResidencia.test.ts`.
     use super::*;
     use crate::datos::DIA;
 

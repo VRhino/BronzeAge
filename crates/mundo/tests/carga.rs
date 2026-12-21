@@ -1,6 +1,3 @@
-//! Un mundo sintético pequeño que carga bien y un caso negativo por regla.
-//! Mundo de 1.200 × 800 estratégicas = 300 × 200 celdas. Dos campamentos a 600; un lago y un peñasco (no transitable).
-
 use contrato::v1::*;
 use mundo::{sha256_hex, ErrorMundo, Mundo, OpcionesValidacion, TAMANO_CELDA};
 use prost::Message;
@@ -10,11 +7,9 @@ const ALTO: i64 = 800_000;
 const COLS: usize = (ANCHO / TAMANO_CELDA as i64) as usize;
 const FILAS: usize = (ALTO / TAMANO_CELDA as i64) as usize;
 const CAMPAMENTOS: [(i64, i64); 2] = [(200_000, 200_000), (800_000, 200_000)];
-/// Lago (agua) y peñasco (montaña, no transitable): rectángulos [x0, x1) × [y0, y1).
 const LAGO: (i64, i64, i64, i64) = (100_000, 140_000, 500_000, 540_000);
 const PENASCO: (i64, i64, i64, i64) = (300_000, 340_000, 500_000, 540_000);
 const TIERRA: (i64, i64) = (500_000, 100_000);
-/// Desde esta x (incluida) la región es la 1; antes, la 0.
 const REGION_ESTE: i64 = 600_000;
 
 fn punto(x: i64, y: i64) -> Option<Punto> {
@@ -38,7 +33,6 @@ fn raster(encoding: EncodingRaster, crudo: &[u8]) -> Raster {
     }
 }
 
-/// Recalcula el sha256 de cada capa y el hash del artefacto (los tests alteran algo y vuelven a sellar).
 fn sellar(a: &mut ArtefactoDeMundo) -> Vec<u8> {
     let capas = [
         ("altura", &a.altura), ("terreno", &a.terreno), ("fertilidad", &a.fertilidad), ("humedad", &a.humedad),
@@ -58,7 +52,6 @@ fn sellar(a: &mut ArtefactoDeMundo) -> Vec<u8> {
     a.encode_to_vec()
 }
 
-/// Solo el hash del contenido (las capas declaradas se dejan como están).
 fn sellar_hash(a: &mut ArtefactoDeMundo) {
     a.manifiesto.as_mut().unwrap().hash = String::new();
     let h = sha256_hex(&a.encode_to_vec());
@@ -69,14 +62,13 @@ fn nodo(id: &str, tipo: &str, anillo: Option<&str>, x: i64, y: i64) -> NodoRecur
     NodoRecurso { id: id.into(), tipo: tipo.into(), posicion: punto(x, y), anillo: anillo.map(Into::into), ..Default::default() }
 }
 
-/// Artefacto válido, SIN sellar.
 fn base() -> ArtefactoDeMundo {
     let mut terreno = vec![ClaseTerreno::TerrenoLlano as u8; COLS * FILAS];
     let mut anillos = vec![0u8; COLS * FILAS];
     let mut region = vec![0u8; COLS * FILAS];
     let mut transitable = vec![0u8; (COLS * FILAS).div_ceil(8)];
     for i in 0..COLS * FILAS {
-        let (x, y) = ((i % COLS) as i64 * 4000 + 2000, (i / COLS) as i64 * 4000 + 2000); // centro de la celda
+        let (x, y) = ((i % COLS) as i64 * 4000 + 2000, (i / COLS) as i64 * 4000 + 2000);
         if en(LAGO, x, y) {
             terreno[i] = ClaseTerreno::TerrenoAgua as u8;
         } else if en(PENASCO, x, y) {
@@ -92,10 +84,8 @@ fn base() -> ArtefactoDeMundo {
     let vid = vec![200u8; COLS * FILAS];
     let alturas: Vec<u8> = (0..COLS * FILAS).flat_map(|i| (i as u16).to_le_bytes()).collect();
 
-    // Estaño: 20 → 1 / 5 / 14. Oro: 10 → empate de restos entre foco y frontera, gana foco: 1 / 2 / 7.
     let mut nodos = vec![nodo("ganado-0", "ganaderia", None, TIERRA.0, TIERRA.1)];
     for (tipo, reparto) in [("estano", [1, 5, 14]), ("oro", [1, 2, 7])] {
-        // Cada uno en su anillo del ráster: a 50, unas 200 y más de 400 del campamento más cercano.
         for ((anillo, (x0, y0)), n) in [("foco", (200_000, 250_000)), ("frontera", (200_000, 400_000)), ("lejana", (600_000, 600_000))].into_iter().zip(reparto) {
             for k in 0..n {
                 nodos.push(nodo(&format!("{tipo}-{anillo}-{k}"), tipo, Some(anillo), x0 + 8_000 * k, y0 + if tipo == "oro" { 16_000 } else { 0 }));
@@ -106,7 +96,7 @@ fn base() -> ArtefactoDeMundo {
         .map(|k| ParcelaBosque {
             id: format!("p{k}"),
             bosque_id: "b1".into(),
-            centro: punto(600_000 + 16_000 * (k % 3), 300_000 + 16_000 * (k / 3)), // separación exacta 2·rp
+            centro: punto(600_000 + 16_000 * (k % 3), 300_000 + 16_000 * (k / 3)),
             densidad_milesimas: 800,
             anillo: None,
         })
@@ -116,7 +106,7 @@ fn base() -> ArtefactoDeMundo {
             NodoGrafo { id: 1, posicion: punto(500_000, 100_000) },
             NodoGrafo { id: 2, posicion: punto(508_000, 100_000) },
             NodoGrafo { id: 3, posicion: punto(TIERRA.0, TIERRA.1) },
-            NodoGrafo { id: 4, posicion: punto(LAGO.0 + 8_000, LAGO.2 + 8_000) }, // en el lago: sin aristas
+            NodoGrafo { id: 4, posicion: punto(LAGO.0 + 8_000, LAGO.2 + 8_000) },
         ],
         aristas: vec![
             AristaGrafo { a: 1, b: 2, coste_milesimas: 1000, vado: false },
@@ -164,7 +154,6 @@ fn opciones() -> OpcionesValidacion {
     OpcionesValidacion { tamano_esperado: Some((ANCHO, ALTO)), rp: 8, ..Default::default() }
 }
 
-/// Aplica el cambio, sella y carga.
 fn cargar_con(cambio: impl FnOnce(&mut ArtefactoDeMundo)) -> Result<Mundo, ErrorMundo> {
     let mut a = base();
     cambio(&mut a);
@@ -192,7 +181,7 @@ fn el_mundo_valido_carga_y_responde_consultas() {
     assert_eq!(m.anillo_en(CAMPAMENTOS[0].0, CAMPAMENTOS[0].1), Some(Anillo::Foco));
     assert_eq!(m.anillo_en(CAMPAMENTOS[0].0 + 200_000, CAMPAMENTOS[0].1), Some(Anillo::Frontera));
     assert_eq!(m.anillo_en(1_100_000, 700_000), Some(Anillo::Lejana));
-    assert_eq!(m.altura_en(8000, 0), Some(2)); // celda 2 de la fila 0
+    assert_eq!(m.altura_en(8000, 0), Some(2));
     assert_eq!((m.fertilidad_vid_en(TIERRA.0, TIERRA.1), m.fertilidad_oliva_en(8000, 0), m.fertilidad_vid_en(-1, 0)), (Some(200), Some(2), None));
     assert_eq!((m.fertilidad_cebada_en(8000, 4000), m.fertilidad_sesamo_en(TIERRA.0, TIERRA.1), m.fertilidad_cebada_en(-1, 0)), (Some(11), Some(55), None));
     assert_eq!((m.region_en(REGION_ESTE - 1, 0), m.region_en(REGION_ESTE, 0), m.region_en(ANCHO, 0)), (Some(0), Some(1), None));
@@ -201,7 +190,6 @@ fn el_mundo_valido_carga_y_responde_consultas() {
     assert_eq!(m.navegacion().aristas.len(), 2);
 }
 
-/// Capa `coste` coherente con `transitable`: 1000 + la columna módulo 7 en las celdas transitables, 0 en las demás.
 fn con_coste(a: &mut ArtefactoDeMundo) {
     let t = zstd::bulk::decompress(&a.transitable.as_ref().unwrap().datos, (COLS * FILAS).div_ceil(8)).unwrap();
     let coste: Vec<u8> = (0..COLS * FILAS)
@@ -226,7 +214,6 @@ fn la_capa_coste_es_opcional_y_se_consulta() {
 fn coste_incoherente_con_la_transitabilidad() {
     let e = error_de(|a| {
         con_coste(a);
-        // La primera celda (transitable) a 0.
         let mut c = zstd::bulk::decompress(&a.coste.as_ref().unwrap().datos, 2 * COLS * FILAS).unwrap();
         (c[0], c[1]) = (0, 0);
         a.coste = Some(raster(EncodingRaster::EncodingU16Le, &c));
@@ -306,14 +293,12 @@ fn raster_ausente_de_las_capas_nuevas() {
 
 #[test]
 fn region_con_un_id_que_no_esta_en_regiones() {
-    // La región 1 ya no existe, y la primera celda con ella es la de la fila 0 en la columna REGION_ESTE / 4000.
     let e = error_de(|a| a.regiones.retain(|r| r.id != 1));
     assert_eq!(e, ErrorMundo::RegionInexistente { celda: ((REGION_ESTE / 4000) as usize, 0), id: 1 });
 }
 
 #[test]
 fn capa_corrupta_con_sha256_correcto() {
-    // zstd inválido pero sellado: pasa hash y sha256, falla al descomprimir.
     let e = error_de(|a| a.densidad_bosque.as_mut().unwrap().datos = vec![1, 2, 3, 4, 5]);
     assert!(matches!(e, ErrorMundo::RasterDescompresion { capa: "densidad_bosque", .. }));
 }
@@ -388,8 +373,6 @@ fn nodo_sin_posicion() {
 
 #[test]
 fn estano_con_cuotas_erroneas() {
-    // Un estaño de la lejana declarado en el foco: foco 2 / frontera 5 / lejana 13, no 1 / 5 / 14.
-    // (y llevado al foco del ráster, para que lo que falle sea la cuota y no la posición)
     let e = error_de(|a| {
         let n = a.nodos.iter_mut().find(|n| n.id == "estano-lejana-0").unwrap();
         (n.anillo, n.posicion) = (Some("foco".into()), punto(260_000, 250_000));
@@ -399,7 +382,6 @@ fn estano_con_cuotas_erroneas() {
 
 #[test]
 fn oro_con_cuotas_erroneas() {
-    // El empate de restos (10 nodos) lo gana el foco; si el foco queda vacío y la frontera tiene 3 no vale.
     let e = error_de(|a| {
         let n = a.nodos.iter_mut().find(|n| n.id == "oro-foco-0").unwrap();
         (n.anillo, n.posicion) = (Some("frontera".into()), punto(300_000, 416_000));
@@ -409,16 +391,13 @@ fn oro_con_cuotas_erroneas() {
 
 #[test]
 fn quitar_un_estano_cambia_el_total_y_las_cuotas() {
-    // 19 nodos → 0,95/4,75/13,3 → 0/4/13 + 2 restos a (foco .95, frontera .75) = 1/5/13: quitar de la lejana da 1/5/13.
     assert!(cargar_con(|a| a.nodos.retain(|n| n.id != "estano-lejana-0")).is_ok());
-    // Quitar uno del foco deja 0/5/14: no coincide con 19 nodos (1/5/13).
     let e = error_de(|a| a.nodos.retain(|n| n.id != "estano-foco-0"));
     assert_eq!(e, ErrorMundo::CuotaPorAnillo { tipo: "estano", anillo: "foco", esperado: 1, obtenido: 0 });
 }
 
 #[test]
 fn un_nodo_en_la_orilla_de_un_rio_se_rechaza() {
-    // 2026-11-29: a menos de 2,8 u del trazo no se levanta el pueblo del nodo. Un río a 2 u del estaño lejano lo rechaza; a 3 u, no.
     let rio = |y: i64| Rio { id: "rio-0".into(), puntos: vec![Punto { x: 590_000, y }, Punto { x: 610_000, y }], ..Default::default() };
     let e = error_de(|a| a.rios.push(rio(602_000)));
     assert_eq!(e, ErrorMundo::NodoEnLaOrilla { id: "estano-lejana-0".into(), posicion: (600_000, 600_000) });
@@ -427,7 +406,6 @@ fn un_nodo_en_la_orilla_de_un_rio_se_rechaza() {
 
 #[test]
 fn anillo_de_metal_que_el_raster_no_confirma() {
-    // Hallazgo 55: un estaño del foco que acaba en la frontera del ráster.
     let e = error_de(|a| a.nodos.iter_mut().find(|n| n.id == "estano-foco-0").unwrap().posicion = punto(200_000, 400_000));
     assert_eq!(e, ErrorMundo::AnilloNoCoincide { tipo: "estano".into(), id: "estano-foco-0".into(), anillo: "foco" });
 }
@@ -444,7 +422,6 @@ fn anillo_de_metal_ausente_o_desconocido() {
 fn parcelas_solapadas() {
     let e = error_de(|a| a.parcelas[1].centro = punto(600_000 + 15_999, 300_000));
     assert_eq!(e, ErrorMundo::ParcelasCercanas { a: "p0".into(), b: "p1".into(), distancia: 15_999, minima: 16_000 });
-    // Con un rp mayor en las opciones, las mismas parcelas dejan de valer.
     let mut a = base();
     let op = OpcionesValidacion { rp: 9, ..opciones() };
     assert!(matches!(Mundo::cargar(&sellar(&mut a), &op), Err(ErrorMundo::ParcelasCercanas { minima: 18_000, .. })));
@@ -460,7 +437,6 @@ fn parcela_de_un_bosque_inexistente() {
 fn campamentos_de_mercenarios_demasiado_cerca() {
     let e = error_de(|a| a.campamentos[1].posicion = punto(CAMPAMENTOS[0].0 + 599_999, CAMPAMENTOS[0].1));
     assert_eq!(e, ErrorMundo::CampamentosCercanos { a: "c0".into(), b: "c1".into(), distancia: 599_999, minima: 600_000 });
-    // Con la separación mínima configurada más baja, pasa.
     let mut a = base();
     a.campamentos[1].posicion = punto(CAMPAMENTOS[0].0 + 599_999, CAMPAMENTOS[0].1);
     let op = OpcionesValidacion { separacion_campamentos: 500, ..opciones() };

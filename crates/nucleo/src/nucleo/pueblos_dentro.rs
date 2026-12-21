@@ -1,22 +1,3 @@
-//! Lo que se hace dentro de un pueblo extractor o de una aldea agrícola (Economia_Construccion §14.0.1; decisiones del autor del 2026-10-29): la guarnición de jugadores, el carro
-//! de la columna frente al almacén local y, en `heroes` y `pueblos`, la escolta del carro de acarreo y la mejora de la aldea dadas desde dentro.
-//!
-//! # Quién y con qué
-//! Todo lo hace un héroe **dentro** del pueblo (`entrarEnPueblo`) y **ciudadano de la Facción de la plaza madre**; nadie reside en un pueblo, así que lo que mueve es la columna con la que
-//! entró, que lo espera dentro ([`Nucleo::columna_que_lleva`]). La administración no necesita estar dentro ni ser de la Facción, pero sí que el héroe traiga columna.
-//! La guarnición (`guarnecerPueblo` y `retirarDePueblo`) vale también **a la puerta** (decisión del autor del 2026-11-10): con el héroe a bordo de su columna a la puerta del pueblo, la
-//! columna es esa. Cargar del almacén local al carro (`cargarDePueblo`) y dejar en él (`dejarEnPueblo`), también (2026-11-19), y entonces solo el Líder de la columna.
-//!
-//! # La guarnición de jugadores
-//! Además de la guarnición de serie (mineros o granjeros sin dueño), cada héroe deja escuadras de su columna (`Contenedor::Pueblo`) con un cupo **por héroe** en Liderazgo:
-//! `PUEBLOS_EXTRACTORES.guarnicionJugadores.cupo` (30) en nivel 1 y `porNivel` (15) más por cada nivel del pueblo (la aldea o, desde el 2026-11-10, el extractor). Comen como su campamento (de la plaza
-//! donde reside su héroe) y defienden el pueblo en el saqueo, con o sin su héroe. Vuelven al campamento de su héroe, intactas, si el pueblo desaparece o el héroe deja de ser de la
-//! Facción de la madre (la deja, o la madre cambia de dueño).
-//!
-//! # El almacén local
-//! Se carga en el carro de la columna lo que haya, hasta donde quepa; se deja solo lo que el pueblo produce (su recurso; en la aldea, trigo y ganado), hasta su capacidad. Si al dejar se
-//! llena, sale el carro de acarreo si está en casa.
-
 use super::*;
 use asentamiento::Recurso;
 use comercio::total;
@@ -25,22 +6,15 @@ use militar::liderazgo;
 use militar::presencia::Ubicacion;
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// Las escuadras de jugadores que guarnecen el pueblo, por héroe y en el orden de cada uno.
     pub fn guarnicion_de_jugadores_de_pueblo(&self, id: u64) -> Vec<&Escuadra> {
         self.heroes().flat_map(|h| h.heroe.escuadras.iter()).filter(|e| e.contenedor == Contenedor::Pueblo(id)).collect()
     }
 
-    /// El cupo de la guarnición de jugadores del pueblo por héroe, en puntos de Liderazgo. `None` si el pueblo no existe.
     pub fn cupo_de_guarnicion_de_pueblo(&self, id: u64) -> Option<i64> {
         let (_, p) = self.pueblo(id)?;
         Some(self.estado.reglas.economia.datos.pueblos.cupo_de_guarnicion(p.nivel))
     }
 
-    // ───────────────────────────── Las órdenes ─────────────────────────────
-
-    /// `guarnecerPueblo`, `retirarDePueblo`, `cargarDePueblo` y `dejarEnPueblo`.
     pub(super) fn ejecutar_dentro_de_pueblo(&mut self, t: Instante, p: &Peticion) -> Result<(), Respuesta> {
         match &p.comando {
             Comando::GuarnecerPueblo { heroe, pueblo, escuadras } => self.guarnecer_pueblo(t, p, *heroe, *pueblo, escuadras),
@@ -51,7 +25,6 @@ impl Nucleo {
         }
     }
 
-    /// Comprueba que `heroe` (de la cuenta) está dentro del pueblo activo `pueblo`, es ciudadano de la Facción de su madre y trae columna. Devuelve la madre y la columna.
     pub(super) fn dentro_del_pueblo(&self, p: &Peticion, heroe: u64, pueblo: u64) -> Result<(u64, u64), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -76,8 +49,6 @@ impl Nucleo {
         Ok((madre, columna))
     }
 
-    /// Como [`Nucleo::dentro_del_pueblo`], pero vale también **a su puerta** (decisión del autor del 2026-11-10, para la guarnición): el héroe va a bordo de su columna, que está a la puerta
-    /// del pueblo activo, y es ciudadano de la Facción de la plaza madre. Devuelve la madre y la columna: la suya a la puerta o, dentro, la que trajo.
     fn en_el_pueblo_o_a_su_puerta(&self, t: Instante, p: &Peticion, heroe: u64, pueblo: u64) -> Result<(u64, u64), Respuesta> {
         let dentro = self.heroe(heroe).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Pueblo(pueblo));
         if dentro || p.admin || !matches!(self.heroe(heroe).map(|h| h.heroe.presencia.ubicacion), Some(Ubicacion::Columna(_))) {
@@ -104,7 +75,6 @@ impl Nucleo {
         Ok((madre, columna))
     }
 
-    /// Deja escuadras de la columna en la guarnición del pueblo, dentro del cupo del héroe.
     fn guarnecer_pueblo(&mut self, t: Instante, p: &Peticion, heroe: u64, pueblo: u64, escuadras: &[u64]) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -146,7 +116,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Recoge escuadras suyas de la guarnición del pueblo a la columna con la que entró, sin pasar de su Liderazgo.
     fn retirar_de_pueblo(&mut self, t: Instante, p: &Peticion, heroe: u64, pueblo: u64, escuadras: &[u64]) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -185,7 +154,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Con la columna a la puerta del pueblo (no dentro), el carro lo mueve solo su Líder, y si el pueblo le abre su puerta.
     fn solo_el_lider_a_la_puerta(&self, p: &Peticion, heroe: u64, pueblo: u64, cid: u64) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let dentro = self.heroe(heroe).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Pueblo(pueblo));
@@ -201,11 +169,9 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Carga en el carro de la columna `cantidad` de `recurso` del almacén local, hasta donde quepa.
     fn cargar_de_pueblo(&mut self, t: Instante, p: &Peticion, heroe: u64, pueblo: u64, recurso: Recurso, cantidad: Mil) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
-        // También con su columna a la puerta (2026-11-19, como en las plazas): entonces solo su Líder, y si el pueblo le abre su puerta.
         let (madre, cid) = self.en_el_pueblo_o_a_su_puerta(t, p, heroe, pueblo)?;
         self.solo_el_lider_a_la_puerta(p, heroe, pueblo, cid)?;
         if cantidad <= 0 {
@@ -219,7 +185,6 @@ impl Nucleo {
         if libre == 0 {
             return Err(rechazo(rechazos::CARRO_LLENO, "el carro de tu columna está lleno".into()));
         }
-        // Solo unidades enteras, como el almacén (C3b): el carro gana lo que de verdad salió del pueblo.
         if base::entero(cantidad.min(hay).min(libre)) <= 0 {
             return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que cargar al menos una unidad entera".into()));
         }
@@ -232,11 +197,9 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Deja en el almacén local `cantidad` de `recurso` (uno de los que produce el pueblo) del carro de la columna, hasta donde quepa. Si se llena, sale el carro de acarreo.
     fn dejar_en_pueblo(&mut self, t: Instante, p: &Peticion, heroe: u64, pueblo: u64, recurso: Recurso, cantidad: Mil) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
-        // También con su columna a la puerta (2026-11-19, en los dos sentidos como en las plazas): entonces solo su Líder, y si el pueblo le abre su puerta.
         let (madre, cid) = self.en_el_pueblo_o_a_su_puerta(t, p, heroe, pueblo)?;
         self.solo_el_lider_a_la_puerta(p, heroe, pueblo, cid)?;
         if cantidad <= 0 {
@@ -251,12 +214,10 @@ impl Nucleo {
         if lleva <= 0 {
             return Err(rechazo(rechazos::PUEBLO_NADA_QUE_DEJAR, format!("tu columna no lleva {}", recurso.nombre())));
         }
-        // La capacidad es la del almacén entero: la aldea la reparte entre el trigo y el ganado.
         let libre = (datos.pueblos.capacidad_almacen - pu.existencias(datos)).min(pu.almacen.espacio(recurso)).max(0);
         if libre == 0 {
             return Err(rechazo(rechazos::PUEBLO_ALMACEN_SIN_SITIO, "el almacén del pueblo está lleno".into()));
         }
-        // Solo unidades enteras, como el almacén (C3b): el carro pierde lo que de verdad entró en el pueblo.
         if base::entero(cantidad.min(lleva).min(libre)) <= 0 {
             return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que dejar al menos una unidad entera".into()));
         }
@@ -272,14 +233,10 @@ impl Nucleo {
         Ok(())
     }
 
-    /// El almacén local del pueblo `pueblo` de la plaza `madre` (que existen).
     fn almacen_de_pueblo(&mut self, madre: u64, pueblo: u64) -> &mut asentamiento::almacen::Almacen {
         &mut self.estado.asentamientos.get_mut(&madre).and_then(|a| a.economia.pueblos.iter_mut().find(|p| p.id == pueblo)).expect("existe").almacen
     }
 
-    // ───────────────────────────── Cuando la guarnición se va ─────────────────────────────
-
-    /// Las escuadras de jugadores del pueblo de los héroes que cumplen `suelta` vuelven, intactas, al campamento de su héroe. Devuelve cuántas.
     pub(super) fn liberar_guarnicion_de_pueblo(&mut self, pueblo: u64, suelta: impl Fn(&crate::estado_militar::HeroeNucleo) -> bool) -> usize {
         let mut liberadas = 0;
         let heroes: Vec<u64> = self.heroes().filter(|h| suelta(h) && h.heroe.escuadras.iter().any(|e| e.contenedor == Contenedor::Pueblo(pueblo))).map(|h| h.heroe.id).collect();
@@ -295,7 +252,6 @@ impl Nucleo {
         liberadas
     }
 
-    /// `heroe` acaba de cambiar de Facción: sus escuadras en pueblos de plazas que ya no son de su Facción vuelven a su campamento.
     pub(super) fn guarnicion_de_pueblos_tras_cambiar_de_faccion(&mut self, heroe: u64) {
         let Some(h) = self.heroe(heroe) else { return };
         let faccion = h.faccion;
@@ -308,7 +264,6 @@ impl Nucleo {
         }
     }
 
-    /// La plaza `plaza` acaba de cambiar de dueño: en sus pueblos, la guarnición de los héroes que no son de la Facción nueva vuelve a su campamento.
     pub(super) fn guarnicion_de_pueblos_tras_conquista(&mut self, plaza: u64) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
         let faccion = a.faccion;

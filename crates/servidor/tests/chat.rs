@@ -1,5 +1,3 @@
-//! La centralita del chat: con sesiones falsas (el canal de difusión de cada una) y, al final, con el servidor real.
-
 use std::time::Duration;
 
 use contrato::v1::{mensaje_de_servidor as ms, CanalChat, Dicho, Hablar, PedirFicha, TipoCliente};
@@ -9,7 +7,6 @@ use servidor::{
 };
 use tokio::sync::mpsc;
 
-/// Una sesión falsa: el canal por el que la centralita le entrega (el `tx` se guarda para que siga abierto).
 struct S {
     id: u64,
     _tx: mpsc::Sender<Difusion>,
@@ -45,7 +42,6 @@ impl Banco {
         Banco { c, sesiones: 0, barrera }
     }
 
-    /// Una sesión Unity con su ficha.
     fn entra(&mut self, f: FichaDeChat) -> S {
         self.sesiones += 1;
         let s = alta(&self.c, self.sesiones, TipoCliente::ClienteUnity);
@@ -53,7 +49,6 @@ impl Banco {
         s
     }
 
-    /// Espera a que la centralita haya atendido todo lo anterior (la barrera pregunta por alguien que no existe) y vacía la barrera.
     async fn sincronizar(&mut self) {
         self.c.pedir_ficha(self.barrera.id, "heroe-0".into());
         while let Some(d) = tokio::time::timeout(Duration::from_secs(5), self.barrera.rx.recv()).await.expect("la centralita no contesta") {
@@ -63,7 +58,6 @@ impl Banco {
         }
     }
 
-    /// Todo lo que le han entregado a `s` hasta ahora.
     async fn recibido(&mut self, s: &mut S) -> Vec<Difusion> {
         self.sincronizar().await;
         let mut v = Vec::new();
@@ -73,7 +67,6 @@ impl Banco {
         v
     }
 
-    /// Lo mismo, sin los avisos de amigos de la entrada.
     async fn chat(&mut self, s: &mut S) -> Vec<Difusion> {
         let mut v = self.recibido(s).await;
         v.retain(|d| !matches!(d, Difusion::Amigos(_)));
@@ -93,7 +86,6 @@ fn dicho(v: &[Difusion]) -> Vec<&Dicho> {
     v.iter().filter_map(|d| if let Difusion::Dicho(x) = d { Some(x) } else { None }).collect()
 }
 
-/// El código del único rechazo que hay en `v`.
 fn rechazo(v: &[Difusion]) -> &str {
     match v {
         [Difusion::ChatRechazado(r)] => &r.codigo,
@@ -105,7 +97,6 @@ fn texto(v: &[Difusion]) -> Vec<&str> {
     dicho(v).iter().map(|d| d.texto.as_str()).collect()
 }
 
-/// Un mundo pequeño: región 3 (ana, beto, cris), región 4 (dani), plaza 7 (eva, fito), plaza 8 (gus), batalla 1 (h8 y h9 en el lado 0, h10 en el 1) y batalla 2 (h11).
 struct Mundo {
     ana: S,
     beto: S,
@@ -142,7 +133,6 @@ fn mundo(b: &mut Banco) -> Mundo {
 }
 
 impl Mundo {
-    /// Quién ha recibido algo, por nombre, y qué.
     async fn oyentes(&mut self, b: &mut Banco) -> Vec<(&'static str, Vec<String>)> {
         let mut r = Vec::new();
         for (n, s) in [
@@ -199,7 +189,6 @@ async fn plaza_solo_dentro_de_la_plaza() {
 async fn el_canal_de_dentro_es_de_cada_sitio_tambien_campamento_pueblo_y_avanzada() {
     let mut b = Banco::nuevo(LimitesChat::default());
     let mut m = mundo(&mut b);
-    // el campamento 7 no es la plaza 7 (de Eva y Fito)
     let mut ia = b.entra(ficha(20, "Ia", Lugar::Dentro(Sitio::Campamento(7))));
     let mut jon = b.entra(ficha(21, "Jon", Lugar::Dentro(Sitio::Campamento(7))));
     let mut kai = b.entra(ficha(22, "Kai", Lugar::Dentro(Sitio::Pueblo(7))));
@@ -214,7 +203,6 @@ async fn el_canal_de_dentro_es_de_cada_sitio_tambien_campamento_pueblo_y_avanzad
         }
     }
     assert_eq!(r, ["ia", "jon"]);
-    // y dentro no se habla en la región
     b.c.hablar(kai.id, hablar(CanalChat::CanalRegion, "fuera"));
     assert!(m.oyentes(&mut b).await.is_empty());
 }
@@ -245,7 +233,6 @@ async fn faccion_y_grupo() {
     assert_eq!(quienes(&m.oyentes(&mut b).await), ["ana", "beto", "eva", "b8"], "la Facción 10, esté donde esté");
     b.c.hablar(m.ana.id, hablar(CanalChat::CanalGrupo, "grupo"));
     assert_eq!(quienes(&m.oyentes(&mut b).await), ["ana", "beto"]);
-    // Sin Facción o sin grupo no hay canal.
     b.c.hablar(m.dani.id, hablar(CanalChat::CanalFaccion, "x"));
     b.c.hablar(m.cris.id, hablar(CanalChat::CanalGrupo, "x"));
     let v = b.chat(&mut m.dani).await;
@@ -285,13 +272,11 @@ async fn bloqueados_en_los_dos_sentidos_y_privado_con_el_mismo_rechazo() {
     let mut ana = b.entra(ficha(1, "Ana", Lugar::Region(3)));
     let mut cris = b.entra(cris);
     let mut beto = b.entra(ficha(2, "Beto", Lugar::Region(3)));
-    // Cris bloqueó a Ana: ni lo que dice Ana le llega a Cris ni lo que dice Cris a Ana.
     b.c.hablar(ana.id, hablar(CanalChat::CanalRegion, "de ana"));
     b.c.hablar(cris.id, hablar(CanalChat::CanalRegion, "de cris"));
     assert_eq!(texto(&b.chat(&mut ana).await), ["de ana"]);
     assert_eq!(texto(&b.chat(&mut cris).await), ["de cris"]);
     assert_eq!(texto(&b.chat(&mut beto).await), ["de ana", "de cris"]);
-    // Privados: a quien te bloqueó, a quien bloqueaste y a quien no está contestan igual.
     b.c.hablar(ana.id, privado(3, "x"));
     b.c.hablar(cris.id, privado(1, "x"));
     b.c.hablar(ana.id, privado(99, "x"));
@@ -329,13 +314,11 @@ async fn ritmo_con_la_region_aparte() {
     let v = b.chat(&mut ana).await;
     assert_eq!(texto(&v), ["f0", "f1"]);
     assert!(matches!(&v[2], Difusion::ChatRechazado(r) if r.codigo == "chat.demasiado_rapido"));
-    // La ráfaga general gastada no quita el cubo de la región, que es de uno.
     b.c.hablar(ana.id, hablar(CanalChat::CanalRegion, "r0"));
     b.c.hablar(ana.id, hablar(CanalChat::CanalRegion, "r1"));
     let v = b.chat(&mut ana).await;
     assert_eq!(texto(&v), ["r0"]);
     assert!(matches!(&v[1], Difusion::ChatRechazado(r) if r.codigo == "chat.demasiado_rapido"));
-    // Lo rechazado por otra causa no gasta ficha: dos rechazos por largo y el cubo sigue intacto.
     let mut c = b.entra(ficha(2, "Beto", Lugar::Region(9)));
     for _ in 0..3 {
         b.c.hablar(c.id, hablar(CanalChat::CanalPlaza, "sin canal"));
@@ -372,26 +355,21 @@ async fn amigos_conectados_al_entrar_y_al_salir() {
     let con_amigos = |h, n: &str, a: &[u64]| FichaDeChat { amigos: a.to_vec(), ..ficha(h, n, Lugar::Region(1)) };
     let mut ana = b.entra(con_amigos(1, "Ana", &[2, 3]));
     assert_eq!(amigos(&b.recibido(&mut ana).await), [(vec![], vec![])], "al entrar llega la lista, aunque esté vacía");
-    // Beto entra: él recibe a Ana y Ana recibe a Beto.
     let mut beto = b.entra(con_amigos(2, "Beto", &[1]));
     assert_eq!(amigos(&b.recibido(&mut beto).await), [(vec!["heroe-1"], vec![])]);
     assert_eq!(amigos(&b.recibido(&mut ana).await), [(vec!["heroe-2"], vec![])]);
-    // Una segunda sesión de Beto cuenta como una: Ana no se entera, y la nueva recibe la lista.
     let mut beto2 = b.entra(con_amigos(2, "Beto", &[1]));
     assert_eq!(amigos(&b.recibido(&mut beto2).await), [(vec!["heroe-1"], vec![])]);
     assert!(amigos(&b.recibido(&mut ana).await).is_empty());
     b.c.baja(beto.id);
     assert!(amigos(&b.recibido(&mut ana).await).is_empty(), "le queda una sesión");
-    // La última sesión de Beto se va: Ana lo ve desconectado. Dani, que no es su amigo, no sabe nada.
     let mut dani = b.entra(ficha(4, "Dani", Lugar::Region(1)));
     b.recibido(&mut dani).await;
     b.c.ficha(beto2.id, None);
     assert_eq!(amigos(&b.recibido(&mut ana).await), [(vec![], vec!["heroe-2"])]);
     assert!(amigos(&b.recibido(&mut dani).await).is_empty());
-    // Cris entra: Ana la ve.
     let _cris = b.entra(con_amigos(3, "Cris", &[1]));
     assert_eq!(amigos(&b.recibido(&mut ana).await), [(vec!["heroe-3"], vec![])]);
-    // Ana cambia su lista (quita a Cris): recibe el cambio.
     b.c.ficha(ana.id, Some(con_amigos(1, "Ana", &[2])));
     assert_eq!(amigos(&b.recibido(&mut ana).await), [(vec![], vec!["heroe-3"])]);
 }
@@ -425,7 +403,6 @@ async fn sin_ficha_o_de_baja_no_se_esta() {
     assert!(b.chat(&mut cris).await.is_empty());
     b.c.hablar(cris.id, hablar(CanalChat::CanalRegion, "x"));
     assert_eq!(rechazo(&b.chat(&mut cris).await), "chat.sin_canal");
-    // Con la baja de la sesión tampoco.
     let dani = b.entra(ficha(4, "Dani", Lugar::Region(3)));
     b.c.baja(dani.id);
     b.c.hablar(ana.id, privado(4, "x"));
@@ -433,7 +410,6 @@ async fn sin_ficha_o_de_baja_no_se_esta() {
     assert_eq!(v.iter().filter(|d| matches!(d, Difusion::ChatRechazado(r) if r.codigo == "chat.no_conectado")).count(), 1);
 }
 
-/// Un canal lleno pierde el mensaje sin molestar a nadie más.
 #[tokio::test]
 async fn canal_lleno_pierde_el_mensaje() {
     let mut b = Banco::nuevo(LimitesChat::default());
@@ -449,7 +425,6 @@ async fn canal_lleno_pierde_el_mensaje() {
     assert!(rx.try_recv().is_err(), "el resto se perdió");
 }
 
-/// Con el servidor real: `Hablar` y `PedirFicha` llegan a la centralita sin tocar el núcleo ni el tope de órdenes, y el bot no habla.
 #[tokio::test]
 async fn el_chat_por_el_servidor() {
     let reloj = RelojCompartido::nuevo(1_000_000);
@@ -470,7 +445,6 @@ async fn el_chat_por_el_servidor() {
     }
     ana.enviar(contrato::v1::mensaje_de_cliente::Cuerpo::PedirFicha(PedirFicha { heroe_id: "heroe-2".into() })).await;
     robot.enviar(contrato::v1::mensaje_de_cliente::Cuerpo::Hablar(hablar(CanalChat::CanalRegion, "soy un bot"))).await;
-    // Lo que reciben, sin la Foto ni los amigos: Beto, tres Dicho; Ana, tres Dicho y la ficha; el bot, el rechazo.
     let (mut dichos_beto, mut ficha_ana, mut dichos_ana) = (0, false, 0);
     while dichos_beto < 3 {
         match beto.esperar().await.cuerpo {
@@ -522,7 +496,6 @@ async fn el_chat_por_el_servidor() {
     assert_eq!(nucleo.ordenes_recibidas(), 1, "el chat no gastó la ráfaga de órdenes (era de una)");
 }
 
-/// Una ráfaga de `Hablar` por encima del tope de la sesión (20 de golpe): lo que pasa de él se tira antes de la centralita, aunque la centralita no tenga límites.
 #[tokio::test]
 async fn la_sesion_tira_el_chat_que_pasa_de_su_tope_antes_de_la_centralita() {
     let reloj = RelojCompartido::nuevo(1_000_000);
@@ -545,7 +518,6 @@ async fn la_sesion_tira_el_chat_que_pasa_de_su_tope_antes_de_la_centralita() {
             dichos += 1;
         }
     }
-    // 20 de la ráfaga y, como mucho, alguno que rellenó el cubo mientras llegaban.
     assert!((20..=22).contains(&dichos), "{dichos}");
 }
 

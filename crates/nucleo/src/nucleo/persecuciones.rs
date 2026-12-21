@@ -1,28 +1,7 @@
-//! Perseguir (Movimiento_Ejercitos §7, Doc 5.12.3, fase 4C): `perseguir`, `dejarDePerseguir` y todo lo que ocurre mientras dura una persecución.
-//! Las condiciones son de `militar::persecucion`; la geometría, de `encuentros`.
-//!
-//! # Una persecución es un plan que se rehace
-//! Quien persigue lleva un plan como cualquier columna: la ruta (el A\* de siempre) hasta el **punto de intercepción**, el primer sitio donde, yendo
-//! a su velocidad, queda a ≤ `radioEncuentro` de la presa según el plan de la presa (`encuentros::interceptar`). Ese plan se rehace **cada vez que la
-//! presa cambia el suyo** (un evento, no un sondeo: no hay umbral de recálculo) y cuando quien persigue llega al punto sin haberla alcanzado (la
-//! intercepción supone la velocidad nominal; si el terreno lo retrasó, la presa ya no está ahí). Todo cuelga del índice `perseguidores` de la
-//! presa, que se consulta en el momento en que ella se anuncia, nunca por barrido.
-//!
-//! Dos eventos exactos, plan contra plan, terminan una persecución:
-//! - **Alcance**: el encuentro de la rejilla entre el perseguidor y su presa (el primer instante a ≤ `radioEncuentro`). Borra la persecución y deja
-//!   `columna.presa_alcanzada`; no hay combate, atacar es una orden aparte. Quien persigue sigue su plan y acampa al final de él.
-//! - **Presa fuera de la vista** (`SucesoMilitar::PresaFueraDeVista`): el primer instante en que la presa queda a más de `alcanceDeVista` de quien la
-//!   persigue. Cancela la persecución (`columna.presa_perdida`): si no, la trayectoria del perseguidor delataría dónde está bajo la niebla. Se
-//!   reprograma con cada plan nuevo de cualquiera de los dos y con cada cambio del alcance (la tropa en pie).
-//!
-//! La presa también se pierde (`columna.presa_a_cubierto`) cuando sale del mapa —entra en una plaza o un campamento, se disuelve, va adjunta o la
-//! aparta una batalla— y cuando no hay camino por tierra hasta ella (`columna.presa_perdida`).
-
 use super::*;
 use crate::estado_comercio::{entidad_caravana, es_entidad_caravana, id_de_entidad};
 use crate::estado_fundacion::{entidad_fundacion, es_entidad_fundacion, Situacion as SituacionFundacion};
 
-/// ¿Es la presa una caravana, comercial o de fundación? (las dos se nombran `Objetivo::Caravana` y comparten el contador de ids).
 fn es_presa_caravana(presa: u64) -> bool {
     es_entidad_caravana(presa) || es_entidad_fundacion(presa)
 }
@@ -31,7 +10,6 @@ use ::encuentros::{interceptar, PRIORIDAD_ENCUENTROS};
 use militar::inspeccion::Objetivo;
 use militar::persecucion::{self, ErrorPersecucion, Perseguidor, Presa};
 
-/// Cómo termina una persecución sin que su Líder la suelte.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Fin {
     Alcanzada,
@@ -49,13 +27,9 @@ impl Fin {
     }
 }
 
-/// Lo que hace falta para seguir a la presa desde donde está quien persigue.
 enum Seguimiento {
-    /// Ir por esta ruta hasta el punto de intercepción.
     Ruta(Camino),
-    /// Ya está en el punto de intercepción: espera ahí a que la presa llegue.
     Quieto,
-    /// No se puede seguir.
     Fin(Fin),
 }
 
@@ -75,15 +49,11 @@ fn rechazo_de_persecucion(e: ErrorPersecucion) -> (&'static str, &'static str) {
 }
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// A quién persigue la columna, si persigue a alguien.
     pub fn persiguiendo(&self, columna: u64) -> Option<Objetivo> {
         let presa = self.estado.ejercitos.get(&columna)?.persiguiendo?;
         Some(if es_presa_caravana(presa) { Objetivo::Caravana(id_de_entidad(presa)) } else { Objetivo::Ejercito(presa) })
     }
 
-    /// Las columnas que persiguen a este objetivo (una columna o una caravana), por id.
     pub fn perseguidores_de(&self, objetivo: Objetivo) -> Vec<u64> {
         let entidad = match objetivo {
             Objetivo::Ejercito(id) => id,
@@ -94,9 +64,6 @@ impl Nucleo {
         self.espacio.perseguidores.get(&entidad).into_iter().flatten().copied().collect()
     }
 
-    // ───────────────────────────── Fijar y terminar ─────────────────────────────
-
-    /// Fija (o borra) a quién persigue la columna y mantiene el índice de perseguidores. Es el único sitio que toca `Ejercito::persiguiendo`.
     pub(super) fn fijar_persecucion(&mut self, id: u64, presa: Option<u64>) {
         let Some(e) = self.estado.ejercitos.get_mut(&id) else { return };
         if e.persiguiendo == presa {
@@ -116,7 +83,6 @@ impl Nucleo {
         self.tr.tocar(Clase::Ejercito, id);
     }
 
-    /// La persecución de `perseguidor` termina y se cuenta.
     pub(super) fn terminar_persecucion(&mut self, perseguidor: u64, fin: Fin, t: Instante) {
         let Some(presa) = self.estado.ejercitos.get(&perseguidor).and_then(|e| e.persiguiendo) else { return };
         self.fijar_persecucion(perseguidor, None);
@@ -130,7 +96,6 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { codigo: fin.codigo().into(), en: t, ejercitos: columnas, asentamientos: vec![], punto: Some(punto), datos: vec![presa_dato], ..Default::default() });
     }
 
-    /// La presa sale del mapa: quienes la persiguen la dan por puesta a cubierto.
     pub(super) fn soltar_perseguidores(&mut self, presa: u64, fin: Fin) {
         let t = self.estado.ahora;
         let Some(perseguidores) = self.espacio.perseguidores.get(&presa).cloned() else { return };
@@ -139,17 +104,14 @@ impl Nucleo {
         }
     }
 
-    /// El encuentro exacto entre `perseguidor` y su `presa`: si se la puede alcanzar (enemiga, con héroe sano o no adjunta), la persecución termina.
     pub(super) fn presa_alcanzada(&mut self, perseguidor: u64, presa: u64, t: Instante) {
         let Some(faccion) = self.estado.ejercitos.get(&perseguidor).map(|e| e.columna.faccion) else { return };
         let Some(info) = self.presa_de(faccion, presa, t) else { return };
-        // La distancia ya la garantiza el evento (exacto); la redondeada de las posiciones podría pasarse de una milésima.
         if persecucion::alcanzada(&self.estado.reglas.economia.militar, &info, 0) {
             self.terminar_persecucion(perseguidor, Fin::Alcanzada, t);
         }
     }
 
-    /// Lo que las reglas de la persecución necesitan saber de la presa.
     fn presa_de(&self, faccion_del_perseguidor: Option<u32>, presa: u64, t: Instante) -> Option<Presa> {
         let cosa = self.cosa(presa)?;
         let propia_o_aliada = !self.hostiles(faccion_del_perseguidor, self.faccion_de(&cosa));
@@ -161,10 +123,6 @@ impl Nucleo {
         })
     }
 
-    // ───────────────────────────── Seguir a la presa ─────────────────────────────
-
-    /// Una cosa del espacio acaba de anunciarse: si persigue, se reprograma su vista; y quienes la persiguen rehacen su plan (si el suyo cambió) o
-    /// solo su vista (si cambió su ritmo).
     pub(super) fn seguir_a(&mut self, entidad: u64, motivo: Motivo) {
         self.programar_vista(entidad);
         let Some(perseguidores) = self.espacio.perseguidores.get(&entidad).cloned() else { return };
@@ -178,8 +136,6 @@ impl Nucleo {
         }
     }
 
-    /// Rehace el plan de `perseguidor` hacia donde estará su presa. `false` si la persecución terminó (la presa se perdió o se puso a cubierto). Una
-    /// columna ya en proceso de rehacerse (dos que se persiguen entre sí) no se rehace dos veces en la misma cascada.
     pub(super) fn seguir_presa(&mut self, perseguidor: u64) -> bool {
         if self.siguiendo.contains(&perseguidor) {
             return true;
@@ -193,7 +149,6 @@ impl Nucleo {
         sigue
     }
 
-    /// El plan de la presa y dónde está en `t`, si sigue en el mapa y se la puede perseguir: una columna a bordo y sin batalla, o una caravana que viaja.
     fn plan_de_presa(&self, presa: u64, t: Instante) -> Option<(Plan, Punto)> {
         match self.cosa(presa)? {
             Cosa::Columna(e) => self.columna_en_el_mapa(e).then(|| (self.plan_de_columna(e, t), e.posicion_en(t))),
@@ -207,7 +162,6 @@ impl Nucleo {
         }
     }
 
-    /// Qué hay que hacer para seguir a `presa` desde donde está `perseguidor` en `t`. No toca el estado (solo calcula la ruta).
     fn calcular_seguimiento(&mut self, perseguidor: u64, presa: u64, t: Instante) -> Seguimiento {
         let Some((plan_presa, donde_presa)) = self.plan_de_presa(presa, t) else { return Seguimiento::Fin(Fin::ACubierto) };
         let e = &self.estado.ejercitos[&perseguidor];
@@ -230,13 +184,11 @@ impl Nucleo {
         }
     }
 
-    /// Hace lo que dice el seguimiento. `false` si la persecución terminó.
     fn aplicar_seguimiento(&mut self, perseguidor: u64, presa: u64, t: Instante, seguimiento: Seguimiento) -> bool {
         match seguimiento {
             Seguimiento::Ruta(camino) => self.poner_ruta(perseguidor, t, camino),
             Seguimiento::Quieto => {
                 if self.estado.ejercitos[&perseguidor].marchando() {
-                    // Parar la columna suelta la presa: se vuelve a fijar.
                     self.detener(perseguidor, t);
                     self.fijar_persecucion(perseguidor, Some(presa));
                 }
@@ -250,7 +202,6 @@ impl Nucleo {
         true
     }
 
-    /// Programa el instante en que la presa saldrá del alcance de vista de `perseguidor`, plan contra plan, ligado a la generación de la presa.
     pub(super) fn programar_vista(&mut self, perseguidor: u64) {
         let Some(presa) = self.estado.ejercitos.get(&perseguidor).and_then(|e| e.persiguiendo) else { return };
         let (t, alcance) = (self.estado.ahora, self.alcance_de_vista(perseguidor).unwrap_or(0));
@@ -260,7 +211,6 @@ impl Nucleo {
         self.estado.cola.programar(salida, PRIORIDAD_ENCUENTROS, clave, Carga::Militar(SucesoMilitar::PresaFueraDeVista { presa, presa_generacion }));
     }
 
-    /// Venció el instante en que la presa sale de la vista: si nadie cambió de plan, la persecución se cancela.
     pub(super) fn presa_fuera_de_vista(&mut self, perseguidor: u64, presa: u64, presa_generacion: u32, t: Instante) {
         if self.estado.generaciones.actual(presa) != presa_generacion {
             return;
@@ -270,9 +220,6 @@ impl Nucleo {
         }
     }
 
-    // ───────────────────────────── Las órdenes ─────────────────────────────
-
-    /// `perseguir` y `dejarDePerseguir`. Las da el Líder de la columna a bordo. Todo se comprueba antes de tocar nada.
     pub(super) fn ejecutar_persecuciones(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
@@ -293,7 +240,6 @@ impl Nucleo {
             return Err(rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder decide a quién persigue la columna"));
         }
         let Some(objetivo) = objetivo else {
-            // Como en el TypeScript, se acepta y avisa aunque no persiguiera a nadie (paridad P3).
             self.fijar_persecucion(id, None);
             self.evento_de_columna("columna.persecucion_abandonada", t, id, vec![], vec![("heroe", heroe as i64)]);
             return Ok(vec![]);
@@ -307,20 +253,16 @@ impl Nucleo {
         if !perseguidor.hay_heroe_sano {
             return Err(de_error(ErrorPersecucion::SinHeroeSano));
         }
-        // Lo que no se ve desde la columna, o no existe, da siempre «fuera de vista», antes que nada que dependa de la presa: bajo la niebla no se delata qué hay
-        // detrás de un id (decisión del autor del 2026-11-29, hallazgo 47).
         let (aqui, alcance) = (e.posicion_en(t), self.alcance_de_vista(id).unwrap_or(0));
         let visto = |p: Punto| persecucion::a_la_vista(aqui.dist(p), alcance);
         let fuera = || de_error(ErrorPersecucion::FueraDeVista);
 
-        // Qué es la presa y dónde está.
         let (presa, info, en_el_mapa, donde) = match objetivo {
             Objetivo::Asentamiento(_) => return Err(rechazo(rechazos::OBJETIVO_NO_SOPORTADO, "a una plaza no se la persigue: se inspecciona o se asedia")),
             Objetivo::Ejercito(x) => {
                 let o = self.estado.ejercitos.get(&x).filter(|o| visto(o.posicion_en(t))).ok_or_else(fuera)?;
                 (x, self.presa_de(e.columna.faccion, x, t).expect("existe"), self.columna_en_el_mapa(o), o.posicion_en(t))
             }
-            // La Caravana de Fundación se persigue como una caravana más mientras vuelve sola (paridad con el TypeScript, P2); adjunta, se persigue a su columna.
             Objetivo::Caravana(x) if self.estado.fundacion.caravanas.contains_key(&x) => {
                 let k = &self.estado.fundacion.caravanas[&x];
                 let pos = match k.situacion {
@@ -351,7 +293,6 @@ impl Nucleo {
         }
         let distancia = aqui.dist(donde);
         persecucion::validar(&perseguidor, &info, en_el_mapa, distancia, alcance).map_err(|er| match er {
-            // Sin informe de la presa, el rechazo no dice que van heridos (decisión del autor del 2026-12-14).
             ErrorPersecucion::PresaSinHeroeSano if !self.sabe_como_va(id, presa) => rechazo(rechazos::PERSECUCION_PRESA_SIN_HEROE_SANO, "esa columna no se puede perseguir ahora"),
             er => de_error(er),
         })?;
@@ -359,8 +300,6 @@ impl Nucleo {
             return Err(Respuesta::sin_cambios(v));
         }
 
-        // Ya está al alcance: la persecución empieza y termina en el mismo instante, sin moverse.
-        // La presa es una columna (`presa`) o una caravana (`caravana`).
         let datos = vec![("heroe", heroe as i64), if es_presa_caravana(presa) { ("caravana", id_de_entidad(presa) as i64) } else { ("presa", presa as i64) }];
         if persecucion::alcanzada(&self.estado.reglas.economia.militar, &info, distancia) {
             self.fijar_persecucion(id, Some(presa));
@@ -368,7 +307,6 @@ impl Nucleo {
             self.terminar_persecucion(id, Fin::Alcanzada, t);
             return Ok(vec![]);
         }
-        // Si no hay camino por tierra, se rechaza sin tocar nada.
         let seguimiento = match self.calcular_seguimiento(id, presa, t) {
             Seguimiento::Fin(_) => return Err(rechazo(rechazos::RUTA_IMPOSIBLE, "no hay ruta por tierra hasta la presa")),
             s => s,

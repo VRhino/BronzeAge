@@ -1,7 +1,3 @@
-//! El equipo propio por trabajo (2026-12-03; Mercenarios_Por_Contrato §3.7): al subir de nivel y al completar un contrato, el mercenario recibe una pieza forjada para su peor hueco (tier: el menor entre
-//! el que abre su nivel y el que abre la Era), solo si es mejor; la montura mejora sin forjarse; lo prestado por el comandante no cuenta como suyo. Sobre el artefacto de mundo real
-//! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 
 use comun::mercenarios as mc;
@@ -24,8 +20,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// «cmd» (comandante) y «bot» (su mercenario personal a 1 día), los dos en el campamento 0, con el bot en el nivel `nivel` justo en su umbral, `medallas` medallas grandes del héroe en su
-/// mochila y la Era de orden `era`.
 struct E {
     n: Nucleo,
     cmd: u64,
@@ -54,7 +48,6 @@ impl E {
         E { n, cmd, bot, _dir }
     }
 
-    /// Usa una medalla grande (la mitad de la experiencia que pide el nivel).
     fn medalla(&mut self) {
         mc::ok(&mut self.n, "admin", Comando::UsarObjeto { heroe: self.bot, casilla: 0, escuadra: None });
     }
@@ -63,7 +56,6 @@ impl E {
         self.n.heroe(self.bot).unwrap().heroe.equipo.pieza_en(hueco).cloned()
     }
 
-    /// Las piezas forjadas que lleva, por hueco.
     fn forjadas(&self) -> Vec<(Hueco, String)> {
         Hueco::TODOS.into_iter().filter_map(|h| self.lleva(h).filter(|p| p.forjada.is_some()).map(|p| (h, p.objeto))).collect()
     }
@@ -82,11 +74,9 @@ fn al_subir_de_nivel_recibe_una_pieza_forjada_del_tier_de_su_nivel_para_su_peor_
     assert_eq!((e.forjadas(), e.cambios_de_equipo()), (vec![], 0), "media medalla no sube de nivel");
     e.medalla();
     assert_eq!(e.n.heroe(e.bot).unwrap().heroe.nivel, 10);
-    // El casco vacío es el peor hueco; a nivel 10 el tier es el II (de los dos metales, el cobre) y su peso, el de su juego (medio).
     assert_eq!(e.forjadas(), vec![(Hueco::Casco, "casco_media_cobre".to_owned())]);
     assert!(e.lleva(Hueco::Casco).unwrap().forjada.is_some_and(|f| f.id > 0));
     assert_eq!((e.lleva(Hueco::Arma), e.cambios_de_equipo()), (antes, 1));
-    // El siguiente nivel, el siguiente peor: los de tier I, el primero del orden (el arma, de su clase).
     e.medalla();
     e.medalla();
     assert_eq!(e.n.heroe(e.bot).unwrap().heroe.nivel, 11);
@@ -103,7 +93,6 @@ fn con_el_nivel_por_debajo_del_diez_o_la_era_por_debajo_no_hay_nada_mejor_que_fo
     e.medalla();
     assert_eq!(e.n.heroe(e.bot).unwrap().heroe.nivel, 2);
     assert_eq!((e.n.heroe(e.bot).unwrap().heroe.equipo.clone(), e.cambios_de_equipo()), (antes, 0), "el tier I no se forja");
-    // El tier lo topa la Era: nivel 40 en la Era I solo abre el II; en la V, el V.
     let mut e = E::nuevo(m, 39, 2, 1, 7, |_, _| {});
     e.medalla();
     e.medalla();
@@ -117,7 +106,6 @@ fn con_el_nivel_por_debajo_del_diez_o_la_era_por_debajo_no_hay_nada_mejor_que_fo
 #[test]
 fn solo_se_la_pone_si_es_mejor_y_la_montura_mejora_sin_forjarse() {
     let m = con_mundo!();
-    // Todo de tier V (de catálogo): lo que toque a nivel 10 es peor y no cambia nada.
     let mut e = E::nuevo(m, 9, 2, 5, 7, |s, bot| {
         let e = &mut s.militar.heroes.get_mut(&bot).unwrap().heroe.equipo;
         let p = Pieza::del_catalogo;
@@ -128,7 +116,6 @@ fn solo_se_la_pone_si_es_mejor_y_la_montura_mejora_sin_forjarse() {
     e.medalla();
     e.medalla();
     assert_eq!((e.n.heroe(e.bot).unwrap().heroe.equipo.clone(), e.cambios_de_equipo()), (antes, 0));
-    // Todo de tier II salvo la montura de tiro: la montura es el peor hueco y pasa a la de catálogo del tier II, sin forjar.
     let mut e = E::nuevo(m, 9, 2, 5, 7, |s, bot| {
         let e = &mut s.militar.heroes.get_mut(&bot).unwrap().heroe.equipo;
         let p = Pieza::del_catalogo;
@@ -153,7 +140,6 @@ fn al_completar_el_contrato_por_plazo_recibe_una_pieza_de_igual_modo_un_dia_que_
         let acaba = mc::contrato(&e.n, e.bot).unwrap().retenido_hasta.expect("retenido");
         e.n.avanzar_hasta(acaba);
         assert!(mc::contrato(&e.n, e.bot).is_none());
-        // Quien manda tiene 72 h para elegir una de tres (`mercenarios_decide.rs`); sin elegir, se pone la del peor hueco.
         assert_eq!(e.forjadas(), vec![], "la pieza espera a que quien manda elija");
         e.n.avanzar_hasta(acaba + 72 * 3_600_000);
         assert_eq!(e.forjadas(), vec![(Hueco::Casco, "casco_media_cobre".to_owned())], "una pieza, sean 1 o 7 días ({plazo})");
@@ -167,7 +153,6 @@ fn al_completar_el_contrato_por_plazo_recibe_una_pieza_de_igual_modo_un_dia_que_
 #[test]
 fn lo_prestado_no_cuenta_como_suyo_la_pieza_nueva_va_a_lo_apartado_y_vuelve_con_el_fin_del_prestamo() {
     let m = con_mundo!();
-    // El comandante presta un casco de catálogo; el casco propio del bot (ninguno) es el peor hueco: la pieza forjada se aparta y el casco prestado sigue puesto.
     let mut e = E::nuevo(m, 9, 2, 5, 7, |s, _| {
         let cat = s.reglas.economia.militar.objetos.clone();
         let cmd = *s.militar.heroes_de_cuenta("cmd").first().unwrap();

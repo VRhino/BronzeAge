@@ -1,6 +1,3 @@
-//! El levantamiento popular (Orden_Publico §9) sobre el artefacto de mundo real. Los plazos se prueban llamando al paso de minuto de la plaza con el reloj puesto a mano (`en`), sin dejar que
-//! corra el resto del paso (que mueve el orden); la batalla, avanzando la cola de verdad. Las ayudas son una copia mínima de las de `rebeldes/pruebas.rs` (no se pueden compartir entre módulos de prueba).
-
 use super::*;
 use crate::{Ajustes, Arranque, Comando, Peticion, Reglas};
 use crate::estado_combate::{CampamentoBandidos, OrigenBandidos};
@@ -19,7 +16,6 @@ const MIN: Instante = MS_POR_MINUTO;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`generador/mundo-acordado.json`), cargado una vez; `None` si el artefacto no está.
 fn mundo() -> Option<&'static M> {
     static M: OnceLock<Option<M>> = OnceLock::new();
     M.get_or_init(|| {
@@ -37,7 +33,6 @@ fn arranque(m: &M, reglas: Reglas) -> Arranque {
     Arranque { reglas, ajustes: Ajustes::default(), semilla: 48, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) }
 }
 
-/// Un núcleo sobre el mundo real sin anillo de bandidos (nadie estorba) y con el Liderazgo de tope (los héroes llevan toda la milicia que se les da).
 fn nucleo_con(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
     let mut reglas = Reglas::default();
     let b = &mut Arc::make_mut(&mut reglas.economia.combate).bandidos;
@@ -48,7 +43,6 @@ fn nucleo_con(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
     Nucleo::nuevo(arranque(m, reglas))
 }
 
-/// Un núcleo con el estado de `n` tras `retocar`, pasando por la foto como un reinicio.
 fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut crate::Estado)) -> (Nucleo, tempfile::TempDir) {
     let reglas = n.estado().reglas.clone();
     let mut estado = crate::Estado::deserializar(&n.estado().serializar(), &reglas, n.mundo_hash()).expect("la foto del estado se lee");
@@ -59,7 +53,6 @@ fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut crate::Estado)) -> (Nuc
     (Nucleo::con_persistencia(arranque(m, reglas), dir.path(), config).expect("el núcleo se recupera de la foto"), dir)
 }
 
-/// El primer sitio verde con 3 parcelas en el techo, a 50 u o más del campamento 0, donde la Facción `faccion` puede fundar.
 fn sitio_rico(n: &Nucleo, m: &Mundo, faccion: u32) -> Punto {
     let p = m.campamentos()[0].posicion.unwrap();
     let c = Punto::new(p.x, p.y);
@@ -75,7 +68,6 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, faccion: u32) -> Punto {
     panic!("sin sitio rico cerca del campamento 0");
 }
 
-/// Funda en `p` una plaza de `faccion` de la cuenta `dueno`; devuelve la plaza.
 fn fundar_sin_gobernador(n: &mut Nucleo, dueno: &str, faccion: u32, p: Punto) -> (u64, u64) {
     let t = n.ahora();
     let e = n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
@@ -114,13 +106,10 @@ struct Esc {
     _dir: tempfile::TempDir,
 }
 
-/// Una plaza de la Facción 1, ya sin protección, con el orden en el fondo, cuatro campamentos de descontento y su fundador de residente con una milicia de 25 en la guarnición.
-/// `poder` es `rebeldes.poderDePlazaPorNivel`.
 fn montar(m: &M, unity: bool, poder: i64) -> Esc {
     montar_con(m, unity, poder, false)
 }
 
-/// Lo mismo; `firme`: lo convocado no se cancela solo (el orden y los campamentos evolucionan de verdad cuando la prueba deja correr la cola).
 fn montar_con(m: &M, unity: bool, poder: i64, firme: bool) -> Esc {
     let mut n = nucleo_con(m, |r| {
         r.batallas_en_unity = unity;
@@ -161,7 +150,6 @@ impl Esc {
         self.eco().orden.efectivo = v;
     }
 
-    /// Quita campamentos hasta que queden `n`.
     fn campamentos(&mut self, n: usize) {
         let plaza = self.plaza;
         let sobran: Vec<u64> = self.n.descontentos_de(plaza).skip(n).collect();
@@ -174,7 +162,6 @@ impl Esc {
         self.n.estado.combate.levantamientos.get(&self.plaza).cloned().unwrap_or_default()
     }
 
-    /// El paso de minuto del levantamiento con el reloj en `t0 + horas`.
     fn en(&mut self, minutos: Instante) {
         let t = self.t0 + minutos * MIN;
         self.n.estado.ahora = t;
@@ -198,7 +185,6 @@ impl Esc {
         v[0]
     }
 
-    /// Convoca ya (con las 12 h cumplidas) y deja el reloj en la hora de la batalla menos un minuto.
     fn convocar(&mut self) {
         self.en(0);
         self.en(12 * 60);
@@ -238,9 +224,6 @@ fn dato(e: &crate::EventoNucleo, k: &str) -> i64 {
     e.dato(k).unwrap_or_else(|| panic!("el hecho no lleva «{k}»: {e:?}"))
 }
 
-// ───────────────────────────── Los plazos ─────────────────────────────
-
-/// El contador de 12 h empieza al tocar el fondo, no convoca un minuto antes y se borra si el orden sale del fondo antes de convocar; al volver empieza de cero.
 #[test]
 fn el_contador_de_12_horas_se_reinicia_si_el_orden_sale_del_fondo() {
     let m = con_mundo!();
@@ -258,17 +241,14 @@ fn el_contador_de_12_horas_se_reinicia_si_el_orden_sale_del_fondo() {
     assert_eq!(e.hechos("orden.levantamiento_convocado").len(), 0);
 }
 
-/// No convoca con tres campamentos, con cualquier protección en vigor ni en calma; en cuanto falta el impedimento, convoca.
 #[test]
 fn no_convoca_con_tres_campamentos_con_proteccion_ni_en_calma() {
     let m = con_mundo!();
-    // Tres campamentos.
     let mut e = montar(m, false, POCO);
     e.campamentos(3);
     e.en(0);
     e.en(12 * 60);
     assert_eq!(e.plazos().batalla_en, None);
-    // Con protección (la de fundar o la de una conquista: basta `protegida_hasta` vigente).
     let mut e = montar(m, false, POCO);
     let t0 = e.t0;
     e.n.estado.asentamientos.get_mut(&e.plaza).unwrap().protegida_hasta = Some(t0 + 13 * HORA);
@@ -277,7 +257,6 @@ fn no_convoca_con_tres_campamentos_con_proteccion_ni_en_calma() {
     assert_eq!((e.plazos().batalla_en, e.plazos().convoca_en.is_some()), (None, true), "el contador sigue, no convoca");
     e.en(13 * 60);
     assert!(e.plazos().batalla_en.is_some(), "vencida la protección, convoca");
-    // En calma.
     let mut e = montar(m, false, POCO);
     let t0 = e.t0;
     e.n.estado.combate.levantamientos.insert(e.plaza, PlazosDeLevantamiento { en_calma_hasta: Some(t0 + 13 * HORA), ..Default::default() });
@@ -288,7 +267,6 @@ fn no_convoca_con_tres_campamentos_con_proteccion_ni_en_calma() {
     assert!(e.plazos().batalla_en.is_some(), "vencida la calma, convoca");
 }
 
-/// Con todo cumplido convoca: la batalla a las 24 h, el contador se borra y la Facción dueña (solo ella) recibe el hecho con la hora.
 #[test]
 fn convoca_con_todo_cumplido_y_avisa_a_la_faccion_duena() {
     let m = con_mundo!();
@@ -301,7 +279,6 @@ fn convoca_con_todo_cumplido_y_avisa_a_la_faccion_duena() {
     assert!(e.n.levantamiento_convocado(e.plaza));
 }
 
-/// Se cancela antes de la batalla a −40 o más (causa 0) y con menos de dos campamentos (causa 1), sin calma; el contador vuelve a empezar de cero.
 #[test]
 fn se_cancela_con_el_orden_a_menos_40_y_con_un_campamento() {
     let m = con_mundo!();
@@ -330,9 +307,6 @@ fn se_cancela_con_el_orden_a_menos_40_y_con_un_campamento() {
     assert_eq!(dato(&e.hechos("orden.levantamiento_cancelado")[0], "causa"), 1);
 }
 
-// ───────────────────────────── La batalla con números ─────────────────────────────
-
-/// A su hora, sin servidores de batalla y con los rebeldes más fuertes: la plaza queda tomada, con el 25 % de bajas para la guarnición, sin herir a nadie y solo con experiencia.
 #[test]
 fn con_numeros_ganan_los_rebeldes_y_la_plaza_queda_tomada_con_bajas_sin_heridos() {
     let m = con_mundo!();
@@ -354,7 +328,6 @@ fn con_numeros_ganan_los_rebeldes_y_la_plaza_queda_tomada_con_bajas_sin_heridos(
     assert_eq!(e.n.batallas().count(), 0);
 }
 
-/// Con los rebeldes más débiles gana el defensor: pierde el 5 %, la plaza se conserva, 48 h sin convocatorias, y el hecho `orden.levantamiento_sofocado`.
 #[test]
 fn con_numeros_gana_el_defensor_y_hay_48_horas_de_calma() {
     let m = con_mundo!();
@@ -368,14 +341,12 @@ fn con_numeros_gana_el_defensor_y_hay_48_horas_de_calma() {
     assert_eq!(e.escuadra().cantidad, 25 - (25 * 5 + 50) / 100, "pierde el 5 %");
     let h = e.hechos("orden.levantamiento_sofocado");
     assert_eq!((h.len(), dato(&h[0], "plaza")), (1, e.plaza as i64));
-    // En calma no convoca aunque el orden siga en el fondo y el contador haya vencido.
     e.en(12 * 60 + 24 * 60 + 13 * 60);
     assert_eq!(e.plazos().batalla_en, None);
     e.en(12 * 60 + 24 * 60 + 48 * 60);
     assert!(e.plazos().batalla_en.is_some(), "pasada la calma convoca de nuevo");
 }
 
-/// Sin nadie en pie (la guarnición a 0 y ningún héroe dentro) la plaza queda tomada sin tirada, aunque haya servidores de batalla y los rebeldes sean débiles.
 #[test]
 fn sin_defensores_la_plaza_queda_tomada_sin_tirada() {
     let m = con_mundo!();
@@ -389,10 +360,6 @@ fn sin_defensores_la_plaza_queda_tomada_sin_tirada() {
     assert_eq!(e.n.batallas().count(), 0);
 }
 
-// ───────────────────────────── La batalla de Unity ─────────────────────────────
-
-/// Con servidores de batalla y alguien en pie: a su hora abre la convocatoria de 30 s con el contexto del levantamiento, la plaza reservada y el aviso a la dueña; otra vez a su hora no abre una segunda;
-/// al agotarse el tiempo gana el defensor, sin heridos y sin contar como asedio resistido; la foto vuelve igual.
 #[test]
 fn con_unity_abre_la_convocatoria_reserva_la_plaza_y_si_se_agota_el_tiempo_gana_el_defensor() {
     let m = con_mundo!();
@@ -411,17 +378,14 @@ fn con_unity_abre_la_convocatoria_reserva_la_plaza_y_si_se_agota_el_tiempo_gana_
     assert_eq!((av.len(), dato(&av[0], "batalla"), dato(&av[0], "empiezaEn"), av[0].facciones.clone()), (1, id as i64, hora + 30_000, vec![1]));
     assert_eq!(dato(&e.hechos("batalla.abierta")[0], "contexto"), 9);
     assert_eq!(e.plazos().batalla_en.map(|_| ()), Some(()), "sigue convocado mientras dura");
-    // Se une la fundadora, de la Facción dueña y dentro; nadie se une a los rebeldes.
     let t = e.n.ahora();
     let r = e.n.aplicar_en(t, Peticion::nueva("ana", "u1", Comando::UnirseABatalla { heroe: e.lider, batalla: id, lado: Some(Lado::Atacante), escuadras: vec![] }));
     assert!(!r.aceptada(), "a los rebeldes no se une nadie");
     let r = e.n.aplicar_en(t, Peticion::nueva("ana", "u2", Comando::UnirseABatalla { heroe: e.lider, batalla: id, lado: None, escuadras: vec![] }));
     assert!(r.aceptada(), "{r:?}");
-    // La foto guarda la batalla con su contexto (los niveles de los campamentos) y los plazos.
     let bytes = e.n.estado.serializar();
     let vuelta = crate::Estado::deserializar(&bytes, &e.n.estado.reglas, &m.0.hash().to_string()).unwrap();
     assert_eq!((vuelta.serializar(), &vuelta.batallas, &vuelta.combate.levantamientos), (bytes, &e.n.estado.batallas, &e.n.estado.combate.levantamientos));
-    // Al minuto siguiente, con la plaza reservada, no abre otra.
     e.en(12 * 60 + 24 * 60 + 1);
     assert_eq!(e.n.batallas().count(), 1);
     e.n.avanzar_hasta(hora + 61_000);
@@ -438,7 +402,6 @@ fn con_unity_abre_la_convocatoria_reserva_la_plaza_y_si_se_agota_el_tiempo_gana_
     assert_eq!(e.n.bloqueos().asentamientos.len(), 0, "la plaza ya no está reservada");
 }
 
-/// Ganan los rebeldes en Unity: la plaza queda tomada, sin heridos ni monedas y con solo experiencia; la guarnición pierde lo que dice el resultado.
 #[test]
 fn si_ganan_los_rebeldes_en_unity_la_plaza_queda_tomada_sin_heridos() {
     let m = con_mundo!();
@@ -461,7 +424,6 @@ fn si_ganan_los_rebeldes_en_unity_la_plaza_queda_tomada_sin_heridos() {
     assert_eq!(e.hechos("combate.asedio_resistido").len(), 0);
 }
 
-/// Si a su hora la plaza tiene otra batalla (aquí un asedio de otra Facción) no abre y lo vuelve a mirar cada minuto, sin cancelarlo; en cuanto la plaza queda libre, abre. Corre por la cola de verdad.
 #[test]
 fn con_otra_batalla_en_la_plaza_se_aplaza_al_minuto_siguiente() {
     let m = con_mundo!();
@@ -479,7 +441,6 @@ fn con_otra_batalla_en_la_plaza_se_aplaza_al_minuto_siguiente() {
     e.n.avanzar_hasta(hora + 2 * MIN);
     assert_eq!(de_levantamiento(&e), 0, "no abre con otra batalla encima");
     assert!(e.plazos().batalla_en.is_some(), "aplazado, no cancelado");
-    // Se retira la otra batalla (con su candado) y al minuto siguiente abre.
     e.n.estado.batallas.batallas.remove(&ajena).unwrap();
     for h in e.n.estado.militar.heroes.values_mut() {
         h.heroe.escuadras.iter_mut().for_each(|s| s.reserva_batalla = None);
@@ -488,9 +449,6 @@ fn con_otra_batalla_en_la_plaza_se_aplaza_al_minuto_siguiente() {
     assert_eq!(de_levantamiento(&e), 1, "abre al minuto siguiente");
 }
 
-// ───────────────────────────── Limpieza y proyección ─────────────────────────────
-
-/// Una plaza que cae en ruinas con la batalla abierta ya no tiene plazos: al decidirse la batalla no deja nada colgado ni avisa.
 #[test]
 fn el_levantamiento_de_una_plaza_que_ya_no_existe_no_deja_plazos_ni_avisa() {
     let m = con_mundo!();
@@ -504,7 +462,6 @@ fn el_levantamiento_de_una_plaza_que_ya_no_existe_no_deja_plazos_ni_avisa() {
     assert_eq!((e.hechos("orden.levantamiento_sofocado").len(), e.hechos("orden.plaza_tomada").len()), (0, 0));
 }
 
-/// La conquista cancela el levantamiento convocado (causa 2) y la ruina también (causa 3); sin convocar no avisan de nada.
 #[test]
 fn la_conquista_y_la_ruina_cancelan_el_levantamiento_convocado() {
     let m = con_mundo!();
@@ -526,12 +483,10 @@ fn la_conquista_y_la_ruina_cancelan_el_levantamiento_convocado() {
     e.n.cerrar_version(t, false);
     assert_eq!(e.plazos(), PlazosDeLevantamiento::default());
     assert_eq!(dato(&e.hechos("orden.levantamiento_cancelado")[0], "causa"), 3);
-    // Sin convocar no hay nada que avisar.
     e.n.levantamiento_de_plaza_arruinada(plaza, 1, punto, t);
     assert_eq!(e.hechos("orden.levantamiento_cancelado").len(), 1);
 }
 
-/// El levantamiento convocado lo ve todo el mundo, pero la hora solo la Facción dueña (la plaza propia y su interior).
 #[test]
 fn la_proyeccion_ensena_el_levantamiento_a_un_extrano_sin_la_hora() {
     let m = con_mundo!();

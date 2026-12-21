@@ -1,7 +1,3 @@
-//! La reposición pagada del Séquito (Mercenarios_Por_Contrato §3.6): el comandante paga con sus monedas para dejar completas las escuadras propias de un mercenario de su Séquito, estando los dos
-//! dentro de su residencia (su plaza o su campamento). Lo que se puede reponer ahora y a qué precio lo dice [`Nucleo::reponibles`]; la vista lo enseña y la orden ([`Nucleo::reponer_mercenario`])
-//! lo cobra con la misma cuenta.
-
 use super::*;
 use crate::Dato;
 use ::mercenarios::contrato::precio_reponer;
@@ -10,7 +6,6 @@ use militar::escuadra::Contenedor;
 use militar::heroe::Residencia;
 use militar::presencia::Ubicacion;
 
-/// Una escuadra que el comandante puede reponer ahora: su id, su tropa, los soldados que le faltan y lo que cuesta, en monedas.
 pub(super) struct Reponible {
     pub(super) escuadra: u64,
     pub(super) tropa: Tropa,
@@ -19,7 +14,6 @@ pub(super) struct Reponible {
 }
 
 impl Nucleo {
-    /// `comandante` y `mercenario` están los dos dentro de la residencia del comandante (su plaza o su campamento).
     fn juntos_en_su_residencia(&self, comandante: u64, mercenario: u64) -> bool {
         let (Some(cmd), Some(m)) = (self.heroe(comandante).map(|h| &h.heroe), self.heroe(mercenario).map(|h| &h.heroe)) else { return false };
         let sitio = match cmd.residencia {
@@ -30,8 +24,6 @@ impl Nucleo {
         cmd.presencia.ubicacion == sitio && m.presencia.ubicacion == sitio
     }
 
-    /// Las escuadras de `mercenario` que `comandante` puede reponer ahora, en el orden de sus escuadras: el mercenario va en su Séquito y los dos están dentro de la residencia del comandante; la escuadra es
-    /// propia, no está en una batalla, está con él allí (en su columna o, si reside donde está, en su campamento; no en una guarnición ni de escolta) y le faltan soldados. Vacío si no se puede reponer nada.
     pub(super) fn reponibles(&self, comandante: u64, mercenario: u64) -> Vec<Reponible> {
         let en_su_sequito = self.estado.contratos.contratos.get(&mercenario).is_some_and(|c| c.comandante() == Some(comandante));
         if !en_su_sequito || !self.juntos_en_su_residencia(comandante, mercenario) {
@@ -56,8 +48,6 @@ impl Nucleo {
             .collect()
     }
 
-    /// `reponer_mercenario` (§3.6): el comandante paga con sus monedas la reposición de las escuadras que [`Nucleo::reponibles`] dice (solo `escuadra` si viene) y quedan completas. Todo o nada: sin monedas
-    /// para el total no se repone ninguna. Emite `sequito.repuesto { comandante, mercenario, monedas; escuadras: [[escuadra, soldados]...] }`, que oyen los dos.
     pub(super) fn reponer_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, escuadra: Option<u64>) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.exigir_en_su_sequito(p, heroe, mercenario)?;

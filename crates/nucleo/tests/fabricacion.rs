@@ -1,7 +1,3 @@
-//! La fabricación de bronce dentro del núcleo (sistema 6, duda 4 de 6B, decidida por el autor: va en 6H). Una plaza del mundo real con un taller de bronce de verdad (su Fundición
-//! mejorada al nivel que pide, sus artesanos y sus lingotes) fabrica en su paso de minuto, y lo fabricado suma a `fabricado.equipoBronce` y `fabricado.armaduraBronce` **exactamente una vez**:
-//! lo que el contador sube (en milésimas, con su resto) es lo que entra en el almacén, se avance de un salto o minuto a minuto. Se omite sin el artefacto de mundo.
-
 mod comun;
 
 use asentamiento::catalogo::Tipo;
@@ -15,7 +11,6 @@ const MIN: Instante = MS_POR_MINUTO;
 const HORA: Instante = 60 * MIN;
 const DIA: Instante = 24 * HORA;
 
-/// Lo que fabrican las recetas de bronce (los cuatro de `fabricado.equipoBronce`).
 const BRONCE: [Recurso; 4] = [Recurso::ArmaBronce, Recurso::ArmaBronceCalidad, Recurso::ArmaduraBronce, Recurso::ArmaduraBronceCalidad];
 
 fn reglas() -> Reglas {
@@ -47,11 +42,9 @@ impl Taller {
         assert!(r.aceptada(), "{r:?}");
     }
 
-    /// De todo lo que consumen las obras y las recetas, salvo lo que fabrican las de bronce (así el almacén de esas piezas solo crece por lo fabricado).
     fn llenar(&mut self) {
         for r in asentamiento::recurso::TODOS.into_iter().filter(|r| !BRONCE.contains(r)) {
             let p = self.plaza;
-            // Un almacén ya lleno de ese recurso deja la orden sin cambios.
             self.ord(Comando::DarRecursos { asentamiento: p, recurso: r, cantidad: 20_000_000 });
         }
     }
@@ -60,7 +53,6 @@ impl Taller {
         self.n.economia(self.plaza).unwrap().edificios.iter().filter(|e| e.tipo == tipo).map(|e| (e.id, e.nivel_interno, e.activo() && e.mejora.is_none())).max_by_key(|e| e.1)
     }
 
-    /// Levanta `tipo` y lo mejora hasta `nivel`, esperando cada obra.
     fn levantar(&mut self, tipo: Tipo, nivel: u8) {
         let p = self.plaza;
         loop {
@@ -80,7 +72,6 @@ impl Taller {
         }
     }
 
-    /// (lo contado en `equipoBronce` y en `armaduraBronce`, en milésimas con el resto; lo que hay de las cuatro piezas y de la armadura en el almacén, con su resto oculto).
     fn medida(&self) -> (u64, u64, i64, i64) {
         let e = self.n.tecnologia();
         let mil = |c: Contador| e.contador(c) * 1000 + e.restos[c.indice()];
@@ -101,9 +92,7 @@ fn un_taller_de_bronce_suma_a_su_contador_exactamente_lo_que_fabrica() {
     let mut x = Taller { n, plaza, k: 0 };
     x.ok(Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
     x.ok(Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 3 });
-    // Las recetas de bronce piden la aleación (las del armamento de calidad, el bronce de calidad militar): por administración, como en las pruebas de 6C.
     x.ok(Comando::FijarTecnologias { faccion: 1, tecnologias: ["metalurgia_cobre", "aleacion_bronce", "bronce_calidad_militar"].map(String::from).to_vec() });
-    // El primer taller del catálogo con una receta de armas de bronce, en el nivel interno que la tiene, con el edificio que pide.
     let cat = x.n.estado().reglas.economia.datos.catalogo.clone();
     let (tipo, nivel, requiere) = asentamiento::catalogo::TIPOS
         .iter()
@@ -115,10 +104,8 @@ fn un_taller_de_bronce_suma_a_su_contador_exactamente_lo_que_fabrica() {
         x.levantar(otro, nv);
     }
     x.levantar(tipo, nivel);
-    // El taller trabaja una sola receta: la de las armas de bronce.
     let (taller, _, _) = x.edificio(tipo).unwrap();
     x.ok(Comando::ElegirReceta { asentamiento: plaza, edificio: taller, insumo: Recurso::ArmaBronce });
-    // Hasta que el taller fabrica de verdad (artesanos y lingotes).
     let fin = x.n.ahora() + 7 * DIA;
     while x.medida().0 == 0 {
         assert!(x.n.ahora() < fin, "el taller no fabricó: {:?}", x.n.economia(plaza).unwrap().poblacion);
@@ -126,7 +113,6 @@ fn un_taller_de_bronce_suma_a_su_contador_exactamente_lo_que_fabrica() {
         let t = x.n.ahora() + HORA;
         x.n.avanzar_hasta(t);
     }
-    // Un tramo de un salto y otro minuto a minuto: lo que sube cada contador es lo que entra en el almacén, ni más (contado dos veces) ni menos.
     for paso in [6 * HORA, MIN] {
         x.llenar();
         let antes = x.medida();

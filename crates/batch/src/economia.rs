@@ -1,12 +1,3 @@
-//! Los adaptadores que ponen al asentamiento (crate `asentamiento`) sobre el mundo real para el batch de población: el stock finito de los
-//! nodos de piedra y de ganado, los reclamos de parcelas y nodos compartidos entre todas las plazas. Cada nodo o parcela lo explota una
-//! sola plaza. La geometría (rejilla de búsqueda) y la elección de sitio son las del núcleo (`nucleo::economia`), que las comparte.
-//!
-//! - [`Mapa`]: el mapa del núcleo más las reglas de territorio del batch.
-//! - [`Recursos`]: el stock vivo de los nodos; implementa `Fuentes` (extraer y regenerar).
-//! - [`Reclamos`]: quién tiene qué parcela o nodo.
-//! - [`SitiosVilla`]: el `Sitios` de una plaza, con su disco de zona y su ciudad real ([`nucleo::urbanismo::Urbe`], la misma del núcleo).
-
 use asentamiento::asentamiento::{Gratuito, Sitios, Urbano};
 use asentamiento::catalogo::Tipo;
 use asentamiento::edificio::Fuente;
@@ -25,8 +16,6 @@ use territorio::Parcela;
 pub use nucleo::economia::NodoMapa;
 pub use nucleo::economia::REGENERA_MINERAL_MIN;
 
-/// Lo que el batch necesita del artefacto para la economía, inmutable: el mapa del núcleo y las reglas de territorio (techos
-/// de la zona, crecimiento por edificio). Se usa como el mapa del núcleo (`Deref`).
 pub struct Mapa {
     base: Arc<nucleo::economia::Mapa>,
     pub reglas: nucleo::ReglasTerritorio,
@@ -44,20 +33,16 @@ impl Mapa {
         Arc::new(Mapa { base: nucleo::economia::Mapa::de(m), reglas: nucleo::ReglasTerritorio::default() })
     }
 
-    /// El mapa a partir de sus partes (los mundos de pruebas).
     #[cfg(test)]
     pub fn nuevo(nodos: Vec<NodoMapa>, parcelas: Vec<Parcela>, campamentos: Vec<Punto>, ancho: i64, alto: i64) -> Arc<Mapa> {
         Arc::new(Mapa { base: nucleo::economia::Mapa::nuevo(nodos, parcelas, campamentos, ancho, alto), reglas: nucleo::ReglasTerritorio::default() })
     }
 }
 
-/// El stock vivo de los nodos. Un nodo agotado vuelve a su cantidad inicial pasado el cooldown de su categoría.
 pub struct Recursos {
     mapa: Arc<Mapa>,
     nodos: Vec<StockNodo>,
-    /// El instante del minuto en curso (lo fija el bucle antes de cada paso).
     pub ahora: Instante,
-    /// Veces que un nodo se agotó (informativo).
     pub agotamientos: u64,
 }
 
@@ -66,7 +51,6 @@ impl Recursos {
         Self { mapa: mapa.clone(), nodos: mapa.nodos.iter().map(|n| StockNodo::nuevo(n.inicial)).collect(), ahora: 0, agotamientos: 0 }
     }
 
-    /// Stock de todos los nodos y su calendario (para el hash de estado).
     pub fn estado(&self) -> impl Iterator<Item = (Mil, Option<Instante>)> + '_ {
         self.nodos.iter().map(|n| (n.stock, n.vacio_desde))
     }
@@ -85,9 +69,7 @@ impl Fuentes for Recursos {
     }
 }
 
-/// Quién explota qué: una parcela o un nodo lo tiene una sola plaza de todo el mundo.
 pub struct Reclamos {
-    /// Plaza (índice) que tiene cada parcela.
     pub parcela: Vec<Option<u32>>,
     pub nodo: Vec<Option<u32>>,
 }
@@ -98,16 +80,10 @@ impl Reclamos {
     }
 }
 
-/// Cuántas veces se negó sitio a un extractor ligado a un yacimiento (0 Leñera, 1 pueblo de cantera): la Leñera, un `proponer` que
-/// devolvió `None`; el pueblo de cantera (desde el 2026-11-01 la Cantera ya no es un edificio de la ciudad), el jugador de [`crate::simpob`] sin nodo de
-/// piedra libre en su zona cuando lo quiso levantar.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct SinSitio {
-    /// Consultas denegadas mientras la plaza no tenía ningún extractor de ese tipo: la plaza se queda sin él por falta de sitio.
     pub sin_ninguno: [u64; 2],
-    /// Todas las consultas denegadas (la auto-construcción repite la pregunta cada minuto).
     pub total: [u64; 2],
-    /// La plaza ya comprometió al menos uno de ese tipo.
     pub tiene: [bool; 2],
 }
 
@@ -118,24 +94,14 @@ impl SinSitio {
     }
 }
 
-/// Lo que la ciudad de una plaza le negó o le hizo esperar (Trazado_Urbano §6, §6.7, §7.1).
 #[derive(Clone, Debug, Default)]
 pub struct SinSitioCiudad {
-    /// Consultas `proponer` denegadas por falta de sitio **en la ciudad** (el mapa sí tenía el yacimiento), por tipo. La auto-construcción
-    /// repite la pregunta cada minuto mientras quiere el edificio.
     pub denegadas: BTreeMap<Tipo, u64>,
-    /// `tomar` que ya no halló sitio (otro proyecto de la misma pasada se lo quedó), por tipo.
     pub tomar_negado: BTreeMap<Tipo, u64>,
-    /// Mejoras terminadas que esperan hueco para mudarse (la Granja): id del edificio → minuto en que empezó a esperar.
     pub esperando: BTreeMap<u32, i64>,
-    /// Esperas ya resueltas, en minutos.
     pub esperas: Vec<i64>,
 }
 
-/// El `Sitios` de una plaza: disco de zona sin recorte por vecinas (simplificación) y su ciudad real, la del núcleo. Lenera → parcela de
-/// bosque libre; Cantera y minas → ninguno (van por pueblo extractor);
-/// y todo lo que tiene huella en la rejilla, además, solo si **cabe en la ciudad** (anclas, puestos y mudanza de la Granja
-/// incluidos: es el mismo adaptador que [`nucleo::economia`] usa en las plazas del núcleo, sin recorte de zona por vecinas).
 pub struct SitiosVilla<'a> {
     pub mapa: &'a Mapa,
     pub reclamos: &'a mut Reclamos,
@@ -147,7 +113,6 @@ pub struct SitiosVilla<'a> {
     pub urbe: &'a mut Urbe,
     pub urbanismo: &'a Urbanismo,
     pub ciudad: &'a mut SinSitioCiudad,
-    /// El minuto de mundo en curso (para medir cuánto espera una mejora sin hueco).
     pub minuto: i64,
 }
 
@@ -202,7 +167,6 @@ impl Sitios for SitiosVilla<'_> {
         self.urbe.hueco_al_mejorar(self.urbanismo, id, tipo, nivel, u)
     }
 
-    /// La mudanza al terminar la mejora; si no hay hueco, la mejora espera y aquí se mide cuánto.
     fn reubicar(&mut self, id: u32, tipo: Tipo, nivel: u8, u: &Urbano) -> bool {
         let cabe = self.urbe.reubicar(self.urbanismo, id, tipo, nivel, u);
         if cabe {
@@ -215,7 +179,6 @@ impl Sitios for SitiosVilla<'_> {
         cabe
     }
 
-    /// Al terminar la mejora de un recinto (Murallas §3), como el núcleo.
     fn reclasificar_torres(&mut self, celdas: &mut [trazado::CeldaMuro], nivel: u8, p: &trazado::ParametrosMuralla) {
         self.urbe.reclasificar_torres(celdas, nivel, p);
     }
@@ -226,7 +189,6 @@ mod pruebas {
     use super::*;
     use base::MS_POR_MINUTO;
 
-    /// El contexto urbano no importa a este adaptador.
     const U: Urbano = Urbano { nivel: 1, nivel_operativo: 1, completados: 0, perfil: None, siguiente_id: 0 };
 
     fn nodo(x: i64, tipo: Tipo) -> NodoMapa {
@@ -237,14 +199,12 @@ mod pruebas {
         Parcela { bosque, centro: Punto::new(x * 1000, 0), densidad: 500 }
     }
 
-    /// Piedra a 5 y 8 u; una masa de 2 parcelas (3 y 4 u) y otra de 4 (50..53 u, lejos).
     fn mapa() -> Arc<Mapa> {
         let nodos = vec![nodo(5, Tipo::Cantera), nodo(8, Tipo::Cantera)];
         let parcelas = vec![parcela(3, 0), parcela(4, 0), parcela(50, 1), parcela(51, 1), parcela(52, 1), parcela(53, 1)];
         Mapa::nuevo(nodos, parcelas, vec![], 100_000, 100_000)
     }
 
-    /// Una plaza de pruebas: su ciudad recién fundada y los registros que el `Sitios` rellena.
     struct Plaza {
         re: nucleo::ReglasEconomia,
         urbe: Urbe,
@@ -291,7 +251,6 @@ mod pruebas {
         let m = mapa();
         let (mut rec, mut propias, mut ss, mut plaza) = (Reclamos::nuevo(&m), BTreeSet::new(), SinSitio::default(), Plaza::nueva());
         let mut s = sitios(&m, &mut rec, 0, 10_000, &mut propias, &mut ss, &mut plaza);
-        // El Centro Urbano no se coloca nunca: el mapa no se opone (no liga a un yacimiento) pero la ciudad dice que no cabe.
         assert_eq!(s.proponer(Tipo::CentroUrbano, &U, &mut 100, &mut vec![]), None);
         assert_eq!(s.proponer(Tipo::CentroUrbano, &U, &mut 100, &mut vec![]), None);
         assert_eq!(plaza.ciudad.denegadas.get(&Tipo::CentroUrbano), Some(&2));
@@ -303,13 +262,11 @@ mod pruebas {
         let m = mapa();
         let (mut rec, mut propias, mut ss, mut plaza) = (Reclamos::nuevo(&m), BTreeSet::new(), SinSitio::default(), Plaza::nueva());
         let mut s = sitios(&m, &mut rec, 0, 10_000, &mut propias, &mut ss, &mut plaza);
-        // Masa de 2 parcelas en la zona: sin cuota por masa (2026-11-06), las dos Leñeras y no más.
         for id in [100, 102] {
             let Some(Some(Fuente::Parcela(p))) = s.proponer(Tipo::Lenera, &U, &mut 200, &mut vec![]) else { panic!("hay parcela") };
             s.tomar(id, Tipo::Lenera, Some(Fuente::Parcela(p)), &U, &mut 201);
         }
         assert_eq!(s.proponer(Tipo::Lenera, &U, &mut 200, &mut vec![]), None, "no quedan parcelas libres en la zona");
-        // La Cantera ya no se construye en la ciudad (2026-11-01): solo por pueblo extractor, como las minas.
         assert_eq!(s.proponer(Tipo::Cantera, &U, &mut 100, &mut vec![]), None);
         assert_eq!(s.proponer(Tipo::MinaEstano, &U, &mut 100, &mut vec![]), None);
         assert_eq!(s.proponer(Tipo::Vivienda, &U, &mut 100, &mut vec![]), Some(None), "en una ciudad recién fundada cabe una Vivienda");

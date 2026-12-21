@@ -1,19 +1,3 @@
-//! El interior de una plaza y de un campamento de mercenarios, vistos desde dentro (contrato 05 §3, 4H T3c): los ámbitos `ASENTAMIENTO` y `CAMPAMENTO`.
-//!
-//! - [`asentamiento`]: la plaza completa. El almacén y la población van **en escalones** (la economía va por minuto): cada contador lleva el valor del servidor y su tendencia «+N/min» (el neto real del
-//!   último paso de minuto, guardado por plaza: `asentamiento::asentamiento::Tendencia`); la población es entera por clase. Con ellos, el medidor de mantenimiento y la nutrición (más la marca de recuperación), los edificios con
-//!   su cola y sus fines exactos, las mejoras, los recintos de muralla y su obra, el trazado urbano, las políticas, el ascenso, el acceso por relación, la guarnición, quiénes están dentro, las
-//!   caravanas aparcadas y la flota, y el asedio si lo hay. Es función del estado, no del instante en que se pide: dos proyecciones del mismo estado son iguales.
-//! - [`mascara`] y [`aplicar`]: la plaza viaja con **cambios parciales con máscara** (decisión 2 del autor): del cambio solo van los campos que cambiaron, y la máscara dice cuáles, de modo que el paso
-//!   de minuto manda el almacén, la población y poco más, no la ciudad entera. `aplicar` es lo que hace el cliente.
-//! - [`campamento`]: el campamento de mercenarios completo (viaja entero, como todo lo demás): reclutas, stock en venta, contadores del mercado, residentes y presentes y tropas que ofrece.
-//!
-//! Del sistema 5 (5E y 5H) viajan también los cargos, los fundadores, la puerta con sus vetos, si abre su almacén a los aliados y cuándo creó su última caravana.
-//!
-//! DUDA: el trazado de una pieza va en milésimas de unidad local como la del ticket (`Edificio.posicion` = centro de
-//! su huella); la prioridad de un edificio en cola es su puntuación, recortada a 32 bits; la fuente de una Leñera se nombra `parcela-<n>`; de los edificios fijos de un campamento (taberna, mercado...) el motor solo conoce sus viviendas y su edificio militar; las celdas de cada recinto van enteras con su
-//! `avance` (el cliente deduce las que están en pie y las que faltan) y el progreso de una mejora de recinto no se dibuja.
-
 use super::propios::{batalla_sobre, cantidades, carro, celdas, constante, existencia, tipo_caravana, Espectador};
 use super::{ficha_de_asentamiento, ids, punto};
 use crate::estado::Clase;
@@ -30,7 +14,6 @@ fn ritmo_en_escalones(valor: base::Mil, tendencia: base::Mil, maximo: Option<bas
     pb::Ritmo { en_escalones: true, maximo, minimo: Some(0), por_minuto: tendencia, ..constante(valor) }
 }
 
-/// El grupo de la puerta en el contrato.
 fn grupo_de_puerta(g: politica::Grupo) -> pb::GrupoPuerta {
     match g {
         politica::Grupo::Neutrales => pb::GrupoPuerta::GrupoNeutrales,
@@ -40,7 +23,6 @@ fn grupo_de_puerta(g: politica::Grupo) -> pb::GrupoPuerta {
     }
 }
 
-/// Los titulares de los cargos locales de una plaza (5E): viajan en su interior y, desde fuera, en la ficha de las plazas propias (`FACCION`).
 pub(crate) fn cargos(c: &politica::Cargos) -> pb::Cargos {
     use asentamiento::Cargo::*;
     let t = |x| c.titular(x).map(ids::heroe);
@@ -52,12 +34,10 @@ fn rect(r: &trazado::RectLocal) -> pb::RectLocal {
 }
 
 
-/// El trazado urbano de la plaza (calles, caminos y radio): va en su interior y, en `VISTA`, a quien está dentro de una plaza ajena (2026-10-29). `None` si ya no existe.
 pub(crate) fn trazado_de(n: &Nucleo, id: u64) -> Option<pb::TrazadoUrbano> {
     Some(trazado_de_vista(&n.vista_ciudad(id)?))
 }
 
-/// El trazado de una vista de ciudad (la de una plaza, o la planta de un campamento o de un pueblo).
 pub(crate) fn trazado_de_vista(v: &crate::urbanismo::VistaCiudad) -> pb::TrazadoUrbano {
     pb::TrazadoUrbano {
         layout_version: trazado::LAYOUT_VERSION,
@@ -68,7 +48,6 @@ pub(crate) fn trazado_de_vista(v: &crate::urbanismo::VistaCiudad) -> pb::Trazado
     }
 }
 
-/// Una pieza de la planta de un campamento o de un pueblo (presentación pura): su id es el del lugar con el de la pieza (`camp-N-K`, `pueblo-N-K`).
 pub(crate) fn pieza_de_planta(lugar: &str, x: &crate::urbanismo::PiezaVista) -> pb::Edificio {
     pb::Edificio {
         id: format!("{lugar}-{}", x.id),
@@ -83,8 +62,6 @@ pub(crate) fn pieza_de_planta(lugar: &str, x: &crate::urbanismo::PiezaVista) -> 
     }
 }
 
-/// Un edificio de la plaza `id` como lo ve quien está dentro de ella, con su huella en la ciudad: en `ASENTAMIENTO` va tal cual; la plaza ajena vista desde dentro (`vista::plaza_desde_dentro`)
-/// le quita lo que no se ve.
 pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &crate::urbanismo::VistaCiudad) -> pb::Edificio {
     let pieza = ciudad.piezas.iter().find(|x| x.id == b.id);
     pb::Edificio {
@@ -115,7 +92,6 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
     }
 }
 
-/// Los recintos de muralla de la plaza `id`: sus celdas en el orden del anillo con las que están en pie (`avance`), su nivel y la mejora en curso.
 pub(crate) fn recintos(id: u64, eco: &asentamiento::asentamiento::Asentamiento) -> Vec<pb::Recinto> {
     eco.recintos
         .iter()
@@ -133,8 +109,6 @@ pub(crate) fn recintos(id: u64, eco: &asentamiento::asentamiento::Asentamiento) 
         .collect()
 }
 
-/// La forja de la plaza y los metales que abre su Armería (Heroe_Y_Tropa §4.6): van a quien está dentro, sea o no de su Facción, y a `ADMIN`. Los metales, los de `OBJETOS.metales`
-/// cuya tecnología tiene adoptada la Facción de la plaza (el de inicio, siempre); ninguno sin Armería activa.
 pub(crate) fn forja_de(n: &Nucleo, a: &crate::estado::Asentamiento) -> (pb::ForjaPlaza, Vec<String>) {
     use asentamiento::edificio::Edificios;
     let e = n.estado();
@@ -149,7 +123,6 @@ pub(crate) fn forja_de(n: &Nucleo, a: &crate::estado::Asentamiento) -> (pb::Forj
     (forja, metales)
 }
 
-/// La plaza completa para quien está dentro, o `None` si ya no existe.
 pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     let e = n.estado();
     let a = e.asentamientos.get(&id)?;
@@ -178,7 +151,6 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         .edificios
         .iter()
         .map(|b| pb::Edificio {
-            // La receta que trabaja (la de partida si no se eligió) y, si la plaza bajó de nivel y ya no cabe, que está parada (2026-11-09).
             receta: receta_activa(&datos.catalogo, b).map(|r| r.nombre().to_owned()),
             receta_parada: paradas.contains(&b.id),
             ..edificio(id, b, &ciudad)
@@ -197,7 +169,6 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.vetados_ids = a.puerta.vetados.iter().map(|&h| ids::heroe(h)).collect();
     p.cargos = Some(cargos(&a.cargos));
     p.fundadores_ids = a.fundadores.iter().map(|&h| ids::heroe(h)).collect();
-    // Si abre su almacén a los aliados (5D) y cuándo creó su última caravana (el cooldown de crearlas, compartido con la Caravana de Fundación), desde 5H.
     p.permite_reabastecer_aliados = a.permite_reabastecer_aliados;
     p.almacen_cerrado_a_ciudadanos = a.almacen_cerrado_a_ciudadanos;
     p.reclutamiento_cerrado_a_ciudadanos = a.reclutamiento_cerrado_a_ciudadanos;
@@ -208,7 +179,6 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.caravanas_aparcadas_ids = e.comercio.flota.iter().filter(|c| c.estado == comercio::caravana::EstadoCaravana::Aparcada && c.anfitriona.is_some_and(|x| u64::from(x) == id)).map(|c| ids::caravana(c.id)).collect();
     p.flota_ids = e.comercio.flota.iter().filter(|c| u64::from(c.origen) == id).map(|c| ids::caravana(c.id)).collect();
     p.carros_libres = e.comercio.carros_libres.get(&id).map_or_else(Vec::new, |l| l.iter().map(carro).collect());
-    // Las perdidas de las últimas 24 h (2026-12-12): la lista se poda al apuntar otra, así que aquí se filtra por la hora.
     p.caravanas_perdidas = e.comercio.perdidas.get(&id).map_or_else(Vec::new, |l| {
         l.iter()
             .filter(|x| e.ahora - x.en < crate::estado_comercio::VIDA_PERDIDA)
@@ -240,7 +210,6 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     (p.espacio_comercio_usado, p.espacio_comercio_oro_usado, p.espacio_comercio_total) = n.espacio_de_comercio_de(id);
     p.insolvencia_ascenso = eco.aviso_solvencia.0.iter().map(|f| pb::Insolvencia { recurso: f.recurso.nombre().to_owned(), llega: f.llega, pide: f.pide }).collect();
     p.ocupacion_hasta_ms = a.ocupada_hasta;
-    // Tomada (Orden_Publico §10.3): por dentro, con el suelo de su población y cuándo pierde el próximo nivel (el siguiente múltiplo del deterioro desde que quedó tomada, contado desde su último minuto).
     let deterioro = datos.orden.tomada.deterioro;
     p.tomada = eco.tomada.map(|t| pb::PlazaTomada {
         desde_ms: t.desde,
@@ -272,8 +241,6 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.auto_construccion_pausada = eco.auto_pausada;
     p.recetas_pausadas = eco.recetas_pausadas.iter().map(|r| r.nombre().to_owned()).collect();
     p.consumo_pausado = eco.consumo_pausado.iter().map(|r| r.nombre().to_owned()).collect();
-    // Lo que come por minuto (2026-11-19): la población y, aparte, la guarnición (el campamento de sus residentes), que come después de ella. Desde el 2026-12-02, lo que comieron de
-    // verdad en el último paso, con su necesidad y la saciedad; antes del primer paso (la saciedad aún a 0), la previsión con el almacén de ahora.
     let t = &eco.tendencia;
     let comido = |v| asentamiento::asentamiento::con_lo_comido(vec![], v);
     let (poblacion, guarnicion) = if t.saciedad > 0 {
@@ -301,7 +268,6 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.reserva_manual = Some(cantidades(TODOS.iter().copied().zip(eco.reserva_manual).filter(|&(_, v)| v != 0)));
     p.misiones = super::propios::misiones(n, crate::misiones::Dueno::Asentamiento(id));
     p.tablon = super::propios::tablon(n, crate::misiones::Dueno::Asentamiento(id));
-    // La taberna de la plaza enseña, gratis, el tablón de los campamentos de su región (tanda 69 §8).
     if n.tiene_taberna_activa(id) {
         p.mercenarios_region = super::mercenarios::tablon_de(n, &n.campamentos_de_la_region(id));
     }
@@ -312,8 +278,6 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
 
 pub use contrato::plaza::{aplicar, mascara, todos_los_campos};
 
-/// El cambio de la plaza `id` para un cliente que tiene `antes` (la plaza que se le mandó por última vez), y la plaza que tendrá después. Con `antes`, un cambio **parcial con máscara** de lo que
-/// cambió (ninguno si nada cambió); sin `antes` (el cliente reanuda y no se sabe qué tiene), la plaza entera, que sustituye a la suya. Una plaza que ya no existe se quita.
 pub fn cambio_de_plaza(n: &Nucleo, id: u64, antes: Option<&pb::Asentamiento>) -> (Option<pb::Cambio>, Option<pb::Asentamiento>) {
     let cambio = |datos: pb::Asentamiento, reemplaza: bool, campos: Vec<String>| pb::Cambio {
         tipo: pb::TipoCambio::CambioActualiza as i32,
@@ -331,8 +295,6 @@ pub fn cambio_de_plaza(n: &Nucleo, id: u64, antes: Option<&pb::Asentamiento>) ->
     }
 }
 
-/// El campamento de mercenarios `c` del artefacto, completo, o `None` si no existe. Los reclutas son un ritmo (crecen solos hasta el tope de sus viviendas), el stock y los contadores del mercado
-/// son lo que hay ahora; lo que cada héroe lleva comprado hoy (cupo) y su almacén personal van en su `Heroe` (`HEROE`).
 pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
     let e = n.estado();
     let (mr, cm) = (&e.reglas.economia.militar, &e.reglas.economia.comercio);
@@ -340,7 +302,6 @@ pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
     let stock = n.stock_de_campamento(c)?;
     let mercado = &e.comercio.mercenarios.mercado;
     let residente = |h: &crate::estado_militar::HeroeNucleo| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c));
-    // Los que están dentro ahora: residentes y visitantes.
     let dentro = |h: &crate::estado_militar::HeroeNucleo| h.heroe.presencia.ubicacion == Ubicacion::Mercenarios(c);
     let planta = n.planta_de_campamento(c)?;
     let lugar = ids::campamento(c);
@@ -370,8 +331,6 @@ pub fn campamento(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
     })
 }
 
-/// El campamento como se pinta en el mapa desde fuera (`VISTA`; tanda 5 de tráfico, 2026-12-07): dónde está, de qué origen son sus tiendas y sus edificios. Sin la planta ni quién
-/// está dentro, que cuestan y no se pintan: cada entrada o salida de un héroe lo manda de nuevo a todo el que lo tiene a la vista (escalado, 2026-12-08).
 pub fn campamento_de_fuera(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenarios> {
     let (puerta, origen) = (n.puerta_de_campamento(c)?, n.origen_de_campamento(c)?);
     let militar = n.edificio_militar(c)?.nombre().to_owned();
@@ -380,7 +339,6 @@ pub fn campamento_de_fuera(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenari
         version: n.version_de(Clase::Campamento, u64::from(c)),
         posicion: Some(punto(puerta)),
         origen,
-        // Los fijos y el militar, en el orden del TypeScript (`[...edificiosFijos, militar]`: taberna, las viviendas y el mercado; paridad P7), y la Armería de nivel 1 (2026-11-19).
         edificios: std::iter::once("taberna".to_owned())
             .chain(std::iter::repeat_n("vivienda".to_owned(), n.estado().reglas.economia.militar.mercenarios.viviendas))
             .chain(["mercado".to_owned(), militar, "armeria".to_owned()])
@@ -389,24 +347,17 @@ pub fn campamento_de_fuera(n: &Nucleo, c: u32) -> Option<pb::CampamentoMercenari
     })
 }
 
-/// El campamento como lo ve quien está dentro (`CAMPAMENTO`) y la administración: el de [`campamento`] con su tablón de mercenarios y el fondo de refundación por Facción (lo de sus ciudadanos, §9.1; el contrato lo lleva
-/// por Facción, `f-N`). Cada sesión ve **solo el de su propia Facción**; la administración, el de todas (decisión del autor 5G-b-7). La `VISTA` no lo lleva: es lo que hay dentro.
 pub fn campamento_por_dentro(n: &Nucleo, c: u32, quien: Espectador) -> Option<pb::CampamentoMercenarios> {
     CampamentoVisto::de(n, c, quien).map(|v| v.entero())
 }
 
-/// El campamento de `CAMPAMENTO` como lo tiene un cliente, en dos partes que las sesiones **comparten** (escalado, 2026-12-08: con 200 dentro, cada sesión guardaba, copiaba y comparaba
-/// su campamento entero en cada entrada, salida o compra). Dos sesiones con la misma parte la tienen igual sin mirarla.
 #[derive(Clone)]
 pub struct CampamentoVisto {
-    /// Lo que es igual para todo el que mira ([`comun`]).
     comun: Arc<pb::CampamentoMercenarios>,
-    /// Lo que depende de quién mira, y nada más ([`suyo`]).
     suyo: Arc<pb::CampamentoMercenarios>,
 }
 
 impl CampamentoVisto {
-    /// El de ahora para `quien`, como va en su `Foto`.
     pub fn de(n: &Nucleo, c: u32, quien: Espectador) -> Option<Self> {
         Some(CampamentoVisto { comun: Arc::new(comun(n, c, quien == Espectador::Admin)?), suyo: Arc::new(suyo(n, c, Mira::de(n, c, quien))) })
     }
@@ -417,8 +368,6 @@ impl CampamentoVisto {
     }
 }
 
-/// De qué depende lo que el campamento enseña distinto a cada uno ([`suyo`]): a la administración, los fondos de todas las Facciones; a un jugador, los de la suya y, si reside en él, los
-/// precios de reclutar, que salen de la reputación y las plazas de su Facción.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Mira {
     Admin,
@@ -437,8 +386,6 @@ impl Mira {
     }
 }
 
-/// Lo del campamento por dentro que es igual para todo el que mira: el de [`campamento`] con su tablón de mercenarios ofrecidos (de fuera, la `VISTA`, no se ve) y, salvo para la
-/// administración, sin quién está dentro, que no lo enseña ninguna pantalla y viajaba entero cada vez que alguien entraba o salía (tanda 5 de tráfico, 2026-12-07).
 fn comun(n: &Nucleo, c: u32, admin: bool) -> Option<pb::CampamentoMercenarios> {
     let mut p = campamento(n, c)?;
     p.tablon = super::mercenarios::tablon(n, c);
@@ -448,8 +395,6 @@ fn comun(n: &Nucleo, c: u32, admin: bool) -> Option<pb::CampamentoMercenarios> {
     Some(p)
 }
 
-/// Lo del campamento `c` que depende de quién mira, y nada más (con su `id` y su `version`): los fondos de refundación de su Facción (la administración, los de todas) y, a un jugador, lo que
-/// le cobra ([`lo_que_cobra`]).
 fn suyo(n: &Nucleo, c: u32, quien: Mira) -> pb::CampamentoMercenarios {
     let de_quien = |f: &u32| match quien {
         Mira::Admin => true,
@@ -470,14 +415,10 @@ fn suyo(n: &Nucleo, c: u32, quien: Mira) -> pb::CampamentoMercenarios {
     }
 }
 
-/// Un reparto de los campamentos entre las sesiones que los tienen por dentro (escalado, 2026-12-08): cada parte de cada campamento se proyecta una vez (lo común; lo suyo, una por
-/// [`Mira`]) y cada máscara se calcula una vez por cada par de partes distintas, la que tiene el cliente y la de ahora. Con todos al día, a una sesión le cuesta comparar dos punteros.
 #[derive(Default)]
 pub struct CampamentosRepartidos {
-    /// Por campamento y si mira la administración; `None`: ya no existe.
     comunes: BTreeMap<(u32, bool), Option<Arc<pb::CampamentoMercenarios>>>,
     suyos: BTreeMap<(u32, Mira), Arc<pb::CampamentoMercenarios>>,
-    /// Por las direcciones de la parte de antes y la de ahora, que se guardan con su máscara para que sigan vivas (una dirección liberada se reutiliza).
     mascaras: BTreeMap<(usize, usize), (Arc<pb::CampamentoMercenarios>, Arc<pb::CampamentoMercenarios>, Mascara)>,
 }
 
@@ -497,20 +438,15 @@ impl CampamentosRepartidos {
         self.mascaras.entry(clave).or_insert_with(|| (antes.clone(), ahora.clone(), contrato::campamento::mascara(antes, ahora))).2.clone()
     }
 
-    /// ¿Tiene el cliente lo suyo del campamento `c` (lo que le cobra y sus fondos) como está ahora? Cambia sin que cambie la versión (el stock de las plazas, la reputación): la sesión
-    /// lo pregunta en cada reparto.
     pub fn lo_suyo_al_dia(&mut self, n: &Nucleo, c: u32, visto: &mut CampamentoVisto, quien: Espectador) -> bool {
         let ahora = self.suyo(n, c, quien);
         let igual = self.mascara(&visto.suyo, &ahora).is_none();
         if igual {
-            // La de ahora, que comparte con las demás sesiones: en el reparto siguiente se comparan todas de una vez.
             visto.suyo = ahora;
         }
         igual
     }
 
-    /// El cambio del campamento `c` en `CAMPAMENTO` para un cliente que tiene `antes` (el que se le mandó por última vez), y el campamento que tendrá después, como [`cambio_de_plaza`] (2026-12-07,
-    /// recorte de tráfico): con `antes`, un cambio **parcial con máscara** de lo que cambió (ninguno si nada cambió); sin `antes`, el campamento entero, que sustituye al suyo. Uno que ya no existe se quita.
     pub fn cambio(&mut self, n: &Nucleo, c: u32, antes: Option<&CampamentoVisto>, quien: Espectador) -> (Option<pb::Cambio>, Option<CampamentoVisto>) {
         let cambio = |datos: pb::CampamentoMercenarios, reemplaza: bool, campos: Vec<String>| pb::Cambio {
             tipo: pb::TipoCambio::CambioActualiza as i32,
@@ -532,7 +468,6 @@ impl CampamentosRepartidos {
             (Some((campos, datos)), None) | (None, Some((campos, datos))) => Some(cambio(datos, false, campos)),
             (Some((comunes, mut datos)), Some((suyos, de_suyo))) => {
                 contrato::campamento::aplicar(&mut datos, &de_suyo, &suyos);
-                // En el orden del contrato, como la máscara del campamento entero.
                 let campos = contrato::campamento::todos_los_campos().into_iter().filter(|x| comunes.contains(x) || suyos.contains(x)).collect();
                 Some(cambio(datos, false, campos))
             }
@@ -541,8 +476,6 @@ impl CampamentosRepartidos {
     }
 }
 
-/// Lo que el campamento `c` cobra a quien está dentro (2026-10-27): el precio de cada bien de su mercado (el de `comprar_en_campamento`, igual para todos) y, si reside en él (`reside`), cada
-/// tropa de su edificio militar con su precio para los de su `faccion` y si está desbloqueada. Cambia sin que cambie la versión (el stock de las plazas, la reputación): la sesión lo compara en cada reparto.
 fn lo_que_cobra(n: &Nucleo, c: u32, faccion: Option<u32>, reside: bool) -> (BTreeMap<String, i64>, Vec<pb::TropaDeCampamento>) {
     let e = n.estado();
     let (cr, mr) = (&e.reglas.economia.comercio, &e.reglas.economia.militar);
@@ -581,7 +514,6 @@ mod pruebas {
     #[test]
     fn la_mascara_lleva_solo_lo_que_cambia_y_aplicarla_da_la_plaza_nueva() {
         let antes = pb::Asentamiento { id: "as-1".into(), version: 3, version_interior: 7, nivel: 2, edificios: vec![pb::Edificio { id: "ed-1-0".into(), ..Default::default() }], batalla_id: Some("b".into()), ..Default::default() };
-        // Cambia un escalar, se borra un opcional y un campo vuelve a su valor por defecto.
         let ahora = pb::Asentamiento { id: "as-1".into(), version: 4, version_interior: 8, nivel: 3, edificios: vec![pb::Edificio { id: "ed-1-0".into(), ..Default::default() }], batalla_id: None, nivel_actual: 0, ..Default::default() };
         let (campos, datos) = mascara(&antes, &ahora).expect("hay cambios");
         assert_eq!(campos, ["version", "version_interior", "nivel", "batalla_id"]);
@@ -590,9 +522,7 @@ mod pruebas {
         aplicar(&mut cliente, &datos, &campos);
         assert_eq!(cliente, ahora);
         assert_eq!((cliente.version, cliente.version_interior), (4, 8));
-        // Sin cambios no hay máscara, aunque las versiones sean otras.
         assert_eq!(mascara(&ahora, &pb::Asentamiento { version: 9, version_interior: 12, ..ahora.clone() }), None);
-        // La máscara de todo lo copia todo.
         let mut vacio = pb::Asentamiento::default();
         aplicar(&mut vacio, &ahora, &todos_los_campos());
         assert_eq!(vacio.nivel, 3);

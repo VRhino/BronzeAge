@@ -1,14 +1,3 @@
-//! Llamar a casa a una caravana comercial (Movimiento_Ejercitos §9, 2026-12-11): `llamarCaravanaACasa` y `responderLlamadaDeCaravana`. Un Gobernador, Tesorero o Maestro de Caravanas de su
-//! plaza de origen la manda volver; lo que pasa depende de dónde esté la caravana:
-//!
-//! - **Aparcada en otra plaza**: sale ya de vuelta, como con `enviarCaravanaAlOrigen` ([`Nucleo::enviar_aparcada_al_origen`]), sin preguntar a nadie.
-//! - **Adjunta a una columna**: se le pregunta al Líder «¿la entregas o sigues con ella?» ([`Llamada`], 30 s). Entregar, o no contestar a tiempo, desengancha la caravana y la manda
-//!   sola a su origen; seguir con ella la deja enganchada y se avisa a quien llamó. Si quien llama es el propio Líder, se entrega sin preguntar. Si la columna desaparece, entra en
-//!   batalla o la caravana ya no va adjunta cuando vence el plazo, la pregunta caduca sin efecto.
-//!
-//! La caravana entregada vuelve como la que regresa de una ruta: `Retornando` con un plan por el camino desde donde está la columna (o desde la plaza en la que la columna está dentro),
-//! atacable como las demás, y al llegar queda `disponible` y vuelca lo que lleva en el almacén ([`Nucleo::llegada_de_caravana`], `comercio.caravana_en_casa`).
-
 use super::*;
 use crate::estado::{SucesoMilitar, PRIO_LLEGADA};
 use crate::estado_comercio::{entidad_caravana, Llamada};
@@ -17,12 +6,10 @@ use comercio::evento::Evento as EventoComercio;
 use militar::presencia::Ubicacion;
 use politica::autorizacion::Actor;
 
-/// Lo que tiene el Líder para contestar: 30 s.
-// shortcut: el plazo es una constante del núcleo y no un dato de las reglas (`MOVIMIENTO.vidaPeticionUnion` sí lo es), no hay otro valor que probar, pasarlo a las reglas si se quiere equilibrar.
+// shortcut: el plazo es una constante del núcleo y no un dato de las reglas, pasarlo a las reglas si se quiere equilibrar.
 const PLAZO_LLAMADA: Instante = 30_000;
 
 impl Nucleo {
-    /// `llamarCaravanaACasa` y `responderLlamadaDeCaravana`.
     pub(super) fn ejecutar_llamadas(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
             Comando::LlamarCaravanaACasa { heroe, caravana } => self.llamar_a_casa(t, p, *heroe, *caravana),
@@ -42,8 +29,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// `llamarCaravanaACasa`: el héroe es titular de uno de los cargos de la orden en la plaza de origen de la caravana y reside en ella, esté donde esté. Solo la comercial (no la de Fundación
-    /// ni el carro de acarreo); en casa o en una ruta o un encargo en marcha se rechaza.
     fn llamar_a_casa(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: u64) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
@@ -90,7 +75,6 @@ impl Nucleo {
         }
     }
 
-    /// `responderLlamadaDeCaravana`: solo el Líder de la columna a la que va adjunta, y con la pregunta viva.
     fn responder_llamada(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: u64, entregar: bool) -> Result<(), Respuesta> {
         let v = self.estado.version;
         self.autorizar_heroe(p, heroe, false)?;
@@ -105,8 +89,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Vence el plazo de la pregunta de `caravana` (`SucesoMilitar::CaducaLlamada`): sin contestar se entrega; si la columna ya no está o la caravana ya no va adjunta, caduca sin efecto.
-    /// Un aviso viejo, de una pregunta que ya se contestó, no encuentra nada.
     pub(super) fn caduca_llamada(&mut self, caravana: u64, t: Instante) {
         let Some(llamada) = self.estado.comercio.llamadas.get(&caravana).copied().filter(|l| l.vence <= t) else { return };
         match self.estado.columna_de_llamada(caravana) {
@@ -115,7 +97,6 @@ impl Nucleo {
         }
     }
 
-    /// La llamada de `por` sobre `caravana` queda contestada (o vencida, con `plazo`): `entregar` la manda a casa; si no, o si no hay camino, sigue enganchada. Avisa a quien llamó y al Líder.
     fn cerrar_llamada(&mut self, t: Instante, caravana: u64, columna: u64, por: u64, entregar: bool, plazo: bool) {
         let lider = self.estado.ejercitos[&columna].columna.lider;
         self.estado.comercio.llamadas.remove(&caravana);
@@ -128,8 +109,6 @@ impl Nucleo {
         self.emitir_nombrando(t, if entregada { "caravana.entregada" } else { "caravana.retenida" }, vec![], vec![por, lider], datos);
     }
 
-    /// La columna entrega su caravana adjunta: se desengancha (lo que la columna ya no puede llevar sin ella se queda en la caravana, hasta lo que le quepa, como al soltarla) y vuelve sola a
-    /// su origen, `Retornando`, por el camino desde donde está la columna o, si está dentro de una plaza, desde esa plaza. Sin camino por tierra, nada cambia y devuelve `false`.
     fn entregar_a_casa(&mut self, t: Instante, columna: u64, caravana: u64) -> bool {
         let e = &self.estado.ejercitos[&columna];
         let dentro = match self.heroe(e.columna.lider).map(|h| h.heroe.presencia.ubicacion) {
@@ -156,7 +135,6 @@ impl Nucleo {
         true
     }
 
-    /// `caravana.llamada_a_casa`: lo oyen quien llama y, si hay pregunta (`vence`), el Líder.
     fn avisar_llamada(&mut self, t: Instante, caravana: u64, por: u64, oyen: &[u64], vence: Option<Instante>) {
         let mut datos = vec![("caravana", caravana as i64), ("heroe", por as i64)];
         datos.extend(vence.map(|v| ("vence", v)));

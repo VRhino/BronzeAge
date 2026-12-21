@@ -1,5 +1,3 @@
-//! Pruebas del núcleo en modo acelerado: órdenes, eventos, invalidación, idempotencia, determinismo y recuperación.
-
 mod comun;
 
 use base::{Instante, Punto, Ritmo};
@@ -11,7 +9,6 @@ use std::sync::{Arc, Mutex};
 fn eventos(n: &Nucleo) -> Vec<(String, Instante, u64)> {
     n.cambios_desde(0)
         .expect("registro completo")
-        // Los hechos de alguna columna (los títulos de prestigio, 5F, no son de ninguna).
         .flat_map(|cv| cv.eventos.iter().filter_map(|e| Some((e.codigo.to_string(), e.en, *e.ejercitos.first()?))))
         .collect()
 }
@@ -23,7 +20,7 @@ fn alta(n: &mut Nucleo, dueno: &str, p: Punto, velocidad: i64, viveres: i64) -> 
 #[test]
 fn marcha_y_llegada_exactas() {
     let mut n = nucleo(12, 12);
-    let id = alta(&mut n, "ana", c(1, 1), 4_000, 35_000); // 8.000 milésimas = 2.000 ms
+    let id = alta(&mut n, "ana", c(1, 1), 4_000, 35_000);
     assert_eq!(n.version(), 1, "el alta es la versión 1");
     let r = n.aplicar_en(0, marchar("ana", "m1", id, c(9, 1)));
     assert!(r.aceptada());
@@ -41,7 +38,6 @@ fn marcha_y_llegada_exactas() {
     assert_eq!(e.posicion, c(9, 1));
     assert_eq!(n.version(), 3, "la llegada es un cambio de versión");
     assert_eq!(eventos(&n), vec![("jugador.marcha_fijada".to_string(), 0, id), ("ejercito.llega".to_string(), 16_000, id)], "la orden cuenta la marcha y el reloj la llegada");
-    // Los víveres pasaron a ritmo de acampada en el instante de la llegada, sin saltos.
     let v = e.columna.viveres;
     assert_eq!((v.t0, v.por_minuto), (16_000, -1), "acampada, un héroe solo come 0,05 × ½ × 1/20 = 1,25 por minuto, que redondea a 1");
     assert_eq!(v.valor_en(16_000), Ritmo { valor_en_t0: 35_000, t0: 0, por_minuto: -25, maximo: None, minimo: None }.valor_en(16_000), "en marcha come 0,05 × ½ = 25 por minuto");
@@ -91,9 +87,9 @@ fn estacionar_detiene_donde_esta() {
 #[test]
 fn los_viveres_son_un_ritmo_con_eventos_de_umbral() {
     let mut ar = arranque(reticula(60, 4));
-    ar.reglas.viveres_bajos_pct = 1; // aviso a 0,35 unidades (el 1 % de las 35 que caben en un héroe)
+    ar.reglas.viveres_bajos_pct = 1;
     let mut n = Nucleo::nuevo(ar);
-    let id = n.crear_ejercito(0, "ana", 1, c(1, 1), 100, 500).unwrap(); // 0,5 unidades de víveres, 80 s por espaciado
+    let id = n.crear_ejercito(0, "ana", 1, c(1, 1), 100, 500).unwrap();
     let r = n.aplicar_en(0, marchar("ana", "m1", id, c(50, 1)));
     assert!(r.aceptada());
     let plan = n.estado().ejercitos[&id].plan.clone();
@@ -102,7 +98,6 @@ fn los_viveres_son_un_ritmo_con_eventos_de_umbral() {
     assert!(cero < plan.fin().unwrap(), "se queda sin víveres antes de llegar");
 
     n.avanzar_hasta(bajo - 1);
-    // Lo que hace el reloj: sin el hecho de la orden de marchar.
     let del_reloj = |n: &Nucleo| eventos(n).into_iter().filter(|e| e.0 != "jugador.marcha_fijada").collect::<Vec<_>>();
     assert!(del_reloj(&n).is_empty(), "nada ocurre entre eventos: solo hay que evaluar la fórmula");
     assert_eq!(n.estado().ejercitos[&id].columna.viveres.valor_en(bajo - 1), 351);
@@ -114,12 +109,9 @@ fn los_viveres_son_un_ritmo_con_eventos_de_umbral() {
     assert_eq!(e.columna.viveres.valor_en(cero), 0);
     assert_eq!(e.columna.viveres.valor_en(cero + 600_000), 0, "el suelo se respeta");
     assert!(e.marchando(), "la columna no se detiene por hambre (sin tropa no hay a quién desertar)");
-    // Cada umbral ocurre una sola vez: tras llegar, la columna acampa con 0 y la cola queda vacía.
     n.avanzar_hasta(plan.fin().unwrap() + 10_000);
     assert_eq!(del_reloj(&n).iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), ["ejercito.viveres_bajos", "ejercito.sin_viveres", "ejercito.llega"]);
-    // Los umbrales que el alta programó con el ritmo de acampada quedaron invalidados; salen de la cola (descartados) cuando les toca.
     n.avanzar_hasta(30_000_000);
-    // Solo queda la cita global del fin del plazo de la Era (6B), que no es de ninguna entidad ociosa.
     let cola: Vec<nucleo::Carga> = n.estado().cola.volcar().into_iter().map(|e| e.carga).collect();
     assert_eq!(cola, vec![nucleo::Carga::Era]);
 }
@@ -135,10 +127,8 @@ fn idempotencia_version_esperada_y_autorizacion() {
     assert_eq!(otra.resultado, Resultado::Duplicada);
     assert_eq!(otra.version_tras, primera.version_tras);
     assert_eq!((n.version(), n.hash_estado()), (version, hash), "una duplicada no toca nada");
-    // Otro actor con el mismo peticion_id no es la misma petición (y no es el dueño).
     let ajeno = n.aplicar_en(100, marchar("beto", "m1", id, c(1, 9)));
     assert!(matches!(ajeno.resultado, Resultado::Rechazada { codigo: rechazos::NO_AUTORIZADO, .. }));
-    // version_esperada
     let mut p = marchar("ana", "m3", id, c(3, 3));
     p.version_esperada = Some(version - 1);
     let obsoleta = n.aplicar_en(100, p);
@@ -159,10 +149,10 @@ fn rechazadas_y_sin_cambios_no_dejan_rastro() {
 
     let lejos = Punto::new(50_000_000, 50_000_000);
     let casos = [
-        marchar("beto", "x1", id, c(3, 3)),                                             // no es suya
-        marchar("ana", "x2", 999, c(3, 3)),                                             // no existe
-        marchar("ana", "x3", id, lejos),                                                // sin ruta
-        Peticion::nueva("ana", "x4", Comando::Reloj(AccionReloj::Pausar)),              // no es admin
+        marchar("beto", "x1", id, c(3, 3)),
+        marchar("ana", "x2", 999, c(3, 3)),
+        marchar("ana", "x3", id, lejos),
+        Peticion::nueva("ana", "x4", Comando::Reloj(AccionReloj::Pausar)),
         Peticion::nueva("ana", "x5", Comando::CrearEjercito { cuenta: "ana".into(), faccion: 1, posicion: c(2, 2), velocidad: 1, viveres: 1 }),
     ];
     for p in casos {
@@ -172,7 +162,6 @@ fn rechazadas_y_sin_cambios_no_dejan_rastro() {
     }
     let sin = n.aplicar_en(1_000, Peticion::nueva("admin", "x6", Comando::Reloj(AccionReloj::Reanudar)).de_admin());
     assert_eq!(sin.resultado, Resultado::SinCambios);
-    // Nada de lo anterior dejó rastro: ni versión, ni ids gastados, ni dados, ni cambio en el hash.
     assert_eq!((n.version(), n.hash_estado(), n.estado().siguiente_id, n.estado().rng.estado()), (v, h, sig, rng_antes));
 }
 
@@ -208,7 +197,6 @@ fn el_estado_se_serializa_y_se_recupera_igual() {
     assert!(Estado::deserializar(&bytes[..bytes.len() - 3], &reglas(), "hash-de-prueba").is_err(), "truncado");
 }
 
-/// Corre el escenario completo y devuelve el hash final.
 fn hash_de(semilla_esc: u64, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> [u8; 32] {
     let mut n = nucleo(30, 30);
     let esc = Escenario { w: 30, h: 30, n: 40, semilla: semilla_esc };
@@ -222,9 +210,7 @@ fn hash_de(semilla_esc: u64, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> [u8; 32
 fn misma_semilla_y_mismas_ordenes_dan_el_mismo_hash_y_da_igual_como_se_trocee_el_avance() {
     let a = hash_de(11, &|n, t| n.avanzar_hasta(t));
     assert_eq!(a, hash_de(11, &|n, t| n.avanzar_hasta(t)), "repetible");
-    // Sin avances intermedios (solo el que hace cada orden al entrar)...
     assert_eq!(a, hash_de(11, &|_, _| {}), "el troceado del avance no cambia el mundo");
-    // ...o en pasos pequeños.
     assert_eq!(
         a,
         hash_de(11, &|n, t| {
@@ -245,7 +231,7 @@ fn un_lote_con_rutas_en_paralelo_es_idéntico_a_aplicar_una_a_una() {
     }
     let pet = |ids: &[u64]| -> Vec<Peticion> {
         let mut v: Vec<Peticion> = ids.iter().map(|&id| marchar("ana", &format!("l{id}"), id, c((id as i64 * 7) % 25, (id as i64 * 11) % 25))).collect();
-        v.push(marchar("ana", "repetida", ids[0], c(3, 3))); // el mismo ejército otra vez: se calcula en línea
+        v.push(marchar("ana", "repetida", ids[0], c(3, 3)));
         v
     };
     let (mut a, mut b) = (nucleo(30, 30), nucleo(30, 30));
@@ -271,7 +257,6 @@ fn fotos_en(dir: &std::path::Path) -> usize {
     std::fs::read_dir(dir).unwrap().filter(|e| e.as_ref().unwrap().file_name().to_string_lossy().starts_with("foto-")).count()
 }
 
-/// Referencia: todo el escenario en memoria, sin parar.
 fn referencia() -> [u8; 32] {
     let mut n = nucleo(30, 30);
     let esc = Escenario { w: 30, h: 30, n: 40, semilla: 7 };
@@ -281,7 +266,6 @@ fn referencia() -> [u8; 32] {
     n.hash_estado()
 }
 
-/// Apaga y recupera a mitad del escenario (con o sin fotos), sigue y debe llegar al mismo hash que la referencia.
 fn con_caida(foto_cada: u64) {
     let dir = tempfile::tempdir().unwrap();
     let esc = Escenario { w: 30, h: 30, n: 40, semilla: 7 };
@@ -293,7 +277,7 @@ fn con_caida(foto_cada: u64) {
         n.avanzar_hasta(150 * 3_000);
         n.esperar_fotos();
         (n.hash_estado(), ids)
-    }; // se suelta sin `apagar`: como una caída tras escribir
+    };
     if foto_cada > 0 {
         assert!(fotos_en(dir.path()) > 0, "hubo fotos");
     }
@@ -307,7 +291,6 @@ fn con_caida(foto_cada: u64) {
     n.apagar().unwrap();
 }
 
-/// Revisión del 2026-11-29 (hallazgo 3): apagar deja una foto al día, así que al arrancar no se repite nada con el binario nuevo.
 #[test]
 fn apagar_deja_una_foto_y_nada_que_repetir() {
     let dir = tempfile::tempdir().unwrap();
@@ -362,7 +345,7 @@ impl nucleo::GeneradorDeEventos for Espia {
     fn plan_cambiado(&mut self, cx: &mut nucleo::Cx<'_>, ejercito: u64, plan: &base::Plan) {
         self.planes.lock().unwrap().push((ejercito, plan.vertices.len()));
         let (a, b) = (plan.inicio().unwrap(), plan.fin().unwrap());
-        cx.programar((a + b) / 2, 5, ejercito, 1, 0, 0); // «a mitad de camino»
+        cx.programar((a + b) / 2, 5, ejercito, 1, 0, 0);
     }
     fn plan_retirado(&mut self, _cx: &mut nucleo::Cx<'_>, ejercito: u64) {
         self.planes.lock().unwrap().push((ejercito, 0));
@@ -380,9 +363,9 @@ fn un_generador_programa_eventos_propios_que_se_invalidan_con_el_plan() {
     let planes = Arc::new(Mutex::new(Vec::new()));
     n.agregar_generador(Box::new(Espia { planes: planes.clone() }));
     let (a, b) = (alta(&mut n, "ana", c(1, 1), 4_000, 350_000), alta(&mut n, "ana", c(1, 5), 4_000, 350_000));
-    n.aplicar_en(0, marchar("ana", "m1", a, c(9, 1))); // mitad en 8.000
+    n.aplicar_en(0, marchar("ana", "m1", a, c(9, 1)));
     n.aplicar_en(0, marchar("ana", "m2", b, c(9, 5)));
-    n.aplicar_en(4_000, marchar("ana", "m3", b, c(1, 11))); // cambia de plan antes de su mitad: la vieja se invalida
+    n.aplicar_en(4_000, marchar("ana", "m3", b, c(1, 11)));
     n.avanzar_hasta(100_000);
     let e = eventos(&n);
     assert_eq!(e.iter().filter(|x| x.0 == "espia.medio" && x.2 == a).count(), 1);
@@ -437,11 +420,10 @@ fn el_muestreo_es_periodico_en_tiempo_de_mundo() {
 
 #[test]
 fn el_orden_de_los_eventos_del_mismo_instante_respeta_la_prioridad() {
-    // Se queda sin víveres (prioridad 3) en el mismo instante en que llega (prioridad 8): primero los víveres.
     let mut ar = arranque(reticula(12, 12));
     ar.reglas.viveres_bajos_pct = 0;
     let mut n = Nucleo::nuevo(ar);
-    let id = n.crear_ejercito(0, "ana", 1, c(1, 1), 400, 25).unwrap(); // 25 milésimas de víveres a 25 por minuto: se acaban a los 60 s; el plan de 3 espaciados a 0,4 u/s dura 60 s
+    let id = n.crear_ejercito(0, "ana", 1, c(1, 1), 400, 25).unwrap();
     n.aplicar_en(0, marchar("ana", "m1", id, c(4, 1)));
     assert_eq!(n.estado().ejercitos[&id].plan.fin(), Some(60_000));
     n.avanzar_hasta(70_000);
@@ -473,7 +455,6 @@ fn la_memoria_de_idempotencia_es_acotada() {
     for i in 0..4 {
         assert!(n.aplicar_en(i, marchar("ana", &format!("p{i}"), id, c(2 + i, 5))).aceptada());
     }
-    // `p0` ya salió de la memoria (se recuerdan 3): se vuelve a ejecutar; `p3` sigue recordada.
     assert_eq!(n.aplicar_en(10, marchar("ana", "p3", id, c(9, 9))).resultado, Resultado::Duplicada);
     assert!(n.aplicar_en(10, marchar("ana", "p0", id, c(9, 9))).aceptada());
 }
@@ -485,14 +466,12 @@ fn la_memoria_de_idempotencia_es_de_cada_cuenta() {
     let mut n = Nucleo::nuevo(ar);
     let (ana, beto) = (alta(&mut n, "ana", c(1, 1), 4_000, 350_000), alta(&mut n, "beto", c(1, 3), 4_000, 350_000));
     assert!(n.aplicar_en(0, marchar("ana", "a0", ana, c(2, 5))).aceptada());
-    // Muchas órdenes de otra cuenta no le quitan a Ana las suyas: cada cuenta recuerda sus últimas 3.
     for i in 0..10 {
         assert!(n.aplicar_en(i, marchar("beto", &format!("b{i}"), beto, c(2 + i % 8, 7))).aceptada());
     }
     assert_eq!(n.aplicar_en(20, marchar("ana", "a0", ana, c(9, 9))).resultado, Resultado::Duplicada, "el reintento de Ana sigue siendo un duplicado");
     assert_eq!(n.aplicar_en(20, marchar("beto", "b9", beto, c(9, 9))).resultado, Resultado::Duplicada);
     assert!(n.aplicar_en(20, marchar("beto", "b0", beto, c(9, 9))).aceptada(), "la de Beto más vieja ya salió de su memoria");
-    // Y la memoria va en la foto, por cuenta.
     let vuelta = nucleo::Estado::deserializar(&n.estado().serializar(), &n.estado().reglas, &n.estado().mundo_hash).unwrap();
     assert_eq!((vuelta.visto("ana", "a0"), vuelta.visto("beto", "b1")), (n.estado().visto("ana", "a0"), None));
     assert!(vuelta.visto("ana", "a0").is_some());
@@ -508,7 +487,7 @@ fn modo_en_vivo_con_el_reloj_compartido() {
     let id = alta(&mut n, "ana", c(1, 1), 4_000, 350_000);
     let admin = |id: &str, a| Peticion::nueva("admin", id, Comando::Reloj(a)).de_admin();
 
-    assert!(n.aplicar(admin("r1", AccionReloj::FijarFactor(3_600_000))).aceptada()); // ×3600: 1 ms de pared = 3,6 s de mundo
+    assert!(n.aplicar(admin("r1", AccionReloj::FijarFactor(3_600_000))).aceptada());
     assert_eq!(reloj.reloj().factor_milesimas, 3_600_000);
     assert!(n.aplicar(marchar("ana", "m1", id, c(9, 1))).aceptada(), "la orden lleva el instante de mundo del reloj");
     sleep(Duration::from_millis(60));
@@ -516,14 +495,12 @@ fn modo_en_vivo_con_el_reloj_compartido() {
     assert!(!n.estado().ejercitos[&id].marchando(), "16 s de mundo pasaron en un pulso");
     assert!(n.ahora() >= 16_000);
 
-    // Pausa: el reloj se congela y el pulso no avanza nada.
     assert!(n.aplicar(admin("r2", AccionReloj::Pausar)).aceptada());
     let congelado = reloj.mundo_ahora();
     sleep(Duration::from_millis(20));
     assert_eq!(reloj.mundo_ahora(), congelado);
     n.pulso();
     assert_eq!(n.ahora(), congelado);
-    // `avanzar_hasta` adelanta el mundo y el reloj con él.
     assert!(n.aplicar(admin("r3", AccionReloj::AvanzarHasta(congelado + 1_000_000))).aceptada());
     assert_eq!((n.ahora(), reloj.mundo_ahora()), (congelado + 1_000_000, congelado + 1_000_000));
     assert!(n.aplicar(admin("r4", AccionReloj::Reanudar)).aceptada());
@@ -554,11 +531,10 @@ fn recuperar_con_otro_mundo_se_niega_y_el_reloj_vuelve_como_estaba() {
     assert!(con_hash("mundo-b", 0).is_err(), "el registro es de otro mundo");
     let mut n = con_hash("mundo-a", 0).unwrap();
     assert_eq!(n.ahora(), 5_000_000);
-    let reloj = RelojCompartido::nuevo(123_456_789); // el reloj nuevo no sabe nada: se alinea con el estado recuperado
+    let reloj = RelojCompartido::nuevo(123_456_789);
     n.conectar_reloj(reloj.clone());
     let r = reloj.reloj();
     assert_eq!((r.mundo_ms, r.factor_milesimas, r.pausado), (5_000_000, 60_000, true), "el mundo estuvo congelado mientras estaba apagado");
-    // Con foto, también.
     n.foto_ahora();
     n.esperar_fotos();
     drop(n);
@@ -577,7 +553,6 @@ fn una_cola_del_registro_cortada_exige_revision() {
         n.avanzar_hasta(50 * 3_000);
         n.hash_estado()
     };
-    // Un corte a medio escribir: bytes sueltos al final del último segmento.
     let seg = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().path()).filter(|p| p.extension().is_some_and(|x| x == "log")).max().unwrap();
     use std::io::Write;
     std::fs::OpenOptions::new().append(true).open(&seg).unwrap().write_all(&[9, 0, 0, 0, 1, 2]).unwrap();
@@ -585,7 +560,6 @@ fn una_cola_del_registro_cortada_exige_revision() {
     let apertura = Nucleo::con_persistencia(arranque(reticula(30, 30)), dir.path(), Config::default());
     assert!(matches!(apertura, Err(e) if e.kind() == std::io::ErrorKind::InvalidData));
     assert_eq!(std::fs::read(&seg).unwrap(), bytes);
-    // Simular una reparación manual de los seis bytes añadidos en esta prueba.
     std::fs::write(&seg, &bytes[..bytes.len() - 6]).unwrap();
     let n = persistencia_en(dir.path(), 0);
     assert_eq!(n.hash_estado(), hash, "lo escrito entero se recupera igual");
@@ -658,7 +632,6 @@ fn fallo_de_foto(respaldo: bool) {
     let dir = tempfile::tempdir().unwrap();
     let copia = tempfile::tempdir().unwrap();
     let mut n = persistencia_en(dir.path(), 0);
-    // Solo existe Inicio, secuencia 1. Un directorio impide crear el archivo temporal.
     let tmp = dir.path().join("foto-00000000000000000001.tmp");
     std::fs::create_dir(&tmp).unwrap();
     let resultado = if respaldo { n.respaldar(copia.path()) } else { n.apagar() };

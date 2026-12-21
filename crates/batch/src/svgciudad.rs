@@ -1,6 +1,3 @@
-//! Un dibujo de la ciudad de una plaza de ejemplo (piezas, calles y caminos) como SVG autónomo. El crate `informe` solo admite un mapa por
-//! informe (el del mundo), así que este dibujo se escribe aparte, junto a `informe.html`, como `ciudad_ejemplo.svg`.
-
 use crate::simpob::{Corrida, Villa};
 use asentamiento::catalogo::Tipo;
 use nucleo::urbanismo::PiezaVista;
@@ -18,19 +15,16 @@ fn color(c: Categoria) -> &'static str {
     }
 }
 
-/// La plaza en pie de nivel 2 con más piezas (o, si ninguna llegó al 2, la que más tiene).
 fn ejemplo(c: &Corrida) -> Option<&Villa> {
     let piezas = |v: &&Villa| v.urbe.ciudad().piezas().len();
     let vivas = || c.villas.iter().filter(|v| !v.a.destruido);
     vivas().filter(|v| v.a.nivel == 2).max_by_key(piezas).or_else(|| vivas().max_by_key(piezas))
 }
 
-/// El SVG de la ciudad de la plaza de ejemplo; `None` si no queda ninguna plaza en pie.
 pub fn ciudad_ejemplo(c: &Corrida, reglas: &asentamiento::Reglas) -> Option<String> {
     Some(dibujar(ejemplo(c)?, reglas, "Plaza de ejemplo"))
 }
 
-/// La plaza amurallada en pie a la que la ciudad más veces negó sitio para una Vivienda (la muralla la ahoga); `None` si no hay ninguna.
 pub fn ciudad_bloqueada(c: &Corrida, reglas: &asentamiento::Reglas) -> Option<String> {
     let negadas = |v: &&Villa| v.reg.ciudad.denegadas.get(&Tipo::Vivienda).copied().unwrap_or(0);
     let v = c.villas.iter().filter(|v| !v.a.destruido && !v.a.recintos.is_empty() && negadas(v) > 0).max_by_key(negadas)?;
@@ -40,7 +34,6 @@ pub fn ciudad_bloqueada(c: &Corrida, reglas: &asentamiento::Reglas) -> Option<St
 fn dibujar(v: &Villa, reglas: &asentamiento::Reglas, titulo: &str) -> String {
     let radio = v.urbe.radio_ul(&v.a.urbano(reglas));
     let vista = v.urbe.vista(radio, &v.a.recintos);
-    // Encuadre: todas las piezas y el disco urbano, con margen.
     let (mut x0, mut y0, mut x1, mut y1) = (-radio, -radio, radio, radio);
     for p in &vista.piezas {
         let r = p.rect;

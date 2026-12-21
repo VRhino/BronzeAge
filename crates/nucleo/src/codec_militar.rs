@@ -1,35 +1,3 @@
-//! Serialización canónica del estado militar (`EstadoMilitar`) para el hash y las fotos (formato BAN13, igual que en BAN12 y BAN11). Cada estructura se desestructura
-//! **entera** (sin `..`): si el crate `militar` añade un campo, esto deja de compilar y obliga a decidir cómo se guarda.
-//!
-//! Formato (little endian, el de `codec`): `héroes{n u64 · n × héroe} · convocatorias{n u64 · n × convocatoria} · reclutas{n u64 · n ×
-//! (campamento u32, población i64, en i64)} · eligieron{n u64 · n × (campamento u32, cuántos u32)} · nombres{n u64 · n × (héroe u64, texto)} · aspectos{n u64 · n × (héroe u64, aspecto)}` (eligieron desde BAN41; los nombres, desde BAN43; los aspectos, desde BAN64: femenino bool y cabeza, pelo, barba y cejas como texto). Las relaciones viven en `Estado::politica` desde BAN32 (5D, `codec_politica`) y las tecnologías de las Facciones, en `Estado::tecnologia` desde BAN36
-//! (6B, `codec_tecnologia`).
-//!
-//! Un héroe: `id u64 · cuenta texto · facción opt_u64 · controlador u8 (0 humano, 1 bot) · liderazgo_base i64 · presencia{ubicación ·
-//! desconecta_en opt_i64 · fuera bool} · residencia{u8: 0 ninguna, 1 plaza, 2 campamento · u32} · nivel u32 · experiencia i64 (acumulada,
-//! en milésimas) · puntos de atributo i64 · puntos repartidos{atributos} · equipo · mochila{inventario} · almacén de objetos{inventario} (BAN63: los puntos repartidos en lugar de los
-//! atributos, y el equipo, la mochila y el almacén de objetos, D16 y D22) · consigna{n u64 · n × pieza} (2026-12-03) · loadouts{n u64 · n × (id u64, nombre texto,
-//! escuadras{n u64 · n × u64}, activo bool)} (BAN63: sin los puntos de perk, los perks ni los perks del loadout, D15) · monedas i64 ·
-//! herido_hasta opt_i64 · víveres i64 · ración_en opt_i64 · almacén personal{carga} · cupo{día i64 · carga} · columna opt_u64 · carro{carga} · sintético bool ·
-//! informes{n u64 · n × informe} · plazas recordadas{n u64 · n × (plaza u32 · visto_en i64 · almacén{carga} · cola{n u64 · n × (id u32 · tipo u8 · nivel u8 · completa_en opt_i64)} ·
-//! guarnición{n u64 · n × u64})} (BAN25) · residencia_cambiada_en opt_i64 (BAN28) · alijos abiertos{n u64 · n × u32, en orden} (BAN36) · volver_a_base_en opt_i64 ·
-//! escuadras{n u64 · n × escuadra}`.
-//! Una convocatoria: `id u64 · facción u32 · lugar{u8: 0 plaza, 1 campamento · u32} · líder u64 · política u8 · integrantes{n u64 · n × (héroe u64,
-//! unido_en i64, selección)} · peticiones{n u64 · n × (héroe u64, pedido_en i64, expira_en i64, selección)} · creada_en i64`, con una selección
-//! `escuadras{n u64 · n × u64} · carga{carga}` (el orden de las escuadras es el de salida y de combate).
-//! Una ubicación: `u8 · payload`: 0 plaza (u32), 1 columna (u64), 2 campamento (u32), 3 desconectado (punto).
-//! Una escuadra: `id u64 · héroe u64 · tropa u8 (índice del catálogo) · origen u8 (0 pesants, 1 artesanos, 2 nobleza) · plaza_origen opt_u64 ·
-//! cantidad i64 · nivel u8 · experiencia i64 · moral{valor i64, t0 i64, por_minuto i64, máximo opt_i64, mínimo opt_i64} · contenedor{u8 · u64:
-//! 0 campamento, 1 columna, 2 escolta de una caravana, 3 fuera, 4 avanzada, 5 pueblo, 6 guarnición de una plaza de su Facción donde no reside (2026-11-04)} · en_guarnicion bool · reserva_batalla opt_u64 · formación u8` (BAN62: la familia de formación elegida, posición en `FORMACIONES`).
-//! Un informe de inspección: `objetivo{u8: 0 columna, 1 caravana, 2 plaza · u64} · visto_en i64 · expira_en i64 · donde punto · contenido{u8 · payload}`: 0
-//! columna `facción opt_u64 · héroes{n u64 · n × (héroe u64, nivel u32, herido_hasta opt_i64, mercenario bool · si hay: contratado bool · texto · ficha bool · rango u8 · renombre u32 · grados bytes)} · escuadras{n u64 · n × avistada}` (BAN88; lo de mercenario, BAN93), 1 caravana `escoltada bool · recursos{n u64 · n × u8}`, 2 plaza
-//! `facción u32 · héroes · guarnición{n u64 · n × avistada} · recintos{n u64 · n × (nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)}, avance u32)}` (BAN21), con una avistada `tropa u8 · cantidad i64 · nivel u8 · héroe u64` (el nivel, desde BAN88).
-//! Una carga: `n u64 · n × (recurso u8, cantidad i64)`.
-//! Unos atributos: `fuerza, destreza, armadura, vitalidad: 4 × i64`; unas cifras por daño: `perforante, cortante, contundente: 3 × i64`. Un equipo: `arma{pieza} ·
-//! casco, torso, guantes, pantalones, botas y montura: 6 × (bool · pieza si lo hay)`. Un inventario: `capacidad u32 · casillas{n u64 · n × (casilla u32 · pieza ·
-//! cantidad u32)}`. Una pieza: `objeto texto · forjada bool` y, si lo es, `id u64 · cifras{u8: 0 arma (atributos · daño · penetración), 1 armadura (atributos ·
-//! defensa · salud i64)}` (D13).
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_columna::{politica_a_u8, politica_de_u8, ritmo_escribir, ritmo_leer};
 use crate::codec_comercio::{carga_escribir, carga_leer};
@@ -453,7 +421,6 @@ pub(crate) fn relacion_de_u8(i: u8) -> Result<Relacion, ErrorFormato> {
     })
 }
 
-/// Un objetivo de inspección o persecución: `u8` (0 columna, 1 caravana, 2 plaza) y la id.
 pub(crate) fn objetivo_escribir(w: &mut Escritor, o: &Objetivo) {
     let (tag, id) = match o {
         Objetivo::Ejercito(id) => (0, id),
@@ -497,7 +464,6 @@ fn informe_escribir(w: &mut Escritor, i: &Informe) {
     contenido_escribir(w, contenido);
 }
 
-/// Lo que se vio de cerca (el informe de inspección; la defensa de un Informe de plaza de la taberna, en `memoria`).
 pub(crate) fn contenido_escribir(w: &mut Escritor, contenido: &Contenido) {
     match contenido {
         Contenido::Columna { faccion, heroes, escuadras } => {

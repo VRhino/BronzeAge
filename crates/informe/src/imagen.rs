@@ -1,5 +1,3 @@
-//! Imagen de fondo del mapa: un BMP de 24 bits (sin compresión, sin dependencias) como URI de datos en base64.
-
 const ALFABETO: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 fn base64(datos: &[u8]) -> String {
@@ -17,7 +15,6 @@ fn base64(datos: &[u8]) -> String {
     o
 }
 
-/// `rgb` son `columnas × filas` píxeles RGB, de arriba abajo. Devuelve `None` si el tamaño no cuadra.
 pub fn bmp_uri(columnas: usize, filas: usize, rgb: &[u8]) -> Option<String> {
     if columnas == 0 || filas == 0 || rgb.len() != columnas * filas * 3 {
         return None;
@@ -62,9 +59,8 @@ mod pruebas {
 
     #[test]
     fn bmp_tiene_cabecera_y_relleno_de_fila() {
-        // 1 × 2 píxeles: cada fila ocupa 4 bytes (3 + 1 de relleno), 54 de cabecera, 62 en total.
         let uri = bmp_uri(1, 2, &[1, 2, 3, 4, 5, 6]).unwrap();
-        assert!(uri.starts_with("data:image/bmp;base64,Qk0"), "{uri}"); // «BM»
+        assert!(uri.starts_with("data:image/bmp;base64,Qk0"), "{uri}");
         assert_eq!(uri.len() - "data:image/bmp;base64,".len(), 62usize.div_ceil(3) * 4);
         assert!(bmp_uri(2, 2, &[0; 5]).is_none());
         assert!(bmp_uri(0, 1, &[]).is_none());

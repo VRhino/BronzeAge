@@ -1,6 +1,3 @@
-//! El buey del molino (tanda 69 §10): la orden `AsignarBuey` cobra el buey de una caravana, marca el molino y se pierde con él. Sobre el artefacto de mundo real
-//! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 use asentamiento::catalogo::Tipo;
 use asentamiento::edificio::Estado;
@@ -15,7 +12,6 @@ const DIA: i64 = 24 * 60 * MS_POR_MINUTO;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
     comun::real::mundo()
 }
@@ -32,7 +28,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// Una plaza recién fundada (nivel 1) con un molino ya encargado a mano; `orden` numera las peticiones.
 struct Plaza {
     n: Nucleo,
     id: u64,
@@ -51,7 +46,6 @@ fn codigo(r: &nucleo::Respuesta) -> &'static str {
     }
 }
 
-/// Primer punto fundable y verde en anillos alrededor del primer campamento.
 fn sitio(n: &Nucleo, m: &Mundo) -> Punto {
     let p = m.campamentos()[0].posicion.unwrap();
     let c = Punto::new(p.x, p.y);
@@ -68,7 +62,6 @@ fn sitio(n: &Nucleo, m: &Mundo) -> Punto {
 
 impl Plaza {
     fn fundar(m: &M) -> Plaza {
-        // Sin bandidos: esta prueba mide otra cosa.
         let mut reglas = Reglas::default();
         let b = &mut Arc::make_mut(&mut reglas.economia.combate).bandidos;
         (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
@@ -96,7 +89,6 @@ impl Plaza {
         assert!(self.como_admin(c).aceptada());
     }
 
-    /// Da la orden como la dueña de la plaza (la administración, andamiaje de 5E).
     fn manda(&mut self, c: Comando) -> nucleo::Respuesta {
         let t = self.n.ahora();
         self.orden += 1;
@@ -122,7 +114,6 @@ impl Plaza {
     }
 }
 
-/// Lo que cuesta el buey de una caravana, que es lo que cuesta el del molino (`ANIMAL_CATALOGO.buey.costo`): 12 de oro.
 fn precio_del_buey(p: &Plaza) -> i64 {
     let costo = &p.n.estado().reglas.economia.comercio.flota.buey.costo;
     assert_eq!(costo.len(), 1, "el buey cuesta solo oro");
@@ -144,7 +135,6 @@ fn el_buey_cobra_el_oro_del_buey_de_una_caravana_marca_el_molino_y_no_se_compra_
     assert_eq!((p.oro(), p.buey(molino)), (oro - precio, true), "cobra el buey y marca el molino");
     let hechos: Vec<_> = p.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == "construccion.buey_asignado").map(|e| (e.asentamientos.clone(), e.datos.clone())).collect();
     assert_eq!(hechos, vec![(vec![p.id], vec![("edificio", molino as i64)])]);
-    // Una segunda vez, rechazada y sin cobrar.
     let r = p.asignar(molino);
     assert_eq!(codigo(&r), rechazos::MOLINO_YA_TIENE_BUEY);
     assert_eq!(p.oro(), oro - precio, "no se cobra dos veces");
@@ -155,7 +145,6 @@ fn sin_oro_bastante_el_buey_se_rechaza_y_no_marca_nada() {
     let m = con_mundo!();
     let mut p = Plaza::fundar(m);
     let precio = precio_del_buey(&p);
-    // La plaza nace con oro para unos cuantos bueyes: se gasta comprándolos a molinos cuya obra se cancela, hasta que no llega para uno más.
     let mut molino = p.molino;
     while p.oro() >= precio {
         assert!(p.asignar(molino).aceptada());
@@ -200,7 +189,6 @@ fn el_buey_se_pierde_con_el_molino_y_el_que_se_levanta_despues_nace_sin_el() {
     let molino = p.molino;
     assert_eq!(p.n.economia(p.id).unwrap().edificio(molino).unwrap().estado, Estado::EnConstruccion);
     assert!(p.asignar(molino).aceptada());
-    // Cancelar la obra lo derriba, con su buey y sin devolver nada.
     let oro = p.oro();
     assert!(p.manda(Comando::CancelarConstruccion { asentamiento: p.id, edificio: molino }).aceptada());
     assert!(p.n.economia(p.id).unwrap().edificio(molino).is_none());

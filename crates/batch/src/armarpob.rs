@@ -1,5 +1,3 @@
-//! Monta el `Informe` del sistema «población, construcción y mantenimiento» con lo medido en la simulación de plazas.
-
 use crate::armar::{hex, hoy, metrica, min, max, parametro, serie, INFO};
 use crate::comida;
 use crate::fondo;
@@ -16,7 +14,6 @@ use trazado::Rol;
 
 const MIN_POR_DIA: f64 = 1440.0;
 
-/// Todo lo medido, listo para montar.
 pub struct Entrada<'a> {
     pub c: &'a Cargado,
     pub mapa: &'a Mapa,
@@ -32,7 +29,6 @@ pub(crate) fn pct(a: usize, b: usize) -> Option<f64> {
     (b > 0).then(|| 100.0 * a as f64 / b as f64)
 }
 
-/// Percentil `p` (0..1) de una lista; la ordena.
 pub(crate) fn percentil(v: &mut [f64], p: f64) -> Option<f64> {
     v.sort_by(f64::total_cmp);
     (!v.is_empty()).then(|| v[((v.len() - 1) as f64 * p).round() as usize])
@@ -46,7 +42,6 @@ fn media(v: &[f64]) -> Option<f64> {
     (!v.is_empty()).then(|| v.iter().sum::<f64>() / v.len() as f64)
 }
 
-/// Mediana de un instante por plaza (en minutos), en la unidad `div`; las que no llegan cuentan como `tope` (censura a la derecha).
 fn mediana_censurada(v: &[Option<i64>], div: f64, tope: f64) -> Option<f64> {
     mediana(&v.iter().map(|m| m.map_or(tope, |m| m as f64 / div)).collect::<Vec<_>>())
 }
@@ -149,8 +144,6 @@ fn parametros(x: &Entrada) -> Vec<informe::Parametro> {
     ]
 }
 
-// ───────────────────────────── Métricas ─────────────────────────────
-
 fn con_margen(mut m: Metrica, margen: f64) -> Metrica {
     m.margen_ambar = Some(margen);
     m
@@ -160,10 +153,8 @@ fn dias_de(v: &[Villa], f: impl Fn(&Villa) -> Option<i64>) -> Vec<Option<i64>> {
     v.iter().map(f).collect()
 }
 
-/// Cómo nacieron las plazas.
 fn colocacion(x: &Entrada) -> Vec<Metrica> {
     let c = x.corrida;
-    // La base de la Leñera del catálogo (8 desde el 2026-11-01; hallazgo 20, que aquí seguía en 5).
     let lenera = x.reglas.catalogo.tipo(asentamiento::Tipo::Lenera).produccion.map_or(0, |(_, b)| b) as f64 / 1000.0;
     let v = &c.villas;
     vec![
@@ -175,7 +166,6 @@ fn colocacion(x: &Entrada) -> Vec<Metrica> {
     ]
 }
 
-/// 1 y 2: la subida al nivel 2.
 fn nivel2(x: &Entrada) -> Vec<Metrica> {
     let v = &x.corrida.villas;
     let dias = x.e.dias as f64;
@@ -191,7 +181,6 @@ fn nivel2(x: &Entrada) -> Vec<Metrica> {
     ]
 }
 
-/// 3 y 4: ruinas y hambre.
 fn salud(x: &Entrada) -> Vec<Metrica> {
     let v = &x.corrida.villas;
     let en_ruinas: Vec<&Villa> = v.iter().filter(|p| p.reg.ruinas.is_some()).collect();
@@ -222,7 +211,6 @@ fn salud(x: &Entrada) -> Vec<Metrica> {
     ]
 }
 
-/// 5 y 7: Leñera, pueblo de cantera y edificios.
 fn construccion(x: &Entrada) -> Vec<Metrica> {
     let c = x.corrida;
     let v = &c.villas;
@@ -265,7 +253,6 @@ fn construccion(x: &Entrada) -> Vec<Metrica> {
     ]
 }
 
-/// 6: pesants.
 fn poblacion(x: &Entrada) -> Vec<Metrica> {
     let c = x.corrida;
     let v = &c.villas;
@@ -282,7 +269,6 @@ fn poblacion(x: &Entrada) -> Vec<Metrica> {
     ]
 }
 
-/// 8 y 9: trigo y mantenimiento.
 fn trigo_y_mantenimiento(x: &Entrada) -> Vec<Metrica> {
     let v = &x.corrida.villas;
     let pasos: u64 = v.iter().map(|p| p.reg.pasos).sum();
@@ -298,7 +284,6 @@ fn trigo_y_mantenimiento(x: &Entrada) -> Vec<Metrica> {
     ]
 }
 
-/// Diagnóstico de los cuellos de botella del nivel 2.
 fn cuellos(x: &Entrada) -> Vec<Metrica> {
     let c = x.corrida;
     let v = &c.villas;
@@ -324,8 +309,6 @@ fn nombres(tipos: &[Tipo]) -> String {
     tipos.iter().map(|t| t.nombre()).collect::<Vec<_>>().join(", ")
 }
 
-/// Esperas (minutos) de las mejoras que pidieron hueco para mudarse: las resueltas y, en las plazas que siguen en pie, las que siguen
-/// esperando al terminar la simulación.
 fn esperas_de(p: &Villa, fin_min: i64) -> Vec<i64> {
     let mut e = p.reg.ciudad.esperas.clone();
     if !p.a.destruido {
@@ -334,7 +317,6 @@ fn esperas_de(p: &Villa, fin_min: i64) -> Vec<i64> {
     e
 }
 
-/// 11: la ciudad real de cada plaza (Trazado_Urbano).
 fn ciudad(x: &Entrada) -> Vec<Metrica> {
     let c = x.corrida;
     let v = &c.villas;
@@ -345,7 +327,6 @@ fn ciudad(x: &Entrada) -> Vec<Metrica> {
     let consultas = |tipos: &[Tipo]| v.iter().flat_map(|p| tipos.iter().map(|t| p.reg.ciudad.denegadas.get(t).copied().unwrap_or(0))).sum::<u64>();
     let mut metricas = Vec::new();
 
-    // Sin sitio en la ciudad: los cuatro tipos que no deben quedarse sin él (ancla del Centro Urbano o radio urbano libre), y los demás.
     let esperados: [(Tipo, &str, &str, &str); 4] = [
         (Tipo::Vivienda, "Viviendas", "Trazado_Urbano §6.5 (satélites del Centro Urbano, que es su ancla)", "Una Vivienda sin sitio frena la población y con ella el nivel 2."),
         (Tipo::Almacen, "Almacenes", "Trazado_Urbano §6.4 (genéricos: todo el radio urbano)", "Un Almacén sin sitio deja el almacén lleno y frena la construcción."),
@@ -382,7 +363,6 @@ fn ciudad(x: &Entrada) -> Vec<Metrica> {
         ),
     ));
 
-    // Piezas y anclas.
     let med = |f: &dyn Fn(&Villa) -> f64| mediana(&v.iter().map(f).collect::<Vec<_>>());
     metricas.push(metrica("piezas_a", &format!("Piezas en la ciudad a los {dia_a} días (mediana)"), "piezas", INFO, med(&|p| p.reg.piezas_a as f64), "Trazado_Urbano §2 (modelo de datos)", "Edificios con huella en la rejilla: los de la economía (la Cantera y las minas van por pueblo extractor, fuera de la ciudad) más las anclas y los puestos del Mercado."));
     metricas.push(metrica("piezas_fin", &format!("Piezas en la ciudad a los {dias} días (mediana)"), "piezas", INFO, med(&|p| p.reg.piezas_fin as f64), "Trazado_Urbano §2 (modelo de datos)", "Lo mismo al final de la simulación."));
@@ -411,7 +391,6 @@ fn ciudad(x: &Entrada) -> Vec<Metrica> {
         "0 si ninguna plaza llegó a crear una. Sin ancla antes del nivel 2 salvo la del Centro Urbano (el barrio residencial y los genéricos no la necesitan); se crea al comprometer el primer edificio de un barrio que la pide.",
     ));
 
-    // Mejoras de Granja que esperan hueco.
     let esperas: Vec<Vec<i64>> = v.iter().map(|p| esperas_de(p, fin_min)).collect();
     let peor: Vec<f64> = esperas.iter().filter_map(|e| e.iter().max()).map(|&m| m as f64 / 60.0).collect();
     let retenidas = esperas.iter().filter(|e| e.iter().any(|&m| m > 24 * 60)).count();
@@ -430,7 +409,6 @@ fn ciudad(x: &Entrada) -> Vec<Metrica> {
         "Riesgo de bloqueo: una mejora terminada sin hueco retiene su cuadrilla mientras no haya donde mudar la Granja. Desde el 2026-10-23 la mejora automática solo arranca si hay hueco (decisión 2 de las DUDA): un valor mayor que 0 es un bloqueo real.",
     ));
 
-    // Tamaño de la ciudad.
     let radios: Vec<(i32, i32)> = vivas
         .iter()
         .map(|p| {
@@ -448,7 +426,6 @@ fn ciudad(x: &Entrada) -> Vec<Metrica> {
     metricas.push(metrica("pieza_urbana_lejana_mediana", &format!("Distancia de la pieza urbana más lejana a los {dias} días (mediana)"), "u.l.", INFO, mediana(&lejos), "Trazado_Urbano §6.4-§6.5 (colocación dentro del radio urbano)", "Centro de la pieza más alejada del Centro Urbano sin contar las afueras (Granjas y Corrales). Si es mucho menor que el radio de la ciudad, el espacio no limita: la ciudad no está presionada por su disco."));
     metricas.push(metrica("radio_tope_pct", "Plazas cuyo radio de ciudad llega al máximo de su nivel", "%", INFO, pct(radios.iter().filter(|r| r.0 >= r.1).count(), radios.len()), "Trazado_Urbano §2.1 (radioCiudad)", "Plazas en pie con el radio en el tope de su nivel: ahí la ciudad solo crece subiendo de nivel."));
 
-    // Mercado.
     let con_mercado = v.iter().filter(|p| p.reg.edificios_fin.get(&Tipo::Mercado).is_some_and(|&n| n > 0)).count();
     let puestos: u32 = v.iter().map(|p| p.reg.edificios_fin.get(&Tipo::PuestoMercado).copied().unwrap_or(0)).sum();
     metricas.push(metrica("mercado_plazas_pct", "Plazas con un Mercado terminado", "%", INFO, pct(con_mercado, v.len()), "Economia_Construccion §6.6 (puestos del Mercado)", if con_mercado == 0 { "Ninguna: el Mercado no se auto-construye y este batch no da órdenes manuales; los puestos se prueban en `nucleo/tests/urbanismo.rs`." } else { "Plazas con un Mercado activo al final." }));
@@ -456,7 +433,6 @@ fn ciudad(x: &Entrada) -> Vec<Metrica> {
     metricas
 }
 
-/// 12: la muralla (paso 7 del plan de Murallas): la empalizada que compromete el jugador en el nivel 2.
 fn murallas(x: &Entrada) -> Vec<Metrica> {
     let v = &x.corrida.villas;
     let dias = x.e.dias as f64;
@@ -465,7 +441,6 @@ fn murallas(x: &Entrada) -> Vec<Metrica> {
     let cerradas = comp.iter().filter(|p| p.reg.recinto_completado.is_some()).count();
     let med = |l: &[&Villa], f: &dyn Fn(&Villa) -> f64| mediana(&l.iter().map(|p| f(p)).collect::<Vec<_>>());
     let coste = |p: &Villa, r: asentamiento::Recurso| p.reg.recinto_coste.iter().filter(|(k, _)| *k == r).map(|&(_, n)| n).sum::<i64>() as f64 / 1000.0;
-    // El peso de la muralla en el mantenimiento al final: su upkeep sobre el total (todos los recursos), en las plazas en pie con algún recinto.
     let suma = |c: &asentamiento::Costo| c.iter().map(|&(_, n)| n).sum::<i64>() as f64;
     let pesos: Vec<f64> = comp
         .iter()
@@ -481,8 +456,6 @@ fn murallas(x: &Entrada) -> Vec<Metrica> {
     let fin = x.e.dias as i64 * 1440;
     let obra: Vec<Option<i64>> = comp.iter().map(|p| Some(p.reg.recinto_completado.unwrap_or(fin) - p.reg.recinto_comprometido.unwrap_or(0))).collect();
     let fmt1 = |v: Option<f64>| v.map_or("—".to_string(), |d| format!("{d:.2}"));
-    // La ciudad que deja de crecer tras amurallarse: sin las anclas, la ciudad no niega sitio a una Vivienda en este batch (0 sin murallas), así que una
-    // negativa en una plaza con recinto es la muralla.
     let viviendas = |p: &Villa| p.a.edificios.iter().filter(|e| e.activo() && e.tipo == Tipo::Vivienda).count() as f64;
     let (bloq, libres): (Vec<&Villa>, Vec<&Villa>) = comp.iter().copied().filter(|p| !p.a.destruido).partition(|p| p.reg.ciudad.denegadas.contains_key(&Tipo::Vivienda));
     let fmt0 = |v: Option<f64>| v.map_or("—".to_string(), |d| format!("{d:.0}"));
@@ -499,12 +472,10 @@ fn murallas(x: &Entrada) -> Vec<Metrica> {
         metrica("muralla_bono_medio", "Multiplicador defensivo de la muralla al final (media)", "×", INFO, media(&comp.iter().filter(|p| !p.a.destruido).map(|p| asentamiento::recintos::multiplicador_defensivo(&x.reglas.muralla, &p.a.recintos) as f64 / 1e6).collect::<Vec<_>>()), "Combate §3 y Murallas §6 (`1 + (bono − 1) × integridad / nº de puertas`)", &format!("En las plazas en pie con recinto, con la integridad del momento. Con el anillo entero (media): ×{}.", fmt1(media(&comp.iter().filter(|p| p.reg.recinto_puertas > 0).map(|p| 1.0 + (x.reglas.muralla.bono_defensa[sp::NIVEL_RECINTO as usize - 1] as f64 / 1e6 - 1.0) / p.reg.recinto_puertas as f64).collect::<Vec<_>>())))),
         metrica("muralla_upkeep_pct", "Peso de la muralla en el mantenimiento al final (mediana)", "%", INFO, mediana(&pesos), "Murallas §8 (upkeep por celda levantada) y Economia_Construccion §10", "Upkeep de los recintos sobre el coste total del mantenimiento por minuto (todos los recursos sumados), en las plazas en pie con recinto."),
     ];
-    // Sin ninguna plaza amurallada (escenarios cortos o `--murallas 0`) todas valen 0, como las demás métricas «entre las que…».
     metricas.iter_mut().filter(|m| m.medido.is_none()).for_each(|m| m.medido = Some(0.0));
     metricas
 }
 
-/// 10: rendimiento.
 fn rendimiento(x: &Entrada) -> Vec<Metrica> {
     let c = x.corrida;
     let us = (c.pasos > 0).then(|| c.pared.as_secs_f64() * 1e6 / c.pasos as f64);
@@ -516,8 +487,6 @@ fn rendimiento(x: &Entrada) -> Vec<Metrica> {
         metrica("sin_colocar", "Plazas que no encontraron punto fundable", "plazas", INFO, Some(c.sin_colocar as f64), "Doc 1.2", "Plazas pedidas que agotaron las rondas de candidatos sin hallar ninguno que pasara `validar`."),
     ]
 }
-
-// ───────────────────────────── Gráficos y mapa ─────────────────────────────
 
 fn grafico_pesants(x: &Entrada) -> Grafico {
     let v = &x.corrida.villas;
@@ -563,7 +532,6 @@ fn grafico_edificios(x: &Entrada) -> Grafico {
     Grafico { id: "edificios_por_tipo".into(), titulo: "Edificios activos por tipo (mediana por plaza)".into(), tipo: TipoGrafico::Barras, eje_x: "día de mundo".into(), eje_y: "edificios".into(), series }
 }
 
-/// Cuántos anillos tienen 1, 2, 3, 4 y más de 4 puertas (Cal-6).
 fn reparto_de_puertas(comp: &[&Villa]) -> String {
     let n = |f: &dyn Fn(usize) -> bool| comp.iter().filter(|p| f(p.reg.recinto_puertas)).count();
     format!("0: {}, 1: {}, 2: {}, 3: {}, 4: {}, más de 4: {}", n(&|k| k == 0), n(&|k| k == 1), n(&|k| k == 2), n(&|k| k == 3), n(&|k| k == 4), n(&|k| k > 4))
@@ -620,7 +588,6 @@ fn mapa(x: &Entrada) -> MapaInforme {
     MapaInforme { ancho: u(x.mapa.ancho), alto: u(x.mapa.alto), fondo: fondo::fondo(&x.c.mundo), capas }
 }
 
-/// Anomalías automáticas: solo violaciones de invariante.
 fn anomalias(metricas: &[Metrica]) -> Vec<Anomalia> {
     ["invariantes", "invariantes_ciudad", "determinismo"]
         .iter()

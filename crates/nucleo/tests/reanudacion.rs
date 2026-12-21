@@ -1,17 +1,3 @@
-//! Reanudación y causalidad de la sesión (4H T6) por el servidor WebSocket real y el actor del núcleo, sobre el artefacto de mundo real (se omiten si no está).
-//!
-//! **La propiedad «foto + deltas ≡ foto final»**, en los siete ámbitos a la vez (`HEROE`, `FACCION`, `ASENTAMIENTO`, `CAMPAMENTO`, `VISTA`, `ADMIN` y `BATALLA`) con mundos y órdenes
-//! aleatorios de semilla fija: cada jugador acumula lo que le llega en su almacén ([`Almacen`]) y, cada pocos pasos, (1) lo acumulado es lo que daría una foto nueva; (2) reanudar con lo que
-//! conserva (todos sus ámbitos a la vez) lo deja igual y no le repite ni un hecho; y (3) reanudar con lo que tenía en la comprobación anterior —como un cliente que perdió todo lo de en medio:
-//! un hueco— también lo deja igual. Además: la retención del registro (la versión más vieja que aún se reanuda por deltas, y una más, foto), `version_esperada`, la idempotencia de una orden
-//! repetida (también tras reconectar) y que un hecho no se cuente dos veces al reanudar ni se pierda cuando el ámbito que lo oye se acaba de abrir.
-//!
-//! El reloj de mundo está **parado** y solo anda cuando la administración lo avanza, así que lo que llega a cada sesión depende solo de las órdenes; lo que ya iba hacia una sesión se recoge con
-//! una orden rechazada (sale después de todo lo anterior).
-//!
-//! Los jugadores entran como **`CLIENTE_BOT`**: su socket no lleva la presencia del héroe (Proyecciones §7.1), así que cerrarlo y volver no cambia el mundo. Con un cliente de Unity, cerrar es la
-//! caída del héroe y volver la cancela: dos cambios de su héroe en medio de lo que se comprueba aquí (esa presencia se prueba en `ambitos.rs`).
-
 mod comun;
 
 use base::{Instante, Mil, Punto, Rng, MS_POR_MINUTO};
@@ -46,9 +32,6 @@ macro_rules! con_mundo {
     };
 }
 
-// ───────────────────────────── El mundo ─────────────────────────────
-
-/// Las reglas por defecto con servidores de batalla, almacenes grandes y sin bandidos.
 fn reglas() -> Reglas {
     let mut economia = nucleo::ReglasEconomia::cargar();
     Arc::make_mut(&mut economia.datos).capacidad_inicial = 100_000_000;
@@ -58,8 +41,6 @@ fn reglas() -> Reglas {
     r
 }
 
-/// Dos plazas, A de F1 y B de F2, en campamentos que elige la semilla; `ana` (F1) reside en A y está dentro, `beto` (F2) en B; `dora`, sin Facción, en el campamento de mercenarios más cercano a A;
-/// `nora` (F3) y `fede` (F1), columnas de campo a 2 u de B. El reloj, parado.
 struct Esc {
     n: Nucleo,
     a: u64,
@@ -79,19 +60,16 @@ impl Esc {
         self.peticiones += 1;
         let p = Peticion::nueva(actor, &format!("prep{}", self.peticiones), c);
         let t = self.n.ahora();
-        // 5I (5E-10): sin el andamiaje de `comun::mandaba`; cada cuenta da sus órdenes de plaza con la matriz real.
         let r = self.n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p });
         assert!(r.aceptada() || r.resultado == Resultado::SinCambios, "{r:?}");
         r
     }
 
-    /// Un héroe humano de `cuenta`, ciudadano de `faccion`, que reside en `plaza` y está dentro, con una escuadra de milicia en su loadout activo: (héroe, escuadra).
     fn residente(&mut self, cuenta: &str, faccion: u32, plaza: u64, nacer_en: u32) -> (u64, u64) {
         let h = self.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: nacer_en, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
         self.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(faccion) });
         self.ok("admin", Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
         self.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
-        // 5E: el residente gobierna su plaza (sus órdenes de plaza pasan la matriz real).
         comun::gobierna(&mut self.n, plaza, h);
         let escuadra = self.ok("admin", Comando::DarEscuadra { heroe: h, tropa: Tropa::MiliciaLanceros, cantidad: 10 }).creadas[0];
         let loadout = self.n.heroe(h).unwrap().heroe.loadouts[0].id;
@@ -99,7 +77,6 @@ impl Esc {
         (h, escuadra)
     }
 
-    /// Una columna de campo de `cuenta`/`faccion` a 2 u de la plaza B, con una escuadra de milicia.
     fn columna_junto_a_b(&mut self, m: &M, cuenta: &str, faccion: u32, dy: Mil) -> u64 {
         let p = en_tierra(&m.0, self.n.estado().asentamientos[&self.b].posicion, U / 2, dy);
         let t = self.n.ahora();
@@ -114,7 +91,6 @@ fn arranque(m: &'static M, semilla: u64, ajustes: Ajustes) -> Arranque {
     Arranque { reglas: reglas(), ajustes, semilla, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) }
 }
 
-/// El escenario en memoria o, con `dir`, persistente (registro y fotos en `dir`).
 fn escenario(m: &'static M, semilla: u64, ajustes: Ajustes, dir: Option<&std::path::Path>) -> Esc {
     let a = arranque(m, semilla, ajustes);
     let n = match dir {
@@ -139,14 +115,11 @@ fn escenario(m: &'static M, semilla: u64, ajustes: Ajustes, dir: Option<&std::pa
     x.ok("admin", Comando::DarAlmacenPersonal { heroe: x.dora, recurso: asentamiento::Recurso::Oro, cantidad: 1_000_000 });
     x.nora = x.columna_junto_a_b(m, "nora", 3, 0);
     x.fede = x.columna_junto_a_b(m, "fede", 1, 2 * U);
-    // Pasado el día de protección con que nacen las plazas (Doc 1.2): nora puede asediar B desde la primera orden.
     let t = x.n.protegida_hasta(x.b).unwrap_or(0).max(x.n.ahora());
     x.n.avanzar_hasta((t / MS_POR_MINUTO + 1) * MS_POR_MINUTO + 1_000);
     x.ok("admin", Comando::Reloj(AccionReloj::Pausar));
     x
 }
-
-// ───────────────────────────── Órdenes del contrato ─────────────────────────────
 
 fn texto(x: &str) -> Value {
     Value { kind: Some(Kind::StringValue(x.into())) }
@@ -178,16 +151,12 @@ fn alrededor(p: Punto, r: Mil) -> (Punto, Punto) {
     (Punto::new(p.x - r, p.y - r), Punto::new(p.x + r, p.y + r))
 }
 
-/// Lo que ya iba hacia la sesión: una orden rechazada (por no existir su columna o, a quien combate, por `batalla.bloqueado`) sale después de todo lo anterior.
 async fn pendiente(c: &mut ClientePrueba) -> Vec<ms::Cuerpo> {
     let (previos, r) = dar_todo(c, "barrera", orden::Cuerpo::EstacionarEjercito(pb::OrdenEstacionarEjercito { ejercito_id: "ej-999999".into() })).await;
     assert!(["ejercito.desconocido", "batalla.bloqueado"].contains(&rechazo(&r)), "{r:?}");
     previos
 }
 
-// ───────────────────────────── Los clientes ─────────────────────────────
-
-/// Un cliente de la prueba: su conexión, lo que tiene y lo que tenía en la comprobación anterior.
 struct Jugador {
     cuenta: &'static str,
     tipo: TipoCliente,
@@ -197,7 +166,6 @@ struct Jugador {
     anterior: Almacen,
 }
 
-/// Cuántos mensajes de cada tipo de ámbito llegaron (`Foto` o `Delta`) y cuántas nieblas enteras y parciales: que la propiedad no se cumpla en el vacío.
 type Cuenta = BTreeMap<String, usize>;
 
 fn contar(cuenta: &mut Cuenta, mensajes: &[ms::Cuerpo]) {
@@ -214,9 +182,6 @@ fn contar(cuenta: &mut Cuenta, mensajes: &[ms::Cuerpo]) {
     }
 }
 
-/// Conecta a `cuenta` reanudando con lo que conserva `desde` (vacío: sin nada, todo foto) y, si tiene vista, la vuelve a pedir. Devuelve la conexión, lo que tiene al acabar, lo que llegó y la
-/// `Bienvenida`.
-/// El cliente descarta los ámbitos que no le vuelven (la `Bienvenida` dice cuáles tiene) y la `VISTA` (no se reanuda).
 async fn conectar(w: &Servicio, cuenta: &str, tipo: TipoCliente, rect: Option<(Punto, Punto)>, desde: &Almacen) -> (ClientePrueba, Almacen, Vec<ms::Cuerpo>, pb::Bienvenida) {
     let (mut c, b, mut mensajes) = w.conectar(desde.hola(&format!("ok:{cuenta}"), tipo)).await;
     let vuelven: BTreeSet<String> = b.ambitos.iter().map(|a| clave_de_ambito(&a.ambito)).collect();
@@ -238,7 +203,6 @@ async fn conectar(w: &Servicio, cuenta: &str, tipo: TipoCliente, rect: Option<(P
     (c, a, mensajes, b)
 }
 
-/// Las reanudaciones por deltas de cada tipo de ámbito (`deltas:TIPO`): que las comprobaciones de reanudar no sean todas con foto.
 fn contar_reanudaciones(cuenta: &mut Cuenta, b: &pb::Bienvenida) {
     for a in b.ambitos.iter().filter(|a| a.decision == pb::DecisionReanudacion::ReanudaConDeltas as i32) {
         *cuenta.entry(format!("deltas:{}", clave_de_ambito(&a.ambito).split(':').next().unwrap())).or_default() += 1;
@@ -252,7 +216,6 @@ impl Jugador {
         Jugador { cuenta, tipo, vista: rect, c: Some(c), anterior: almacen.clone(), almacen }
     }
 
-    /// Da una orden y aplica lo que llegó antes de su resultado.
     async fn dar(&mut self, peticion: &str, cuerpo: orden::Cuerpo, cuenta: &mut Cuenta) -> pb::ResultadoOrden {
         let (previos, r) = dar_todo(self.c.as_mut().expect("conectado"), peticion, cuerpo).await;
         contar(cuenta, &previos);
@@ -260,8 +223,6 @@ impl Jugador {
         r
     }
 
-    /// Las tres comprobaciones: lo acumulado es lo que daría una foto nueva; reanudar con lo que tiene lo deja igual sin repetirle un hecho; reanudar con lo de la comprobación anterior
-    /// (perdido todo lo de en medio) también. Se queda conectado con esto último.
     async fn comprobar(&mut self, w: &Servicio, donde: &str, cuenta: &mut Cuenta) {
         let mut vieja = self.c.take().expect("conectado");
         let previos = pendiente(&mut vieja).await;
@@ -287,9 +248,6 @@ impl Jugador {
     }
 }
 
-// ───────────────────────────── El servidor de batalla de prueba ─────────────────────────────
-
-/// Toma las batallas que le llegan y las lleva (asignación, inicio, resultado) cuando le toca jugar.
 struct Svc {
     c: ClientePrueba,
     tickets: BTreeMap<String, pb::BattleTicket>,
@@ -307,7 +265,6 @@ impl Svc {
         }
     }
 
-    /// Da el siguiente paso de una de sus batallas (la que elige `rng`) y espera su acuse.
     async fn jugar(&mut self, rng: &mut Rng) {
         self.leer_lo_que_haya().await;
         let vivas: Vec<String> = self.fase.iter().filter(|(_, &f)| f < 3).map(|(b, _)| b.clone()).collect();
@@ -352,7 +309,6 @@ impl Svc {
     }
 }
 
-/// El resultado de una partida en la que cada escuadra del ticket pierde un soldado.
 fn resultado_de(t: &pb::BattleTicket, intento: &str, ganador: pb::LadoId) -> de_srv::Cuerpo {
     let bandos = [t.atacante.as_ref().unwrap(), t.defensor.as_ref().unwrap()];
     let participantes: Vec<&pb::BattleParticipantSnapshot> = bandos.iter().flat_map(|b| &b.participantes).collect();
@@ -376,12 +332,9 @@ fn resultado_de(t: &pb::BattleTicket, intento: &str, ganador: pb::LadoId) -> de_
     })
 }
 
-// ───────────────────────────── 1. La propiedad, con órdenes aleatorias ─────────────────────────────
-
 const PASOS: u64 = 48;
 const CADA: u64 = 12;
 
-/// Un mundo y una serie de órdenes de la semilla dada; cada `CADA` pasos, las tres comprobaciones con cada cliente. Devuelve cuántos mensajes llegaron de cada tipo de ámbito.
 async fn caso(m: &'static M, semilla: u64) -> Cuenta {
     let x = escenario(m, semilla, Ajustes::default(), None);
     let (a, b, camp, ana, esc_ana, beto, dora) = (x.a, x.b, x.campamento, x.ana, x.escuadra_de_ana, x.beto, x.dora);
@@ -408,7 +361,6 @@ async fn caso(m: &'static M, semilla: u64) -> Cuenta {
     let recursos = ["madera", "piedra", "trigo", "oro"];
     for paso in 0..PASOS {
         let id = format!("s{semilla}p{paso}");
-        // El primer paso abre siempre una batalla (nora asedia B); el resto, al azar.
         let accion = if paso == 0 { 11 } else { rng.por_debajo(14) };
         match accion {
             0..=2 => {
@@ -497,7 +449,6 @@ fn admin_dar_recursos(plaza: u64, recurso: &str, cantidad: f64) -> orden::Cuerpo
     de_admin("dar_recursos", &[("asentamiento_id", texto(&ids::asentamiento(plaza))), ("recurso", texto(recurso)), ("cantidad", Value { kind: Some(Kind::NumberValue(cantidad)) })])
 }
 
-/// Cada semilla monta su mundo y su serie; todas juntas tienen que haber movido los siete ámbitos.
 #[tokio::test]
 async fn foto_mas_deltas_es_la_foto_final_en_los_siete_ambitos_con_ordenes_aleatorias_y_reanudar_lo_deja_igual() {
     let m = con_mundo!();
@@ -511,18 +462,12 @@ async fn foto_mas_deltas_es_la_foto_final_en_los_siete_ambitos_con_ordenes_aleat
         assert!(total.get(tipo).copied().unwrap_or(0) >= 4, "el ámbito {tipo} apenas recibió nada: {total:?}");
     }
     assert!(total.get("niebla parcial").copied().unwrap_or(0) >= 1, "la niebla viajó siempre entera: {total:?}");
-    // Y se reanudaron por deltas, varios a la vez, todos los que se reanudan (`VISTA` no: se vuelve a pedir).
     for tipo in ["HEROE", "FACCION", "ASENTAMIENTO", "CAMPAMENTO", "ADMIN", "BATALLA"] {
         assert!(total.get(&format!("deltas:{tipo}")).copied().unwrap_or(0) >= 1, "el ámbito {tipo} no se reanudó nunca por deltas: {total:?}");
     }
     eprintln!("mensajes por tipo de ámbito: {total:?}");
 }
 
-// ───────────────────────────── 2. Un hecho, una vez ─────────────────────────────
-
-/// Duda 8 de T5: cada hecho llega a cada sesión por un solo ámbito, el primero de los abiertos que lo oye. (a) Si ese ámbito se acaba de abrir con su `Foto` en el mismo reparto (entrar en la plaza abre
-/// `ASENTAMIENTO`), el hecho no se pierde: va por el siguiente que lo oye (`HEROE`, que lo nombra). (b) Al reanudar, un hecho que ya llegó por un ámbito que el cliente ya no tiene (la plaza de la que lo
-/// sacaron) no vuelve a llegar por otro que lo oye y vuelve de una copia vieja (`FACCION`): solo se cuentan los de versiones posteriores a la mayor que el cliente declara.
 #[tokio::test]
 async fn un_hecho_llega_una_vez_aunque_el_ambito_que_lo_oye_se_acabe_de_abrir_y_al_reanudar_no_se_repite_aunque_el_que_lo_trajo_ya_no_este() {
     let m = con_mundo!();
@@ -534,14 +479,11 @@ async fn un_hecho_llega_una_vez_aunque_el_ambito_que_lo_oye_se_acabe_de_abrir_y_
     let mut j = Jugador::nuevo(&w, "ana", TipoCliente::ClienteBot, None, &mut cuenta).await;
     let aceptada = |r: &pb::ResultadoOrden| assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
     let heroe = format!("HEROE:{}", ids::heroe(ana));
-    // Sale al mundo y vuelve a entrar: entrar abre `ASENTAMIENTO` con su `Foto` en el mismo reparto que el hecho de la entrada, que le llega por `HEROE`.
     aceptada(&j.dar("salir", orden::Cuerpo::SalirAlMundo(pb::OrdenSalirAlMundo { asentamiento_id: ids::asentamiento(a), heroe_id: ids::heroe(ana), escuadron_ids: vec![ids::escuadra(esc)], carga: None }), &mut cuenta).await);
     aceptada(&j.dar("entrar", orden::Cuerpo::EntrarEnAsentamiento(pb::OrdenEntrarEnAsentamiento { asentamiento_id: ids::asentamiento(a), heroe_id: ids::heroe(ana) }), &mut cuenta).await);
     let llegados = |j: &Jugador, codigo: &str| j.almacen.hechos.iter().filter(|(_, e)| e.codigo == codigo).map(|(k, _)| k.clone()).collect::<Vec<_>>();
     assert_eq!(llegados(&j, "jugador.entra_en_asentamiento"), [heroe.as_str()], "el hecho de entrar no se pierde aunque la plaza se abra en ese mismo reparto");
     assert_eq!(llegados(&j, "jugador.sale_al_mundo"), [heroe.as_str()]);
-    // Un hecho de la plaza que no nombra a nadie: lo oyen `ASENTAMIENTO` (ana está dentro) y `FACCION`; le llega por la plaza. Después la administración la saca al campamento: pierde la plaza y su
-    // `FACCION` no cambia.
     aceptada(&j.dar("auto", orden::Cuerpo::AlternarAutoConstruccion(pb::OrdenAlternarAutoConstruccion { asentamiento_id: ids::asentamiento(a), pausada: false }), &mut cuenta).await);
     let v_auto = j.almacen.hechos.iter().find(|(_, e)| e.codigo == "construccion.auto_alternada").map(|(_, e)| e.version).expect("el hecho de la plaza");
     assert_eq!(llegados(&j, "construccion.auto_alternada"), [format!("ASENTAMIENTO:{}", ids::asentamiento(a))]);
@@ -550,7 +492,6 @@ async fn un_hecho_llega_una_vez_aunque_el_ambito_que_lo_oye_se_acabe_de_abrir_y_
     j.almacen.aplicar_todo(&pendiente(&mut c).await);
     c.cerrar().await;
     assert!(!j.almacen.ambitos.contains_key(&format!("ASENTAMIENTO:{}", ids::asentamiento(a))), "la plaza se le revocó");
-    // Al reanudar no se repite ningún hecho: tampoco si `FACCION`, que también oye el de la plaza, vuelve de una copia vieja (la de antes de todo) y la plaza ya no es suya.
     let faccion = format!("FACCION:{}", ids::faccion(1));
     let mut mezcla = j.almacen.clone();
     mezcla.ambitos.insert(faccion.clone(), j.anterior.ambitos[&faccion].clone());
@@ -560,7 +501,6 @@ async fn un_hecho_llega_una_vez_aunque_el_ambito_que_lo_oye_se_acabe_de_abrir_y_
     assert_eq!(hechos(&mensajes), Vec::<String>::new(), "al reanudar no se repite ningún hecho de antes de la mayor versión que declara");
     assert_eq!(al_dia.contenido(), j.almacen.contenido());
     c.cerrar().await;
-    // Quien reanuda con lo de antes de todo (un cliente que lo perdió) sí recibe cada hecho, una vez.
     let (c, _, mensajes, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &j.anterior).await;
     let todos = hechos(&mensajes);
     for codigo in ["jugador.sale_al_mundo", "jugador.entra_en_asentamiento", "construccion.auto_alternada"] {
@@ -570,10 +510,6 @@ async fn un_hecho_llega_una_vez_aunque_el_ambito_que_lo_oye_se_acabe_de_abrir_y_
     w.parar().await;
 }
 
-// ───────────────────────────── 3. Retención, `version_esperada` e idempotencia ─────────────────────────────
-
-/// La retención del registro (`Ajustes::retencion_cambios`, 65.536 versiones por defecto): quien conserva la versión más vieja que el registro aún alcanza reanuda por deltas; una más vieja,
-/// con foto; y de los dos modos el cliente queda igual que con una foto nueva. Aquí la retención es de 8 para no generar 65.536 versiones.
 #[tokio::test]
 async fn el_registro_reanuda_por_deltas_hasta_la_version_mas_vieja_que_retiene_y_mas_alla_con_foto() {
     assert_eq!(Ajustes::default().retencion_cambios, 65_536);
@@ -584,7 +520,6 @@ async fn el_registro_reanuda_por_deltas_hasta_la_version_mas_vieja_que_retiene_y
     let mut cuenta = Cuenta::new();
     let mut admin = Jugador::nuevo(&w, "admin", TipoCliente::ClienteAdminWeb, None, &mut cuenta).await;
     let mut ana = Jugador::nuevo(&w, "ana", TipoCliente::ClienteBot, None, &mut cuenta).await;
-    // Cada `dar_recursos` cierra una versión, que el cliente de administración recibe (y ana, en su plaza).
     let mut copias = vec![(admin.almacen.clone(), ana.almacen.clone())];
     for i in 0..9 {
         let r = admin.dar(&format!("dar{i}"), admin_dar_recursos(a, "madera", 1_000.0), &mut cuenta).await;
@@ -601,7 +536,6 @@ async fn el_registro_reanuda_por_deltas_hasta_la_version_mas_vieja_que_retiene_y
     }
     let (_, nueva_admin, _, _) = conectar(&w, "admin", TipoCliente::ClienteAdminWeb, None, &Almacen::default()).await;
     let (_, nueva_ana, _, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &Almacen::default()).await;
-    // Con 9 versiones nuevas y 8 retenidas, la copia de hace 8 aún se reanuda por deltas y la de hace 9 ya no.
     let decision = |b: &pb::Bienvenida, ambito: &str| b.ambitos.iter().find(|x| clave_de_ambito(&x.ambito) == ambito).map(|x| x.decision).expect("el ámbito vuelve");
     let plaza = format!("ASENTAMIENTO:{}", ids::asentamiento(a));
     for (i, esperada) in [(0, pb::DecisionReanudacion::ReanudaConFoto), (1, pb::DecisionReanudacion::ReanudaConDeltas), (8, pb::DecisionReanudacion::ReanudaConDeltas)] {
@@ -621,8 +555,6 @@ async fn el_registro_reanuda_por_deltas_hasta_la_version_mas_vieja_que_retiene_y
     w.parar().await;
 }
 
-/// `version_esperada`: si el mundo ya pasó de ella, `version.obsoleta` sin ningún cambio; si es la de hoy, la orden se aplica. Idempotencia: la misma `peticion_id` otra vez es
-/// `ORDEN_DUPLICADA` con la versión de entonces, sin `Delta` ni hecho nuevos, también desde una sesión nueva tras reconectar.
 #[tokio::test]
 async fn version_esperada_obsoleta_se_rechaza_y_una_orden_repetida_no_se_aplica_dos_veces_ni_tras_reconectar() {
     let m = con_mundo!();
@@ -634,12 +566,10 @@ async fn version_esperada_obsoleta_se_rechaza_y_una_orden_repetida_no_se_aplica_
     let auto = |pausada| orden::Cuerpo::AlternarAutoConstruccion(pb::OrdenAlternarAutoConstruccion { asentamiento_id: ids::asentamiento(a), pausada });
     let con_version = |id: &str, version: u64, cuerpo| mc::Cuerpo::Orden(pb::Orden { peticion_id: id.into(), version_esperada: Some(version), cuerpo: Some(cuerpo) });
     let hoy = ana.almacen.ambitos.values().map(|x| x.version).max().unwrap();
-    // Una versión que el mundo ya pasó: rechazo sin cambios.
     let c = ana.c.as_mut().unwrap();
     c.enviar(con_version("vieja", hoy - 1, auto(false))).await;
     let r = resultado(c).await;
     assert_eq!((rechazo(&r), r.version_tras), ("version.obsoleta", hoy));
-    // La de hoy: se aplica.
     c.enviar(con_version("al_dia", hoy, auto(false))).await;
     let mut previos = Vec::new();
     let r = loop {
@@ -652,10 +582,8 @@ async fn version_esperada_obsoleta_se_rechaza_y_una_orden_repetida_no_se_aplica_
     assert!(!previos.is_empty(), "la orden aceptada trae sus Delta antes del resultado");
     ana.almacen.aplicar_todo(&previos);
     let v = r.version_tras;
-    // La misma petición otra vez: duplicada, con la versión de entonces y nada antes.
     let (previos, r) = dar_todo(ana.c.as_mut().unwrap(), "al_dia", auto(true)).await;
     assert_eq!((r.resultado, r.version_tras, previos.len()), (pb::Resultado::OrdenDuplicada as i32, v, 0), "{r:?}");
-    // Tras reconectar, desde una sesión nueva: también duplicada, y la plaza sigue como la dejó la primera.
     ana.c.take().unwrap().cerrar().await;
     let (mut c, al_dia, mensajes, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &ana.almacen).await;
     assert!(mensajes.is_empty(), "reanuda sin novedad: {mensajes:?}");
@@ -667,11 +595,6 @@ async fn version_esperada_obsoleta_se_rechaza_y_una_orden_repetida_no_se_aplica_
     w.parar().await;
 }
 
-// ───────────────────────────── 4. Tras un reinicio ─────────────────────────────
-
-/// Duda 5 de T3b (y 4 de T3c): el registro que el núcleo persistente repite al recuperarse lleva las pertenencias, así que tras una **caída** quien conserva una versión de antes (y no anterior a
-/// la última foto) reanuda por deltas. Tras una **parada limpia** (decisión del autor del 2026-11-29, revisión del motor, hallazgo 3) el núcleo apaga con una foto y no queda nada que repetir:
-/// quien vuelve recibe la foto entera de sus ámbitos, y queda igual que con una sesión nueva.
 #[tokio::test]
 async fn tras_una_parada_limpia_quien_conserva_una_version_de_antes_recibe_la_foto_entera() {
     let m = con_mundo!();
@@ -684,8 +607,6 @@ async fn tras_una_parada_limpia_quien_conserva_una_version_de_antes_recibe_la_fo
     let mut cuenta = Cuenta::new();
     let mut admin = Jugador::nuevo(&w, "admin", TipoCliente::ClienteAdminWeb, None, &mut cuenta).await;
     let mut ana = Jugador::nuevo(&w, "ana", TipoCliente::ClienteBot, None, &mut cuenta).await;
-    // Lo que ana conserva a mitad; después el mundo sigue (una orden suya, recursos de la plaza y de su almacén personal, la relación de su Facción, pasos de minuto) y se para. El almacén
-    // personal es lo que mueve su `HEROE` seguro: con la fertilidad real de la zona (paridad P8) la plaza pasa hambre y su tropa deserta antes, y en el tramo ya no le cambia nada más.
     let mut c = ana.c.take().unwrap();
     ana.almacen.aplicar_todo(&pendiente(&mut c).await);
     ana.c = Some(c);
@@ -705,7 +626,6 @@ async fn tras_una_parada_limpia_quien_conserva_una_version_de_antes_recibe_la_fo
     let (version, hash) = (vivo.version(), vivo.hash_estado());
     drop(vivo);
 
-    // Se recupera (de la foto de la parada, sin nada que repetir) y ana vuelve con lo de a mitad.
     let recuperado = Nucleo::con_persistencia(arranque(m, 4, ajustes), dir.path(), Default::default()).expect("se recupera");
     assert!(recuperado.recuperado());
     assert_eq!((recuperado.version(), recuperado.hash_estado()), (version, hash), "el mismo mundo");

@@ -1,26 +1,11 @@
-//! Reputación de Facción (Comercio_Caravanas §4.6 y §13; Diplomacia_Facciones §3.6): un número −100..+100 que es un **ritmo** hacia 0, no
-//! un barrido por minuto. Va en **ppm de punto** (1 punto = 1.000.000) porque 0,0005 por minuto no cabe en milésimas.
-//!
-//! ```text
-//! rep > 0 :  rep − decaimientoPorMinuto, con suelo en 0
-//! rep < 0 :  rep + decaimientoPorMinuto, con techo en 0
-//! rep += alianzas activas × bonusPorMinutoAlianzaActiva         ; recortado a [−100, 100]
-//! ```
-//!
-//! El estado guarda `(valor en t0, ritmo)`. El ritmo cambia de signo al cruzar el 0 por debajo: esa es una cita que el núcleo agenda
-//! (`proximo_cambio`) y a la que responde con `reanclar`.
-
 use crate::datos::{ReglasReputacion, PUNTO};
 use base::{Instante, Ritmo};
 
-/// Tope de la reputación, en ppm de punto.
 pub const MAXIMO: i64 = 100 * PUNTO;
 
-/// Lo que mueve la reputación de una Facción (cifras en `REPUTACION`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Suceso {
     TruequeCumplido,
-    /// `fraccion` en ppm (0..UNO): la parte no entregada de un lado de un trueque vencido.
     TruequeIncumplido { fraccion: i64 },
     LiberarVasalloVoluntario,
     RebelionParaSenora,
@@ -32,7 +17,6 @@ pub enum Suceso {
 }
 
 impl Suceso {
-    /// Variación de reputación (ppm de punto).
     pub fn delta(self, r: &ReglasReputacion) -> i64 {
         match self {
             Suceso::TruequeCumplido => r.bonus_trueque_cumplido,
@@ -48,7 +32,6 @@ impl Suceso {
     }
 }
 
-/// La reputación de una Facción: valor en un instante más el ritmo con que se mueve.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Reputacion {
     ritmo: Ritmo,
@@ -56,12 +39,10 @@ pub struct Reputacion {
 }
 
 impl Reputacion {
-    /// Una Facción nueva: reputación 0.
     pub fn nueva(t0: Instante) -> Self {
         Self { ritmo: Ritmo::constante(0, t0), alianzas: 0 }
     }
 
-    /// Restaurar de una foto: valor en `t0` (ppm de punto) y alianzas activas.
     pub fn desde(r: &ReglasReputacion, valor: i64, t0: Instante, alianzas: u32) -> Self {
         Self::anclada(r, valor.clamp(-MAXIMO, MAXIMO), t0, alianzas)
     }
@@ -69,16 +50,13 @@ impl Reputacion {
     fn anclada(r: &ReglasReputacion, valor: i64, t0: Instante, alianzas: u32) -> Self {
         let bonus = r.bonus_por_minuto_alianza_activa * alianzas as i64;
         let ritmo = if valor >= 0 {
-            // Decae hacia 0 (suelo en 0) y las alianzas empujan hacia arriba.
             Ritmo { valor_en_t0: valor, t0, por_minuto: bonus - r.decaimiento_por_minuto, maximo: Some(MAXIMO), minimo: Some(0) }
         } else {
-            // Sube hacia 0; al llegar cambia de régimen (cita: `proximo_cambio`).
             Ritmo { valor_en_t0: valor, t0, por_minuto: bonus + r.decaimiento_por_minuto, maximo: Some(0), minimo: Some(-MAXIMO) }
         };
         Self { ritmo, alianzas }
     }
 
-    /// Valor en `t` (ppm de punto).
     pub fn valor_en(&self, t: Instante) -> i64 {
         self.ritmo.valor_en(t)
     }
@@ -87,48 +65,39 @@ impl Reputacion {
         self.alianzas
     }
 
-    /// El ritmo con que se mueve (ppm de punto), para quien lo proyecta.
     pub fn ritmo(&self) -> Ritmo {
         self.ritmo
     }
 
-    /// El ancla del ritmo `(valor en t0, t0)`, en ppm de punto: lo que una foto guarda para restaurarla con [`Reputacion::desde`].
     pub fn ancla(&self) -> (i64, Instante) {
         (self.ritmo.valor_en_t0, self.ritmo.t0)
     }
 
-    /// Aplica una variación en `t` (recortada a ±100) y reancla el ritmo.
     pub fn ajustar(&mut self, r: &ReglasReputacion, t: Instante, delta: i64) {
         let v = (self.valor_en(t) + delta).clamp(-MAXIMO, MAXIMO);
         *self = Self::anclada(r, v, t, self.alianzas);
     }
 
-    /// Aplica un [`Suceso`] en `t`.
     pub fn aplicar(&mut self, r: &ReglasReputacion, t: Instante, s: Suceso) {
         self.ajustar(r, t, s.delta(r));
     }
 
-    /// Cambia el número de alianzas activas en `t`, sin saltos de valor.
     pub fn con_alianzas(&mut self, r: &ReglasReputacion, t: Instante, n: u32) {
         *self = Self::anclada(r, self.valor_en(t), t, n);
     }
 
-    /// Reancla en `t` con el valor que tiene (tras la cita de cruce por 0).
     pub fn reanclar(&mut self, r: &ReglasReputacion, t: Instante) {
         *self = Self::anclada(r, self.valor_en(t), t, self.alianzas);
     }
 
-    /// Próximo instante `> desde` en que el régimen cambia (cruce de 0 por debajo), para agendar la cita; `None` si no hay.
     pub fn proximo_cambio(&self, desde: Instante) -> Option<Instante> {
         (self.valor_en(desde) < 0).then(|| self.ritmo.instante_de_valor(0, desde)).flatten()
     }
 
-    /// ¿Está la reputación `≤ umbral` en `t`? (`umbralBajoParaComision`, `umbralBajoParaEmbajador` son umbrales de este tipo.)
     pub fn esta_bajo(&self, umbral: i64, t: Instante) -> bool {
         self.valor_en(t) <= umbral
     }
 
-    /// Primer instante `≥ desde` en que el valor cruza `umbral` (por abajo si decae, por arriba si crece); para agendar reevaluaciones.
     pub fn cruce_de(&self, umbral: i64, desde: Instante) -> Option<Instante> {
         self.ritmo.instante_de_valor(umbral, desde)
     }
@@ -159,7 +128,6 @@ mod pruebas {
         let r = r();
         let mut rep = Reputacion::nueva(0);
         rep.aplicar(&r, 0, Suceso::TruequeCumplido);
-        // 0,002 por minuto: tras 1000 min quedan 3 puntos; con 0,2 se habría borrado en 25 min.
         assert_eq!(rep.valor_en(1_000 * MS_POR_MINUTO), 3 * PUNTO);
         assert_eq!(rep.valor_en(30 * MS_POR_MINUTO), 5 * PUNTO - 60_000);
         assert_eq!(rep.valor_en(100_000 * MS_POR_MINUTO), 0, "suelo en 0");
@@ -187,7 +155,6 @@ mod pruebas {
         rep.aplicar(&r, 0, Suceso::RomperAlianza);
         assert_eq!(rep.valor_en(0), -49 * PUNTO);
         assert!(rep.esta_bajo(r.umbral_bajo_para_comision, 0));
-        // Sale del umbral (−40) cuando recupera 9 puntos: 4.500 minutos.
         let sale = rep.cruce_de(r.umbral_bajo_para_comision + 1, 0).unwrap();
         assert!(rep.esta_bajo(r.umbral_bajo_para_comision, sale - MS_POR_MINUTO));
         assert!(!rep.esta_bajo(r.umbral_bajo_para_comision, sale + MS_POR_MINUTO));
@@ -199,7 +166,6 @@ mod pruebas {
         let mut rep = Reputacion::nueva(0);
         rep.con_alianzas(&r, 0, 1);
         assert_eq!(rep.valor_en(1_000_000 * MS_POR_MINUTO), 0, "0,0005 < 0,002: no se sostiene por encima de 0");
-        // Con cinco alianzas el bonus (0,0025) supera al decaimiento y sí sube, hasta el tope.
         let mut rep = Reputacion::desde(&r, PUNTO, 0, 5);
         assert_eq!(rep.valor_en(1_000 * MS_POR_MINUTO), PUNTO + 500_000);
         assert_eq!(rep.valor_en(1_000_000_000 * MS_POR_MINUTO), MAXIMO);

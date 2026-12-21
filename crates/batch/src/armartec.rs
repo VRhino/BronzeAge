@@ -1,6 +1,3 @@
-//! Monta el `Informe` del sistema «tecnología y Aedas» (6H): el del batch político (la misma población, con todos sus invariantes) con lo tecnológico delante. Informa, sin juzgar,
-//! en qué día de mundo cae cada logro y cada Era (para la fase 7): las métricas de días son informativas.
-
 use crate::armar::{max, metrica, parametro, serie, INFO};
 use crate::armarmil;
 use crate::armarpol;
@@ -18,7 +15,6 @@ pub struct Entrada<'a> {
     pub geo: &'a Geo,
     pub e: &'a EscenarioTecnologia,
     pub corrida: &'a Corrida,
-    /// (misma semilla ⇒ mismo hash, foto a mitad ⇒ mismo hash que sin ella) en el escenario reducido.
     pub determinismo: Option<(bool, bool)>,
     pub pared_total: Duration,
 }
@@ -94,7 +90,6 @@ fn dia(t: i64) -> f64 {
     t as f64 / DIA
 }
 
-/// El día de cada logro y de cada Era, y el de la primera aparición de cada tecnología (informativo, para la fase 7).
 fn dias(x: &Entrada, t: &Tec) -> Vec<Metrica> {
     let n = &x.corrida.nucleo;
     let r = &n.estado().reglas.economia.tecnologia;

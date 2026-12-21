@@ -1,5 +1,3 @@
-//! Integración: servidor real (WebSocket) + actor del núcleo + `ClientePrueba`.
-
 mod comun;
 
 use base::Punto;
@@ -18,8 +16,8 @@ use tokio::sync::{mpsc, oneshot};
 
 async fn arrancar() -> Servicio {
     let mut n = nucleo(30, 30);
-    n.crear_ejercito(0, "ana", 1, c(1, 1), 4_000, 350_000).unwrap(); // ej-1, con el héroe 2
-    n.crear_ejercito(0, "beto", 2, c(10, 10), 4_000, 350_000).unwrap(); // ej-3, con el héroe 4
+    n.crear_ejercito(0, "ana", 1, c(1, 1), 4_000, 350_000).unwrap();
+    n.crear_ejercito(0, "beto", 2, c(10, 10), 4_000, 350_000).unwrap();
     arrancar_con(n).await
 }
 
@@ -48,7 +46,6 @@ async fn conectar_ordenar_marcha_y_ver_llegar() {
     let (mut ana, b, mensajes) = w.conectar(hola("ok:ana", TipoCliente::ClienteUnity)).await;
     assert_eq!((b.heroe_id.as_deref(), b.faccion_id.as_deref()), (Some("heroe-2"), Some("f-1")));
     assert_eq!(b.mundo.unwrap().hash, "hash-de-prueba");
-    // Dos ámbitos, el del héroe (con su columna) y el de su Facción, los dos con foto.
     let ambitos: Vec<_> = b.ambitos.iter().map(|a| (a.ambito.as_ref().unwrap().id.as_str(), a.decision)).collect();
     assert_eq!(ambitos, [("heroe-2", DecisionReanudacion::ReanudaConFoto as i32), ("f-1", DecisionReanudacion::ReanudaConFoto as i32)]);
     let ms::Cuerpo::Foto(f) = &mensajes[0] else { panic!("se esperaba la Foto del héroe") };
@@ -63,7 +60,6 @@ async fn conectar_ordenar_marcha_y_ver_llegar() {
     let heroes = f_admin.entidades.iter().filter(|e| matches!(e.cuerpo, Some(pb::entidad::Cuerpo::Heroe(_)))).count();
     assert_eq!((f_admin.ambito.unwrap().tipo, columnas(&f_admin.entidades).len(), heroes), (pb::AmbitoTipo::AmbitoAdmin as i32, 2, 2), "la administración lo ve todo");
 
-    // El administrador acelera el reloj ×600: el resultado y luego el aviso a todos.
     admin.enviar(reloj_orden("r1", "fijar_factor", Some(600_000))).await;
     assert_eq!(resultado(&mut admin).await.resultado, pb::Resultado::OrdenAceptada as i32);
     for c in [&mut admin, &mut ana, &mut beto] {
@@ -72,15 +68,12 @@ async fn conectar_ordenar_marcha_y_ver_llegar() {
             o => panic!("se esperaba el Aviso, llegó {o:?}"),
         }
     }
-    // Un jugador no toca el reloj.
     ana.enviar(reloj_orden("r2", "pausar", None)).await;
     let r = resultado(&mut ana).await;
     assert_eq!((r.resultado, r.rechazo.unwrap().codigo.as_str()), (pb::Resultado::OrdenRechazada as i32, "no_autorizado"));
-    // Ni manda columnas ajenas.
     ana.enviar(marchar_a("m0", "heroe-4", c(5, 5))).await;
     assert_eq!(resultado(&mut ana).await.rechazo.unwrap().codigo, "no_autorizado");
 
-    // La orden de marcha: primero la Delta (con el plan), después el resultado, con la causalidad del contrato.
     ana.enviar(marchar_a("m1", "heroe-2", c(9, 1))).await;
     let d = delta(&mut ana).await;
     let r = resultado(&mut ana).await;
@@ -93,8 +86,6 @@ async fn conectar_ordenar_marcha_y_ver_llegar() {
     assert!(plan.vertices.len() >= 2);
     assert_eq!(plan.vertices.last().unwrap().p.as_ref().map(|p| (p.x, p.y)), Some((c(9, 1).x, c(9, 1).y)));
 
-    // Idempotencia: la misma petición no se ejecuta otra vez. Y la llegada llega sola, sin que nadie pida nada (16 s de
-    // mundo ≈ 27 ms con el reloj ×600): puede cruzarse con la respuesta, así que se aceptan en cualquier orden.
     ana.enviar(marchar_a("m1", "heroe-2", c(1, 9))).await;
     let (mut dup, mut d2) = (None, None);
     while dup.is_none() || d2.is_none() {
@@ -114,7 +105,6 @@ async fn conectar_ordenar_marcha_y_ver_llegar() {
     assert_eq!(d2.eventos[0].codigo, "ejercito.llega");
     assert_eq!(d2.eventos[0].heroes_ids, ["heroe-2"]);
 
-    // Lo de ana no le llega a beto (ni nada en absoluto).
     silencio(&mut beto).await;
     let nucleo = w.parar().await;
     assert_eq!(nucleo.estado().ejercitos[&1].posicion, c(9, 1));
@@ -126,7 +116,6 @@ async fn reanudacion_sin_novedad_con_deltas_y_con_foto() {
     let (mut admin, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
     let (ana, f) = w.entrar("ana", TipoCliente::ClienteUnity).await;
     ana.cerrar().await;
-    // Lo que ana conserva: la versión de sus dos ámbitos (el del héroe y el de su Facción, que nacieron en la misma).
     let conoce = |v: u64| {
         let mut h = hola("ok:ana", TipoCliente::ClienteUnity);
         h.versiones_conocidas.extend([("HEROE:heroe-2".to_owned(), v), ("FACCION:f-1".to_owned(), v)]);
@@ -134,7 +123,6 @@ async fn reanudacion_sin_novedad_con_deltas_y_con_foto() {
     };
     let decisiones = |b: &pb::Bienvenida| b.ambitos.iter().map(|a| a.decision).collect::<Vec<_>>();
 
-    // Cambia el mundo sin tocar nada de ana: beto marcha. Ana, al volver, "sin novedad" en los dos aunque la versión global avanzó.
     let (mut beto, _) = w.entrar("beto", TipoCliente::ClienteUnity).await;
     beto.enviar(marchar_a("b1", "heroe-4", c(12, 10))).await;
     delta(&mut beto).await;
@@ -145,17 +133,14 @@ async fn reanudacion_sin_novedad_con_deltas_y_con_foto() {
     silencio(&mut ana).await;
     ana.cerrar().await;
 
-    // Ahora el administrador manda la columna de ana mientras está fuera: al volver recibe un delta consolidado.
     let (_, r) = dar(&mut admin, "a1", marchar_a_cuerpo("heroe-2", c(3, 1))).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
     let (_, b, mensajes) = w.conectar(conoce(f.version)).await;
     assert_eq!(b.ambitos[0].decision, DecisionReanudacion::ReanudaConDeltas as i32);
     let ms::Cuerpo::Delta(d) = &mensajes[0] else { panic!("se esperaba la Delta del héroe") };
     assert_eq!((d.desde, d.hasta, d.cambios.len()), (f.version, b.ambitos[0].version_actual, 2));
-    // La columna y, como al reanudar por deltas no se sabe qué contadores tiene, el estado público de tecnología entero (2026-11-06).
     assert_eq!(d.cambios[1].entidad, pb::TipoEntidad::EstadoTecnologia as i32);
 
-    // Una versión del futuro (el servidor volvió de una copia vieja) o ninguna: foto.
     let (_, b, mensajes) = w.conectar(conoce(999_999)).await;
     assert_eq!(decisiones(&b), [DecisionReanudacion::ReanudaConFoto as i32; 2]);
     assert!(mensajes.iter().all(|m| matches!(m, ms::Cuerpo::Foto(_))));
@@ -165,7 +150,6 @@ async fn reanudacion_sin_novedad_con_deltas_y_con_foto() {
 #[tokio::test]
 async fn el_cliente_lento_se_descarta_sin_bloquear_el_mundo() {
     let w = arrancar().await;
-    // Sesión directa con un canal de capacidad 2 que nadie lee: las dos Foto de ana (su héroe y su Facción) lo llenan.
     let (dtx, mut drx) = mpsc::channel(2);
     let (rtx, rrx) = oneshot::channel();
     let h = hola("ok:ana", TipoCliente::ClienteUnity);
@@ -173,7 +157,6 @@ async fn el_cliente_lento_se_descarta_sin_bloquear_el_mundo() {
     w.tx.send(ComandoSesion::Conecta { sesion: 777, identidad, hola: h, difusion: dtx, respuesta: rtx }).await.unwrap();
     rrx.await.unwrap().expect("bienvenida");
 
-    // El administrador mueve la columna de ana: el actor no puede depositar y la descarta; el mundo sigue.
     let (mut admin, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
     for (peticion, destino) in [("a1", c(3, 1)), ("a2", c(5, 1))] {
         let (_, r) = dar(&mut admin, peticion, marchar_a_cuerpo("heroe-2", destino)).await;
@@ -189,13 +172,10 @@ async fn el_cliente_lento_se_descarta_sin_bloquear_el_mundo() {
 async fn lo_que_el_contrato_no_puede_traducir_se_rechaza_con_un_codigo_estable() {
     let w = arrancar().await;
     let (mut ana, _) = w.entrar("ana", TipoCliente::ClienteUnity).await;
-    // Desde 6D y 6E ninguna orden del contrato es `orden.no_disponible`: una de las últimas en llegar, de una cuenta sin héroe, no se descarta: se rechaza con su código.
     let (deltas, r) = dar(&mut ana, "x", orden::Cuerpo::EmpezarEpica(pb::OrdenEmpezarEpica::default())).await;
     assert_eq!((deltas.len(), rechazo(&r)), (0, "heroe.desconocido"));
-    // Una orden vacía, tampoco.
     ana.enviar(mc::Cuerpo::Orden(Orden { peticion_id: "v".into(), ..Default::default() })).await;
     assert_eq!(resultado(&mut ana).await.rechazo.unwrap().codigo, "orden.no_soportada");
-    // Un id que no es de ningún héroe, y la orden de administración de quien no administra.
     ana.enviar(marchar_a("y", "nadie", c(1, 1))).await;
     assert_eq!(resultado(&mut ana).await.rechazo.unwrap().codigo, "heroe.desconocido");
     let (_, r) = dar(&mut ana, "z", orden::Cuerpo::Administracion(pb::OrdenDeAdministracion { codigo: "herir_heroe".into(), parametros: None })).await;
@@ -203,13 +183,10 @@ async fn lo_que_el_contrato_no_puede_traducir_se_rechaza_con_un_codigo_estable()
     w.parar().await;
 }
 
-// ───────────────────────────── El servidor de batalla ─────────────────────────────
-
 fn de_batalla(cuerpo: pb::mensaje_de_servidor_de_batalla::Cuerpo) -> mc::Cuerpo {
     mc::Cuerpo::Batalla(pb::MensajeDeServidorDeBatalla { envio_id: 0, cuerpo: Some(cuerpo) })
 }
 
-/// El siguiente mensaje para el servidor de batalla.
 async fn para_el_servidor(c: &mut ClientePrueba) -> pb::mensaje_para_servidor_de_batalla::Cuerpo {
     match c.esperar().await.cuerpo {
         Some(ms::Cuerpo::Batalla(m)) => m.cuerpo.expect("un mensaje de batalla con cuerpo"),
@@ -224,7 +201,6 @@ async fn acuse(c: &mut ClientePrueba) -> pb::AcuseBatalla {
     }
 }
 
-/// El código del rechazo que trae el siguiente acuse.
 async fn rechazo_del_acuse(c: &mut ClientePrueba) -> String {
     let a = acuse(c).await;
     assert_eq!(a.resultado, pb::Resultado::OrdenRechazada as i32, "{a:?}");
@@ -234,7 +210,6 @@ async fn rechazo_del_acuse(c: &mut ClientePrueba) -> String {
 fn batalla_pendiente() -> (Nucleo, u64, u64) {
     use militar::catalogo::Tropa;
     use nucleo::{Comando, ObjetivoAtaque, Peticion, Relacion};
-    // Una batalla abierta a los 10 minutos: ana (humana) ataca a beto (bot).
     let mut n = nucleo_con_batallas();
     let (ana, beto) = (n.crear_ejercito(0, "ana", 1, c(10, 10), 4_000, 350_000).unwrap(), n.crear_ejercito(0, "beto", 2, base::Punto::new(c(10, 10).x + 1_000, c(10, 10).y), 4_000, 350_000).unwrap());
     let (h_ana, h_beto) = (n.ejercito(ana).unwrap().columna.lider, n.ejercito(beto).unwrap().columna.lider);
@@ -276,13 +251,10 @@ async fn los_mensajes_del_servidor_de_batalla_llegan_por_su_sesion_y_el_nucleo_l
     let uuid = n.uuid_de_batalla(id);
     let escuadras: Vec<u64> = n.batalla(id).unwrap().escuadras_de().map(|e| e.id).collect();
     let w = arrancar_con(n).await;
-    // Un servidor de batalla no tiene ningún ámbito: no recibe fotos.
     let (mut svc, b) = ClientePrueba::entrar(w.srv.direccion, hola("svc:srv", TipoCliente::ClienteServidorBatalla)).await;
     assert!(b.ambitos.is_empty() && b.heroe_id.is_none());
-    // La batalla abierta espera servidor: al conectar recibe su ticket.
     let pb::mensaje_para_servidor_de_batalla::Cuerpo::Ticket(t) = para_el_servidor(&mut svc).await else { panic!("se esperaba el ticket") };
     assert_eq!((t.battle_id.as_str(), t.ticket_revision), (uuid.as_str(), 0));
-    // Ni da órdenes: arbitra y no juega (revisión del 2026-11-29, hallazgo 107; con su cuenta podía crearse un héroe y arbitrar después su propia batalla).
     let crear = orden::Cuerpo::CrearHeroe(pb::OrdenCrearHeroe { display_name: "Juez".into(), campamento_id: "camp-0".into(), class_definition_id: "espada_escudo_mediano".into(), genero: String::new(), avatar: None });
     svc.enviar(orden_de("o-svc", crear)).await;
     let r = resultado(&mut svc).await;
@@ -297,14 +269,12 @@ async fn los_mensajes_del_servidor_de_batalla_llegan_por_su_sesion_y_el_nucleo_l
         tokens_participante: vec![pb::TokenParticipante { heroe_id: format!("heroe-{h_ana}"), token: "t".into(), expira_en_ms: 99 }],
         ..Default::default()
     }));
-    // Lo rechazado vuelve como un aviso con el código estable: inicio sin asignación, batalla que no es de esta partida, esquema de otra versión.
     svc.enviar(inicio(0)).await;
     assert_eq!(rechazo_del_acuse(&mut svc).await, "batalla.servidor_ajeno");
     svc.enviar(de_batalla(Cuerpo::Inicio(pb::InicioBatalla { schema_version: 1, battle_id: "00000000-0000-0000-0000-000000000000".into(), ticket_revision: 0, intento_asignacion_id: "a1".into() }))).await;
     assert_eq!(rechazo_del_acuse(&mut svc).await, "batalla.no_existe");
     svc.enviar(de_batalla(Cuerpo::Inicio(pb::InicioBatalla { schema_version: 2, battle_id: uuid.clone(), ticket_revision: 0, intento_asignacion_id: "a1".into() }))).await;
     assert_eq!(rechazo_del_acuse(&mut svc).await, "batalla.invalida");
-    // Asignación, inicio y resultado se aplican; repetirlos responde bien y no avisa de nada.
     svc.enviar(asignacion.clone()).await;
     svc.enviar(asignacion).await;
     svc.enviar(inicio(0)).await;
@@ -329,12 +299,11 @@ async fn los_mensajes_del_servidor_de_batalla_llegan_por_su_sesion_y_el_nucleo_l
         carros_perdidos: vec![],
         empate: false,
     };
-    // Con una escuadra que no existe, el resultado se rechaza entero; con unas cifras que no cierran, también.
     let mut mal = resultado.clone();
     mal.por_escuadra[0].squad_id = "cualquiera".into();
     svc.enviar(de_batalla(Cuerpo::Resultado(mal))).await;
     assert_eq!(rechazo_del_acuse(&mut svc).await, "batalla.invalida");
-    svc.enviar(de_batalla(Cuerpo::Resultado(resultado.clone()))).await; // las cifras (5 + 0 ≠ lo autorizado) no cierran
+    svc.enviar(de_batalla(Cuerpo::Resultado(resultado.clone()))).await;
     assert_eq!(rechazo_del_acuse(&mut svc).await, "batalla.resultado_invalido");
     silencio(&mut svc).await;
     let n = w.parar().await;
@@ -358,13 +327,11 @@ async fn srv_01_la_cronica_con_cola_llena_debe_llegar_o_cerrar_la_sesion() {
     let identidad = servidor::Identidad { cliente_id: "ana".into(), roles: vec![TipoCliente::ClienteUnity], rol: servidor::RolTecnico::Jugador };
     w.tx.send(ComandoSesion::Conecta { sesion: 777, identidad, hola: hola("ok:ana", TipoCliente::ClienteUnity), difusion: tx, respuesta }).await.unwrap();
     bienvenida.await.unwrap().unwrap();
-    // Las dos fotos iniciales ocupan ambos huecos antes de pedir la página.
     tokio::time::timeout(std::time::Duration::from_secs(2), async {
         while rx.len() < 2 { tokio::task::yield_now().await; }
     }).await.unwrap();
     let pedir = pb::PedirCronica { peticion_id: "pagina".into(), ..Default::default() };
     w.tx.send(ComandoSesion::Cronica { sesion: 777, pedir }).await.unwrap();
-    // Sin persistencia, la respuesta se intenta antes de la siguiente orden del actor.
     let (respuesta, barrera) = oneshot::channel();
     w.tx.send(ComandoSesion::Admin(servidor::PeticionAdmin::Estado { respuesta })).await.unwrap();
     barrera.await.unwrap();

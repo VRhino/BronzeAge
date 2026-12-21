@@ -1,17 +1,3 @@
-//! Los mercenarios que crea y mueve el motor: sin cuenta, sin jugador detrás (diseño «mercenarios al motor», paso 4; Mercenarios_Por_Contrato §3.1). Nacen, esperan ofrecidos en su campamento y,
-//! al acabar su contrato, vuelven a él. No piensan: los despiertan los avisos de la puerta (el arranque de la partida y un jugador humano que entra al mundo), el tablón (se contrata o se retira a
-//! uno) y las citas de la cola (`SucesoContrato::Volver`); no hay bucle que los recorra.
-//!
-//! # Cuántos
-//! Cada campamento tiene como mínimo `minimoPorCampamento` ofrecidos: al arrancar la partida y siempre que uno deje el tablón nace otro hasta volver a él. Por cada
-//! jugador humano que entra al mundo nacen además `porJugadorHumano` en su campamento. Con más de `maximoPorCampamento` se retira el menos apto (`conducta::sobran`), que
-//! desaparece del mundo con todo lo suyo.
-//!
-//! # Volver
-//! Sin contrato, un mercenario del motor está en su campamento base (donde reside), ofrecido. Al acabar su contrato, si ya está dentro se ofrece al momento; si no, sale de donde esté (una plaza, un
-//! pueblo, una avanzada, otro campamento, un ejército) y viaja en columna a la puerta de su campamento, donde entra y se ofrece. Si el viaje se frustra (sin ruta, en batalla, interceptado), reintenta
-//! con una cita cada `reintentoVueltaMinutos`; la cita de la llegada comprueba además que llegó.
-
 use super::*;
 use crate::estado::{entidad_contrato, SucesoContrato};
 use ::mercenarios::conducta::{faltan, nombre, sobran, Aptitud};
@@ -20,30 +6,22 @@ use militar::heroe::{Controlador, Heroe};
 use militar::presencia::Ubicacion;
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// Los ofrecidos del tablón de `campamento`, por id.
     fn ofrecidos_de(&self, campamento: u32) -> Vec<u64> {
         self.estado.contratos.ofertas.iter().filter(|(_, o)| o.campamento == campamento).map(|(&h, _)| h).collect()
     }
 
-    // ───────────────────────────── Nacer ─────────────────────────────
-
-    /// La partida nace: cada campamento del artefacto tiene sus ofrecidos.
     pub(super) fn sembrar_mercenarios(&mut self, t: Instante) {
         for (campamento, _) in self.puertas_de_campamentos().collect::<Vec<_>>() {
             self.reponer_ofrecidos(t, campamento);
         }
     }
 
-    /// Un jugador humano entra al mundo por primera vez en `campamento`, donde nace: nacen en él los que dicen las reglas.
     pub(super) fn nacen_por_humano(&mut self, t: Instante, campamento: u32) {
         for _ in 0..self.estado.reglas.economia.contratos.aparicion.por_humano {
             self.nace_un_mercenario(t, campamento);
         }
     }
 
-    /// Nacen los que falten en el tablón de `campamento` para llegar al mínimo.
     pub(super) fn reponer_ofrecidos(&mut self, t: Instante, campamento: u32) {
         let minimo = self.estado.reglas.economia.contratos.aparicion.minimo as usize;
         for _ in 0..faltan(self.ofrecidos_de(campamento).len(), minimo) {
@@ -51,15 +29,13 @@ impl Nucleo {
         }
     }
 
-    /// Nace un mercenario del motor en `campamento`: nivel 1, rango `a_sueldo`, sin cuenta ni Facción, residente en el campamento y ofrecido en su tablón desde el primer instante, con su ficha y su leva propia.
-    /// Su nombre y su clase salen de la semilla del núcleo y su id: la misma partida da los mismos.
     fn nace_un_mercenario(&mut self, t: Instante, campamento: u32) {
         let mr = self.estado.reglas.economia.militar.clone();
         let (id, loadout) = (self.estado.siguiente_id, self.estado.siguiente_id + 1);
         self.estado.siguiente_id += 2;
         let clases: Vec<&String> = mr.objetos.clases.keys().collect();
         let clase = clases[(trazado::hash(self.semilla, "mercenario_clase", &[id as i64]) % clases.len() as u64) as usize];
-        // shortcut: la clase se reparte al azar determinista entre todas, sin equilibrarlas por campamento; equilibrar pide contar las de cada tablón, y se hará si el reparto se nota.
+        // shortcut: la clase se reparte al azar sin equilibrarlas por campamento, contar las de cada tablón si el reparto se nota.
         let heroe = Heroe::nuevo(&mr, id, Controlador::Bot, campamento, loadout, clase).expect("la clase sale del catálogo");
         self.estado.militar.insertar(HeroeNucleo::nuevo(heroe, "", None));
         let nombres = &self.estado.reglas.economia.contratos.aparicion.nombres;
@@ -74,9 +50,6 @@ impl Nucleo {
         self.ofrecer(t, id, campamento);
     }
 
-    // ───────────────────────────── Retirar ─────────────────────────────
-
-    /// Si el tablón de `campamento` pasa del máximo, se retira el menos apto.
     pub(super) fn limitar_ofrecidos(&mut self, t: Instante, campamento: u32) {
         let maximo = self.estado.reglas.economia.contratos.aparicion.maximo as usize;
         let ofrecidos = self.ofrecidos_de(campamento);
@@ -97,7 +70,6 @@ impl Nucleo {
         }
     }
 
-    /// Un mercenario ofrecido y dentro de su campamento desaparece del mundo con su ficha, su renombre, sus medallas, su tropa y todo lo que el estado guarda de él.
     fn retirar_del_mundo(&mut self, t: Instante, heroe: u64) {
         let oferta = self.estado.contratos.ofertas.remove(&heroe).expect("solo se retira a un ofrecido");
         let campamento = u64::from(oferta.campamento);
@@ -124,7 +96,6 @@ impl Nucleo {
         self.estado.misiones.duenos.remove(&Dueno::Heroe(heroe));
         self.estado.participacion.retain(|_, p| p.remove(&heroe).is_none() || !p.is_empty());
         self.estado.combate.destruidos.remove(&heroe);
-        // Sus citas pendientes (la de volver, las de sus plazos) mueren con la generación.
         self.estado.generaciones.subir(heroe);
         self.estado.generaciones.subir(entidad_contrato(heroe));
         self.tr.tocar(Clase::Heroe, heroe);
@@ -133,9 +104,6 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Escuadra, escuadras);
     }
 
-    // ───────────────────────────── Esperar y volver ─────────────────────────────
-
-    /// Pone a `heroe` en el tablón de `campamento` y, la primera vez, le da su ficha y su leva propia (§3.1, §8.3): devuelve sus escuadras nuevas. Con el tablón por encima del máximo, se retira al menos apto.
     pub(super) fn ofrecer(&mut self, t: Instante, heroe: u64, campamento: u32) -> Vec<u64> {
         self.estado.contratos.ofertas.insert(heroe, Oferta { campamento, desde: t });
         self.estado.contratos.fichas.entry(heroe).or_insert_with(::mercenarios::Ficha::nueva);
@@ -147,22 +115,18 @@ impl Nucleo {
         nuevas
     }
 
-    /// Acaba de llegar a su base: entró en su campamento y se ofrece de nuevo. Antes de ofrecerse repone gratis su tropa (§8.3).
     fn llega_a_su_base(&mut self, t: Instante, heroe: u64, campamento: u32) {
         self.emitir_nombrando(t, "mercenarios.de_vuelta", vec![], vec![heroe], vec![("heroe", heroe as i64), ("campamento", i64::from(campamento))]);
         self.reponer_tropa(t, heroe);
         self.ofrecer(t, heroe, campamento);
     }
 
-    /// Lo que hace un mercenario sin contrato que aún no está ofrecido en su campamento base: si ya está dentro, se ofrece; si no, sale de donde esté y viaja a su puerta, y a la llegada entra y
-    /// se ofrece. Lo despierta el fin de su contrato y la cita `Volver`. Una cita vieja (ya ofrecido, con otro contrato, desaparecido) no hace nada. Si no puede ahora, reintenta con una cita.
     pub(super) fn volver_a_casa(&mut self, t: Instante, mercenario: u64) {
         if self.estado.contratos.contratos.contains_key(&mercenario) || self.estado.contratos.ofertas.contains_key(&mercenario) {
             return;
         }
         let Some(base) = self.campamento_de_residencia(mercenario) else { return };
         let reintento = t + self.estado.reglas.economia.contratos.aparicion.reintento_vuelta;
-        // Una batalla en curso aplaza la salida: ni él ni su tropa se mueven hasta que acabe.
         if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {
             return self.citar_contrato(mercenario, SucesoContrato::Volver, reintento);
         }
@@ -178,7 +142,6 @@ impl Nucleo {
         if let Some(puerta) = puerta_del_lugar {
             self.salir_al_mapa(t, mercenario, puerta);
         }
-        // Va en una columna: sola, o con otros si el fin de su contrato no pudo separarlo.
         let Ok((mut id, e)) = self.columna_a_bordo(mercenario) else { return self.citar_contrato(mercenario, SucesoContrato::Volver, reintento) };
         if e.columna.participantes.len() > 1 {
             match self.separar_del_ejercito(t, mercenario) {

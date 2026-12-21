@@ -1,19 +1,11 @@
-//! La participación (mecánica 54, `Docs/Mechanics/Participacion.md`): los puntos de cada héroe en cada plaza. Aquí está lo puro: las cifras del bloque `PARTICIPACION`, el
-//! estado y su foto; de dónde salen los puntos y la proyección son de `nucleo::participacion`.
-//!
-//! Formato en la foto (desde BAN49, little endian de `codec`): `n u64 · n × (plaza u64 · m u64 · m × (héroe u64 · puntos u64))`.
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use std::collections::BTreeMap;
 
 pub const DOC_PARTICIPACION: &str = include_str!("../../../Docs/Mechanics/Participacion.md");
 
-/// Los puntos de cada origen (Participacion §2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reglas {
-    /// Por defender una plaza, un pueblo, una aldea o una caravana.
     pub defensa: u64,
-    /// Por ganar una batalla de cualquier tipo.
     pub batalla_ganada: u64,
 }
 
@@ -25,7 +17,6 @@ impl Reglas {
     }
 }
 
-/// Plaza → héroe → puntos. Solo hay plazas con algún punto.
 pub type EstadoParticipacion = BTreeMap<u64, BTreeMap<u64, u64>>;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoParticipacion) {

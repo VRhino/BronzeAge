@@ -1,5 +1,3 @@
-//! Página HTML del informe: cabecera, resumen, métricas, gráficos, mapa, anomalías y decisiones.
-
 use std::fmt::Write;
 
 use crate::{esc, graficos, num, semaforo, Anomalia, Causa, Decision, Informe, Metrica, Semaforo};
@@ -69,7 +67,6 @@ dl.params{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px
 dl.params dt{color:var(--suave)}dl.params dd{margin:0;font-weight:600;overflow-wrap:anywhere}
 "#;
 
-/// Símbolo y texto del semáforo, para no depender solo del color.
 fn etiqueta(s: Semaforo) -> (&'static str, &'static str) {
     match s {
         Semaforo::Verde => ("verde", "✔ Cumple"),
@@ -85,7 +82,6 @@ fn insignia(s: Semaforo) -> String {
     format!("<span class=\"sem {clase}\">{texto}</span>")
 }
 
-/// Valor con su unidad ("31,2 u").
 fn con_unidad(v: f64, unidad: &str) -> String {
     if unidad.is_empty() {
         num(v)
@@ -94,7 +90,6 @@ fn con_unidad(v: f64, unidad: &str) -> String {
     }
 }
 
-/// Rango esperado legible: «≥ 30 u», «5–15 u», «≤ 3 u».
 fn esperado(m: &Metrica) -> String {
     let texto = match (m.esperado_min, m.esperado_max) {
         (Some(a), Some(b)) if a == b => format!("= {}", num(a)),
@@ -110,7 +105,6 @@ fn esperado(m: &Metrica) -> String {
     }
 }
 
-/// Orden de aparición en la tabla: lo que falla primero.
 fn prioridad(s: Semaforo) -> u8 {
     match s {
         Semaforo::Rojo => 0,
@@ -159,7 +153,7 @@ fn resumen(i: &Informe) -> String {
 
 fn tabla_metricas(i: &Informe) -> String {
     let mut filas: Vec<(Semaforo, &Metrica)> = i.metricas.iter().map(|m| (semaforo(m), m)).collect();
-    filas.sort_by_key(|(s, _)| prioridad(*s)); // estable: conserva el orden original dentro de cada color
+    filas.sort_by_key(|(s, _)| prioridad(*s));
     let mut o = String::from(
         "<section><h2>Métricas</h2><div class=\"tabla\"><table><thead><tr><th>Métrica</th><th>Esperado</th><th>Medido</th><th>Estado</th><th>Origen</th><th>Nota</th></tr></thead><tbody>",
     );
@@ -231,7 +225,7 @@ fn decision(d: &Decision) -> String {
         let _ = write!(o, "<p>{}</p>", esc(&d.contexto));
     }
     let mut opciones: Vec<_> = d.opciones.iter().collect();
-    opciones.sort_by_key(|op| !op.recomendada); // estable: la recomendada va primera
+    opciones.sort_by_key(|op| !op.recomendada);
     o.push_str("<ol class=\"opciones\">");
     for op in opciones {
         let (clase, marca) = if op.recomendada {
@@ -265,7 +259,6 @@ fn seccion_parametros(i: &Informe) -> String {
     o + "</dl></div></section>"
 }
 
-/// Página HTML completa y autónoma (CSS y SVG en línea, sin scripts).
 pub fn renderizar(i: &Informe) -> String {
     format!(
         "<!doctype html><html lang=\"es\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Informe: {}</title><style>{CSS}</style></head><body><main>{}{}{}{}{}{}{}{}</main></body></html>",

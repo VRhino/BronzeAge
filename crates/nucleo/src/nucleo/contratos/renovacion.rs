@@ -1,14 +1,9 @@
-//! La renovación automática del contrato personal y los avisos de su vencimiento (Mercenarios_Por_Contrato §3.5). Renovar a mano, también a distancia, es `prorrogar_contrato`
-//! ([`Nucleo::prorrogar_contrato`]); aquí está lo que lo hace solo al vencer y lo que avisa antes.
-
 use super::firma::Bolsa;
 use super::*;
 use ::mercenarios::contrato::renombre_del_plazo;
 use base::MS_POR_MINUTO;
 
 impl Nucleo {
-    /// `configurar_renovacion` (§3.5): el comandante enciende la renovación automática del contrato personal de `mercenario` con `plazo` días, o la apaga sin plazo. Repetir el estado vigente
-    /// no cambia nada.
     pub(super) fn configurar_renovacion(&mut self, p: &Peticion, heroe: u64, mercenario: u64, plazo: Option<u8>) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
@@ -34,9 +29,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// Vence el plazo del contrato de `mercenario` en `t` y tiene la renovación automática encendida: si su comandante tiene en monedas la tarifa del plazo elegido (con el descuento de
-    /// lealtad de hoy) lo renueva, como una prórroga pagada con las monedas. Devuelve si lo renovó; si no, el contrato vence. Una renovación automática solo paga con monedas, que es la
-    /// única forma que el contrato personal admite a distancia. Un fin aplazado por una batalla no se renueva.
     pub(super) fn renovar_solo(&mut self, t: Instante, mercenario: u64) -> bool {
         let Some(&plazo) = self.estado.contratos.renovacion_auto.get(&mercenario) else { return false };
         let Some(c) = self.estado.contratos.contratos.get(&mercenario).filter(|c| c.fin_aplazado.is_none()).cloned() else { return false };
@@ -48,14 +40,11 @@ impl Nucleo {
         true
     }
 
-    /// Programa los avisos al comandante antes de que venza el contrato personal de `mercenario` en `vence`: uno por cada hora de `avisosHoras` que aún no haya pasado en `ahora`.
     pub(super) fn citar_avisos(&mut self, mercenario: u64, vence: Instante, ahora: Instante) {
         let citas: Vec<Instante> = self.estado.reglas.economia.contratos.lealtad.avisos.iter().map(|antes| vence - antes).filter(|&en| en > ahora).collect();
         citas.into_iter().for_each(|en| self.citar_contrato(mercenario, SucesoContrato::Aviso, en));
     }
 
-    /// Llega una cita de aviso (`SucesoContrato::Aviso`): si el contrato personal sigue venciendo justo las horas de un aviso después de `t`, se lo dice al comandante. Una cita vieja (el
-    /// vencimiento se movió con una renovación, o el contrato acabó) no encuentra lo que falta y no hace nada.
     pub(super) fn aviso_de_vencimiento(&mut self, mercenario: u64, t: Instante) {
         let Some(c) = self.estado.contratos.contratos.get(&mercenario).filter(|c| c.es_personal()) else { return };
         let (Some(vence), Some(comandante)) = (c.vence, c.comandante()) else { return };

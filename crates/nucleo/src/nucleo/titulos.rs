@@ -1,36 +1,16 @@
-//! Los títulos de prestigio, la Liga y el Gran Rey (sistema 5, tanda 5F; Diplomacia_Facciones §5.7 y §7, Doc 2.3 y 2.9). Sin beneficio mecánico: los cantan los Aedas.
-//!
-//! # Por eventos, sin tick
-//! Un solo plazo **global** en la cola (`Carga::Titulos`, entidad `entidad_titulos`, prioridad 10: después de todo lo del mismo instante), a `TITULOS.cadenciaMinutos` del momento en que se arma.
-//! Se arma cuando pasa algo en el mundo —una orden aceptada o un evento de la cola que no sea él mismo— y no hay otro pendiente (`Estado::titulos_en`); al vencer no se rearma: lo hará lo siguiente
-//! que pase. Un mundo quieto (o sin Facciones) no deja nada en la cola; uno con plazas, cuyo paso de minuto cambia el oro de todas, recalcula cada `cadenciaMinutos` (C15, decisión 12 del plan).
-//!
-//! # Lo que se mide
-//! De cada Facción como entidad, en el orden de sus ids (desempata el primero, como el orden de la lista del TypeScript): sus plazas y la población total de ellas, el oro de sus almacenes en
-//! unidades, los soldados de todas las escuadras de todos sus ciudadanos (estén donde estén) y, desde 6E, el mecenazgo: sus épicas cumplidas × 10 más los Aedas residentes de sus plazas («Mecenas de los Aedas»). La Liga y el Gran
-//! Rey salen de las relaciones activas (`politica::liga`), bajo demanda: no se guardan. Se guardan los títulos de la última evaluación (`Politica::titulos`, foto), con los que se calcula
-//! (la aspirante solo le quita un título a la poseedora si la supera en `TITULOS.margenAspirante`, P2) y se narra la siguiente
-//! (`titulo.nace`, `titulo.cambia_manos`, hechos públicos que la crónica canta; nada cuando un título desaparece). Un título que cambia de poseedor o de valor, nace o desaparece se toca en el
-//! registro (`Clase::Titulo`, id = su posición en `TituloId::TODOS`): viaja a la `VISTA` de todos y a `ADMIN`.
-
 use super::*;
 use crate::estado::{entidad_titulos, Dato, PRIO_TITULOS};
 use politica::titulos::{Cambio as CambioDeTitulo, Medida, Titulo, TituloId};
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// Los títulos de la última evaluación.
     pub fn titulos(&self) -> &[Titulo] {
         &self.estado.politica.titulos
     }
 
-    /// Las Ligas de ahora (§5.7): componentes conexas de las relaciones activas entre Facciones que existen, con su Gran Rey.
     pub fn ligas(&self) -> Vec<politica::liga::Liga> {
         politica::liga::ligas(&self.estado.politica.relaciones, self.estado.politica.facciones.iter().map(|f| f.id))
     }
 
-    /// Lo que se mide de cada Facción como entidad para los títulos, en el orden de sus ids.
     pub fn medidas_de_titulos(&self) -> Vec<Medida> {
         let e = &self.estado;
         e.politica
@@ -45,16 +25,12 @@ impl Nucleo {
                     poblacion: plazas.iter().map(|a| a.economia.poblacion.total()).sum(),
                     oro: plazas.iter().map(|a| a.economia.almacen.cantidad(asentamiento::Recurso::Oro) / base::UNIDAD).sum(),
                     soldados,
-                    // Épicas cumplidas × 10 + Aedas residentes (6E, Doc 2.9).
                     mecenas: self.mecenazgo(f.id),
                 }
             })
             .collect()
     }
 
-    // ───────────────────────────── El plazo ─────────────────────────────
-
-    /// Arma el plazo de los títulos si no hay uno pendiente y hay alguna Facción: lo llama todo lo que pasa en el mundo salvo el propio plazo.
     pub(super) fn armar_titulos(&mut self, t: Instante) {
         if self.estado.titulos_en.is_some() || self.estado.politica.facciones.iter().next().is_none() {
             return;
@@ -65,7 +41,6 @@ impl Nucleo {
         self.estado.titulos_en = Some(en);
     }
 
-    /// Vence el plazo: se recalculan los títulos con lo de ahora y se narran los cambios.
     pub(super) fn recalcular_titulos(&mut self, t: Instante) {
         self.estado.titulos_en = None;
         let margen = self.estado.reglas.economia.politica.margen_titulos;

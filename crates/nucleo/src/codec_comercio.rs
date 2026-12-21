@@ -1,24 +1,3 @@
-//! Serialización canónica del comercio (`EstadoComercio`) para el hash y las fotos. Cada estructura se desestructura **entera** (sin `..`):
-//! si el crate `comercio` añade un campo, esto deja de compilar y obliga a decidir cómo se guarda.
-//!
-//! Formato (little endian, el de `codec`): `siguiente_acuerdo u64 · siguiente_orden u64 · siguiente_caravana u64 ·
-//! acuerdos{n u64 · n × acuerdo} · libro{órdenes{n u64 · n × orden} · historial{ídem}} · flota{n u64 · n × caravana} ·
-//! reputación{n u64 · n × (facción u32, valor i64, t0 i64, alianzas u32)} · última caravana{n u64 · n × (plaza u64, instante i64)} ·
-//! red{aristas{n u64 · n × (x0,y0,x1,y1 i64)} · rutas{n u64 · n × (origen u32, destino u32, facción u32, aristas{n u64 · n × arista}, último
-//! lanzamiento i64)}} · reparto{n u64 · n × (plaza u64, instante i64)} · mercenarios{contadores{carga} · repone{carga} (BAN27) · repone_en i64 · stock{n u64 · n ×
-//! (campamento u32, carga)} · pulso opt_i64} · rutas de acarreo{n u64 · n × (pueblo u64, facción u32, puntos{n u64 · n × punto}, costes{n u64 · n × i64}, paradas{n u64 · n × (ciudad u32, distancia i64)})} (BAN42) · carros libres{n u64 · n × (plaza u64, carros{n u64 · n × (tipo u8, animal u8)})} · llamadas a casa{n u64 · n × (caravana u64, por u64, vence i64)} (BAN79) · caravanas perdidas{n u64 · n × (plaza u64, perdidas{n u64 · n × (caravana u64, nombre texto, tipo u8, causa u8, posición punto, carga, carros u32, en i64)})} (BAN82) · flujo neto{n u64 · n × (menor u32, mayor u32, recurso u8, desde i64, valor i64)} · importado{n u64 · n × (plaza u64, recurso u8, desde i64, valor i64)}`. El carro (`suministro`) y las caravanas adjuntas de cada columna viajan con la columna
-//! (`estado`); la residencia, el almacén personal y el cupo diario de cada comprador, con su héroe (`codec_militar`).
-//! Un acuerdo: `id u64 · a u32 · b u32 · líneas_a{n u64 · n × (recurso u8, total i64, entregada i64)} · líneas_b · creado_en i64 ·
-//! aceptado_en opt_i64 · expira_en i64 · estado u8 · propuesto_por opt_u64 (BAN83)`. Una orden: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 ·
-//! precio i64 · apartado i64 · creado_en i64 · expira_en i64 · estado u8`. Una carga: `n u64 · n × (recurso u8, cantidad i64)`. Una caravana: `id u64 ·
-//! tipo u8 · origen u32 · destino opt_u64 · contenido{carga} · carros{n u64 · n × (tipo u8, animal u8: 255 ninguno)} · estado u8 ·
-//! posición · ruta{n u64 · n × punto} · costes{n u64 · n × i64} · plan{bool · generación u32 · n u32 · n × (punto, instante i64)} · peajes{n u64 · n × (ciudad u32,
-//! progreso i64)} · escalas{n u64 · n × (plaza u32, entra i64, sale i64)} (BAN68) · origen_acuerdo{bool · id u64 · lado u8} · prepara_hasta opt_i64 · escolta{n u64 · n × (id u64, héroe u64, liderazgo
-//! i64)} · escolta_mercenarios{n u64 · n × héroe u64} (mercenarios en la escolta, 2026-12-07) · reservada_manual bool · anfitriona opt_u64 · antes_de_batalla u8 (255 ninguno) · pausada_desde opt_i64 · de_campamento bool · encargo{bool · modo u8 ·
-//! destino u32 · salir_en opt_i64 · parada del origen · parada del destino · vueltas u32 · punta u8 · fase u8 · fin_paso opt_i64 · cancelado bool · inicio_paso opt_i64 · detener bool (estos dos desde BAN56) · llego_en opt_i64 (BAN67) · mas{n u64 · n × (plaza u32, parada)} · tramo u8 (BAN69)} (BAN52) · nombre texto (BAN55) · ultima_salida i64 · protegida_hasta opt_i64`.
-//! Una parada: `recoger{n u64 · n × (recurso u8, cantidad i64, precio_max opt_i64)} · esperar_existencias bool · dejar{n u64 · n × (recurso u8, tope opt_i64,
-//! precio_min opt_i64)} · desechar_sobrante bool`.
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{recurso_a_u8, recurso_de_u8};
 use crate::estado_comercio::{CausaPerdida, CaravanaPerdida, EstadoComercio, EstadoMercenarios, Llamada, RutaAcarreo, Trazado};
@@ -487,7 +466,6 @@ fn encargo_leer(r: &mut Lector) -> Result<Encargo, ErrorFormato> {
     Ok(Encargo { modo, destino, salir_en, en_origen, en_destino, vueltas, punta, fase, fin_paso, cancelado, inicio_paso, detener, llego_en, mas, tramo })
 }
 
-/// Las paradas de después del destino de una orden de encargo: `n u64 · n × (plaza u64, parada)`.
 pub(crate) fn mas_escribir(w: &mut Escritor, mas: &[(u64, Parada)]) {
     w.u64(mas.len() as u64);
     for (plaza, parada) in mas {
@@ -863,7 +841,6 @@ mod pruebas {
     use asentamiento::Recurso;
     use base::Punto;
 
-    /// Un estado de comercio con una sola caravana.
     fn estado_con(c: Caravana) -> EstadoComercio {
         EstadoComercio { flota: vec![c], ..EstadoComercio::default() }
     }
@@ -874,8 +851,6 @@ mod pruebas {
         w.0
     }
 
-    /// Un envío a medio ciclo con todos los campos del encargo en uso: hora de salida, las dos paradas con líneas de recoger y de dejar (con y sin tope, con y sin precio) y los dos
-    /// interruptores, una vuelta hecha, esperando en el destino mientras carga, con su fin de paso y cancelado.
     fn encargo_completo() -> Encargo {
         let linea_recoger = |recurso, cantidad, precio_max| LineaRecoger { recurso, cantidad, precio_max };
         let linea_dejar = |recurso, tope, precio_min| LineaDejar { recurso, tope, precio_min };

@@ -1,8 +1,3 @@
-//! Ascenso de nivel de asentamiento (Doc 4.5, Economia_Construccion §11): lo pide el Gobernador, de uno en uno, con una obra de
-//! ascenso que se paga entera al empezar. Hacen falta a la vez los requisitos, el cupo de la Facción y el coste en el almacén. Todos los
-//! bloqueos se informan juntos. La solvencia en el nivel nuevo ya no bloquea (autor, 2026-11-10: una plaza que vive del comercio no
-//! podría crecer): es una advertencia, [`Asentamiento::insolvencia_de_ascenso`].
-
 use crate::asentamiento::{Ascenso, Asentamiento, Evento, Exterior};
 use crate::catalogo::Tipo;
 use crate::datos::{por, Reglas};
@@ -19,28 +14,20 @@ pub enum Bloqueo {
     AscensoEnCurso,
     FaltaPoblacion,
     FaltanEdificios,
-    /// Falta el pueblo activo (aldea agrícola o extractor) que pide el nivel (el 2).
     FaltaPueblo,
-    /// La plaza no come entera la cesta del nivel al que sube (Economia_Construccion §11.2).
     SinCesta,
     SinCupoDeFaccion,
     RecursosInsuficientes,
 }
 
-/// Un recurso del mantenimiento del nivel nuevo que lo que llega por minuto no cubre (en milésimas por minuto).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Insolvencia {
     pub recurso: Recurso,
-    /// El ingreso bruto por minuto, con el acarreo de media desde que llega.
     pub llega: Mil,
-    /// El mantenimiento por minuto en el nivel nuevo.
     pub pide: Mil,
 }
 
 impl Asentamiento {
-    /// Ingreso bruto por minuto de un recurso (producción de los edificios y, para el oro, la recaudación). Es bruto a propósito: no
-    /// descuenta lo que gasten recetas o tropas. Lo que llega por acarreo cuenta como la media de lo que **ingresó** en el almacén en las
-    /// últimas 24 h (Doc 4.5, decidido el 2026-10-19): con el almacén lleno un pueblo no hace solvente a nadie. `t` es el instante de la pregunta.
     fn ingreso_bruto(&self, t: Instante, r: &Reglas, x: &Exterior, recurso: Recurso) -> Mil {
         let (p, a, _) = self.poblacion.enteros();
         let mano = produccion::mano_de_obra(&r.catalogo, &self.edificios, p, a, self.trabajadores_de_pueblos(r));
@@ -65,13 +52,10 @@ impl Asentamiento {
         total
     }
 
-    /// Mantenimiento que pagaría en el nivel `objetivo` (con ese nivel como operativo).
     fn mantenimiento_en(&self, r: &Reglas, x: &Exterior, objetivo: u32) -> Costo {
         mantenimiento::coste(&r.mantenimiento, &self.edificios, self.elementos_de_mapa_activos(), objetivo, x.distancia_capital, &recintos::upkeep(&r.muralla, &self.recintos))
     }
 
-    /// Todos los bloqueos para pedir la subida al nivel siguiente (vacío = se puede). `sin_cupo_de_faccion`: la Facción ya ocupa todo su cupo del nivel objetivo
-    /// (`CUPO_NIVEL_ASENTAMIENTO`, que da el nivel de Facción: lo calcula quien conoce la Facción, `politica::nivel::cupo_nivel`, desde 5C).
     pub fn bloqueos_de_ascenso(&self, r: &Reglas, sin_cupo_de_faccion: bool) -> Vec<Bloqueo> {
         let objetivo = self.nivel + 1;
         let mut b = vec![];
@@ -102,9 +86,6 @@ impl Asentamiento {
         b
     }
 
-    /// La advertencia de solvencia del nivel siguiente (autor, 2026-11-10; hasta entonces era el bloqueo `ascenso.insolvente`): los recursos
-    /// del mantenimiento de ese nivel que lo que llega por minuto ([`Self::ingreso_bruto`], con el acarreo de media) no cubre, con lo que llega
-    /// y lo que pide. No impide subir; vacía en el nivel máximo.
     pub fn insolvencia_de_ascenso(&self, t: Instante, r: &Reglas, x: &Exterior) -> Vec<Insolvencia> {
         let objetivo = self.nivel + 1;
         if self.nivel >= r.nivel.nivel_maximo {
@@ -117,7 +98,6 @@ impl Asentamiento {
             .collect()
     }
 
-    /// `iniciarAscenso`: si no hay bloqueos, cobra el coste entero del almacén y fija la obra.
     pub fn solicitar_ascenso(&mut self, t: Instante, r: &Reglas, sin_cupo_de_faccion: bool, ev: &mut Vec<Evento>) -> Result<(), Vec<Bloqueo>> {
         let bloqueos = self.bloqueos_de_ascenso(r, sin_cupo_de_faccion);
         if !bloqueos.is_empty() {
@@ -126,14 +106,12 @@ impl Asentamiento {
         let objetivo = self.nivel + 1;
         let a = &r.nivel.ascenso[&objetivo];
         self.almacen.pagar(&a.costo);
-        // Por el factor de construcción de la plaza (Vía Rápida), al arrancar, como cualquier obra (2026-11-15, pedido del autor).
         let completa_en = t + self.minutos_de_obra(r, a.obra_minutos) * MS_POR_MINUTO;
         self.ascenso = Some(Ascenso { nivel_objetivo: objetivo, iniciado_en: t, completa_en });
         ev.push(Evento::AscensoIniciado { objetivo, completa_en });
         Ok(())
     }
 
-    /// `avanzarAscenso`: al vencer, sube el nivel alcanzado y, solo si no estaba degradado, también el operativo.
     pub(crate) fn terminar_ascenso(&mut self, t: Instante, ev: &mut Vec<Evento>) {
         let Some(a) = self.ascenso else { return };
         if t < a.completa_en {

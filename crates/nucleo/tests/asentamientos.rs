@@ -1,7 +1,3 @@
-//! La economía de las plazas dentro del núcleo (Economia_Construccion): cada plaza fundada vive sola, un minuto de mundo por evento,
-//! se guarda en las fotos y reacciona a las órdenes. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las
-//! pruebas que lo necesitan se omiten si no está.
-
 mod comun;
 use asentamiento::catalogo::Tipo;
 use asentamiento::{Cargo, Recurso};
@@ -15,7 +11,6 @@ const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 const DIA: i64 = 24 * HORA;
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static (Arc<Mundo>, Arc<Rutas>)> {
     comun::real::mundo()
 }
@@ -34,7 +29,6 @@ macro_rules! con_mundo {
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// Las reglas por defecto sin acoso ni anillo de bandidos: estos tests miden otra cosa y se calibraron sin ellos (los de `combate.rs` miden los bandidos).
 fn sin_bandidos() -> Reglas {
     let mut r = Reglas::default();
     let b = &mut std::sync::Arc::make_mut(&mut r.economia.combate).bandidos;
@@ -54,7 +48,6 @@ fn admin(id: &str, c: Comando) -> Peticion {
     Peticion::nueva("admin", id, c).de_admin()
 }
 
-/// La dueña de las plazas de estas pruebas (5E: sus órdenes de plaza, como administración: `comun::como_dueno`).
 fn ana(id: &str, c: Comando) -> Peticion {
     comun::como_dueno(Peticion::nueva("ana", id, c))
 }
@@ -64,7 +57,6 @@ fn campamento(m: &Mundo, i: usize) -> Punto {
     Punto::new(p.x, p.y)
 }
 
-/// Primer punto fundable en anillos alrededor del campamento `i` (verde: con bosque y piedra en la zona inicial).
 fn sitio(n: &Nucleo, m: &Mundo, i: usize, r: i64, grado0: i64, faccion: u32, exigir_verde: bool) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| r + k * 10_000) {
@@ -80,7 +72,6 @@ fn sitio(n: &Nucleo, m: &Mundo, i: usize, r: i64, grado0: i64, faccion: u32, exi
     panic!("sin sitio fundable cerca del campamento {i}");
 }
 
-/// Un sitio verde con mucho bosque a 10 u (al menos 6 parcelas): una plaza que no cae en ruinas por falta de madera.
 fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
@@ -94,7 +85,6 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     panic!("sin sitio rico cerca del campamento {i}");
 }
 
-/// Una columna de `faccion` en `p` con caravana, que funda en `t`; devuelve el id de la plaza.
 fn fundar_en(n: &mut Nucleo, t: Instante, nombre: &str, faccion: u32, p: Punto) -> u64 {
     let e = n.crear_ejercito(t, "ana", faccion, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(t, admin(&format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e })).aceptada());
@@ -110,7 +100,6 @@ fn codigo(r: &nucleo::Respuesta) -> &'static str {
     }
 }
 
-/// Eventos de crónica con ese código: `(instante, plazas, datos)`.
 type Hecho = (Instante, Vec<u64>, Vec<(&'static str, i64)>);
 
 fn eventos(n: &Nucleo, codigo: &str) -> Vec<Hecho> {
@@ -121,26 +110,22 @@ fn tipo_idx(t: Tipo) -> i64 {
     t as u8 as i64
 }
 
-/// Un «jugador» que cada hora pide la subida de nivel de la plaza (si algo lo bloquea, la orden se rechaza y no deja rastro).
 fn hora_de_jugador(n: &mut Nucleo, id: u64, hora: i64) {
     let t = hora * HORA;
     n.avanzar_hasta(t);
     n.aplicar_en(t, ana(&format!("asc{id}-{hora}"), Comando::SolicitarAscenso { asentamiento: id }));
 }
 
-// ───────────────────────────── 1. La plaza vive sola ─────────────────────────────
-
 #[test]
 fn una_plaza_vive_sola_construye_crece_y_sube_al_nivel_2() {
     let m = con_mundo!();
     let mut n = nuevo(m);
     let p = sitio(&n, &m.0, 0, 50_000, 0, 1, true);
-    let fundada = 90_123; // una fase que no es múltiplo de minuto: los pasos caen en `fundado_en + k·60 s`
+    let fundada = 90_123;
     let id = fundar_en(&mut n, fundada, "a", 1, p);
     let mut poblacion_al_pedir = None;
     for hora in 2..=12 * 24 {
         hora_de_jugador(&mut n, id, hora);
-        // El nivel 2 pide comer carne (Economia_Construccion §11.2): el jugador la compra cada hora y la plaza la come el minuto siguiente.
         assert!(n.aplicar_en(hora * HORA, admin(&format!("carne{hora}"), Comando::DarRecursos { asentamiento: id, recurso: Recurso::Carne, cantidad: 300_000 })).aceptada());
         let eco = n.economia(id).expect("la plaza sigue viva");
         if poblacion_al_pedir.is_none() && eco.ascenso.is_some() {
@@ -148,11 +133,9 @@ fn una_plaza_vive_sola_construye_crece_y_sube_al_nivel_2() {
             poblacion_al_pedir = Some(p + a + n);
         }
         if hora == 2 {
-            // La piedra del mantenimiento del nivel 2 sale de un pueblo de cantera (2026-11-01): el jugador lo levanta enseguida.
             comun::levantar_cantera(&mut n, "ana", id).expect("hay piedra en la zona");
         }
         if hora == 24 {
-            // El nivel 2 pide un pueblo activo; el jugador levanta además la aldea agrícola el primer día (en el nivel 1 caben dos).
             comun::levantar_aldea(&mut n, "ana", id).expect("hay sitio fértil para la aldea");
         }
     }
@@ -163,13 +146,11 @@ fn una_plaza_vive_sola_construye_crece_y_sube_al_nivel_2() {
     assert!(de_tipo(Tipo::Lenera) >= 1 && de_tipo(Tipo::Cantera) == 0, "construye su Leñera sola, y ninguna Cantera: {completados:?}");
     assert!(eventos(&n, "asentamiento.nivel_subio").iter().any(|(_, _, d)| d.contains(&("nivel", 2))), "sube al nivel 2 pidiéndolo");
     assert_eq!((eco.nivel, eco.nivel_actual()), (2, 2));
-    // El nivel 2 pide 400 de población total (desde el 2026-12-16; antes 400 pesants); el gate de 399 frente a 400 lo fija `asentamiento` (`nivel.rs`).
     let pedidos = n.estado().reglas.economia.datos.nivel.requisitos[&2].poblacion;
     assert_eq!(pedidos, 400);
     assert!(poblacion_al_pedir.is_some_and(|p| p >= pedidos), "se pidió la subida con {poblacion_al_pedir:?} habitantes");
     assert!(eco.poblacion.pesants > 20, "la población crece: {}", eco.poblacion.pesants);
     assert!(eco.almacen.cantidad(Recurso::Madera) >= 0);
-    // Los pasos de minuto caen en `fundado_en + k·60 s`, mirando o no; lo que acaba no espera al paso: cae en el instante exacto que dijo al empezar.
     let necesidades = eventos(&n, "construccion.necesidad_detectada");
     assert!(!necesidades.is_empty(), "alguna necesidad detectada que comprobar");
     for (en, ..) in necesidades {
@@ -185,11 +166,9 @@ fn una_plaza_vive_sola_construye_crece_y_sube_al_nivel_2() {
     let subidas = eventos(&n, "asentamiento.nivel_subio");
     assert!(!subidas.is_empty() && subidas.iter().all(|(en, ..)| promesas.contains(en)), "el nivel sube en el milisegundo de su obra: {subidas:?} frente a {promesas:?}");
     assert!(subidas.iter().any(|(en, ..)| (en - fundada) % MIN != 0), "el ascenso se pidió a una hora en punto y acaba a esa hora más sus minutos: no cae en el paso de minuto de la plaza");
-    // La zona creció 1 unidad por edificio completado, sin pasar del techo del nivel alcanzado; el tiempo solo no la agranda.
     let r = &n.estado().reglas.territorio;
     let esperado = (r.radio_inicial + completados.len() as i64 * r.crecimiento_por_edificio).min(r.techo(2));
     assert_eq!(n.radio_zona(id), Some(esperado));
-    // La experiencia de Facción (5C): 1 por edificio completado y 30 × 2 por el ascenso, en el instante de cada uno; la primera plaza no da nada. El nivel sale de ella.
     let xp = eventos(&n, "faccion.experiencia");
     let por = |motivo: i64| xp.iter().filter(|(_, _, d)| dato(d, "motivo") == Some(motivo)).map(|(_, _, d)| dato(d, "cantidad").unwrap()).collect::<Vec<_>>();
     assert_eq!(por(4), vec![1_000; completados.len()], "un punto por edificio completado");
@@ -200,13 +179,11 @@ fn una_plaza_vive_sola_construye_crece_y_sube_al_nivel_2() {
     let nivel = politica::nivel::nivel(&n.estado().reglas.economia.politica.nivel, experiencia);
     assert_eq!(n.nivel_de_faccion(1), nivel);
     assert_eq!(eventos(&n, "faccion.nivel_subio").len() as u32, nivel - 1, "un aviso por umbral cruzado");
-    // Cada edificio ligado a un yacimiento tiene tomado su sitio: parcelas y nodos reclamados cuadran con las fuentes.
     use asentamiento::edificio::Fuente;
     let a = &n.estado().asentamientos[&id];
     let parcelas: std::collections::BTreeSet<u32> = eco.edificios.iter().filter_map(|e| if let Some(Fuente::Parcela(p)) = e.fuente { Some(p) } else { None }).collect();
     assert_eq!(a.parcelas, parcelas);
     assert!(n.estado().nodos_reclamados.values().all(|&dueno| dueno == id) && !n.estado().nodos_reclamados.is_empty());
-    // El stock de la piedra extraída es estado del núcleo.
     assert!(!n.estado().yacimientos.is_empty());
 }
 
@@ -216,29 +193,21 @@ fn un_paso_sin_novedades_no_sube_la_version() {
     let mut n = nuevo(m);
     let p = sitio(&n, &m.0, 0, 50_000, 0, 1, true);
     let id = fundar_en(&mut n, 0, "a", 1, p);
-    // Con la auto-construcción pausada y sin obras, los primeros minutos solo mueven ritmos (población, comida, almacén).
     assert!(n.aplicar_en(0, admin("pausa", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true })).aceptada());
     let (v, h) = (n.version(), n.hash_estado());
     n.avanzar_hasta(5 * MIN);
     assert_eq!(n.version(), v, "los ritmos no cierran versión");
     assert_ne!(n.hash_estado(), h, "pero el estado sí cambia (población, comida, mantenimiento)");
-    // Las citas iniciales de bandidos (una por campamento de mercenarios y una por plaza) se agotan en los primeros minutos; después queda un paso por minuto. El plazo de los títulos (5F)
-    // vence a los 10 minutos de lo primero que pasó y se rearma en el paso siguiente: entre los minutos 10 y 15 no hay ninguno. La tabla de precios de mercado se rehace una vez por
-    // minuto mientras el mundo se mueve (su plazo global, 2026-10-27).
     n.avanzar_hasta(10 * MIN);
     let antes = n.metricas().eventos;
     n.avanzar_hasta(15 * MIN);
     assert_eq!(n.metricas().eventos - antes, 10, "un paso de la plaza y uno de la tabla de precios por minuto");
 }
 
-// ───────────────────────────── 2. Determinismo ─────────────────────────────
-
-/// Dos plazas, tres días, órdenes a horas fijas; `avanzar` decide cómo se trocea el avance entre órdenes.
 fn correr(m: &M, semilla: u64, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> Nucleo {
     correr_con(m, semilla, false, avanzar).0
 }
 
-/// Lo mismo, con o sin sesiones (`seguir_pertenencias`, que es lo que hace el actor al arrancar), y con la versión del mundo al llegar cada hora.
 fn correr_con(m: &M, semilla: u64, sesiones: bool, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> (Nucleo, Vec<u64>) {
     let mut n = Nucleo::nuevo(arranque(m, semilla));
     let (pa, pb) = (sitio(&n, &m.0, 0, 50_000, 0, 1, true), sitio(&n, &m.0, 3, 50_000, 0, 2, true));
@@ -271,9 +240,7 @@ fn mismas_ordenes_dan_el_mismo_hash_y_da_igual_como_se_trocee_el_avance() {
     let m = con_mundo!();
     let normal = correr(m, 3, &|n, t| n.avanzar_hasta(t));
     assert_eq!(normal.hash_estado(), correr(m, 3, &|n, t| n.avanzar_hasta(t)).hash_estado(), "repetible");
-    // Sin avances intermedios (solo el que hace cada orden al entrar): el modo acelerado de un golpe.
     assert_eq!(normal.hash_estado(), correr(m, 3, &|_, _| {}).hash_estado());
-    // En pasos pequeños e irregulares (como el modo en vivo con pulsos).
     let a_trozos = correr(m, 3, &|n, t| {
         let ahora = n.ahora();
         for s in 1..=5 {
@@ -284,8 +251,6 @@ fn mismas_ordenes_dan_el_mismo_hash_y_da_igual_como_se_trocee_el_avance() {
     assert_ne!(normal.hash_estado(), correr(m, 4, &|n, t| n.avanzar_hasta(t)).hash_estado(), "otra semilla, otro mundo");
 }
 
-/// 4H T3c (decisión del autor 2026-10-23): lo que el paso de minuto cambia dentro de la plaza lleva su propia secuencia y no sube la versión del mundo, así que el contador `version` y el hash son los mismos
-/// con sesiones que sin ellas (antes, con ellas el paso cerraba una versión por plaza y minuto y una repetición del registro sin sesiones acababa en otra versión).
 #[test]
 fn la_version_y_el_hash_son_los_mismos_con_sesiones_y_sin_ellas() {
     let m = con_mundo!();
@@ -294,7 +259,6 @@ fn la_version_y_el_hash_son_los_mismos_con_sesiones_y_sin_ellas() {
     assert_eq!(v_sin, v_con, "la versión del mundo al llegar cada hora");
     assert_eq!((sin.version(), sin.hash_estado()), (con.version(), con.hash_estado()));
     assert!(sin.version() > 0 && sin.version() < 3 * 24 * 60, "las órdenes y los sucesos suben versión, no los 4.320 pasos de minuto: {}", sin.version());
-    // La secuencia interior, en cambio, es la misma y cuenta los pasos: la plaza `a` se fundó en 0 y la `b` cinco milisegundos después de los 17 minutos.
     let plazas: Vec<u64> = sin.estado().asentamientos.keys().copied().collect();
     for id in plazas {
         assert_eq!(sin.version_interior(id), con.version_interior(id));
@@ -303,15 +267,12 @@ fn la_version_y_el_hash_son_los_mismos_con_sesiones_y_sin_ellas() {
     }
 }
 
-// ───────────────────────────── 3. Recuperación desde foto ─────────────────────────────
-
 #[test]
 fn una_simulacion_de_dias_con_fotos_y_recuperacion_a_mitad_da_el_mismo_hash() {
     let m = con_mundo!();
     let dir = tempfile::tempdir().unwrap();
     let ajustes = Ajustes { foto_cada: 0, latido_ms: 0, ..Ajustes::default() };
     let con = |ajustes: Ajustes| Arranque { ajustes, ..arranque(m, 9) };
-    // Las mismas órdenes, con y sin interrupción.
     let tramo = |n: &mut Nucleo, ids: (u64, u64), desde: i64, hasta: i64| {
         for hora in desde..=hasta {
             let t = hora * HORA;
@@ -330,7 +291,6 @@ fn una_simulacion_de_dias_con_fotos_y_recuperacion_a_mitad_da_el_mismo_hash() {
         (fundar_en(n, 0, "a", 1, pa), fundar_en(n, 5 * MIN, "b", 2, pb))
     };
 
-    // Sin interrumpir, en memoria.
     let sin_parar = {
         let mut n = Nucleo::nuevo(con(ajustes.clone()));
         let ids = fundar_dos(&mut n);
@@ -339,13 +299,12 @@ fn una_simulacion_de_dias_con_fotos_y_recuperacion_a_mitad_da_el_mismo_hash() {
         n.hash_estado()
     };
 
-    // Con foto a mitad y caída: se recupera de la foto + el registro y se sigue.
     let (ids, a_mitad) = {
         let mut n = Nucleo::con_persistencia(con(ajustes.clone()), dir.path(), Default::default()).unwrap();
         let ids = fundar_dos(&mut n);
         tramo(&mut n, ids, 1, 2 * 24);
         assert!(n.metricas().ordenes_aceptadas > 4, "las órdenes de economía entran al registro: {}", n.metricas().ordenes_aceptadas);
-        n.foto_ahora(); // la foto lleva economías, yacimientos, reclamos y los pasos de minuto de la cola
+        n.foto_ahora();
         tramo(&mut n, ids, 2 * 24 + 1, 4 * 24);
         n.apagar().unwrap();
         (ids, n.hash_estado())
@@ -358,8 +317,6 @@ fn una_simulacion_de_dias_con_fotos_y_recuperacion_a_mitad_da_el_mismo_hash() {
     n.apagar().unwrap();
 }
 
-// ───────────────────────────── 4. Las órdenes y sus rechazos ─────────────────────────────
-
 #[test]
 fn las_ordenes_de_economia_y_sus_rechazos() {
     let m = con_mundo!();
@@ -369,7 +326,6 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     let t = 0;
     let orden = |n: &mut Nucleo, i: &str, c: Comando| n.aplicar_en(t, ana(i, c));
 
-    // Autorización y existencia.
     let casi = |actor: &str, i: &str, c: Comando| Peticion::nueva(actor, i, c);
     assert_eq!(codigo(&n.aplicar_en(t, casi("luis", "x1", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true }))), rechazos::NO_AUTORIZADO);
     assert_eq!(codigo(&orden(&mut n, "x2", Comando::SolicitarAscenso { asentamiento: 999 })), rechazos::ASENTAMIENTO_DESCONOCIDO);
@@ -377,8 +333,6 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     assert_eq!(orden(&mut n, "x4", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true }).resultado, Resultado::SinCambios);
     assert!(orden(&mut n, "x5", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: false }).aceptada());
 
-    // Añadir, reordenar, quitar (con reembolso) y los errores de obra. Las dos cuadrillas se ocupan primero: una obra encargada a mano
-    // arranca en el instante de la orden si hay cuadrilla libre, y solo las que esperan están en la cola.
     assert!(n.aplicar_en(t, admin("madera", Comando::DarRecursos { asentamiento: id, recurso: Recurso::Madera, cantidad: 200_000 })).aceptada());
     for (i, tipo) in [(0, Tipo::Vivienda), (1, Tipo::Vivienda)] {
         let r = orden(&mut n, &format!("t{i}"), Comando::AnadirEdificio { asentamiento: id, tipo });
@@ -394,7 +348,6 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     assert!(r2.aceptada(), "{r2:?}");
     let g = r2.creadas[0] as u32;
     assert!(n.economia(id).unwrap().almacen.cantidad(Recurso::Madera) < madera0, "se paga al encolar");
-    // Dos manuales con la misma prioridad: se cambian de sitio en la cola (2026-12-09; antes no se movían). `g` es la última: bajar no hace nada.
     assert_eq!(orden(&mut n, "m1", Comando::MoverEnCola { asentamiento: id, edificio: g, arriba: false }).resultado, Resultado::SinCambios, "la última no baja");
     let primera = |n: &Nucleo| n.economia(id).unwrap().edificios.iter().find(|e| e.id == v1 || e.id == g).unwrap().id;
     assert_eq!(primera(&n), v1);
@@ -404,7 +357,6 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     assert!(orden(&mut n, "q1", Comando::QuitarDeCola { asentamiento: id, edificio: v1 }).aceptada());
     assert!(n.economia(id).unwrap().edificio(v1).is_none());
     assert_eq!(codigo(&orden(&mut n, "q2", Comando::QuitarDeCola { asentamiento: id, edificio: v1 })), rechazos::EDIFICIO_DESCONOCIDO);
-    // Cancelar una obra en curso (2026-11-06): el edificio desaparece sin devolver nada y la que esperaba toma su cuadrilla en ese instante.
     let en_obra = n.economia(id).unwrap().edificios.iter().find(|e| e.estado == asentamiento::edificio::Estado::EnConstruccion).unwrap().id;
     assert_eq!(codigo(&orden(&mut n, "o1", Comando::CancelarConstruccion { asentamiento: id, edificio: g })), rechazos::OBRA_NO_ESTA_EN_CURSO, "en la cola se quita, no se cancela");
     let madera = n.economia(id).unwrap().almacen.cantidad(Recurso::Madera);
@@ -421,7 +373,6 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     assert_eq!(codigo(&orden(&mut n, "u1", Comando::MejorarEdificio { asentamiento: id, edificio: 9_999 })), rechazos::EDIFICIO_DESCONOCIDO);
     assert_eq!(codigo(&orden(&mut n, "u2", Comando::MejorarEdificio { asentamiento: id, edificio: g })), rechazos::OBRA_NO_MEJORABLE, "aún no está activo");
 
-    // La Cantera tampoco va ya en la ciudad (2026-11-01); la Leñera toma una parcela y al quitarla de la cola la devuelve.
     assert_eq!(codigo(&orden(&mut n, "c1", Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Cantera })), rechazos::OBRA_SOLO_POR_PUEBLO);
     let r4 = orden(&mut n, "l1", Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Lenera });
     assert!(r4.aceptada(), "{r4:?}");
@@ -429,45 +380,36 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     assert!(orden(&mut n, "l2", Comando::QuitarDeCola { asentamiento: id, edificio: r4.creadas[0] as u32 }).aceptada());
     assert!(n.estado().asentamientos[&id].parcelas.is_empty() && n.estado().parcelas_ocupadas.is_empty(), "quitar de la cola libera la parcela");
 
-    // Recetas y reserva.
     assert!(orden(&mut n, "r1", Comando::AlternarReceta { asentamiento: id, recurso: Recurso::LingoteBronce, pausada: true }).aceptada());
     assert_eq!(orden(&mut n, "r2", Comando::AlternarReceta { asentamiento: id, recurso: Recurso::LingoteBronce, pausada: true }).resultado, Resultado::SinCambios);
     assert!(orden(&mut n, "k1", Comando::CalibrarReserva { asentamiento: id, recurso: Recurso::Madera, valor: 5_000 }).aceptada());
     assert_eq!(n.economia(id).unwrap().reserva_manual[Recurso::Madera.indice()], 5_000);
     assert_eq!(orden(&mut n, "k2", Comando::CalibrarReserva { asentamiento: id, recurso: Recurso::Madera, valor: 5_000 }).resultado, Resultado::SinCambios);
 
-    // Ascenso: todos los bloqueos a la vez, con el código del primero.
     let r = orden(&mut n, "s1", Comando::SolicitarAscenso { asentamiento: id });
     assert_eq!(codigo(&r), rechazos::ASCENSO_FALTA_POBLACION);
     let Resultado::Rechazada { mensaje, .. } = &r.resultado else { unreachable!() };
     assert!(mensaje.contains("faltan edificios") && mensaje.contains("faltan recursos"), "{mensaje}");
-    // La solvencia del nivel siguiente ya no bloquea (2026-11-10): no sale en el rechazo, sino en el interior como advertencia (ver más abajo).
     assert!(!mensaje.contains("mantenimiento"), "{mensaje}");
 
-    // Políticas.
     let pol = |i: &str, pol: &str, cargo| ana(i, Comando::ActivarPolitica { asentamiento: id, politica: pol.into(), cargo });
     assert_eq!(codigo(&n.aplicar_en(t, pol("p1", "no_existe", Cargo::Gobernador))), rechazos::POLITICA_DESCONOCIDA);
     assert_eq!(codigo(&n.aplicar_en(t, pol("p2", "comercio_abierto", Cargo::MaestroObras))), rechazos::POLITICA_FUERA_DE_POOL);
     assert!(n.aplicar_en(t, pol("p3", "via_rapida", Cargo::MaestroObras)).aceptada());
     assert_eq!(codigo(&n.aplicar_en(t, pol("p4", "via_rapida", Cargo::MaestroObras))), rechazos::POLITICA_YA_ACTIVA);
-    // Tampoco la activa otro cargo: el Gobernador no puede activar la que ya tiene el Maestro de Obras.
     assert_eq!(codigo(&n.aplicar_en(t, pol("p4b", "via_rapida", Cargo::Gobernador))), rechazos::POLITICA_YA_ACTIVA);
     assert_eq!(codigo(&n.aplicar_en(t, pol("p5", "postura_defensiva", Cargo::MaestroObras))), rechazos::POLITICA_SIN_SLOT);
     assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1);
-    // Caduca sola a su hora exacta (150 min de la duración por defecto), con su cita en la cola.
     n.avanzar_hasta(150 * MIN - 1);
     assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1, "un milisegundo antes sigue activa");
     n.avanzar_hasta(150 * MIN);
     assert!(n.economia(id).unwrap().politicas.activas().is_empty());
-    // La advertencia de solvencia la deja el paso de minuto en el interior (y en la plaza propia): sin pueblo de cantera no llega piedra para el mantenimiento
-    // del nivel 2.
     let interior = nucleo::proyeccion::interior::asentamiento(&n, id).expect("existe");
     let piedra = interior.insolvencia_ascenso.iter().find(|f| f.recurso == "piedra").expect("advierte de la piedra");
     assert!(piedra.llega == 0 && piedra.pide > 0, "{piedra:?}");
     assert_eq!(nucleo::proyeccion::propios::plaza_propia(&n, id, Default::default()).insolvencia_ascenso, interior.insolvencia_ascenso, "la plaza propia lo lleva igual");
     assert_eq!(eventos(&n, "politica.expirada").iter().map(|(en, ..)| *en).collect::<Vec<_>>(), vec![150 * MIN]);
 
-    // Una orden rechazada o sin cambios no deja rastro; las aceptadas, sí (versión y plaza tocada).
     let v = n.version();
     let h = n.hash_estado();
     assert_eq!(codigo(&n.aplicar_en(150 * MIN, ana("z1", Comando::QuitarDeCola { asentamiento: id, edificio: 9_999 }))), rechazos::EDIFICIO_DESCONOCIDO);
@@ -480,8 +422,6 @@ fn la_cola_se_reordena_intercambiando_prioridades() {
     let mut n = nuevo(m);
     let p = sitio(&n, &m.0, 0, 50_000, 0, 1, true);
     let id = fundar_en(&mut n, 0, "a", 1, p);
-    // Dos Viviendas a mano ocupan las dos cuadrillas; el primer paso compromete la Leñera (auto-construcción) y una tercera Vivienda a mano
-    // queda en cola detrás de ella, con otra prioridad (la Cantera, que antes hacía de segunda, ya no se construye en la plaza: 2026-11-01; ni otra Granja, 2026-11-02).
     assert!(n.aplicar_en(0, admin("madera", Comando::DarRecursos { asentamiento: id, recurso: Recurso::Madera, cantidad: 300_000 })).aceptada());
     for k in 0..2 {
         assert!(n.aplicar_en(0, ana(&format!("viv{k}"), Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda })).aceptada());
@@ -505,12 +445,9 @@ fn la_cola_se_reordena_intercambiando_prioridades() {
     assert_eq!(n.aplicar_en(MIN, ana("sube2", Comando::MoverEnCola { asentamiento: id, edificio: antes[1].1, arriba: true })).resultado, Resultado::SinCambios, "ya es el primero");
 }
 
-// ───────────────────────────── 5 y 6. Ruinas ─────────────────────────────
-
 #[test]
 fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se_invalida() {
     let m = con_mundo!();
-    // El primer sitio, girando alrededor del campamento 0, con un yacimiento libre en la zona (con el mundo del 2026-11-29 el de 0° no tiene ninguno).
     let (mut n, id) = (0..360)
         .step_by(15)
         .find_map(|g| {
@@ -522,8 +459,6 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
         .expect("un sitio con un yacimiento en la zona");
     let pb = sitio_rico(&n, &m.0, 3, 2);
     let otra = fundar_en(&mut n, 0, "b", 2, pb);
-    // Sin Leñera no hay madera para el mantenimiento: la auto-construcción pausada, una parcela por la vía de administración y un
-    // pueblo de cantera marcado (toma un nodo). Los dos yacimientos quedan reclamados por la plaza condenada.
     assert!(n.aplicar_en(0, admin("pausa", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true })).aceptada());
     let parcela = n.aplicar_en(0, admin("parcela", Comando::ReclamarParcela { asentamiento: id }));
     assert!(parcela.aceptada(), "{parcela:?}");
@@ -544,12 +479,10 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
     assert_eq!(ruinas.len(), 1);
     assert_eq!(ruinas[0].1, vec![id]);
     assert!(ruinas[0].2[0].1 != 0, "lleva los recursos que no pudo pagar");
-    // Los hechos de la cascada de la ruina siguen llegando a la Facción de la plaza, que ya no está en el estado (4H T5), y la crónica canta las ruinas.
     let hechos: Vec<&nucleo::EventoNucleo> = n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).collect();
     let de = |codigo: &str| hechos.iter().filter(|e| e.codigo == codigo).copied().collect::<Vec<_>>();
     assert_eq!(de("asentamiento.ruinas")[0].facciones, vec![1]);
     let disperso = de("bandidos.campamento_disperso");
-    // Sus diez campamentos de bandidos (`porPlaza`, 2026-11-02) y los tres fundacionales (Orden_Publico §6.1) se dispersan con ella.
     let por_plaza = n.estado().reglas.economia.combate.bandidos.por_plaza as usize + 3;
     assert!(disperso.len() == por_plaza && disperso.iter().all(|d| d.facciones == vec![1] && d.dato("asentamientoArruinado") == Some(id as i64)), "sus campamentos de bandidos se dispersan: {disperso:?}");
     let derrota = de("faccion.derrotada");
@@ -558,20 +491,15 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
     let canto = de("cronica.entrada").into_iter().find(|e| e.valores.iter().any(|(_, d)| d == &nucleo::Dato::Texto("asentamiento.ruinas".into()))).expect("la crónica canta las ruinas");
     assert!(canto.publico && canto.facciones.is_empty());
 
-    // La plaza desapareció y liberó todo lo suyo.
     assert!(!n.estado().asentamientos.contains_key(&id));
     assert!(n.estado().parcelas_ocupadas.values().all(|&d| d != id));
     assert!(n.estado().nodos_reclamados.values().all(|&d| d != id));
-    // El paso de minuto ya programado se invalidó (generación nueva) y sale descartado de la cola; la otra plaza sigue viva.
     assert!(n.estado().generaciones.actual(id) > gen_antes);
     n.avanzar_hasta(n.ahora() + 2 * MIN);
-    // Entre lo descartado está ese Minuto, con otras citas que la ruina deja sin objeto (desde que el fundador entra al fundar, hay más gente dentro).
     assert!(n.eventos_descartados() > descartados_antes, "el Minuto siguiente de la plaza arruinada se descartó");
     let (eventos_antes, desde) = (n.metricas().eventos, n.ahora());
-    // El plazo global de los títulos (5F) vence como mucho una vez en diez minutos.
     let titulos = n.estado().titulos_en.filter(|&x| x > desde && x <= desde + 10 * MIN).map_or(0, |_| 1);
     n.avanzar_hasta(n.ahora() + 10 * MIN);
-    // Y las citas de fin de obra de la otra plaza, que con el arranque rápido (2026-10-28) acaban en minutos: una por instante con algo completado.
     let citas: std::collections::BTreeSet<i64> = ["construccion.edificio_completado", "construccion.mejora_completada"]
         .iter()
         .flat_map(|c| eventos(&n, c))
@@ -580,13 +508,10 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
         .collect();
     assert_eq!(n.metricas().eventos - eventos_antes, 20 + titulos + citas.len() as u64, "solo queda el reloj de la otra plaza: un paso por minuto, el de la tabla de precios y sus fines de obra");
     assert!(n.economia(otra).is_some(), "la otra plaza sigue viva");
-    // Y el mundo arruinado sobrevive a serializar y recuperar.
     let bytes = n.estado().serializar();
     let e2 = Estado::deserializar(&bytes, &Reglas::default(), m.0.hash()).unwrap();
     assert_eq!(e2.hash(), n.hash_estado());
 }
-
-// ───────────────────────────── La economía en el estado (sin mundo) ─────────────────────────────
 
 fn estado_con_una_plaza() -> Estado {
     let mut s = Estado::nuevo(Reglas::default(), "h".into(), 1, 0);
@@ -604,7 +529,6 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     use asentamiento::politicas::Activa;
     use asentamiento::recintos::{Mejora as MejoraDeRecinto, Recinto};
     use trazado::{Celda, CeldaMuro, ClaseCelda};
-    // Un recinto de cuatro celdas, a medio levantar y con una mejora en curso; cada variante cambia un solo campo.
     fn anillo(f: fn(&mut Recinto)) -> Recinto {
         let celdas = [(ClaseCelda::Puerta, 0), (ClaseCelda::Muro, 1), (ClaseCelda::Torre, 2), (ClaseCelda::Muro, 3)].map(|(clase, col)| CeldaMuro { celda: Celda::new(col, -7), clase });
         let mut r = Recinto { id: 1, nivel: 1, celdas: celdas.to_vec(), red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(3, -2), camino: true }], tras_pieza: 11, avance: 3, mejora: Some(MejoraDeRecinto { nivel: 2, avance: 0 }), siguiente_celda_en: Some(31), comprometido_en: 5, completado_en: Some(9) };
@@ -617,7 +541,6 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "serializar → deserializar → serializar es idéntico");
     assert_eq!(vuelta.asentamientos, base.asentamientos);
-    // Una economía rica de verdad (todos los campos en uso) también da la vuelta.
     let mut rica = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     {
         let a = rica.asentamientos.get_mut(&1).unwrap();
@@ -645,7 +568,6 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     assert_eq!(rica2.asentamientos, rica.asentamientos);
     assert_eq!(rica2.yacimientos, rica.yacimientos);
 
-    // Cada campo de la economía (y del stock) cambia el hash.
     type Cambio = (&'static str, Box<dyn Fn(&mut Estado)>);
     let eco = |f: fn(&mut asentamiento::asentamiento::Asentamiento)| -> Box<dyn Fn(&mut Estado)> { Box::new(move |s| f(&mut s.asentamientos.get_mut(&1).unwrap().economia)) };
     let cambios: Vec<Cambio> = vec![
@@ -721,7 +643,6 @@ fn las_fotos_se_niegan_con_otras_reglas_de_economia() {
     let base = estado_con_una_plaza();
     let bytes = base.serializar();
     let mut otras = Reglas::default();
-    // Las reglas se identifican por el documento del que salen: una huella distinta se rechaza.
     let mut sucias = bytes.clone();
     let huella = otras.economia.huella().as_bytes().to_vec();
     let pos = sucias.windows(huella.len()).position(|w| w == &huella[..]).expect("la foto lleva la huella");
@@ -731,9 +652,6 @@ fn las_fotos_se_niegan_con_otras_reglas_de_economia() {
     assert!(Estado::deserializar(&bytes, &otras, "h").is_err());
 }
 
-// ───────────────────────────── Rendimiento ─────────────────────────────
-
-/// Funda hasta `plazas` plazas (una Facción cada una) en una rejilla de 31 u; devuelve cuántas se fundaron.
 fn poblar(n: &mut Nucleo, m: &Mundo, plazas: usize) -> usize {
     let (ancho, alto) = m.tamano();
     let paso = 31_000;
@@ -754,13 +672,10 @@ fn poblar(n: &mut Nucleo, m: &Mundo, plazas: usize) -> usize {
     fundadas
 }
 
-/// Mide el coste de un paso de minuto con muchas plazas. En `cargo test` corre pequeño; el de 1.000 plazas × 3 días es
-/// `cargo test --release -p nucleo --test asentamientos rendimiento -- --ignored --nocapture` (con y sin sesiones: el paso de minuto cuesta lo mismo y deja la misma versión).
 fn medir(plazas: usize, dias: i64, con_sesiones: bool) {
     let m = con_mundo!();
     let mut n = nuevo(m);
     if con_sesiones {
-        // Como con un actor de sesiones delante: el núcleo lleva las pertenencias, pero el paso de minuto no marca nada (el interior tiene su propia secuencia).
         n.seguir_pertenencias();
     }
     let fundadas = poblar(&mut n, &m.0, plazas);
@@ -791,9 +706,6 @@ fn rendimiento_de_mil_plazas_tres_dias_con_sesiones() {
 }
 
 
-// ───────────────────── Economía por minuto con fines exactos (2026-10-22) ─────────────────────
-
-/// Los instantes de las citas de fin (obra, mejora, ascenso) y de caducidad de política que siguen vigentes en la cola de la plaza, sin repetidos.
 fn citas_de_la_plaza(n: &Nucleo, id: u64) -> (Vec<Instante>, Vec<Instante>) {
     let e = n.estado();
     let vigentes: Vec<_> = e.cola.volcar().into_iter().filter(|ev| ev.clave.entidad == id && e.generaciones.es_vigente(ev.clave)).collect();
@@ -806,7 +718,6 @@ fn citas_de_la_plaza(n: &Nucleo, id: u64) -> (Vec<Instante>, Vec<Instante>) {
     (de(nucleo::Carga::FinDeObras), de(nucleo::Carga::CaducaPolitica))
 }
 
-/// Invariante: todo lo que está en curso (obra, mejora, ascenso, política) y aún no vencido tiene su cita en la cola, y no hay citas sin nada que cumplir.
 fn las_citas_cuadran(n: &Nucleo, id: u64) {
     let ahora = n.ahora();
     let eco = n.economia(id).unwrap();
@@ -822,8 +733,6 @@ fn las_citas_cuadran(n: &Nucleo, id: u64) {
     assert_eq!(citas_de_la_plaza(n, id), (fines, caducan), "citas de la plaza en {ahora}");
 }
 
-/// Una plaza que no construye ni mejora por su cuenta (auto-construcción pausada y una reserva manual al máximo, que bloquea las mejoras
-/// automáticas), con recursos de sobra para lo que se encargue a mano, fundada en una fase que no es múltiplo de minuto.
 fn plaza_quieta(m: &M, fundada: Instante) -> (Nucleo, u64) {
     let mut n = nuevo(m);
     let p = sitio(&n, &m.0, 0, 50_000, 0, 1, true);
@@ -854,7 +763,6 @@ fn una_obra_encargada_a_mano_arranca_al_clic_y_acaba_en_su_milisegundo_agrandand
     assert!(r.aceptada(), "{r:?}");
     let v = r.creadas[0] as u32;
     let fin = clic + minutos_de(&n, Tipo::Vivienda) * MIN;
-    // Arranca en el instante de la orden, no en el paso de minuto siguiente.
     let e = n.economia(id).unwrap().edificio(v).unwrap();
     assert_eq!((e.estado, e.completa_en), (asentamiento::edificio::Estado::EnConstruccion, Some(fin)));
     let iniciadas = eventos(&n, "construccion.obra_iniciada");
@@ -862,7 +770,6 @@ fn una_obra_encargada_a_mano_arranca_al_clic_y_acaba_en_su_milisegundo_agrandand
     las_citas_cuadran(&n, id);
     assert_eq!(citas_de_la_plaza(&n, id).0, vec![fin], "una cita de fin, a su instante");
 
-    // Un milisegundo antes sigue en obra; en su milisegundo está activa y la zona ya creció.
     let radio = n.radio_zona(id).unwrap();
     n.avanzar_hasta(fin - 1);
     assert_eq!(n.economia(id).unwrap().edificio(v).unwrap().estado, asentamiento::edificio::Estado::EnConstruccion);
@@ -883,7 +790,6 @@ fn la_cuadrilla_liberada_arranca_la_siguiente_obra_de_la_cola_en_ese_mismo_insta
     let (mut n, id) = plaza_quieta(m, 0);
     let clic = 3 * MIN + 41;
     n.avanzar_hasta(clic);
-    // Dos cuadrillas: las dos primeras viviendas arrancan al clic y la tercera espera en la cola.
     let ids: Vec<u32> = (0..3).map(|k| n.aplicar_en(clic, ana(&format!("v{k}"), Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda })).creadas[0] as u32).collect();
     let fin = clic + minutos_de(&n, Tipo::Vivienda) * MIN;
     let estado = |n: &Nucleo, i: u32| n.economia(id).unwrap().edificio(i).unwrap().estado;
@@ -908,8 +814,6 @@ fn la_cuadrilla_liberada_arranca_la_siguiente_obra_de_la_cola_en_ese_mismo_insta
 fn una_mejora_y_una_politica_acaban_en_su_milisegundo() {
     let m = con_mundo!();
     let (mut n, id) = plaza_quieta(m, 0);
-    // La Granja ya no sube de nivel (2026-11-11): se mejora un Granero, que se levanta antes y cuyo nivel 2 pide la plaza en el 2 (y madera y piedra de
-    // sobra para el mantenimiento de esas horas).
     assert!(n.aplicar_en(0, admin("nivel", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 2 })).aceptada());
     for (recurso, cantidad) in [(Recurso::Madera, 3_000_000), (Recurso::Piedra, 3_000_000)] {
         assert!(n.aplicar_en(0, admin(&format!("mas-{recurso:?}"), Comando::DarRecursos { asentamiento: id, recurso, cantidad })).aceptada());
@@ -934,7 +838,6 @@ fn una_mejora_y_una_politica_acaban_en_su_milisegundo() {
     las_citas_cuadran(&n, id);
     assert_eq!(citas_de_la_plaza(&n, id), (vec![fin_mejora], vec![expira]));
 
-    // La mejora (40 min, la del Granero) acaba antes que la política caduca (150 min).
     n.avanzar_hasta(fin_mejora - 1);
     assert_eq!(n.economia(id).unwrap().edificio(granja).unwrap().nivel_interno, 1);
     n.avanzar_hasta(fin_mejora);
@@ -954,7 +857,6 @@ fn una_mejora_y_una_politica_acaban_en_su_milisegundo() {
 #[test]
 fn una_ruina_descarta_las_citas_de_la_plaza() {
     let m = con_mundo!();
-    // Primera pasada: cuándo cae en ruinas una plaza sin Leñera (sin madera no paga el mantenimiento) y sin construir nada.
     let preparar = || {
         let mut n = nuevo(m);
         let p = sitio(&n, &m.0, 0, 50_000, 0, 1, true);
@@ -971,7 +873,6 @@ fn una_ruina_descarta_las_citas_de_la_plaza() {
     }
     let caida = eventos(&n, "asentamiento.ruinas")[0].0;
 
-    // Segunda pasada, idéntica: a dos minutos de la caída se activa una política (cuesta nada y dura 150 min), que no llega a caducar.
     let (mut n, id) = preparar();
     let clic = caida - 2 * MIN;
     n.avanzar_hasta(clic);
@@ -995,7 +896,6 @@ fn la_foto_a_mitad_de_obra_conserva_las_citas_y_recuperar_no_cambia_el_mundo() {
     let dir = tempfile::tempdir().unwrap();
     let ajustes = Ajustes { foto_cada: 0, latido_ms: 0, ..Ajustes::default() };
     let con = |ajustes: Ajustes| Arranque { ajustes, ..arranque(m, 9) };
-    // Las mismas órdenes en instantes que no son de minuto: dos obras, una en cola y una política en curso en el momento de la foto.
     let arrancar = |n: &mut Nucleo| {
         let p = sitio(n, &m.0, 0, 50_000, 0, 1, true);
         let id = fundar_en(n, 0, "a", 1, p);
@@ -1019,7 +919,6 @@ fn la_foto_a_mitad_de_obra_conserva_las_citas_y_recuperar_no_cambia_el_mundo() {
     let (id, a_mitad, citas) = {
         let mut n = Nucleo::con_persistencia(con(ajustes.clone()), dir.path(), Default::default()).unwrap();
         let id = arrancar(&mut n);
-        // A mitad de la tercera Vivienda: las dos primeras toman las dos cuadrillas a la vez (con la auto-construcción apagada no hay mejora automática que ocupe una).
         n.avanzar_hasta(20 * MIN + 17);
         las_citas_cuadran(&n, id);
         let citas = citas_de_la_plaza(&n, id);
@@ -1046,7 +945,7 @@ fn con_ordenes_fuera_de_minuto_el_modo_normal_el_acelerado_y_a_trozos_dan_el_mis
         let p = sitio(&n, &m.0, 0, 50_000, 0, 1, true);
         let id = fundar_en(&mut n, 31_000, "a", 1, p);
         for hora in 1..=2 * 24 {
-            let t = hora * HORA + 13_579; // nunca coincide con un paso de minuto de la plaza
+            let t = hora * HORA + 13_579;
             avanzar(&mut n, t);
             n.aplicar_en(t, ana(&format!("asc-{hora}"), Comando::SolicitarAscenso { asentamiento: id }));
             if hora % 3 == 0 {
@@ -1098,8 +997,6 @@ fn las_citas_de_fin_viajan_en_la_foto_y_cambian_el_hash() {
 }
 
 
-// ───────────────────── El interior de la plaza para las sesiones (4H T3c) ─────────────────────
-
 #[test]
 fn el_paso_de_minuto_guarda_su_tendencia_y_no_sube_la_version_con_o_sin_sesiones() {
     let m = con_mundo!();
@@ -1114,14 +1011,12 @@ fn el_paso_de_minuto_guarda_su_tendencia_y_no_sube_la_version_con_o_sin_sesiones
         (asentamiento::recurso::TODOS.map(|r| e.almacen.disponible(r)), [a, b, c])
     };
 
-    // Sin sesiones: el paso guarda lo que cambió cada recurso (lo exacto, con su resto oculto: C3b) y cada clase de la población, y no sube la versión.
     let ((almacen, poblacion), v0) = (estado(&n), n.version());
     n.avanzar_hasta(6 * MIN);
     let ((almacen2, poblacion2), t) = (estado(&n), n.estado().asentamientos[&id].economia.tendencia);
     assert!((0..29).all(|i| t.almacen[i] == almacen2[i] - almacen[i]) && (0..3).all(|i| t.poblacion[i] == poblacion2[i] - poblacion[i]), "la tendencia es el neto del último paso: {t:?}");
     assert!(t.almacen.iter().any(|&x| x != 0), "algo cambia en un minuto: la granja produce y la población come");
     assert_eq!(n.version(), v0, "sin sesiones el paso de minuto no cierra versión");
-    // Lo producido y lo consumido van por separado (mecánica 60): del trigo, la Granja y la comida; su diferencia es el neto. Sin guarnición, en todos los recursos.
     let trigo = asentamiento::Recurso::Trigo.indice();
     assert!(t.producido[trigo] > 0 && t.consumido[trigo] > 0, "la Granja produce trigo y la población lo come: {t:?}");
     assert!((0..29).all(|i| t.producido[i] - t.consumido[i] == t.almacen[i]), "producido − consumido = neto: {t:?}");
@@ -1131,7 +1026,6 @@ fn el_paso_de_minuto_guarda_su_tendencia_y_no_sube_la_version_con_o_sin_sesiones
     assert!((0..29).all(|i| t.produccion[i] >= t.producido[i]), "la producción cuenta lo que entró y lo que no cupo: {t:?}");
     assert_eq!(e.produccion_por_minuto, t.produccion[trigo], "el interior la lleva");
 
-    // La tendencia viaja en la foto y se rechaza la del formato anterior (que no la traía).
     let bytes = n.estado().serializar();
     let reglas = Reglas::default();
     let vuelta = Estado::deserializar(&bytes, &reglas, &m.0.hash().to_string()).expect("la foto vuelve");
@@ -1139,8 +1033,6 @@ fn el_paso_de_minuto_guarda_su_tendencia_y_no_sube_la_version_con_o_sin_sesiones
     assert_eq!(vuelta.asentamientos[&id].economia.tendencia, t, "y no cuenta en la igualdad");
     assert_eq!(vuelta.serializar(), bytes);
 
-    // Con sesiones, igual (decisión del autor 2026-10-23): el paso de minuto no marca el interior ni sube la versión, y la secuencia propia de la plaza (`version_interior`) avanza de uno en uno,
-    // los mismos pasos con sesiones que sin ellas.
     assert_eq!(n.version_interior(id), Some(6), "seis pasos de minuto desde la fundación en el instante 0");
     n.seguir_pertenencias();
     let v1 = n.version();
@@ -1154,8 +1046,6 @@ fn el_paso_de_minuto_guarda_su_tendencia_y_no_sube_la_version_con_o_sin_sesiones
     assert_ne!(almacen3, almacen2);
     assert!(tendencia3.almacen.iter().any(|&x| x != 0), "la tendencia es la del último paso");
 }
-
-// ───────────────────── Economía entera (C3b, 2026-10-24) ─────────────────────
 
 #[test]
 fn el_almacen_va_en_unidades_enteras_y_la_foto_conserva_el_resto_oculto() {
@@ -1184,7 +1074,6 @@ fn el_almacen_va_en_unidades_enteras_y_la_foto_conserva_el_resto_oculto() {
     let mut n = Nucleo::con_persistencia(con(ajustes.clone()), dir.path(), Default::default()).unwrap();
     assert!(n.recuperado());
     assert_eq!((n.hash_estado(), almacen(&n, id)), (a_mitad, partes), "la foto trae cantidades, capacidades y restos");
-    // Seguir desde la foto o sin haber parado da lo mismo: el resto oculto entra en el hash y en la foto.
     n.avanzar_hasta(9 * HORA);
     let sin_parar = {
         let mut s = Nucleo::nuevo(con(ajustes));
@@ -1199,7 +1088,6 @@ fn el_almacen_va_en_unidades_enteras_y_la_foto_conserva_el_resto_oculto() {
 
 #[test]
 fn la_faccion_lleva_su_cap_y_sus_cupos_de_nivel_con_lo_ocupado_y_el_nivel_4_tiene_cupo() {
-    // 2026-11-04 (decisión del autor): cupos de nivel 4 y 5 (como mucho tres plazas en el 4 y una en el 5); la Facción propia los lleva con lo ocupado, para su ventana.
     let m = con_mundo!();
     let mut n = nuevo(m);
     assert!(n.aplicar_en(0, admin("niv", Comando::FijarNivelFaccion { faccion: 1, nivel: 5 })).aceptada());
@@ -1216,14 +1104,12 @@ fn la_faccion_lleva_su_cap_y_sus_cupos_de_nivel_con_lo_ocupado_y_el_nivel_4_tien
     assert!(n.version_de(nucleo::Clase::Faccion, 1) > v, "un nivel de plaza nuevo toca la Facción");
     assert!(n.aplicar_en(MIN, admin("nb", Comando::FijarNivelAsentamiento { asentamiento: b, nivel: 3 })).aceptada());
     assert_eq!(n.cupos_de_faccion(1).niveles, vec![(2, 3, 0), (3, 1, 1), (4, 1, 1), (5, 0, 0)]);
-    // El nivel 4 ya no es libre: con su único puesto ocupado, la subida de B al 4 se rechaza por el cupo (entre otros bloqueos).
     let r = n.aplicar_en(2 * MIN, ana("sb", Comando::SolicitarAscenso { asentamiento: b }));
     match &r.resultado {
         Resultado::Rechazada { mensaje, .. } => assert!(mensaje.contains("la Facción no tiene cupo para ese nivel"), "{mensaje}"),
         otro => panic!("se esperaba un rechazo: {otro:?}"),
     }
 
-    // La Facción propia lo proyecta; la forma pública, no.
     let f = nucleo::proyeccion::propios::faccion(&n, 1);
     let cap = f.cap_fundacion.expect("cap en la propia");
     assert_eq!((cap.cap, cap.plazas, cap.caravanas), (4, 2, 0));
@@ -1246,7 +1132,6 @@ fn quitar_de_la_cola_una_mejora_deja_el_edificio_en_pie_con_su_pieza_y_devuelve_
     let listo = n.economia(id).unwrap().edificio(granero).unwrap().completa_en.expect("en obra");
     n.avanzar_hasta(listo + MIN);
     assert!(n.economia(id).unwrap().edificio(granero).unwrap().activo());
-    // Las dos cuadrillas, ocupadas: la mejora espera en la cola.
     for i in 0..2 {
         assert!(n.aplicar_en(listo + MIN, ana(&format!("viv{i}"), Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda })).aceptada());
     }
@@ -1264,8 +1149,6 @@ fn quitar_de_la_cola_una_mejora_deja_el_edificio_en_pie_con_su_pieza_y_devuelve_
     assert!(eventos(&n, "construccion.desencolada").is_empty(), "no se anuncia como un edificio que se va");
 }
 
-/// El orden público de la plaza en la proyección (2026-12-13): quien está dentro lo trae entero (efectivo, hacia dónde va, tramo, factores y los factores del tramo); desde fuera, ni
-/// la ficha ni la plaza propia de otro héroe de la Facción llevan nada del orden.
 #[test]
 fn el_orden_publico_viaja_dentro_de_la_plaza_y_no_desde_fuera() {
     use nucleo::proyeccion::propios::{proyectar, Espectador};
@@ -1289,8 +1172,6 @@ fn el_orden_publico_viaja_dentro_de_la_plaza_y_no_desde_fuera() {
     }
 }
 
-/// Al cruzar un umbral del medidor se avisa `orden.tramo_cambio` una sola vez, con el índice del tramo de antes y el de ahora; mientras el tramo no cambia, no se avisa. Con la Presión Fiscal
-/// (−20) el objetivo es 10 y el efectivo baja 0,1 por minuto desde 30: pasa de normalidad (desde 20) a tensión (desde −10) en el minuto 101.
 #[test]
 fn el_cambio_de_tramo_del_orden_se_avisa_una_sola_vez_a_quien_esta_dentro_y_a_los_cargos() {
     let m = con_mundo!();

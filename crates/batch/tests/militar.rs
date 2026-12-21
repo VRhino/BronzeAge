@@ -1,6 +1,3 @@
-//! El batch de «militar y combate» sobre el artefacto real; se omite si no está generado. Un escenario corto (seis plazas, un día) con los invariantes del
-//! combate comprobados orden a orden, la reproducción del azar y la foto ida y vuelta.
-
 use batch::{artefacto_en, cargar, carpeta_por_defecto, militar, semaforo, Cargado, EscenarioMilitar, Informe, Semaforo};
 use std::sync::OnceLock;
 
@@ -29,7 +26,6 @@ fn medida(i: &Informe, id: &str) -> f64 {
     i.metricas.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("falta «{id}»")).medido.unwrap_or_else(|| panic!("«{id}» sin medir"))
 }
 
-/// El informe sin lo que depende del reloj de pared (fecha y tiempos), para comparar dos ejecuciones.
 fn sin_tiempos(mut i: Informe) -> String {
     i.fecha.clear();
     for m in i.metricas.iter_mut().filter(|m| ["pared_total", "pared_corrida", "cpu_por_dia"].contains(&m.id.as_str())) {
@@ -48,7 +44,6 @@ fn el_escenario_corto_cumple_los_invariantes_reproduce_el_azar_y_sobrevive_a_la_
         assert_eq!(semaforo(m), Semaforo::Verde, "{}: {:?}", m.id, m.medido);
     }
     assert!(i.anomalias.is_empty(), "{:?}", i.anomalias);
-    // Los bots hacen de todo lo que da tiempo en un día: reclutan, salen, combaten (al menos contra los bandidos de casa) y convocan.
     for id in ["reclutados", "salidas", "combates", "combates_campamento", "convocatorias", "heroes"] {
         assert!(medida(&i, id) > 0.0, "«{id}» a 0");
     }

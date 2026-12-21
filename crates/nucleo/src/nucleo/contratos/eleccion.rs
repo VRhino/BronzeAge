@@ -1,16 +1,3 @@
-//! Lo que decide quien manda a un mercenario (diseño «mercenarios al motor», paso 8): la pieza de 1 entre 3 al completar un contrato y los puntos de atributo ganados a su servicio.
-//!
-//! Manda su comandante (contrato personal o cedido) o, en un contrato de plaza, quien lo firmó mientras siga teniendo cargo sobre esa plaza ([`Nucleo::quien_decide`]); si no hay nadie, se aplica lo automático.
-//!
-//! # La pieza
-//! Al completar el contrato (`Fin::Plazo`) se ofrecen hasta `eleccionPiezas` piezas de huecos distintos ([`Nucleo::piezas_a_elegir`]). Quien manda tiene `eleccionHoras` para elegir una
-//! (`elegir_pieza_de_mercenario`); las otras se descartan. Si vence el plazo, o el mercenario es contratado de nuevo antes, se pone la del peor hueco (la primera). La elección sobrevive al contrato.
-//! Si el mercenario se retira del mundo, la elección se descarta sin más: no hay a quién dar la pieza.
-//!
-//! # Los puntos
-//! Los puntos que gana bajo contrato esperan en su héroe a que quien manda los reparta (`repartir_puntos_de_mercenario`, con las reglas de `repartir_puntos`). Los que queden al terminar el contrato, por
-//! el fin que sea, y los que gane sin contrato se reparten solos según su clase (`repartoAtributos`, [`::mercenarios::progresion::orden_de_reparto`]).
-
 use super::*;
 use crate::estado::Dato;
 use crate::nucleo::heroes::rechazo_de_heroe;
@@ -20,14 +7,10 @@ use ::mercenarios::Eleccion;
 use objetos::datos::{Atributos, Hueco};
 
 impl Nucleo {
-    /// Quien manda en `c`: su comandante o, sin él, quien lo firmó si existe y aún tiene cargo sobre su plaza.
     pub(super) fn quien_decide(&self, c: &Contrato) -> Option<u64> {
         c.comandante().or_else(|| Some(c.firmado_por).filter(|&f| self.heroe(f).is_some() && gestiona(&self.puestos_de(f), c)))
     }
 
-    // ───────────────────────────── La pieza ─────────────────────────────
-
-    /// Se completó el contrato `c` (ya quitado del estado): se ofrecen las piezas a quien manda, o se pone sola la del peor hueco si no hay nadie que decida.
     pub(super) fn pieza_al_completar(&mut self, t: Instante, c: &Contrato) {
         let mercenario = c.mercenario;
         let candidatas = self.piezas_a_elegir(mercenario);
@@ -46,7 +29,6 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![decide], ..EventoNucleo::nuevo("mercenarios.eleccion_pieza", t, datos) });
     }
 
-    /// Cierra la elección pendiente de `mercenario`, si la hay: pone la pieza del `hueco` elegido o, sin elegir (`None`), la primera, la del peor hueco.
     pub(super) fn resolver_eleccion(&mut self, t: Instante, mercenario: u64, hueco: Option<Hueco>) {
         let Some(e) = self.estado.contratos.elecciones.remove(&mercenario) else { return };
         let elegida = e.candidatas.into_iter().find(|(h, _)| hueco.is_none_or(|x| x == *h)).expect("el hueco elegido es de una candidata");
@@ -58,14 +40,12 @@ impl Nucleo {
         self.poner_si_es_mejor(t, mercenario, elegida.0, elegida.1);
     }
 
-    /// Vence el plazo de la elección de `mercenario` (`SucesoContrato::VenceEleccion`): si sigue venciendo en `t`, se pone la del peor hueco; una cita vieja no encuentra nada.
     pub(super) fn vence_eleccion(&mut self, mercenario: u64, t: Instante) {
         if self.estado.contratos.elecciones.get(&mercenario).is_some_and(|e| e.vence == t) {
             self.resolver_eleccion(t, mercenario, None);
         }
     }
 
-    /// `elegir_pieza_de_mercenario`: quien manda elige la pieza del `hueco` de entre las que se le ofrecen.
     pub(super) fn elegir_pieza_de_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, hueco: Hueco) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
@@ -82,9 +62,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    // ───────────────────────────── Los puntos ─────────────────────────────
-
-    /// `repartir_puntos_de_mercenario`: quien manda reparte puntos de atributo de un mercenario con contrato, con las reglas de `repartir_puntos`.
     pub(super) fn repartir_puntos_de_mercenario(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, reparto: Atributos) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
@@ -106,7 +83,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// Reparte solos los puntos sin gastar de un mercenario según su clase: de uno en uno, al atributo que más le toca y, si ese ya está en el tope, al siguiente. Lo que no quepa en ninguno se queda.
     pub(super) fn repartir_puntos_solo(&mut self, mercenario: u64) {
         let Estado { militar, reglas, .. } = &mut self.estado;
         let (mr, d) = (&reglas.economia.militar, &reglas.economia.contratos);
@@ -123,7 +99,6 @@ impl Nucleo {
         self.tr.tocar(Clase::Heroe, mercenario);
     }
 
-    /// `mercenario` acaba de subir de nivel: sin contrato, sus puntos se reparten solos; bajo contrato esperan a quien manda.
     pub(super) fn puntos_al_subir_de_nivel(&mut self, mercenario: u64) {
         if !self.es_marcado(mercenario) {
             return self.repartir_puntos_solo(mercenario);
@@ -147,7 +122,6 @@ mod pruebas {
 
     const MERC: u64 = 7;
 
-    /// Un mercenario del motor (sin cuenta) de clase «dagas» (pesos 3, 4, 0, 2), con ficha.
     fn nucleo_con_mercenario() -> Nucleo {
         let reglas = Reglas::default();
         let rutas = Arc::new(Rutas::desde_grafo(&GrafoNavegacion::default()));

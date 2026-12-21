@@ -1,39 +1,26 @@
-//! Los eventos del comercio (Comercio_Caravanas §12). El crate no emite nada por sí mismo: el núcleo construye el [`Evento`] que
-//! corresponde a cada transición y lo traduce a su registro de cambios con [`Evento::codigo`].
-
 use crate::encargo::Modo;
 use crate::tipos::{AcuerdoId, AsentamientoId, CaravanaId, Carga, HeroeId, OrdenId};
 use asentamiento::Recurso;
 use base::{Instante, Mil};
 
-/// Por qué acaba el encargo de una caravana (Comercio_Caravanas §5.8.7 y §12, hecho `encargo_terminado`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum MotivoEncargo {
-    /// El envío volvió al origen y dejó lo que traía.
     Cumplido,
-    /// Se canceló y la caravana ya está de vuelta en el origen.
     Cancelado,
-    /// El destino dejó de ser de la Facción del origen, desapareció o ya no hay ruta hasta él.
     DestinoPerdido,
-    /// La ruta se detuvo (2026-11-04, `detenerEncargo`) y la caravana ya está de vuelta en el origen, con la ida y vuelta acabada.
     Detenido,
-    /// La caravana con encargo se destruyó (ruina, batalla, bandidos, pérdida de todos los carros…); lo que llevaba a bordo se perdió.
     Destruida,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Evento {
-    // --- Trueque ---
     TruequePropuesto { acuerdo: AcuerdoId },
     TruequeAceptado { acuerdo: AcuerdoId },
     TruequeRechazado { acuerdo: AcuerdoId },
     TruequeRetirado { acuerdo: AcuerdoId },
-    /// `entre_facciones` e `intercambiado` los lee el mercado de mercenarios.
     TruequeCumplido { acuerdo: AcuerdoId, entre_facciones: bool, intercambiado: Carga },
     TruequeExpirado { acuerdo: AcuerdoId },
-    /// Por la ruina o la conquista de una de las plazas; se avisa a la socia.
     TruequeCancelado { acuerdo: AcuerdoId, socia: AsentamientoId },
-    // --- Comandos sobre la flota (narración) ---
     CaravanaConstruida { caravana: CaravanaId },
     CaravanaCarroAgregado { caravana: CaravanaId },
     CaravanaCarroMovido { caravana: CaravanaId },
@@ -44,41 +31,26 @@ pub enum Evento {
     CaravanaEscoltaRetirada { caravana: CaravanaId },
     CargaCaravanaAparcada { caravana: CaravanaId },
     CaravanaEnviadaAlOrigen { caravana: CaravanaId },
-    /// Contador de logros `animales.comprados`.
     CaravanaAnimalComprado { caravana: CaravanaId },
-    // --- Viaje ---
     CaravanaSale { caravana: CaravanaId },
-    /// Lleva el `oro` que paga la capital del dueño y la especie `cobrado` de la carga por lo que ese oro no cubrió.
     PeajePaso { caravana: CaravanaId, ciudad: AsentamientoId, oro: Mil, cobrado: Carga },
-    /// Lleva `comision` y `recargo` (hecho `caravana` de las épicas: origen = la plaza que cuenta).
     CaravanaLlega { caravana: CaravanaId, destino: AsentamientoId, comision: Mil, recargo: Mil },
     EntregaEscoltada { acuerdo: AcuerdoId, caravana: CaravanaId },
-    // --- Ruina, conquista y presencia ---
     CaravanaPerdida { caravana: CaravanaId },
     CaravanaVuelve { caravana: CaravanaId },
-    // --- Encargos (Comercio_Caravanas §12) ---
     EncargoDado { caravana: CaravanaId, destino: AsentamientoId, modo: Modo },
-    /// Espera existencias en `plaza`: `falta` es lo que falta de cada recurso.
     CaravanaEspera { caravana: CaravanaId, plaza: AsentamientoId, falta: Carga },
-    /// Carga `tomado` en `plaza` y sale al cabo de `carros × tiempoCarga` (`fin_paso`).
     CaravanaCarga { caravana: CaravanaId, plaza: AsentamientoId, tomado: Carga, carros: u32, fin_paso: Instante },
-    /// Descarga en `plaza`: `entra` es lo que pasa al almacén; `fin_paso` es 0 si no hay espera.
     CaravanaDescarga { caravana: CaravanaId, plaza: AsentamientoId, entra: Carga, tirado: Mil, a_bordo: Mil, carros: u32, fin_paso: Instante },
-    /// `volcado` es lo que entró en el almacén del origen y `perdido` lo que no cupo.
     EncargoTerminado { caravana: CaravanaId, motivo: MotivoEncargo, volcado: Mil, perdido: Mil },
-    // --- Mercado de una plaza ---
     OrdenColocada { orden: OrdenId },
     OrdenExpirada { orden: OrdenId },
-    /// Lo lee el mercado de mercenarios (`entre_facciones`).
     ComercioEnPlaza { orden: OrdenId, cantidad: Mil, entre_facciones: bool },
-    // --- Mercado de mercenarios ---
     MercenariosComprado { campamento: u32, heroe: HeroeId, recurso: Recurso, cantidad: Mil },
-    /// Sin plaza.
     MercenariosRepostado { campamento: u32, heroe: HeroeId, cantidad: Mil },
 }
 
 impl Evento {
-    /// El código del evento, tal como lo escribe `Comercio_Caravanas.md` §12.
     pub fn codigo(&self) -> &'static str {
         match self {
             Evento::TruequePropuesto { .. } => "comercio.trueque_propuesto",
@@ -175,7 +147,6 @@ mod pruebas {
 
     #[test]
     fn los_codigos_estan_escritos_en_el_documento() {
-        // La tabla de §12 abrevia los sufijos (`_aceptado`, `_carro_agregado`…): cada código se busca por su última palabra.
         for c in todos().iter().map(Evento::codigo) {
             let palabra = c.rsplit(['_', '.']).next().unwrap();
             assert!(COMERCIO.contains(palabra), "«{c}» no aparece en Comercio_Caravanas.md");
