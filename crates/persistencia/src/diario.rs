@@ -8,7 +8,7 @@
 //! - **Páginas por claves enteras**: una página nunca parte las entradas de una clave (si la primera no cabe, va entera igualmente), así que pedir la siguiente con la clave de al lado no repite
 //!   ni salta ninguna.
 
-use crate::registro::{decodificar, listar_segmentos, nombre_segmento, Fallo, Ubicacion};
+use crate::registro::{decodificar, listar_segmentos, nombre_segmento, Fallo, Ubicacion, CABECERA, FIJO};
 use crate::{Aviso, Registro};
 use base::Instante;
 use std::fs::{self, File, OpenOptions};
@@ -204,14 +204,14 @@ impl Diario {
             f.seek(SeekFrom::Start(off))?;
             let antes = s;
             while s <= b {
-                buf.resize(8, 0);
+                buf.resize(CABECERA, 0);
                 match f.read_exact(&mut buf) {
                     Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => break,
                     r => r?,
                 }
                 let len = u32::from_le_bytes(buf[0..4].try_into().unwrap()) as usize;
-                buf.resize(8 + len.min(crate::MAX_DATOS + 18), 0);
-                f.read_exact(&mut buf[8..])?;
+                buf.resize(CABECERA + len.min(crate::MAX_DATOS + FIJO), 0);
+                f.read_exact(&mut buf[CABECERA..])?;
                 let (e, _) = decodificar(&buf, 0).map_err(|f| io::Error::new(io::ErrorKind::InvalidData, match f {
                     Fallo::Truncado => "entrada del diario incompleta",
                     Fallo::Corrupto => "entrada del diario dañada",
