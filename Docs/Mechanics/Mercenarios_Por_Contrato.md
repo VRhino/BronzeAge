@@ -81,7 +81,7 @@ Mientras está ofrecido sale en el tablón (§10) y no tiene Facción. Sale del 
 
 ### 3.2 Quién firma qué
 
-El firmante no elige con qué cargo firma: el motor toma el de más rango de los suyos que pueda firmar ese trabajo (Rey > Embajador > General > Gobernador > Maestro de Caravanas; a igual rango de los dos primeros locales, el General, desde el 2026-12-21). Un cargo local cuenta solo
+El firmante no elige con qué cargo firma: el motor toma el de más rango de los suyos que pueda firmar ese trabajo (Rey > Embajador > General = Gobernador > Maestro de Caravanas; a igual rango, el General antes que el Gobernador, desde el 2026-12-21). Un cargo local cuenta solo
 si el héroe reside en su plaza y es su titular. **Al contratar no se elige objetivo** (2026-12-12): el contrato es de la Facción (temporal y permanente) o del héroe que lo contrata (servicio personal).
 
 | Trabajo | Rey, Embajador | Gobernador | General | Maestro de Caravanas |

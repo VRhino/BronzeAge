@@ -772,7 +772,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | Código | Constante | Qué dice |
 |---|---|---|
 | `diplomacia.rey_no_valido` | `DIPLOMACIA_REY_NO_VALIDO` | El Rey de la Facción nueva de una fusión ha de ser el Rey de una de las dos. |
-| `diplomacia.proponente_ya_no_es_rey` | `DIPLOMACIA_PROPONENTE_YA_NO_ES_REY` | Al aceptar una fusión, el Rey de la Facción que la propuso ya no es quien la propuso: su consentimiento no vale. |
+| `diplomacia.proponente_ya_no_es_rey` | `DIPLOMACIA_PROPONENTE_YA_NO_ES_REY` | Al aceptar una fusión, el Rey de la Facción que la propuso ya no es quien la propuso; al aceptar una anexión, quien la propuso ya no es Rey ni Embajador de la absorbente. Su consentimiento no vale. |
 
 ### Refundación y Caravana de Fundación (sistema 5, tanda 5G-b; Fundacion_Y_Refundacion §4, §6 y §9)
 
