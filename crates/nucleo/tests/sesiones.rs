@@ -231,9 +231,7 @@ async fn rechazo_del_acuse(c: &mut ClientePrueba) -> String {
     a.rechazo.expect("un rechazo trae su código").codigo
 }
 
-#[tokio::test]
-async fn los_mensajes_del_servidor_de_batalla_llegan_por_su_sesion_y_el_nucleo_los_aplica_con_idempotencia() {
-    use pb::mensaje_de_servidor_de_batalla::Cuerpo;
+fn batalla_pendiente() -> (Nucleo, u64, u64) {
     use militar::catalogo::Tropa;
     use nucleo::{Comando, ObjetivoAtaque, Peticion, Relacion};
     // Una batalla abierta a los 10 minutos: ana (humana) ataca a beto (bot).
@@ -247,6 +245,33 @@ async fn los_mensajes_del_servidor_de_batalla_llegan_por_su_sesion_y_el_nucleo_l
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "h", Comando::FijarControlador { heroe: h_ana, controlador: militar::heroe::Controlador::Humano }).de_admin()).aceptada());
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "g", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) }).de_admin()).aceptada());
     assert!(n.aplicar_en(10 * 60_000, Peticion::nueva("ana", "a", Comando::Atacar { heroe: h_ana, objetivo: ObjetivoAtaque::Ejercito(beto), declara_guerra: false })).aceptada());
+    (n, h_ana, h_beto)
+}
+
+#[tokio::test]
+async fn dt_22_al_conectar_antes_del_primer_pulso_el_ticket_llega_una_vez_por_sesion() {
+    use nucleo::{AccionReloj, Comando, Peticion};
+    use pb::mensaje_para_servidor_de_batalla::Cuerpo;
+    let (mut n, _, _) = batalla_pendiente();
+    let pausa = Peticion::nueva("admin", "pausa", Comando::Reloj(AccionReloj::Pausar)).de_admin();
+    assert!(n.aplicar_en(n.ahora(), pausa).aceptada());
+    let w = arrancar_con(n).await;
+    for _ in 0..2 {
+        let (mut svc, _) = ClientePrueba::entrar(w.srv.direccion, hola("svc:srv", TipoCliente::ClienteServidorBatalla)).await;
+        let Cuerpo::Ticket(t) = para_el_servidor(&mut svc).await else { panic!("falta el ticket") };
+        svc.enviar(de_batalla(pb::mensaje_de_servidor_de_batalla::Cuerpo::Inicio(pb::InicioBatalla {
+            schema_version: 1, battle_id: t.battle_id, ticket_revision: t.ticket_revision, intento_asignacion_id: "sin-asignar".into(),
+        }))).await;
+        assert_eq!(rechazo_del_acuse(&mut svc).await, "batalla.servidor_ajeno");
+        svc.cerrar().await;
+    }
+    w.parar().await;
+}
+
+#[tokio::test]
+async fn los_mensajes_del_servidor_de_batalla_llegan_por_su_sesion_y_el_nucleo_los_aplica_con_idempotencia() {
+    use pb::mensaje_de_servidor_de_batalla::Cuerpo;
+    let (n, h_ana, h_beto) = batalla_pendiente();
     let id = n.batallas().next().expect("se abrió").id;
     let uuid = n.uuid_de_batalla(id);
     let escuadras: Vec<u64> = n.batalla(id).unwrap().escuadras_de().map(|e| e.id).collect();

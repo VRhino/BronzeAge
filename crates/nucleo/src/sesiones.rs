@@ -689,6 +689,7 @@ impl Drop for Repartidor {
 
 impl Repartidor {
     fn correr(mut self, mut encargos: mpsc::Receiver<Encargo>) {
+        self.publicar_batallas();
         while let Some(e) = encargos.blocking_recv() {
             let inicio = self.carga.inicio();
             self.atender(e);
