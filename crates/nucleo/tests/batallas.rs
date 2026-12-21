@@ -3534,3 +3534,23 @@ fn bat_02_dos_duenos_del_tesoro_no_permiten_saquear() {
     let resp = aplicar(&mut s.e.n, ahora, "tesoro", id, res);
     assert_eq!((resp.aceptada(), s.oro(), s.sin_saqueo_hasta()), (false, antes, None));
 }
+
+#[test]
+fn bat_03_solo_la_escuadra_desplegada_gana_experiencia() {
+    let (x, _) = jugada(0, &|x, res| {
+        res.por_escuadra.iter_mut().find(|s| s.escuadra == x.fuerte[0]).unwrap().desplegados = 0;
+    });
+    let h = &x.n.heroe(x.ana.1).unwrap().heroe;
+    assert!(h.escuadra(x.fuerte[1]).unwrap().experiencia > 0);
+    assert_eq!(h.escuadra(x.fuerte[0]).unwrap().experiencia, 0);
+}
+
+#[test]
+fn bat_04_el_heroe_que_no_participo_no_sale_herido_por_perder_su_bando() {
+    let (x, _) = jugada(0, &|x, res| {
+        res.por_heroe.iter_mut().find(|h| h.heroe == x.beto.1).unwrap().participo = false;
+        res.por_escuadra.iter_mut().find(|s| s.escuadra == x.debil).unwrap().desplegados = 0;
+    });
+    assert_eq!(x.n.heroe(x.beto.1).unwrap().heroe.experiencia, 0);
+    assert!(!x.n.heroe_herido(x.beto.1));
+}

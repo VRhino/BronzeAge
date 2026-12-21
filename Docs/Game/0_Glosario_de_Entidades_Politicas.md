@@ -65,7 +65,7 @@ Si se **desconecta**, el mando pasa solo al integrante con más antigüedad: no 
 Fija además la **política de unión** de su columna al formarla, responde las peticiones cuando esa política es *preguntar* —y si no contesta en 10 segundos, la petición se da por rechazada—, y es **el único que puede cancelar la marcha**: el resto, si no quiere seguir, se separa.
 
 ## Herido
-Estado de un Héroe tras perder una batalla. Lo sufre **todo héroe que Unity da por derrotado**, y dura **2 minutos**. Mientras dura, nadie puede perseguirle ni atacarle, y él tampoco puede perseguir ni entrar en batallas: lo primero evita el acoso en cadena al mismo viajero; lo segundo, que la inmunidad se use de escudo para depredar sin riesgo. Como es por héroe, una columna se puede atacar mientras lleve algún héroe sano; si todos sus héroes están heridos, nadie puede tocarla (Doc 5.16.4).
+Estado de un Héroe tras perder una batalla. Lo sufre **todo héroe que Unity da por derrotado y que participó**, y dura **2 minutos**. Mientras dura, nadie puede perseguirle ni atacarle, y él tampoco puede perseguir ni entrar en batallas: lo primero evita el acoso en cadena al mismo viajero; lo segundo, que la inmunidad se use de escudo para depredar sin riesgo. Como es por héroe, una columna se puede atacar mientras lleve algún héroe sano; si todos sus héroes están heridos, nadie puede tocarla (Doc 5.16.4).
 
 Los escuadrones nunca quedan heridos: sus bajas son siempre permanentes.
 
