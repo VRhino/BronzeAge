@@ -92,4 +92,35 @@ mod pruebas {
         d.anadir(&mut bytes, &mut HashSet::new());
         assert_eq!(MensajeDeServidor::decode(bytes.as_slice()).unwrap().nombres_heroes.len(), 2);
     }
+
+    #[test]
+    #[ignore = "mide: selección de referencias de héroe en fotos y deltas"]
+    fn mide_la_seleccion_de_referencias() {
+        use contrato::v1::{entidad, mensaje_de_servidor::Cuerpo, Asentamiento, Cambio, Delta, Entidad, Foto, Heroe};
+        let directorio = NombresHeroes::default();
+        for i in 0..2_000 {
+            directorio.poner(i, "Nombre de héroe");
+        }
+        let heroe = |i: u64| Entidad { cuerpo: Some(entidad::Cuerpo::Heroe(Heroe { id: format!("heroe-{i}"), ..Default::default() })) };
+        let plaza = |i: u64| Entidad { cuerpo: Some(entidad::Cuerpo::Asentamiento(Asentamiento { id: format!("as-{i}"), presentes_ids: (0..40).map(|h| format!("heroe-{}", i + h)).collect(), ..Default::default() })) };
+        let foto = Cuerpo::Foto(Foto { entidades: (0..400).map(heroe).chain((0..100).map(plaza)).collect(), ..Default::default() });
+        let delta = Cuerpo::Delta(Delta { cambios: (0..10).map(|i| Cambio { id: format!("heroe-{i}"), datos: Some(heroe(i)), ..Default::default() }).collect(), ..Default::default() });
+        for (nombre, cuerpo, veces) in [("foto", foto, 50), ("delta", delta, 5_000)] {
+            let m = MensajeDeServidor { secuencia: 1, cuerpo: Some(cuerpo), ..Default::default() };
+            let bytes = m.encode_to_vec();
+            let mut dados = HashSet::new();
+            directorio.de(&bytes, &mut dados);
+            let medir = |f: &mut dyn FnMut()| {
+                let t = std::time::Instant::now();
+                for _ in 0..veces {
+                    f();
+                }
+                t.elapsed() / veces
+            };
+            let codificar = medir(&mut || drop(std::hint::black_box(m.encode_to_vec())));
+            let comprimir = medir(&mut || drop(std::hint::black_box(zstd::bulk::compress(&bytes, 3))));
+            let referencias = medir(&mut || drop(std::hint::black_box(directorio.de(&bytes, &mut dados))));
+            println!("{nombre} de {} bytes: codificar {codificar:?}, zstd {comprimir:?}, referencias {referencias:?}", bytes.len());
+        }
+    }
 }
