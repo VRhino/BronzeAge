@@ -50,7 +50,7 @@ Son herramientas de medición, no el juego. «Partida» aquí significa «pasa a
 | BCH-03, 05, 06, 07, 12, 14, 16 | Partida | Métricas o etiquetas que el informe da mal en una corrida corriente (déficit de trigo, eventos tras restaurar, huella, «CPU», redondeo, BAN42, JSON pisado). |
 | BCH-15 | Extremo | Valor fuera del juego: hace falta pedir 4 294 967 296 días, plazas o facciones. |
 | BCH-04, 08, 09, 10, 13 | Sin fallo | Inspección o límite declarado del modelo; nada reproducido. |
-| INF-02, INF-03 | Partida | El semáforo y el resumen se leen mal con datos corrientes (1,0004 frente a 1; cero frente a «sin dato»). |
+| INF-02, INF-03 | Partida | El semáforo y el resumen se leen mal con datos corrientes (1,0004 frente a 1; cero frente a «sin dato»). R46 · INF-03 en [PR #132](https://github.com/VRhino/BronzeAge/pull/132); INF-02 se conserva sin código. |
 | INF-05 (dimensiones) | Extremo | Valor fuera del juego: imagen de `usize::MAX` por 2. El plan anota que no se alcanza en una corrida. |
 | INF-01, 04, 06, 07 | Sin fallo | Verdes o caracterización. |
 
@@ -74,7 +74,7 @@ Son herramientas de medición, no el juego. «Partida» aquí significa «pasa a
 |---|---|---|
 | COL-04 | Extremo | Dato alterado: hay que cambiar un campo de una foto íntegra en memoria. Si se quiere cerrar, validar prioridad y secuencia al leer la foto. |
 | COL-08 | Extremo | Valor fuera del juego: agotar `u64` de generaciones o secuencias. |
-| COL-05 | Partida | Tras restaurar, la cola anuncia un despertar antes de tiempo. Sin efecto en el estado; solo trabajo de más. |
+| COL-05 | Partida | Tras restaurar, la cola anuncia un despertar antes de tiempo. Sin efecto en el estado; solo trabajo de más. R46 · Se conserva sin código ([PR #130](https://github.com/VRhino/BronzeAge/pull/130)). |
 | COL-01, 02, 03 | Sin fallo | Acumulación y coste medidos, sin fuga ni daño demostrado. Volver si una partida larga lo nota. |
 | COL-06, 07, 09, 10, 11 | Sin fallo | Verdes o caracterización. |
 | COL-12 | Sin fallo | Redacción (fase 6). |
@@ -114,7 +114,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 | RUT-01 | Partida | Una recta con extremos válidos cruza una esquina cerrada entre muestras. Caso sintético, pero con geometría que el mapa real tiene. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
 | RUT-04 | Partida | Cuatro candidatos aislados tapan al quinto que sí conecta: «sin camino» falso. Depende solo de la forma de la red. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
 | RUT-05 | Partida | Un tramo que entra y sale de un círculo no se corta en el primer cruce. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
-| RUT-21 | Partida | Al cortar la ruta se pierde el ID del nodo. Efecto menor. |
+| RUT-21 | Partida | Al cortar la ruta se pierde el ID del nodo. Efecto menor. R46 · Se conserva sin código ([PR #131](https://github.com/VRhino/BronzeAge/pull/131)). |
 | RUT-16 (con RUT-09) | Partida | La heurística sobrestima con descuento del 50 %: puede elegir una ruta peor. No se demostró en partida; prioridad baja. |
 | RUT-02, RUT-03 | Regla | Hoy el directo y el enganche cuestan como llano, y el código lo documenta. Decisión aprobada: coste real del terreno. Cambia tiempos de marcha. |
 | RUT-24 | Regla | Decisión aprobada: rodear plazas siempre que haya alternativa. Cambia rutas. |
@@ -164,7 +164,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 | Caso | Marca | Justificación |
 |---|---|---|
 | TRA-04, TRA-22 | Partida | La prueba original del hash se compara consigo misma (no protege nada) y la cabecera cita la versión 3 con la constante en 7. La prueba nueva ya fija el vector. |
-| TRA-10 | Partida | Se devuelve `None` y se pierde el motivo del rechazo. Menor. |
+| TRA-10 | Partida | Se devuelve `None` y se pierde el motivo del rechazo. Menor. R46 · Se conserva sin código ([PR #131](https://github.com/VRhino/BronzeAge/pull/131)). |
 | TRA-02, TRA-09 | Extremo | Puerta interior: reubicar sobre el Centro o aceptar un sitio de dos celdas, por llamada directa. Sin acceso demostrado desde órdenes. |
 | TRA-03, TRA-12 | Extremo | Dato alterado: una ciudad guardada con ancho cero o filas de 8 a 3. |
 | TRA-11, 18, 23 | Extremo | Valor fuera del juego: Centro de 201×4, columna `i32::MAX`. No ocurre con el catálogo. |
@@ -304,7 +304,7 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 |---|---|---|
 | LAN-01 a LAN-06 | Partida | Mensajes pendientes hasta reconectar, refuerzo perdido sin puerto, secuencia entregada dos veces, cola vaciada sin entregar, trama cortada y acuses repetidos: todo ocurre con cortes de red normales. R42 · Fusionado en [PR #120](https://github.com/VRhino/BronzeAge/pull/120). |
 | LAN-08 | Partida | Si faltan las reglas, el relé resuelve con poder cero y da la victoria al defensor. Es un fallo de configuración, pero silencioso y con efecto en la partida. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
-| LAN-12 | Partida | Repetir un ticket en espera lo retrasa y admite una revisión anterior. Menor. |
+| LAN-12 | Partida | Repetir un ticket en espera lo retrasa y admite una revisión anterior. Menor. R46 · Se conserva sin código ([PR #129](https://github.com/VRhino/BronzeAge/pull/129)). |
 | LAN-09 | Regla aprobada | Mantener 5 % y 25 % en resolución numérica. Con humanos en modo táctico, no pasar a números por caída. |
 | LAN-07, 10, 11 | En observación | Inspección sin reproducir. |
 
