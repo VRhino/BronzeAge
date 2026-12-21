@@ -47,6 +47,16 @@ impl Punto {
     }
 }
 
+pub fn clave_arista(a: Punto, b: Punto) -> ((Mil, Mil), (Mil, Mil)) {
+    let entero = |v: Mil| (v + 500).div_euclid(1000);
+    let (p, q) = ((entero(a.x), entero(a.y)), (entero(b.x), entero(b.y)));
+    if p <= q {
+        (p, q)
+    } else {
+        (q, p)
+    }
+}
+
 /// Raíz cuadrada entera (suelo) exacta.
 pub fn isqrt(n: i128) -> i128 {
     if n <= 0 {
@@ -316,6 +326,19 @@ mod tests {
         assert_eq!(p.tramo_en(500), None);
         assert_eq!(p.tramo_en(1_000).unwrap().1.en, 11_000);
         assert_eq!(p.tramo_en(31_000), None);
+    }
+
+    #[test]
+    fn la_clave_de_arista_redondea_ordena_y_no_depende_del_sentido() {
+        for (a, b, clave) in [
+            ((10_400, 20_600), (30_000, 40_499), ((10, 21), (30, 40))),
+            ((500, 0), (499, 0), ((0, 0), (1, 0))),
+            ((-500, -501), (-1_500, -1_501), ((-1, -2), (0, -1))),
+            ((2_000, 9_000), (2_000, -9_000), ((2, -9), (2, 9))),
+        ] {
+            let (a, b) = (Punto::new(a.0, a.1), Punto::new(b.0, b.1));
+            assert_eq!((clave_arista(a, b), clave_arista(b, a)), (clave, clave));
+        }
     }
 
     #[test]

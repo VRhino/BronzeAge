@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "comercio"
-version = "0.23.0"
+version = "0.23.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "rutas"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base",
  "contrato",
