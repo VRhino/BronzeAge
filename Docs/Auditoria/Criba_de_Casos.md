@@ -2,7 +2,7 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**21 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R40, LAN-R2, SVC-R1 y NUC-R2.**
+**21 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R41, LAN-R2, SVC-R1 y NUC-R2.**
 
 Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
@@ -198,10 +198,10 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| COM-01 | Partida | Crítico de verdad: con órdenes normales en el mundo acordado, aceptar un trueque borra 30 de cobre que la caravana aún llevaba. R40 · [PR #119](https://github.com/VRhino/BronzeAge/pull/119) en revisión. |
-| COM-02 | Partida | Preparar un envío con carga a bordo la sustituye o sale con 530 sobre 500 de capacidad. R40 · [PR #119](https://github.com/VRhino/BronzeAge/pull/119) en revisión. |
-| COM-07 | Partida | Al cancelar en preparación se pierde lo que no cabe de vuelta. En tránsito se rechaza la cancelación. Aprobado conservar el excedente a bordo, punto 2. R40 · [PR #119](https://github.com/VRhino/BronzeAge/pull/119) en revisión. |
-| LOCAL-02 | Regla aprobada | Excluir caravanas cargadas hasta descargar o desechar. Al cancelar, el sobrante sigue a bordo. R40 · [PR #119](https://github.com/VRhino/BronzeAge/pull/119) en revisión. |
+| COM-01 | Partida | Crítico de verdad: con órdenes normales en el mundo acordado, aceptar un trueque borra 30 de cobre que la caravana aún llevaba. R41 · Fusionado en [PR #119](https://github.com/VRhino/BronzeAge/pull/119). |
+| COM-02 | Partida | Preparar un envío con carga a bordo la sustituye o sale con 530 sobre 500 de capacidad. R41 · Fusionado en [PR #119](https://github.com/VRhino/BronzeAge/pull/119). |
+| COM-07 | Partida | Al cancelar en preparación se pierde lo que no cabe de vuelta. En tránsito se rechaza la cancelación. Aprobado conservar el excedente a bordo, punto 2. R41 · Fusionado en [PR #119](https://github.com/VRhino/BronzeAge/pull/119). |
+| LOCAL-02 | Regla aprobada | Excluir caravanas cargadas hasta descargar o desechar. Al cancelar, el sobrante sigue a bordo. R41 · Fusionado en [PR #119](https://github.com/VRhino/BronzeAge/pull/119). |
 | COM-04, COM-05 | Regla | Hoy el trueque se liquida por lo transportado (lo cubren pruebas originales). Decisión aprobada: reputación por lo que llega, comisión y Camino Real solo por lo almacenado. Experiencia fija una vez por cumplimiento entre facciones distintas. |
 | COM-06 | Sin fallo | La transición intermedia no se demostró alcanzable en juego. |
 | COM-03, 08 a 17 | Sin fallo | Verdes, reglas actuales caracterizadas o inspección. |
@@ -256,8 +256,8 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| BAT-01 | Partida | Se aceptan 25 bajas con cero desplegados. |
-| BAT-02 | Partida | Con dos dueños del Tesoro se mueve oro (50 610 → 59 701) aunque gane el defensor. |
+| BAT-01 | Partida | Se aceptan 25 bajas con cero desplegados. R41 · [PR #120](https://github.com/VRhino/BronzeAge/pull/120) en revisión. |
+| BAT-02 | Partida | Con dos dueños del Tesoro se mueve oro (50 610 → 59 701) aunque gane el defensor. R41 · [PR #120](https://github.com/VRhino/BronzeAge/pull/120) en revisión. |
 | BAT-07 | Partida | Dos tokens para un héroe en la asignación inicial. Menor. |
 | BAT-03, BAT-04 | Regla | Decisiones aprobadas: experiencia solo con al menos un soldado desplegado; sin heridas para quien no participó. |
 | BAT-06 | Extremo | Valor fuera del juego: `i64::MAX` supervivientes; el relé usa `u32`. |
@@ -302,7 +302,7 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| LAN-01 a LAN-06 | Partida | Mensajes pendientes hasta reconectar, refuerzo perdido sin puerto, secuencia entregada dos veces, cola vaciada sin entregar, trama cortada y acuses repetidos: todo ocurre con cortes de red normales. |
+| LAN-01 a LAN-06 | Partida | Mensajes pendientes hasta reconectar, refuerzo perdido sin puerto, secuencia entregada dos veces, cola vaciada sin entregar, trama cortada y acuses repetidos: todo ocurre con cortes de red normales. R41 · [PR #120](https://github.com/VRhino/BronzeAge/pull/120) en revisión. |
 | LAN-08 | Partida | Si faltan las reglas, el relé resuelve con poder cero y da la victoria al defensor. Es un fallo de configuración, pero silencioso y con efecto en la partida. |
 | LAN-12 | Partida | Repetir un ticket en espera lo retrasa y admite una revisión anterior. Menor. |
 | LAN-09 | Regla aprobada | Mantener 5 % y 25 % en resolución numérica. Con humanos en modo táctico, no pasar a números por caída. |

@@ -1,10 +1,10 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**21 de diciembre de 2026 · Revisión 40 · Responsable de decisiones de diseño: Víctor**
+**21 de diciembre de 2026 · Revisión 41 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 fusionados en #116. ACC-01 fusionado en #117. NUC-01 a 04 y SVC-01 a 04 fusionados en #118. COM-01, 02, 07 y Desechar en [PR #119](https://github.com/VRhino/BronzeAge/pull/119), pendiente de revisión independiente. El siguiente bloque previsto es BAT-01, BAT-02 y LAN-01 a 06. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
+- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 fusionados en #116. ACC-01 fusionado en #117. NUC-01 a 04 y SVC-01 a 04 fusionados en #118. Comercio y Desechar fusionados en #119. BAT-01, BAT-02 y LAN-01 a 06 en [PR #120](https://github.com/VRhino/BronzeAge/pull/120), pendiente de revisión independiente. Después, SRV-01 a 04, SRV-09, NUC-05 a 08 y NUC-35. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Entregar cada bloque en un PR separado desde main. Aplicar las [reglas de la casa](Criba_de_Casos.md#reglas-de-la-casa-para-las-fases-5-a-7) y los [acuerdos R36](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Mantener intacta la referencia de fase 4 y registrar por separado los cambios de cada bloque.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -28,7 +28,7 @@ Lee primero este bloque y el último registro de continuidad. Trabaja sobre el r
 | 2 | Línea base original con entorno, nombres, estados y registros archivados | Completada en c3332d6a |
 | 3 | Una pasada por crate con auditoría, cambios de pruebas y ejecución | Primera pasada de 25 bloques. Acuerdos R34 |
 | 4 | Batería ampliada congelada y comparación con el original | [Cerrada · R34](Resultados/fase4/) |
-| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER, ACC-01 y primer bloque de núcleo y servicio fusionados. Comercio en revisión R40 |
+| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER, ACC-01 y primer bloque de núcleo y servicio fusionados. Comercio fusionado. Batallas y lanzador en revisión R41 |
 | 6 | Refactorización y limpieza de comentarios en cambios separados | Pendiente |
 | 7 | Validación integral contra ambas referencias y cierre | Pendiente |
 
@@ -719,6 +719,21 @@ Original mide 15 binarios de integración antes de añadir pruebas. Ampliada rep
 - NUC-05 a 08 y 35. El historial retrocede tras un salto de reloj. Se acepta el primer ID vacío y se confunde el segundo con un reintento. El reintento de un alta pierde la referencia creada. Con receptor detenido o cerrado se reproduce bloqueo o pánico del emisor. Inyección controlada, no medición de incidencia en el servidor real.
 - NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
 - Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
+
+### R41 · Cierre de comercio y entrega de batallas y lanzador
+
+21 de diciembre de 2026. La [PR #119](https://github.com/VRhino/BronzeAge/pull/119) se integró en `0d78c77c`. La [corrección final](https://github.com/VRhino/BronzeAge/commit/37392d63) quitó `perdido`, siempre cero, de los eventos de cancelación y regreso. Se mantienen `devuelto` y `a_bordo`.
+
+**BAT-01, BAT-02 y LAN-01 a 06.** [PR #120](https://github.com/VRhino/BronzeAge/pull/120) desde `fase5/batallas-lanzador` en `0fe3bc62`. Combate 0.24.0, núcleo 0.123.0, contrato 0.79.0 y lanzador 0.6.0. Se conserva BAN91.
+
+- El resultado se rechaza antes de aplicar bajas o saqueo si los muertos superan a los desplegados o aparece dos veces el Tesoro. Se mantiene la captura legítima del Tesoro sin conquistar la plaza.
+- El lanzador vuelve a enviar al recuperar capacidad. Guarda los refuerzos sin puerto y entrega cada secuencia una vez por revisión. Una revisión nueva reemplaza la anterior con las incorporaciones vigentes que publica el núcleo.
+- Una escritura fallida conserva el mensaje y los siguientes en orden. Se probó un fallo tras la primera escritura y un WebSocket cerrado sobre un canal dúplex, seguido de entrega en otro. La lectura parcial sobrevive a los eventos intermedios. El transporte no confirma la aplicación remota.
+- Desplegar primero el motor. Devuelve `envio_id` en cada acuse y adjunta `ticket_revision` a cada incorporación. Un acuse repetido o fuera de orden no consume otra asignación. Las colas son volátiles. No cambian los porcentajes, la política de caída ni las deudas LAN-R2 y D-233.
+- [Pruebas dirigidas](Resultados/fase5-bat/batallas.csv). Sobre la base fallaron diez pruebas trasplantadas con `cargo test --profile suite -p combate -p nucleo -p lanzador --lib --test batallas --no-fail-fast -- bat_01 bat_02 lan_0` y `CARGO_INCREMENTAL=0`. Se adaptaron al nuevo protocolo y se añadieron dos controles de transporte y orden de acuses.
+- Suite completa con `node scripts/suite.mjs`, mundo acordado y 157 binarios. 3088 aprobadas, 0 fallidas y 18 ignoradas. Las 3094 pruebas de la ejecución anterior conservan nombre y estado. Siguen las dos sustituciones de persistencia ya registradas frente a fase 4. Sin servidor Unity externo.
+
+Siguiente bloque tras integrar, SRV-01 a 04, SRV-09, NUC-05 a 08 y NUC-35.
 
 ### R40 · Cierre de núcleo y servicio, comercio y Desechar
 

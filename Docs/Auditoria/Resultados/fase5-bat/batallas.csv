@@ -1,0 +1,13 @@
+crate;binario;prueba;0d78c77c;0fe3bc62
+combate;lib-combate;ciclo::pruebas::bat_01_las_bajas_no_superan_a_los_desplegados;FAILED;ok
+combate;lib-combate;ciclo::pruebas::bat_02_el_tesoro_no_puede_pertenecer_a_dos_bandos_en_ningun_orden;FAILED;ok
+lanzador;lib-lanzador;pruebas::lan_01_reintenta_al_recuperar_capacidad;FAILED;ok
+lanzador;lib-lanzador;pruebas::lan_02_conserva_el_refuerzo_sin_puerto;FAILED;ok
+lanzador;lib-lanzador;pruebas::lan_03_entrega_una_vez_por_secuencia_y_revision;FAILED;ok
+lanzador;lib-lanzador;pruebas::lan_04_un_receptor_cerrado_conserva_la_cola_local;FAILED;ok
+lanzador;lib-lanzador;pruebas::lan_05_conserva_el_prefijo_entre_eventos;FAILED;ok
+lanzador;lib-lanzador;pruebas::lan_06_el_acuse_nuevo_puede_llegar_primero;sin_medicion;ok
+lanzador;lib-lanzador;pruebas::lan_06_un_acuse_duplicado_no_consume_la_revision_siguiente;FAILED;ok
+lanzador;lib-lanzador;rele::lan_04_corte_tras_el_primer_envio_conserva_el_resto_en_orden;sin_medicion;ok
+nucleo;batallas;bat_01_sin_despliegue_no_se_pueden_perder_todos_los_soldados;FAILED;ok
+nucleo;batallas;bat_02_dos_duenos_del_tesoro_no_permiten_saquear;FAILED;ok
