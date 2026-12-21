@@ -30,11 +30,7 @@ pub fn mundo() -> Option<&'static M> {
 
 /// El hash del mundo acordado (`generador/mundo-acordado.json`).
 pub fn hash_acordado() -> String {
-    let texto = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/mundo-acordado.json")).expect("generador/mundo-acordado.json");
-    let tras = &texto[texto.find("\"hash\"").expect("el acordado lleva «hash»") + 6..];
-    let inicio = tras.find('"').expect("hash entre comillas") + 1;
-    let fin = inicio + tras[inicio..].find('"').expect("hash entre comillas");
-    tras[inicio..fin].to_string()
+    mundo::hash_acordado(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador")).expect("generador/mundo-acordado.json")
 }
 
 /// La puerta del campamento de mercenarios `i`.

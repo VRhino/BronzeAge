@@ -914,3 +914,31 @@ fn bat_07_dos_tokens_del_mismo_heroe_en_la_asignacion_se_rechazan() {
     assert_eq!(inicial.registrar_asignacion(r(), 2_000, a), Err(ErrorBatalla::TokenInvalido(1)));
     assert_eq!(inicial, antes);
 }
+
+#[test]
+#[ignore = "mide: validar y aplicar el resultado según los héroes y escuadras de la batalla (BAT-11, BAT-16)"]
+fn medir_validar_y_aplicar_un_resultado() {
+    for heroes in [30u64, 100, 300] {
+        let bando = |lado: u64| {
+            let ps = (0..heroes / 2).map(|i| {
+                let h = 1 + lado * heroes + i;
+                part(h, Controlador::Humano, &[(h * 10, 25), (h * 10 + 1, 25), (h * 10 + 2, 25), (h * 10 + 3, 25), (h * 10 + 4, 25), (h * 10 + 5, 25)])
+            });
+            BandoDeTicket::nuevo(Some(1 + lado as u32), ps.collect(), vec![])
+        };
+        let mut b = Batalla::abrir(r(), 1, 1, Punto::default(), Ticket::nuevo(r(), CAMPAL, bando(0), bando(1)), Bloqueo::default(), 1_000);
+        b.registrar_asignacion(r(), 1_000, asignacion("a1", "srv", 0, &[1])).unwrap();
+        b.confirmar_inicio(r(), 1_010, "a1", "srv", 0).unwrap();
+        let res = resultado(&b);
+        let t = std::time::Instant::now();
+        for _ in 0..100 {
+            b.validar_resultado("srv", std::hint::black_box(&res)).unwrap();
+        }
+        let validar = t.elapsed() / 100;
+        let t = std::time::Instant::now();
+        for _ in 0..100 {
+            std::hint::black_box(b.efectos_del_resultado(std::hint::black_box(&res)));
+        }
+        eprintln!("{heroes} héroes, {} escuadras: validar {validar:?}, efectos {:?}", res.por_escuadra.len(), t.elapsed() / 100);
+    }
+}

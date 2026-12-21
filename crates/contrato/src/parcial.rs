@@ -144,4 +144,40 @@ mod pruebas {
         aplicar(&mut tiene, datos.cuerpo.as_ref().unwrap(), &campos);
         assert_eq!(Some(tiene), heroe(0, None).cuerpo);
     }
+
+    #[test]
+    #[ignore = "mide: huella y máscara de una plaza grande, frente a codificarla (CON-01, CON-13)"]
+    fn medir_envio_de_una_plaza_grande() {
+        use crate::v1::{Asentamiento, Edificio};
+        for n in [50u32, 500] {
+            let a = Asentamiento {
+                id: "as-1".into(),
+                version: 1,
+                edificios: (0..n).map(|i| Edificio { id: format!("ed-1-{i}"), ancho: 6, alto: 12, ..Default::default() }).collect(),
+                presentes_ids: (0..n).map(|i| format!("heroe-{i}")).collect(),
+                ..Default::default()
+            };
+            let e = Entidad { cuerpo: Some(Cuerpo::Asentamiento(a.clone())) };
+            let mut b = a.clone();
+            (b.version, b.nombre) = (2, Some("Pilos".into()));
+            let ahora = Entidad { cuerpo: Some(Cuerpo::Asentamiento(b)) };
+            let (huella, _) = envio(None, &e);
+            let veces = 1_000;
+            let t = std::time::Instant::now();
+            for _ in 0..veces {
+                std::hint::black_box(std::hint::black_box(&ahora).encode_to_vec());
+            }
+            let codificar = t.elapsed() / veces;
+            let t = std::time::Instant::now();
+            for _ in 0..veces {
+                std::hint::black_box(envio(Some(&huella), std::hint::black_box(&ahora)));
+            }
+            let parcial = t.elapsed() / veces;
+            let t = std::time::Instant::now();
+            for _ in 0..veces {
+                std::hint::black_box(envio(Some(&huella), std::hint::black_box(&e)));
+            }
+            eprintln!("{n} edificios y presentes, {} B: codificar {codificar:?}, envío con un campo cambiado {parcial:?}, sin cambios {:?}", ahora.encoded_len(), t.elapsed() / veces);
+        }
+    }
 }

@@ -129,10 +129,7 @@ mod pruebas {
     /// Un núcleo sobre el mundo acordado con dos plazas de la Facción 1 (la segunda, de otro campamento); `None` si no está el artefacto (se omite, como las pruebas de `tests/`).
     fn dos_plazas() -> Option<(Nucleo, u64, u64)> {
         let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
-        let texto = std::fs::read_to_string(raiz.join("mundo-acordado.json")).ok()?;
-        let tras = &texto[texto.find("\"hash\"")? + 6..];
-        let inicio = tras.find('"')? + 1;
-        let hash = &tras[inicio..inicio + tras[inicio..].find('"')?];
+        let hash = mundo::hash_acordado(&raiz)?;
         let m = Mundo::cargar(&std::fs::read(raiz.join(format!("salida/mundo/mundo-{hash}.bin"))).ok()?, &OpcionesValidacion::default()).ok()?;
         let (rutas, mundo_hash) = (Arc::new(Rutas::desde_mundo(&m)), m.hash().to_string());
         let mut reglas = Reglas::default();

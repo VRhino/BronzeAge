@@ -136,8 +136,7 @@ async fn un_bot_entra_por_el_acceso_real_y_sigue_tras_un_reinicio() {
 
 fn mundo_real() -> Option<std::path::PathBuf> {
     let generador = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
-    let acordado: Value = serde_json::from_str(&std::fs::read_to_string(generador.join("mundo-acordado.json")).ok()?).ok()?;
-    let f = generador.join(format!("salida/mundo/mundo-{}.bin", acordado["hash"].as_str()?));
+    let f = generador.join(format!("salida/mundo/mundo-{}.bin", mundo::hash_acordado(&generador)?));
     f.is_file().then_some(f)
 }
 
@@ -583,7 +582,7 @@ async fn svc_02_parar_falla_si_no_puede_compactar() {
 
 #[test]
 fn svc_04_el_relieve_ilegible_impide_arrancar() {
-    let Some(f) = mundo_real() else { return };
+    let Some(f) = mundo_real() else { return eprintln!("sin artefacto de mundo real: se omite") };
     let a = servicio::arranque_de(&f, 42).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let ruta = dir.path().join("mundo.bin");
@@ -601,7 +600,7 @@ fn svc_04_el_relieve_ilegible_impide_arrancar() {
 fn svc_02_el_binario_falla_si_registra_error_de_apagado() {
     use std::process::{Command, Stdio};
     use std::time::{Duration, Instant};
-    let Some(f) = mundo_real() else { return };
+    let Some(f) = mundo_real() else { return eprintln!("sin artefacto de mundo real: se omite") };
     let datos = tempfile::tempdir().unwrap();
     let mut hijo = Command::new(env!("CARGO_BIN_EXE_bronzeage-servidor"))
         .env("BRONZEAGE_DATOS", datos.path())
