@@ -7,14 +7,27 @@ use prost::Message as _;
 
 use crate::v1::Entidad;
 
+fn mensajes() -> &'static HashMap<String, prost_types::DescriptorProto> {
+    static MENSAJES: OnceLock<HashMap<String, prost_types::DescriptorProto>> = OnceLock::new();
+    MENSAJES.get_or_init(|| {
+        let set = prost_types::FileDescriptorSet::decode(&include_bytes!(concat!(env!("OUT_DIR"), "/descriptor.bin"))[..]).expect("el descriptor del contrato");
+        let mut mensajes = HashMap::new();
+        for f in set.file {
+            let paquete = f.package().to_owned();
+            for m in f.message_type {
+                mensajes.insert(format!(".{paquete}.{}", m.name()), m);
+            }
+        }
+        mensajes
+    })
+}
+
 /// Por número de campo del `oneof cuerpo` de `Entidad`: el nombre de cada campo de esa entidad, por su número.
 pub(crate) fn nombres() -> &'static HashMap<u32, HashMap<u32, String>> {
     static NOMBRES: OnceLock<HashMap<u32, HashMap<u32, String>>> = OnceLock::new();
     NOMBRES.get_or_init(|| {
-        let set = prost_types::FileDescriptorSet::decode(&include_bytes!(concat!(env!("OUT_DIR"), "/descriptor.bin"))[..]).expect("el descriptor del contrato");
-        let mensajes: HashMap<String, &prost_types::DescriptorProto> =
-            set.file.iter().flat_map(|f| f.message_type.iter().map(move |m| (format!(".{}.{}", f.package(), m.name()), m))).collect();
-        let entidad = mensajes[".bronzeage.v1.Entidad"];
+        let mensajes = mensajes();
+        let entidad = &mensajes[".bronzeage.v1.Entidad"];
         entidad
             .field
             .iter()
@@ -41,22 +54,25 @@ fn varint(b: &[u8], mut i: usize) -> Option<(u64, usize)> {
 }
 
 /// Los campos de primer nivel de un mensaje codificado: (número, sus bytes con su marca y su longitud), en el orden en que van; un campo repetido sale una vez por elemento.
-pub(crate) fn campos_de(b: &[u8]) -> Vec<(u32, std::ops::Range<usize>)> {
-    let (mut i, mut v) = (0, Vec::new());
-    while i < b.len() {
-        let Some((marca, j)) = varint(b, i) else { break };
+pub(crate) fn campos_de(b: &[u8]) -> impl Iterator<Item = (u32, std::ops::Range<usize>)> + '_ {
+    let mut i = 0;
+    std::iter::from_fn(move || {
+        let (marca, j) = varint(b, i)?;
         let fin = match marca & 7 {
-            0 => varint(b, j).map(|(_, f)| f),
-            1 => Some(j + 8),
-            2 => varint(b, j).map(|(n, f)| f + n as usize),
-            5 => Some(j + 4),
-            _ => None,
+            0 => varint(b, j)?.1,
+            1 => j + 8,
+            2 => {
+                let (n, f) = varint(b, j)?;
+                f.checked_add(usize::try_from(n).ok()?)?
+            }
+            5 => j + 4,
+            _ => return None,
         };
-        let Some(fin) = fin.filter(|&f| f <= b.len()) else { break };
-        v.push(((marca >> 3) as u32, i..fin));
+        if fin > b.len() { return None; }
+        let inicio = i;
         i = fin;
-    }
-    v
+        Some(((marca >> 3) as u32, inicio..fin))
+    })
 }
 
 /// El cuerpo de una `Entidad` codificada: su número en el `oneof` y desde dónde empieza su contenido (es el único campo de `Entidad`: tras su marca y su longitud).
@@ -64,6 +80,42 @@ pub(crate) fn cuerpo_de(codificada: &[u8]) -> Option<(u32, usize)> {
     let (marca, j) = varint(codificada, 0)?;
     let (_, dentro) = varint(codificada, j)?;
     Some(((marca >> 3) as u32, dentro))
+}
+
+/// Visita las referencias a héroes del mensaje de salida ya codificado, sin interpretar texto ni bytes opacos.
+pub fn referencias_de_heroe(bytes: &[u8], mut visitar: impl FnMut(&str)) {
+    fn recorrer(bytes: &[u8], tipo: &str, visitar: &mut impl FnMut(&str)) {
+        let Some(m) = mensajes().get(tipo) else { return };
+        for (n, rango) in campos_de(bytes) {
+            let campo = &bytes[rango];
+            if campo[0] & 7 != 2 { continue; }
+            let Some(f) = m.field.iter().find(|f| f.number() as u32 == n) else { continue };
+            let Some((_, inicio)) = cuerpo_de(campo) else { continue };
+            let valor = &campo[inicio..];
+            use prost_types::field_descriptor_proto::Type;
+            match f.r#type() {
+                Type::Message => recorrer(valor, f.type_name(), visitar),
+                Type::String if referencia(f.name()) => {
+                    if let Ok(id) = std::str::from_utf8(valor) { visitar(id); }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn referencia(nombre: &str) -> bool {
+        matches!(nombre, "id" | "heroe_id" | "heroes_ids" | "comandante_id" | "rey_id" | "embajador_id"
+            | "ciudadanos_ids" | "solicitudes_ids" | "firmado_por_id" | "propuesta_por_id" | "dada_por_id"
+            | "miembros_ids" | "gran_rey_id" | "nuevo_rey_id" | "poseedor_id" | "gobernador_id" | "tesorero_id"
+            | "general_id" | "maestro_obras_id" | "maestro_caravanas_id" | "fundadores_ids" | "vetados_ids"
+            | "presentes_ids" | "guarnicion_jugadores_ids" | "de_heroe_id" | "jefe_id" | "llamada_por_heroe_id"
+            | "lider_id" | "titular_id" | "residentes_ids" | "propuesto_por_heroe_id" | "objetivo_id" | "destino_id"
+            | "solicitante_id" | "destino_heroe_id" | "autor_heroe_id" | "iniciada_por" | "propuesta_por"
+            | "casas_compradas" | "amigos" | "solicitudes_amistad_recibidas" | "solicitudes_amistad_enviadas"
+            | "bloqueados" | "conectados" | "desconectados")
+    }
+
+    recorrer(bytes, ".bronzeage.v1.MensajeDeServidor", &mut visitar);
 }
 
 /// Los bytes de cada campo del cuerpo de `e`, sumados por nombre (`?` si el contrato no lo conoce). Vacío sin cuerpo.
