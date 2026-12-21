@@ -20,6 +20,9 @@ Aplicar al preparar cada PR de fase 5 y 6. Copiar el bloque breve en la descripc
 
 ```md
 ### Reutilización y deuda técnica
+- /ponytail-review pasado y hallazgos resueltos o justificados
+- Versión de cada crate tocado (y contrato si cambia proto/)
+- Comentarios añadidos: ninguno salvo `shortcut:` con límite y condición de retirada
 - Casos y base de comparación
 - Funciones y pruebas existentes revisadas, con rutas
 - Qué se reutilizó, simplificó o conservó y por qué

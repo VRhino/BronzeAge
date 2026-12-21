@@ -1,15 +1,15 @@
 revision;funcion;crates;ubicaciones
-fe98b60d0e9a8e56b819fc5183583896148787b3;ahora_ms;3;crates/acceso/src/lib.rs:257 | crates/lanzador/src/lib.rs:154 | crates/servidor/src/centralita.rs:204
-fe98b60d0e9a8e56b819fc5183583896148787b3;error;2;crates/acceso/src/lib.rs:654 | crates/servicio/src/admin.rs:59
-fe98b60d0e9a8e56b819fc5183583896148787b3;entero;2;crates/asentamiento/src/catalogo.rs:285 | crates/tecnologia/src/datos.rs:30
-fe98b60d0e9a8e56b819fc5183583896148787b3;num;5;crates/asentamiento/src/datos.rs:72 | crates/comercio/src/datos.rs:32 | crates/militar/src/datos.rs:32 | crates/politica/src/datos.rs:25 | crates/tecnologia/src/datos.rs:35
-fe98b60d0e9a8e56b819fc5183583896148787b3;densidad_parcela;2;crates/batch/src/economia.rs:76 | crates/nucleo/src/economia.rs:244
-fe98b60d0e9a8e56b819fc5183583896148787b3;puestos_de_mercado;2;crates/batch/src/economia.rs:197 | crates/nucleo/src/economia.rs:332 | crates/nucleo/src/urbanismo.rs:481
-fe98b60d0e9a8e56b819fc5183583896148787b3;hueco_al_mejorar;2;crates/batch/src/economia.rs:201 | crates/nucleo/src/economia.rs:336 | crates/nucleo/src/urbanismo.rs:484
-fe98b60d0e9a8e56b819fc5183583896148787b3;reclasificar_torres;2;crates/batch/src/economia.rs:219 | crates/nucleo/src/economia.rs:344 | crates/nucleo/src/urbanismo.rs:490
-fe98b60d0e9a8e56b819fc5183583896148787b3;bloque;2;crates/comercio/src/datos.rs:28 | crates/militar/src/datos.rs:28
-fe98b60d0e9a8e56b819fc5183583896148787b3;clave_arista;2;crates/comercio/src/red_caminos.rs:18 | crates/rutas/src/lib.rs:62
-fe98b60d0e9a8e56b819fc5183583896148787b3;sumar;2;crates/comercio/src/tipos.rs:35 | crates/militar/src/tipos.rs:26
-fe98b60d0e9a8e56b819fc5183583896148787b3;var;2;crates/lanzador/src/main.rs:21 | crates/servicio/src/main.rs:25
-fe98b60d0e9a8e56b819fc5183583896148787b3;ahora_ms;2;crates/lanzador/src/mentira.rs:21 | crates/lanzador/src/rele.rs:35 | crates/servidor/src/trafico.rs:196
-fe98b60d0e9a8e56b819fc5183583896148787b3;default;2;crates/politica/src/datos.rs:199 | crates/tecnologia/src/datos.rs:430
+3f584410fb49203c2298e9d9ca7521084a6b24bd;ahora_ms;3;crates/acceso/src/lib.rs:257 | crates/lanzador/src/lib.rs:154 | crates/servidor/src/centralita.rs:204
+3f584410fb49203c2298e9d9ca7521084a6b24bd;error;2;crates/acceso/src/lib.rs:654 | crates/servicio/src/admin.rs:59
+3f584410fb49203c2298e9d9ca7521084a6b24bd;entero;2;crates/asentamiento/src/catalogo.rs:285 | crates/tecnologia/src/datos.rs:30
+3f584410fb49203c2298e9d9ca7521084a6b24bd;num;5;crates/asentamiento/src/datos.rs:72 | crates/comercio/src/datos.rs:32 | crates/militar/src/datos.rs:32 | crates/politica/src/datos.rs:25 | crates/tecnologia/src/datos.rs:35
+3f584410fb49203c2298e9d9ca7521084a6b24bd;densidad_parcela;2;crates/batch/src/economia.rs:76 | crates/nucleo/src/economia.rs:244
+3f584410fb49203c2298e9d9ca7521084a6b24bd;puestos_de_mercado;2;crates/batch/src/economia.rs:197 | crates/nucleo/src/economia.rs:332 | crates/nucleo/src/urbanismo.rs:481
+3f584410fb49203c2298e9d9ca7521084a6b24bd;hueco_al_mejorar;2;crates/batch/src/economia.rs:201 | crates/nucleo/src/economia.rs:336 | crates/nucleo/src/urbanismo.rs:484
+3f584410fb49203c2298e9d9ca7521084a6b24bd;reclasificar_torres;2;crates/batch/src/economia.rs:219 | crates/nucleo/src/economia.rs:344 | crates/nucleo/src/urbanismo.rs:490
+3f584410fb49203c2298e9d9ca7521084a6b24bd;bloque;2;crates/comercio/src/datos.rs:28 | crates/militar/src/datos.rs:28
+3f584410fb49203c2298e9d9ca7521084a6b24bd;clave_arista;2;crates/comercio/src/red_caminos.rs:18 | crates/rutas/src/lib.rs:62
+3f584410fb49203c2298e9d9ca7521084a6b24bd;sumar;2;crates/comercio/src/tipos.rs:35 | crates/militar/src/tipos.rs:26
+3f584410fb49203c2298e9d9ca7521084a6b24bd;var;2;crates/lanzador/src/main.rs:21 | crates/servicio/src/main.rs:25
+3f584410fb49203c2298e9d9ca7521084a6b24bd;ahora_ms;2;crates/lanzador/src/mentira.rs:21 | crates/lanzador/src/rele.rs:35 | crates/servidor/src/trafico.rs:196
+3f584410fb49203c2298e9d9ca7521084a6b24bd;default;2;crates/politica/src/datos.rs:199 | crates/tecnologia/src/datos.rs:430

@@ -2,7 +2,7 @@
 
 **R43 · 21 de diciembre de 2026.** [Acuerdo](Decisiones.md#r43--deuda-técnica-y-próximas-entregas) · [Plan](Plan_de_Pruebas.md) · [Criba](Criba_de_Casos.md) · [Registro por caso](Resultados/fase6/inventario.csv) · [Plantilla de PR](Revision_de_PR.md)
 
-La fase 5 sigue abierta. Esta es la primera clasificación para fase 6. El corte integrado es [abf881c9](https://github.com/VRhino/BronzeAge/tree/abf881c9), tras la #120. Para incluir la #121 se inspeccionó también [fe98b60d](https://github.com/VRhino/BronzeAge/tree/fe98b60d), todavía en revisión. Las ubicaciones de código de este documento corresponden a ese segundo corte.
+La fase 5 sigue abierta. Esta es la primera clasificación para fase 6. El corte integrado es [3f584410](https://github.com/VRhino/BronzeAge/tree/3f584410), tras la #121. Las ubicaciones de código de este documento corresponden a ese corte.
 
 ## Qué atender primero
 
@@ -40,13 +40,13 @@ La columna central recoge trabajo ya realizado. La última recoge el seguimiento
 
 | ID y origen | Ya resuelto o reutilizado | Pendiente y criterio de cierre |
 |---|---|---|
-| DT-01 · [#115](https://github.com/VRhino/BronzeAge/pull/115) | QA-04 delega el filtrado en libtest. Se eliminaron la rama inalcanzable y cinco simulaciones en 49260c57. | **Verificar** QA-06 y RUT-30. [suite.mjs](https://github.com/VRhino/BronzeAge/blob/fe98b60d/scripts/suite.mjs#L123) detecta omisiones visibles. Localizar retornos silenciosos por artefacto ausente y probar ausencia y presencia antes de retirar la detección. |
+| DT-01 · [#115](https://github.com/VRhino/BronzeAge/pull/115) | QA-04 delega el filtrado en libtest. Se eliminaron la rama inalcanzable y cinco simulaciones en 49260c57. | **Verificar** QA-06 y RUT-30. [suite.mjs](https://github.com/VRhino/BronzeAge/blob/3f584410/scripts/suite.mjs#L123) detecta omisiones visibles. Localizar retornos silenciosos por artefacto ausente y probar ausencia y presencia antes de retirar la detección. |
 | DT-02 · [#116](https://github.com/VRhino/BronzeAge/pull/116) | Recuperación y apertura coordinadas. Se retiró Almacen::recuperar en ee23c437. | **Medir** PER-06, 09, 10, 19, 21 y 22 en registro y diario. Contar pasadas, bytes y pico al abrir y paginar. Mantener la diferencia entre registro autoritativo y crónica derivada. Probar daño, hueco y solo consulta. |
-| DT-03 · [#117](https://github.com/VRhino/BronzeAge/pull/117) | La validación de archivos precede al recorte. Existe un lector genérico [leer_lineas](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/acceso/src/lib.rs#L296). | **Medir** ACC-02 y 03, duración del bloqueo durante E/S y retención tras caducidad. **Contrastar** ACC-09 y 10 con DT-09. Conservar archivo ilegible y enlace roto como controles. |
+| DT-03 · [#117](https://github.com/VRhino/BronzeAge/pull/117) | La validación de archivos precede al recorte. Existe un lector genérico [leer_lineas](https://github.com/VRhino/BronzeAge/blob/3f584410/crates/acceso/src/lib.rs#L296). | **Medir** ACC-02 y 03, duración del bloqueo durante E/S y retención tras caducidad. **Contrastar** ACC-09 y 10 con DT-09. Conservar archivo ilegible y enlace roto como controles. |
 | DT-04 · [#118](https://github.com/VRhino/BronzeAge/pull/118) | Inicio y foto comparten cabecera. La revisión corrigió sincronización al apagar y limpieza de copias fallidas. | **Contrastar** NUC-13, 37, 48 y SVC-10. Revisar pares de lectura y escritura, versiones y reglas de respaldo con BAN92. Verificar identidad, relieve, apagado y fallo de copia. Trasladar historial antes de limpiar. |
 | DT-05 · [#119](https://github.com/VRhino/BronzeAge/pull/119) | Comercio y núcleo usan puede_volver_al_instante. La revisión eliminó perdido, siempre cero. | **Contrastar** COM-12, 14 y 15 entre caravana.rs y flota.rs. Revisar límites de responsabilidad entre carga y autorización. **Medir** COM-16. Proteger balances con carga parcial, cancelación, regreso y Desechar. |
-| DT-06 · [#120](https://github.com/VRhino/BronzeAge/pull/120) | Relé y proceso de prueba comparten marco::mensajes. Se correlacionan acuses y se conserva la cola fallida. | **Medir** LAN-12, desplazamiento de Vec al sacar el primero en [lib.rs](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/lanzador/src/lib.rs#L381). Conservar orden al repetir ticket o cambiar revisión. Contrastar LAN-09 sin unificar las reglas de bajas. Falta validación con Unity externo. |
-| DT-07 · [#121](https://github.com/VRhino/BronzeAge/pull/121) | En revisión. Reparto recuperable, traspaso de presencia, reintento de avisos y referencias persistidas. | **Medir** NUC-25, SRV-05 a 07. Pico por réplica, cola de chat, barrido de sesiones y contadores tras bajas. Comparar carga y reconexión con receptor parado o perdido. Revisar simetría de Recordada en BAN92. Contrastar clientes externos. Actualizar tras la revisión independiente. |
+| DT-06 · [#120](https://github.com/VRhino/BronzeAge/pull/120) | Relé y proceso de prueba comparten marco::mensajes. Se correlacionan acuses y se conserva la cola fallida. | **Medir** LAN-12, desplazamiento de Vec al sacar el primero en [lib.rs](https://github.com/VRhino/BronzeAge/blob/3f584410/crates/lanzador/src/lib.rs#L381). Conservar orden al repetir ticket o cambiar revisión. Contrastar LAN-09 sin unificar las reglas de bajas. Falta validación con Unity externo. |
+| DT-07 · [#121](https://github.com/VRhino/BronzeAge/pull/121) | Integrada en 3f584410. Reparto recuperable, traspaso de presencia, reintento de avisos y referencias persistidas. La revisión independiente (45d211dd) sustituyó la espera propia de 250 ms a la cola del núcleo por timeout_hola y retiró de Desechar la comprobación de peticion_id vacía, ya hecha por la validación general. | **Medir** NUC-25, SRV-05 a 07. Pico por réplica, cola de chat, barrido de sesiones y contadores tras bajas. Comparar carga y reconexión con receptor parado o perdido. Revisar simetría de Recordada en BAN92. Contrastar clientes externos. |
 
 LAN-R2 y D-233 mantienen su calendario de diseño. Tampoco se incorporan a limpieza las nuevas reglas funcionales, los casos extremos descartados o las migraciones de partidas.
 
@@ -56,11 +56,11 @@ LAN-R2 y D-233 mantienen su calendario de diseño. Tampoco se incorporan a limpi
 
 | ID | Hallazgo y estado | Decisión que comprobar |
 |---|---|---|
-| DT-08 | **Duplicación confirmada** en [comercio](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/comercio/src/red_caminos.rs#L13) y [rutas](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/rutas/src/lib.rs#L57). entero y clave_arista aplican el mismo redondeo y ordenan extremos. | Ambos dependen de base. Evaluar una sola función pura, conservando las API y sin cambiar precisión. Probar inversión, negativos, medias unidades y pesos de caminos. Vincular con RUT-29. |
-| DT-09 | **Duplicación confirmada** de num en asentamiento, comercio, militar, política y tecnología. Coinciden también entero en catálogo y tecnología, y los adaptadores bloque de comercio y militar. | Revisar [bloque_de](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/asentamiento/src/datos.rs#L26) antes de escribir otro lector. Comparar acceso y objetos. Mantener semántica de errores, datos ausentes, enteros, duplicados y huella. No arrastrar asentamiento a acceso solo para leer JSON. |
+| DT-08 | **Duplicación confirmada** en [comercio](https://github.com/VRhino/BronzeAge/blob/3f584410/crates/comercio/src/red_caminos.rs#L13) y [rutas](https://github.com/VRhino/BronzeAge/blob/3f584410/crates/rutas/src/lib.rs#L57). entero y clave_arista aplican el mismo redondeo y ordenan extremos. | Ambos dependen de base. Evaluar una sola función pura, conservando las API y sin cambiar precisión. Probar inversión, negativos, medias unidades y pesos de caminos. Vincular con RUT-29. |
+| DT-09 | **Duplicación confirmada** de num en asentamiento, comercio, militar, política y tecnología. Coinciden también entero en catálogo y tecnología, y los adaptadores bloque de comercio y militar. | Revisar [bloque_de](https://github.com/VRhino/BronzeAge/blob/3f584410/crates/asentamiento/src/datos.rs#L26) antes de escribir otro lector. Comparar acceso y objetos. Mantener semántica de errores, datos ausentes, enteros, duplicados y huella. No arrastrar asentamiento a acceso solo para leer JSON. |
 | DT-10 | **Duplicación confirmada** de ahora_ms en seis lugares de acceso, servidor y lanzador. Dos variantes por las rutas de importación. | Reutilizar primero dentro de cada crate. Evaluar una función común para tiempo de pared con la misma unidad y tratamiento previo a UNIX_EPOCH. Mantener separado el reloj simulado. |
 | DT-11 | **Contrastar** densidad_parcela, puestos_de_mercado, hueco_al_mejorar y reclasificar_torres en batch y núcleo. | Distinguir adaptadores de rasgo que delegan en la misma urbe de reglas realmente repetidas. Comparar escenarios y semillas. Mantener independientes los controles que comprueban al motor. |
-| DT-12 | **Contrastar** sumar en comercio y militar, y BASE-14 en [base](https://github.com/VRhino/BronzeAge/blob/fe98b60d/crates/base/src/lib.rs#L94). | Comprobar tipos de carga y cantidades no positivas. Para posicion_en y tramo_en probar tiempos iguales y extremos antes de compartir la búsqueda. |
+| DT-12 | **Contrastar** sumar en comercio y militar, y BASE-14 en [base](https://github.com/VRhino/BronzeAge/blob/3f584410/crates/base/src/lib.rs#L94). | Comprobar tipos de carga y cantidades no positivas. Para posicion_en y tramo_en probar tiempos iguales y extremos antes de compartir la búsqueda. |
 | DT-13 | **Contrastar** error HTTP en acceso y servicio, var en lanzador y servicio, default en política y tecnología. | Igual texto puede servir a tipos y contratos diferentes. Comparar códigos y cuerpo, espacios de configuración y reglas de inicio. Conservar implementaciones locales si extraerlas complica dependencias. |
 | DT-14 | **Verificar uso** de INF-07, utilidades de prueba SRV-11, mínimos CON-17 y ramas antiguas. | Buscar en todos los targets, características, scripts, documentación, consumidores públicos y repos externos disponibles. Registrar rutas de uso y evidencia negativa. No eliminar por ausencia de llamadas locales. |
 
@@ -70,7 +70,7 @@ LAN-R2 y D-233 mantienen su calendario de diseño. Tampoco se incorporan a limpi
 |---|---:|---:|---:|---:|
 | [Antes de #115](Resultados/fase6/comentarios-86725915.csv) | 485 | 206840 | 23073 | 16169 |
 | [Integrado hasta #120](Resultados/fase6/comentarios-abf881c9.csv) | 487 | 208349 | 23077 | 16166 |
-| [Incluida #121 en revisión](Resultados/fase6/comentarios-fe98b60d.csv) | 487 | 208849 | 23089 | 16168 |
+| [Integrado hasta #121](Resultados/fase6/comentarios-3f584410.csv) | 487 | 208843 | 23089 | 16168 |
 
 Aumento neto de 16 líneas en el corte de trabajo. Núcleo suma 14440. El objetivo global del 99 % del plan sigue sujeto a las excepciones revisadas con Víctor. El recuento histórico de 23329 líneas y su referencia de 233 restantes se mantienen como históricos. Congelar de nuevo al terminar fase 5 con un único método. No interpretar la cuota como permiso para borrar contratos, ejemplos o justificaciones.
 
@@ -81,9 +81,9 @@ Aumento neto de 16 líneas en el corte de trabajo. Núcleo suma 14440. El objeti
 Desde la raíz de la rama de auditoría, sustituir el commit por el que se desea inspeccionar. El [script](Resultados/fase6/medir.mjs) lee objetos Git y emite CSV sin modificar archivos.
 
 ```sh
-node Docs/Auditoria/Resultados/fase6/medir.mjs fe98b60d
-node Docs/Auditoria/Resultados/fase6/medir.mjs fe98b60d --atajos
-node Docs/Auditoria/Resultados/fase6/medir.mjs fe98b60d --coincidencias
+node Docs/Auditoria/Resultados/fase6/medir.mjs 3f584410
+node Docs/Auditoria/Resultados/fase6/medir.mjs 3f584410 --atajos
+node Docs/Auditoria/Resultados/fase6/medir.mjs 3f584410 --coincidencias
 ```
 
 Se cuentan archivos .rs versionados bajo crates y líneas cuyo primer texto es //, sin comentarios al final de código ni bloques. Rustdoc y cercas de ejemplos son subconjuntos. src incluye pruebas internas. Separarlas por módulo antes de editar. El detector textual compara nombre y cuerpo de al menos 45 y hasta 5000 caracteres con firma en una línea y cierre a la misma sangría. No resuelve tipos, macros o alias. Los resultados son pistas para revisión manual. Los CSV de recuento son fotos por commit, no sustituyen al registro de decisiones.
