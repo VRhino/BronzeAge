@@ -396,7 +396,7 @@ impl Nucleo {
         }
         let reserva = reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(asentamiento));
         let de_sobra = (self.estado.asentamientos[&asentamiento].economia.almacen.cantidad(Recurso::Trigo) - reserva).max(0);
-        if de_sobra == 0 {
+        if de_sobra < base::UNIDAD {
             return Err(rechazo(rechazos::REPOSTAR_SIN_EXISTENCIAS, "la plaza no tiene trigo de sobra: solo queda la reserva".into()));
         }
         let e = self.estado.ejercitos.get_mut(&id).expect("existe");

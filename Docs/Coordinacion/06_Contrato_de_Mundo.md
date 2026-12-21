@@ -81,7 +81,7 @@ Escritor: `generador/src/artefacto.ts`. Cargador y validador del servidor: `crat
 unos 16 MB desde el grafo de 4 u (antes, unos 5,6 MB) y pasa todas las validaciones; la herramienta `cargo run -p mundo --example validar -- <archivo>` lo comprueba.
 
 - **Unidades:** milésimas de unidad estratégica (`round(u · 1000 / 12)` desde las del generador).
-- **Rasters:** celda de 4 unidades estratégicas (667 × 500 en el mundo real), filas de norte a sur, valor del centro de la celda. `altura` u16 LE;
+- **Rasters:** celda de 4 unidades estratégicas (667 × 500 en el mundo real), filas de norte a sur, valor del centro de la celda. La última columna (y fila) solo vale hasta el ancho (y alto) real: fuera de él el servidor no da altura, terreno ni paso, y rechaza los elementos que caigan ahí. `altura` u16 LE;
   `terreno`, `fertilidad`, `fertilidad_vid`, `fertilidad_oliva`, `fertilidad_cebada`, `fertilidad_sesamo`, `region`, `humedad`, `densidad_bosque`, `anillos` u8; `transitable` en bits (celda `i` → byte `i>>3`, bit `i&7`, LSB primero); `coste` u16 LE en milésimas (1000 = llano, 0 = no transitable). Todos con zstd.
 - **Hash:** sha256 hexadecimal de la serialización Protobuf del artefacto con `manifiesto.hash = ""`. Cada capa lleva el sha256 de sus bytes comprimidos.
 - **Coherencia con el raster:** la transitabilidad es la del raster. Grafo, recursos, campamentos, bandidos y alijos se ajustan al centro de una celda transitable

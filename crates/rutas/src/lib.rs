@@ -184,11 +184,17 @@ impl Camino {
         if dentro(origen) {
             return Camino { puntos: vec![origen], costes: vec![], nodos: vec![], espaciado: self.espaciado };
         }
-        let Some(k) = (0..self.puntos.len().saturating_sub(1)).find(|&k| dentro(self.puntos[k + 1])) else { return self };
+        let en_tramo = |a: Punto, b: Punto, f: i64| Punto::new(a.x + ((b.x - a.x) as i128 * f as i128 / 1_000_000) as i64, a.y + ((b.y - a.y) as i128 * f as i128 / 1_000_000) as i64);
+        let mas_cerca = |a: Punto, b: Punto| {
+            let largo2 = b.dist2(a).max(1);
+            let f = ((centro.x - a.x) as i128 * (b.x - a.x) as i128 + (centro.y - a.y) as i128 * (b.y - a.y) as i128) * 1_000_000 / largo2;
+            Some(f.clamp(0, 1_000_000) as i64).filter(|&f| dentro(en_tramo(a, b, f)))
+        };
+        let Some((k, cerca)) = (0..self.puntos.len().saturating_sub(1)).find_map(|k| Some((k, mas_cerca(self.puntos[k], self.puntos[k + 1])?))) else { return self };
         let (a, b) = (self.puntos[k], self.puntos[k + 1]);
-        // Bisección sobre la fracción del tramo, en millonésimas: `a` queda fuera y `b` dentro.
-        let en = |f: i64| Punto::new(a.x + ((b.x - a.x) as i128 * f as i128 / 1_000_000) as i64, a.y + ((b.y - a.y) as i128 * f as i128 / 1_000_000) as i64);
-        let (mut fuera, mut entra) = (0i64, 1_000_000i64);
+        // Bisección sobre la fracción del tramo, en millonésimas: `a` queda fuera y el punto más cercano al centro, dentro.
+        let en = |f: i64| en_tramo(a, b, f);
+        let (mut fuera, mut entra) = (0i64, cerca);
         while entra - fuera > 1 {
             let m = (fuera + entra) / 2;
             if dentro(en(m)) { entra = m } else { fuera = m }
@@ -305,7 +311,8 @@ pub struct Rutas {
 /// vados: el cauce va cerrado entero y se pisa solo a [`mundo::RADIO_VADO`] del punto de un vado (2026-11-18).
 struct Transitable {
     cols: i64,
-    filas: i64,
+    ancho: i64,
+    alto: i64,
     bits: Vec<u64>,
     vados: Vec<Punto>,
     /// Coste por celda en milésimas (1000 = llano, 0 = no transitable); vacío si el mundo no trae la capa.
@@ -315,12 +322,13 @@ struct Transitable {
 impl Transitable {
     fn de(m: &Mundo) -> Self {
         let (c, f) = m.rejilla();
+        let (ancho, alto) = m.tamano();
         let mut bits = vec![0u64; (c * f).div_ceil(64)];
         let t = TAMANO_CELDA as i64;
         let mut coste = if m.tiene_coste() { vec![0u16; c * f] } else { Vec::new() };
         for fila in 0..f {
             for col in 0..c {
-                let (x, y, i) = (col as i64 * t + t / 2, fila as i64 * t + t / 2, fila * c + col);
+                let (x, y, i) = ((col as i64 * t + t / 2).min(ancho - 1), (fila as i64 * t + t / 2).min(alto - 1), fila * c + col);
                 if m.transitable_en(x, y) {
                     bits[i >> 6] |= 1 << (i & 63);
                 }
@@ -330,7 +338,7 @@ impl Transitable {
             }
         }
         let vados = m.rios().iter().flat_map(|r| &r.vados).map(|v| Punto::new(v.x, v.y)).collect();
-        Self { cols: c as i64, filas: f as i64, bits, vados, coste }
+        Self { cols: c as i64, ancho, alto, bits, vados, coste }
     }
 
     /// Para las pruebas: `coste(col, fila)` por celda, en milésimas; 0 = no transitable.
@@ -344,7 +352,8 @@ impl Transitable {
                 bits[i >> 6] |= 1 << (i & 63);
             }
         }
-        Self { cols, filas, bits, vados: Vec::new(), coste: c }
+        let t = TAMANO_CELDA as i64;
+        Self { cols, ancho: cols * t, alto: filas * t, bits, vados: Vec::new(), coste: c }
     }
 
     fn tiene_coste(&self) -> bool {
@@ -353,14 +362,15 @@ impl Transitable {
 
     /// Coste de la celda de `p` en milésimas; 0 fuera del mundo, en lo que no se pisa o sin capa de coste.
     fn coste_en(&self, p: Punto) -> u16 {
-        if p.x < 0 || p.y < 0 || self.coste.is_empty() {
-            return 0;
+        match self.celda(p) {
+            Some(i) if !self.coste.is_empty() => self.coste[i],
+            _ => 0,
         }
-        let (c, f) = (p.x / TAMANO_CELDA as i64, p.y / TAMANO_CELDA as i64);
-        if c >= self.cols || f >= self.filas {
-            return 0;
-        }
-        self.coste[(f * self.cols + c) as usize]
+    }
+
+    fn celda(&self, p: Punto) -> Option<usize> {
+        let t = TAMANO_CELDA as i64;
+        ((0..self.ancho).contains(&p.x) && (0..self.alto).contains(&p.y)).then(|| (p.y / t * self.cols + p.x / t) as usize)
     }
 
     /// Coste de la recta `a → b` con la capa, en milésimas de espaciado (como `coste_milesimas`): la media de la capa en el
@@ -381,22 +391,61 @@ impl Transitable {
         Some(((suma as i128 * largo as i128 + den / 2) / den) as i64)
     }
     fn en(&self, p: Punto) -> bool {
-        if p.x < 0 || p.y < 0 {
-            return false;
-        }
-        let (c, f) = (p.x / TAMANO_CELDA as i64, p.y / TAMANO_CELDA as i64);
-        if c >= self.cols || f >= self.filas {
-            return false;
-        }
-        let i = (f * self.cols + c) as usize;
+        let Some(i) = self.celda(p) else { return false };
         self.bits[i >> 6] >> (i & 63) & 1 == 1 || self.vados.iter().any(|&v| v.dist2(p) <= (mundo::RADIO_VADO as i128).pow(2))
     }
-    /// Segmento transitable, muestreado cada media celda (incluye los extremos).
     fn libre(&self, a: Punto, b: Punto) -> bool {
-        let paso = TAMANO_CELDA as i64 / 2;
-        let n = a.dist(b) / paso + 1;
-        (0..=n).all(|i| self.en(Punto::new(a.x + (b.x - a.x) * i / n, a.y + (b.y - a.y) * i / n)))
+        let (dx, dy) = ((b.x - a.x) as i128, (b.y - a.y) as i128);
+        let en_t = |(num, den): (i128, i128)| Punto::new(a.x + (dx * num / den) as i64, a.y + (dy * num / den) as i64);
+        let tramo = |p: (i128, i128), q: (i128, i128)| {
+            let medio = en_t((p.0 * q.1 + q.0 * p.1, 2 * p.1 * q.1));
+            match self.celda(medio) {
+                None => false,
+                Some(i) if self.bits[i >> 6] >> (i & 63) & 1 == 1 => true,
+                Some(_) => {
+                    let r2 = (mundo::RADIO_VADO as i128).pow(2);
+                    let (p, q) = (en_t(p), en_t(q));
+                    self.vados.iter().any(|&v| v.dist2(p) <= r2 && v.dist2(q) <= r2 && v.dist2(medio) <= r2)
+                }
+            }
+        };
+        let (mut xs, mut ys) = (cruces(a.x, b.x).peekable(), cruces(a.y, b.y).peekable());
+        let mut previo = (0, 1);
+        loop {
+            let siguiente = match (xs.peek().copied(), ys.peek().copied()) {
+                (None, None) => return tramo(previo, (1, 1)),
+                (Some(p), None) => {
+                    xs.next();
+                    p
+                }
+                (None, Some(q)) => {
+                    ys.next();
+                    q
+                }
+                (Some(p), Some(q)) => {
+                    let orden = (p.0 * q.1).cmp(&(q.0 * p.1));
+                    if orden.is_le() {
+                        xs.next();
+                    }
+                    if orden.is_ge() {
+                        ys.next();
+                    }
+                    if orden.is_le() { p } else { q }
+                }
+            };
+            if !tramo(previo, siguiente) {
+                return false;
+            }
+            previo = siguiente;
+        }
     }
+}
+
+fn cruces(desde: i64, hasta: i64) -> impl Iterator<Item = (i128, i128)> {
+    let t = TAMANO_CELDA as i64;
+    let (lo, hi) = (desde.min(hasta).div_euclid(t) + 1, (desde.max(hasta) - 1).div_euclid(t));
+    let den = (hasta - desde).unsigned_abs() as i128;
+    (lo..=hi).map(move |k| if hasta > desde { k } else { hi + lo - k }).map(move |k| ((k * t - desde).unsigned_abs() as i128, den))
 }
 
 impl Rutas {
@@ -477,17 +526,18 @@ impl Rutas {
         let lado = (2 * espaciado).max(1);
         let (cols, filas) = ((max.x - min.x) / lado + 1, (max.y - min.y) / lado + 1);
         let celda = |p: Punto| ((p.y - min.y) / lado * cols + (p.x - min.x) / lado) as usize;
+        let enlazados: Vec<usize> = (0..n).filter(|&i| inicio[i] < inicio[i + 1]).collect();
         let mut celda_inicio = vec![0u32; (cols * filas) as usize + 1];
-        for &p in &pos {
-            celda_inicio[celda(p) + 1] += 1;
+        for &i in &enlazados {
+            celda_inicio[celda(pos[i]) + 1] += 1;
         }
         for i in 0..celda_inicio.len() - 1 {
             celda_inicio[i + 1] += celda_inicio[i];
         }
         let mut cursor = celda_inicio.clone();
-        let mut celda_nodos = vec![0u32; n];
-        for (i, &p) in pos.iter().enumerate() {
-            let c = celda(p);
+        let mut celda_nodos = vec![0u32; enlazados.len()];
+        for &i in &enlazados {
+            let c = celda(pos[i]);
             celda_nodos[cursor[c] as usize] = i as u32;
             cursor[c] += 1;
         }
