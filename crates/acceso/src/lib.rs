@@ -677,7 +677,7 @@ impl Autenticador for Acceso {
 
 // ───────────────────────────── HTTP ─────────────────────────────
 
-fn error(estado: u16, codigo: &str, mensaje: &str) -> RespuestaHttp {
+pub fn error(estado: u16, codigo: &str, mensaje: &str) -> RespuestaHttp {
     RespuestaHttp::json(estado, json!({ "error": codigo, "mensaje": mensaje }).to_string())
 }
 

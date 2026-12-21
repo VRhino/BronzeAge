@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acceso"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "argon2",
  "contrato",
@@ -1027,7 +1027,7 @@ dependencies = [
 
 [[package]]
 name = "servicio"
-version = "0.18.0"
+version = "0.18.1"
 dependencies = [
  "acceso",
  "asentamiento",
