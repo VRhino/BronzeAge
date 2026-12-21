@@ -124,10 +124,8 @@ impl Almacen {
         true
     }
 
-    pub fn aplicar_todo<'a>(&mut self, mensajes: impl IntoIterator<Item = &'a ms::Cuerpo>) {
-        for m in mensajes {
-            self.aplicar(m);
-        }
+    pub fn aplicar_todo<'a>(&mut self, mensajes: impl IntoIterator<Item = &'a ms::Cuerpo>) -> bool {
+        mensajes.into_iter().all(|m| self.aplicar(m))
     }
 
     /// El `Hola` de quien reanuda con lo que conserva: la versión de cada ámbito (salvo `VISTA`, que no se reanuda) y la secuencia interior de cada plaza que tiene con su interior (la de su
@@ -195,7 +193,10 @@ fn con_08_rechazar_la_niebla_conserva_el_ambito_y_sus_hechos() {
     assert!(!cliente.aplicar(&delta));
     assert!(!cliente.aplicar(&ms::Cuerpo::Foto(pb::Foto { ambito: ambito.clone(), niebla: parcial, ..Default::default() })));
     assert!(cliente.ambitos.is_empty());
-    assert!(cliente.aplicar(&ms::Cuerpo::Foto(pb::Foto { ambito, ..Default::default() })));
+    let foto = ms::Cuerpo::Foto(pb::Foto { ambito, ..Default::default() });
+    assert!(!cliente.aplicar_todo([&delta, &foto]));
+    assert!(cliente.ambitos.is_empty());
+    assert!(cliente.aplicar(&foto));
     let antes = cliente.ambitos.clone();
     assert!(!cliente.aplicar(&delta));
     assert_eq!(cliente.ambitos, antes);
