@@ -53,7 +53,6 @@ impl Nucleo {
 
     fn desechar(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: Option<u64>, recurso: Recurso, cantidad: Option<Mil>) -> Result<Vec<u64>, Respuesta> {
         use comercio::caravana::EstadoCaravana;
-        use politica::autorizacion::Actor;
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
@@ -64,13 +63,7 @@ impl Nucleo {
         let (carga, clase, id) = if let Some(id) = caravana {
             let i = self.estado.comercio.posicion_caravana(id).ok_or_else(|| rechazo(rechazos::CARAVANA_DESCONOCIDA, &ids::caravana(id)))?;
             let k = &self.estado.comercio.flota[i];
-            let origen = k.origen;
-            self.plaza_o_rechazo(origen as u64)?;
-            self.rechazar_si_tomada(p, origen as u64)?;
-            let Autoriza::CargoDondeSea(cargos) = p.comando.autoriza() else { unreachable!() };
-            if !p.admin && !(Actor { yo: heroe, politica: &self.estado.politica, vista: self }).cargo_en_el_sitio(origen, cargos) {
-                return Err(rechazo(rechazos::NO_AUTORIZADO, "solo la autoridad logística de la plaza de origen puede desechar"));
-            }
+            self.exigir_cargo_en_origen(p, heroe, k.origen as u64, "solo la autoridad logística de la plaza de origen puede desechar")?;
             adjunta = self.estado.columna_de_llamada(id);
             if k.estado == EstadoCaravana::EnBatalla || (k.estado == EstadoCaravana::Adjunta && adjunta.is_none()) {
                 return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la caravana está en batalla"));

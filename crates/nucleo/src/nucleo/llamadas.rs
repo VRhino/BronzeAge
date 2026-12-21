@@ -32,6 +32,16 @@ impl Nucleo {
         .map(|()| vec![])
     }
 
+    pub(super) fn exigir_cargo_en_origen(&self, p: &Peticion, heroe: u64, origen: u64, sin_cargo: &str) -> Result<(), Respuesta> {
+        self.plaza_o_rechazo(origen)?;
+        self.rechazar_si_tomada(p, origen)?;
+        let Autoriza::CargoDondeSea(cargos) = p.comando.autoriza() else { unreachable!() };
+        if !p.admin && !(Actor { yo: heroe, politica: &self.estado.politica, vista: self }).cargo_en_el_sitio(origen as u32, cargos) {
+            return Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, sin_cargo, self.estado.version));
+        }
+        Ok(())
+    }
+
     /// `llamarCaravanaACasa`: el héroe es titular de uno de los cargos de la orden en la plaza de origen de la caravana y reside en ella, esté donde esté. Solo la comercial (no la de Fundación
     /// ni el carro de acarreo); en casa o en una ruta o un encargo en marcha se rechaza.
     fn llamar_a_casa(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: u64) -> Result<(), Respuesta> {
@@ -47,12 +57,7 @@ impl Nucleo {
             return Err(rechazo(rechazos::CARAVANA_NO_ES_COMERCIAL, "solo se llama a casa a la caravana comercial"));
         }
         let origen = k.origen as u64;
-        self.plaza_o_rechazo(origen)?;
-        self.rechazar_si_tomada(p, origen)?;
-        let Autoriza::CargoDondeSea(cargos) = p.comando.autoriza() else { unreachable!("llamar a casa es de un cargo, esté donde esté") };
-        if !p.admin && !(Actor { yo: heroe, politica: &self.estado.politica, vista: self }).cargo_en_el_sitio(origen as u32, cargos) {
-            return Err(rechazo(rechazos::NO_AUTORIZADO, "llamar a casa a una caravana es del Gobernador, el Tesorero o el Maestro de Caravanas de su plaza de origen"));
-        }
+        self.exigir_cargo_en_origen(p, heroe, origen, "llamar a casa a una caravana es del Gobernador, el Tesorero o el Maestro de Caravanas de su plaza de origen")?;
         match k.estado {
             EstadoCaravana::Disponible | EstadoCaravana::EnTaller | EstadoCaravana::Preparando => Err(rechazo(rechazos::CARAVANA_YA_EN_CASA, "la caravana ya está en su origen")),
             EstadoCaravana::Esperando if k.en_casa() => Err(rechazo(rechazos::CARAVANA_YA_EN_CASA, "la caravana ya está en su origen")),

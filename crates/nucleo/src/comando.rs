@@ -1739,15 +1739,6 @@ fn origen_leer(r: &mut Lector) -> Result<OrigenIntel, ErrorFormato> {
     })
 }
 
-fn lista_u64(w: &mut Escritor, v: &[u64]) {
-    w.u64(v.len() as u64);
-    v.iter().for_each(|&x| w.u64(x));
-}
-
-fn leer_lista_u64(r: &mut Lector) -> Result<Vec<u64>, ErrorFormato> {
-    (0..r.cuenta()?).map(|_| r.u64()).collect()
-}
-
 impl Peticion {
     pub fn nueva(actor: &str, peticion_id: &str, comando: Comando) -> Self {
         Self { actor: actor.into(), admin: false, peticion_id: peticion_id.into(), version_esperada: None, comando }
@@ -2012,7 +2003,7 @@ impl Peticion {
                 w.opt_i64(*salir_en);
                 if let Some((heroe, escuadras)) = escolta {
                     w.u64(*heroe);
-                    lista_u64(&mut w, escuadras);
+                    w.lista_u64(escuadras);
                 }
             }
             Comando::CancelarCaravana { caravana } => {
@@ -2135,7 +2126,7 @@ impl Peticion {
                 w.u64(*heroe);
                 w.opt_u64(*loadout);
                 w.texto(nombre);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
                 w.u8(activo.map_or(2, u8::from));
             }
             Comando::BorrarLoadout { heroe, loadout } => {
@@ -2151,7 +2142,7 @@ impl Peticion {
             Comando::OrdenarEscuadras { heroe, escuadras } => {
                 w.u8(57);
                 w.u64(*heroe);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
             }
             Comando::AsignarGuarnicion { heroe, escuadra } => {
                 w.u8(58);
@@ -2172,14 +2163,14 @@ impl Peticion {
                 w.u8(61);
                 w.u64(*caravana);
                 w.u64(*heroe);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
             }
             Comando::QuitarEscolta { caravana, heroe, escuadras } => {
                 w.u8(62);
                 w.u64(*caravana);
                 w.u64(*heroe);
                 w.bool(escuadras.is_some());
-                lista_u64(&mut w, escuadras.as_deref().unwrap_or_default());
+                w.lista_u64(escuadras.as_deref().unwrap_or_default());
             }
             Comando::AnadirMercenarioACaravana { heroe, caravana, mercenario } => {
                 w.u8(163);
@@ -2301,14 +2292,14 @@ impl Peticion {
                 w.u8(69);
                 w.u64(*asentamiento);
                 w.u64(*heroe);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
                 lineas(&mut w, carga);
             }
             Comando::MovilizarEjercito { asentamiento, heroe, escuadras, carga, politica, caravana_fundacion } => {
                 w.u8(70);
                 w.u64(*asentamiento);
                 w.u64(*heroe);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
                 lineas(&mut w, carga);
                 w.u8(politica_a_u8(*politica));
                 w.opt_u64(*caravana_fundacion);
@@ -2317,7 +2308,7 @@ impl Peticion {
                 w.u8(71);
                 w.u32(*campamento);
                 w.u64(*heroe);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
                 lineas(&mut w, carga);
                 w.u8(politica_a_u8(*politica));
                 w.opt_u64(*caravana_fundacion);
@@ -2347,7 +2338,7 @@ impl Peticion {
                 w.u64(*asentamiento);
                 w.u64(*heroe);
                 w.u64(*ejercito);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
                 lineas(&mut w, carga);
             }
             Comando::UnirseEnCampo { heroe, ejercito } => {
@@ -2399,7 +2390,7 @@ impl Peticion {
             Comando::ConvocarEjercito { heroe, escuadras, carga, politica } => {
                 w.u8(84);
                 w.u64(*heroe);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
                 lineas(&mut w, carga);
                 w.u8(politica_a_u8(*politica));
             }
@@ -2407,7 +2398,7 @@ impl Peticion {
                 w.u8(85);
                 w.u64(*heroe);
                 w.u64(*convocatoria);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
                 lineas(&mut w, carga);
             }
             Comando::ResponderPeticionDeConvocatoria { heroe, convocatoria, solicitante, aceptar } => {
@@ -2420,7 +2411,7 @@ impl Peticion {
             Comando::CambiarSeleccionDeConvocatoria { heroe, escuadras, carga } => {
                 w.u8(87);
                 w.u64(*heroe);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
                 lineas(&mut w, carga);
             }
             Comando::SepararseDeConvocatoria { heroe } => {
@@ -2490,7 +2481,7 @@ impl Peticion {
                     Some(Lado::Defensor) => 2,
                 });
                 if !escuadras.is_empty() {
-                    lista_u64(&mut w, escuadras);
+                    w.lista_u64(escuadras);
                 }
             }
             Comando::CancelarBatalla { heroe, batalla } => {
@@ -2507,7 +2498,7 @@ impl Peticion {
                 w.u8(236);
                 w.u64(*heroe);
                 w.u64(*batalla);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
             }
             Comando::DarMonedas { heroe, cantidad } => {
                 w.u8(233);
@@ -2587,13 +2578,13 @@ impl Peticion {
                 w.u8(112);
                 w.u64(*heroe);
                 w.u64(*avanzada);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
             }
             Comando::RetirarDeAvanzada { heroe, avanzada, escuadras } => {
                 w.u8(113);
                 w.u64(*heroe);
                 w.u64(*avanzada);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
             }
             Comando::RepostarEnAvanzada { heroe, avanzada } => {
                 w.u8(114);
@@ -2724,7 +2715,7 @@ impl Peticion {
                 w.u8(if matches!(self.comando, Comando::GuarnecerPueblo { .. }) { 188 } else { 189 });
                 w.u64(*heroe);
                 w.u64(*pueblo);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
             }
             Comando::CargarDePueblo { heroe, pueblo, recurso, cantidad } | Comando::DejarEnPueblo { heroe, pueblo, recurso, cantidad } => {
                 w.u8(if matches!(self.comando, Comando::CargarDePueblo { .. }) { 190 } else { 191 });
@@ -2867,7 +2858,7 @@ impl Peticion {
             Comando::OrdenarMercenario { heroe, mercenarios, tipo, objetivo } => {
                 w.u8(202);
                 w.u64(*heroe);
-                lista_u64(&mut w, mercenarios);
+                w.lista_u64(mercenarios);
                 w.u8(codec_contratos::tipo_orden_a_u8(*tipo));
                 codec_contratos::objetivo_escribir(&mut w, objetivo);
             }
@@ -2875,12 +2866,12 @@ impl Peticion {
                 w.u8(EXTENDIDO);
                 w.u8(60);
                 w.u64(*heroe);
-                lista_u64(&mut w, mercenarios);
+                w.lista_u64(mercenarios);
             }
             Comando::PriorizarSequito { heroe, mercenarios } => {
                 w.u8(239);
                 w.u64(*heroe);
-                lista_u64(&mut w, mercenarios);
+                w.lista_u64(mercenarios);
             }
             Comando::MudarMercenario { heroe, mercenario, plaza } => {
                 w.u8(203);
@@ -2959,7 +2950,7 @@ impl Peticion {
                 w.u8(251);
                 w.u64(*heroe);
                 w.u64(*mercenario);
-                lista_u64(&mut w, escuadras);
+                w.lista_u64(escuadras);
             }
             Comando::SoltarEquipoDeMercenario { heroe, mercenario, hueco } => {
                 w.u8(252);
@@ -3393,7 +3384,7 @@ impl Peticion {
                 heroe: r.u64()?,
                 loadout: r.opt_u64()?,
                 nombre: r.texto()?,
-                escuadras: leer_lista_u64(&mut r)?,
+                escuadras: r.lista_u64()?,
                 activo: match r.u8()? {
                     0 => Some(false),
                     1 => Some(true),
@@ -3403,14 +3394,14 @@ impl Peticion {
             },
             55 => Comando::BorrarLoadout { heroe: r.u64()?, loadout: r.u64()? },
             56 => Comando::RepartirPuntos { heroe: r.u64()?, fuerza: r.i64()?, destreza: r.i64()?, armadura: r.i64()?, vitalidad: r.i64()? },
-            57 => Comando::OrdenarEscuadras { heroe: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
+            57 => Comando::OrdenarEscuadras { heroe: r.u64()?, escuadras: r.lista_u64()? },
             58 => Comando::AsignarGuarnicion { heroe: r.u64()?, escuadra: r.u64()? },
             59 => Comando::RetirarGuarnicion { heroe: r.u64()?, escuadra: r.u64()? },
             60 => Comando::PasarAViveres { heroe: r.u64()?, cantidad: r.i64()? },
-            61 => Comando::AsignarEscolta { caravana: r.u64()?, heroe: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
+            61 => Comando::AsignarEscolta { caravana: r.u64()?, heroe: r.u64()?, escuadras: r.lista_u64()? },
             62 => {
                 let (caravana, heroe, con_ids) = (r.u64()?, r.u64()?, r.bool()?);
-                let ids = leer_lista_u64(&mut r)?;
+                let ids = r.lista_u64()?;
                 Comando::QuitarEscolta { caravana, heroe, escuadras: con_ids.then_some(ids) }
             }
             163 => Comando::AnadirMercenarioACaravana { heroe: r.u64()?, caravana: r.u64()?, mercenario: r.u64()? },
@@ -3425,14 +3416,14 @@ impl Peticion {
             },
             67 => Comando::ColocarHeroe { heroe: r.u64()?, ubicacion: ubicacion_leer(&mut r)? },
             68 => Comando::HerirHeroe { heroe: r.u64()? },
-            69 => Comando::SalirAlMundo { asentamiento: r.u64()?, heroe: r.u64()?, escuadras: leer_lista_u64(&mut r)?, carga: leer_lineas(&mut r)? },
-            70 => Comando::MovilizarEjercito { asentamiento: r.u64()?, heroe: r.u64()?, escuadras: leer_lista_u64(&mut r)?, carga: leer_lineas(&mut r)?, politica: politica_de_u8(r.u8()?)?, caravana_fundacion: r.opt_u64()? },
-            71 => Comando::SalirDelCampamento { campamento: r.u32()?, heroe: r.u64()?, escuadras: leer_lista_u64(&mut r)?, carga: leer_lineas(&mut r)?, politica: politica_de_u8(r.u8()?)?, caravana_fundacion: r.opt_u64()? },
+            69 => Comando::SalirAlMundo { asentamiento: r.u64()?, heroe: r.u64()?, escuadras: r.lista_u64()?, carga: leer_lineas(&mut r)? },
+            70 => Comando::MovilizarEjercito { asentamiento: r.u64()?, heroe: r.u64()?, escuadras: r.lista_u64()?, carga: leer_lineas(&mut r)?, politica: politica_de_u8(r.u8()?)?, caravana_fundacion: r.opt_u64()? },
+            71 => Comando::SalirDelCampamento { campamento: r.u32()?, heroe: r.u64()?, escuadras: r.lista_u64()?, carga: leer_lineas(&mut r)?, politica: politica_de_u8(r.u8()?)?, caravana_fundacion: r.opt_u64()? },
             72 => Comando::EntrarEnAsentamiento { asentamiento: r.u64()?, heroe: r.u64()? },
             73 => Comando::SalirDeAsentamiento { asentamiento: r.u64()?, heroe: r.u64()? },
             74 => Comando::Guarnecer { asentamiento: r.u64()?, heroe: r.u64()? },
             75 => Comando::EntrarEnCampamento { campamento: r.u32()?, heroe: r.u64()? },
-            76 => Comando::UnirseAEjercito { asentamiento: r.u64()?, heroe: r.u64()?, ejercito: r.u64()?, escuadras: leer_lista_u64(&mut r)?, carga: leer_lineas(&mut r)? },
+            76 => Comando::UnirseAEjercito { asentamiento: r.u64()?, heroe: r.u64()?, ejercito: r.u64()?, escuadras: r.lista_u64()?, carga: leer_lineas(&mut r)? },
             77 => Comando::UnirseEnCampo { heroe: r.u64()?, ejercito: r.u64()? },
             78 => Comando::ResponderPeticionDeUnion { heroe: r.u64()?, ejercito: r.u64()?, solicitante: r.u64()?, aceptar: r.bool()? },
             79 => Comando::SepararseDelEjercito { heroe: r.u64()? },
@@ -3440,10 +3431,10 @@ impl Peticion {
             81 => Comando::OrganizarEjercito { heroe: r.u64()?, politica: politica_de_u8(r.u8()?)? },
             82 => Comando::CancelarFormacion { heroe: r.u64()? },
             83 => Comando::Repostar { heroe: r.u64()?, asentamiento: r.u64()? },
-            84 => Comando::ConvocarEjercito { heroe: r.u64()?, escuadras: leer_lista_u64(&mut r)?, carga: leer_lineas(&mut r)?, politica: politica_de_u8(r.u8()?)? },
-            85 => Comando::UnirseAConvocatoria { heroe: r.u64()?, convocatoria: r.u64()?, escuadras: leer_lista_u64(&mut r)?, carga: leer_lineas(&mut r)? },
+            84 => Comando::ConvocarEjercito { heroe: r.u64()?, escuadras: r.lista_u64()?, carga: leer_lineas(&mut r)?, politica: politica_de_u8(r.u8()?)? },
+            85 => Comando::UnirseAConvocatoria { heroe: r.u64()?, convocatoria: r.u64()?, escuadras: r.lista_u64()?, carga: leer_lineas(&mut r)? },
             86 => Comando::ResponderPeticionDeConvocatoria { heroe: r.u64()?, convocatoria: r.u64()?, solicitante: r.u64()?, aceptar: r.bool()? },
-            87 => Comando::CambiarSeleccionDeConvocatoria { heroe: r.u64()?, escuadras: leer_lista_u64(&mut r)?, carga: leer_lineas(&mut r)? },
+            87 => Comando::CambiarSeleccionDeConvocatoria { heroe: r.u64()?, escuadras: r.lista_u64()?, carga: leer_lineas(&mut r)? },
             88 => Comando::SepararseDeConvocatoria { heroe: r.u64()? },
             89 => Comando::CancelarConvocatoria { heroe: r.u64()? },
             90 => Comando::PartirConvocatoria { heroe: r.u64()?, caravana_fundacion: r.opt_u64()? },
@@ -3467,7 +3458,7 @@ impl Peticion {
                     2 => Some(Lado::Defensor),
                     _ => return Err(ErrorFormato("lado de batalla desconocido")),
                 },
-                escuadras: if n == 231 { leer_lista_u64(&mut r)? } else { Vec::new() },
+                escuadras: if n == 231 { r.lista_u64()? } else { Vec::new() },
             },
             100 => Comando::CancelarBatalla { heroe: r.u64()?, batalla: r.u64()? },
             101 => Comando::RegistrarAsignacion { batalla: r.u64()?, asignacion: asignacion_leer(&mut r)? },
@@ -3481,8 +3472,8 @@ impl Peticion {
             109 => Comando::RepararAvanzada { heroe: r.u64()?, avanzada: r.u64()? },
             110 => Comando::DestruirAvanzada { heroe: r.u64()?, avanzada: r.u64()? },
             111 => Comando::ElegirTropaDeAvanzada { heroe: r.u64()?, avanzada: r.u64()?, tropa: tropa_de_u8(r.u8()?)? },
-            112 => Comando::GuarnecerAvanzada { heroe: r.u64()?, avanzada: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
-            113 => Comando::RetirarDeAvanzada { heroe: r.u64()?, avanzada: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
+            112 => Comando::GuarnecerAvanzada { heroe: r.u64()?, avanzada: r.u64()?, escuadras: r.lista_u64()? },
+            113 => Comando::RetirarDeAvanzada { heroe: r.u64()?, avanzada: r.u64()?, escuadras: r.lista_u64()? },
             114 => Comando::RepostarEnAvanzada { heroe: r.u64()?, avanzada: r.u64()? },
             115 => Comando::DepositarEnAvanzada { ejercito: r.u64()?, avanzada: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             116 => Comando::CancelarObraDeAvanzada { heroe: r.u64()?, avanzada: r.u64()? },
@@ -3510,7 +3501,7 @@ impl Peticion {
             }
             129 => Comando::SolicitarIngreso { heroe: r.u64()?, faccion: r.u32()? },
             238 => Comando::CancelarSolicitud { heroe: r.u64()?, faccion: r.u32()? },
-            239 => Comando::PriorizarSequito { heroe: r.u64()?, mercenarios: leer_lista_u64(&mut r)? },
+            239 => Comando::PriorizarSequito { heroe: r.u64()?, mercenarios: r.lista_u64()? },
             130 => Comando::ResponderSolicitud { heroe: r.u64()?, faccion: r.u32()?, solicitante: r.u64()?, aceptar: r.bool()? },
             131 => Comando::DejarFaccion { heroe: r.u64()? },
             132 => Comando::AsignarRey { heroe: r.u64()?, faccion: r.u32()?, designado: r.u64()? },
@@ -3553,7 +3544,7 @@ impl Peticion {
             176 => Comando::ComprarTecnologiaAeda { heroe: r.u64()?, asentamiento: r.u64()?, tecnologia: r.u8()? },
             177 => Comando::EmpezarEpica { heroe: r.u64()?, asentamiento: r.u64()?, aeda: r.u32()?, tecnologia: r.u8()? },
             178 => Comando::AbandonarEpica { heroe: r.u64()?, asentamiento: r.u64()?, aeda: r.u32()? },
-            179 => Comando::PrepararCaravana { caravana: r.u64()?, destino: r.u64()?, carga: leer_lineas(&mut r)?, salir_en: r.opt_i64()?, escolta: Some((r.u64()?, leer_lista_u64(&mut r)?)) },
+            179 => Comando::PrepararCaravana { caravana: r.u64()?, destino: r.u64()?, carga: leer_lineas(&mut r)?, salir_en: r.opt_i64()?, escolta: Some((r.u64()?, r.lista_u64()?)) },
             180 => Comando::CrearHeroe { cuenta: r.texto()?, campamento: r.u32()?, controlador: controlador_de_u8(r.u8()?)?, nombre: Some(r.texto()?), clase: r.texto()?, aspecto: crate::codec_militar::aspecto_leer(&mut r)? },
             181 => Comando::MarchaForzada { ejercito: r.u64()?, activa: r.bool()? },
             182 => Comando::ReclamarRecompensa { heroe: r.u64()?, dueno: crate::misiones::leer_dueno(&mut r)?, mision: r.texto()? },
@@ -3567,8 +3558,8 @@ impl Peticion {
                 Comando::ElegirTablon { heroe, dueno, diarias, semanales }
             }
             187 => Comando::FijarCatalogoMisiones { catalogo: r.texto()? },
-            188 => Comando::GuarnecerPueblo { heroe: r.u64()?, pueblo: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
-            189 => Comando::RetirarDePueblo { heroe: r.u64()?, pueblo: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
+            188 => Comando::GuarnecerPueblo { heroe: r.u64()?, pueblo: r.u64()?, escuadras: r.lista_u64()? },
+            189 => Comando::RetirarDePueblo { heroe: r.u64()?, pueblo: r.u64()?, escuadras: r.lista_u64()? },
             190 => Comando::CargarDePueblo { heroe: r.u64()?, pueblo: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             191 => Comando::DejarEnPueblo { heroe: r.u64()?, pueblo: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             192 => Comando::CargarDePlaza { heroe: r.u64()?, asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
@@ -3599,7 +3590,7 @@ impl Peticion {
             },
             201 => Comando::ProrrogarContrato { heroe: r.u64()?, mercenario: r.u64()?, plazo: r.u8()?, pagar_con: None },
             211 => Comando::ProrrogarContrato { heroe: r.u64()?, mercenario: r.u64()?, plazo: r.u8()?, pagar_con: Some(pagar_con_de_u8(r.u8()?)?) },
-            202 => Comando::OrdenarMercenario { heroe: r.u64()?, mercenarios: leer_lista_u64(&mut r)?, tipo: codec_contratos::tipo_orden_de_u8(r.u8()?)?, objetivo: codec_contratos::objetivo_leer(&mut r)? },
+            202 => Comando::OrdenarMercenario { heroe: r.u64()?, mercenarios: r.lista_u64()?, tipo: codec_contratos::tipo_orden_de_u8(r.u8()?)?, objetivo: codec_contratos::objetivo_leer(&mut r)? },
             203 => Comando::MudarMercenario { heroe: r.u64()?, mercenario: r.u64()?, plaza: r.u64()? },
             204 => Comando::DespedirMercenario { heroe: r.u64()?, mercenario: r.u64()? },
             205 => Comando::ValorarMercenario { heroe: r.u64()?, mercenario: r.u64()?, buena: r.bool()? },
@@ -3611,7 +3602,7 @@ impl Peticion {
             247 => Comando::ReponerMercenario { heroe: r.u64()?, mercenario: r.u64()?, escuadra: if r.bool()? { Some(r.u64()?) } else { None } },
             245 => Comando::ConfigurarRenovacion { heroe: r.u64()?, mercenario: r.u64()?, plazo: if r.bool()? { Some(r.u8()?) } else { None } },
             250 => Comando::EquiparAMercenario { heroe: r.u64()?, mercenario: r.u64()?, casilla: r.u32()? },
-            251 => Comando::FijarLoadoutDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
+            251 => Comando::FijarLoadoutDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, escuadras: r.lista_u64()? },
             252 => Comando::SoltarEquipoDeMercenario { heroe: r.u64()?, mercenario: r.u64()?, hueco: hueco_de_u8(r.u8()?)? },
             253 => Comando::SoltarLoadoutDeMercenario { heroe: r.u64()?, mercenario: r.u64()? },
             254 => Comando::RecogerDeLaConsigna { heroe: r.u64()?, casilla: r.u32()? },
@@ -3633,7 +3624,7 @@ impl Peticion {
             228 => Comando::ForjarObjeto { heroe: r.u64()?, objeto: r.texto()? },
             229 => Comando::UsarObjeto { heroe: r.u64()?, casilla: r.u32()?, escuadra: r.opt_u64()? },
             232 => Comando::BajarseDeBatalla { heroe: r.u64()?, batalla: r.u64()? },
-            236 => Comando::ElegirEscuadrasDeBatalla { heroe: r.u64()?, batalla: r.u64()?, escuadras: leer_lista_u64(&mut r)? },
+            236 => Comando::ElegirEscuadrasDeBatalla { heroe: r.u64()?, batalla: r.u64()?, escuadras: r.lista_u64()? },
             233 => Comando::DarMonedas { heroe: r.u64()?, cantidad: r.i64()? },
             234 => Comando::DarFondoMonedas { asentamiento: r.u64()?, cantidad: r.i64()? },
             235 => Comando::ColocarAeda { asentamiento: r.u64()?, residente: r.bool()? },
@@ -3651,7 +3642,7 @@ impl Peticion {
                 57 => Comando::ResponderLlamadaDeCaravana { heroe: r.u64()?, caravana: r.u64()?, entregar: r.bool()? },
                 58 => Comando::ResponderMudanzaAlFundar { heroe: r.u64()?, mudarse: r.bool()? },
                 59 => Comando::CancelarFundacionPendiente { heroe: r.u64()? },
-                60 => Comando::TerminarOrdenMercenario { heroe: r.u64()?, mercenarios: leer_lista_u64(&mut r)? },
+                60 => Comando::TerminarOrdenMercenario { heroe: r.u64()?, mercenarios: r.lista_u64()? },
                 61 => Comando::LlevarCaravanaAlTaller { caravana: r.u64()? },
                 62 => Comando::TerminarCaravana { caravana: r.u64()? },
                 63 => Comando::RetirarTrueque { acuerdo: r.u64()? },

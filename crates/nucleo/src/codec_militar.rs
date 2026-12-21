@@ -335,15 +335,6 @@ pub(crate) fn escuadra_leer(r: &mut Lector) -> Result<Escuadra, ErrorFormato> {
     Ok(Escuadra { id, heroe, tropa, origen, plaza_origen, cantidad, nivel, experiencia, moral, contenedor: contenedor_leer(r)?, en_guarnicion: r.bool()?, reserva_batalla: r.opt_u64()?, formacion: r.u8()? })
 }
 
-fn lista_u64_escribir(w: &mut Escritor, v: &[u64]) {
-    w.u64(v.len() as u64);
-    v.iter().for_each(|&x| w.u64(x));
-}
-
-fn lista_u64_leer(r: &mut Lector) -> Result<Vec<u64>, ErrorFormato> {
-    (0..r.cuenta()?).map(|_| r.u64()).collect()
-}
-
 fn lista_u32_leer(r: &mut Lector) -> Result<Vec<u32>, ErrorFormato> {
     (0..r.cuenta()?).map(|_| r.u32()).collect()
 }
@@ -374,7 +365,7 @@ fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
     for Loadout { id, nombre, escuadras, activo } in loadouts {
         w.u64(*id);
         w.texto(nombre);
-        lista_u64_escribir(w, escuadras);
+        w.lista_u64(escuadras);
         w.bool(*activo);
     }
     w.i64(*monedas);
@@ -402,7 +393,7 @@ fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
             w.u8(*nivel);
             w.opt_i64(*completa_en);
         }
-        lista_u64_escribir(w, guarnicion);
+        w.lista_u64(guarnicion);
     }
     w.opt_i64(*residencia_cambiada_en);
     w.u64(alijos_abiertos.len() as u64);
@@ -421,7 +412,7 @@ fn heroe_leer(r: &mut Lector) -> Result<HeroeNucleo, ErrorFormato> {
     let consigna = (0..r.cuenta()?).map(|_| pieza_leer(r)).collect::<Result<_, _>>()?;
     let mut loadouts = Vec::new();
     for _ in 0..r.cuenta()? {
-        loadouts.push(Loadout { id: r.u64()?, nombre: r.texto()?, escuadras: lista_u64_leer(r)?, activo: r.bool()? });
+        loadouts.push(Loadout { id: r.u64()?, nombre: r.texto()?, escuadras: r.lista_u64()?, activo: r.bool()? });
     }
     let monedas = r.i64()?;
     let (herido_hasta, viveres, racion_en, almacen_personal) = (r.opt_i64()?, r.i64()?, r.opt_i64()?, carga_leer(r)?);
@@ -432,7 +423,7 @@ fn heroe_leer(r: &mut Lector) -> Result<HeroeNucleo, ErrorFormato> {
     for _ in 0..r.cuenta()? {
         let (plaza, visto_en, almacen) = (r.u32()?, r.i64()?, carga_leer(r)?);
         let cola = (0..r.cuenta()?).map(|_| Ok(EdificioRecordado { id: r.u32()?, tipo: tipo_de_u8(r.u8()?)?, nivel: r.u8()?, completa_en: r.opt_i64()? })).collect::<Result<_, ErrorFormato>>()?;
-        plazas_recordadas.insert(plaza, PlazaRecordada { visto_en, almacen, cola, guarnicion: lista_u64_leer(r)? });
+        plazas_recordadas.insert(plaza, PlazaRecordada { visto_en, almacen, cola, guarnicion: r.lista_u64()? });
     }
     let residencia_cambiada_en = r.opt_i64()?;
     let alijos_abiertos = lista_u32_leer(r)?.into_iter().collect();
@@ -529,7 +520,7 @@ pub(crate) fn contenido_escribir(w: &mut Escritor, contenido: &Contenido) {
         Contenido::Plaza { faccion, heroes, guarnicion, recintos } => {
             w.u8(2);
             w.u32(*faccion);
-            lista_u64_escribir(w, heroes);
+            w.lista_u64(heroes);
             avistadas_escribir(w, guarnicion);
             w.u64(recintos.len() as u64);
             for RecintoAvistado { nivel, celdas, avance } in recintos {
@@ -556,7 +547,7 @@ pub(crate) fn contenido_leer(r: &mut Lector) -> Result<Contenido, ErrorFormato> 
         }
         1 => Contenido::Caravana { escoltada: r.bool()?, recursos: (0..r.cuenta()?).map(|_| recurso_de_u8(r.u8()?)).collect::<Result<_, _>>()? },
         2 => {
-            let (faccion, heroes, guarnicion) = (r.u32()?, lista_u64_leer(r)?, avistadas_leer(r)?);
+            let (faccion, heroes, guarnicion) = (r.u32()?, r.lista_u64()?, avistadas_leer(r)?);
             let recintos = (0..r.cuenta()?).map(|_| Ok(RecintoAvistado { nivel: r.u8()?, celdas: leer_celdas(r)?, avance: r.u32()? })).collect::<Result<_, ErrorFormato>>()?;
             Contenido::Plaza { faccion, heroes, guarnicion, recintos }
         }
@@ -566,12 +557,12 @@ pub(crate) fn contenido_leer(r: &mut Lector) -> Result<Contenido, ErrorFormato> 
 
 fn seleccion_escribir(w: &mut Escritor, s: &Seleccion) {
     let Seleccion { escuadras, carga } = s;
-    lista_u64_escribir(w, escuadras);
+    w.lista_u64(escuadras);
     carga_escribir(w, carga);
 }
 
 fn seleccion_leer(r: &mut Lector) -> Result<Seleccion, ErrorFormato> {
-    Ok(Seleccion { escuadras: lista_u64_leer(r)?, carga: carga_leer(r)? })
+    Ok(Seleccion { escuadras: r.lista_u64()?, carga: carga_leer(r)? })
 }
 
 fn convocatoria_escribir(w: &mut Escritor, c: &Convocatoria) {
