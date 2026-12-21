@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "asentamiento"
-version = "0.45.0"
+version = "0.45.1"
 dependencies = [
  "base",
  "serde_json",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "comercio"
-version = "0.23.0"
+version = "0.23.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "militar"
-version = "0.25.0"
+version = "0.25.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -1140,7 +1140,7 @@ dependencies = [
 
 [[package]]
 name = "tecnologia"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "asentamiento",
  "base",

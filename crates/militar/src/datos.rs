@@ -7,10 +7,12 @@
 //! columna 30 y 15, el catálogo trae a los Mineros y el poder de un héroe en un combate con números es 15.
 
 use crate::catalogo::Catalogo;
-use asentamiento::datos::{bloque_de, mil, por, ppm, texto_de_parametros_de};
+use asentamiento::datos::{mil, por, ppm, texto_de_parametros_de};
 use asentamiento::Tipo;
 use base::{Mil, MS_POR_MINUTO};
 use serde_json::Value;
+
+pub use asentamiento::datos::{exigir_bloque as bloque, num};
 
 pub const HEROE_Y_TROPA: &str = include_str!("../../../Docs/Mechanics/Heroe_Y_Tropa.md");
 pub const MOVIMIENTO: &str = include_str!("../../../Docs/Mechanics/Movimiento_Ejercitos.md");
@@ -23,14 +25,6 @@ pub const TECNOLOGIA: &str = include_str!("../../../Docs/Mechanics/Tecnologia_Ae
 /// Los bloques de parámetros de los documentos, para la identidad de las reglas (hash del núcleo).
 pub fn texto_de_parametros() -> String {
     [HEROE_Y_TROPA, MOVIMIENTO, COMBATE, PRESENCIA, CAMPAMENTOS, NIEBLA, TECNOLOGIA, objetos::datos::OBJETOS_DEL_HEROE].iter().map(|d| texto_de_parametros_de(d)).collect()
-}
-
-pub fn bloque(doc: &str, nombre: &str) -> Value {
-    bloque_de(doc, nombre).unwrap_or_else(|e| panic!("{e}"))
-}
-
-pub fn num(v: &Value, ruta: &str) -> f64 {
-    ruta.split('.').try_fold(v, |v, k| v.get(k)).and_then(Value::as_f64).unwrap_or_else(|| panic!("falta el número «{ruta}»"))
 }
 
 pub fn entero(v: &Value, ruta: &str) -> i64 {
@@ -414,6 +408,7 @@ fn nombres(v: &Value, ruta: &str) -> Vec<String> {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use asentamiento::datos::bloque_de;
     use std::collections::BTreeMap;
 
     /// Los bloques con el mismo nombre en dos documentos (`HEROE` está en Heroe_Y_Tropa y en Combate…) deben decir lo mismo.

@@ -8,7 +8,8 @@
 
 use crate::contador::Contador;
 use crate::{Conjunto, TecId};
-use asentamiento::datos::{bloque_de, mil, ppm};
+use asentamiento::catalogo::entero;
+use asentamiento::datos::{bloque_de, mil, num, ppm};
 use asentamiento::{Costo, Recurso, Tipo};
 use base::{Instante, Mil, MS_POR_MINUTO};
 use serde_json::Value;
@@ -24,16 +25,6 @@ pub const PUNTO_REPUTACION: i64 = 1_000_000;
 
 fn bloque(nombre: &str) -> Value {
     bloque_de(TECNOLOGIA_AEDAS, nombre).unwrap_or_else(|e| panic!("{e}"))
-}
-
-/// Un parámetro que el motor guarda como entero: un decimal en el documento no se trunca en silencio (hallazgo 56).
-fn entero(x: f64, que: &str) -> i64 {
-    assert!(x.fract() == 0.0, "«{que}» ha de ser entero: {x}");
-    x as i64
-}
-
-fn num(v: &Value, ruta: &str) -> f64 {
-    ruta.split('.').try_fold(v, |v, k| v.get(k)).and_then(Value::as_f64).unwrap_or_else(|| panic!("falta el número «{ruta}»"))
 }
 
 fn minutos(v: &Value, ruta: &str) -> Instante {

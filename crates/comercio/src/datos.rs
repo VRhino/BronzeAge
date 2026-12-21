@@ -7,7 +7,7 @@
 //! TypeScript) y las velocidades de los animales van ×1,5 sobre las del TypeScript. Desde el 2026-11-11 los bloques ya llevan esos valores y el
 //! código los lee tal cual (antes los pisaba al cargar); los fija un test.
 
-use asentamiento::datos::{bloque_de, mil, ppm, texto_de_parametros_de};
+use asentamiento::datos::{exigir_bloque as bloque, mil, num, ppm, texto_de_parametros_de};
 use asentamiento::Recurso;
 use base::{Instante, Mil, MS_POR_MINUTO};
 use serde_json::Value;
@@ -23,14 +23,6 @@ pub const PUNTO: i64 = 1_000_000;
 /// Los bloques de parámetros de los tres documentos, para la identidad de las reglas (hash del núcleo).
 pub fn texto_de_parametros() -> String {
     [COMERCIO, TECNOLOGIA, MOVIMIENTO].iter().map(|d| texto_de_parametros_de(d)).collect()
-}
-
-fn bloque(doc: &str, nombre: &str) -> Value {
-    bloque_de(doc, nombre).unwrap_or_else(|e| panic!("{e}"))
-}
-
-fn num(v: &Value, ruta: &str) -> f64 {
-    ruta.split('.').try_fold(v, |v, k| v.get(k)).and_then(Value::as_f64).unwrap_or_else(|| panic!("falta el número «{ruta}»"))
 }
 
 fn costo(v: &Value) -> Vec<(Recurso, Mil)> {
