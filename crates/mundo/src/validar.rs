@@ -321,3 +321,6 @@ fn campamentos(m: &Mundo, minima: i64) -> R<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod pruebas;
