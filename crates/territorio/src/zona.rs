@@ -17,6 +17,12 @@ pub struct Disco {
     pub faccion: u32,
 }
 
+impl Disco {
+    pub(crate) fn contiene(&self, p: Punto) -> bool {
+        p.dist2(self.centro) <= (self.radio as i128).pow(2)
+    }
+}
+
 /// ¿Se tocan los discos? (distancia ≤ suma de radios, con igualdad: tocarse es llegar.)
 pub fn se_tocan(a: &Disco, b: &Disco) -> bool {
     let r = (a.radio + b.radio) as i128;
@@ -39,12 +45,7 @@ fn de_mi_lado(p: Punto, yo: &Disco, otro: &Disco) -> bool {
 
 /// ¿`p` cae dentro de la zona real de `yo` (disco menos lo que le quitan los vecinos)? Solo se pierde lo que llega también al disco rival; la línea de la frontera no es de ninguna de las dos.
 pub fn en_zona<'a>(p: Punto, yo: &Disco, vecinos: impl IntoIterator<Item = &'a Disco>) -> bool {
-    let r = yo.radio as i128;
-    p.dist2(yo.centro) <= r * r
-        && vecinos.into_iter().all(|o| {
-            let ro = o.radio as i128;
-            !recorta(yo, o) || p.dist2(o.centro) > ro * ro || de_mi_lado(p, yo, o)
-        })
+    yo.contiene(p) && vecinos.into_iter().all(|o| !recorta(yo, o) || !o.contiene(p) || de_mi_lado(p, yo, o))
 }
 
 /// Zona real de `yo` en polígonos de `lados` vértices: el disco menos lo que le quitan los vecinos, en lazos cerrados: bordes exteriores antihorarios y huecos
