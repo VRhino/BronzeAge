@@ -1,6 +1,6 @@
 //! Dónde se puede fundar (Doc 1.2, 1.7, 1.8) y el aviso de viabilidad.
 
-use crate::zona::{en_zona, Disco};
+use crate::zona::Disco;
 use base::{Mil, Punto};
 
 /// Lo que el mundo dice del terreno en el punto (lo calcula quien tiene el artefacto).
@@ -75,8 +75,8 @@ pub fn validar(p: Punto, terreno: Terreno, plazas: &[Disco], campamentos: impl I
         Terreno::JuntoAlRio => return Err(Motivo::JuntoAlRio),
         Terreno::Firme => {}
     }
-    // Solo hace falta mirar la zona de las plazas cuyo disco contiene el punto; su recorte sí usa a todas.
-    if plazas.iter().any(|a| p.dist2(a.centro) <= (a.radio as i128).pow(2) && en_zona(p, a, plazas)) {
+    // Cualquier disco que contenga el punto lo veda, también la línea de frontera, que no es de nadie.
+    if plazas.iter().any(|a| p.dist2(a.centro) <= (a.radio as i128).pow(2)) {
         return Err(Motivo::DentroDeZona);
     }
     if plazas.iter().any(|a| p.dist2(a.centro) < (d.separacion_plazas as i128).pow(2)) {

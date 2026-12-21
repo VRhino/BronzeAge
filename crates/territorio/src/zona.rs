@@ -1,6 +1,6 @@
 //! Zonas de influencia y fronteras duras (Doc 1.2). Una zona es un disco que crece con cada edificio; cuando toca la de otra
-//! Facción se recorta con un semiplano que reparte la distancia según el radio de cada una, y se mueve al crecer los radios.
-//! Las de la misma Facción se solapan y no se recortan.
+//! Facción se le quita lo que cae a la vez en el disco rival y al otro lado de un semiplano que reparte la distancia según el radio de cada una, y se mueve al crecer los radios.
+//! La línea exacta del semiplano no es de nadie. Las de la misma Facción se solapan y no se recortan.
 //!
 //! Todo lo que decide es aritmética entera exacta (`i128`, sin raíces); el polígono es solo presentación y usa `f64`.
 
@@ -25,56 +25,53 @@ fn recorta(yo: &Disco, otro: &Disco) -> bool {
     yo.faccion != otro.faccion && yo.centro != otro.centro && se_tocan(yo, otro)
 }
 
-/// ¿`p` está del lado de `yo` respecto de la frontera con `otro`? La frontera pasa a `d · r_yo / (r_yo + r_otro)` de su
-/// centro, perpendicular a la recta que une los centros: `(p − c)·(o − c) ≤ d² · r_yo / (r_yo + r_otro)`.
+/// ¿`p` está estrictamente del lado de `yo` respecto de la frontera con `otro`? La frontera pasa a `d · r_yo / (r_yo + r_otro)` de su
+/// centro, perpendicular a la recta que une los centros: `(p − c)·(o − c) < d² · r_yo / (r_yo + r_otro)`.
 fn de_mi_lado(p: Punto, yo: &Disco, otro: &Disco) -> bool {
     let (vx, vy) = ((otro.centro.x - yo.centro.x) as i128, (otro.centro.y - yo.centro.y) as i128);
     let (px, py) = ((p.x - yo.centro.x) as i128, (p.y - yo.centro.y) as i128);
     let punto = px * vx + py * vy;
-    punto * (yo.radio + otro.radio) as i128 <= (vx * vx + vy * vy) * yo.radio as i128
+    punto * ((yo.radio + otro.radio) as i128) < (vx * vx + vy * vy) * yo.radio as i128
 }
 
-/// ¿`p` cae dentro de la zona real de `yo` (disco recortado por las fronteras con `vecinos`)? Los bordes cuentan.
+/// ¿`p` cae dentro de la zona real de `yo` (disco menos lo que le quitan los vecinos)? Solo se pierde lo que llega también al disco rival; la línea de la frontera no es de ninguna de las dos.
 pub fn en_zona<'a>(p: Punto, yo: &Disco, vecinos: impl IntoIterator<Item = &'a Disco>) -> bool {
     let r = yo.radio as i128;
-    p.dist2(yo.centro) <= r * r && vecinos.into_iter().all(|o| !recorta(yo, o) || de_mi_lado(p, yo, o))
+    p.dist2(yo.centro) <= r * r
+        && vecinos.into_iter().all(|o| {
+            let ro = o.radio as i128;
+            !recorta(yo, o) || p.dist2(o.centro) > ro * ro || de_mi_lado(p, yo, o)
+        })
 }
 
-/// Polígono de la zona real de `yo`: `lados` vértices inscritos en el disco, recortados (Sutherland-Hodgman) por cada
-/// frontera. Es presentación (`Asentamiento.zona`): no entra en ninguna decisión ni en el hash.
+/// Polígono de la zona real de `yo`: `lados` vértices, cada uno sobre su rayo desde el centro, a lo sumo en el radio y antes de entrar en lo que le quitan los vecinos. Puede no ser convexo.
+/// Es presentación (`Asentamiento.zona`): no entra en ninguna decisión ni en el hash.
+// shortcut: radial desde el centro, así que lo que quede detrás de un rival pequeño enclavado en el disco se pierde, cuando una zona así se pinte mal.
 pub fn poligono<'a>(yo: &Disco, vecinos: impl IntoIterator<Item = &'a Disco>, lados: usize) -> Vec<Punto> {
-    let (cx, cy, r) = (yo.centro.x as f64, yo.centro.y as f64, yo.radio as f64);
-    let mut pol: Vec<(f64, f64)> = (0..lados.max(3))
+    let (cx, cy) = (yo.centro.x as f64, yo.centro.y as f64);
+    let rivales: Vec<&Disco> = vecinos.into_iter().filter(|o| recorta(yo, o)).collect();
+    let lados = lados.max(3);
+    (0..lados)
         .map(|i| {
-            let a = std::f64::consts::TAU * i as f64 / lados.max(3) as f64;
-            (cx + r * a.cos(), cy + r * a.sin())
+            let a = std::f64::consts::TAU * i as f64 / lados as f64;
+            let (ux, uy) = (a.cos(), a.sin());
+            let mut t = yo.radio as f64;
+            for o in &rivales {
+                let (vx, vy) = ((o.centro.x - yo.centro.x) as f64, (o.centro.y - yo.centro.y) as f64);
+                let d = vx.hypot(vy);
+                let (n, b) = ((ux * vx + uy * vy) / d, ux * vx + uy * vy);
+                let hueco = b * b - d * d + (o.radio as f64).powi(2);
+                if n <= 0.0 || hueco < 0.0 {
+                    continue;
+                }
+                let entra = (d * yo.radio as f64 / (yo.radio + o.radio) as f64 / n).max(b - hueco.sqrt());
+                if entra <= b + hueco.sqrt() {
+                    t = t.min(entra);
+                }
+            }
+            Punto::new((cx + ux * t).round() as Mil, (cy + uy * t).round() as Mil)
         })
-        .collect();
-    for o in vecinos.into_iter().filter(|o| recorta(yo, o)) {
-        let (vx, vy) = ((o.centro.x - yo.centro.x) as f64, (o.centro.y - yo.centro.y) as f64);
-        let d = vx.hypot(vy);
-        let (nx, ny) = (vx / d, vy / d);
-        let k = d * yo.radio as f64 / (yo.radio + o.radio) as f64;
-        // Dentro: n·(p − c) ≤ k.
-        let dentro = |p: (f64, f64)| nx * (p.0 - cx) + ny * (p.1 - cy) - k;
-        let mut nuevo = Vec::with_capacity(pol.len() + 1);
-        for i in 0..pol.len() {
-            let (a, b) = (pol[i], pol[(i + 1) % pol.len()]);
-            let (da, db) = (dentro(a), dentro(b));
-            if da <= 0.0 {
-                nuevo.push(a);
-            }
-            if (da < 0.0 && db > 0.0) || (da > 0.0 && db < 0.0) {
-                let t = da / (da - db);
-                nuevo.push((a.0 + (b.0 - a.0) * t, a.1 + (b.1 - a.1) * t));
-            }
-        }
-        pol = nuevo;
-        if pol.is_empty() {
-            break;
-        }
-    }
-    pol.into_iter().map(|(x, y)| Punto::new(x.round() as Mil, y.round() as Mil)).collect()
+        .collect()
 }
 
 #[cfg(test)]
@@ -94,14 +91,13 @@ mod pruebas {
 
     #[test]
     fn frontera_reparte_por_radios() {
-        // A (r 6) y B (r 12) a 18: se tocan justo; la frontera pasa a 18·6/18 = 6 de A.
+        // A (r 6) y B (r 12) a 18: se tocan justo; la frontera pasa a 18·6/18 = 6 de A y esa línea no es de ninguna.
         let (a, b) = (d(0, 0, 6_000, 1), d(18_000, 0, 12_000, 2));
         assert!(se_tocan(&a, &b));
-        assert!(en_zona(Punto::new(6_000, 0), &a, [&b]));
-        assert!(!en_zona(Punto::new(6_001, 0), &a, [&b]));
-        // Desde B la frontera queda a 12 de B, es decir, en x = 6.
-        assert!(en_zona(Punto::new(6_000, 0), &b, [&a]));
-        assert!(!en_zona(Punto::new(5_999, 0), &b, [&a]));
+        assert!(en_zona(Punto::new(5_999, 0), &a, [&b]));
+        assert!(!en_zona(Punto::new(6_000, 0), &a, [&b]));
+        assert!(!en_zona(Punto::new(6_000, 0), &b, [&a]));
+        assert!(en_zona(Punto::new(6_001, 0), &b, [&a]));
     }
 
     #[test]
@@ -124,9 +120,9 @@ mod pruebas {
         let b = d(20_000, 0, 6_000, 2);
         assert!(!se_tocan(&a, &b));
         let (a2, b2) = (d(0, 0, 10_000, 1), d(15_000, 0, 6_000, 2));
-        // k = 15·10/16 = 9,375: la de radio mayor conserva más que la mitad.
-        assert!(en_zona(Punto::new(9_375, 0), &a2, [&b2]));
-        assert!(!en_zona(Punto::new(9_376, 0), &a2, [&b2]));
+        // k = 15·10/16 = 9,375: la de radio mayor conserva más que la mitad, sin contar la línea.
+        assert!(en_zona(Punto::new(9_374, 0), &a2, [&b2]));
+        assert!(!en_zona(Punto::new(9_375, 0), &a2, [&b2]));
     }
 
     fn area(p: &[Punto]) -> f64 {
@@ -148,5 +144,13 @@ mod pruebas {
         // Misma Facción: sin recorte.
         let c = d(15_000, 0, 10_000, 1);
         assert_eq!(poligono(&a, [&c], 48), poligono(&a, [], 48));
+    }
+
+    #[test]
+    fn el_poligono_solo_pierde_el_solape_con_el_rival() {
+        let (a, b) = (d(0, 0, 90_000, 1), d(90_000, 0, 30_000, 2));
+        let pol = poligono(&a, [&b], 48);
+        assert_eq!(pol[0], Punto::new(67_500, 0), "mirando al rival la frontera cae a 67,5");
+        assert!(pol.iter().any(|p| p.x > 77_000 && p.y > 40_000), "por encima del rival conserva el disco entero");
     }
 }

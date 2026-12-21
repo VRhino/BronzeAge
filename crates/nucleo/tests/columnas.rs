@@ -1466,3 +1466,6 @@ fn mil_03_repostar_sin_transferir_una_unidad_no_da_exito_ni_notifica() {
     }
     panic!("no se agotó el excedente");
 }
+
+#[path = "columnas/territorio.rs"]
+mod auditoria_territorio;

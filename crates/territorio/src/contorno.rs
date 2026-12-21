@@ -1,8 +1,8 @@
 //! El contorno de la zona de una Facción (`ZonaFaccion`, Niebla_De_Guerra §5.4): la unión de los polígonos de sus plazas, que se solapan porque las de la misma Facción no se recortan
 //! entre sí. Es presentación, como [`crate::poligono`]: no entra en ninguna regla ni en el hash, y usa `f64`.
 //!
-//! Cada polígono es convexo (un disco recortado por semiplanos), así que el borde de la unión son los trozos de sus lados que no caen dentro de ningún otro: se recorta cada lado contra
-//! cada vecino (Cyrus-Beck), se quitan los trozos cubiertos y lo que queda se encadena en lazos cerrados. Los lazos conservan la orientación de los polígonos (antihoraria), así que un
+//! Cada polígono es radial desde su centro (un disco con muescas), así que se parte en triángulos desde su centro de gravedad. El borde de la unión son los trozos de sus lados que no caen dentro de ningún otro: se recorta cada lado contra
+//! los triángulos de cada vecino (Cyrus-Beck), se quitan los trozos cubiertos y lo que queda se encadena en lazos cerrados. Los lazos conservan la orientación de los polígonos (antihoraria), así que un
 //! hueco que la Facción rodea sin reclamar sale al revés (horario): pintados juntos con la regla `nonzero` el hueco queda recortado solo.
 
 use base::Punto;
@@ -49,7 +49,7 @@ pub fn contornos(poligonos: &[Vec<Punto>]) -> Vec<Vec<Punto>> {
     for (i, pol) in pols.iter().enumerate() {
         for k in 0..pol.len() {
             let (a, b) = (pol[k], pol[(k + 1) % pol.len()]);
-            let mut cubierto: Vec<(f64, f64)> = (0..pols.len()).filter(|&j| j != i && solapan(i, j)).filter_map(|j| cubierto_por(a, b, &pols[j], j < i)).collect();
+            let mut cubierto: Vec<(f64, f64)> = (0..pols.len()).filter(|&j| j != i && solapan(i, j)).flat_map(|j| triangulos(&pols[j]).into_iter().filter_map(move |t| cubierto_por(a, b, &t, j < i))).collect();
             cubierto.sort_by(|x, y| x.0.total_cmp(&y.0));
             let mut desde = 0.0;
             let largo = resta(b, a).0.hypot(resta(b, a).1);
@@ -70,6 +70,14 @@ pub fn contornos(poligonos: &[Vec<Punto>]) -> Vec<Vec<Punto>> {
         }
     }
     encadenar(trozos)
+}
+
+/// Los triángulos (antihorarios) que parten el polígono desde la media de sus vértices.
+// shortcut: la media de los vértices vale mientras el polígono sea radial y sus muescas pequeñas, cuando una muesca la deje fuera hay que usar el centro de la plaza.
+fn triangulos(q: &[P]) -> Vec<[P; 3]> {
+    let n = q.len() as f64;
+    let c = (q.iter().map(|p| p.0).sum::<f64>() / n, q.iter().map(|p| p.1).sum::<f64>() / n);
+    (0..q.len()).map(|k| [c, q[k], q[(k + 1) % q.len()]]).collect()
 }
 
 /// El tramo `(t0, t1)` del lado `a → b` que cae dentro del polígono convexo `q` (antihorario), o `None`. Un lado que coincide con uno de `q` se cubre si van en sentidos opuestos (es un borde
