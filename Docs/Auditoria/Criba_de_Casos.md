@@ -279,10 +279,10 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 | Caso | Marca | Justificación |
 |---|---|---|
 | ACC-01 | Partida | R39 · Fusionado en [PR #117](https://github.com/VRhino/BronzeAge/pull/117) bloquea ante errores de lectura antes de recortar o compactar. Windows verificado. El caso Linux fuerza error de lectura con un directorio. La denegación efectiva de permisos queda sin acreditar. |
-| ACC-04 | Partida | El contador de fallos se reinicia o no según el tamaño del mapa (4096). |
-| ACC-06 | Partida | Un registro dañado cuenta como contraseña mala del usuario. |
-| ACC-07 | Partida | Un token cerrado sigue mandando órdenes por el canal ya abierto. Decisión aprobada: cerrar sus conexiones. |
-| ACC-08 | Partida | El 429 sale con el texto «Internal Server Error». |
+| ACC-04 | Partida | El contador de fallos se reinicia o no según el tamaño del mapa (4096). R43 · Fusionado en [PR #125](https://github.com/VRhino/BronzeAge/pull/125). |
+| ACC-06 | Partida | Un registro dañado cuenta como contraseña mala del usuario. R43 · Fusionado en [PR #125](https://github.com/VRhino/BronzeAge/pull/125). |
+| ACC-07 | Partida | Un token cerrado sigue mandando órdenes por el canal ya abierto. Decisión aprobada: cerrar sus conexiones. R43 · Fusionado en [PR #125](https://github.com/VRhino/BronzeAge/pull/125). |
+| ACC-08 | Partida | El 429 sale con el texto «Internal Server Error». R43 · Fusionado en [PR #125](https://github.com/VRhino/BronzeAge/pull/125). |
 | ACC-05 | Sin fallo | Comportamiento documentado; solo avisarlo en administración. |
 | ACC-02, 03, 09, 10 | Sin fallo | Verdes o inspección. |
 

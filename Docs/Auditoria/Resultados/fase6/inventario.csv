@@ -345,11 +345,11 @@ SRV-12;B;Implementación HTTP manual y documentación histórica;2046;D07;Contra
 ACC-01;A;Fallo de lectura tratado como vacío antes de compactar sesiones;2054;;Sin asignar a F6;;;;
 ACC-02;M;E/S síncrona bajo bloqueo;2055;M03;Medir;Medir latencia, memoria retenida y saturación antes de limitar o indexar;Carga reproducible, recuperación sin perder respuestas ni alterar FIFO;;
 ACC-03;M;Purga de caducadas solo al arrancar;2056;M03;Medir;Medir latencia, memoria retenida y saturación antes de limitar o indexar;Carga reproducible, recuperación sin perder respuestas ni alterar FIFO;;
-ACC-04;M;Limpieza de intentos dependiente del tamaño de colección;2057;M03;En curso;Racha vencida empieza de nuevo en entrar_desde;Prueba acc_04 falla en main y pasa en la rama;#125;
+ACC-04;M;Limpieza de intentos dependiente del tamaño de colección;2057;M03;Resuelta;Racha vencida empieza de nuevo en entrar_desde;Prueba acc_04 falla en main y pasa en la rama;#125;main 1428dbe3; pruebas del caso en verde (suite nube 3.119/1/18 con DT-22 ajena)
 ACC-05;M;Código de invitación modificado solo en memoria;2058;;Sin asignar a F6;;;;
-ACC-06;M;Errores internos tratados como credenciales incorrectas;2059;D07;En curso;ErrorLogin::Interno (500) sin sumar racha;Prueba acc_06 falla en main y pasa en la rama;#125;
-ACC-07;M;Identidad de sesión obtenida durante la conexión inicial;2060;;En curso;DELETE de sesión corta sus WebSocket (watch por token);Prueba acc_07 falla en main y pasa en la rama;#125;
-ACC-08;B;Código HTTP 429 con descripción incorrecta;2061;E01;En curso;razon(429) = Too Many Requests;Prueba acc_08 falla en main y pasa en la rama;#125;
+ACC-06;M;Errores internos tratados como credenciales incorrectas;2059;D07;Resuelta;ErrorLogin::Interno (500) sin sumar racha;Prueba acc_06 falla en main y pasa en la rama;#125;main 1428dbe3; pruebas del caso en verde (suite nube 3.119/1/18 con DT-22 ajena)
+ACC-07;M;Identidad de sesión obtenida durante la conexión inicial;2060;;Resuelta;DELETE de sesión corta sus WebSocket (watch por token);Prueba acc_07 falla en main y pasa en la rama;#125;main 1428dbe3; pruebas del caso en verde (suite nube 3.119/1/18 con DT-22 ajena)
+ACC-08;B;Código HTTP 429 con descripción incorrecta;2061;E01;Resuelta;razon(429) = Too Many Requests;Prueba acc_08 falla en main y pasa en la rama;#125;main 1428dbe3; pruebas del caso en verde (suite nube 3.119/1/18 con DT-22 ajena)
 ACC-09;B;Lectura manual de configuración Markdown;2062;D03;Contrastar;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;;
 ACC-10;B;Demasiadas responsabilidades dentro de lib.rs;2063;D07;Contrastar;Revisar límites de módulos, utilidades de prueba, errores y transporte;Contrato HTTP y WebSocket estable, cierre y reintento sin fugas;;
 NUC-01;A;Semilla de arranque reutilizada tras foto. El panel la conserva, la API no exige igualdad;2071;;Sin asignar a F6;;;;
