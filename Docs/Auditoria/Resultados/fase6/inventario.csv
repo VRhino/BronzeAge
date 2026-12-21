@@ -58,7 +58,7 @@ PER-12;M;Eliminación indiscriminada de archivos temporales;1654;;Sin asignar a 
 PER-13;M;Sincronización incompleta de metadatos del directorio;1655;;Sin asignar a F6;;;;
 PER-14;M;Invariantes del diario protegidas parcialmente;1656;D06;Contrastar;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;;
 PER-15;M;Duplicación silenciosa de secuencias;1657;;Sin asignar a F6;;;;
-PER-16;M;Ausencia de garantía interna de escritor único;1658;;Sin asignar a F6;;;;
+PER-16;M;Ausencia de garantía interna de escritor único;1658;;En curso;Cerrojo de fichero en mundo/, soltado al apagar;Segundo abrir da WouldBlock; tras soltar se recupera;#124;
 PER-17;M;Validación insuficiente de entradas del diario;1659;;Sin asignar a F6;;;;
 PER-18;B;Implementación manual de CRC32;1660;D06;Contrastar;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;;
 PER-19;B;Copias innecesarias durante la lectura;1661;M01;Medir;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;;
@@ -232,7 +232,7 @@ OBJ-10;B;Historial editorial en comentarios;1877;E01;Revisar texto;Contrastar co
 ASE-01;A;El pago admite costes duplicados que pueden dejar existencias negativas;1885;;Sin asignar a F6;;;;
 ASE-02;A;Reserva económica calculada con un redondeo diferente al pago;1886;;Sin asignar a F6;;;;
 ASE-03;A;Reembolsos que pueden devolver menos de lo cobrado;1887;;Sin asignar a F6;;;;
-ASE-04;M;Resultado de pagos ignorado en algunas construcciones;1888;;Sin asignar a F6;;;;
+ASE-04;M;Resultado de pagos ignorado en algunas construcciones;1888;;Conservar;Sin código: los cuatro pagar ignorados van tras tiene() del mismo coste sin tocar el almacén y pagar es todo o nada;Prueba ase_04 de auditoría (sin recursos no reserva suelo);#124;Revisado sobre main cdcdc1e0 en #124
 ASE-05;M;Pérdida de recursos al reducir capacidad;1889;;Sin asignar a F6;;;;
 ASE-06;M;Pérdida del resto oculto al completar el almacén;1890;;Sin asignar a F6;;;;
 ASE-07;M;`avanzar_hasta` presupone un único paso de minuto;1891;;Sin asignar a F6;;;;
@@ -405,11 +405,11 @@ SVC-01;A;Respaldo sin partida.id ni configuración completa para restaurar en ot
 SVC-02;A;Error de apagado registrado sin llegar al código de salida;2128;;Sin asignar a F6;;;;
 SVC-03;M;Mundo y acceso se copian en dos instantes;2129;;Sin asignar a F6;;;;
 SVC-04;M;Error al leer relieve tratado como ausencia;2130;;Sin asignar a F6;;;;
-SVC-05;M;Falta distancia_nodo en reglas.territorio exportadas;2131;D03;Contrastar;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;;
-SVC-06;M;Selección alfabética si se entrega una carpeta con varios mundos;2132;;Sin asignar a F6;;;;
+SVC-05;M;Falta distancia_nodo en reglas.territorio exportadas;2131;D03;En curso;Exportar distancia_nodo en reglas.territorio;La versión de datos cambia con distancia_nodo;#124;
+SVC-06;M;Selección alfabética si se entrega una carpeta con varios mundos;2132;;En curso;Carpeta con varios mundos exige el fichero;Uno se elige; dos dan InvalidInput; fichero explícito vale;#124;
 SVC-07;M;Espera administrativa sin plazo propio;2133;M03;Medir;Medir latencia, memoria retenida y saturación antes de limitar o indexar;Carga reproducible, recuperación sin perder respuestas ni alterar FIFO;;
 SVC-08;B;Límites de chat y órdenes fijados al arrancar;2134;D03;Contrastar;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;;
-SVC-09;B;Listado omite respaldos ilegibles;2135;;Sin asignar a F6;;;;
+SVC-09;B;Listado omite respaldos ilegibles;2135;;En curso;Listar el respaldo dañado como { id, danado: true };Respaldo con respaldo.json roto aparece al final;#124;
 SVC-10;B;Parser de bloques usa panic y admite sobrescritura de nombres;2136;D03;Contrastar;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;;
 LAN-01;A;Try_send fallido deja mensajes pendientes hasta reconexión;2144;;Sin asignar a F6;;;;
 LAN-02;A;Ticket sin puerto pierde incorporaciones al faltar en batallas;2145;;Sin asignar a F6;;;;
@@ -418,7 +418,7 @@ LAN-04;A;Drain consume mensajes que no llegaron al reconectar;2147;;Sin asignar 
 LAN-05;A;Lectura de tramas parciales cancelable por select;2148;;Sin asignar a F6;;;;
 LAN-06;M;Acuses correlacionados por batalla y tipo, dependientes del orden;2149;;Sin asignar a F6;;;;
 LAN-07;M;Resultado marcado antes de decodificar;2150;;Sin asignar a F6;;;;
-LAN-08;M;Reglas ausentes convertidas en poder cero;2151;;Sin asignar a F6;;;;
+LAN-08;M;Reglas ausentes convertidas en poder cero;2151;;En curso;Sin cifras de combate no hay resultado: salida sin castigo;Datos completos dan resultado; cada cifra ausente da None;#124;
 LAN-09;M;Resolución numérica paralela con bajas fijas;2152;D05;Contrastar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;;
 LAN-10;M;Cierre sin esperar todas las tareas de proceso;2153;D07;Contrastar;Revisar límites de módulos, utilidades de prueba, errores y transporte;Contrato HTTP y WebSocket estable, cierre y reintento sin fugas;;
 LAN-11;B;Argumentos con espacios divididos sin respetar comillas;2154;D07;Contrastar;Revisar límites de módulos, utilidades de prueba, errores y transporte;Contrato HTTP y WebSocket estable, cierre y reintento sin fugas;;
