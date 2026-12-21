@@ -219,6 +219,7 @@ pub struct Registro {
     max_segmento: u64,
     sincronia: Sincronia,
     pub(crate) solo_consulta: bool,
+    fallido: bool,
     archivo: Option<File>,
     /// Primera secuencia del segmento activo (su nombre).
     inicio_activo: u64,
@@ -234,13 +235,16 @@ pub(crate) fn leer_mundo(dir: &Path, sink: &mut dyn FnMut(Entrada)) -> io::Resul
     let fotos = foto::listar(dir)?;
     let anunciada = fotos.last().map_or(0, |f| f.0);
     let mut avisos = Vec::new();
-    let foto = fotos.into_iter().rev().find_map(|(_, ruta)| match foto::leer(&ruta) {
-        Ok(f) => Some(f),
-        Err(motivo) => {
-            avisos.push(Aviso::FotoCorrupta { archivo: ruta.file_name().unwrap().to_string_lossy().into_owned(), motivo });
-            None
+    let mut foto = None;
+    for (_, ruta) in fotos.into_iter().rev() {
+        match foto::leer(&ruta)? {
+            Ok(f) => {
+                foto = Some(f);
+                break;
+            }
+            Err(motivo) => avisos.push(Aviso::FotoCorrupta { archivo: ruta.file_name().unwrap().to_string_lossy().into_owned(), motivo }),
         }
-    });
+    }
     let mut esc = escanear(dir, foto.as_ref().map_or(0, |f| f.secuencia), sink)?;
     if let Some((i, off)) = esc.corte {
         let ruta = &esc.segmentos[i].ruta;
@@ -296,6 +300,7 @@ impl Registro {
             max_segmento: max_segmento.max(1),
             sincronia,
             solo_consulta: esc.hueco,
+            fallido: false,
             archivo: None,
             inicio_activo: 0,
             tam: 0,
@@ -326,7 +331,7 @@ impl Registro {
     /// última (la anterior a la siguiente si el lote va vacío).
     pub fn anadir_lote<'a>(&mut self, entradas: impl IntoIterator<Item = (Instante, u16, &'a [u8])>) -> io::Result<u64> {
         for (instante, tipo, datos) in entradas {
-            self.empujar(instante, tipo, datos)?;
+            self.anadir_ubicado(instante, tipo, datos)?;
         }
         self.confirmar()?;
         Ok(self.siguiente - 1)
@@ -334,11 +339,24 @@ impl Registro {
 
     /// Prepara una entrada sin volcarla y dice dónde quedará en disco; [`Registro::confirmar`] la escribe (con las demás preparadas).
     pub fn anadir_ubicado(&mut self, instante: Instante, tipo: u16, datos: &[u8]) -> io::Result<Ubicacion> {
-        self.empujar(instante, tipo, datos)
+        self.escribir(|r| r.empujar(instante, tipo, datos))
+    }
+
+    fn escribir<T>(&mut self, operacion: impl FnOnce(&mut Self) -> io::Result<T>) -> io::Result<T> {
+        if self.fallido {
+            return Err(io::Error::other("falló una escritura anterior. Reabrir el registro y comprobar la última secuencia antes de continuar"));
+        }
+        let resultado = operacion(self);
+        self.fallido = resultado.is_err();
+        resultado
     }
 
     /// Vuelca lo preparado con un solo `write` y hace el `fsync` si la política lo pide.
     pub fn confirmar(&mut self) -> io::Result<()> {
+        self.escribir(Self::confirmar_lote)
+    }
+
+    fn confirmar_lote(&mut self) -> io::Result<()> {
         self.volcar()?;
         let toca = match self.sincronia {
             Sincronia::Nunca => false,
@@ -353,8 +371,10 @@ impl Registro {
 
     /// Fuerza lo escrito a disco, sea cual sea la política.
     pub fn sincronizar(&mut self) -> io::Result<()> {
-        self.volcar()?;
-        self.fsync()
+        self.escribir(|r| {
+            r.volcar()?;
+            r.fsync()
+        })
     }
 
     fn empujar(&mut self, instante: Instante, tipo: u16, datos: &[u8]) -> io::Result<Ubicacion> {

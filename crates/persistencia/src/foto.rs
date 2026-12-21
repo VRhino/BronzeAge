@@ -37,6 +37,15 @@ impl Foto {
     }
 }
 
+pub(crate) fn temporal(secuencia: u64) -> String {
+    format!("foto-{secuencia:020}.tmp")
+}
+
+pub(crate) fn temporal_propio(ruta: &Path) -> bool {
+    let Some(n) = ruta.file_name().and_then(|n| n.to_str()) else { return false };
+    n.strip_prefix("foto-").and_then(|s| s.strip_suffix(".tmp")).and_then(|s| s.parse().ok()).is_some_and(|i| temporal(i) == n)
+}
+
 fn nombre(secuencia: u64) -> String {
     format!("foto-{secuencia:020}.zst")
 }
@@ -61,7 +70,7 @@ pub(crate) fn listar(dir: &Path) -> io::Result<Vec<(u64, PathBuf)>> {
 /// Escritura atómica: fichero temporal, `sync_all`, renombrar. Un corte deja la foto vieja o la nueva, nunca media.
 pub(crate) fn escribir(dir: &Path, f: &Foto) -> io::Result<()> {
     let comprimido = zstd::bulk::compress(&f.datos, NIVEL_ZSTD)?;
-    let tmp = dir.join(format!("foto-{:020}.tmp", f.secuencia));
+    let tmp = dir.join(temporal(f.secuencia));
     let mut fich = File::create(&tmp)?;
     fich.write_all(MAGIA)?;
     fich.write_all(&f.secuencia.to_le_bytes())?;
@@ -70,14 +79,35 @@ pub(crate) fn escribir(dir: &Path, f: &Foto) -> io::Result<()> {
     fich.write_all(&comprimido)?;
     fich.sync_all()?;
     drop(fich);
-    // ponytail: no se hace fsync del directorio (en Windows no se puede abrir); en Unix añadirlo si importa la
-    // durabilidad del propio renombrado ante un corte de corriente.
-    fs::rename(&tmp, dir.join(nombre(f.secuencia)))
+    publicar(&tmp, &dir.join(nombre(f.secuencia)))?;
+    #[cfg(unix)]
+    File::open(dir)?.sync_all()?;
+    Ok(())
 }
 
-/// Lee y valida (cabecera, descompresión, hash y nombre). El error es el motivo para el aviso.
-pub(crate) fn leer(ruta: &Path) -> Result<Foto, String> {
-    let bytes = fs::read(ruta).map_err(|e| e.to_string())?;
+#[cfg(not(windows))]
+fn publicar(tmp: &Path, destino: &Path) -> io::Result<()> {
+    fs::rename(tmp, destino)
+}
+
+#[cfg(windows)]
+fn publicar(tmp: &Path, destino: &Path) -> io::Result<()> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH};
+
+    let ancho = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
+    let (origen, destino) = (ancho(tmp), ancho(destino));
+    // SAFETY: ambas rutas UTF-16 terminan en cero y viven durante toda la llamada.
+    let ok = unsafe { MoveFileExW(origen.as_ptr(), destino.as_ptr(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) };
+    if ok == 0 { return Err(io::Error::last_os_error()); }
+    Ok(())
+}
+
+pub(crate) fn leer(ruta: &Path) -> io::Result<Result<Foto, String>> {
+    Ok(validar(ruta, &fs::read(ruta)?))
+}
+
+fn validar(ruta: &Path, bytes: &[u8]) -> Result<Foto, String> {
     if bytes.len() < CABECERA || &bytes[0..4] != MAGIA {
         return Err("cabecera inválida".into());
     }
@@ -94,10 +124,14 @@ pub(crate) fn leer(ruta: &Path) -> Result<Foto, String> {
     Ok(Foto { secuencia, instante, hash, datos })
 }
 
-/// Borra las fotos más antiguas dejando `conservar`.
 pub(crate) fn podar(dir: &Path, conservar: usize) -> io::Result<()> {
     let fotos = listar(dir)?;
-    for (_, ruta) in &fotos[..fotos.len().saturating_sub(conservar)] {
+    if fotos.len() <= conservar { return Ok(()); }
+    let mut validas = Vec::new();
+    for (_, ruta) in fotos.into_iter().rev() {
+        if leer(&ruta)?.is_ok() { validas.push(ruta); }
+    }
+    for ruta in validas.into_iter().skip(conservar) {
         fs::remove_file(ruta)?;
     }
     Ok(())

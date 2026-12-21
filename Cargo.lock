@@ -645,11 +645,12 @@ dependencies = [
 
 [[package]]
 name = "persistencia"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base",
  "sha2",
  "tempfile",
+ "windows-sys",
  "zstd 0.13.4",
 ]
 
