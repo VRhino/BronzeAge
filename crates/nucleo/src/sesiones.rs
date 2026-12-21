@@ -689,6 +689,8 @@ impl Drop for Repartidor {
 
 impl Repartidor {
     fn correr(mut self, mut encargos: mpsc::Receiver<Encargo>) {
+        // Las batallas de la réplica inicial ya se entregan en la bienvenida de cada servidor.
+        self.publicar_batallas();
         while let Some(e) = encargos.blocking_recv() {
             let inicio = self.carga.inicio();
             self.atender(e);
