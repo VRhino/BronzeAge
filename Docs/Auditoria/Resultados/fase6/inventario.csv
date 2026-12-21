@@ -10,7 +10,7 @@ BASE-08;M;Desbordamiento en operaciones de redondeo;1585;;Sin asignar a F6;;;;
 BASE-09;M;Reanudación del reloj sin comprobar su estado;1586;;Sin asignar a F6;;;;
 BASE-10;M;Conversión insegura de vencimientos;1587;;Sin asignar a F6;;;;
 BASE-11;B;Fórmula de división difícil de mantener;1588;D01;Contrastar;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;;
-BASE-12;B;Generación aleatoria con límite cero;1589;;Sin asignar a F6;;;;
+BASE-12;B;Generación aleatoria con límite cero;1589;;En curso;;;#139;
 BASE-13;B;Cobertura insuficiente del determinismo;1590;;Sin asignar a F6;;;;
 BASE-14;B;Duplicación de la búsqueda de tramos;1591;D01;Contrastar;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;;
 CON-01;A;Serialización/reconstrucción excesivas;1599;M01;Medir;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;;
@@ -91,8 +91,8 @@ MUN-23;B;Comparación cuadrática campamentos;1694;M02;Medir;Medir búsquedas y 
 MUN-24;B;Generación ineficiente SHA256 hexadecimal;1695;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 MUN-25;B;Comentarios problemas codificación;1696;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
 RUT-01;A;Obstáculos saltados;1704;;Resuelta;;;#123;main cdcdc1e0; pruebas de auditoría del caso en verde (suite 3.112/0/18)
-RUT-02;A;Rutas directas ignoran coste;1705;;Sin asignar a F6;;;;
-RUT-03;A;Enganches como terreno llano;1706;;Sin asignar a F6;;;;
+RUT-02;A;Rutas directas ignoran coste;1705;;En curso;;;#133;
+RUT-03;A;Enganches como terreno llano;1706;;En curso;;;#133;
 RUT-04;A;Falsos negativos por límite;1707;;Resuelta;;;#123;main cdcdc1e0; pruebas de auditoría del caso en verde (suite 3.112/0/18)
 RUT-05;A;Recorte omite segmentos con ambos extremos fuera;1708;;Resuelta;;;#123;main cdcdc1e0; pruebas de auditoría del caso en verde (suite 3.112/0/18)
 RUT-06;A;Un obstáculo por nodo presupone separación de 60 unidades;1709;;Sin asignar a F6;;;;
@@ -113,7 +113,7 @@ RUT-20;M;Vértices diferentes con el mismo instante;1723;;Sin asignar a F6;;;;
 RUT-21;M;Recorte de nodos basado en índices de puntos;1724;;Conservar;Sin código (Víctor 21-12): necesitaría un campo nuevo en Camino y tocar el núcleo, sin efecto en partida;;#131;Revisado sobre main 39a85811 en #131, fusionada en b1778d29
 RUT-22;M;Recorrido de todos los obstáculos por petición;1725;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 RUT-23;M;Memoria de trabajo dimensionada sin validación;1726;;Sin asignar a F6;;;;
-RUT-24;M;Penalizar un obstáculo no garantiza evitarlo;1727;;Sin asignar a F6;;;;
+RUT-24;M;Penalizar un obstáculo no garantiza evitarlo;1727;;En curso;;;#133;
 RUT-25;B;Función principal de búsqueda excesivamente extensa;1728;D02;Contrastar;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;;
 RUT-26;B;Duplicación de consultas espaciales;1729;D02;Contrastar;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;;
 RUT-27;B;Asignaciones temporales dentro de las búsquedas;1730;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
@@ -132,7 +132,7 @@ ENC-08;M;Indexación duplicada al actualizar planes;1749;D02;Contrastar;Corregir
 ENC-09;M;Crecimiento de candidatos en zonas congestionadas;1750;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 ENC-10;M;Eliminación lineal de entidades;1751;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 ENC-11;M;Indexación mediante rectángulos delimitadores;1752;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
-ENC-12;M;Planes de un solo vértice sin representación;1753;;Sin asignar a F6;;;;
+ENC-12;M;Planes de un solo vértice sin representación;1753;;En curso;;;#135;
 ENC-13;M;Duraciones y coordenadas limitadas únicamente por documentación;1754;;Sin asignar a F6;;;;
 ENC-14;M;Velocidad mínima artificial en el consumidor de persecuciones;1755;;Sin asignar a F6;;;;
 ENC-15;M;Pendiente de recuperar el texto original;1756;;Sin ficha;;;;
@@ -143,7 +143,7 @@ ENC-19;B;Pendiente de recuperar el texto original;1760;;Sin ficha;;;;
 ENC-20;B;Pendiente de recuperar el texto original;1761;;Sin ficha;;;;
 ENC-21;B;Pendiente de recuperar el texto original;1762;;Sin ficha;;;;
 ENC-22;B;Pendiente de recuperar el texto original;1763;;Sin ficha;;;;
-VIS-01;A;Dos mecanismos de visibilidad;1771;;Sin asignar a F6;;;;
+VIS-01;A;Dos mecanismos de visibilidad;1771;;En curso;;;#135;
 VIS-02;A;Pérdida de precisión en el último instante observado;1772;;Resuelta;;;#130;main d66b740a; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 VIS-03;A;Recorte impreciso de trayectorias enemigas;1773;;Resuelta;;;#130;main d66b740a; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 VIS-04;M;Pendiente de recuperar el texto original;1774;;Sin ficha;;;;
@@ -169,9 +169,9 @@ VIS-23;B;Pendiente de recuperar el texto original;1793;;Sin ficha;;;;
 VIS-24;B;Pendiente de recuperar el texto original;1794;;Sin ficha;;;;
 VIS-25;B;Pendiente de recuperar el texto original;1795;;Sin ficha;;;;
 VIS-26;B;Pendiente de recuperar el texto original;1796;;Sin ficha;;;;
-TER-01;A;Frontera exacta compartida por dos facciones;1804;;Sin asignar a F6;;;;
-TER-02;A;Recorte del disco que puede dejar huecos incluso fuera del alcance rival;1805;;Sin asignar a F6;;;;
-TER-03;M;El ID del asentamiento desempata la pertenencia;1806;;Sin asignar a F6;;;;
+TER-01;A;Frontera exacta compartida por dos facciones;1804;;En curso;;;#134;
+TER-02;A;Recorte del disco que puede dejar huecos incluso fuera del alcance rival;1805;;En curso;;;#134;
+TER-03;M;El ID del asentamiento desempata la pertenencia;1806;;En curso;;;#134;
 TER-04;M;Operaciones previas a la conversión a i128;1807;;Sin asignar a F6;;;;
 TER-05;M;Contornos sin verificar cierre;1808;;Sin asignar a F6;;;;
 TER-06;M;Tolerancia geométrica inconsistente;1809;D01;Contrastar;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;;
@@ -250,8 +250,8 @@ ASE-18;B;Documentación histórica mezclada con las reglas vigentes;1902;E01;Rev
 COM-01;C;Reparto automático puede sobrescribir la carga residual;1910;;Sin asignar a F6;;;;
 COM-02;A;Reparto manual puede sustituir carga pendiente;1911;;Sin asignar a F6;;;;
 COM-03;A;El redondeo por oro puede exceder la capacidad estimada;1912;;Sin asignar a F6;;;;
-COM-04;A;Comisión sobre carga que no cabe;1913;;Sin asignar a F6;;;;
-COM-05;A;Trueque sobre carga que no cabe;1914;;Sin asignar a F6;;;;
+COM-04;A;Comisión sobre carga que no cabe;1913;;En curso;;;#136;
+COM-05;A;Trueque sobre carga que no cabe;1914;;En curso;;;#136;
 COM-06;M;Stock comprometido antes de una salida fallida;1915;;Sin asignar a F6;;;;
 COM-07;M;Cancelación de caravanas con pérdidas por capacidad;1916;;Sin asignar a F6;;;;
 COM-08;M;Acuerdos expirados que todavía admiten entregas;1917;;Sin asignar a F6;;;;
@@ -275,7 +275,7 @@ TEC-08;M;Estado tecnológico persistido mediante posiciones de catálogo;1941;D0
 TEC-09;B;Validación de reglas mediante `panic!`;1942;D03;Contrastar;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;;
 TEC-10;B;Referencias históricas y constantes duplicadas;1943;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
 POL-01;A;La salida de un ciudadano puede eliminar el cargo de embajador de otro;1951;;Resuelta;;;#123;main cdcdc1e0; pruebas de auditoría del caso en verde (suite 3.112/0/18)
-POL-02;A;Una propuesta de anexión puede sobrevivir a la pérdida de autoridad del proponente;1952;;Sin asignar a F6;;;;
+POL-02;A;Una propuesta de anexión puede sobrevivir a la pérdida de autoridad del proponente;1952;;En curso;;;#137;
 POL-03;M;Creación de facciones con IDs existentes sin comprobación local;1953;;Sin asignar a F6;;;;
 POL-04;M;Inserción de relaciones dependiente de índices externos coherentes;1954;;Sin asignar a F6;;;;
 POL-05;M;Traslados políticos aplicados en múltiples etapas;1955;D04;Contrastar;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;;
@@ -286,7 +286,7 @@ POL-09;B;Agotamiento de sigilos resuelto con panic!;1959;;Sin asignar a F6;;;;
 POL-10;B;Búsquedas repetidas sobre colecciones de facciones;1960;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 POL-11;B;Orden de ciudadanía con significado funcional implícito;1961;;Sin asignar a F6;;;;
 POL-12;B;Comentarios históricos;1962;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
-MIL-01;A;Separar puede truncar víveres en la columna de origen;1970;;Sin asignar a F6;;;;
+MIL-01;A;Separar puede truncar víveres en la columna de origen;1970;;En curso;;;#137;
 MIL-02;A;Reanclaje temporal pierde fracciones;1971;;Resuelta;;;#130;main d66b740a; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 MIL-03;A;Repostaje manual puede dar progreso sin transferencia;1972;;Resuelta;;;#123;main cdcdc1e0; pruebas de auditoría del caso en verde (suite 3.112/0/18)
 MIL-04;M;Reducción de capacidad trunca existencias;1973;;Sin asignar a F6;;;;
@@ -300,13 +300,13 @@ MIL-11;B;Clonaciones completas de columnas;1980;M01;Medir;Medir bytes, pico y fr
 MIL-12;B;Cálculos repetidos de experiencia acumulada;1981;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 MIL-13;B;Valores de balance en comentarios;1982;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
 MIL-14;B;Responsabilidades acumuladas en `columna.rs`;1983;D04;Contrastar;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;;
-MER-01;M;Empate de rango resuelto de forma distinta al firmar y ordenar;1991;;Sin asignar a F6;;;;
+MER-01;M;Empate de rango resuelto de forma distinta al firmar y ordenar;1991;;En curso;;;#137;
 MER-02;M;Ataque admitido localmente y restringido por el núcleo;1992;;Sin asignar a F6;;;;
 MER-03;M;Multiplicaciones de tarifa sin protección;1993;;Sin asignar a F6;;;;
 MER-04;M;Índices de rango y escalón sin validar;1994;;Sin asignar a F6;;;;
 MER-05;M;Monedas_por_oro puede valer cero;1995;;Sin asignar a F6;;;;
 MER-06;M;Intervalo de reintento puede ser cero;1996;;Sin asignar a F6;;;;
-MER-07;M;Nivel de contratación truncado a 255;1997;;Sin asignar a F6;;;;
+MER-07;M;Nivel de contratación truncado a 255;1997;;En curso;;;#137;
 MER-08;M;Lealtad presupone días ordenados;1998;;Sin asignar a F6;;;;
 MER-09;M;Limpieza diferida contratos;1999;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 MER-10;B;Nombres sin límite explícito;2000;;Sin asignar a F6;;;;
@@ -314,8 +314,8 @@ MER-11;B;Orden implícito cargos licencias;2001;D04;Contrastar;Localizar autorid
 MER-12;B;Valores históricos en comentarios;2002;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
 BAT-01;A;Se admiten 25 bajas con cero desplegados;2010;;Sin asignar a F6;;;;
 BAT-02;A;Objetivos de Tesoro contradictorios permiten saqueo pese a derrota;2011;;Sin asignar a F6;;;;
-BAT-03;A;Experiencia para escuadras sin desplegar;2012;;Sin asignar a F6;;;;
-BAT-04;M;Héroe herido sin participar;2013;;Sin asignar a F6;;;;
+BAT-03;A;Experiencia para escuadras sin desplegar;2012;;En curso;;;#138;
+BAT-04;M;Héroe herido sin participar;2013;;En curso;;;#138;
 BAT-05;M;Supervivencia y heridas evaluadas por separado;2014;;Sin asignar a F6;;;;
 BAT-06;M;Desbordamiento en sumas;2015;;Sin asignar a F6;;;;
 BAT-07;M;Validación desigual de tokens;2016;;Resuelta;;;#129;main 298bb3bc; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
@@ -431,7 +431,7 @@ INF-05;B;Base64 y BMP implementados a mano;2167;D08;Contrastar;Revisar consumido
 INF-06;B;Barras buscan linealmente y toman el primer valor repetido;2168;M02;Medir;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;;
 INF-07;B;Ejecutable independiente sin invocación automatizada localizada;2169;D08;Contrastar;Revisar consumidores en scripts, binarios, características, API y pruebas antes de retirar;Evidencia de consumidores o retirada aislada con cobertura equivalente;;
 BCH-01;A;Veinte pruebas pueden terminar con éxito sin ejecutar su escenario;2177;;Sin asignar a F6;;;;
-BCH-02;A;Decisiones opcionales sustituyen el resumen sin comprobar la corrida;2178;;Sin asignar a F6;;;;
+BCH-02;A;Decisiones opcionales sustituyen el resumen sin comprobar la corrida;2178;;En curso;;;#139;
 BCH-03;A;Descenso de nutrición interpretado como déficit de trigo;2179;;Resuelta;;;#132;main 7da7849e; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 BCH-04;A;El balance de cobre y estaño detecta exceso pero acepta cualquier falta;2180;;Sin asignar a F6;;;;
 BCH-05;A;Tras la foto se reinician los contadores usados como totales;2181;;Resuelta;;;#132;main 7da7849e; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
@@ -440,7 +440,7 @@ BCH-07;M;Tiempo transcurrido presentado como CPU;2183;E01;Resuelta;Contrastar co
 BCH-08;M;Vector de acciones conserva las ya ejecutadas;2184;M01;Medir;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;;
 BCH-09;M;Población aísla logística mediante entregas instantáneas y fertilidad fija;2185;;Sin asignar a F6;;;;
 BCH-10;M;Potencia ausente en saqueos ganados sesga las muestras;2186;;Sin asignar a F6;;;;
-BCH-11;M;Código de salida satisfactorio pese a anomalías;2187;;Sin asignar a F6;;;;
+BCH-11;M;Código de salida satisfactorio pese a anomalías;2187;;En curso;;;#139;
 BCH-12;M;Redondeo anterior al semáforo;2188;;Resuelta;;;#132;main 7da7849e; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 BCH-13;M;Validación de determinismo limitada a escenarios reducidos;2189;D08;Contrastar;Revisar consumidores en scripts, binarios, características, API y pruebas antes de retirar;Evidencia de consumidores o retirada aislada con cobertura equivalente;;
 BCH-14;B;Etiquetas BAN42 en métricas del motor BAN90;2190;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#132;main 7da7849e; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
