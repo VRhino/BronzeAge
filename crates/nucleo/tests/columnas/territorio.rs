@@ -1,6 +1,5 @@
 use super::*;
 
-// Misma geometría y facciones en ambas partidas. Solo se invierte el orden de fundación.
 fn frontera(m: &M, invertir: bool) -> (Escenario, u64, Punto, i64, i64) {
     let mut n = Nucleo::nuevo(arranque(m, 7));
     let p = sitio_rico(&n, &m.0, 0, 1);

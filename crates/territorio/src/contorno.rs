@@ -72,7 +72,6 @@ pub fn contornos(poligonos: &[Vec<Punto>]) -> Vec<Vec<Punto>> {
     encadenar(trozos)
 }
 
-/// Los triángulos (antihorarios) que parten el polígono desde la media de sus vértices.
 // shortcut: la media de los vértices vale mientras el polígono sea radial y sus muescas pequeñas, cuando una muesca la deje fuera hay que usar el centro de la plaza.
 fn triangulos(q: &[P]) -> Vec<[P; 3]> {
     let n = q.len() as f64;

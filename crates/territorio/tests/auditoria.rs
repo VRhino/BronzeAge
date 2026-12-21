@@ -51,7 +51,6 @@ fn ter_02_solo_se_recorta_donde_llegan_ambas_plazas() {
     assert!(!en_zona(q, &b, []));
     assert!(!en_zona(q, &b, [&a]));
     assert!(en_zona(p(67499, 40000), &a, [&b]));
-    // A la misma distancia horizontal, dentro del solapamiento manda la roja.
     assert!(!en_zona(p(68000, 0), &a, [&b]));
     assert!(en_zona(p(68000, 0), &b, [&a]));
     assert!(en_zona(q, &a, [&b]));
