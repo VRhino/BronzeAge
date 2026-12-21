@@ -979,7 +979,9 @@ dependencies = [
  "base",
  "contrato",
  "mundo",
+ "prost",
  "rayon",
+ "zstd 0.13.4",
 ]
 
 [[package]]
