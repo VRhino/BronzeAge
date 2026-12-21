@@ -5,6 +5,9 @@
 //! Todo lo que decide es aritmética entera exacta (`i128`, sin raíces); el polígono es solo presentación y usa `f64`.
 
 use base::{Mil, Punto};
+use i_overlay::core::fill_rule::FillRule;
+use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::float::single::SingleFloatOverlay;
 
 /// Una zona en un instante: centro, radio (milésimas) y Facción dueña.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,36 +47,50 @@ pub fn en_zona<'a>(p: Punto, yo: &Disco, vecinos: impl IntoIterator<Item = &'a D
         })
 }
 
-/// Polígono de la zona real de `yo`: `lados` vértices, cada uno sobre su rayo desde el centro, a lo sumo en el radio y antes de entrar en lo que le quitan los vecinos. Puede no ser convexo.
-/// Es presentación (`Asentamiento.zona`): no entra en ninguna decisión ni en el hash.
-// shortcut: radial desde el centro, así que lo que quede detrás de un rival pequeño enclavado en el disco se pierde, cuando una zona así se pinte mal.
-pub fn poligono<'a>(yo: &Disco, vecinos: impl IntoIterator<Item = &'a Disco>, lados: usize) -> Vec<Punto> {
-    let (cx, cy) = (yo.centro.x as f64, yo.centro.y as f64);
-    let rivales: Vec<&Disco> = vecinos.into_iter().filter(|o| recorta(yo, o)).collect();
+/// Zona real de `yo` en polígonos de `lados` vértices: el disco menos lo que le quitan los vecinos. Cada pieza es su borde exterior (antihorario) y sus huecos
+/// (horarios); un hueco aparece cuando el disco rodea a una plaza rival entera. Es presentación (`Asentamiento.zona`): no entra en ninguna decisión ni en el hash.
+pub fn zona<'a>(yo: &Disco, vecinos: impl IntoIterator<Item = &'a Disco>, lados: usize) -> Vec<Vec<Vec<Punto>>> {
     let lados = lados.max(3);
-    (0..lados)
-        .map(|i| {
-            let a = std::f64::consts::TAU * i as f64 / lados as f64;
-            let (ux, uy) = (a.cos(), a.sin());
-            let mut t = yo.radio as f64;
-            for o in &rivales {
-                let (vx, vy) = ((o.centro.x - yo.centro.x) as f64, (o.centro.y - yo.centro.y) as f64);
-                let d = vx.hypot(vy);
-                let (n, b) = ((ux * vx + uy * vy) / d, ux * vx + uy * vy);
-                let hueco = b * b - d * d + (o.radio as f64).powi(2);
-                if n <= 0.0 || hueco < 0.0 {
-                    continue;
-                }
-                let entra = (d * yo.radio as f64 / (yo.radio + o.radio) as f64 / n).max(b - hueco.sqrt());
-                if entra <= b + hueco.sqrt() {
-                    t = t.min(entra);
-                }
-            }
-            Punto::new((cx + ux * t).round() as Mil, (cy + uy * t).round() as Mil)
-        })
-        .collect()
+    let disco = circulo(yo, yo.radio as f64, lados);
+    let mordiscos: Vec<Vec<[f64; 2]>> = vecinos.into_iter().filter(|o| recorta(yo, o)).map(|o| mordisco(yo, o, lados)).filter(|m| m.len() >= 3).collect();
+    let piezas = if mordiscos.is_empty() { vec![vec![disco]] } else { disco.overlay(&mordiscos, OverlayRule::Difference, FillRule::NonZero) };
+    piezas.into_iter().map(|pieza| pieza.into_iter().map(|lazo| lazo.into_iter().map(|[x, y]| Punto::new(x.round() as Mil, y.round() as Mil)).collect()).collect()).collect()
 }
 
+/// El borde exterior de la pieza mayor de [`zona`].
+pub fn poligono<'a>(yo: &Disco, vecinos: impl IntoIterator<Item = &'a Disco>, lados: usize) -> Vec<Punto> {
+    zona(yo, vecinos, lados).into_iter().filter_map(|mut pieza| (!pieza.is_empty()).then(|| pieza.swap_remove(0))).max_by(|a, b| area(a).total_cmp(&area(b))).unwrap_or_default()
+}
+
+fn area(l: &[Punto]) -> f64 {
+    (0..l.len()).map(|i| l[i].x as f64 * l[(i + 1) % l.len()].y as f64 - l[(i + 1) % l.len()].x as f64 * l[i].y as f64).sum()
+}
+
+fn circulo(d: &Disco, r: f64, lados: usize) -> Vec<[f64; 2]> {
+    let (cx, cy) = (d.centro.x as f64, d.centro.y as f64);
+    (0..lados).map(|i| std::f64::consts::TAU * i as f64 / lados as f64).map(|a| [cx + r * a.cos(), cy + r * a.sin()]).collect()
+}
+
+/// Lo que `otro` le quita a `yo`: su disco, trazado por fuera, más allá de la frontera.
+fn mordisco(yo: &Disco, otro: &Disco, lados: usize) -> Vec<[f64; 2]> {
+    let (vx, vy) = ((otro.centro.x - yo.centro.x) as f64, (otro.centro.y - yo.centro.y) as f64);
+    let k = (vx * vx + vy * vy) * yo.radio as f64 / (yo.radio + otro.radio) as f64;
+    let fuera = |p: [f64; 2]| (p[0] - yo.centro.x as f64) * vx + (p[1] - yo.centro.y as f64) * vy - k;
+    let disco = circulo(otro, otro.radio as f64 / (std::f64::consts::PI / lados as f64).cos(), lados);
+    let mut out = Vec::with_capacity(lados + 1);
+    for i in 0..disco.len() {
+        let (a, b) = (disco[i], disco[(i + 1) % disco.len()]);
+        let (fa, fb) = (fuera(a), fuera(b));
+        if fa >= 0.0 {
+            out.push(a);
+        }
+        if (fa < 0.0) != (fb < 0.0) {
+            let t = fa / (fa - fb);
+            out.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]);
+        }
+    }
+    out
+}
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -147,10 +164,20 @@ mod pruebas {
     }
 
     #[test]
-    fn el_poligono_solo_pierde_el_solape_con_el_rival() {
+    fn la_zona_dibujada_es_la_de_la_regla() {
         let (a, b) = (d(0, 0, 90_000, 1), d(90_000, 0, 30_000, 2));
-        let pol = poligono(&a, [&b], 48);
-        assert_eq!(pol[0], Punto::new(67_500, 0), "mirando al rival la frontera cae a 67,5");
-        assert!(pol.iter().any(|p| p.x > 77_000 && p.y > 40_000), "por encima del rival conserva el disco entero");
+        let dibujada: f64 = zona(&a, [&b], 96).iter().flatten().map(|l| area(l)).sum();
+        let regla = (-90..=90).flat_map(|x| (-90..=90).map(move |y| Punto::new(x * 1_000, y * 1_000))).filter(|&p| en_zona(p, &a, [&b])).count() as f64 * 1e6;
+        assert!((dibujada / regla - 1.0).abs() < 0.01, "{dibujada} frente a {regla}");
+        assert!(poligono(&a, [&b], 96).iter().any(|p| p.x > 80_000 && p.y.abs() > 30_000), "rodea el disco rival por los lados");
+    }
+
+    #[test]
+    fn una_rival_rodeada_deja_un_hueco() {
+        let (a, b) = (d(0, 0, 90_000, 1), d(60_000, 0, 25_000, 2));
+        let piezas = zona(&a, [&b], 96);
+        assert_eq!(piezas.len(), 1);
+        assert_eq!(piezas[0].len(), 2, "borde y hueco");
+        assert!(super::area(&piezas[0][0]) > 0.0 && super::area(&piezas[0][1]) < 0.0);
     }
 }

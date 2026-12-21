@@ -1106,7 +1106,7 @@ pub(crate) fn ficha_conocida(s: Sitio, id: String, f: &Ficha) -> pb::FichaConoci
 
 /// La zona de la Facción `f`, fundida: el contorno de la unión de las zonas recortadas de sus plazas, con los huecos que rodea sin reclamar (sin contornos si no tiene plazas).
 pub(crate) fn zona_faccion(n: &Nucleo, f: u32) -> pb::ZonaFaccion {
-    let zonas: Vec<Vec<Punto>> = n.plazas_de(f).map(|a| n.poligono_zona(a.id)).collect();
+    let zonas: Vec<Vec<Punto>> = n.plazas_de(f).flat_map(|a| n.lazos_zona(a.id)).collect();
     pb::ZonaFaccion { faccion_id: ids::faccion(f), contornos: territorio::contornos(&zonas).into_iter().map(|l| pb::ContornoZona { puntos: l.into_iter().map(punto).collect() }).collect() }
 }
 

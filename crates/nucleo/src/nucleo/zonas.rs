@@ -246,6 +246,12 @@ impl Nucleo {
         territorio::poligono(&self.disco_de(a), &vecinos, lados_del_poligono())
     }
 
+    pub fn lazos_zona(&self, id: u64) -> Vec<Vec<Punto>> {
+        let Some(a) = self.estado.asentamientos.get(&id) else { return vec![] };
+        let vecinos: Vec<Disco> = self.discos().into_iter().filter(|&(o, _)| o != id).map(|(_, d)| d).collect();
+        territorio::zona(&self.disco_de(a), &vecinos, lados_del_poligono()).into_iter().flatten().collect()
+    }
+
     /// La ciudad de una plaza (solo lectura): sus piezas con el rectángulo de cada edificio, las calles y los caminos. Para pintar, véase
     /// también [`Nucleo::vista_ciudad`].
     pub fn ciudad(&self, id: u64) -> Option<&trazado::Ciudad> {

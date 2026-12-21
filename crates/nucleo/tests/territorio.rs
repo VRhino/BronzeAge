@@ -278,7 +278,7 @@ fn las_zonas_de_dos_facciones_se_tocan_justo_cuando_la_suma_de_radios_llega_a_la
     assert!(antes < d && n.radio_zona(a).unwrap() + n.radio_zona(b).unwrap() >= d, "el edificio que las junta es el primero que alcanza la distancia");
     let ev = eventos(&n, "zona.frontera");
     assert_eq!(ev, vec![(t, vec![a.min(b), a.max(b)])]);
-    // Ahora la frontera recorta: ningún punto de la zona de a pasa del plano de reparto; el polígono lo respeta.
+    // Ahora la frontera recorta: a pierde lo que cae a la vez en el disco de b y al otro lado del plano de reparto; el polígono lo respeta.
     let (ra, rb) = (n.radio_zona(a).unwrap(), n.radio_zona(b).unwrap());
     let k = d * ra / (ra + rb); // distancia de a a la frontera
     let sobre = |k: i64| Punto::new(pa.x + (pb.x - pa.x) * k / d, pa.y + (pb.y - pa.y) * k / d);
@@ -287,7 +287,7 @@ fn las_zonas_de_dos_facciones_se_tocan_justo_cuando_la_suma_de_radios_llega_a_la
     let poligono = n.poligono_zona(a);
     assert!(poligono.len() >= 3);
     let (ux, uy) = ((pb.x - pa.x) as f64 / d as f64, (pb.y - pa.y) as f64 / d as f64);
-    assert!(poligono.iter().all(|q| ((q.x - pa.x) as f64 * ux + (q.y - pa.y) as f64 * uy) <= k as f64 + 2.0));
+    assert!(poligono.iter().all(|q| ((q.x - pa.x) as f64 * ux + (q.y - pa.y) as f64 * uy) <= k as f64 + 2.0 || (q.dist2(pb) as f64).sqrt() >= rb as f64 - 2.0));
     // La frontera se mueve al crecer un radio, y el aviso no se repite.
     edificios(&mut n, t + MIN, a, 1);
     assert!(n.radio_zona(a).unwrap() > ra);

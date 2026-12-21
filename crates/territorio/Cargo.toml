@@ -6,3 +6,4 @@ description = "Reglas puras de mundo y territorio (fase 6): zonas de influencia 
 
 [dependencies]
 base = { path = "../base" }
+i_overlay = "9"
