@@ -352,4 +352,33 @@ mod pruebas {
         let b = vaciar(&mut copia, &|cl| gcopia.es_vigente(cl));
         assert_eq!(a, b);
     }
+
+    #[test]
+    #[ignore = "mide: volcado con eventos descartados"]
+    fn mide_volcar_y_filtrar_con_descartados() {
+        for n in [10_000u64, 100_000] {
+            for viejos in [0, 50, 90] {
+                let mut c = Cola::nueva();
+                let mut r = Rng::nuevo(3);
+                for i in 0..n {
+                    c.programar(r.por_debajo(1_000_000) as Instante, 5, k(i, u32::from(r.por_debajo(100) < viejos)), [i; 3]);
+                }
+                let vigente = |cl: Clave| cl.generacion == 0;
+                let t = std::time::Instant::now();
+                let actual: Vec<_> = (0..20).map(|_| c.volcar().into_iter().filter(|e| vigente(e.clave)).count()).collect();
+                let actual_t = t.elapsed() / 20;
+                let t = std::time::Instant::now();
+                let antes: Vec<_> = (0..20)
+                    .map(|_| {
+                        let mut v: Vec<_> = c.heap.iter().map(|Reverse(e)| &e.0).filter(|e| vigente(e.clave)).cloned().collect();
+                        v.sort_unstable_by_key(Evento::orden);
+                        v.len()
+                    })
+                    .collect();
+                let antes_t = t.elapsed() / 20;
+                assert_eq!(actual, antes);
+                println!("{n} eventos, {viejos} % descartados, {} bytes cada uno: volcar y filtrar {actual_t:?}; filtrar antes {antes_t:?}", std::mem::size_of::<Evento<[u64; 3]>>());
+            }
+        }
+    }
 }

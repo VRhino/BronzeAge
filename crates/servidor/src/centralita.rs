@@ -8,13 +8,13 @@
 // shortcut: cada mensaje y cada cambio de ficha recorren todas las sesiones, y la cola de entrada no tiene tope; indexar por canal y acotar la cola si pasan de ~10.000 sesiones.
 
 use std::collections::{BTreeSet, HashMap, HashSet};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use contrato::v1::{AmigosConectados, CanalChat, ChatRechazado, Dicho, FichaDeHeroe, Hablar, TipoCliente};
 use tokio::sync::mpsc;
 
 use crate::nucleo::{Difusion, SesionId};
 use crate::sesion::Cubo;
+use crate::trafico::ahora_ms;
 
 pub mod codigos {
     pub const DEMASIADO_RAPIDO: &str = "chat.demasiado_rapido";
@@ -201,10 +201,6 @@ fn bloqueados(a: &FichaDeChat, b: &FichaDeChat) -> bool {
     a.bloqueados.contains(&b.heroe) || b.bloqueados.contains(&a.heroe)
 }
 
-fn ahora_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
-}
-
 fn heroe_id(n: u64) -> String {
     format!("heroe-{n}")
 }
@@ -328,5 +324,84 @@ impl Estado {
             }),
             None => no_conectado(),
         });
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use std::time::Instant;
+
+    fn ficha(h: u64, region: u8) -> FichaDeChat {
+        FichaDeChat {
+            heroe: h,
+            nombre: format!("Héroe {h}"),
+            nivel: 10,
+            faccion: Some((h % 20, "Facción de prueba".into())),
+            lugar: Lugar::Region(region),
+            grupo: None,
+            amigos: (1..=20).map(|i| (h + i * 7) % 2_000).collect(),
+            bloqueados: vec![],
+        }
+    }
+
+    #[test]
+    #[ignore = "mide: barrido de sesiones, cola y cubos del chat con 2.000 sesiones"]
+    fn mide_la_centralita_con_2000_sesiones() {
+        const N: u64 = 2_000;
+        let mut e = Estado { limites: LimitesChat::default(), pendientes: HashSet::new(), sesiones: HashMap::new(), cubos: HashMap::new() };
+        let mut canales = Vec::new();
+        for i in 0..N {
+            let (tx, rx) = mpsc::channel(4_096);
+            e.sesiones.insert(i, Sesion { rol: TipoCliente::ClienteUnity, difusion: tx.downgrade(), ficha: None, anunciados: None });
+            canales.push((tx, rx));
+        }
+        let t = Instant::now();
+        for i in 0..N {
+            e.poner_ficha(i, Some(ficha(i, (i % 40) as u8)));
+        }
+        println!("alta de ficha: {:?} de media", t.elapsed() / N as u32);
+        let mut medir = |nombre: &str, f: &mut dyn FnMut(&mut Estado, u64)| {
+            for (_, rx) in &mut canales {
+                while rx.try_recv().is_ok() {}
+            }
+            let t = Instant::now();
+            for i in 0..200 {
+                f(&mut e, i);
+            }
+            println!("{nombre}: {:?} de media", t.elapsed() / 200);
+        };
+        medir("cambio de región", &mut |e, i| e.poner_ficha(i, Some(ficha(i, ((i + 1) % 40) as u8))));
+        for (nombre, canal) in [("hablar en región", CanalChat::CanalRegion), ("hablar en facción", CanalChat::CanalFaccion), ("hablar en privado", CanalChat::CanalPrivado)] {
+            medir(nombre, &mut |e, i| e.hablar(i, Hablar { canal: canal as i32, texto: "hola a todos".into(), destino_heroe_id: heroe_id(1_999) }));
+        }
+        medir("pedir ficha", &mut |e, i| e.pedir_ficha(i, "heroe-1999"));
+        for i in 0..N {
+            e.hablar(i, Hablar { canal: CanalChat::CanalFaccion as i32, texto: "adiós".into(), destino_heroe_id: String::new() });
+        }
+        let (lleno, _receptor) = mpsc::channel(1);
+        lleno.try_send(sin_canal()).expect("cabe el primero");
+        for i in 0..200 {
+            let s = e.sesiones.get_mut(&i).expect("sigue dentro");
+            (s.difusion, s.anunciados) = (lleno.downgrade(), None);
+        }
+        let t = Instant::now();
+        for _ in 0..200 {
+            let en_linea = e.en_linea();
+            for i in 0..200 {
+                assert!(!e.sesiones.get_mut(&i).expect("sigue dentro").anunciar(&en_linea));
+            }
+        }
+        println!("reintento de 250 ms con 200 receptores parados: {:?}", t.elapsed() / 200);
+        let t = Instant::now();
+        for i in 0..N {
+            e.poner_ficha(i, None);
+            e.sesiones.remove(&i);
+        }
+        println!("baja: {:?} de media", t.elapsed() / N as u32);
+        println!("cubos tras {N} bajas: {} de {} bytes cada uno (clave y valor, sin la tabla)", e.cubos.len(), std::mem::size_of::<(u64, (Cubo, Cubo))>());
+        let f = ficha(1, 1);
+        let montones = f.nombre.len() + f.faccion.as_ref().map_or(0, |x| x.1.len()) + f.amigos.len() * 8;
+        println!("mensaje en cola: {} bytes fijos; una ficha suma {montones} en el montón", std::mem::size_of::<Msg>());
     }
 }
