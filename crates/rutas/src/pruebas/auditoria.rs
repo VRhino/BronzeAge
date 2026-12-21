@@ -63,3 +63,53 @@ fn rut_09_16_heuristica_no_supera_el_coste_con_descuento() {
     let estimacion = r.h(c(0, 0), c(7, 0), red.factor_minimo());
     assert!(estimacion <= coste, "estimación={estimacion}, recorrido={coste}");
 }
+
+#[test]
+fn rut_02_coste_directo_con_terreno() {
+    let r = con_terreno(4, 2, |_, _| 2000, |_, _| false);
+    let (a, b) = (c(0, 0), c(1, 0));
+    let cam = r.ruta(a, b, &suave()).unwrap();
+    let capa = r
+        .transitable
+        .as_ref()
+        .unwrap()
+        .coste_recto(a, b, ESP)
+        .unwrap();
+    assert_eq!(cam.coste_total(), capa);
+}
+
+#[test]
+fn rut_03_coste_al_enganchar() {
+    let r = con_terreno(9, 2, |_, _| 2000, |_, _| false);
+    let a = Punto::new(2000, 4000);
+    let cam = r.ruta(a, c(8, 0), &Opciones::default()).unwrap();
+    let capa = r
+        .transitable
+        .as_ref()
+        .unwrap()
+        .coste_recto(a, cam.puntos[1], ESP)
+        .unwrap();
+    assert_eq!(cam.costes[0], capa);
+}
+
+#[test]
+fn rut_24_con_alternativa_larga_se_rodea_la_plaza() {
+    let g = reticula(
+        9,
+        65,
+        |x, y| y == 0 || y == 64 || x == 0 || x == 8,
+        |_, _| false,
+    );
+    let r = Rutas::desde_grafo(&g);
+    let p = c(4, 0);
+    let evitar = Opciones {
+        bloqueados: vec![4],
+        ..Default::default()
+    };
+    let rodeo = r.ruta(c(0, 0), c(8, 0), &evitar).unwrap();
+    assert!(!mete(&rodeo, p, 2000));
+    let cam = r
+        .ruta(c(0, 0), c(8, 0), &con_plaza(p, 2000, 50, false))
+        .unwrap();
+    assert!(!mete(&cam, p, 2000));
+}

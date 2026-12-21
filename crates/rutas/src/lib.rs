@@ -7,7 +7,7 @@
 //! `AristaGrafo.coste_milesimas` es el coste TOTAL de recorrer la arista, medido en «espaciados»: 1000 = un espaciado en
 //! llano (la diagonal en llano ya vale 1414, por la √2). Por eso el tiempo de una arista es
 //! `coste × espaciado / 1000 / velocidad`, no `longitud × coste`. Los tramos de enganche (del punto real al nodo más
-//! cercano y del último nodo al destino real) cuestan `longitud × 1000 / espaciado`, es decir, terreno llano.
+//! cercano y del último nodo al destino real) y la recta directa cuestan lo que dice la capa `coste` a lo largo del tramo; sin capa, `longitud × 1000 / espaciado`, es decir, terreno llano.
 //!
 //! # Enganche
 //! El origen y el destino se enganchan a los (hasta [`ENGANCHES`]) nodos más cercanos cuyo tramo recto es libre. Con un
@@ -24,8 +24,8 @@
 //!
 //! # Estorbos (`Opciones::estorbos`)
 //! Discos que la ruta rodea: las plazas, para las columnas (Tamaños y distancias del mapa, bloque E, 2026-11-23). Un tramo que se mete en uno
-//! (que pasa a menos de su radio del centro, con [`HOLGURA_ESTORBO`] de margen) cuesta en la búsqueda `factor` veces lo suyo: es un paso muy caro,
-//! no cerrado, así que solo se cruza por dentro si no hay otro camino. Vale para las aristas, los enganches, la recta directa y el suavizado. Un
+//! (que pasa a menos de su radio del centro, con [`HOLGURA_ESTORBO`] de margen) se prohíbe: se busca primero una ruta que no entre en ninguno. Solo si no
+//! existe, se vuelve a buscar con ese paso permitido a `factor` veces su coste, como último recurso. Vale para las aristas, los enganches, la recta directa y el suavizado. Un
 //! disco que tiene dentro el origen o el destino no cuenta. Como el vado, no entra en los costes del camino: solo lo desvía.
 
 use std::cmp::Reverse;
@@ -85,7 +85,7 @@ pub struct Atraccion {
 pub struct Estorbos {
     /// Centro y radio de cada disco.
     pub discos: Vec<(Punto, Mil)>,
-    /// Cuántas veces su coste cuesta en la búsqueda un tramo que se mete en uno (1 o menos: no estorban).
+    /// Cuántas veces su coste cuesta, en el último recurso, un tramo que se mete en uno (1 o menos: no estorban).
     pub factor: i64,
 }
 
@@ -509,8 +509,9 @@ impl Rutas {
             }
         }
 
-        // Heurística: min sobre aristas de coste/longitud, y el llano de los enganches (1000/espaciado); suelo en punto fijo.
-        let mut ratio_min = (1000i128 << DESPLAZ) / espaciado as i128;
+        // Heurística: min sobre aristas de coste/longitud, y el coste mínimo de la capa (a lo sumo el llano) de los enganches; suelo en punto fijo.
+        let coste_min = transitable.as_ref().and_then(|t| t.coste.iter().copied().filter(|&c| c > 0).min()).map_or(1000, |c| (c as i128).min(1000));
+        let mut ratio_min = (coste_min << DESPLAZ) / espaciado as i128;
         for &(a, b, c, _) in &aristas {
             let l = pos[a as usize].dist(pos[b as usize]) as i128 + 1; // +1: la longitud real es >= el suelo, el ratio nunca sube
             ratio_min = ratio_min.min(((c as i128) << DESPLAZ) / l);
@@ -624,17 +625,23 @@ impl Rutas {
         }
     }
 
-    /// Coste de un tramo recto en llano, en milésimas de espaciado (redondeo al más cercano).
+    /// Coste de un tramo recto, en milésimas de espaciado: el de la capa `coste` si el mundo la trae y el tramo es transitable; si no, el llano.
     fn coste_recto(&self, a: Punto, b: Punto) -> i64 {
-        (a.dist(b) * 1000 + self.espaciado / 2) / self.espaciado
+        self.transitable.as_ref().and_then(|t| t.coste_recto(a, b, self.espaciado)).unwrap_or_else(|| (a.dist(b) * 1000 + self.espaciado / 2) / self.espaciado)
     }
 
     fn h(&self, desde: Punto, destino: Punto, factor: i64) -> i64 {
         ((desde.dist(destino) as i128 * self.ratio_min as i128 * factor as i128 / UNO as i128) >> DESPLAZ) as i64
     }
 
-    /// A* con la memoria de trabajo `e`.
+    /// A* con la memoria de trabajo `e`. Las plazas se rodean siempre que haya otro camino; si no, se cruzan (ver «Estorbos»).
     pub fn ruta_con(&self, e: &mut Escritorio, origen: Punto, destino: Punto, opciones: &Opciones) -> Option<Camino> {
+        let estorban = opciones.estorbos.as_deref().is_some_and(|x| x.factor > 1);
+        self.buscar(e, origen, destino, opciones, estorban).or_else(|| if estorban { self.buscar(e, origen, destino, opciones, false) } else { None })
+    }
+
+    /// Una búsqueda de `ruta_con`; con `cerrado`, los tramos que se meten en un estorbo no se pueden usar.
+    fn buscar(&self, e: &mut Escritorio, origen: Punto, destino: Punto, opciones: &Opciones, cerrado: bool) -> Option<Camino> {
         if let Some(t) = &self.transitable {
             if !t.en(origen) || !t.en(destino) {
                 return None;
@@ -652,7 +659,7 @@ impl Rutas {
             _ => Vec::new(),
         };
         let cruza = |a: Punto, b: Punto| discos.iter().any(|&(c, r)| tramo_en_disco(a, b, c, r));
-        let caro = |a: Punto, b: Punto, coste: i64| if !discos.is_empty() && cruza(a, b) { coste * factor } else { coste };
+        let caro = |a: Punto, b: Punto, coste: i64| if !discos.is_empty() && cruza(a, b) { if cerrado { i64::MAX / 4 } else { coste * factor } } else { coste };
         let directo = origen.dist(destino) <= self.espaciado && self.transitable.as_ref().is_none_or(|t| t.libre(origen, destino)) && !cruza(origen, destino);
         if directo {
             return Some(recta(vec![self.coste_recto(origen, destino)], vec![origen, destino]));
@@ -686,8 +693,11 @@ impl Rutas {
         // La atracción de la red solo abarata aristas: la heurística se afloja al menor factor que puede aparecer (sigue admisible).
         let atraccion = opciones.atraccion.as_deref().filter(|a| !a.pesos.is_empty());
         let fh = atraccion.map_or(UNO, Atraccion::factor_minimo);
-        let salidas = self.enganches(origen, &esta_bloqueado);
-        let llegadas = self.enganches(destino, &esta_bloqueado);
+        let sin_cruzar = |a: Punto, b: Punto| !cerrado || !cruza(a, b);
+        let mut salidas = self.enganches(origen, &esta_bloqueado);
+        salidas.retain(|&(s, _)| sin_cruzar(origen, self.pos[s as usize]));
+        let mut llegadas = self.enganches(destino, &esta_bloqueado);
+        llegadas.retain(|&(s, _)| sin_cruzar(self.pos[s as usize], destino));
         if salidas.is_empty() || llegadas.is_empty() {
             return None;
         }
@@ -721,7 +731,7 @@ impl Rutas {
             }
             for k in self.inicio[u as usize] as usize..self.inicio[u as usize + 1] as usize {
                 let v = self.destino[k];
-                if esta_bloqueado(v) {
+                if esta_bloqueado(v) || (cerrado && cruza_arista(e, u as usize, v as usize)) {
                     continue;
                 }
                 let mut coste = self.coste[k] as i64;
