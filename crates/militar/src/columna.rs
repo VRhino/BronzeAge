@@ -373,7 +373,7 @@ impl Columna {
     /// - **Carro**: `min(un carro, ⌈total / participantes⌉)`, en **unidades enteras** (C3b), a prorrata por recurso y sin perder ni sumar nada: lo que el redondeo hacia
     ///   abajo de cada recurso deja sin repartir se toma de unidad en unidad de los recursos en su orden, así que se lleva esa parte (algo menos solo si lo que queda son fracciones de menos de una unidad, que no se reparten; el resto se queda en el ejército).
     ///   La parte va hacia arriba para que quien se queda —el Líder, al desarmar— no pase de un carro por el redondeo (`batch militar`, 2026-10-24: se quedaba con 500,001).
-    /// - **Víveres**: su parte igual: `víveres × su capacidad / la capacidad total`, en unidades enteras hacia abajo (EE-3).
+    /// - **Víveres**: su parte igual: `víveres × su capacidad / la capacidad total`, en unidades enteras hacia abajo (EE-3), más lo que no cabe en la columna de origen tras salir él: no se pierde nada.
     pub fn desgajar(&mut self, r: &Reglas, heroe: HeroeId, suyas: &[EscuadraId], id: ColumnaId, ahora: Instante, soldados_de: Soldados) -> Result<Columna, ErrorColumna> {
         let dentro = *self.participantes.iter().find(|p| p.heroe == heroe).ok_or(ErrorColumna::NoVaDentro)?;
         let n = self.participantes.len() as i64;
@@ -403,8 +403,8 @@ impl Columna {
             self.carga.retain(|_, c| *c > 0);
         }
         let viveres = self.viveres.valor_en(ahora);
-        // Su parte, en unidades enteras hacia abajo (EE-3): el resto oculto se queda con los víveres de la columna.
         let parte = base::entero((viveres as i128 * racion::capacidad_viveres(r, 1) as i128 / racion::capacidad_viveres(r, n as usize) as i128) as Mil);
+        let parte = viveres - (viveres - parte).min(racion::capacidad_viveres(r, n as usize - 1));
         self.participantes.retain(|p| p.heroe != heroe);
         self.escuadras.retain(|e| !suyas.contains(e));
         self.peticiones.retain(|p| p.heroe != heroe);
