@@ -53,7 +53,7 @@ mod pruebas {
         assert!(NOMBRES_DE_CIUDADES.iter().all(|n| n.trim() == *n && !n.is_empty()));
         let unicos: std::collections::BTreeSet<String> = NOMBRES_DE_CIUDADES.iter().map(|n| normalizar(n)).collect();
         assert_eq!(unicos.len(), NOMBRES_DE_CIUDADES.len());
-        assert!(unicos.iter().all(|n| n.chars().all(|c| c.is_ascii())), "la normalización quita todas las tildes de la lista");
+        assert!(unicos.iter().all(|n| n.is_ascii()), "la normalización quita todas las tildes de la lista");
     }
 
     #[test]

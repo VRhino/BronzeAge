@@ -10,6 +10,8 @@ pub const NOMBRES: [&str; 24] = [
     "Estesícoro", "Íbico", "Anacreonte", "Simónides", "Corina", "Safo", "Alceo", "Olén", "Anfión",
 ];
 
+type Seguimiento = (u8, u32, std::cmp::Reverse<(Instante, u32)>);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AedaResidente {
     pub id: u32,
@@ -142,7 +144,7 @@ impl Residentes {
     }
 
     pub fn unificar(&mut self, f: FaccionId) -> Vec<(u32, TecId)> {
-        let mut sigue: BTreeMap<TecId, (u8, u32, std::cmp::Reverse<(Instante, u32)>)> = BTreeMap::new();
+        let mut sigue: BTreeMap<TecId, Seguimiento> = BTreeMap::new();
         for a in self.aedas.iter().filter(|a| a.faccion == f) {
             if let Some(e) = &a.epica {
                 let k = (e.capitulo, e.hechos, std::cmp::Reverse((a.llegada_en, a.id)));

@@ -36,7 +36,7 @@ pub(crate) fn nombres() -> &'static HashMap<u32, HashMap<u32, String>> {
             .iter()
             .filter_map(|c| {
                 let m = mensajes.get(c.type_name())?;
-                Some((c.number() as u32, m.field.iter().map(|x| (x.number() as u32, x.name().to_owned())).collect()))
+                Some((c.number().unsigned_abs(), m.field.iter().map(|x| (x.number().unsigned_abs(), x.name().to_owned())).collect()))
             })
             .collect()
     })
@@ -72,14 +72,14 @@ pub(crate) fn campos_de(b: &[u8]) -> impl Iterator<Item = (u32, std::ops::Range<
         if fin > b.len() { return None; }
         let inicio = i;
         i = fin;
-        Some(((marca >> 3) as u32, inicio..fin))
+        Some((u32::try_from(marca >> 3).ok()?, inicio..fin))
     })
 }
 
 pub(crate) fn cuerpo_de(codificada: &[u8]) -> Option<(u32, usize)> {
     let (marca, j) = varint(codificada, 0)?;
     let (_, dentro) = varint(codificada, j)?;
-    Some(((marca >> 3) as u32, dentro))
+    Some((u32::try_from(marca >> 3).ok()?, dentro))
 }
 
 pub fn referencias_de_heroe(bytes: &[u8], mut visitar: impl FnMut(&str)) {
@@ -88,7 +88,7 @@ pub fn referencias_de_heroe(bytes: &[u8], mut visitar: impl FnMut(&str)) {
         for (n, rango) in campos_de(bytes) {
             let campo = &bytes[rango];
             if campo[0] & 7 != 2 { continue; }
-            let Some(f) = m.field.iter().find(|f| f.number() as u32 == n) else { continue };
+            let Some(f) = m.field.iter().find(|f| f.number().unsigned_abs() == n) else { continue };
             let Some((_, inicio)) = cuerpo_de(campo) else { continue };
             let valor = &campo[inicio..];
             use prost_types::field_descriptor_proto::Type;

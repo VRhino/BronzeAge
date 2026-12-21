@@ -52,7 +52,9 @@ pub fn recursos(n: &Nucleo) -> [i64; N] {
 
 pub const CHATARRA: [Recurso; 3] = [Recurso::ChatarraCobre, Recurso::ChatarraBronce, Recurso::ChatarraHierro];
 
-pub fn serie(n: &Nucleo, objetivo: ObjetivoAtaque) -> Option<(i64, bool)> {
+type Serie = Option<(i64, bool)>;
+
+pub fn serie(n: &Nucleo, objetivo: ObjetivoAtaque) -> Serie {
     let e = n.estado();
     let (c, cr) = (&e.combate, &e.reglas.economia.combate);
     match objetivo {
@@ -163,7 +165,7 @@ pub struct Efecto {
     pub hechos: Vec<Hecho>,
     pub bajas_por_tropa: BTreeMap<Tropa, i64>,
     pub heridos: u64,
-    pub serie: (Option<(i64, bool)>, Option<(i64, bool)>),
+    pub serie: (Serie, Serie),
 }
 
 impl Efecto {

@@ -89,10 +89,7 @@ fn al_firmar_y_al_prorrogar_el_mercenario_llega_con_su_tropa_propia_completa_gra
         for (tropa, cantidad) in [(Tropa::Granjeros, 12), (Tropa::Mineros, 3), (Tropa::Lenadores, 4)] {
             let s = escuadras.iter_mut().find(|s| s.tropa == tropa).unwrap();
             s.cantidad = cantidad;
-            match tropa {
-                Tropa::Lenadores => s.reserva_batalla = Some(1),
-                _ => {}
-            }
+            if tropa == Tropa::Lenadores { s.reserva_batalla = Some(1) }
         }
     });
     mc::ok(&mut n, "admin", Comando::DarMonedas { heroe: cmd, cantidad: 10_000 });

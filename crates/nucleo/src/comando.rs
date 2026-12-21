@@ -3946,7 +3946,7 @@ mod pruebas {
         viejo.push(117);
         viejo.extend(3u64.to_le_bytes());
         viejo.extend([1, 0, 1]);
-        let e = Peticion::decodificar(&viejo).err().expect("el 117 está retirado");
+        let e = Peticion::decodificar(&viejo).expect_err("el 117 está retirado");
         assert!(e.0.contains("FijarAcceso"), "{}", e.0);
     }
 
@@ -3957,7 +3957,7 @@ mod pruebas {
         viejo.push(40);
         viejo.extend(1u64.to_le_bytes());
         viejo.extend(3u64.to_le_bytes());
-        let e = Peticion::decodificar(&viejo).err().expect("el 40 está retirado");
+        let e = Peticion::decodificar(&viejo).expect_err("el 40 está retirado");
         assert!(e.0.contains("AparcarCaravana"), "{}", e.0);
     }
 

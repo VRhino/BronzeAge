@@ -577,7 +577,7 @@ mod pruebas {
 
     #[test]
     fn la_rejilla_cuenta_lo_mismo_que_el_recorrido_lineal() {
-        let mut rng = Rng::nuevo(2026_10_24);
+        let mut rng = Rng::nuevo(20_261_024);
         for _ in 0..15 {
             let (ancho, alto) = (100_000 + rng.por_debajo(400_000) as i64, 100_000 + rng.por_debajo(400_000) as i64);
             let punto = |rng: &mut Rng| Punto::new(rng.por_debajo(ancho as u64 + 40_000) as i64 - 20_000, rng.por_debajo(alto as u64 + 40_000) as i64 - 20_000);
@@ -617,7 +617,7 @@ mod pruebas {
 
     #[test]
     fn reclamar_parcela_con_la_rejilla_es_lo_mismo_que_el_recorrido_lineal() {
-        let mut rng = Rng::nuevo(2026_10_24_2);
+        let mut rng = Rng::nuevo(202_610_242);
         let mut vistos = [0usize; 2];
         for _ in 0..15 {
             let (ancho, alto) = (100_000 + rng.por_debajo(300_000) as i64, 100_000 + rng.por_debajo(300_000) as i64);

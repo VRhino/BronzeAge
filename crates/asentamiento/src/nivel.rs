@@ -87,7 +87,7 @@ impl ReglasNivel {
             faltas.push(Falta::Poblacion);
         }
         let construidos = req.edificios.iter().filter(|&&t| edificios.hay_activo_con_nivel(t, req.nivel_interno_minimo.get(&t).copied().unwrap_or(1))).count();
-        let cumple_recinto = req.recinto_nivel_minimo.map_or(true, |m| recinto_nivel >= m);
+        let cumple_recinto = req.recinto_nivel_minimo.is_none_or(|m| recinto_nivel >= m);
         let cumple_con_nivel = req.con_nivel.iter().all(|(&t, &n)| edificios.hay_activo_con_nivel(t, n));
         if construidos < req.edificios_minimo.unwrap_or(req.edificios.len()) || !cumple_recinto || !cumple_con_nivel {
             faltas.push(Falta::Edificios);

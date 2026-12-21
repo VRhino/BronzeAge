@@ -162,7 +162,7 @@ fn el_record_de_plazas_por_nivel_actual_sube_con_el_indice_y_no_baja() {
     admin(&mut n, "n2", Comando::FijarNivelAsentamiento { asentamiento: y, nivel: 2 });
     assert_eq!((n.plazas_en_nivel(2), n.plazas_en_nivel(3), record(&n, Contador::PlazasEnNivel2), record(&n, Contador::PlazasEnNivel3)), (2, 1, 2, 1));
     let reglas = n.estado().reglas.clone();
-    let vuelta = Estado::deserializar(&n.estado().serializar(), &reglas, &m.0.hash().to_string()).unwrap();
+    let vuelta = Estado::deserializar(&n.estado().serializar(), &reglas, m.0.hash()).unwrap();
     assert_eq!(vuelta.tecnologia.contador(Contador::PlazasEnNivel2), 2);
 }
 

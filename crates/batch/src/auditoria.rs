@@ -72,7 +72,8 @@ pub fn auditar_cola(n: &Nucleo) -> Violaciones {
     let (e, mut v) = (n.estado(), Violaciones::default());
     let mut por_suceso: [BTreeSet<u64>; 9] = Default::default();
     let mut minutos: Vec<u64> = Vec::new();
-    let (mut fines, mut caducan): (BTreeSet<(u64, i64)>, BTreeSet<(u64, i64)>) = Default::default();
+    let mut fines: BTreeSet<(u64, i64)> = BTreeSet::new();
+    let mut caducan: BTreeSet<(u64, i64)> = BTreeSet::new();
     for ev in e.cola.volcar().iter().filter(|ev| e.generaciones.es_vigente(ev.clave)) {
         let id = ev.clave.entidad & ID_DE_ENTIDAD;
         match &ev.carga {

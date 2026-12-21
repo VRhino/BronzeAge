@@ -87,7 +87,7 @@ mod pruebas {
 
     #[test]
     fn cuadrillas_cuentan_obras_y_mejoras_pero_no_reconstrucciones() {
-        let mut v = vec![Edificio::nuevo(1, Tipo::Vivienda, Estado::EnConstruccion), Edificio::nuevo(2, Tipo::Granja, Estado::Activo)];
+        let mut v = [Edificio::nuevo(1, Tipo::Vivienda, Estado::EnConstruccion), Edificio::nuevo(2, Tipo::Granja, Estado::Activo)];
         assert_eq!(v.cuadrillas_ocupadas(), 1);
         v[1].mejora = Some(Mejora { nivel_objetivo: 2, completa_en: 10 });
         assert_eq!(v.cuadrillas_ocupadas(), 2, "una mejora ocupa cuadrilla");

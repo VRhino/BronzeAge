@@ -18,7 +18,7 @@ use contrato::v1 as pb;
 use pb::orden::Cuerpo;
 use sha2::{Digest, Sha256};
 use servidor::{ComandoSesion, Difusion, EstadoNucleo, FinDeSesion, PeticionAdmin, RelojCompartido, SesionId};
-use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
@@ -40,19 +40,21 @@ struct Publicada {
     incorporacion: u32,
 }
 
+struct Conexion {
+    sesion: SesionId,
+    cliente: String,
+    rol: pb::TipoCliente,
+    moderador: bool,
+    hola: pb::Hola,
+    tx: mpsc::Sender<Difusion>,
+    respuesta: oneshot::Sender<Result<pb::Bienvenida, pb::ErrorSesion>>,
+}
+
 enum Encargo {
     Pasos { pasos: Vec<Paso>, version: u64, huella: Option<[u8; 32]>, causante: Option<SesionId>, parado: bool },
-    Conecta {
-        sesion: SesionId,
-        cliente: String,
-        rol: pb::TipoCliente,
-        moderador: bool,
-        hola: pb::Hola,
-        difusion: mpsc::Sender<Difusion>,
-        respuesta: oneshot::Sender<Result<pb::Bienvenida, pb::ErrorSesion>>,
-    },
+    Conecta(Box<Conexion>),
     Vista { sesion: SesionId, vista: pb::CambiarVista },
-    Resultado { sesion: SesionId, difusion: Difusion, recibida: Option<Pared>, tipo: Option<String> },
+    Resultado { sesion: SesionId, difusion: Box<Difusion>, recibida: Option<Pared>, tipo: Option<String> },
     Desconecta(SesionId),
     AvisoDeReloj,
     Replica(Box<Nucleo>),
@@ -86,8 +88,8 @@ struct Principal {
     tx_avisos: mpsc::UnboundedSender<AvisoDeRepartidor>,
     centralita: Option<servidor::Centralita>,
     con_vistas: Arc<AtomicUsize>,
-    sesiones: HashMap<SesionId, Ficha>,
-    por_cliente: HashMap<String, SesionId>,
+    sesiones: BTreeMap<SesionId, Ficha>,
+    por_cliente: BTreeMap<String, SesionId>,
     presentes: BTreeMap<SesionId, String>,
     carga: Medidor,
     tandas: u64,
@@ -138,7 +140,7 @@ pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Rece
     let carga = Medidor::nuevo(red, historial, cuantos);
     let (tx_avisos, avisos) = mpsc::unbounded_channel();
     let con_vistas = Arc::new(AtomicUsize::new(0));
-    let mut principal = Principal { nucleo, reloj, repartidores: Vec::new(), cuantos, tx_avisos, centralita, con_vistas, sesiones: HashMap::new(), por_cliente: HashMap::new(), presentes: BTreeMap::new(), carga, tandas: 0 };
+    let mut principal = Principal { nucleo, reloj, repartidores: Vec::new(), cuantos, tx_avisos, centralita, con_vistas, sesiones: BTreeMap::new(), por_cliente: BTreeMap::new(), presentes: BTreeMap::new(), carga, tandas: 0 };
     principal.repartidores = (0..cuantos).map(|i| principal.nueva_fila(i)).collect();
     tokio::task::spawn_blocking(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("el runtime del actor");
@@ -271,8 +273,8 @@ impl Principal {
                 Ok(()) => return,
                 Err(mpsc::error::TrySendError::Closed(e)) => {
                     self.reiniciar(i);
-                    if matches!(e, Encargo::Conecta { .. }) {
-                        let _ = self.repartidores[i].tx.try_send(e);
+                    if matches!(e, Encargo::Conecta(_)) {
+                        self.repartidores[i].tx.try_send(e).ok();
                     }
                     return;
                 }
@@ -299,7 +301,7 @@ impl Principal {
         }
         let version = self.nucleo.version();
         self.tandas += u64::from(!pasos.is_empty());
-        let huella = (!pasos.is_empty() && self.tandas % HUELLA_CADA == 0).then(|| self.nucleo.hash_estado());
+        let huella = (!pasos.is_empty() && self.tandas.is_multiple_of(HUELLA_CADA)).then(|| self.nucleo.hash_estado());
         let parado = self.reloj.con(|r, _| r.pausado() || r.factor_milesimas() == 0);
         for i in 0..self.repartidores.len() {
             let causante = causante.filter(|_| suyo == Some(i));
@@ -349,7 +351,7 @@ impl Principal {
                 let runtime = tokio::runtime::Handle::current();
                 self.nucleo.pedir_cronica(pedir, Box::new(move |c| {
                     if let Err(mpsc::error::TrySendError::Full(d)) = tx.try_send(Difusion::Cronica(c)) {
-                        runtime.spawn(async move { let _ = tx.send(d).await; });
+                        runtime.spawn(async move { tx.send(d).await.ok(); });
                     }
                 }));
             }
@@ -369,23 +371,23 @@ impl Principal {
                 }
             }
             ComandoSesion::Admin(PeticionAdmin::Estado { respuesta }) => {
-                let _ = respuesta.send(EstadoNucleo { version: self.nucleo.version(), instante: self.nucleo.ahora() });
+                respuesta.send(EstadoNucleo { version: self.nucleo.version(), instante: self.nucleo.ahora() }).ok();
             }
             ComandoSesion::Admin(PeticionAdmin::Respaldo { destino, respuesta, continuar }) => {
                 let r = self.nucleo.respaldar(&destino).map(|()| EstadoNucleo { version: self.nucleo.version(), instante: self.nucleo.ahora() });
                 if respuesta.send(r).is_ok() {
-                    let _ = continuar.await;
+                    continuar.await.ok();
                 }
             }
             ComandoSesion::Admin(PeticionAdmin::CatalogoMisiones { respuesta }) => {
-                let _ = respuesta.send(self.nucleo.recurrentes().catalogo.a_json().to_string());
+                respuesta.send(self.nucleo.recurrentes().catalogo.a_json().to_string()).ok();
             }
             ComandoSesion::Admin(PeticionAdmin::MisionesUnicas { respuesta }) => {
-                let _ = respuesta.send(self.nucleo.estado().misiones.catalogo.a_json().to_string());
+                respuesta.send(self.nucleo.estado().misiones.catalogo.a_json().to_string()).ok();
             }
             ComandoSesion::Admin(PeticionAdmin::Carga { activo, detalle, respuesta }) => {
                 self.carga.fijar(activo, detalle);
-                let _ = respuesta.send(self.carga.estado().to_string());
+                respuesta.send(self.carga.estado().to_string()).ok();
             }
         }
     }
@@ -393,7 +395,7 @@ impl Principal {
     fn conecta(&mut self, sesion: SesionId, identidad: servidor::Identidad, hola: pb::Hola, difusion: mpsc::Sender<Difusion>, respuesta: oneshot::Sender<Result<pb::Bienvenida, pb::ErrorSesion>>) {
         if hola.mundo_hash_conocido.as_deref().is_some_and(|h| h != self.nucleo.mundo_hash()) {
             let e = pb::ErrorSesion { codigo: "mundo_distinto".into(), mensaje: "el hash del mundo cambió".into(), fatal: true };
-            let _ = respuesta.send(Err(e));
+            respuesta.send(Err(e)).ok();
             return;
         }
         let (cliente, rol, moderador) = (identidad.cliente_id, hola.cliente(), identidad.rol == servidor::RolTecnico::Moderador);
@@ -408,7 +410,7 @@ impl Principal {
             self.presencia(&cliente, true);
         }
         self.publicar(None);
-        self.encargar(repartidor, Encargo::Conecta { sesion, cliente, rol, moderador, hola, difusion, respuesta });
+        self.encargar(repartidor, Encargo::Conecta(Box::new(Conexion { sesion, cliente, rol, moderador, hola, tx: difusion, respuesta })));
     }
 
     fn presencia(&mut self, cuenta: &str, conecta: bool) {
@@ -446,7 +448,7 @@ impl Principal {
         }
         let cambio_de_reloj = respuesta.aceptada() && matches!(orden.cuerpo, Some(Cuerpo::ControlarReloj(_)));
         let difusion = Difusion::Resultado(resultado_orden(&id, &respuesta, &|b| self.nucleo.uuid_de_batalla(b)));
-        self.encargar(repartidor, Encargo::Resultado { sesion, difusion, recibida, tipo });
+        self.encargar(repartidor, Encargo::Resultado { sesion, difusion: Box::new(difusion), recibida, tipo });
         if cambio_de_reloj {
             for i in 0..self.repartidores.len() {
                 self.encargar(i, Encargo::AvisoDeReloj);
@@ -470,7 +472,7 @@ impl Principal {
         let (resultado, rechazo) = resultado_y_rechazo(&respuesta);
         let acuse = pb::AcuseBatalla { envio_id, mensaje: nombre.into(), battle_id, resultado: resultado as i32, rechazo };
         let difusion = Difusion::Batalla(pb::MensajeParaServidorDeBatalla { cuerpo: Some(pb::mensaje_para_servidor_de_batalla::Cuerpo::Acuse(acuse)) });
-        self.encargar(repartidor, Encargo::Resultado { sesion, difusion, recibida: None, tipo: None });
+        self.encargar(repartidor, Encargo::Resultado { sesion, difusion: Box::new(difusion), recibida: None, tipo: None });
     }
 
     fn traducir_batalla(&self, m: pb::MensajeDeServidorDeBatalla) -> Result<(String, Comando), Respuesta> {
@@ -586,7 +588,7 @@ impl Repartidor {
                 } else {
                     self.con_vistas.fetch_sub(1, Ordering::Relaxed);
                 }
-                let _ = self.avisos.send(AvisoDeRepartidor::Vistas);
+                self.avisos.send(AvisoDeRepartidor::Vistas).ok();
             }
             self.carga.ocupado(inicio);
         }
@@ -608,15 +610,15 @@ impl Repartidor {
                 self.carga.fase("repetir", fase);
                 if !igual {
                     self.separado = true;
-                    let _ = self.avisos.send(AvisoDeRepartidor::Separado(self.indice));
+                    self.avisos.send(AvisoDeRepartidor::Separado(self.indice)).ok();
                     return;
                 }
                 self.distribuir(causante, parado);
             }
-            Encargo::Conecta { sesion, cliente, rol, moderador, hola, difusion, respuesta } => self.conecta(sesion, cliente, rol, moderador, hola, difusion, respuesta),
+            Encargo::Conecta(c) => self.conecta(*c),
             Encargo::Vista { sesion, vista } => self.vista(sesion, vista),
             Encargo::Resultado { sesion, difusion, recibida, tipo } => {
-                if self.mesa.get(sesion).is_some_and(|s| !depositar(&s.tx, difusion)) {
+                if self.mesa.get(sesion).is_some_and(|s| !depositar(&s.tx, *difusion)) {
                     self.mesa.quitar(sesion);
                 }
                 self.carga.orden(recibida, tipo);
@@ -658,16 +660,7 @@ impl Repartidor {
         }
     }
 
-    fn conecta(
-        &mut self,
-        sesion: SesionId,
-        cliente: String,
-        rol: pb::TipoCliente,
-        moderador: bool,
-        hola: pb::Hola,
-        tx: mpsc::Sender<Difusion>,
-        respuesta: oneshot::Sender<Result<pb::Bienvenida, pb::ErrorSesion>>,
-    ) {
+    fn conecta(&mut self, Conexion { sesion, cliente, rol, moderador, hola, tx, respuesta }: Conexion) {
         let v = self.nucleo.version();
         let servidor_de_batalla = (rol == pb::TipoCliente::ClienteServidorBatalla).then(|| cliente.clone());
         let mut s = Sesion::nueva(&self.nucleo, cliente, rol, tx.clone());
@@ -1048,7 +1041,7 @@ mod pruebas {
             cuantos: 1, tx_avisos: mpsc::unbounded_channel().0, centralita: None,
             repartidores: vec![Fila { tx, hilo: std::thread::spawn(|| {}), recuperar: false, pendientes: VecDeque::new() }],
             con_vistas: Arc::new(AtomicUsize::new(0)),
-            sesiones: HashMap::new(), por_cliente: HashMap::new(), presentes: BTreeMap::new(),
+            sesiones: BTreeMap::new(), por_cliente: BTreeMap::new(), presentes: BTreeMap::new(),
             carga: Medidor::nuevo(None, None, 1), tandas: 0,
         };
         (principal, rx)

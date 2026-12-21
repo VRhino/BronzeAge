@@ -432,7 +432,7 @@ impl Nucleo {
         }
         for pueblo in sin_carro {
             if self.batalla_sobre(Ubicacion::Pueblo(pueblo)).is_none() {
-                let _ = self.reponer_carro(plaza, pueblo, t);
+                self.reponer_carro(plaza, pueblo, t).ok();
             }
         }
     }

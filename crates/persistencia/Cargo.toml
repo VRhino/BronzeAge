@@ -1,6 +1,6 @@
 [package]
 name = "persistencia"
-version = "0.4.1"
+version = "0.4.2"
 edition = "2021"
 description = "Persistencia por registro de eventos y fotos, con recuperación determinista (fase 5, Arquitectura/13 §6)"
 

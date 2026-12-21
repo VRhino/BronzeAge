@@ -630,7 +630,8 @@ impl Sim<'_> {
         let oro = match m.tipo {
             Clase::Pueblo => {
                 let falta = self.falta_del_pueblo(id, m.pueblo.expect("lleva pueblo"));
-                let (de_oro, resto): (Vec<(Recurso, i64)>, Vec<(Recurso, i64)>) = falta.iter().partition(|(r, _)| *r == Recurso::Oro);
+                type Faltas = Vec<(Recurso, i64)>;
+                let (de_oro, resto): (Faltas, Faltas) = falta.iter().partition(|(r, _)| *r == Recurso::Oro);
                 let lleva = self.n.suministro(columna).get(&Recurso::Oro).copied().unwrap_or(0);
                 (de_oro.iter().map(|x| x.1).sum::<i64>() + resto.iter().map(|x| x.1).sum::<i64>() * 3 / 2 + 10_000 - lleva).max(0)
             }

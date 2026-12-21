@@ -182,7 +182,7 @@ impl Recinto {
     }
 
     pub fn vence(&self, t: Instante) -> bool {
-        self.siguiente().is_some() && self.siguiente_celda_en.map_or(true, |s| t >= s)
+        self.siguiente().is_some() && self.siguiente_celda_en.is_none_or(|s| t >= s)
     }
 }
 
@@ -661,7 +661,7 @@ mod pruebas {
         assert!(upkeep(m, &[]).is_empty());
         assert!(upkeep(m, &[recinto(1, 1, anillo(10, &[], 0), -1, false)]).is_empty(), "lo que no se ha levantado no cuesta");
         let medio = recinto(1, 1, anillo(10, &[], 0), 3, false);
-        assert_eq!(upkeep(m, &[medio.clone()]), vec![(Recurso::Madera, 80)]);
+        assert_eq!(upkeep(m, std::slice::from_ref(&medio)), vec![(Recurso::Madera, 80)]);
         let mut piedra = recinto(2, 2, anillo(30, &[1], 0), 29, true);
         assert_eq!(upkeep(m, &[medio.clone(), piedra.clone()]), vec![(Recurso::Madera, 80), (Recurso::Piedra, 600)]);
         piedra.mejora = Some(Mejora { nivel: 3, avance: 14 });

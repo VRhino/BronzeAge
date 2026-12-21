@@ -38,7 +38,7 @@ fn sitio_en(n: &Nucleo, m: &Mundo, i: usize, faccion: u32, region: u8, lejos: &[
     let c = comun::real::campamento(m, i);
     for r in (0..16).map(|k| 40_000 + k * 10_000) {
         for g in (0..360).step_by(10) {
-            let p = comun::real::hacia(c, r as i64, g as i32);
+            let p = comun::real::hacia(c, r as i64, g);
             let libre = n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde);
             if m.region_en(p.x, p.y) == Some(region) && libre && lejos.iter().all(|q| q.dist(p) >= 90_000) {
                 return p;

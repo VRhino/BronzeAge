@@ -72,8 +72,8 @@ impl Nucleo {
                 None => return,
             },
             Contenedor::Pueblo(x) => (2, x),
-            Contenedor::Avanzada(x) => (3, x as u64),
-            Contenedor::Escolta(x) => (4, x as u64),
+            Contenedor::Avanzada(x) => (3, x),
+            Contenedor::Escolta(x) => (4, x),
             Contenedor::Campamento | Contenedor::Ejercito(_) | Contenedor::Fuera => return,
         };
         if !self.estado.militar.heroes.contains_key(&s.heroe) {

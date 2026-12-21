@@ -1,7 +1,8 @@
-use crate::{sha256_hex, ErrorMundo, Mundo, OpcionesValidacion, MILESIMAS, TAMANO_CELDA};
+use crate::{sha256_hex, ErrorMundo, Mundo, Rejilla, OpcionesValidacion, MILESIMAS, TAMANO_CELDA};
 use contrato::v1::*;
 use prost::Message;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 type R<T> = Result<T, ErrorMundo>;
 
@@ -49,7 +50,7 @@ pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mun
     let densidad_bosque = capa("densidad_bosque", &a.densidad_bosque, u8s)?;
     let anillos = capa("anillos", &a.anillos, u8s)?;
     let transitable = capa("transitable", &a.transitable, (EncodingRaster::EncodingBits, n.div_ceil(8)))?;
-    let u16s = |b: Vec<u8>| -> Vec<u16> { b.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect() };
+    let u16s = |b: Vec<u8>| -> Vec<u16> { b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect() };
     let altura = u16s(altura_bytes);
     let coste = match &a.coste {
         Some(r) => u16s(raster("coste", m, r, dim, (EncodingRaster::EncodingU16Le, 2 * n))?),
@@ -62,17 +63,16 @@ pub(crate) fn validar(mut a: ArtefactoDeMundo, op: &OpcionesValidacion) -> R<Mun
         }
     }
 
-    let mut vados: HashMap<usize, Vec<(i64, i64)>> = HashMap::new();
+    let mut vados = Vec::new();
     for (rio, v) in a.rios.iter().flat_map(|r| r.vados.iter().map(move |v| (r, v))) {
         if !(0..t.0).contains(&v.x) || !(0..t.1).contains(&v.y) {
             return Err(ErrorMundo::NoTransitable { coleccion: "vados", id: rio.id.clone(), posicion: (v.x, v.y) });
         }
-        let (c, f) = ((v.x / TAMANO_CELDA as i64) as usize, (v.y / TAMANO_CELDA as i64) as usize);
-        vados.entry(f * columnas + c).or_default().push((v.x, v.y));
+        vados.push((v.x, v.y));
     }
     let mundo = Mundo {
-        artefacto: a, ancho: t.0, alto: t.1, columnas, filas, altura, terreno, fertilidad, fertilidad_vid, fertilidad_oliva, fertilidad_cebada, fertilidad_sesamo, region, humedad, densidad_bosque, anillos,
-        transitable, coste, vados, relieve: Default::default(), mar: Default::default(),
+        artefacto: a, rejilla: Arc::new(Rejilla::nueva(t.0, t.1, transitable, coste, vados)), altura, terreno, fertilidad, fertilidad_vid, fertilidad_oliva, fertilidad_cebada, fertilidad_sesamo, region, humedad, densidad_bosque, anillos,
+        relieve: Default::default(), mar: Default::default(),
     };
 
     regiones(&mundo)?;
@@ -123,13 +123,13 @@ fn regiones(m: &Mundo) -> R<()> {
         }
     }
     match m.region.iter().position(|&id| !existe[id as usize]) {
-        Some(i) => Err(ErrorMundo::RegionInexistente { celda: (i % m.columnas, i / m.columnas), id: m.region[i] }),
+        Some(i) => Err(ErrorMundo::RegionInexistente { celda: (i % m.rejilla().0, i / m.rejilla().0), id: m.region[i] }),
         None => Ok(()),
     }
 }
 
 fn unicos<'a>(coleccion: &'static str, ids: impl Iterator<Item = &'a str>) -> R<()> {
-    let mut vistos = HashSet::new();
+    let mut vistos = BTreeSet::new();
     match ids.into_iter().find(|id| !vistos.insert(*id)) {
         Some(id) => Err(ErrorMundo::IdRepetido { coleccion, id: id.into() }),
         None => Ok(()),
@@ -149,7 +149,7 @@ fn ids_unicos(m: &Mundo) -> R<()> {
 
 fn grafo(m: &Mundo) -> R<()> {
     let g = m.navegacion();
-    let mut pos = HashMap::new();
+    let mut pos = BTreeMap::new();
     for nodo in &g.nodos {
         let p = nodo.posicion.ok_or(ErrorMundo::SinPosicion { coleccion: "navegacion.nodos", id: nodo.id.to_string() })?;
         if pos.insert(nodo.id, (p.x, p.y)).is_some() {
@@ -236,7 +236,7 @@ pub(crate) const ORILLA_NODO: i64 = 2_800;
 
 fn nodos_fuera_de_la_orilla(m: &Mundo) -> R<()> {
     let lado = TAMANO_CELDA as i64;
-    let mut celdas: HashMap<(i64, i64), Vec<(Punto, Punto)>> = HashMap::new();
+    let mut celdas: BTreeMap<(i64, i64), Vec<(Punto, Punto)>> = BTreeMap::new();
     for r in m.rios() {
         for w in r.puntos.windows(2) {
             let (a, b) = (w[0], w[1]);
@@ -270,8 +270,8 @@ fn distancia(a: Punto, b: Punto) -> i64 {
 }
 
 fn parcelas(m: &Mundo, minima: i64) -> R<()> {
-    let bosques: HashSet<&str> = m.bosques().iter().map(|b| b.id.as_str()).collect();
-    let mut rejilla: HashMap<(i64, i64), Vec<&ParcelaBosque>> = HashMap::new();
+    let bosques: BTreeSet<&str> = m.bosques().iter().map(|b| b.id.as_str()).collect();
+    let mut rejilla: BTreeMap<(i64, i64), Vec<&ParcelaBosque>> = BTreeMap::new();
     for p in m.parcelas() {
         if !bosques.contains(p.bosque_id.as_str()) {
             return Err(ErrorMundo::ParcelaSinBosque { id: p.id.clone(), bosque_id: p.bosque_id.clone() });

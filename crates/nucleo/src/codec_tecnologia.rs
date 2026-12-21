@@ -199,7 +199,7 @@ pub(crate) fn leer_aedas(r: &mut Lector) -> Result<Vec<AedaItinerante>, ErrorFor
     let mut aedas = Vec::new();
     for _ in 0..r.cuenta()? {
         let (id, posicion) = (r.u32()?, r.punto()?);
-        let (en, hasta, destino) = (r.opt_u64()?.map(|p| p as u32), r.opt_i64()?, r.opt_u64()?.map(|p| p as u32));
+        let (en, hasta, destino) = (r.opt_corto::<u32>()?, r.opt_i64()?, r.opt_corto::<u32>()?);
         let plan = if r.bool()? { Some(crate::codec_columna::plan_leer(r)?) } else { None };
         let recientes = (0..r.cuenta()?).map(|_| r.u32()).collect::<Result<Vec<_>, _>>()?;
         aedas.push(AedaItinerante { id, posicion, en, hasta, destino, plan, recientes });

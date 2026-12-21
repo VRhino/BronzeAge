@@ -582,8 +582,8 @@ fn svc_02_el_binario_falla_si_registra_error_de_apagado() {
     let mut enviado = false;
     while hijo.try_wait().unwrap().is_none() {
         if inicio.elapsed() > Duration::from_secs(180) {
-            let _ = hijo.kill();
-            let _ = hijo.wait();
+            hijo.kill().ok();
+            hijo.wait().ok();
             panic!("el proceso no termino a tiempo");
         }
         if !enviado && datos.path().join("partida.id").exists() {

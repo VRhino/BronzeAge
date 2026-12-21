@@ -91,7 +91,7 @@ fn fertil(m: &Mundo, p: Punto) -> bool {
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, g * 10)).find(|&p| {
         let libre = |q: Punto| !n.en_proteccion_de_campamento(q) && m.transitable_en(q.x, q.y);
         libre(p) && [16_000, 17_000, 19_000, -16_000].iter().all(|&dx| libre(Punto::new(p.x + dx, p.y)))
             && n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
@@ -1387,7 +1387,7 @@ fn si_la_madre_cae_en_ruinas_la_atalaya_y_el_fuerte_desaparecen_y_la_ciudadela_q
     let (madre, ruinas) = e.n.avanzada(ciudadela).expect("la ciudadela queda como ruina sin dueño");
     assert_eq!((madre, ruinas.etapa, ruinas.estado, ruinas.almacen.cantidad(Trigo)), (None, Etapa::Ciudadela, EstadoAvanzada::EnRuinas { invulnerable_hasta: None }, 300_000));
     assert_eq!(e.n.avanzadas_huerfanas().count(), 1);
-    assert_eq!(dato(&hechos(&e.n, "avanzada.destruida").iter().find(|h| dato(h, "avanzada") == atalaya as i64).unwrap(), "motivo"), 2, "por la ruina de la madre");
+    assert_eq!(dato(hechos(&e.n, "avanzada.destruida").iter().find(|h| dato(h, "avanzada") == atalaya as i64).unwrap(), "motivo"), 2, "por la ruina de la madre");
     assert_eq!(hechos(&e.n, "avanzada.sin_dueno").len(), 1);
     let s = e.n.heroe(heroe).unwrap().heroe.escuadra(escuadra).unwrap();
     assert_eq!((s.contenedor, s.cantidad), (Contenedor::Campamento, completa(Tropa::MiliciaLanceros)));
@@ -2370,5 +2370,5 @@ fn la_ocupacion_de_la_atalaya_viaja_en_su_proyeccion_propia_y_en_la_ajena() {
     let _dir = ocupar(m, &mut e, av, true, Ajustes::default());
     let Some(asentamiento::orden::Incidente::Ocupacion { desde, gravedad, nivel_plaza }) = e.avanzada(av).incidente else { panic!("ocupada") };
     let esperado = Incidente { tipo: TipoIncidente::Ocupacion as i32, gravedad: u32::from(gravedad), desde, nivel_plaza };
-    assert_eq!((propia(&e), avistada(&e)), (Some(esperado.clone()), Some(esperado)), "la ocupación, a la vista de todos");
+    assert_eq!((propia(&e), avistada(&e)), (Some(esperado), Some(esperado)), "la ocupación, a la vista de todos");
 }

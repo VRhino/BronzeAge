@@ -229,7 +229,7 @@ mod pruebas {
         assert_eq!(flota(&n), flota_antes, "la flota ni se mueve ni se destruye ({caravana})");
         assert!(eco.politicas.activas().is_empty() && eco.consumo_pausado.is_empty());
         assert_eq!(eco.politica_alimentaria, asentamiento::poblacion::PoliticaAlimentaria::Normal);
-        assert!(n.estado.combate.levantamientos.get(&a).is_none());
+        assert!(!n.estado.combate.levantamientos.contains_key(&a));
         assert_eq!(hechos(&n, "orden.plaza_tomada").len(), 1);
         assert!(n.cambios_desde(v0).is_some());
     }

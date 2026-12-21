@@ -17,7 +17,7 @@ use comercio::viaje::{longitud_ruta, peajes_de_paradas, CobroPeaje, Escala};
 use comercio::{total, Lado};
 use militar::{sumar, Carga as Mercancia};
 use rutas::{a_plan_por_minuto, clave_arista, Atraccion, Camino};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use territorio::Disco;
 
 const MAX_CAMINOS_EN_MEMORIA: usize = 4096;
@@ -34,7 +34,7 @@ pub(super) struct CacheViaje {
     epoca: u64,
     atraccion: Option<AtraccionMemo>,
     caminos: HashMap<(Punto, Punto, bool, u64), Option<Camino>>,
-    inalcanzables: HashSet<(u64, u64)>,
+    inalcanzables: BTreeSet<(u64, u64)>,
 }
 
 struct AtraccionMemo {

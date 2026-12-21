@@ -2,6 +2,8 @@ use super::*;
 use militar::columna::TipoColumna;
 use militar::presencia::Ubicacion;
 
+type Sitios = Vec<(u64, Punto)>;
+
 pub(super) const MOTIVO_PUERTA_CERRADA: i64 = 0;
 pub(super) const MOTIVO_RUINA: i64 = 1;
 pub(super) const MOTIVO_CAMBIA_DE_DUENO: i64 = 2;
@@ -213,7 +215,7 @@ impl Nucleo {
         self.pueblos_de(plaza).iter().any(|p| b.pueblos.contains(&p.id)) || self.avanzadas_de(plaza).iter().any(|a| b.avanzadas.contains(&a.id))
     }
 
-    pub(super) fn sitios_de(&self, plaza: u64) -> (Vec<(u64, Punto)>, Vec<(u64, Punto)>) {
+    pub(super) fn sitios_de(&self, plaza: u64) -> (Sitios, Sitios) {
         let pueblos = self.pueblos_de(plaza).iter().filter_map(|p| self.posicion_de_pueblo(p.id).map(|pos| (p.id, pos))).collect();
         let avanzadas = self.avanzadas_de(plaza).iter().map(|a| (a.id, a.posicion)).collect();
         (pueblos, avanzadas)

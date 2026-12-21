@@ -117,12 +117,12 @@ fn prioridad(s: Semaforo) -> u8 {
 
 fn cabecera(i: &Informe) -> String {
     let mut o = format!("<header><h1>Informe de batch: {}</h1><div class=\"meta\">", esc(&i.sistema));
-    let _ = write!(o, "<span>Fecha: {}</span>", esc(&i.fecha));
+    write!(o, "<span>Fecha: {}</span>", esc(&i.fecha)).ok();
     if !i.mundo_hash.is_empty() {
         let corto: String = i.mundo_hash.chars().take(8).collect();
-        let _ = write!(o, "<span>Mundo: <code>{}</code></span>", esc(&corto));
+        write!(o, "<span>Mundo: <code>{}</code></span>", esc(&corto)).ok();
     }
-    let _ = write!(o, "<span>Semilla: {}</span><span>Días simulados: {}</span></div></header>", i.semilla, num(i.dias_simulados));
+    write!(o, "<span>Semilla: {}</span><span>Días simulados: {}</span></div></header>", i.semilla, num(i.dias_simulados)).ok();
     o
 }
 
@@ -131,22 +131,22 @@ fn resumen(i: &Informe) -> String {
     let mut o = String::from("<section><h2>Resumen</h2><div class=\"chips\">");
     for (s, nombre) in [(Semaforo::Verde, "cumplen"), (Semaforo::Ambar, "cerca del límite"), (Semaforo::Rojo, "fallan")] {
         let (clase, simbolo) = etiqueta(s);
-        let _ = write!(
+        write!(
             o,
             "<span class=\"chip {clase}\">{} {} {nombre}</span>",
             simbolo.split(' ').next().unwrap_or(""),
             cuenta(s)
-        );
+        ).ok();
     }
     for (s, nombre) in [(Semaforo::Informativa, "informativas"), (Semaforo::SinDato, "sin dato")] {
         let n = cuenta(s);
         if n > 0 {
-            let _ = write!(o, "<span class=\"chip gris\">● {n} {nombre}</span>");
+            write!(o, "<span class=\"chip gris\">● {n} {nombre}</span>").ok();
         }
     }
     o.push_str("</div>");
     if !i.resumen.is_empty() {
-        let _ = write!(o, "<p class=\"resumen\">{}</p>", esc(&i.resumen));
+        write!(o, "<p class=\"resumen\">{}</p>", esc(&i.resumen)).ok();
     }
     o + "</section>"
 }
@@ -159,7 +159,7 @@ fn tabla_metricas(i: &Informe) -> String {
     );
     for (s, m) in filas {
         let medido = m.medido.map_or("sin dato".to_string(), |v| con_unidad(v, &m.unidad));
-        let _ = write!(
+        write!(
             o,
             "<tr><td>{}</td><td class=\"n\">{}</td><td class=\"n\"><strong>{}</strong></td><td>{}</td><td>{}</td><td class=\"nota\">{}</td></tr>",
             esc(&m.nombre),
@@ -168,7 +168,7 @@ fn tabla_metricas(i: &Informe) -> String {
             insignia(s),
             esc(&m.origen),
             esc(m.nota.as_deref().unwrap_or(""))
-        );
+        ).ok();
     }
     if i.metricas.is_empty() {
         o.push_str("<tr><td colspan=\"6\" class=\"nota\">No hay métricas en este informe.</td></tr>");
@@ -222,7 +222,7 @@ fn seccion_anomalias(i: &Informe) -> String {
 fn decision(d: &Decision) -> String {
     let mut o = format!("<div class=\"tarjeta\"><h3><span class=\"id\">{}</span> {}</h3>", esc(&d.id), esc(&d.pregunta));
     if !d.contexto.is_empty() {
-        let _ = write!(o, "<p>{}</p>", esc(&d.contexto));
+        write!(o, "<p>{}</p>", esc(&d.contexto)).ok();
     }
     let mut opciones: Vec<_> = d.opciones.iter().collect();
     opciones.sort_by_key(|op| !op.recomendada);
@@ -234,7 +234,7 @@ fn decision(d: &Decision) -> String {
             ("", "")
         };
         let efecto = op.efecto.as_deref().map_or(String::new(), |e| format!("<span class=\"efecto\">Efecto: {}</span>", esc(e)));
-        let _ = write!(o, "<li{clase}>{marca}{}{efecto}</li>", esc(&op.texto));
+        write!(o, "<li{clase}>{marca}{}{efecto}</li>", esc(&op.texto)).ok();
     }
     o + "</ol></div>"
 }
@@ -254,7 +254,7 @@ fn seccion_parametros(i: &Informe) -> String {
     }
     let mut o = String::from("<section><h2>Parámetros usados</h2><div class=\"tarjeta\"><dl class=\"params\">");
     for p in &i.parametros {
-        let _ = write!(o, "<dt>{}</dt><dd>{}</dd>", esc(&p.nombre), esc(&p.valor));
+        write!(o, "<dt>{}</dt><dd>{}</dd>", esc(&p.nombre), esc(&p.valor)).ok();
     }
     o + "</dl></div></section>"
 }

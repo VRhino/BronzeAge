@@ -288,10 +288,10 @@ fn lo_pendiente_va_en_la_foto() {
     e.ok("gus", Comando::Fundar { ejercito: col });
     let bytes = e.n.estado().serializar();
     assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
-    let s = Estado::deserializar(&bytes, &Reglas::default(), &m.0.hash().to_string()).unwrap();
+    let s = Estado::deserializar(&bytes, &Reglas::default(), m.0.hash()).unwrap();
     assert_eq!(s.fundacion.pendientes, e.n.estado().fundacion.pendientes);
     assert_eq!(s.hash(), e.n.hash_estado());
-    let mut otro = Estado::deserializar(&bytes, &Reglas::default(), &m.0.hash().to_string()).unwrap();
+    let mut otro = Estado::deserializar(&bytes, &Reglas::default(), m.0.hash()).unwrap();
     otro.fundacion.pendientes.get_mut(&col).unwrap().preguntas.insert(ana, Some(true));
     assert_ne!(otro.hash(), s.hash(), "la respuesta mueve el hash");
 }

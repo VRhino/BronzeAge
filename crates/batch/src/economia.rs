@@ -127,9 +127,8 @@ impl Sitios for SitiosVilla<'_> {
             &|_| true,
         );
         let Some(fuente) = propuesta else {
-            match tipo {
-                Tipo::Lenera => self.sin_sitio.denegar(0),
-                _ => {}
+            if tipo == Tipo::Lenera {
+                self.sin_sitio.denegar(0);
             }
             return None;
         };
@@ -148,13 +147,10 @@ impl Sitios for SitiosVilla<'_> {
             *self.ciudad.tomar_negado.entry(tipo).or_default() += 1;
             return None;
         };
-        match (tipo, fuente) {
-            (Tipo::Lenera, Some(Fuente::Parcela(p))) => {
-                self.reclamos.parcela[p as usize] = Some(self.villa);
-                self.parcelas.insert(p);
-                self.sin_sitio.tiene[0] = true;
-            }
-            _ => {}
+        if let (Tipo::Lenera, Some(Fuente::Parcela(p))) = (tipo, fuente) {
+            self.reclamos.parcela[p as usize] = Some(self.villa);
+            self.parcelas.insert(p);
+            self.sin_sitio.tiene[0] = true;
         }
         Some(gratuitos)
     }

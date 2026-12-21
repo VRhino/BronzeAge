@@ -82,7 +82,7 @@ macro_rules! pt {
 
 impl Mapa {
     pub fn de(m: &Mundo) -> Arc<Mapa> {
-        let masas: std::collections::HashMap<&str, usize> = m.bosques().iter().enumerate().map(|(i, b)| (b.id.as_str(), i)).collect();
+        let masas: std::collections::BTreeMap<&str, usize> = m.bosques().iter().enumerate().map(|(i, b)| (b.id.as_str(), i)).collect();
         let parcelas: Vec<Parcela> = m.parcelas().iter().map(|p| Parcela { bosque: masas[p.bosque_id.as_str()] as u32, centro: pt!(p.centro), densidad: p.densidad_milesimas }).collect();
         let nodos: Vec<NodoMapa> = m
             .nodos()

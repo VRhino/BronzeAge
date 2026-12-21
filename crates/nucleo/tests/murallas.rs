@@ -52,7 +52,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let p = m.campamentos()[i].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let q = comun::real::hacia(Punto::new(p.x, p.y), r as i64, g as i32);
+            let q = comun::real::hacia(Punto::new(p.x, p.y), r as i64, g);
             if n.viabilidad(q, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return q;
             }
@@ -309,7 +309,7 @@ fn cada_celda_se_levanta_en_su_cita_exacta_y_cobra_su_clase_hasta_cerrar_el_anil
     e.ok("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::Gobernador, nivel: 1 });
     let celdas = e.recintos()[0].celdas.clone();
     let n = celdas.len();
-    for k in 1..n {
+    for (k, celda) in celdas.iter().enumerate().skip(1) {
         let cita = t0 + k as i64 * 15 * MIN;
         e.hasta(cita - 1);
         assert_eq!(e.recintos()[0].avance, k as i32 - 1, "antes de su cita la celda {k} no está");
@@ -317,8 +317,8 @@ fn cada_celda_se_levanta_en_su_cita_exacta_y_cobra_su_clase_hasta_cerrar_el_anil
         e.hasta(cita);
         let rec = &e.recintos()[0];
         assert_eq!(rec.avance, k as i32, "la celda {k} sale en su cita, al milisegundo");
-        let coste = muralla.coste_de_celda(celdas[k].clase, 1);
-        assert_eq!(antes[0] - e.almacen(Recurso::Madera), gasto(&coste, Recurso::Madera), "celda {k} ({:?})", celdas[k].clase);
+        let coste = muralla.coste_de_celda(celda.clase, 1);
+        assert_eq!(antes[0] - e.almacen(Recurso::Madera), gasto(&coste, Recurso::Madera), "celda {k} ({:?})", celda.clase);
         assert_eq!(antes[1] - e.almacen(Recurso::Piedra), gasto(&coste, Recurso::Piedra));
         let actual = e.eco().coste_mantenimiento(&e.n.estado().reglas.economia.datos, 0);
         assert_eq!(gasto(&actual, Recurso::Madera) - gasto(&base, Recurso::Madera), 20 * (k as i64 + 1));
@@ -643,7 +643,7 @@ fn la_foto_a_mitad_de_obra_conserva_la_cita() {
     let reglas = reglas(true, |_| {});
     let bytes = e.n.estado().serializar();
     assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
-    let vuelta = Estado::deserializar(&bytes, &reglas, &m.0.hash().to_string()).unwrap();
+    let vuelta = Estado::deserializar(&bytes, &reglas, m.0.hash()).unwrap();
     assert_eq!(vuelta.serializar(), bytes, "ida y vuelta idéntica");
     assert_eq!(vuelta.asentamientos, e.n.estado().asentamientos);
     assert_eq!(vuelta.asentamientos[&a].economia.recintos, e.recintos());
@@ -652,9 +652,9 @@ fn la_foto_a_mitad_de_obra_conserva_la_cita() {
     let siguiente = e.recintos()[0].siguiente_celda_en.unwrap();
     assert!(vuelta.cola.volcar().iter().any(|ev| ev.instante == siguiente && matches!(ev.carga, Carga::FinDeObras) && ev.clave.entidad == a));
 
-    let mut mala = Estado::deserializar(&bytes, &reglas, &m.0.hash().to_string()).unwrap();
+    let mut mala = Estado::deserializar(&bytes, &reglas, m.0.hash()).unwrap();
     mala.asentamientos.get_mut(&a).unwrap().economia.recintos[0].avance = 9_999;
-    assert!(Estado::deserializar(&mala.serializar(), &reglas, &m.0.hash().to_string()).is_err());
+    assert!(Estado::deserializar(&mala.serializar(), &reglas, m.0.hash()).is_err());
 }
 
 #[test]

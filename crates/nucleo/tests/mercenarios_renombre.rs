@@ -344,7 +344,7 @@ fn claro(e: &E, m: &M) -> Punto {
 fn bandidos(e: &mut E, m: &M, centro: Punto, nivel: u8) -> u64 {
     for radio in (0..40).map(|k| 4_000 + 2_000 * k) {
         for grado in (0..360).step_by(45) {
-            let p = pisable(&m.0, comun::real::hacia(centro, radio as i64, grado as i32), 0, 0);
+            let p = pisable(&m.0, comun::real::hacia(centro, radio as i64, grado), 0, 0);
             let r = mc::dar(&mut e.n, "admin", Comando::ColocarBandidos { posicion: p, nivel });
             if r.aceptada() {
                 return r.creadas[0];
@@ -742,7 +742,7 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado) -> ResultadoDeBatalla {
         fin: 61_000,
         ganador,
         razon: Razon::ObjetivosCapturados,
-        objetivos: comun::objetivos_de_batalla(&b, ganador),
+        objetivos: comun::objetivos_de_batalla(b, ganador),
         por_escuadra: b
             .escuadras_de()
             .map(|e| {

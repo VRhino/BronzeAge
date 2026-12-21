@@ -185,9 +185,11 @@ struct Interior {
     estado: Mutex<Estado>,
     argon: Arc<Semaphore>,
     // shortcut: frena por nick y no una avalancha repartida entre muchos nicks, un tope por IP cuando se sepa la IP real del cliente.
-    fallos: Mutex<HashMap<(Option<IpAddr>, String), (u32, i64)>>,
+    fallos: Mutex<Fallos>,
     revocaciones: Mutex<HashMap<String, watch::Sender<bool>>>,
 }
+
+type Fallos = HashMap<(Option<IpAddr>, String), (u32, i64)>;
 
 #[derive(Clone)]
 pub struct Acceso {

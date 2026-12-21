@@ -43,8 +43,8 @@ pub struct Servidor {
 
 impl Servidor {
     pub async fn detener(self) {
-        let _ = self.parar.send(true);
-        let _ = self.tarea.await;
+        self.parar.send(true).ok();
+        self.tarea.await.ok();
     }
 }
 
@@ -111,13 +111,13 @@ async fn aceptar<A: Autenticador>(listener: TcpListener, ctx: Arc<Ctx<A>>) {
             r = listener.accept() => {
                 while sesiones.try_join_next().is_some() {}
                 if let Ok((tcp, _)) = r {
-                    let _ = tcp.set_nodelay(true);
+                    tcp.set_nodelay(true).ok();
                     sesiones.spawn(sesion(ctx.clone(), tcp));
                 }
             }
         }
     }
-    let _ = timeout(Duration::from_secs(5), async { while sesiones.join_next().await.is_some() {} }).await;
+    timeout(Duration::from_secs(5), async { while sesiones.join_next().await.is_some() {} }).await.ok();
 }
 
 fn error(codigo: &str, mensaje: &str, fatal: bool) -> ErrorSesion {
@@ -223,7 +223,7 @@ impl Emisor {
         self.enviar(ms::Cuerpo::Error(e)).await
     }
     async fn cerrar(&mut self) {
-        let _ = timeout(self.escritura, self.sink.close()).await;
+        timeout(self.escritura, self.sink.close()).await.ok();
     }
     async fn ping(&mut self) -> bool {
         let r = timeout(self.escritura, self.sink.send(Message::Ping(Vec::new().into()))).await;
@@ -399,7 +399,7 @@ async fn handshake<A: Autenticador>(
         }
     };
     if let Some(m) = &bienvenida.mundo {
-        let _ = ctx.mundo.set(m.hash.clone());
+        ctx.mundo.set(m.hash.clone()).ok();
     }
     bienvenida.maximo_ordenes_pendientes = ctx.config.max_ordenes_pendientes;
     if let (Some(m), Some(base)) = (bienvenida.mundo.as_mut(), ctx.config.url_artefacto.as_deref()) {

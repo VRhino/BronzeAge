@@ -274,7 +274,7 @@ fn un_nodo_sin_ruta_por_tierra_hasta_la_madre_no_admite_pueblo() {
     let sin_ruta = |i: usize| {
         let nodo = mapa.nodos[i].pos;
         (13..=23).step_by(2).flat_map(|d| (0..24).map(move |g| (d * 1_000, g))).find_map(|(d, g)| {
-            let p = comun::real::hacia(nodo, d as i64, (g * 15) as i32);
+            let p = comun::real::hacia(nodo, d as i64, g * 15);
             (m.1.ruta(nodo, p, &rutas::Opciones::default()).is_none() && n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none())).then_some(p)
         })
     };
@@ -1375,7 +1375,7 @@ fn el_pueblo_ajeno_que_se_vio_en_obra_se_recuerda_en_obra_aunque_despues_se_term
     e.ok("ana", Comando::EntregarMateriales { ejercito: col, pueblo });
     let EstadoPueblo::EnObra { completa_en } = e.pueblo(pueblo).estado else { panic!("debía estar en obra") };
     let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
-    let tierra = |r: i64| (0..36).map(|g| comun::real::hacia(sitio, r, (g * 10) as i32)).find(|q| m.0.transitable_en(q.x, q.y)).expect("tierra");
+    let tierra = |r: i64| (0..36).map(|g| comun::real::hacia(sitio, r, g * 10)).find(|q| m.0.transitable_en(q.x, q.y)).expect("tierra");
     let (junto, lejos) = (tierra(10_000), tierra(60_000));
     let beto = e.columna("beto", 2, junto);
     e.avanzar(MIN);
@@ -1399,7 +1399,7 @@ fn el_pueblo_ajeno_se_recuerda_como_una_ciudad_y_se_olvida_cuando_se_vuelve_a_mi
     let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
     let plazas: Vec<(Punto, i64)> = e.n.estado().asentamientos.values().map(|a| (a.posicion, e.n.radio_de_plaza(a))).collect();
     let libre = |q: &Punto| plazas.iter().all(|&(c, r)| q.dist(c) > r + 1_000);
-    let tierra = |r: i64| (0..36).map(|g| comun::real::hacia(sitio, r, (g * 10) as i32)).find(|q| m.0.transitable_en(q.x, q.y) && libre(q)).expect("tierra");
+    let tierra = |r: i64| (0..36).map(|g| comun::real::hacia(sitio, r, g * 10)).find(|q| m.0.transitable_en(q.x, q.y) && libre(q)).expect("tierra");
     let (junto, lejos) = (tierra(10_000), tierra(60_000));
     let col = e.columna("beto", 2, junto);
     e.avanzar(MIN);
@@ -1488,7 +1488,7 @@ fn puntos_con_capas(m: &Mundo, centro: Punto, vale: impl Fn(u8, u8) -> bool) -> 
     (0..24)
         .flat_map(|k| (0..30).map(move |g| (15_500 + k * 500, g)))
         .map(|(d, g)| {
-            comun::real::hacia(centro, d as i64, (g * 15) as i32)
+            comun::real::hacia(centro, d as i64, g * 15)
         })
         .filter(|q| m.transitable_en(q.x, q.y) && vale(m.fertilidad_en(q.x, q.y).unwrap_or(0), m.fertilidad_vid_en(q.x, q.y).unwrap_or(0)))
         .collect()
@@ -1498,7 +1498,7 @@ fn con_vid_y_oliva(m: &Mundo) -> impl Fn(Punto) -> bool + '_ {
     move |c| {
         let hay = |capa: fn(&Mundo, i64, i64) -> Option<u8>| {
             (0..24).flat_map(|k| (0..24).map(move |g| (15_500 + k * 450, g))).any(|(d, g)| {
-                let q = comun::real::hacia(c, d as i64, (g * 15) as i32);
+                let q = comun::real::hacia(c, d as i64, g * 15);
                 m.transitable_en(q.x, q.y) && capa(m, q.x, q.y).is_some_and(|f| f >= 77)
             })
         };
@@ -1603,7 +1603,7 @@ type Capa = fn(&Mundo, i64, i64) -> Option<u8>;
 fn con_capa(m: &Mundo, capa: Capa) -> impl Fn(Punto) -> bool + '_ {
     move |c| {
         (0..24).flat_map(|k| (0..24).map(move |g| (15_500 + k * 450, g))).any(|(d, g)| {
-            let q = comun::real::hacia(c, d as i64, (g * 15) as i32);
+            let q = comun::real::hacia(c, d as i64, g * 15);
             m.transitable_en(q.x, q.y) && capa(m, q.x, q.y).is_some_and(|f| f >= 77)
         })
     }
@@ -1693,7 +1693,7 @@ fn la_aldea_se_marca_en_tierra_fertil_la_ganadera_nace_con_su_rebano_y_sus_carro
     let dir = tempfile::tempdir().unwrap();
     let n = Nucleo::con_persistencia(Arranque { ajustes: ajustes.clone(), ..arranque(m, 7) }, dir.path(), Default::default()).unwrap();
     let pobre_cerca = |c: Punto| (0..24).flat_map(|k| (0..24).map(move |g| (3_500 + k * 500, g))).any(|(d, g)| {
-        let q = comun::real::hacia(c, d as i64, (g * 15) as i32);
+        let q = comun::real::hacia(c, d as i64, g * 15);
         m.0.transitable_en(q.x, q.y) && m.0.fertilidad_en(q.x, q.y).is_some_and(|f| f <= 76)
     });
     let mut e = montar_donde(n, m, 2, pobre_cerca);
@@ -1702,7 +1702,7 @@ fn la_aldea_se_marca_en_tierra_fertil_la_ganadera_nace_con_su_rebano_y_sus_carro
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: Punto::new(centro.x + 1_000, centro.y), cultivo: Cultivo::Trigo }), rechazos::PUEBLO_DEMASIADO_CERCA);
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: Punto::new(centro.x + 400_000, centro.y), cultivo: Cultivo::Trigo }), rechazos::PUEBLO_FUERA_DE_LA_ZONA);
     let pobre = (0..24).flat_map(|k| (0..24).map(move |g| (3_500 + k * 500, g))).any(|(d, g)| {
-        let punto = comun::real::hacia(centro, d as i64, (g * 15) as i32);
+        let punto = comun::real::hacia(centro, d as i64, g * 15);
         if !m.0.transitable_en(punto.x, punto.y) || m.0.fertilidad_en(punto.x, punto.y).is_none_or(|f| f > 76) {
             return false;
         }
@@ -2016,7 +2016,7 @@ fn el_gobernador_o_el_maestro_de_obras_de_la_madre_mejora_la_aldea_desde_dentro_
 fn punto_en_la_orilla(n: &Nucleo, m: &M) -> (Punto, Punto) {
     let sitio_cerca = |q: Punto| {
         (7..=13).step_by(2).flat_map(|d| (0..24).map(move |g| (d * 1_000, g))).find_map(|(d, g)| {
-            let p = comun::real::hacia(q, d as i64, (g * 15) as i32);
+            let p = comun::real::hacia(q, d as i64, g * 15);
             (n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none()) && m.1.ruta(q, p, &rutas::Opciones::default()).is_some()).then_some(p)
         })
     };
@@ -2175,7 +2175,7 @@ fn el_incidente_del_pueblo_viaja_en_su_proyeccion_propia_y_en_la_ajena() {
     let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
     let plazas: Vec<(Punto, i64)> = e.n.estado().asentamientos.values().map(|a| (a.posicion, e.n.radio_de_plaza(a))).collect();
     let libre = |q: &Punto| plazas.iter().all(|&(c, r)| q.dist(c) > r + 1_000);
-    let junto = (0..36).map(|g| comun::real::hacia(sitio, 10_000, (g * 10) as i32)).find(|q| m.0.transitable_en(q.x, q.y) && libre(q)).expect("tierra");
+    let junto = (0..36).map(|g| comun::real::hacia(sitio, 10_000, g * 10)).find(|q| m.0.transitable_en(q.x, q.y) && libre(q)).expect("tierra");
     e.columna("beto", 2, junto);
     let id = nucleo::proyeccion::ids::pueblo(pueblo);
     let propio = |e: &Escenario| nucleo::proyeccion::propios::pueblo(&e.n, plaza, e.pueblo(pueblo)).incidente;
@@ -2195,9 +2195,9 @@ fn el_incidente_del_pueblo_viaja_en_su_proyeccion_propia_y_en_la_ajena() {
 
     let resistencia = Incidente { tipo: TipoIncidente::Resistencia as i32, gravedad: 0, desde: 5 * MIN, nivel_plaza: 0 };
     let _a = con_incidente(m, &mut e, pueblo, Some(asentamiento::orden::Incidente::Resistencia { desde: 5 * MIN }));
-    assert_eq!((propio(&e), desde_dentro(&e), avistado(&e)), (Some(resistencia.clone()), Some(resistencia.clone()), Some(resistencia)), "la resistencia, a la vista de todos");
+    assert_eq!((propio(&e), desde_dentro(&e), avistado(&e)), (Some(resistencia), Some(resistencia), Some(resistencia)), "la resistencia, a la vista de todos");
 
     let ocupado = Incidente { tipo: TipoIncidente::Ocupacion as i32, gravedad: 3, desde: 7 * MIN, nivel_plaza: 2 };
     let _b = con_incidente(m, &mut e, pueblo, Some(asentamiento::orden::Incidente::Ocupacion { desde: 7 * MIN, gravedad: 3, nivel_plaza: 2 }));
-    assert_eq!((propio(&e), desde_dentro(&e), avistado(&e)), (Some(ocupado.clone()), Some(ocupado.clone()), Some(ocupado)), "la ocupación, con su gravedad y el nivel de la plaza");
+    assert_eq!((propio(&e), desde_dentro(&e), avistado(&e)), (Some(ocupado), Some(ocupado), Some(ocupado)), "la ocupación, con su gravedad y el nivel de la plaza");
 }

@@ -58,7 +58,7 @@ impl Asentamiento {
     }
 
     pub(crate) fn completar_obras(&mut self, t: Instante, r: &Reglas, x: &mut Exterior, ev: &mut Vec<Evento>) {
-        let hechos: Vec<usize> = (0..self.edificios.len()).filter(|&i| self.edificios[i].estado == Estado::EnConstruccion && self.edificios[i].completa_en.map_or(true, |c| t >= c)).collect();
+        let hechos: Vec<usize> = (0..self.edificios.len()).filter(|&i| self.edificios[i].estado == Estado::EnConstruccion && self.edificios[i].completa_en.is_none_or(|c| t >= c)).collect();
         for i in hechos {
             let e = &mut self.edificios[i];
             e.estado = Estado::Activo;
@@ -126,8 +126,8 @@ impl Asentamiento {
         }
         let Some(sig) = r.catalogo.tipo(e.tipo).nivel(e.nivel_interno + 1) else { return false };
         self.nivel_actual() >= sig.requisito_nivel_asentamiento
-            && sig.tecnologia.as_deref().map_or(true, |t| (x.tiene_tecnologia)(t))
-            && sig.requiere_edificio.map_or(true, |(t, n)| self.edificios.hay_activo_con_nivel(t, n))
+            && sig.tecnologia.as_deref().is_none_or(|t| (x.tiene_tecnologia)(t))
+            && sig.requiere_edificio.is_none_or(|(t, n)| self.edificios.hay_activo_con_nivel(t, n))
     }
 
     pub fn minutos_de_obra(&self, r: &Reglas, base: i64) -> i64 {

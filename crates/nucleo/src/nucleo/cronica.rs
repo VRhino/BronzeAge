@@ -61,7 +61,7 @@ impl Nucleo {
     pub(super) fn volcar_cronica(&mut self) {
         if let (Some(p), Some(c)) = (&self.persist, &mut self.cronica) {
             if !c.is_empty() {
-                let _ = p.fotos.send(MsgFoto::Cronica(std::mem::take(c)));
+                p.fotos.send(MsgFoto::Cronica(std::mem::take(c))).ok();
             }
         }
     }

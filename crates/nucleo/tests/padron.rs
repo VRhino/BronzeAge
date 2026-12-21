@@ -102,7 +102,7 @@ impl J {
             Some(ms::Cuerpo::Resultado(r)) => return Some(r),
             Some(ms::Cuerpo::Delta(d)) => {
                 let heroes = d.cambios.iter().filter_map(|c| c.datos.as_ref()).filter_map(|e| if let Some(pb::entidad::Cuerpo::Heroe(h)) = &e.cuerpo { Some(h) } else { None });
-                self.invitacion = heroes.flat_map(|h| h.invitaciones_grupo.iter()).map(|i| i.grupo_id.clone()).last().or(self.invitacion.take());
+                self.invitacion = heroes.flat_map(|h| h.invitaciones_grupo.iter()).map(|i| i.grupo_id.clone()).next_back().or(self.invitacion.take());
             }
             _ => {}
         }
@@ -192,7 +192,7 @@ async fn dentro_de_un_campamento_se_oye_el_campamento_y_no_la_region() {
     let gus = heroe(&mut n, "Gus", REGION_4);
     let _hugo = heroe(&mut n, "Hugo", REGION_8[0]);
     fuera(&mut n, "gus", gus, REGION_4);
-    let mut b = arrancar(n).await;
+    let b = arrancar(n).await;
     let (mut eli_c, mut fede_c, mut gus_c, mut hugo_c) = (b.jugador("Eli").await, b.jugador("Fede").await, b.jugador("Gus").await, b.jugador("Hugo").await);
 
     eli_c.hablar(CanalChat::CanalPlaza, "dentro").await;

@@ -49,7 +49,7 @@ fn sitio(n: &Nucleo, m: &Mundo, i: usize, r: i64, grado0: i64, faccion: u32, exi
     let c = campamento(m, i);
     for r in (0..8).map(|k| r + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(c, r as i64, (grado0 + g) as i32);
+            let p = comun::real::hacia(c, r, (grado0 + g) as i32);
             if let Some(v) = n.viabilidad(p, faccion) {
                 if v.motivo.is_none() && (!exigir_verde || v.color == territorio::Viabilidad::Verde) {
                     return p;
@@ -216,7 +216,7 @@ fn par(n: &mut Nucleo, m: &Mundo, d: i64, f: (u32, u32), t: i64) -> (u64, u64, P
     let pa = sitio(n, m, 2, 70_000, 0, f.0, false);
     let a = fundar_en(n, t, "pa", f.0, pa);
     for g in 0..360 {
-        let pb = comun::real::hacia(pa, d as i64, g as i32);
+        let pb = comun::real::hacia(pa, d, g);
         if n.viabilidad(pb, f.1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && !v.condenada) {
             let b = fundar_en(n, t, "pb", f.1, pb);
             return (a, b, pa, pb);

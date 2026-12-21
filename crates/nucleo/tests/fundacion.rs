@@ -940,7 +940,7 @@ fn no_se_funda_donde_la_ciudad_mas_grande_que_puede_tener_entraria_en_el_cauce()
         let c = m.0.nodos()[i].posicion.unwrap();
         for d in (0..=8_000).step_by(1_000) {
             for g in 0..24 {
-                let p = comun::real::hacia(Punto::new(c.x, c.y), d as i64, (g * 15) as i32);
+                let p = comun::real::hacia(Punto::new(c.x, c.y), d as i64, g * 15);
                 let Some(v) = n.viabilidad(p, 1) else { continue };
                 let (dist, navegable) = comun::real::distancia_al_rio(&m.0, p);
                 let limite = (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.plaza) as f64;

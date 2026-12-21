@@ -18,6 +18,8 @@ use asentamiento::Recurso;
 use std::cell::OnceCell;
 use territorio::Disco;
 
+type Comida = Vec<(Recurso, Mil)>;
+
 const FACTOR_EXTRA: i64 = UNO;
 
 pub(super) fn factores_extra(r: &tecnologia::Reglas, ocupacion: Option<i64>, residentes: u32) -> (i64, i64) {
@@ -176,7 +178,7 @@ impl Nucleo {
         self.escuadras_de_guarnicion(plaza).into_iter().map(|e| militar::liderazgo::coste(&mr, e.tropa) * base::UNIDAD * e.cantidad / mr.tropas.tropa(e.tropa).unidades).sum()
     }
 
-    pub(super) fn comida_de_plaza(&self, plaza: u64) -> (Vec<(Recurso, Mil)>, Vec<(Recurso, Mil)>) {
+    pub(super) fn comida_de_plaza(&self, plaza: u64) -> (Comida, Comida) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return (vec![], vec![]) };
         let poblacion = a.economia.comida_de_poblacion(&self.estado.reglas.economia.datos);
         let guarnicion = self.comida_de_guarnicion(plaza, &poblacion);
@@ -342,9 +344,8 @@ impl Nucleo {
         self.sincronizar_incidentes(id, t);
         self.sincronizar_levantamiento(id, t);
         for s in &sucesos {
-            match s {
-                EventoEco::PuebloCompletado { id: pueblo } => self.dar_carro_a_pueblo(id, *pueblo, t),
-                _ => {}
+            if let EventoEco::PuebloCompletado { id: pueblo } = s {
+                self.dar_carro_a_pueblo(id, *pueblo, t);
             }
         }
         let tomada = self.es_tomada(id);

@@ -30,7 +30,7 @@ pub(crate) fn cargos(c: &politica::Cargos) -> pb::Cargos {
 }
 
 fn rect(r: &trazado::RectLocal) -> pb::RectLocal {
-    pb::RectLocal { x: r.x, y: r.y, ancho: r.ancho.max(0) as u32, alto: r.alto.max(0) as u32 }
+    pb::RectLocal { x: r.x, y: r.y, ancho: u32::try_from(r.ancho.max(0)).unwrap_or(u32::MAX), alto: u32::try_from(r.alto.max(0)).unwrap_or(u32::MAX) }
 }
 
 
@@ -56,8 +56,8 @@ pub(crate) fn pieza_de_planta(lugar: &str, x: &crate::urbanismo::PiezaVista) -> 
         estado: pb::EstadoEdificio::EdificioActivo as i32,
         ambito: pb::AmbitoEdificio::Asentamiento as i32,
         rotado: x.rotado,
-        ancho: x.rect.ancho.max(0) as u32,
-        alto: x.rect.alto.max(0) as u32,
+        ancho: u32::try_from(x.rect.ancho.max(0)).unwrap_or(u32::MAX),
+        alto: u32::try_from(x.rect.alto.max(0)).unwrap_or(u32::MAX),
         ..Default::default()
     }
 }
@@ -86,8 +86,8 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
         pausado_por_almacen_lleno: b.pausado_por_almacen,
         danado: b.danado,
         buey: b.buey,
-        ancho: pieza.map_or(0, |x| x.rect.ancho.max(0) as u32),
-        alto: pieza.map_or(0, |x| x.rect.alto.max(0) as u32),
+        ancho: pieza.map_or(0, |x| u32::try_from(x.rect.ancho.max(0)).unwrap_or(u32::MAX)),
+        alto: pieza.map_or(0, |x| u32::try_from(x.rect.alto.max(0)).unwrap_or(u32::MAX)),
         ..Default::default()
     }
 }
@@ -101,7 +101,7 @@ pub(crate) fn recintos(id: u64, eco: &asentamiento::asentamiento::Asentamiento) 
             celdas: celdas(&r.celdas),
             avance: r.levantadas() as u32,
             mejorando_a: r.mejora.map(|m| u32::from(m.nivel)),
-            mejoradas: r.mejora.map(|m| (m.avance + 1).max(0) as u32),
+            mejoradas: r.mejora.map(|m| u32::try_from((m.avance + 1).max(0)).unwrap_or(u32::MAX)),
             siguiente_celda_en_ms: r.siguiente_celda_en,
             comprometido_en_ms: r.comprometido_en,
             completado_en_ms: r.completado_en,
@@ -163,7 +163,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.presentes_ids = n.heroes().filter(|h| matches!(h.heroe.presencia.ubicacion, Ubicacion::Asentamiento(x) if u64::from(x) == id)).map(|h| ids::heroe(h.heroe.id)).collect();
     let guarnicion: Vec<&militar::escuadra::Escuadra> = n.escuadras_de_guarnicion(id).into_iter().filter(|s| s.con_soldados()).collect();
     p.guarnicion_ids = guarnicion.iter().map(|s| ids::escuadra(s.id)).collect();
-    p.guarnicion = guarnicion.iter().map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: s.cantidad.max(0) as u32, heroe_id: ids::heroe(s.heroe) }).collect();
+    p.guarnicion = guarnicion.iter().map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: u32::try_from(s.cantidad.max(0)).unwrap_or(u32::MAX), heroe_id: ids::heroe(s.heroe) }).collect();
     p.cupo_guarnicion = u32::try_from(n.cupo_de_guarnicion(id).unwrap_or(0)).unwrap_or(0);
     p.puerta_cerrada_a = n.puerta_cerrada_a(id).unwrap_or_default().iter().map(|g| grupo_de_puerta(g) as i32).collect();
     p.vetados_ids = a.puerta.vetados.iter().map(|&h| ids::heroe(h)).collect();
@@ -419,10 +419,11 @@ fn suyo(n: &Nucleo, c: u32, quien: Mira) -> pb::CampamentoMercenarios {
 pub struct CampamentosRepartidos {
     comunes: BTreeMap<(u32, bool), Option<Arc<pb::CampamentoMercenarios>>>,
     suyos: BTreeMap<(u32, Mira), Arc<pb::CampamentoMercenarios>>,
-    mascaras: BTreeMap<(usize, usize), (Arc<pb::CampamentoMercenarios>, Arc<pb::CampamentoMercenarios>, Mascara)>,
+    mascaras: BTreeMap<(usize, usize), ParConMascara>,
 }
 
 type Mascara = Option<(Vec<String>, pb::CampamentoMercenarios)>;
+type ParConMascara = (Arc<pb::CampamentoMercenarios>, Arc<pb::CampamentoMercenarios>, Mascara);
 
 impl CampamentosRepartidos {
     fn suyo(&mut self, n: &Nucleo, c: u32, quien: Espectador) -> Arc<pb::CampamentoMercenarios> {

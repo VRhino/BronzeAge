@@ -382,12 +382,12 @@ pub async fn correr() {
             let salidas = sin_castigo(t, a, &incorporaciones);
             log(&format!("batalla perdida: {} héroes fuera sin castigo; sin resultado, el motor la da por fallida", salidas.len()));
             for s in salidas {
-                let _ = marco::escribir(&mut escritura, &mandar(de_srv::Cuerpo::Salida(s))).await;
+                marco::escribir(&mut escritura, &mandar(de_srv::Cuerpo::Salida(s))).await.ok();
             }
         }
     }
     if let Some(mut w) = ws {
-        let _ = w.close(None).await;
+        w.close(None).await.ok();
     }
 }
 

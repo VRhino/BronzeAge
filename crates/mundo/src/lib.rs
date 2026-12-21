@@ -1,15 +1,17 @@
 mod error;
 mod fino;
+mod rejilla;
 mod relieve;
 mod validar;
 
 pub use error::ErrorMundo;
 pub use fino::{RelieveFino, TeselaFina};
+pub use rejilla::Rejilla;
 pub use relieve::{validar_relieve, ErrorRelieve};
 
 use contrato::v1::*;
 use prost::Message;
-use std::collections::HashMap;
+use std::sync::Arc;
 use sha2::{Digest, Sha256};
 
 pub fn hash_acordado(generador: &std::path::Path) -> Option<String> {
@@ -38,10 +40,7 @@ impl Default for OpcionesValidacion {
 #[derive(Debug)]
 pub struct Mundo {
     artefacto: ArtefactoDeMundo,
-    ancho: i64,
-    alto: i64,
-    columnas: usize,
-    filas: usize,
+    rejilla: Arc<Rejilla>,
     altura: Vec<u16>,
     terreno: Vec<u8>,
     fertilidad: Vec<u8>,
@@ -53,9 +52,6 @@ pub struct Mundo {
     humedad: Vec<u8>,
     densidad_bosque: Vec<u8>,
     anillos: Vec<u8>,
-    transitable: Vec<u8>,
-    coste: Vec<u16>,
-    vados: HashMap<usize, Vec<(i64, i64)>>,
     relieve: std::sync::OnceLock<RelieveFino>,
     mar: std::sync::OnceLock<Vec<bool>>,
 }
@@ -72,36 +68,24 @@ impl Mundo {
         validar::validar(artefacto, opciones)
     }
 
-    fn dentro(&self, x: i64, y: i64) -> bool {
-        (0..self.ancho).contains(&x) && (0..self.alto).contains(&y)
+    fn celda(&self, x: i64, y: i64) -> Option<usize> {
+        self.rejilla.celda(x, y)
     }
 
-    fn celda(&self, x: i64, y: i64) -> Option<usize> {
-        self.dentro(x, y).then(|| (y / TAMANO_CELDA as i64) as usize * self.columnas + (x / TAMANO_CELDA as i64) as usize)
+    pub fn rejilla_de_paso(&self) -> Arc<Rejilla> {
+        Arc::clone(&self.rejilla)
     }
 
     pub fn transitable_en(&self, x: i64, y: i64) -> bool {
-        self.celda(x, y).is_some_and(|i| self.transitable[i >> 3] >> (i & 7) & 1 == 1)
+        self.rejilla.transitable(x, y)
     }
 
     pub fn en_vado(&self, x: i64, y: i64) -> bool {
-        if !self.dentro(x, y) {
-            return false;
-        }
-        let t = TAMANO_CELDA as i64;
-        let (c, f) = (x / t, y / t);
-        (-1..=1).flat_map(|dy| (-1..=1).map(move |dx| (c + dx, f + dy))).any(|(c, f)| {
-            c >= 0
-                && f >= 0
-                && (c as usize) < self.columnas
-                && self.vados.get(&(f as usize * self.columnas + c as usize)).is_some_and(|v| {
-                    v.iter().any(|&(vx, vy)| ((vx - x) as i128).pow(2) + ((vy - y) as i128).pow(2) <= (RADIO_VADO as i128).pow(2))
-                })
-        })
+        self.rejilla.en_vado(x, y)
     }
 
     pub fn pisable_en(&self, x: i64, y: i64) -> bool {
-        self.transitable_en(x, y) || self.en_vado(x, y)
+        self.rejilla.pisable(x, y)
     }
 
     pub fn anillo_en(&self, x: i64, y: i64) -> Option<Anillo> {
@@ -163,14 +147,11 @@ impl Mundo {
     }
 
     pub fn coste_en(&self, x: i64, y: i64) -> Option<u16> {
-        if self.coste.is_empty() {
-            return None;
-        }
-        self.celda(x, y).map(|i| self.coste[i])
+        self.rejilla.coste(x, y)
     }
 
     pub fn tiene_coste(&self) -> bool {
-        !self.coste.is_empty()
+        !self.rejilla.costes().is_empty()
     }
 
     pub fn hash(&self) -> &str {
@@ -184,7 +165,7 @@ impl Mundo {
         (t.x, t.y)
     }
     pub fn rejilla(&self) -> (usize, usize) {
-        (self.columnas, self.filas)
+        self.rejilla.columnas_y_filas()
     }
     pub fn artefacto(&self) -> &ArtefactoDeMundo {
         &self.artefacto

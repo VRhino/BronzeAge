@@ -356,7 +356,7 @@ mod pruebas {
         let dir = std::env::temp_dir().join(format!("carga-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let historial = dir.join(HISTORIAL_DE_CARGA);
-        let _ = std::fs::remove_file(&historial);
+        std::fs::remove_file(&historial).ok();
         let red = Arc::new(MetricasRed::default());
         let mut m = Medidor::nuevo(Some(red.clone()), Some(historial.clone()), 2);
         m.fijar(Some(true), Some(true));
@@ -392,7 +392,7 @@ mod pruebas {
         assert!(m.inicio().is_none());
         m.desde -= CADA_MEDIDA;
         assert!(m.cerrar_si_toca().is_none());
-        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::remove_dir_all(&dir).ok();
     }
 
     #[test]

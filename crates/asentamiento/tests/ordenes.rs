@@ -414,12 +414,10 @@ fn una_plaza_que_no_cubre_el_mantenimiento_del_nivel_siguiente_sube_igual() {
     let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
     let req = &r.nivel.requisitos[&2];
     (a.poblacion.pesants, a.poblacion.artesanos) = (req.pesants.max(req.poblacion), req.artesanos);
-    let mut id = 500;
-    for (t, nivel) in req.edificios.iter().map(|&t| (t, req.nivel_interno_minimo.get(&t).copied().unwrap_or(1))).chain(req.con_nivel.iter().map(|(&t, &n)| (t, n))) {
+    for (id, (t, nivel)) in (500..).zip(req.edificios.iter().map(|&t| (t, req.nivel_interno_minimo.get(&t).copied().unwrap_or(1))).chain(req.con_nivel.iter().map(|(&t, &n)| (t, n)))) {
         let mut e = Edificio::nuevo(id, t, Estado::Activo);
         e.nivel_interno = nivel;
         a.edificios.push(e);
-        id += 1;
     }
     a.pueblos.push(pueblo_activo(&r, Tipo::MinaCobre, None));
     assert_eq!(a.bloqueos_de_ascenso(&r, false), vec![Bloqueo::FaltaPueblo], "con un pueblo no basta");

@@ -422,7 +422,7 @@ fn estar_en_un_grupo_suma_un_10_por_ciento_fijo_de_experiencia_al_cerrar_una_bat
         fin: t + 60_000,
         ganador: Lado::Atacante,
         razon: Razon::ObjetivosCapturados,
-        objetivos: comun::objetivos_de_batalla(&b, Lado::Atacante),
+        objetivos: comun::objetivos_de_batalla(b, Lado::Atacante),
         por_escuadra: vec![],
         por_heroe: b.heroes_que_combaten().map(|heroe| ResultadoHeroe { heroe, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),

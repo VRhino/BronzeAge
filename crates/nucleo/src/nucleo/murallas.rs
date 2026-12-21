@@ -69,7 +69,7 @@ impl Nucleo {
             nivel,
             coste: m.coste_de_trazo(&trazo.celdas, nivel),
             extramuros: anterior.map_or(0, |r| extramuros_de(ciudad, r)),
-            envuelve: anterior.map_or(true, |r| contiene_a(&trazo.celdas, &r.celdas)),
+            envuelve: anterior.is_none_or(|r| contiene_a(&trazo.celdas, &r.celdas)),
             trazo,
         })
     }

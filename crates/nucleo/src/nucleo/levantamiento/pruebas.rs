@@ -384,7 +384,7 @@ fn con_unity_abre_la_convocatoria_reserva_la_plaza_y_si_se_agota_el_tiempo_gana_
     let r = e.n.aplicar_en(t, Peticion::nueva("ana", "u2", Comando::UnirseABatalla { heroe: e.lider, batalla: id, lado: None, escuadras: vec![] }));
     assert!(r.aceptada(), "{r:?}");
     let bytes = e.n.estado.serializar();
-    let vuelta = crate::Estado::deserializar(&bytes, &e.n.estado.reglas, &m.0.hash().to_string()).unwrap();
+    let vuelta = crate::Estado::deserializar(&bytes, &e.n.estado.reglas, m.0.hash()).unwrap();
     assert_eq!((vuelta.serializar(), &vuelta.batallas, &vuelta.combate.levantamientos), (bytes, &e.n.estado.batallas, &e.n.estado.combate.levantamientos));
     e.en(12 * 60 + 24 * 60 + 1);
     assert_eq!(e.n.batallas().count(), 1);

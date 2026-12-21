@@ -68,7 +68,7 @@ fn limpios(puntos: &[(f64, f64)]) -> Vec<(f64, f64)> {
 fn leyenda(g: &Grafico) -> String {
     let mut s = String::from("<ul class=\"leyenda\">");
     for (i, serie) in g.series.iter().enumerate() {
-        let _ = write!(s, "<li><span class=\"muestra f{}\"></span>{}</li>", i % N_COLORES, esc(&serie.nombre));
+        write!(s, "<li><span class=\"muestra f{}\"></span>{}</li>", i % N_COLORES, esc(&serie.nombre)).ok();
     }
     s + "</ul>"
 }
@@ -80,7 +80,7 @@ pub fn grafico(g: &Grafico) -> String {
         o.push_str("<p class=\"vacio\">Sin datos para este gráfico.</p></section>");
         return o;
     }
-    let _ = write!(o, "<svg viewBox=\"0 0 {W} {H}\" role=\"img\" aria-label=\"{}\">", esc(&g.titulo));
+    write!(o, "<svg viewBox=\"0 0 {W} {H}\" role=\"img\" aria-label=\"{}\">", esc(&g.titulo)).ok();
     match g.tipo {
         TipoGrafico::Linea => lineas(&mut o, g, &series),
         TipoGrafico::Barras => barras(&mut o, g, &series, 0.2),
@@ -95,7 +95,7 @@ fn marco(o: &mut String, g: &Grafico, ey: &Escala) {
     let (y0, y1) = (MS, H - MB);
     for v in ey.marcas() {
         let y = ey.pos(v, y1, y0);
-        let _ = write!(
+        write!(
             o,
             "<line class=\"rej\" x1=\"{}\" x2=\"{}\" y1=\"{y2}\" y2=\"{y2}\"/><text class=\"tk\" x=\"{}\" y=\"{}\" text-anchor=\"end\">{}</text>",
             c(MI),
@@ -104,29 +104,29 @@ fn marco(o: &mut String, g: &Grafico, ey: &Escala) {
             c(y + 4.0),
             num(v),
             y2 = c(y)
-        );
+        ).ok();
     }
-    let _ = write!(
+    write!(
         o,
         "<line class=\"eje\" x1=\"{0}\" x2=\"{0}\" y1=\"{1}\" y2=\"{2}\"/><line class=\"eje\" x1=\"{0}\" x2=\"{3}\" y1=\"{2}\" y2=\"{2}\"/>",
         c(MI),
         c(y0),
         c(y1),
         c(W - MD)
-    );
-    let _ = write!(
+    ).ok();
+    write!(
         o,
         "<text class=\"tt\" x=\"{}\" y=\"{}\" text-anchor=\"middle\">{}</text>",
         c((MI + W - MD) / 2.0),
         c(H - 6.0),
         esc(&g.eje_x)
-    );
-    let _ = write!(
+    ).ok();
+    write!(
         o,
         "<text class=\"tt\" transform=\"translate(14 {}) rotate(-90)\" text-anchor=\"middle\">{}</text>",
         c((MS + H - MB) / 2.0),
         esc(&g.eje_y)
-    );
+    ).ok();
 }
 
 fn lineas(o: &mut String, g: &Grafico, series: &[Vec<(f64, f64)>]) {
@@ -138,7 +138,7 @@ fn lineas(o: &mut String, g: &Grafico, series: &[Vec<(f64, f64)>]) {
     marco(o, g, &ey);
     for v in ex.marcas() {
         let x = ex.pos(v, MI, W - MD);
-        let _ = write!(
+        write!(
             o,
             "<line class=\"eje\" x1=\"{0}\" x2=\"{0}\" y1=\"{1}\" y2=\"{2}\"/><text class=\"tk\" x=\"{0}\" y=\"{3}\" text-anchor=\"middle\">{4}</text>",
             c(x),
@@ -146,17 +146,17 @@ fn lineas(o: &mut String, g: &Grafico, series: &[Vec<(f64, f64)>]) {
             c(H - MB + 4.0),
             c(H - MB + 18.0),
             num(v)
-        );
+        ).ok();
     }
     for (i, s) in series.iter().enumerate() {
         let pts: Vec<(f64, f64)> =
             s.iter().map(|&(x, y)| (ex.pos(x, MI, W - MD), ey.pos(y, H - MB, MS))).collect();
         let lista: Vec<String> = pts.iter().map(|(x, y)| format!("{},{}", c(*x), c(*y))).collect();
         if pts.len() > 1 {
-            let _ = write!(o, "<polyline class=\"l s{}\" points=\"{}\"/>", i % N_COLORES, lista.join(" "));
+            write!(o, "<polyline class=\"l s{}\" points=\"{}\"/>", i % N_COLORES, lista.join(" ")).ok();
         }
         for (x, y) in pts {
-            let _ = write!(o, "<circle class=\"f{}\" cx=\"{}\" cy=\"{}\" r=\"3\"/>", i % N_COLORES, c(x), c(y));
+            write!(o, "<circle class=\"f{}\" cx=\"{}\" cy=\"{}\" r=\"3\"/>", i % N_COLORES, c(x), c(y)).ok();
         }
     }
 }
@@ -183,18 +183,18 @@ fn barras(o: &mut String, g: &Grafico, series: &[Vec<(f64, f64)>], hueco: f64) {
     for (j, &cat) in cats.iter().enumerate() {
         let x0 = MI + j as f64 * ancho_cat + ancho_cat * hueco / 2.0;
         if j % cada == 0 {
-            let _ = write!(
+            write!(
                 o,
                 "<text class=\"tk\" x=\"{}\" y=\"{}\" text-anchor=\"middle\">{}</text>",
                 c(MI + (j as f64 + 0.5) * ancho_cat),
                 c(H - MB + 18.0),
                 num(cat)
-            );
+            ).ok();
         }
         for (i, s) in series.iter().enumerate() {
             let Some(&(_, y)) = s.iter().find(|p| p.0 == cat) else { continue };
             let yp = ey.pos(y, H - MB, MS);
-            let _ = write!(
+            write!(
                 o,
                 "<rect class=\"f{}\" x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>",
                 i % N_COLORES,
@@ -202,7 +202,7 @@ fn barras(o: &mut String, g: &Grafico, series: &[Vec<(f64, f64)>], hueco: f64) {
                 c(yp.min(base)),
                 c(ancho_barra.max(0.5)),
                 c((yp - base).abs())
-            );
+            ).ok();
         }
     }
 }
@@ -218,43 +218,43 @@ pub fn mapa(m: &Mapa) -> Option<String> {
         h = c(m.alto)
     );
     if let Some(f) = m.fondo.as_deref().filter(|f| f.starts_with("data:image/bmp;base64,") && f.bytes().all(|b| b.is_ascii_alphanumeric() || b"+/=:;,-./".contains(&b))) {
-        let _ = write!(o, "<image href=\"{f}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" style=\"image-rendering:pixelated\"/>", c(m.ancho), c(m.alto));
+        write!(o, "<image href=\"{f}\" width=\"{}\" height=\"{}\" preserveAspectRatio=\"none\" style=\"image-rendering:pixelated\"/>", c(m.ancho), c(m.alto)).ok();
     }
     for cp in &m.capas {
         let color = color_seguro(&cp.color);
-        let _ = write!(o, "<g fill=\"{color}\" stroke=\"{color}\">");
+        write!(o, "<g fill=\"{color}\" stroke=\"{color}\">").ok();
         for k in cp.circulos.iter().filter(|k| k.x.is_finite() && k.y.is_finite() && k.r.is_finite()) {
-            let _ = write!(
+            write!(
                 o,
                 "<circle class=\"zona\" cx=\"{}\" cy=\"{}\" r=\"{}\"/>",
                 c(k.x),
                 c(k.y),
                 c(k.r.abs())
-            );
+            ).ok();
         }
         for l in cp.lineas.iter().filter(|l| l.len() >= 2 && l.iter().all(|p| p.x.is_finite() && p.y.is_finite())) {
             let puntos: Vec<String> = l.iter().map(|p| format!("{},{}", c(p.x), c(p.y))).collect();
-            let _ = write!(o, "<polyline class=\"via\" points=\"{}\"/>", puntos.join(" "));
+            write!(o, "<polyline class=\"via\" points=\"{}\"/>", puntos.join(" ")).ok();
         }
         for p in cp.puntos.iter().filter(|p| p.x.is_finite() && p.y.is_finite()) {
-            let _ = write!(
+            write!(
                 o,
                 "<circle cx=\"{}\" cy=\"{}\" r=\"{}\" stroke=\"none\"/>",
                 c(p.x),
                 c(p.y),
                 c(punto)
-            );
+            ).ok();
         }
         o.push_str("</g>");
     }
     o.push_str("</svg><ul class=\"leyenda\">");
     for cp in &m.capas {
-        let _ = write!(
+        write!(
             o,
             "<li><span class=\"muestra\" style=\"background:{}\"></span>{}</li>",
             color_seguro(&cp.color),
             esc(&cp.nombre)
-        );
+        ).ok();
     }
     Some(o + "</ul>")
 }

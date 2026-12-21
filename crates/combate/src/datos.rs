@@ -1,7 +1,7 @@
 use asentamiento::datos::{bloque_de, mil, ppm, texto_de_parametros_de, UNO};
 use asentamiento::Recurso;
 use base::{Mil, MS_POR_MINUTO};
-use militar::datos::{bloque, entero, num};
+use militar::datos::{bloque, entero, entero_como, num};
 use asentamiento::Costo;
 use militar::Tropa;
 use serde_json::Value;
@@ -159,8 +159,7 @@ impl Chatarra {
             [Armeria, Carpinteria]
                 .iter()
                 .flat_map(|&t| recetas.tipo(t).niveles.iter().flat_map(|n| n.recetas.iter()))
-                .filter(|re| re.produce == equipo)
-                .last()
+                .rfind(|re| re.produce == equipo)
                 .map(|re| re.consume_por_unidad.clone())
                 .unwrap_or_default()
         };
@@ -270,8 +269,8 @@ impl Reglas {
                 tesoro_sin_saqueo: minutos(&oc, "tesoroSinSaqueoMinutos"),
             },
             batalla: ReglasBatalla {
-                capacidad_asedio: entero(&ba, "capacidad.asedio") as usize,
-                capacidad_resto: entero(&ba, "capacidad.resto") as usize,
+                capacidad_asedio: entero_como(&ba, "capacidad.asedio"),
+                capacidad_resto: entero_como(&ba, "capacidad.resto"),
                 duracion_asedio: minutos(&ba, "duracionMinutos.asedio"),
                 duracion_resto: minutos(&ba, "duracionMinutos.resto"),
                 convocatoria: entero(&ba, "convocatoriaSegundos") * 1000,

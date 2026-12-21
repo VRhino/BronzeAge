@@ -80,12 +80,12 @@ async fn sesion(motor: &str, token: &str, eventos: &mpsc::UnboundedSender<Evento
                 match m.cuerpo {
                     Some(ms::Cuerpo::Bienvenida(_)) if !bienvenida => {
                         bienvenida = true;
-                        let _ = eventos.send(Evento::MotorConectado(tx.clone()));
+                        eventos.send(Evento::MotorConectado(tx.clone())).ok();
                     }
                     Some(ms::Cuerpo::Error(e)) => return Err(format!("el motor rechazó la sesión: {} ({})", e.codigo, e.mensaje)),
                     Some(ms::Cuerpo::Batalla(b)) => {
                         if let Some(c) = b.cuerpo {
-                            let _ = eventos.send(Evento::Motor(Box::new(c)));
+                            eventos.send(Evento::Motor(Box::new(c))).ok();
                         }
                     }
                     _ => {}

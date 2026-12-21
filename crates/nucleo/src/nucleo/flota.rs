@@ -539,7 +539,7 @@ impl Nucleo {
                     }
                 }
                 if !cierre.flota_traspasada.is_empty() {
-                    self.tr.tocar_todos(Clase::Caravana, cierre.flota_traspasada.iter().map(|&c| c as u64));
+                    self.tr.tocar_todos(Clase::Caravana, cierre.flota_traspasada.iter().copied());
                     let n = cierre.flota_traspasada.len() as i64;
                     self.emitir_propio(t, "comercio.flota_traspasada", vec![plaza], vec![("caravanas", n)]);
                 }

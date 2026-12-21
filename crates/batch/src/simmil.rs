@@ -353,8 +353,8 @@ fn simular_con(c: &Cargado, geo: &Geo, plazas: u32, dias: u32, semilla: u64, fot
     s.arrancar(foto);
     s.correr();
     if let Some(dir) = s.dir_foto.take() {
-        let _ = s.n.apagar();
-        let _ = std::fs::remove_dir_all(dir);
+        s.n.apagar().ok();
+        std::fs::remove_dir_all(dir).ok();
     }
     let eventos = s.eventos_previos + s.n.metricas().eventos;
     Corrida {
@@ -382,7 +382,7 @@ fn dir_temporal(prefijo: &str) -> PathBuf {
     static K: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
     let k = K.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     let dir = std::env::temp_dir().join(format!("{prefijo}-{}-{k}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::remove_dir_all(&dir).ok();
     dir
 }
 
@@ -625,7 +625,7 @@ impl Sim<'_> {
         static FOTOS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let k = FOTOS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let dir = std::env::temp_dir().join(format!("batch-militar-{}-{k}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::remove_dir_all(&dir).ok();
         let rehecho = (|| -> std::io::Result<Nucleo> {
             let almacen = persistencia::Almacen::abrir(&dir, persistencia::Config::default())?;
             almacen.fotos().guardar(&persistencia::Foto::nueva(0, self.n.ahora(), self.n.estado().serializar()))?;
@@ -634,7 +634,7 @@ impl Sim<'_> {
         })();
         let Ok(n) = rehecho else {
             self.militares.foto += 1;
-            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::remove_dir_all(&dir).ok();
             return;
         };
         let despues = n.hash_estado();

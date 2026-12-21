@@ -178,9 +178,9 @@ fn razon(estado: u16) -> &'static str {
 pub(crate) async fn rechazar(mut tcp: TcpStream) {
     let cuerpo = br#"{"error":"origen_no_permitido","mensaje":"este servidor no atiende a paginas de ese origen"}"#;
     let cabecera = format!("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", cuerpo.len());
-    let _ = tcp.write_all(cabecera.as_bytes()).await;
-    let _ = tcp.write_all(cuerpo).await;
-    let _ = tcp.shutdown().await;
+    tcp.write_all(cabecera.as_bytes()).await.ok();
+    tcp.write_all(cuerpo).await.ok();
+    tcp.shutdown().await.ok();
 }
 
 pub(crate) async fn contestar(mut tcp: TcpStream, p: PeticionHttp, http: &dyn Http, escritura: Duration) {
@@ -198,7 +198,7 @@ pub(crate) async fn contestar(mut tcp: TcpStream, p: PeticionHttp, http: &dyn Ht
     };
     let cabecera = format!("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n{cors}Connection: close\r\n\r\n", r.estado, razon(r.estado), r.tipo, r.cuerpo.len());
     if escribir_por_trozos(&mut tcp, cabecera.as_bytes(), escritura).await.is_ok() && escribir_por_trozos(&mut tcp, &r.cuerpo, escritura).await.is_ok() {
-        let _ = timeout(escritura, tcp.shutdown()).await;
+        timeout(escritura, tcp.shutdown()).await.ok();
     }
 }
 

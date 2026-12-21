@@ -101,7 +101,7 @@ impl Admin {
         let destino = base.join(&id);
         let r = self.copiar(&destino, &id, creado_ms).await;
         if r.is_err() {
-            let _ = std::fs::remove_dir_all(&destino);
+            std::fs::remove_dir_all(&destino).ok();
         }
         r
     }
@@ -259,7 +259,7 @@ mod pruebas_svc {
             assert_eq!(admin.acceso.cuentas(), 0);
             std::fs::write(destino.join("corte"), "0").unwrap();
             respuesta.send(Ok(EstadoNucleo { version: 1, instante: 0 })).unwrap();
-            let _ = continuar.await;
+            continuar.await.ok();
             admin.acceso.registrar("tarde", "clave larga", None).await.unwrap();
         };
         let (r, ()) = tokio::join!(admin.respaldar(), nucleo);
@@ -276,7 +276,7 @@ mod pruebas_svc {
             let Some(ComandoSesion::Admin(PeticionAdmin::Respaldo { destino, respuesta, continuar })) = rx.recv().await else { panic!() };
             std::fs::write(destino.with_file_name("acceso"), b"obstaculo").unwrap();
             respuesta.send(Ok(EstadoNucleo { version: 1, instante: 0 })).unwrap();
-            let _ = continuar.await;
+            continuar.await.ok();
         };
         let (r, ()) = tokio::join!(admin.respaldar(), nucleo);
         assert!(r.is_err());

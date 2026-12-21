@@ -41,7 +41,7 @@ fn hasta(n: &mut Nucleo, listo: impl Fn(&Nucleo) -> bool) {
         if listo(n) {
             return;
         }
-        n.avanzar_hasta(n.ahora() + 1 * MIN);
+        n.avanzar_hasta(n.ahora() + MIN);
     }
     panic!("no llegó a cumplirse en 40 horas de mundo");
 }

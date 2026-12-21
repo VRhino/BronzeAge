@@ -10,7 +10,7 @@ fn u(v: i64) -> f64 {
 }
 
 fn punto(p: &Option<pb::Punto>) -> Value {
-    let p = p.clone().unwrap_or_default();
+    let p = (*p).unwrap_or_default();
     json!({ "x": u(p.x), "y": u(p.y) })
 }
 
@@ -26,7 +26,7 @@ fn terreno_de_las_alturas(r: &pb::RecorteDelLugar, alturas: &[u16]) -> Value {
     let mut valores = vec![];
     for j in 0..b.filas as i64 {
         for i in 0..b.columnas as i64 {
-            let ob = b.origen.clone().unwrap();
+            let ob = b.origen.unwrap();
             let (x, y) = (ob.x + i * i64::from(b.paso) + i64::from(b.paso) / 2, ob.y + j * i64::from(b.paso) + i64::from(b.paso) / 2);
             let (mi, mj) = (((x - o.x) / i64::from(rel.paso)).clamp(0, i64::from(rel.columnas) - 1), ((y - o.y) / i64::from(rel.paso)).clamp(0, i64::from(rel.filas) - 1));
             let k = (mj * i64::from(rel.columnas) + mi) as usize;
@@ -63,7 +63,7 @@ fn main() {
     let rel = r.relieve.clone().unwrap();
     let alturas: Vec<u16> = rel.alturas.chunks(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
     let procedencia = |p: &Option<pb::ProcedenciaDelLugar>| {
-        let p = p.clone().unwrap();
+        let p = (*p).unwrap();
         json!({ "punto": punto(&p.punto), "quieto": p.quieto })
     };
     let salida = json!({
@@ -81,8 +81,8 @@ fn main() {
             "fertilidad": rejilla(&r.fertilidad),
             "humedad": rejilla(&r.humedad),
             "rios": r.rios.iter().map(|rio| json!({
-                "puntos": rio.puntos.iter().map(|q| punto(&Some(q.clone()))).collect::<Vec<_>>(),
-                "vados": rio.vados.iter().map(|q| punto(&Some(q.clone()))).collect::<Vec<_>>(),
+                "puntos": rio.puntos.iter().map(|q| punto(&Some(*q))).collect::<Vec<_>>(),
+                "vados": rio.vados.iter().map(|q| punto(&Some(*q))).collect::<Vec<_>>(),
                 "navegable": rio.navegable,
                 "anchos": rio.anchos.iter().map(|&a| u(i64::from(a))).collect::<Vec<_>>(),
             })).collect::<Vec<_>>(),

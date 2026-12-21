@@ -61,7 +61,7 @@ fn sitio(n: &Nucleo, m: &Mundo, i: usize, r: i64, grado0: i64, faccion: u32, exi
     let c = campamento(m, i);
     for r in (0..8).map(|k| r + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(c, r as i64, (grado0 + g) as i32);
+            let p = comun::real::hacia(c, r, (grado0 + g) as i32);
             if let Some(v) = n.viabilidad(p, faccion) {
                 if v.motivo.is_none() && (!exigir_verde || v.color == territorio::Viabilidad::Verde) {
                     return p;
@@ -76,7 +76,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(c, r as i64, g as i32);
+            let p = comun::real::hacia(c, r as i64, g);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -1028,7 +1028,7 @@ fn el_paso_de_minuto_guarda_su_tendencia_y_no_sube_la_version_con_o_sin_sesiones
 
     let bytes = n.estado().serializar();
     let reglas = Reglas::default();
-    let vuelta = Estado::deserializar(&bytes, &reglas, &m.0.hash().to_string()).expect("la foto vuelve");
+    let vuelta = Estado::deserializar(&bytes, &reglas, m.0.hash()).expect("la foto vuelve");
     assert_eq!(vuelta.asentamientos[&id].economia.tendencia.produccion, [0; asentamiento::recurso::N], "la producción quepa o no, no viaja en la foto");
     assert_eq!(vuelta.asentamientos[&id].economia.tendencia, t, "y no cuenta en la igualdad");
     assert_eq!(vuelta.serializar(), bytes);

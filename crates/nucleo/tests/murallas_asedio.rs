@@ -55,7 +55,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(c, r as i64, g as i32);
+            let p = comun::real::hacia(c, r as i64, g);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -595,7 +595,7 @@ fn la_conquista_y_la_reparacion_dan_el_mismo_mundo_normal_acelerado_y_a_trozos()
     });
     assert_eq!(normal.hash_estado(), a_trozos.hash_estado(), "en pasos pequeños e irregulares, como el modo en vivo");
     let bytes = normal.estado().serializar();
-    let vuelta = nucleo::Estado::deserializar(&bytes, &reglas(), &m.0.hash().to_string()).unwrap();
+    let vuelta = nucleo::Estado::deserializar(&bytes, &reglas(), m.0.hash()).unwrap();
     assert_eq!(vuelta.serializar(), bytes);
 }
 

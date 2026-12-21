@@ -31,7 +31,7 @@ pub fn validar_relieve(bytes: &[u8], hash_artefacto: &str, tamano: (i64, i64)) -
     }
     let positivo = |campo, v: u32| if v == 0 { Err(ErrorRelieve::Dimension { campo, esperado: 1, obtenido: 0 }) } else { Ok(v as u64) };
     let (paso, lado) = (positivo("paso", p.paso)?, positivo("lado_tesela", p.lado_tesela)?);
-    let muestras = |m: i64| (m.max(0) as u64).div_ceil(paso) + 1;
+    let muestras = |m: i64| m.max(0).unsigned_abs().div_ceil(paso) + 1;
     let exacto = |campo, esperado: u64, obtenido: u64| if esperado == obtenido { Ok(()) } else { Err(ErrorRelieve::Dimension { campo, esperado, obtenido }) };
     exacto("columnas", muestras(tamano.0), p.columnas as u64)?;
     exacto("filas", muestras(tamano.1), p.filas as u64)?;
@@ -62,7 +62,7 @@ mod pruebas {
         let n = 9 * 9;
         let tesela = |agua: bool| TeselaRelieve {
             altura: zstd::encode_all(vec![7u8; n * 2].as_slice(), 3).unwrap(),
-            agua: if agua { zstd::encode_all(vec![1u8; (n as usize).div_ceil(8)].as_slice(), 3).unwrap() } else { vec![] },
+            agua: if agua { zstd::encode_all(vec![1u8; n.div_ceil(8)].as_slice(), 3).unwrap() } else { vec![] },
         };
         PaqueteRelieve {
             hash: String::new(),

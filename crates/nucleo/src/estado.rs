@@ -70,19 +70,19 @@ pub fn entidad_era() -> u64 {
 pub const PRIO_TECNOLOGIA: u8 = 10;
 
 pub fn entidad_tecnologia(t: tecnologia::TecId) -> u64 {
-    19 * crate::estado_comercio::ETIQUETA | u64::from(t)
+    (19 * crate::estado_comercio::ETIQUETA) | u64::from(t)
 }
 
 pub const PRIO_AEDAS: u8 = 10;
 
 pub fn entidad_aeda(n: u32) -> u64 {
-    20 * crate::estado_comercio::ETIQUETA | u64::from(n)
+    (20 * crate::estado_comercio::ETIQUETA) | u64::from(n)
 }
 
 pub const PRIO_RESIDENTES: u8 = 10;
 
 pub fn entidad_residentes(plaza: u64) -> u64 {
-    21 * crate::estado_comercio::ETIQUETA | plaza
+    (21 * crate::estado_comercio::ETIQUETA) | plaza
 }
 
 pub const PRIO_CONTRATO: u8 = 9;
@@ -1223,7 +1223,7 @@ impl Estado {
             let economia = codec_economia::leer(&mut r)?;
             let urbe = Urbe::desde_ciudad(codec_ciudad::leer(&mut r, asentamiento::recintos::proyeccion(&economia.recintos))?);
             let (protegida_hasta, conquistada_hasta, ocupada_hasta) = (r.opt_i64()?, r.opt_i64()?, r.opt_i64()?);
-            let cerrada_a = r.opt_u64()?.map(|b| politica::Grupos::desde_bits(b as u8));
+            let cerrada_a = r.opt_corto::<u8>()?.map(politica::Grupos::desde_bits);
             let mut vetados = BTreeSet::new();
             for _ in 0..r.cuenta()? {
                 vetados.insert(r.u64()?);
@@ -1233,7 +1233,7 @@ impl Estado {
             for c in politica::CARGOS {
                 cargos.fijar(c, r.opt_u64()?);
             }
-            let (nombre, capital_de, de_la_faccion_desde) = (r.texto()?, r.opt_u64()?.map(|f| f as u32), r.i64()?);
+            let (nombre, capital_de, de_la_faccion_desde) = (r.texto()?, r.opt_corto::<u32>()?, r.i64()?);
             let (resto_tributo, permite_reabastecer_aliados) = (r.i64()?, r.bool()?);
             let (almacen_cerrado_a_ciudadanos, reclutamiento_cerrado_a_ciudadanos) = (r.bool()?, r.bool()?);
             let fundadores = (0..r.cuenta()?).map(|_| r.u64()).collect::<Result<Vec<_>, _>>()?;

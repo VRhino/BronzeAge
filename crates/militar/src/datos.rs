@@ -22,6 +22,10 @@ pub fn entero(v: &Value, ruta: &str) -> i64 {
     num(v, ruta) as i64
 }
 
+pub fn entero_como<T: TryFrom<i64>>(v: &Value, ruta: &str) -> T {
+    T::try_from(entero(v, ruta)).unwrap_or_else(|_| panic!("«{ruta}» no cabe en su tipo"))
+}
+
 pub fn lista(v: &Value, ruta: &str) -> Vec<f64> {
     ruta.split('.').try_fold(v, |v, k| v.get(k)).and_then(Value::as_array).unwrap_or_else(|| panic!("falta la lista «{ruta}»")).iter().map(|x| x.as_f64().expect("número")).collect()
 }
@@ -206,15 +210,15 @@ impl Reglas {
         let enteros = |v: Vec<f64>| v.into_iter().map(|x| x as i64).collect::<Vec<_>>();
         Reglas {
             tropas: Catalogo::de(&bloque(HEROE_Y_TROPA, "TROPAS_RECLUTABLES")),
-            version_catalogo_tropas: entero(&bloque(HEROE_Y_TROPA, "VERSION_CATALOGO_TROPAS"), "version") as u32,
+            version_catalogo_tropas: entero_como(&bloque(HEROE_Y_TROPA, "VERSION_CATALOGO_TROPAS"), "version"),
             formaciones: crate::formaciones::ReglasFormaciones::de(&bloque(HEROE_Y_TROPA, "FORMACIONES")),
-            liderazgo: ReglasLiderazgo { base: entero(&l, "base"), nivel_del_tope: entero(&l, "nivelDelTope") as u32, tope: entero(&l, "tope"), coste_por_escalon: por_escalon(&l["costePorEscalon"]).map(|x| x as i64) },
+            liderazgo: ReglasLiderazgo { base: entero(&l, "base"), nivel_del_tope: entero_como(&l, "nivelDelTope"), tope: entero(&l, "tope"), coste_por_escalon: por_escalon(&l["costePorEscalon"]).map(|x| x as i64) },
             heroe: ReglasHeroe { monedas_iniciales: entero(&h, "monedasIniciales"), tope_atributo: entero(&h, "topeAtributo"), herido: entero(&h, "heridoMinutos") * MS_POR_MINUTO },
             progresion: {
                 let p = bloque(HEROE_Y_TROPA, "PROGRESION_HEROE");
-                let incrementos = p["incrementos"].as_array().expect("PROGRESION_HEROE.incrementos").iter().map(|t| (entero(t, "desdeNivel") as u32, mil(num(t, "suma")))).collect::<Vec<_>>();
+                let incrementos = p["incrementos"].as_array().expect("PROGRESION_HEROE.incrementos").iter().map(|t| (entero_como(t, "desdeNivel"), mil(num(t, "suma")))).collect::<Vec<_>>();
                 assert!(incrementos.windows(2).all(|w| w[0].0 < w[1].0) && incrementos.first().is_some_and(|t| t.0 >= 2), "PROGRESION_HEROE.incrementos: desde el nivel 2 y por nivel ascendente");
-                ReglasProgresion { experiencia_base: mil(num(&p, "experienciaBase")), incrementos, nivel_de_tope: entero(&p, "nivelDeTope") as u32 }
+                ReglasProgresion { experiencia_base: mil(num(&p, "experienciaBase")), incrementos, nivel_de_tope: entero_como(&p, "nivelDeTope") }
             },
             guarnicion: ReglasGuarnicion {
                 por_nivel_edificio: enteros(lista(&g, "cupoPorNivelEdificio")),
@@ -251,7 +255,7 @@ impl Reglas {
                 factor_paso_por_plaza: entero(&mv, "factorPasoPorPlaza"),
                 volver_a_base: entero(&mv, "volverABaseHoras") * 60 * MS_POR_MINUTO,
             },
-            formacion: ReglasFormacion { minimo: entero(&fm, "minimo") as usize, plazo: entero(&fm, "plazoMinutos") * MS_POR_MINUTO },
+            formacion: ReglasFormacion { minimo: entero_como(&fm, "minimo"), plazo: entero(&fm, "plazoMinutos") * MS_POR_MINUTO },
             vision: ReglasVision { ejercito: mil(num(&vs, "ejercito")), jugador_solo: mil(num(&vs, "jugadorSolo")), avanzada: mil(num(&vs, "avanzada")), tamano_celda: mil(num(&bloque(NIEBLA, "EXPLORACION"), "tamanoCelda")) },
             militar: ReglasMilitar {
                 racion_por_soldado: mil(num(&mi, "racionPorSoldadoPorMinuto")),
@@ -259,7 +263,7 @@ impl Reglas {
                 degradacion_moral: mil(num(&mi, "degradacionMoralSinRacion")),
                 desercion: ppm(num(&mi, "desercionFraccionPorMinutoSinMoral")),
                 bonus_poder_por_nivel: ppm(num(&mi, "bonusPoderPorNivelEscuadra")),
-                nivel_maximo: entero(&mi, "nivelMaximoEscuadra") as u8,
+                nivel_maximo: entero_como(&mi, "nivelMaximoEscuadra"),
                 experiencia_para_subir: lista(&mi, "experienciaParaSubirEscuadra").into_iter().map(mil).collect(),
                 experiencia_unity_victoria: mil(num(&mi, "experienciaUnityPorVictoria")),
                 experiencia_unity_derrota: mil(num(&mi, "experienciaUnityPorDerrota")),
@@ -278,7 +282,7 @@ impl Reglas {
                     oro_por_unidad: mil(num(&i, "mirada.oroPorUnidad")),
                     oro_por_nivel: mil(num(&i, "informe.oroPorNivel")),
                     enfriamiento_informe: entero(&i, "informe.cooldownMinutos") * MS_POR_MINUTO,
-                    cupo_campamento: entero(&i, "campamento.cupoMiradas") as u32,
+                    cupo_campamento: entero_como(&i, "campamento.cupoMiradas"),
                     oro_region: mil(num(&i, "region.oro")),
                     enfriamiento_region: entero(&i, "region.cooldownMinutos") * MS_POR_MINUTO,
                     caducidad_region: entero(&i, "region.caducidadMinutos") * MS_POR_MINUTO,
@@ -289,7 +293,7 @@ impl Reglas {
             mercenarios: ReglasMercenarios {
                 recargo: ppm(num(&me, "recargo")),
                 descuento_sin_asentamientos: ppm(num(&me, "descuentoSinAsentamientos")),
-                nivel_edificios: entero(&me, "nivelEdificios") as u8,
+                nivel_edificios: entero_como(&me, "nivelEdificios"),
                 valor_equipo_en_oro: mil(num(&me, "valorEquipoEnOro")),
                 poblacion_por_vivienda: entero(&me, "poblacionPorVivienda"),
                 poblacion_por_hora: entero(&me, "poblacionPorHora"),

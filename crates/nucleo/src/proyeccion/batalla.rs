@@ -29,7 +29,7 @@ fn escuadra(n: &Nucleo, e: &EscuadraEnBatalla) -> pb::SquadSnapshot {
         squad_id: ids::escuadra(e.id),
         heroe_id: e.dueno.map(ids::heroe),
         tropa_id: e.tropa.nombre().to_owned(),
-        efectivos_autorizados: e.efectivos.max(0) as u32,
+        efectivos_autorizados: u32::try_from(e.efectivos.max(0)).unwrap_or(u32::MAX),
         nivel: u32::from(e.nivel),
         experiencia: e.experiencia / MILESIMAS_POR_PUNTO,
         moral: e.moral / MILESIMAS_POR_PUNTO,
@@ -53,7 +53,6 @@ fn participante(n: &Nucleo, p: &Participante) -> pb::BattleParticipantSnapshot {
             avatar: Some(aspecto_de_heroe(n, p.heroe).1),
             equipamiento: h.map(|h| equipamiento(&r.objetos, &h.equipo)),
             atributos_efectivos: h.map(|h| atributos(r, h)),
-            ..Default::default()
         }),
         escuadras: p.escuadras.iter().map(|e| escuadra(n, e)).collect(),
         sigilo: Some(sigilo_de(n, p.faccion)),
@@ -303,7 +302,7 @@ pub fn resultado(n: &Nucleo, b: &Batalla, r: &Resultado) -> pb::BattleResult {
         por_escuadra: r
             .por_escuadra
             .iter()
-            .map(|e| pb::ResultadoEscuadra { squad_id: ids::escuadra(e.escuadra), desplegados: e.desplegados.max(0) as u32, supervivientes_al_cierre: e.supervivientes_al_cierre.max(0) as u32, muertos: e.muertos.max(0) as u32 })
+            .map(|e| pb::ResultadoEscuadra { squad_id: ids::escuadra(e.escuadra), desplegados: u32::try_from(e.desplegados.max(0)).unwrap_or(u32::MAX), supervivientes_al_cierre: u32::try_from(e.supervivientes_al_cierre.max(0)).unwrap_or(u32::MAX), muertos: u32::try_from(e.muertos.max(0)).unwrap_or(u32::MAX) })
             .collect(),
         por_heroe: r
             .por_heroe

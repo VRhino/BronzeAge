@@ -403,7 +403,8 @@ fn la_foto_lleva_los_aedas_y_su_evento() {
     assert_eq!(vuelta.aedas, e.n.estado().aedas);
     assert_eq!(vuelta.cola.volcar().iter().filter(|x| x.carga == Carga::Aeda && vuelta.generaciones.es_vigente(x.clave)).count(), 3, "su evento viaja en la cola");
     let base = e.n.estado().hash();
-    let cambios: Vec<Box<dyn Fn(&mut Estado)>> = vec![
+    type Cambio = Box<dyn Fn(&mut Estado)>;
+    let cambios: Vec<Cambio> = vec![
         Box::new(|s| s.aedas[0].posicion.x += 1),
         Box::new(|s| s.aedas[0].en = Some(9)),
         Box::new(|s| s.aedas[0].hasta = Some(1)),

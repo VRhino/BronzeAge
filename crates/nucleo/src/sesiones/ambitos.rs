@@ -11,7 +11,7 @@ use base::Punto;
 use contrato::v1 as pb;
 use militar::presencia::Ubicacion;
 use servidor::{Centralita, Difusion, FichaDeChat, Lugar, SesionId, Sitio};
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use rayon::prelude::*;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::mpsc;
@@ -316,8 +316,8 @@ pub(super) fn cambia_derechos(cv: &CambioVersion) -> bool {
 
 #[derive(Default)]
 pub(super) struct Mesa {
-    sesiones: HashMap<SesionId, Sesion>,
-    por_cliente: HashMap<String, SesionId>,
+    sesiones: BTreeMap<SesionId, Sesion>,
+    por_cliente: BTreeMap<String, SesionId>,
     suscriptores: BTreeMap<Ambito, BTreeSet<SesionId>>,
     nieblas: BTreeMap<Perspectiva, Arc<pb::NieblaProyectada>>,
     directorio: Arc<Vec<pb::FaccionDelDirectorio>>,
@@ -365,8 +365,8 @@ impl Mesa {
         if sesiones.peek().is_none() {
             return;
         }
-        let grupos: HashMap<u64, u64> = n.estado().grupos.grupos.values().flat_map(|g| g.miembros.iter().map(|&m| (m, g.id))).collect();
-        let combatientes: HashMap<u64, u64> = n.batallas_activas().flat_map(|b| b.heroes_que_combaten().map(|h| (h, b.id))).collect();
+        let grupos: BTreeMap<u64, u64> = n.estado().grupos.grupos.values().flat_map(|g| g.miembros.iter().map(|&m| (m, g.id))).collect();
+        let combatientes: BTreeMap<u64, u64> = n.batallas_activas().flat_map(|b| b.heroes_que_combaten().map(|h| (h, b.id))).collect();
         for (&id, s) in sesiones {
             let ficha = s.heroe.and_then(|h| ficha_de_chat(n, h, &grupos, &combatientes));
             if ficha != s.chat {
@@ -641,7 +641,7 @@ impl Mesa {
             })
             .collect();
         let mut orden: Vec<SesionId> = Vec::new();
-        let mut suyas: HashMap<SesionId, Vec<Perspectiva>> = HashMap::new();
+        let mut suyas: BTreeMap<SesionId, Vec<Perspectiva>> = BTreeMap::new();
         for &(id, p) in &abiertas {
             let e = suyas.entry(id).or_default();
             if e.is_empty() {
@@ -649,7 +649,7 @@ impl Mesa {
             }
             e.push(p);
         }
-        let posicion: HashMap<SesionId, usize> = orden.iter().enumerate().map(|(k, &id)| (id, k)).collect();
+        let posicion: BTreeMap<SesionId, usize> = orden.iter().enumerate().map(|(k, &id)| (id, k)).collect();
         let mut trabajo: Vec<(usize, SesionId, &mut Sesion)> = self.sesiones.iter_mut().filter_map(|(&id, s)| posicion.get(&id).map(|&k| (k, id, s))).collect();
         trabajo.sort_unstable_by_key(|&(k, _, _)| k);
         let por_sesion: Vec<Vec<(SesionId, Difusion)>> = trabajo
@@ -657,7 +657,7 @@ impl Mesa {
             .map(|(_, id, s)| {
                 let mut salida = Vec::new();
                 for &p in &suyas[id] {
-                    salida.extend(reconciliar_una(n, *id, s, p, &miradas[&p], nieblas, directorio, v));
+                    salida.extend(reconciliar_una(n, s, p, &miradas[&p], nieblas, directorio, v).map(|d| (*id, d)));
                 }
                 salida
             })
@@ -786,7 +786,7 @@ impl Mesa {
             .filter_map(|(a, ss)| if let Ambito::Heroe(h) = a { Some(ss.iter().filter(|s| solo.is_none_or(|x| x == **s)).map(|&s| (s, *h)).collect::<Vec<_>>()) } else { None })
             .flatten()
             .collect();
-        let mut suyos: HashMap<SesionId, Vec<(usize, u64)>> = HashMap::new();
+        let mut suyos: BTreeMap<SesionId, Vec<(usize, u64)>> = BTreeMap::new();
         for (k, &(id, h)) in heroes.iter().enumerate() {
             suyos.entry(id).or_default().push((k, h));
         }
@@ -1002,7 +1002,7 @@ fn id_del_contrato(clave: Clave, c: &pb::entidad::Cuerpo) -> String {
     id
 }
 
-fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vista: &Vista<'_>, nieblas: &BTreeMap<Perspectiva, Arc<pb::NieblaProyectada>>, directorio: &Directorio, v: u64) -> Option<(SesionId, Difusion)> {
+fn reconciliar_una(n: &Nucleo, s: &mut Sesion, p: Perspectiva, vista: &Vista<'_>, nieblas: &BTreeMap<Perspectiva, Arc<pb::NieblaProyectada>>, directorio: &Directorio, v: u64) -> Option<Difusion> {
     let m = &vista.m;
     let (pausa, rect) = (s.pausa, if s.pausa { donde_esta(n, s.heroe) } else { s.rect()? });
     let mapa = s.mapa.as_mut()?;
@@ -1069,7 +1069,7 @@ fn reconciliar_una(n: &Nucleo, id: SesionId, s: &mut Sesion, p: Perspectiva, vis
     let a = Ambito::Vista(p);
     let desde = s.abiertos[&a];
     s.abiertos.insert(a, v);
-    Some((id, Difusion::Delta(pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta: v, cambios, eventos: Vec::new(), niebla: envio, ..Default::default() })))
+    Some(Difusion::Delta(pb::Delta { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), desde, hasta: v, cambios, eventos: Vec::new(), niebla: envio, ..Default::default() }))
 }
 
 fn donde_esta(n: &Nucleo, heroe: Option<u64>) -> Rect {
@@ -1083,22 +1083,22 @@ fn posicion_de(n: &Nucleo, heroe: u64) -> Option<Punto> {
     n.heroe(heroe).and_then(|h| match h.heroe.presencia.ubicacion {
         Ubicacion::Asentamiento(a) => e.asentamientos.get(&u64::from(a)).map(|x| x.posicion),
         Ubicacion::Mercenarios(c) => n.puerta_de_campamento(c),
-        Ubicacion::Columna(c) => e.ejercitos.get(&u64::from(c)).map(|x| x.posicion_en(n.ahora())),
+        Ubicacion::Columna(c) => e.ejercitos.get(&c).map(|x| x.posicion_en(n.ahora())),
         Ubicacion::Pueblo(p) => n.posicion_de_pueblo(p),
-        Ubicacion::Avanzada(x) => n.posicion_de_avanzada(u64::from(x)),
+        Ubicacion::Avanzada(x) => n.posicion_de_avanzada(x),
         Ubicacion::Caravana(c) => n.posicion_de_caravana(c, n.ahora()),
         Ubicacion::Desconectado(_) => None,
     })
 }
 
-fn ficha_de_chat(n: &Nucleo, h: u64, grupos: &HashMap<u64, u64>, combatientes: &HashMap<u64, u64>) -> Option<FichaDeChat> {
+fn ficha_de_chat(n: &Nucleo, h: u64, grupos: &BTreeMap<u64, u64>, combatientes: &BTreeMap<u64, u64>) -> Option<FichaDeChat> {
     let x = n.heroe(h).filter(|_| n.es_de_jugador(h))?;
     let lugar = match (combatientes.get(&h).and_then(|&b| n.batalla(b)), x.heroe.presencia.ubicacion) {
         (Some(b), _) => Lugar::Batalla { batalla: b.id, lado: b.lado_de(h).map_or(0, |l| l as u8) },
         (None, Ubicacion::Asentamiento(a)) => Lugar::Dentro(Sitio::Plaza(u64::from(a))),
         (None, Ubicacion::Mercenarios(c)) => Lugar::Dentro(Sitio::Campamento(u64::from(c))),
         (None, Ubicacion::Pueblo(p)) => Lugar::Dentro(Sitio::Pueblo(p)),
-        (None, Ubicacion::Avanzada(a)) => Lugar::Dentro(Sitio::Avanzada(u64::from(a))),
+        (None, Ubicacion::Avanzada(a)) => Lugar::Dentro(Sitio::Avanzada(a)),
         // shortcut: sin mundo o fuera de él cae en la región 255 y oye a quien esté igual, darle canal propio si hace falta.
         (None, _) => Lugar::Region(posicion_de(n, h).and_then(|p| n.region_en(p)).unwrap_or(u8::MAX)),
     };

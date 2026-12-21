@@ -80,23 +80,23 @@ impl Centralita {
     }
 
     pub fn alta(&self, sesion: SesionId, rol: TipoCliente, difusion: mpsc::WeakSender<Difusion>) {
-        let _ = self.tx.send(Msg::Alta { sesion, rol, difusion });
+        self.tx.send(Msg::Alta { sesion, rol, difusion }).ok();
     }
 
     pub fn baja(&self, sesion: SesionId) {
-        let _ = self.tx.send(Msg::Baja { sesion });
+        self.tx.send(Msg::Baja { sesion }).ok();
     }
 
     pub fn ficha(&self, sesion: SesionId, ficha: Option<FichaDeChat>) {
-        let _ = self.tx.send(Msg::Ficha { sesion, ficha });
+        self.tx.send(Msg::Ficha { sesion, ficha }).ok();
     }
 
     pub fn hablar(&self, sesion: SesionId, hablar: Hablar) {
-        let _ = self.tx.send(Msg::Hablar { sesion, hablar });
+        self.tx.send(Msg::Hablar { sesion, hablar }).ok();
     }
 
     pub fn pedir_ficha(&self, sesion: SesionId, heroe_id: String) {
-        let _ = self.tx.send(Msg::PedirFicha { sesion, heroe_id });
+        self.tx.send(Msg::PedirFicha { sesion, heroe_id }).ok();
     }
 }
 
@@ -129,7 +129,7 @@ impl Sesion {
 
     fn entregar(&self, d: Difusion) {
         if let Some(tx) = self.difusion.upgrade() {
-            let _ = tx.try_send(d);
+            tx.try_send(d).ok();
         }
     }
 }

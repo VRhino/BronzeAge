@@ -286,9 +286,9 @@ impl Nucleo {
         }
         sitios.extend(nuevos_sitios.keys().copied());
         for &s in &sitios {
-            if !nuevos_sitios.contains_key(&s) {
+            if let std::collections::btree_map::Entry::Vacant(v) = nuevos_sitios.entry(s) {
                 if let Some(d) = self.datos_de_sitio(s) {
-                    nuevos_sitios.insert(s, d);
+                    v.insert(d);
                 }
             }
         }

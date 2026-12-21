@@ -5,6 +5,8 @@ use contrato::v1 as pb;
 use mundo::{RelieveFino, TeselaFina, TAMANO_CELDA};
 use std::collections::HashMap;
 
+type Cercano = (f64, (f64, f64), i64, (f64, f64));
+
 const ESCALA_CAMPO: i64 = 75;
 const LADO_PEQUENA: i64 = 600;
 const LADO_GRANDE: i64 = 1000;
@@ -161,7 +163,7 @@ fn apartar_una_vez(rios: &[pb::Rio], punto: Punto, mut centro: Punto, lado: i64)
         if !cruza || rio.vados.iter().any(|v| dentro(v, area)) {
             continue;
         }
-        let mut mejor: Option<(f64, (f64, f64), i64, (f64, f64))> = None;
+        let mut mejor: Option<Cercano> = None;
         for (k, w) in rio.puntos.windows(2).enumerate() {
             let (a, b) = ((w[0].x as f64, w[0].y as f64), (w[1].x as f64, w[1].y as f64));
             let (sx, sy) = (b.0 - a.0, b.1 - a.1);

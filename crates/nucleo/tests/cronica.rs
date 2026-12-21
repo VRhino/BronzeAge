@@ -228,7 +228,7 @@ async fn por_el_websocket_la_era_que_empieza_llega_en_vivo_a_heroe_y_a_la_cronic
                 _ => Vec::new(),
             })
             .filter_map(|c| if let pb::entidad::Cuerpo::EstadoTecnologia(t) = c { Some(t.era) } else { None })
-            .last()
+            .next_back()
     };
     assert_eq!(era_de(&recibido), Some(r.eras[0].id.clone()), "la Era vigente, en su HEROE");
     let (mut admin, _, _) = w.conectar(hola("ok:admin", TipoCliente::ClienteAdminWeb)).await;

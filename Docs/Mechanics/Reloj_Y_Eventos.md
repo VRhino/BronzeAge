@@ -105,7 +105,7 @@ Cómo avanza el mundo en la reconstrucción: sin tick global (la economía de ca
 
 ## 3. Cada paso de la antigua cadena, en el mundo reactivo
 
-Tres clases. **Ritmo**: el estado guarda `(valor en t₀, ritmo)` y el valor se calcula al leer. **Evento**: algo ocurre en un instante conocido o en el instante en que un valor cruza un umbral. **Muestreo**: se recalcula cada pocos cientos de ms para lo informativo.
+Tres clases. **Ritmo**: el estado guarda `(valor en t₀, ritmo)` y el valor se calcula al leer, en enteros: `valor₀ + ritmo·Δt / 60 000` truncado hacia cero y acotado por un tope y un suelo si los tiene. El instante en que un ritmo alcanza un objetivo es el primer milisegundo entero `≥` el instante de partida en que el valor ya lo alcanza (por arriba si crece, por abajo si decrece); no hay cita si el ritmo es cero, va en sentido contrario o el tope o el suelo queda antes del objetivo. **Evento**: algo ocurre en un instante conocido o en el instante en que un valor cruza un umbral. **Muestreo**: se recalcula cada pocos cientos de ms para lo informativo.
 
 ### 3.1 Por asentamiento
 

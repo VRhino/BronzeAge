@@ -256,12 +256,12 @@ impl Nucleo {
         match (la_de_su_comandante, va_en) {
             (Some((id, _)), Some(en)) if id == en => {}
             (None, Some(_)) => {
-                let _ = self.separar_de_convocatoria(t, mercenario);
+                self.separar_de_convocatoria(t, mercenario).ok();
             }
             (Some((id, lugar)), None) if self.ubicacion_de(mercenario).and_then(lugar_de) == Some(lugar) => {
                 let escuadras = self.escuadras_con_su_comandante(mercenario, lugar);
                 // shortcut: si no puede entrar se queda fuera hasta el siguiente aviso, darle cita propia si se nota.
-                let _ = self.unir_sequito_a_convocatoria(t, mercenario, id, &escuadras);
+                self.unir_sequito_a_convocatoria(t, mercenario, id, &escuadras).ok();
             }
             _ => {}
         }

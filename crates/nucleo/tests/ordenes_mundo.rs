@@ -53,7 +53,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
 }
 
 fn sitio_junto_a(n: &Nucleo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, g * 10)).find(|&p| {
         let libre = |q: Punto| !n.en_proteccion_de_campamento(q);
         libre(p) && libre(Punto::new(p.x + 12_000, p.y)) && libre(Punto::new(p.x + 9_000, p.y))
             && n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada)

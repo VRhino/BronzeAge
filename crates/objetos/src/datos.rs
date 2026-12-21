@@ -25,6 +25,10 @@ fn entero(v: &Value, k: &str) -> i64 {
     campo(v, k).as_i64().unwrap_or_else(|| panic!("«{k}» no es un entero en {v}"))
 }
 
+fn entero_corto<T: TryFrom<i64>>(v: &Value, k: &str) -> T {
+    T::try_from(entero(v, k)).unwrap_or_else(|_| panic!("«{k}» no cabe en su tipo en {v}"))
+}
+
 fn texto(v: &Value, k: &str) -> String {
     campo(v, k).as_str().unwrap_or_else(|| panic!("«{k}» no es un texto en {v}")).to_owned()
 }
@@ -266,7 +270,7 @@ impl ReglasForja {
     fn leer(v: &Value, objetos: &BTreeMap<String, Ficha>) -> Self {
         let recargos_pct: Vec<u32> = lista(v, "recargosPct").iter().map(|x| x.as_u64().and_then(|x| u32::try_from(x).ok()).expect("un recargo es un entero")).collect();
         assert!(recargos_pct.first() == Some(&0) && recargos_pct.windows(2).all(|w| w[0] < w[1]), "«recargosPct» empieza en 0 y crece: {recargos_pct:?}");
-        let recargo_inicial_pct = entero(v, "recargoInicialPct") as u32;
+        let recargo_inicial_pct = entero_corto(v, "recargoInicialPct");
         assert!(recargos_pct.contains(&recargo_inicial_pct), "«recargoInicialPct» es uno de «recargosPct»");
         let impuesto_por_tier = por_tier(v, "impuestoPorTier");
         for (id, f) in objetos {
@@ -312,7 +316,7 @@ fn tabla(v: &Value, objetos: &BTreeMap<String, Ficha>) -> Tabla {
                 let objeto = texto(e, "objeto");
                 assert!(objetos.contains_key(&objeto), "el botín nombra el objeto «{objeto}», que no existe");
                 let solo_si_gana = campo(e, "soloSiGana").as_bool().unwrap_or_else(|| panic!("«soloSiGana» no es un sí o no en {e}"));
-                Entrada::Fija { objeto, cantidad: entero(e, "cantidad") as u32, probabilidad: probabilidad(e), solo_si_gana }
+                Entrada::Fija { objeto, cantidad: entero_corto(e, "cantidad"), probabilidad: probabilidad(e), solo_si_gana }
             })
             .collect(),
     )
@@ -333,7 +337,7 @@ fn de_combate(o: &Value, tier: Option<u8>, metales: &BTreeMap<String, Option<Str
         let materiales = campo(f, "materiales").as_object().unwrap_or_else(|| panic!("{id}: los materiales son un objeto")).iter().map(|(r, c)| (r.clone(), c.as_i64().unwrap_or_else(|| panic!("{id}: «{r}» no es un entero")))).collect();
         Receta {
             plano: format!("plano_{}", entero(f, "plano")),
-            crisoles: entero(f, "crisoles") as u32,
+            crisoles: entero_corto(f, "crisoles"),
             materiales,
             calidad: (calidad[0].as_i64().expect("calidad mínima"), calidad[1].as_i64().expect("calidad máxima")),
         }
@@ -368,7 +372,7 @@ fn ficha(o: &Value, metales: &BTreeMap<String, Option<String>>) -> Ficha {
         }
         t => panic!("tipo de objeto «{t}» desconocido"),
     };
-    let en_tienda = o.get("enTienda").map_or(true, |v| v.as_bool().unwrap_or_else(|| panic!("{}: «enTienda» es un sí o no", texto(o, "id"))));
+    let en_tienda = o.get("enTienda").is_none_or(|v| v.as_bool().unwrap_or_else(|| panic!("{}: «enTienda» es un sí o no", texto(o, "id"))));
     Ficha { tipo, tier, apilable: campo(o, "apilable").as_bool().expect("«apilable» es un sí o no"), precio: entero(o, "precio"), en_tienda }
 }
 
@@ -434,9 +438,9 @@ impl Catalogo {
             version_objetos: texto(&ob, "version"),
             version_clases: texto(&cl, "version"),
             venta_pct: entero(&ob, "ventaPct"),
-            tienda_hasta_tier: entero(&ob, "tiendaHastaTier") as u8,
-            casillas_mochila: entero(&ob, "casillasMochila") as u32,
-            casillas_almacen: entero(&ob, "casillasAlmacen") as u32,
+            tienda_hasta_tier: entero_corto(&ob, "tiendaHastaTier"),
+            casillas_mochila: entero_corto(&ob, "casillasMochila"),
+            casillas_almacen: entero_corto(&ob, "casillasAlmacen"),
             metales,
             objetos,
             clases,
@@ -468,8 +472,8 @@ mod pruebas {
     fn el_juego_de_recluta_es_mejor_que_el_de_inicio_pieza_a_pieza_y_peor_que_el_de_cobre() {
         let c = Catalogo::cargar();
         for peso in ["ligera", "media", "pesada"] {
-            let mut juego = vec![0; 8];
-            let mut cobre = vec![0; 8];
+            let mut juego = [0; 8];
+            let mut cobre = [0; 8];
             for h in ["torso", "casco", "pantalones", "guantes", "botas"] {
                 let r = cifras(&c, &format!("{h}_{peso}_recluta"));
                 assert!(c.objetos[&format!("{h}_{peso}_recluta")].en_tienda && c.objetos[&format!("{h}_{peso}_recluta")].tier == Some(1));

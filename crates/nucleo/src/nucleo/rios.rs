@@ -1,6 +1,6 @@
 use base::{Mil, Punto};
 use mundo::Mundo;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 const LADO_CUBO: Mil = 16_000;
 pub(crate) const ALCANCE: Mil = 10_000;
@@ -14,7 +14,7 @@ struct Tramo {
 
 pub(crate) struct Cauces {
     tramos: Vec<Tramo>,
-    cubos: HashMap<(i64, i64), Vec<u32>>,
+    cubos: BTreeMap<(i64, i64), Vec<u32>>,
 }
 
 fn cubo(v: Mil) -> i64 {
@@ -48,7 +48,7 @@ impl Cauces {
     }
 
     fn de_tramos(tramos: Vec<Tramo>) -> Self {
-        let mut cubos: HashMap<(i64, i64), Vec<u32>> = HashMap::new();
+        let mut cubos: BTreeMap<(i64, i64), Vec<u32>> = BTreeMap::new();
         for (i, t) in tramos.iter().enumerate() {
             let (x0, x1) = (cubo(t.a.x.min(t.b.x) - ALCANCE), cubo(t.a.x.max(t.b.x) + ALCANCE));
             let (y0, y1) = (cubo(t.a.y.min(t.b.y) - ALCANCE), cubo(t.a.y.max(t.b.y) + ALCANCE));

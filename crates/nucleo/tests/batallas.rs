@@ -100,7 +100,7 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado, muertos: i64) -> ResultadoDeBat
         fin: 61_000,
         ganador,
         razon: Razon::ObjetivosCapturados,
-        objetivos: comun::objetivos_de_batalla(&b, ganador),
+        objetivos: comun::objetivos_de_batalla(b, ganador),
         por_escuadra: b
             .escuadras_de()
             .map(|e| {
@@ -1184,7 +1184,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(c, r as i64, g as i32);
+            let p = comun::real::hacia(c, r as i64, g);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -1865,7 +1865,7 @@ fn unirse_a_la_defensa_desde_dentro_da_el_mismo_hash_normal_acelerado_y_a_trozos
     let p = &normal.estado().asentamientos[&b];
     assert_eq!((&p.puerta, p.cargos), (&Default::default(), Default::default()), "al conquistarla su puerta vuelve a la de por defecto y sus cargos se vacían");
     let bytes = normal.estado().serializar();
-    let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, &m.0.hash().to_string()).unwrap();
+    let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, m.0.hash()).unwrap();
     assert_eq!(vuelta.serializar(), bytes);
 }
 
@@ -2086,7 +2086,7 @@ fn tramo_sin_bandidos(e: &Esc) -> (Punto, Punto) {
     let centro = e.pos(e.a);
     for r in (80..=240).step_by(20).map(|k| k * 1_000) {
         for g in (0..360).step_by(15) {
-            let p = comun::real::hacia(centro, r as i64, g as i32);
+            let p = comun::real::hacia(centro, r as i64, g);
             let (medio, fin) = (Punto::new(p.x + 30_000, p.y), Punto::new(p.x + 60_000, p.y));
             if [p, medio, fin].into_iter().all(libre) {
                 return (p, fin);
@@ -2261,7 +2261,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
 
         let bytes = e.n.estado().serializar();
         assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
-        let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, &m.0.hash().to_string()).unwrap();
+        let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, m.0.hash()).unwrap();
         assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes.clone(), e.n.estado().batallas.clone()));
 
         let mut res = resultado(&e.n, id, if gana_el_bandido { Lado::Atacante } else { Lado::Defensor }, 5);
@@ -2317,7 +2317,7 @@ fn el_saqueo_detiene_la_columna_30_s_y_si_se_agota_el_tiempo_de_la_batalla_gana_
     assert_eq!(hechos(&e.n, "bandidos.caravana_saqueada").len() + hechos(&e.n, "bandidos.saqueo_rechazado").len(), 0);
     let foto = |e: &Esc| {
         let bytes = e.n.estado().serializar();
-        let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, &m.0.hash().to_string()).unwrap();
+        let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, m.0.hash()).unwrap();
         assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes, e.n.estado().batallas.clone()));
     };
     foto(&e);
@@ -2376,7 +2376,7 @@ fn el_acoso_de_bandidos_por_unity_da_el_mismo_hash_normal_acelerado_y_a_trozos_y
     assert_eq!((hechos(&normal, "evento_pve.abierta").len(), hechos(&normal, "evento_pve.aplicada").len(), hechos(&normal, "batalla.retirada").len()), (1, 1, 1));
     assert!(normal.batallas().next().is_none() && citas_de_batalla(&normal).is_empty(), "aplicada y retirada, sin citas pendientes");
     let bytes = normal.estado().serializar();
-    let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, &m.0.hash().to_string()).unwrap();
+    let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, m.0.hash()).unwrap();
     assert_eq!(vuelta.serializar(), bytes);
 }
 
@@ -2385,7 +2385,7 @@ fn fertil(m: &Mundo, p: Punto) -> bool {
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, g * 10)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }
@@ -3034,7 +3034,7 @@ fn un_ejercito_con_caravana_de_fundacion_en_cualquier_bando_abre_una_batalla_de_
         assert_eq!(*caravanas, if ataca_con_la_de_fundacion { vec![de_fundacion, comercial] } else { vec![comercial, de_fundacion] });
         assert_eq!(bt.bloqueo.caravanas.len(), 2);
         let bytes = e.n.estado().serializar();
-        let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, &m.0.hash().to_string()).unwrap();
+        let vuelta = nucleo::Estado::deserializar(&bytes, &arranque_mundo(m, 7).reglas, m.0.hash()).unwrap();
         assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes.clone(), e.n.estado().batallas.clone()));
     }
 }

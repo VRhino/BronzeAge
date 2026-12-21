@@ -421,8 +421,7 @@ fn el_vado_es_un_punto_toda_ruta_que_cruza_pasa_por_el_y_se_puede_parar_en_el() 
         let largo = c(x, y).dist(v);
         g.aristas.push(AristaGrafo { a: (y * w + x) as u32, b: id, coste_milesimas: (largo * 1000 / ESP) as u32, vado: true });
     }
-    let mut r = Rutas::con_terreno(&g, 2 * w, 2 * h, |cx, cy| coste(cx / 2, cy / 2));
-    r.transitable.as_mut().unwrap().vados.push(v);
+    let r = Rutas::construir(&g, Some(Transitable::de_celdas(2 * w, 2 * h, |cx, cy| coste(cx / 2, cy / 2), vec![v])));
     for o in [Opciones::default(), suave()] {
         for (a, b) in [(c(1, 1), c(11, 10)), (c(10, 9), c(0, 2)), (c(6, 3), c(6, 7))] {
             let cam = r.ruta(a, b, &o).expect("cruza por el vado");

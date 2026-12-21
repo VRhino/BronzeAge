@@ -18,7 +18,7 @@ impl Asentamiento {
 
     fn puede_pagar(&self, r: &Reglas, x: &Exterior, tipo: Tipo, reserva: &[Mil; N]) -> bool {
         let def = r.catalogo.tipo(tipo);
-        def.tecnologia.as_deref().map_or(true, |t| (x.tiene_tecnologia)(t)) && self.puede_iniciar(r, tipo, &def.costo, reserva)
+        def.tecnologia.as_deref().is_none_or(|t| (x.tiene_tecnologia)(t)) && self.puede_iniciar(r, tipo, &def.costo, reserva)
     }
 
     fn tiene_insumo_de_arranque(&self, r: &Reglas, tipo: Tipo) -> bool {

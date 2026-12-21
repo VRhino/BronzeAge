@@ -59,7 +59,7 @@ pub fn tramo_visible(plan: &Plan, t: Instante, horizonte_ms: i64, ojos: &[(Punto
         return if visto { vec![Vertice { p: p0, en: t }] } else { vec![] };
     }
     let limite = t + horizonte_ms;
-    let vertices: Vec<Vertice> = Some(Vertice { p: p0, en: t }).filter(|_| plan.inicio() > Some(t)).into_iter().chain(plan.vertices.iter().copied()).collect();
+    let vertices: Vec<Vertice> = (plan.inicio() > Some(t)).then_some(Vertice { p: p0, en: t }).into_iter().chain(plan.vertices.iter().copied()).collect();
     let mut out: Vec<Vertice> = Vec::new();
     for (i, w) in vertices.windows(2).enumerate() {
         let (a, b) = (w[0], w[1]);

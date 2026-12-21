@@ -282,10 +282,10 @@ async fn una_conexion_muda_se_cierra_y_una_viva_sigue() {
     let (mut viva, _) = ClientePrueba::entrar(srv.direccion, hola("ok:ana", TipoCliente::ClienteUnity)).await;
     let (muda, _) = ClientePrueba::entrar(srv.direccion, hola("ok:beto", TipoCliente::ClienteUnity)).await;
     esperar_sesiones(&nucleo, 2).await;
-    let _ = tokio::time::timeout(Duration::from_millis(600), async {
+    tokio::time::timeout(Duration::from_millis(600), async {
         while viva.recibir().await.is_some() {}
     })
-    .await;
+    .await.ok();
     esperar_sesiones(&nucleo, 1).await;
     viva.ping(1).await;
     assert!(matches!(viva.esperar().await.cuerpo, Some(ms::Cuerpo::Pong(_))), "la que leía sigue abierta");

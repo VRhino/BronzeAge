@@ -532,7 +532,7 @@ impl Nucleo {
                 let Some(c) = self.estado.comercio.caravana(k) else { return };
                 (self.posicion_de_caravana(k, t).unwrap_or(c.posicion), None, vec![k])
             }
-            Saqueado::Columna(c) => (self.estado.ejercitos[&c].posicion_en(t), Some(c), self.estado.ejercitos[&c].caravanas_adjuntas.iter().copied().collect()),
+            Saqueado::Columna(c) => (self.estado.ejercitos[&c].posicion_en(t), Some(c), self.estado.ejercitos[&c].caravanas_adjuntas.to_vec()),
         };
         let caravanas: Vec<u64> = adjuntas.into_iter().filter(|&k| self.estado.comercio.caravana(k).is_some_and(|c| self.es_saqueable(origen, c, donde, t))).collect();
         let fundacion = self.fundacion_saqueable(origen, columna, donde);

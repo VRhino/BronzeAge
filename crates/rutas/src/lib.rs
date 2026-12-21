@@ -1,10 +1,10 @@
 use std::cmp::Reverse;
-use std::collections::{BinaryHeap, HashMap};
+use std::collections::{BTreeMap, BinaryHeap, HashMap};
 use std::sync::Arc;
 
 use base::{Instante, Mil, Plan, Punto, Vertice, MS_POR_MINUTO};
 use contrato::v1::GrafoNavegacion;
-use mundo::{Mundo, TAMANO_CELDA};
+use mundo::{Mundo, Rejilla, TAMANO_CELDA};
 use rayon::prelude::*;
 
 pub const ENGANCHES: usize = 4;
@@ -178,7 +178,7 @@ impl Escritorio {
 
 pub struct Rutas {
     ids: Vec<u32>,
-    indice_de: HashMap<u32, u32>,
+    indice_de: BTreeMap<u32, u32>,
     pos: Vec<Punto>,
     inicio: Vec<u32>,
     destino: Vec<u32>,
@@ -197,64 +197,34 @@ pub struct Rutas {
 }
 
 struct Transitable {
-    cols: i64,
-    ancho: i64,
-    alto: i64,
-    bits: Vec<u64>,
-    vados: Vec<Punto>,
-    coste: Vec<u16>,
+    rejilla: Arc<Rejilla>,
 }
 
 impl Transitable {
     fn de(m: &Mundo) -> Self {
-        let (c, f) = m.rejilla();
-        let (ancho, alto) = m.tamano();
-        let mut bits = vec![0u64; (c * f).div_ceil(64)];
-        let t = TAMANO_CELDA as i64;
-        let mut coste = if m.tiene_coste() { vec![0u16; c * f] } else { Vec::new() };
-        for fila in 0..f {
-            for col in 0..c {
-                let (x, y, i) = ((col as i64 * t + t / 2).min(ancho - 1), (fila as i64 * t + t / 2).min(alto - 1), fila * c + col);
-                if m.transitable_en(x, y) {
-                    bits[i >> 6] |= 1 << (i & 63);
-                }
-                if !coste.is_empty() {
-                    coste[i] = m.coste_en(x, y).unwrap_or(0);
-                }
-            }
-        }
-        let vados = m.rios().iter().flat_map(|r| &r.vados).map(|v| Punto::new(v.x, v.y)).collect();
-        Self { cols: c as i64, ancho, alto, bits, vados, coste }
+        Self { rejilla: m.rejilla_de_paso() }
     }
 
     #[cfg(test)]
-    fn de_celdas(cols: i64, filas: i64, coste: impl Fn(i64, i64) -> u16) -> Self {
+    fn de_celdas(cols: i64, filas: i64, coste: impl Fn(i64, i64) -> u16, vados: Vec<Punto>) -> Self {
         let n = (cols * filas) as usize;
-        let (mut bits, mut c) = (vec![0u64; n.div_ceil(64)], vec![0u16; n]);
+        let (mut bits, mut c) = (vec![0u8; n.div_ceil(8)], vec![0u16; n]);
         for i in 0..n {
             c[i] = coste(i as i64 % cols, i as i64 / cols);
             if c[i] > 0 {
-                bits[i >> 6] |= 1 << (i & 63);
+                bits[i >> 3] |= 1 << (i & 7);
             }
         }
         let t = TAMANO_CELDA as i64;
-        Self { cols, ancho: cols * t, alto: filas * t, bits, vados: Vec::new(), coste: c }
+        Self { rejilla: Arc::new(Rejilla::nueva(cols * t, filas * t, bits, c, vados.iter().map(|v| (v.x, v.y)))) }
     }
 
     fn tiene_coste(&self) -> bool {
-        !self.coste.is_empty()
+        !self.rejilla.costes().is_empty()
     }
 
     fn coste_en(&self, p: Punto) -> u16 {
-        match self.celda(p) {
-            Some(i) if !self.coste.is_empty() => self.coste[i],
-            _ => 0,
-        }
-    }
-
-    fn celda(&self, p: Punto) -> Option<usize> {
-        let t = TAMANO_CELDA as i64;
-        ((0..self.ancho).contains(&p.x) && (0..self.alto).contains(&p.y)).then(|| (p.y / t * self.cols + p.x / t) as usize)
+        self.rejilla.coste(p.x, p.y).unwrap_or(0)
     }
 
     fn coste_recto(&self, a: Punto, b: Punto, espaciado: i64) -> Option<i64> {
@@ -272,22 +242,20 @@ impl Transitable {
         Some(((suma as i128 * largo as i128 + den / 2) / den) as i64)
     }
     fn en(&self, p: Punto) -> bool {
-        let Some(i) = self.celda(p) else { return false };
-        self.bits[i >> 6] >> (i & 63) & 1 == 1 || self.vados.iter().any(|&v| v.dist2(p) <= (mundo::RADIO_VADO as i128).pow(2))
+        self.rejilla.pisable(p.x, p.y)
     }
     fn libre(&self, a: Punto, b: Punto) -> bool {
         let (dx, dy) = ((b.x - a.x) as i128, (b.y - a.y) as i128);
         let en_t = |(num, den): (i128, i128)| Punto::new(a.x + (dx * num / den) as i64, a.y + (dy * num / den) as i64);
         let tramo = |p: (i128, i128), q: (i128, i128)| {
             let medio = en_t((p.0 * q.1 + q.0 * p.1, 2 * p.1 * q.1));
-            match self.celda(medio) {
-                None => false,
-                Some(i) if self.bits[i >> 6] >> (i & 63) & 1 == 1 => true,
-                Some(_) => {
-                    let r2 = (mundo::RADIO_VADO as i128).pow(2);
-                    let (p, q) = (en_t(p), en_t(q));
-                    self.vados.iter().any(|&v| v.dist2(p) <= r2 && v.dist2(q) <= r2 && v.dist2(medio) <= r2)
-                }
+            if !self.rejilla.dentro(medio.x, medio.y) {
+                return false;
+            }
+            self.rejilla.transitable(medio.x, medio.y) || {
+                let r2 = (mundo::RADIO_VADO as i128).pow(2);
+                let (p, q) = (en_t(p), en_t(q));
+                self.rejilla.vados_cerca(medio.x, medio.y).map(|(x, y)| Punto::new(x, y)).any(|v| v.dist2(p) <= r2 && v.dist2(q) <= r2 && v.dist2(medio) <= r2)
             }
         };
         let (mut xs, mut ys) = (cruces(a.x, b.x).peekable(), cruces(a.y, b.y).peekable());
@@ -340,13 +308,13 @@ impl Rutas {
 
     #[cfg(test)]
     fn con_terreno(g: &GrafoNavegacion, cols: i64, filas: i64, coste: impl Fn(i64, i64) -> u16) -> Rutas {
-        Self::construir(g, Some(Transitable::de_celdas(cols, filas, coste)))
+        Self::construir(g, Some(Transitable::de_celdas(cols, filas, coste, Vec::new())))
     }
 
     fn construir(g: &GrafoNavegacion, transitable: Option<Transitable>) -> Rutas {
         let n = g.nodos.len();
         let ids: Vec<u32> = g.nodos.iter().map(|x| x.id).collect();
-        let indice_de: HashMap<u32, u32> = ids.iter().enumerate().map(|(i, &id)| (id, i as u32)).collect();
+        let indice_de: BTreeMap<u32, u32> = ids.iter().enumerate().map(|(i, &id)| (id, i as u32)).collect();
         let pos: Vec<Punto> =
             g.nodos.iter().map(|x| x.posicion.map_or(Punto::default(), |p| Punto::new(p.x, p.y))).collect();
 
@@ -381,7 +349,7 @@ impl Rutas {
             }
         }
 
-        let coste_min = transitable.as_ref().and_then(|t| t.coste.iter().copied().filter(|&c| c > 0).min()).map_or(1000, |c| (c as i128).min(1000));
+        let coste_min = transitable.as_ref().and_then(|t| t.rejilla.costes().iter().copied().filter(|&c| c > 0).min()).map_or(1000, |c| (c as i128).min(1000));
         let mut ratio_min = (coste_min << DESPLAZ) / espaciado as i128;
         for &(a, b, c, _) in &aristas {
             let l = pos[a as usize].dist(pos[b as usize]) as i128 + 1;

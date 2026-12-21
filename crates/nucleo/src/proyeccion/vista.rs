@@ -129,6 +129,8 @@ impl<'n> DeTodas<'n> {
     }
 }
 
+type Propias = Arc<Vec<(pb::TipoEntidad, String, Cuerpo)>>;
+
 pub struct Mirada<'n> {
     n: &'n Nucleo,
     faccion: Option<u32>,
@@ -147,7 +149,7 @@ pub struct Mirada<'n> {
     vistas: Vec<usize>,
     tramo_col: Vec<OnceLock<Vec<Vertice>>>,
     avistado_col: Vec<OnceLock<pb::Ejercito>>,
-    propias_hechas: Mutex<BTreeMap<(Clase, u64), Arc<Vec<(pb::TipoEntidad, String, Cuerpo)>>>>,
+    propias_hechas: Mutex<BTreeMap<(Clase, u64), Propias>>,
     red: OnceLock<(Vec<&'n Arista>, u64)>,
 }
 
@@ -693,7 +695,7 @@ impl<'n> Mirada<'n> {
                     rebano_especie: rebano.as_ref().map(|r| r.0.clone()),
                     rebano_cabezas: rebano.as_ref().map(|r| r.1),
                     nombre: nombre.clone(),
-                    incidente: incidente.clone(),
+                    incidente,
                     ..Default::default()
                 }))
             })];
@@ -729,7 +731,7 @@ impl<'n> Mirada<'n> {
                     invulnerable_hasta_ms: invulnerable,
                     batalla_id: propios::batalla_sobre(n, Ubicacion::Avanzada(vid)),
                     estilo_epoca_madre: estilo,
-                    incidente: incidente.clone(),
+                    incidente,
                     ..Default::default()
                 }))
             }));
@@ -927,7 +929,7 @@ pub(crate) fn ficha_conocida(s: Sitio, id: String, f: &Ficha) -> pb::FichaConoci
     pb::FichaConocida {
         asentamiento_id: id,
         nombre: (!f.datos.nombre.is_empty()).then(|| f.datos.nombre.clone()),
-        faccion_id: (f.datos.faccion > 0).then(|| ids::faccion(f.datos.faccion)).unwrap_or_default(),
+        faccion_id: if f.datos.faccion > 0 { ids::faccion(f.datos.faccion) } else { Default::default() },
         posicion: Some(punto(f.datos.posicion)),
         nivel: f.datos.nivel,
         conocido_en_ms: f.conocido_en,

@@ -47,7 +47,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(c, r as i64, g as i32);
+            let p = comun::real::hacia(c, r as i64, g);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -552,7 +552,9 @@ fn salir_del_campamento_da_la_racion_gratis_cada_media_hora_y_entrar_en_el_deja_
     assert_eq!(e.n.heroe(h).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(col3));
 }
 
-fn ejercito_y_viajero(e: &mut Escenario, politica: Politica) -> ((u64, u64, Vec<u64>), (u64, u64, Vec<u64>)) {
+type Columna = (u64, u64, Vec<u64>);
+
+fn ejercito_y_viajero(e: &mut Escenario, politica: Politica) -> (Columna, Columna) {
     let (a, ia) = e.con_levas("ana", 0);
     let (b, ib) = e.con_levas("beto", 0);
     let ejercito = e.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: a, escuadras: ia.clone(), carga: vec![], politica, caravana_fundacion: None }).creadas[0];

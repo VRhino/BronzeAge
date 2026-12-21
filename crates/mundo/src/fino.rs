@@ -31,7 +31,7 @@ impl RelieveFino {
     }
 
     pub fn tesela(&self, tx: i64, ty: i64) -> TeselaFina {
-        let n = (self.lado() + 1) as usize;
+        let n = self.paquete.lado_tesela as usize + 1;
         let t = &self.paquete.teselas[(ty * i64::from(self.paquete.teselas_x) + tx) as usize];
         let crudo = zstd::decode_all(t.altura.as_slice()).expect("validado");
         let mut alturas = vec![0u16; n * n];
@@ -105,7 +105,7 @@ pub(crate) fn mar_del_terreno(m: &Mundo) -> Vec<bool> {
 
 impl Mundo {
     pub fn poner_relieve(&self, r: RelieveFino) {
-        let _ = self.relieve.set(r);
+        self.relieve.set(r).ok();
     }
 
     pub fn relieve(&self) -> Option<&RelieveFino> {
@@ -129,7 +129,7 @@ mod pruebas {
     #[test]
     fn la_tesela_deshace_la_prediccion_y_lee_el_agua() {
         let v: Vec<u16> = (100..109).collect();
-        let mut d = vec![0u16; 9];
+        let mut d = [0u16; 9];
         for j in 0..3 {
             for i in 0..3 {
                 let k = j * 3 + i;

@@ -262,7 +262,7 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
     }
     if minuto % CADA_MIN_ASCENSO == 0 {
         if let Some(tipo) = comida::taller_que_falta(a, reglas) {
-            let _ = a.anadir_manual(t, reglas, &mut x, tipo, &mut ev);
+            a.anadir_manual(t, reglas, &mut x, tipo, &mut ev).ok();
         }
         if let Some(id) = comida::molino_sin_buey(a) {
             if a.almacen.pagar(&re.comercio.flota.buey.costo) {

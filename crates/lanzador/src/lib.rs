@@ -185,7 +185,7 @@ struct Lanzador {
 impl Lanzador {
     fn informar(&self, i: Informe) {
         if let Some(tx) = &self.informes {
-            let _ = tx.send(i);
+            tx.send(i).ok();
         }
     }
 
@@ -365,7 +365,7 @@ impl Lanzador {
             "asignacion" => {
                 let b = self.batallas.remove(&id).unwrap();
                 if let Some(m) = b.matar {
-                    let _ = m.send(());
+                    m.send(()).ok();
                 }
                 self.informar(Informe::Rechazada { batalla: id, mensaje: a.mensaje, codigo: codigo.unwrap_or_default() });
                 self.siguiente_esperando();
@@ -490,7 +490,7 @@ fn completar(esquema: &mut u32, batalla: &mut String, intento: Option<(&mut Stri
 
 async fn proceso(config: Config, id: String, puerto: u16, tope: Duration, eventos: mpsc::UnboundedSender<Evento>, mut muerte: oneshot::Receiver<()>) {
     let avisar = |que| {
-        let _ = eventos.send(Evento::Proceso { batalla: id.clone(), que });
+        eventos.send(Evento::Proceso { batalla: id.clone(), que }).ok();
     };
     let socket = match TcpListener::bind("127.0.0.1:0").await {
         Ok(s) => s,
@@ -543,7 +543,7 @@ async fn proceso(config: Config, id: String, puerto: u16, tope: Duration, evento
     let salida = match tokio::time::timeout(Duration::from_secs(10), hijo.wait()).await {
         Ok(s) => s.map(|s| s.to_string()).unwrap_or_default(),
         Err(_) => {
-            let _ = hijo.kill().await;
+            hijo.kill().await.ok();
             "matado".into()
         }
     };
@@ -565,7 +565,7 @@ pub async fn correr(config: Config, informes: Option<mpsc::UnboundedSender<Infor
     sesion.abort();
     for b in l.batallas.into_values() {
         if let Some(m) = b.matar {
-            let _ = m.send(());
+            m.send(()).ok();
         }
     }
 }

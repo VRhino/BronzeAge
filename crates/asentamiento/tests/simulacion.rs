@@ -53,9 +53,8 @@ impl Sitios for Terreno {
         }
     }
     fn tomar(&mut self, _: u32, tipo: Tipo, fuente: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
-        match (tipo, fuente) {
-            (Tipo::Lenera, Some(Fuente::Parcela(p))) => self.parcelas_libres.retain(|&x| x != p),
-            _ => {}
+        if let (Tipo::Lenera, Some(Fuente::Parcela(p))) = (tipo, fuente) {
+            self.parcelas_libres.retain(|&x| x != p);
         }
         Some(vec![])
     }
@@ -136,7 +135,7 @@ fn correr_con(dias: i64, semilla_hambre: bool, apagar_en: Option<i64>) -> (Asent
             a.registrar_acarreo(t, Recurso::Piedra, sacado);
         }
         if a.ascenso.is_none() && minuto % 60 == 0 {
-            let _ = a.solicitar_ascenso(t, &reglas, false, &mut ev);
+            a.solicitar_ascenso(t, &reglas, false, &mut ev).ok();
         }
         for e in ev {
             eventos.push((minuto, e));

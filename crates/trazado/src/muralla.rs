@@ -402,7 +402,7 @@ fn reabrir_cortes(anillo: &mut [CeldaMuro], en_red: &[bool], base: &Ciudad) {
 }
 
 pub fn aberturas(celdas: &[CeldaMuro]) -> Vec<Vec<usize>> {
-    let mut pos = std::collections::HashMap::new();
+    let mut pos = std::collections::BTreeMap::new();
     for (k, c) in celdas.iter().enumerate().filter(|(_, c)| c.clase == ClaseCelda::Puerta) {
         pos.insert(c.celda, k);
     }

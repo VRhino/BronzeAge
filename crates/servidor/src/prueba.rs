@@ -89,12 +89,12 @@ fn reanudar(version: u64, cliente: &str, conocidas: &BTreeMap<String, u64>, tx: 
     let decision = match conocidas.get(&format!("HEROE:{cliente}")) {
         Some(&k) if k == version => DecisionReanudacion::ReanudaSinNovedad,
         Some(&k) if k < version && version - k <= 8 => {
-            let _ = tx.try_send(Difusion::Delta(delta(cliente, k, version)));
+            tx.try_send(Difusion::Delta(delta(cliente, k, version))).ok();
             DecisionReanudacion::ReanudaConDeltas
         }
         _ => {
             let foto = Foto { ambito: Some(ambito_heroe(cliente)), version, entidades: vec![heroe(cliente, version)], niebla: None };
-            let _ = tx.try_send(Difusion::Foto(foto));
+            tx.try_send(Difusion::Foto(foto)).ok();
             DecisionReanudacion::ReanudaConFoto
         }
     };
@@ -117,7 +117,7 @@ impl NucleoFalso {
                     ComandoSesion::Conecta { sesion, identidad, hola, difusion, respuesta } => {
                         if hola.partida_id == "inexistente" {
                             let err = ErrorSesion { codigo: "partida_no_disponible".into(), mensaje: "no existe".into(), fatal: true };
-                            let _ = respuesta.send(Err(err));
+                            respuesta.send(Err(err)).ok();
                             continue;
                         }
                         let amb = reanudar(e.version, &identidad.cliente_id, &hola.versiones_conocidas, &difusion);
@@ -130,7 +130,7 @@ impl NucleoFalso {
                             ..Default::default()
                         };
                         e.sesiones.insert(sesion, SesionFalsa { cliente: identidad.cliente_id, difusion });
-                        let _ = respuesta.send(Ok(b));
+                        respuesta.send(Ok(b)).ok();
                     }
                     ComandoSesion::Orden { sesion, orden } => {
                         e.ordenes += 1;
@@ -177,29 +177,29 @@ impl NucleoFalso {
                         if let Some(s) = e.sesiones.get(&sesion) {
                             let ambito = Ambito { tipo: AmbitoTipo::AmbitoVista as i32, id: String::new() };
                             let foto = Foto { ambito: Some(ambito), version: e.version, ..Default::default() };
-                            let _ = s.difusion.try_send(Difusion::Foto(foto));
+                            s.difusion.try_send(Difusion::Foto(foto)).ok();
                         }
                     }
                     ComandoSesion::Batalla { .. } => {}
                     ComandoSesion::Admin(crate::PeticionAdmin::Estado { respuesta }) => {
-                        let _ = respuesta.send(crate::EstadoNucleo { version: e.version, instante: reloj.reloj().mundo_ms });
+                        respuesta.send(crate::EstadoNucleo { version: e.version, instante: reloj.reloj().mundo_ms }).ok();
                     }
                     ComandoSesion::Admin(crate::PeticionAdmin::Respaldo { respuesta, .. }) => {
-                        let _ = respuesta.send(Err(std::io::Error::other("el núcleo falso no respalda")));
+                        respuesta.send(Err(std::io::Error::other("el núcleo falso no respalda"))).ok();
                     }
                     ComandoSesion::Admin(crate::PeticionAdmin::CatalogoMisiones { respuesta }) => {
-                        let _ = respuesta.send(r#"{"asentamiento":[],"faccion":[]}"#.to_owned());
+                        respuesta.send(r#"{"asentamiento":[],"faccion":[]}"#.to_owned()).ok();
                     }
                     ComandoSesion::Admin(crate::PeticionAdmin::MisionesUnicas { respuesta }) => {
-                        let _ = respuesta.send(r#"{"heroe":[],"asentamiento":[],"faccion":[]}"#.to_owned());
+                        respuesta.send(r#"{"heroe":[],"asentamiento":[],"faccion":[]}"#.to_owned()).ok();
                     }
                     ComandoSesion::Admin(crate::PeticionAdmin::Carga { respuesta, .. }) => {
-                        let _ = respuesta.send(r#"{"activo":false,"detalle":false,"ultima":null}"#.to_owned());
+                        respuesta.send(r#"{"activo":false,"detalle":false,"ultima":null}"#.to_owned()).ok();
                     }
                     ComandoSesion::Cronica { sesion, pedir } => {
                         if let Some(s) = e.sesiones.get(&sesion) {
                             let c = contrato::v1::Cronica { peticion_id: pedir.peticion_id, version: e.version, ..Default::default() };
-                            let _ = s.difusion.try_send(Difusion::Cronica(c));
+                            s.difusion.try_send(Difusion::Cronica(c)).ok();
                         }
                     }
                     ComandoSesion::Desconecta { sesion, .. } => {
@@ -309,7 +309,7 @@ impl ClientePrueba {
     }
 
     pub async fn cerrar(mut self) {
-        let _ = self.ws.close(None).await;
+        self.ws.close(None).await.ok();
     }
 }
 

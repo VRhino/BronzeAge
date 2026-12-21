@@ -358,7 +358,7 @@ fn despedir_abre_la_espera_solo_para_su_comandante_y_valorar_es_suyo_durante_72_
     let (espera, valoracion) = (e.n.estado().reglas.economia.contratos.espera_recontrato, e.n.estado().reglas.economia.contratos.valoracion);
     assert_eq!(espera, 72 * 60 * MIN);
     assert_eq!(e.n.estado().contratos.esperas.get(&(bot, Contratante::Heroe(cmd))), Some(&(t + espera)));
-    assert!(e.n.estado().contratos.esperas.get(&(bot, Contratante::Faccion(1))).is_none());
+    assert!(!e.n.estado().contratos.esperas.contains_key(&(bot, Contratante::Faccion(1))));
     let fin = &mc::hechos(&e.n, "mercenarios.terminado")[0];
     assert_eq!((motivo(fin), fin.dato("comandante"), fin.dato("faccion")), ("despido", Some(cmd as i64), None));
     assert!(fin.heroes.contains(&bot) && fin.heroes.contains(&cmd) && fin.facciones.is_empty());
@@ -534,7 +534,7 @@ fn un_comandante_sin_faccion_y_su_mercenario_viajan_en_una_columna_con_lo_comun_
     let (lanceros, arqueros) = (Tropa::MiliciaLanceros, Tropa::ArquerosCompuesto);
     mc::ok(&mut e.n, "sin", Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
     let de_cmd = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: cmd, tropa: lanceros, cantidad: reglas.tropas.tropa(lanceros).unidades }).creadas[0];
-    mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: arqueros, cantidad: reglas.tropas.tropa(arqueros).unidades }).creadas[0];
+    assert!(!mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: arqueros, cantidad: reglas.tropas.tropa(arqueros).unidades }).creadas.is_empty());
     let sale = |e: &mut E, cuenta: &str, tropa: Tropa| {
         let h = mc::heroe_en(&mut e.n, cuenta, 0, Controlador::Humano);
         let escuadra = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: h, tropa, cantidad: reglas.tropas.tropa(tropa).unidades }).creadas[0];

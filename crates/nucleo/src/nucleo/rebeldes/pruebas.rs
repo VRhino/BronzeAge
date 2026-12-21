@@ -205,7 +205,7 @@ impl Esc {
 
     fn foto(&self, m: &M) {
         let bytes = self.n.estado().serializar();
-        let vuelta = crate::Estado::deserializar(&bytes, &self.n.estado().reglas, &m.0.hash().to_string()).unwrap();
+        let vuelta = crate::Estado::deserializar(&bytes, &self.n.estado().reglas, m.0.hash()).unwrap();
         assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes, self.n.estado().batallas.clone()));
     }
 

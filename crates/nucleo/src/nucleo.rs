@@ -187,14 +187,14 @@ fn hilo_de_persistencia(fotos: Fotos, mut diario: Option<Diario>, rx: mpsc::Rece
                         Err(io::Error::other("no se pudo sincronizar la crónica"))
                     };
                     if let Some(tx) = confirmar {
-                        let _ = tx.send(resultado);
+                        tx.send(resultado).ok();
                     } else if let Err(e) = resultado {
                         eprintln!("nucleo: no se pudo escribir la foto {secuencia}: {e}");
                     }
                 }
                 MsgFoto::Esperar(r) => {
                     con(&mut diario, Diario::sincronizar);
-                    let _ = r.send(());
+                    r.send(()).ok();
                 }
                 MsgFoto::PedirCronica { pedir, version, responder } => {
                     con(&mut diario, Diario::confirmar);
@@ -900,7 +900,7 @@ impl Nucleo {
         }
         let t = t.max(self.estado.ahora);
         self.procesar_hasta(t);
-        let mut vistos = std::collections::HashSet::new();
+        let mut vistos = std::collections::BTreeSet::new();
         let mut candidatas: Vec<(usize, PeticionRuta)> = Vec::new();
         let de_columna = self.opciones_de_columna();
         for (i, p) in peticiones.iter().enumerate() {
@@ -1571,7 +1571,7 @@ impl Nucleo {
         if let Some(p) = &self.persist {
             let (tx, rx) = mpsc::channel();
             if p.fotos.send(MsgFoto::Esperar(tx)).is_ok() {
-                let _ = rx.recv();
+                rx.recv().ok();
             }
         }
     }
@@ -1609,7 +1609,7 @@ impl Drop for Nucleo {
         if let Some(mut p) = self.persist.take() {
             drop(p.fotos);
             if let Some(h) = p.hilo.take() {
-                let _ = h.join();
+                h.join().ok();
             }
         }
     }

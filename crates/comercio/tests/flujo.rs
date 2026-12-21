@@ -286,12 +286,12 @@ fn recorrido_aleatorio(semilla: u64) -> (Vec<EstadoCaravana>, Almacen, Caravana)
                 }
             }
             1 => {
-                let _ = c.cancelar(&mut alm);
+                c.cancelar(&mut alm).ok();
             }
             2 => {
                 if let Some(t) = c.prepara_hasta {
                     let plan = plan_uniforme(&ruta, t, c.velocidad(&r.flota), 1).unwrap();
-                    let _ = c.salir(ahora.max(t), plan);
+                    c.salir(ahora.max(t), plan).ok();
                     ahora = ahora.max(t);
                 }
             }
@@ -307,19 +307,19 @@ fn recorrido_aleatorio(semilla: u64) -> (Vec<EstadoCaravana>, Almacen, Caravana)
                 }
             }
             4 => {
-                let _ = c.cobrar_peajes(ahora, r.peaje, &TablaPrecios::de(&r.precio, [&alm]), &mut 0);
+                drop(c.cobrar_peajes(ahora, r.peaje, &TablaPrecios::de(&r.precio, [&alm]), &mut 0));
             }
             5 => {
-                let _ = c.adjuntar();
+                c.adjuntar().ok();
             }
             6 => {
-                let _ = c.aparcar(CIUDAD, pos(CIUDAD));
+                c.aparcar(CIUDAD, pos(CIUDAD)).ok();
             }
             7 => {
-                let _ = c.entrar_en_batalla();
+                c.entrar_en_batalla().ok();
             }
             _ => {
-                let _ = c.salir_de_batalla();
+                c.salir_de_batalla().ok();
             }
         }
         let despues = c.estado;

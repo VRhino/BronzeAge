@@ -48,7 +48,7 @@ fn montar() -> Option<Mundo500> {
     }
     let ok = |n: &mut Nucleo, actor: &str, id: String, c: Comando| {
         let p = Peticion::nueva(actor, &id, c);
-        let r = n.aplicar_en(0, if actor == "admin" || comun::mandaba(&n, actor, &p.comando) { p.de_admin() } else { p });
+        let r = n.aplicar_en(0, if actor == "admin" || comun::mandaba(n, actor, &p.comando) { p.de_admin() } else { p });
         assert!(r.aceptada(), "{r:?}");
         r
     };
@@ -135,7 +135,7 @@ async fn drenar(mut rx: mpsc::Receiver<Difusion>, cuenta: Arc<Mutex<Contador>>, 
         let es_niebla = matches!(&d, Difusion::Delta(x) if x.niebla.is_some());
         let Some(c) = cuerpo(d) else { continue };
         if let (Some(tx), ms::Cuerpo::Resultado(r)) = (&resultados, &c) {
-            let _ = tx.send(r.clone());
+            tx.send(r.clone()).ok();
         }
         secuencia += 1;
         let m = pb::MensajeDeServidor { secuencia, cuerpo: Some(c), ..Default::default() };
@@ -403,7 +403,9 @@ async fn carga_de_500_sesiones_coste_del_reparto_muestreo_de_la_vista_y_bytes_po
     imprimir_desglose("desglose de las órdenes de marcha (por sesión, en total):", &por_orden, 1.0);
 }
 
-fn montar_campamentos(jugadores: usize, campamentos: usize) -> Option<(Nucleo, Vec<(String, u64, u32)>)> {
+type Jugadores = Vec<(String, u64, u32)>;
+
+fn montar_campamentos(jugadores: usize, campamentos: usize) -> Option<(Nucleo, Jugadores)> {
     let m = real::mundo()?;
     let mut n = Nucleo::nuevo(Arranque { reglas: Reglas::default(), ajustes: Ajustes::default(), semilla: 5, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
     let mut heroes = Vec::new();

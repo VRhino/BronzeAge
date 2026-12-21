@@ -538,7 +538,7 @@ fn en_su_residencia_el_carro_que_trajo_carga_del_almacen_sin_bajar_el_trigo_de_s
     e.ok("ana", Comando::DejarEnPlaza { heroe: ana, asentamiento: a, recurso: Madera, cantidad: 1_000 });
     e.ok("ana", Comando::DejarEnPlaza { heroe: ana, asentamiento: a, recurso: Madera, cantidad: 15_000 });
     assert_eq!(e.almacen(a, Madera), madera);
-    assert!(e.n.heroe(ana).unwrap().carro.get(&Madera).is_none());
+    assert!(!e.n.heroe(ana).unwrap().carro.contains_key(&Madera));
     let trigo = e.almacen(a, Trigo);
     let r = e.ord("ana", Comando::CargarDePlaza { heroe: ana, asentamiento: a, recurso: Trigo, cantidad: trigo + 1_000_000 });
     let quedan = e.almacen(a, Trigo);

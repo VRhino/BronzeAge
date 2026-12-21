@@ -257,6 +257,8 @@ pseudoAleatorio(n)    = x − floor(x)  con  x = sin(n × 12.9898) × 43758.5453
 > este valor decide desempates y orientaciones. Al migrar, o se reproduce `sin` de V8 exactamente, o se sustituye por otro generador **y se acepta que las ciudades ya guardadas cambian**
 > (lo cubriría un `LAYOUT_VERSION` nuevo).
 
+> **En Rust (`LAYOUT_VERSION` 3 en adelante):** `pseudoAleatorio` no existe. Cada tirada es un hash entero de (semilla, sal, enteros): FNV-1a de 64 bits con la mezcla final de SplitMix64, y `floor(pa × n)` es `(hash × n) >> 64`. El giro de las ranuras de un ancla usa una tabla entera de senos (×1.000 por grado), no `sin`. Todo depende solo de enteros, así que no hay paridad con el trazado de TypeScript.
+
 Las sales de texto que se hashean (con `${id}` = id del asentamiento):
 
 | Sal | Resultado |
@@ -513,8 +515,7 @@ La clave es el contenido exacto, no un hash: una colisión daría una red equivo
 
 ## 11. Fundación
 
-`edificiosIniciales`: el Centro Urbano en `(0,0)`; `FUNDACION.viviendasIniciales` (6 desde el 2026-12-16; antes 3) viviendas colocadas con `sitioEnBarrio` (cada una ve las anteriores); la granja inicial con `sitioEnBarrio` (si no cabe, **cae al
-origen** `(0,0)`, encima del Centro Urbano: el fallback es defensivo); contexto de colocación `{ id, radioCiudad: RADIO_CIUDAD.inicial }`.
+`edificiosIniciales`: el Centro Urbano en `(0,0)`; `FUNDACION.viviendasIniciales` (6 desde el 2026-12-16; antes 3) viviendas colocadas con `sitioEnBarrio` (cada una ve las anteriores); la granja inicial con `sitioEnBarrio` (si no cabe, **no se coloca** (decisión del autor, 2026-10-27; el TypeScript la dejaba caer al origen, encima del Centro Urbano): nunca se solapan piezas); contexto de colocación `{ id, radioCiudad: RADIO_CIUDAD.inicial }`.
 
 ## 12. Parámetros
 

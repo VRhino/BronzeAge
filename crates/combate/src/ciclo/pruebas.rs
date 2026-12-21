@@ -175,8 +175,8 @@ fn vencer_cierra_sin_castigo_y_suelta_los_candados() {
 fn una_vencida_deja_de_ser_activa_aunque_su_evento_no_haya_pasado() {
     let b = batalla(CAMPAL);
     assert!(b.activa(b.expira_en - 1) && !b.activa(b.expira_en));
-    assert_eq!(candados_vencidos(&[b.clone()], b.expira_en - 1), Vec::<EscuadraId>::new());
-    assert_eq!(candados_vencidos(&[b.clone()], b.expira_en), vec![10, 20]);
+    assert_eq!(candados_vencidos(std::slice::from_ref(&b), b.expira_en - 1), Vec::<EscuadraId>::new());
+    assert_eq!(candados_vencidos(std::slice::from_ref(&b), b.expira_en), vec![10, 20]);
     assert_eq!(b.estado, EstadoBatalla::Convocando, "no se cierra: eso es del evento");
     let mut cerrada = b.clone();
     cerrada.vencer(b.expira_en);
@@ -591,7 +591,7 @@ fn el_checklist_rechaza_cada_fallo_y_nunca_aplica_a_medias() {
     assert_eq!(rechazo(|r| r.por_escuadra[0].muertos = -1), Forma);
     assert_eq!(rechazo(|r| r.por_escuadra[1] = r.por_escuadra[0].clone()), IdRepetido);
     assert_eq!(rechazo(|r| r.por_heroe[1] = r.por_heroe[0].clone()), IdRepetido);
-    assert_eq!(rechazo(|r| drop(r.por_escuadra.pop())), EscuadrasIncompletas);
+    assert_eq!(rechazo(|r| { r.por_escuadra.pop(); }), EscuadrasIncompletas);
     assert_eq!(rechazo(|r| r.por_escuadra[0].escuadra = 99), EscuadrasIncompletas);
     assert_eq!(rechazo(|r| { r.por_heroe.pop(); }), HeroesIncompletos);
     assert_eq!(rechazo(|r| r.por_escuadra[0].supervivientes_al_cierre += 1), EscuadraNoCierra(10));
@@ -776,7 +776,7 @@ fn ninguna_secuencia_de_mensajes_deja_la_batalla_incoherente() {
             let lado = if rng.por_debajo(2) == 0 { Lado::Atacante } else { Lado::Defensor };
             let revision = if rng.por_debajo(4) == 0 { 9 } else { b.ticket.revision };
             let cambio = match rng.por_debajo(9) {
-                0 | 1 => b.unirse(ahora, lado, vec![part(heroe + 2, if heroe % 2 == 0 { Controlador::Humano } else { Controlador::Bot }, &[(100 + heroe, 25)])], Some(300 + heroe)).is_ok(),
+                0 | 1 => b.unirse(ahora, lado, vec![part(heroe + 2, if heroe.is_multiple_of(2) { Controlador::Humano } else { Controlador::Bot }, &[(100 + heroe, 25)])], Some(300 + heroe)).is_ok(),
                 2 => {
                     intento += 1;
                     matches!(b.registrar_asignacion(r(), ahora, asignacion(&format!("a{intento}"), "srv", revision, &[1])), Ok(Efecto::Aplicado(_)))

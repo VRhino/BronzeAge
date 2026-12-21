@@ -107,7 +107,7 @@ fn lanzar(config: Config) -> (mpsc::UnboundedReceiver<Informe>, oneshot::Sender<
     let (itx, irx) = mpsc::unbounded_channel();
     let (ptx, prx) = oneshot::channel::<()>();
     let h = tokio::spawn(lanzador::correr(config, Some(itx), async {
-        let _ = prx.await;
+        prx.await.ok();
     }));
     (irx, ptx, h)
 }
@@ -153,7 +153,7 @@ async fn el_lanzador_reclama_la_batalla_arranca_el_proceso_y_su_resultado_llega_
     assert!(v.contains(&Informe::ProcesoArrancado { batalla: uuid.clone() }) && v.contains(&Informe::ProcesoConectado { batalla: uuid.clone() }));
     assert!(aceptado("asignacion") && aceptado("inicio") && aceptado("resultado"), "{v:#?}");
     assert!(matches!(v.last(), Some(Informe::Terminada { con_resultado: true, .. })), "{v:#?}");
-    let _ = parar.send(());
+    parar.send(()).ok();
     h.await.unwrap();
 
     let n = m.parar().await;
@@ -178,7 +178,7 @@ async fn un_proceso_que_acaba_sin_resultado_suelta_el_puerto_y_la_batalla_queda_
     let v = hasta(&mut rx, |i| matches!(i, Informe::Terminada { .. })).await;
     assert!(matches!(v.last(), Some(Informe::Terminada { con_resultado: false, .. })), "{v:#?}");
     assert!(!v.iter().any(|i| matches!(i, Informe::Reenvia { mensaje, .. } if mensaje == "resultado")));
-    let _ = parar.send(());
+    parar.send(()).ok();
     h.await.unwrap();
     let n = m.parar().await;
     assert_eq!(n.batalla(id).unwrap().estado, EstadoBatalla::EnCurso, "empezó y espera su resultado hasta el plazo");
@@ -191,14 +191,14 @@ async fn sin_cuenta_de_servidor_no_entra_y_un_proceso_que_no_existe_no_deja_la_b
     let (mut rx, parar, h) = lanzar(config(&m, "ana"));
     let v = hasta(&mut rx, |i| matches!(i, Informe::Desconectado(_))).await;
     assert!(matches!(&v[0], Informe::Desconectado(m) if m.contains("no es de servidor de batalla")), "{v:#?}");
-    let _ = parar.send(());
+    parar.send(()).ok();
     h.await.unwrap();
     let mut c = config(&m, "lanzador-1");
     c.proceso = "/no/existe/servidor-de-batalla".into();
     let (mut rx, parar, h) = lanzar(c);
     let v = hasta(&mut rx, |i| matches!(i, Informe::Terminada { .. })).await;
     assert!(matches!(v.last(), Some(Informe::Terminada { con_resultado: false, motivo, .. }) if motivo.contains("no arranca")), "{v:#?}");
-    let _ = parar.send(());
+    parar.send(()).ok();
     h.await.unwrap();
     let n = m.parar().await;
     assert_eq!(n.batalla(id).unwrap().estado, EstadoBatalla::Asignada, "asignada a un proceso que no arrancó: la vence el núcleo por su plazo");
@@ -244,7 +244,7 @@ async fn con_conquest_sin_jugadores_la_ia_juega_la_batalla_y_el_resultado_se_apl
     if std::env::var("CONQUEST_BATALLA_REAL").as_deref() == Ok("1") {
         assert!(aceptado("salida"), "{v:#?}");
         assert!(matches!(v.last(), Some(Informe::Terminada { con_resultado: false, .. })), "{v:#?}");
-        let _ = parar.send(());
+        parar.send(()).ok();
         h.await.unwrap();
         let n = m.parar().await;
         assert_eq!(n.batalla(id).expect("retenida tras cancelarse").estado, EstadoBatalla::Cancelada);
@@ -254,7 +254,7 @@ async fn con_conquest_sin_jugadores_la_ia_juega_la_batalla_y_el_resultado_se_apl
     }
     assert!(matches!(v.last(), Some(Informe::Terminada { con_resultado: true, .. })), "{v:#?}");
     assert!(aceptado("inicio") && aceptado("resultado"), "{v:#?}");
-    let _ = parar.send(());
+    parar.send(()).ok();
     h.await.unwrap();
     let n = m.parar().await;
     let despues = aplicada(&n, id, ana, &suyas);
@@ -291,9 +291,9 @@ async fn con_conquest_ana_entra_con_el_token_que_le_da_el_motor_y_lleva_a_su_her
 
     let v = hasta_en(&mut rx, Duration::from_secs(240), |i| matches!(i, Informe::Terminada { .. })).await;
     assert!(matches!(v.last(), Some(Informe::Terminada { con_resultado: true, .. })), "{v:#?}");
-    let _ = unity.kill().await;
+    unity.kill().await.ok();
     cliente.cerrar().await;
-    let _ = parar.send(());
+    parar.send(()).ok();
     h.await.unwrap();
     let n = m.parar().await;
     aplicada(&n, id, ana, &suyas);

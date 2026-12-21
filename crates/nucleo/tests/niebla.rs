@@ -50,7 +50,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
 fn en_tierra(m: &Mundo, centro: Punto, dx: Mil, dy: Mil) -> Punto {
     let p = Punto::new(centro.x + dx, centro.y + dy);
     (0..20i64).flat_map(|r| (0..8i64).map(move |k| (r, k))).map(|(r, k)| {
-        comun::real::hacia(p, r as i64 * 2_000, (k * 45) as i32)
+        comun::real::hacia(p, r * 2_000, (k * 45) as i32)
     }).find(|q| m.transitable_en(q.x, q.y)).expect("hay tierra cerca")
 }
 
@@ -323,7 +323,7 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     assert_eq!(pieza, pb::ItemInstancia { item_definition_id: "arco_lanza_inicio".into(), ..Default::default() });
     assert!(hp.faccion_id.is_some() && hp.faccion_id == e.n.heroe(h_gus).unwrap().faccion.map(nucleo::proyeccion::ids::faccion), "su Facción es pública (2026-10-27)");
 
-    let tiene = BTreeMap::from([(x.clave.clone(), x.sello)]);
+    let tiene = BTreeMap::from([(x.clave, x.sello)]);
     drop(contenido);
     e.n.avanzar_hasta(hasta - vision::radios::RENOVAR_MS - 1);
     let mirada = Mirada::de(&e.n, Perspectiva::Faccion(1));
@@ -454,7 +454,7 @@ fn la_vista_lleva_la_zona_fundida_el_suelo_bajo_cada_columna_propia_y_el_almacen
     let a = e.plaza("ana", 1, sa);
     e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 5 });
     let sb = (60..120).flat_map(|r| (0..36).map(move |g| (r, g))).map(|(r, g)| {
-        comun::real::hacia(sa, r as i64 * 1_000, (g * 10) as i32)
+        comun::real::hacia(sa, r as i64 * 1_000, g * 10)
     }).find(|&p| e.n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none())).expect("hay un sitio fundable cerca");
     let b = e.plaza("beto", 1, sb);
     for x in [a, b] {

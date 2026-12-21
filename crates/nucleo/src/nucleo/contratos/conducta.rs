@@ -162,13 +162,12 @@ impl Nucleo {
         let al_alcance = match (columna, destino) {
             (Some(e), Some((centro, huella))) => {
                 let aqui = e.posicion_en(t);
-                let alcance = match (orden.tipo, orden.objetivo) {
+                match (orden.tipo, orden.objetivo) {
                     (TipoOrden::Atacar, _) => Self::desde_el_borde(centro, huella, aqui) <= radio_encuentro,
                     (TipoOrden::Unirse, Objetivo::Ejercito(_)) => aqui.dist(centro) <= radio_encuentro,
                     (TipoOrden::Guardar, Objetivo::Caravana(_)) if !caravana_parada => aqui.dist(centro) <= radio_encuentro,
                     _ => self.a_la_puerta(centro, huella, aqui),
-                };
-                alcance
+                }
             }
             _ => false,
         };

@@ -175,7 +175,7 @@ impl ReglasPueblos {
                 .iter()
                 .map(|(k, v)| {
                     let produce = v["produce"].as_str().and_then(Recurso::desde_nombre).unwrap_or_else(|| panic!("«produce» del cultivo «{k}»"));
-                    let regla = ReglaCultivo { produce, produccion: mil(v.get("produccion").map_or(0.0, |_| num(v, "produccion"))), nivel_madre: num(v, "nivelMadre") as u32, corrales: v["corrales"].as_bool().expect("corrales"), granjas: v.get("granjas").map_or(true, |g| g.as_bool().expect("granjas")) };
+                    let regla = ReglaCultivo { produce, produccion: mil(v.get("produccion").map_or(0.0, |_| num(v, "produccion"))), nivel_madre: num(v, "nivelMadre") as u32, corrales: v["corrales"].as_bool().expect("corrales"), granjas: v.get("granjas").is_none_or(|g| g.as_bool().expect("granjas")) };
                     (Cultivo::desde_nombre(k).unwrap_or_else(|| panic!("cultivo «{k}» desconocido")), regla)
                 })
                 .collect(),

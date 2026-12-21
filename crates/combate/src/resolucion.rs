@@ -206,22 +206,22 @@ mod pruebas {
     #[test]
     fn el_poder_de_un_heroe_suma_quince_y_el_de_una_escuadra_lo_que_dice_el_catalogo() {
         let r = r();
-        assert_eq!(poder_de_bando(&r, &[], 1), 15_000, "un héroe solo vale 15 (Doc 5.1)");
+        assert_eq!(poder_de_bando(r, &[], 1), 15_000, "un héroe solo vale 15 (Doc 5.1)");
         let milicia = escuadra(1, 1, Tropa::MiliciaLanceros);
-        assert_eq!(poder_de_bando(&r, std::slice::from_ref(&milicia), 0), 51_500, "milicia completa: 25 × 2 con el +3 % del nivel 1");
-        assert_eq!(poder_de_bando(&r, std::slice::from_ref(&milicia), 1), 66_500, "el héroe suma además de sus escuadras");
+        assert_eq!(poder_de_bando(r, std::slice::from_ref(&milicia), 0), 51_500, "milicia completa: 25 × 2 con el +3 % del nivel 1");
+        assert_eq!(poder_de_bando(r, std::slice::from_ref(&milicia), 1), 66_500, "el héroe suma además de sus escuadras");
         let compuesto = escuadra(2, 1, Tropa::ArquerosCompuesto);
-        assert_eq!(poder_total(&r, std::slice::from_ref(&compuesto), false), 309_000, "20 × 15 con el +3 % del nivel 1");
+        assert_eq!(poder_total(r, std::slice::from_ref(&compuesto), false), 309_000, "20 × 15 con el +3 % del nivel 1");
     }
 
     #[test]
     fn la_cohesion_solo_cuenta_con_mas_de_una_escuadra_con_soldados() {
         let r = r();
         let (a, b, c) = (escuadra(1, 1, Tropa::MiliciaLanceros), escuadra(2, 1, Tropa::MiliciaLanceros), con_cantidad(escuadra(3, 1, Tropa::MiliciaLanceros), 0));
-        assert_eq!(poder_total(&r, &[a.clone()], true), 51_500);
-        assert_eq!(poder_total(&r, &[a.clone(), b.clone()], true), 113_300, "103 000 × 1,1");
-        assert_eq!(poder_total(&r, &[a.clone(), b.clone(), c.clone()], true), 113_300, "la aniquilada no cuenta ni suma cohesión");
-        assert_eq!(poder_total(&r, &[a, b], false), 103_000);
+        assert_eq!(poder_total(r, std::slice::from_ref(&a), true), 51_500);
+        assert_eq!(poder_total(r, &[a.clone(), b.clone()], true), 113_300, "103 000 × 1,1");
+        assert_eq!(poder_total(r, &[a.clone(), b.clone(), c.clone()], true), 113_300, "la aniquilada no cuenta ni suma cohesión");
+        assert_eq!(poder_total(r, &[a, b], false), 103_000);
     }
 
     #[test]
@@ -230,7 +230,7 @@ mod pruebas {
         let mut rng = Rng::nuevo(7);
         let mut espejo = Rng::nuevo(7);
         for _ in 0..1000 {
-            let j = tirada(&r, &mut rng);
+            let j = tirada(r, &mut rng);
             assert!((850_000..1_150_000).contains(&j), "{j}");
             espejo.siguiente();
         }
@@ -243,9 +243,9 @@ mod pruebas {
         let (mut a, mut d) = ([escuadra(1, 1, Tropa::MiliciaLanceros)], [escuadra(2, 2, Tropa::MiliciaLanceros)]);
         let mut rng = Rng::nuevo(42);
         let mut espejo = Rng::nuevo(42);
-        let ja = tirada(&r, &mut espejo);
-        let jd = tirada(&r, &mut espejo);
-        let inf = resolver_combate(&r, Bando { escuadras: &mut a, heroes: &[] }, Bando { escuadras: &mut d, heroes: &[] }, UNO, &mut rng).unwrap();
+        let ja = tirada(r, &mut espejo);
+        let jd = tirada(r, &mut espejo);
+        let inf = resolver_combate(r, Bando { escuadras: &mut a, heroes: &[] }, Bando { escuadras: &mut d, heroes: &[] }, UNO, &mut rng).unwrap();
         assert_eq!(rng.estado(), espejo.estado());
         assert_eq!(inf.atacante.poder, (51_500i128 * ja as i128 / UNO as i128) as Mil);
         assert_eq!(inf.defensor.poder, (51_500i128 * jd as i128 * 1_050_000 / (UNO as i128 * UNO as i128)) as Mil);
@@ -258,11 +258,11 @@ mod pruebas {
         let antes = rng.estado();
         let mut a = [escuadra(1, 1, Tropa::MiliciaLanceros)];
         let mut vacia = [con_cantidad(escuadra(2, 2, Tropa::MiliciaLanceros), 0)];
-        assert_eq!(resolver_combate(&r, Bando { escuadras: &mut a, heroes: &[] }, Bando { escuadras: &mut vacia, heroes: &[] }, UNO, &mut rng).unwrap_err(), CombateInvalido::BandoVacio(Lado::Defensor));
-        assert_eq!(resolver_combate(&r, Bando { escuadras: &mut [], heroes: &[] }, Bando { escuadras: &mut a, heroes: &[] }, UNO, &mut rng).unwrap_err(), CombateInvalido::BandoVacio(Lado::Atacante));
+        assert_eq!(resolver_combate(r, Bando { escuadras: &mut a, heroes: &[] }, Bando { escuadras: &mut vacia, heroes: &[] }, UNO, &mut rng).unwrap_err(), CombateInvalido::BandoVacio(Lado::Defensor));
+        assert_eq!(resolver_combate(r, Bando { escuadras: &mut [], heroes: &[] }, Bando { escuadras: &mut a, heroes: &[] }, UNO, &mut rng).unwrap_err(), CombateInvalido::BandoVacio(Lado::Atacante));
         assert_eq!(rng.estado(), antes);
         assert_eq!(a[0].cantidad, 25);
-        assert!(resolver_combate(&r, Bando { escuadras: &mut [], heroes: &[1] }, Bando { escuadras: &mut a, heroes: &[] }, UNO, &mut rng).is_ok());
+        assert!(resolver_combate(r, Bando { escuadras: &mut [], heroes: &[1] }, Bando { escuadras: &mut a, heroes: &[] }, UNO, &mut rng).is_ok());
     }
 
     #[test]
@@ -270,7 +270,7 @@ mod pruebas {
         let r = r();
         let mut resultados = [0, 0];
         for semilla in 0..200 {
-            let inf = resolver(&r, &mut [], &[1], &mut [], &[2], UNO, semilla).unwrap();
+            let inf = resolver(r, &mut [], &[1], &mut [], &[2], UNO, semilla).unwrap();
             resultados[(inf.ganador == Lado::Defensor) as usize] += 1;
             assert!(inf.atacante.bajas.is_empty() && inf.defensor.bajas.is_empty());
         }
@@ -289,7 +289,7 @@ mod pruebas {
         let r = r();
         let mut a = [escuadra(1, 1, Tropa::ArquerosCompuesto), escuadra(2, 1, Tropa::ArquerosCompuesto)];
         let mut d = [escuadra(3, 2, Tropa::MiliciaLanceros)];
-        let inf = resolver(&r, &mut a, &[], &mut d, &[], UNO, 3).unwrap();
+        let inf = resolver(r, &mut a, &[], &mut d, &[], UNO, 3).unwrap();
         assert_eq!(inf.ganador, Lado::Atacante);
         let ratio = inf.ratio;
         assert!(ratio < 400_000);
@@ -305,7 +305,7 @@ mod pruebas {
         let r = r();
         let mut a = [escuadra(1, 1, Tropa::ArquerosCompuesto)];
         let mut d = [escuadra(2, 2, Tropa::MiliciaLanceros)];
-        let inf = resolver(&r, &mut a, &[], &mut d, &[], UNO, 5).unwrap();
+        let inf = resolver(r, &mut a, &[], &mut d, &[], UNO, 5).unwrap();
         assert_eq!(inf.ganador, Lado::Atacante);
         assert_eq!((inf.atacante.bajas[0].experiencia, inf.defensor.bajas[0].experiencia), (1_000, 500));
         assert_eq!((a[0].experiencia, d[0].experiencia), (0, 0), "se la suma el núcleo");
@@ -316,8 +316,8 @@ mod pruebas {
         let r = r();
         let (mut a, mut d) = ([escuadra(1, 1, Tropa::LancerosMimbre)], [escuadra(2, 2, Tropa::LancerosMimbre)]);
         let (mut a2, mut d2) = (a.clone(), d.clone());
-        let normal = resolver(&r, &mut a, &[], &mut d, &[], UNO, 9).unwrap();
-        let con_muralla = resolver(&r, &mut a2, &[], &mut d2, &[], 3_000_000, 9).unwrap();
+        let normal = resolver(r, &mut a, &[], &mut d, &[], UNO, 9).unwrap();
+        let con_muralla = resolver(r, &mut a2, &[], &mut d2, &[], 3_000_000, 9).unwrap();
         assert_eq!(con_muralla.atacante.poder, normal.atacante.poder);
         assert!((con_muralla.defensor.poder - normal.defensor.poder * 3).abs() <= 3, "la muralla multiplica solo al defensor (salvo el redondeo)");
         assert_eq!(con_muralla.ganador, Lado::Defensor);
@@ -328,7 +328,7 @@ mod pruebas {
         let r = r();
         let mut a = [escuadra(1, 1, Tropa::ArquerosCompuesto), con_cantidad(escuadra(9, 1, Tropa::Hequetai), 0)];
         let mut d = [escuadra(2, 2, Tropa::MiliciaLanceros)];
-        let inf = resolver(&r, &mut a, &[], &mut d, &[], UNO, 5).unwrap();
+        let inf = resolver(r, &mut a, &[], &mut d, &[], UNO, 5).unwrap();
         assert_eq!(inf.atacante.bajas.len(), 1);
         assert_eq!((a[1].cantidad, a[1].experiencia), (0, 0));
     }
@@ -338,7 +338,7 @@ mod pruebas {
         let r = r();
         let mut a = [escuadra(1, 1, Tropa::EspadachinesBronce)];
         let mut d = [escuadra(2, 2, Tropa::EspadachinesBronce)];
-        let inf = resolver(&r, &mut a, &[], &mut d, &[], UNO, 11).unwrap();
+        let inf = resolver(r, &mut a, &[], &mut d, &[], UNO, 11).unwrap();
         let muertos = |i: &InformeBando| i.bajas.iter().map(|b| b.antes - b.despues).sum::<i64>();
         let total = muertos(&inf.atacante) + muertos(&inf.defensor);
         let esperado: Mil = r.chatarra.de_muertos(Tropa::EspadachinesBronce, muertos(&inf.atacante)).iter().chain(&r.chatarra.de_muertos(Tropa::EspadachinesBronce, muertos(&inf.defensor))).map(|x| x.1).sum();
@@ -354,8 +354,8 @@ mod pruebas {
             let montar = || ([escuadra(1, 1, Tropa::Hequetai), escuadra(2, 1, Tropa::Arqueros)], [escuadra(3, 2, Tropa::LancerosPesados), escuadra(4, 2, Tropa::Peltastas)]);
             let (mut a1, mut d1) = montar();
             let (mut a2, mut d2) = montar();
-            let i1 = resolver(&r, &mut a1, &[1], &mut d1, &[2], UNO, semilla).unwrap();
-            let i2 = resolver(&r, &mut a2, &[1], &mut d2, &[2], UNO, semilla).unwrap();
+            let i1 = resolver(r, &mut a1, &[1], &mut d1, &[2], UNO, semilla).unwrap();
+            let i2 = resolver(r, &mut a2, &[1], &mut d2, &[2], UNO, semilla).unwrap();
             assert_eq!(i1, i2, "misma semilla, mismo combate");
             assert_eq!(a1, a2);
             for e in a1.iter().chain(&d1) {
@@ -373,7 +373,7 @@ mod pruebas {
         let r = r();
         let mut a = [escuadra(1, 1, Tropa::LancerosMimbre)];
         let mut d = [escuadra(2, 2, Tropa::LancerosMimbre)];
-        let inf = resolver(&r, &mut a, &[], &mut d, &[], UNO, 1).unwrap();
+        let inf = resolver(r, &mut a, &[], &mut d, &[], UNO, 1).unwrap();
         let (mn, mx) = (inf.atacante.poder.min(inf.defensor.poder), inf.atacante.poder.max(inf.defensor.poder));
         assert_eq!(inf.ratio, (mn as i128 * UNO as i128 / mx as i128) as i64);
         assert!(inf.digno(0) && !inf.digno(UNO + 1));
@@ -385,12 +385,12 @@ mod pruebas {
     fn simetria_los_bandos_iguales_dan_el_mismo_poder_salvo_ventaja_y_tirada() {
         let r = r();
         let (mut a, mut d) = ([escuadra(1, 1, Tropa::Shardana)], [escuadra(2, 2, Tropa::Shardana)]);
-        let base = poder_de_bando(&r, &a, 0);
-        let inf = resolver(&r, &mut a, &[], &mut d, &[], UNO, 4).unwrap();
-        let ja = tirada(&r, &mut Rng::nuevo(4));
+        let base = poder_de_bando(r, &a, 0);
+        let inf = resolver(r, &mut a, &[], &mut d, &[], UNO, 4).unwrap();
+        let ja = tirada(r, &mut Rng::nuevo(4));
         let mut rng = Rng::nuevo(4);
         rng.siguiente();
-        let jd = tirada(&r, &mut rng);
+        let jd = tirada(r, &mut rng);
         assert_eq!(inf.atacante.poder, (base as i128 * ja as i128 / UNO as i128) as Mil);
         assert_eq!(inf.defensor.poder, (base as i128 * jd as i128 * 1_050_000 / (UNO as i128 * UNO as i128)) as Mil);
     }

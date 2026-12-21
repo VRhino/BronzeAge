@@ -244,7 +244,7 @@ fn la_plaza_enseña_su_mantenimiento_y_su_mano_de_obra() {
         assert_eq!(enviado.por_id.get(r).copied(), Some(*x), "{r}: {enviado:?}");
     }
     let (mano, pueblos) = eco.mano_de_obra(datos);
-    let o = p.mano_de_obra.clone().unwrap();
+    let o = p.mano_de_obra.unwrap();
     assert_eq!((o.ratio_pesants, o.ratio_artesanos, o.requeridos_pesants, o.requeridos_pueblos, o.requeridos_artesanos), (mano.pesants, mano.artesanos, mano.requeridos_pesants, pueblos, mano.requeridos_artesanos));
     assert!(o.requeridos_pesants > 0 && o.ratio_pesants > 0 && o.ratio_pesants <= UNO, "{o:?}");
     let propia = nucleo::proyeccion::propios::plaza_propia(&n, a, Default::default());
@@ -261,7 +261,7 @@ fn la_plaza_enseña_lo_que_rinde_su_extraccion_con_todos() {
     let p = nucleo::proyeccion::interior::asentamiento(&n, a).unwrap();
     let eco = &n.estado().asentamientos[&a].economia;
     let con_todos = p.extraccion_con_todos.clone().unwrap();
-    let ratio = p.mano_de_obra.clone().unwrap().ratio_pesants;
+    let ratio = p.mano_de_obra.unwrap().ratio_pesants;
     let mut vistos = 0;
     for (tipo, r) in [(asentamiento::catalogo::Tipo::Lenera, Madera), (asentamiento::catalogo::Tipo::Granja, Trigo)] {
         let activos: Vec<_> = eco.edificios.iter().filter(|e| e.activo() && e.tipo == tipo).collect();

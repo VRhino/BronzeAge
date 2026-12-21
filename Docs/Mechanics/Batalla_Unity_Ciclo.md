@@ -113,6 +113,14 @@ Se congela **al abrir**, de la plaza real en ese instante, y no cambia aunque la
 - `layoutVersion` = `LAYOUT_VERSION`.
 - Las calles no van (Unity las toma de `trazadoPorAsentamiento` de la proyección).
 
+### 3.4 El recorte del lugar (`Nucleo::lugar_de_batalla`)
+
+Las batallas de **campo abierto**, de **caravana** (también el saqueo de una caravana) y contra un **campamento de bandidos** (desde el 2026-12-03) llevan en el ticket el recorte del mundo alrededor de su lugar: lo único del mundo que el servidor de batalla y los clientes necesitan para generar el campo (las cifras del campo son de Conquest). Las demás no lo llevan, y sin mundo o sin el paquete de relieve el ticket va sin recorte y Conquest juega en su campo de siempre.
+
+- **Tamaño.** Escala de 75 m por unidad de mapa, con un anillo de 700 m alrededor del área jugable: 600 m jugables la batalla pequeña y 1000 m la grande. Es **grande** si algún bando trae 6 héroes o más, o si el defensor no trae héroes y las caravanas del ticket suman 5 carros o más (los del ticket al abrir; autor, 2026-11-26). Conquest saca el tamaño con la misma regla.
+- **Siempre terrestre** (autor, 2026-11-23). El centro parte de la posición del defensor (`Batalla.punto`). Si más de la mitad de las muestras del área jugable es agua, se desplaza en 8 direcciones, a pasos de una muestra del relieve y hasta dos lados del área, al menor desplazamiento que deja más tierra que agua (a esa distancia, la dirección con menos agua); si ninguno la deja, no se mueve.
+- **Nunca pegado a un río sin vado** (autor, 2026-11-26). Un río que cruza el área jugable sin ningún vado dentro y pasa a menos de 40 m de su borde (el medio ancho del río más 40 m) aparta el centro tierra adentro, hacia el lado en que está, lo justo; con el centro encima del cauce, hacia el lado del defensor. Se repite hasta ocho pasadas por si hay varios ríos.
+
 ## 4. Abrir la batalla
 
 Cada contexto tiene su **apertura** (`Apertura`: contexto, punto, iniciadora, los dos bandos, bloqueo, mapa). Todos los bandos salen de **héroes sanos** y de las escuadras que llevan en ese contexto.
@@ -146,7 +154,7 @@ Cada contexto tiene su **apertura** (`Apertura`: contexto, punto, iniciadora, lo
 Un UUID con la forma `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`, **determinista**, sin aleatoriedad global (sale de la partida y de su contador de ids): `idDeBatalla(gameId, n)` con `n = ctx.ids.siguiente()`:
 
 ```
-resumen(semilla)  = FNV-1a de 32 bits sobre los caracteres del gameId (primo 0x01000193, empezando por `semilla`), en hex de 8 cifras
+resumen(semilla)  = FNV-1a de 32 bits sobre las unidades UTF-16 del gameId (primo 0x01000193, empezando por `semilla`), en hex de 8 cifras
 a = resumen(0x811c9dc5)       b = resumen(0x01000193)       c = n en hex de 16 cifras
 battleId = a '-' b[0..4) '-' b[4..8) '-' c[0..4) '-' c[4..16)
 ```

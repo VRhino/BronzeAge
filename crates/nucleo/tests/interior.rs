@@ -40,7 +40,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, faccion: u32) -> Punto {
     let p0 = m.campamentos()[0].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(Punto::new(p0.x, p0.y), r as i64, g as i32);
+            let p = comun::real::hacia(Punto::new(p0.x, p0.y), r as i64, g);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -95,7 +95,7 @@ fn fertil(m: &Mundo, p: Punto) -> bool {
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, g * 10)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }

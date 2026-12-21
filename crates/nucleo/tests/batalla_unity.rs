@@ -485,7 +485,6 @@ fn tokens(uuid: &str, intento: &str, humanos: &[&str]) -> de_srv::Cuerpo {
         battle_id: uuid.into(),
         intento_asignacion_id: intento.into(),
         tokens_participante: humanos.iter().map(|h| pb::TokenParticipante { heroe_id: (*h).into(), token: format!("tok-{h}"), expira_en_ms: 4_000_000_000_000 }).collect(),
-        ..Default::default()
     })
 }
 
@@ -612,7 +611,7 @@ fn tramo_sin_bandidos(e: &Esc) -> (Punto, Punto) {
     let centro = e.pos(e.a);
     for r in (80..=240).step_by(20).map(|k| k * 1_000) {
         for g in (0..360).step_by(15) {
-            let p = comun::real::hacia(centro, r as i64, g as i32);
+            let p = comun::real::hacia(centro, r as i64, g);
             let (medio, fin) = (Punto::new(p.x + 30_000, p.y), Punto::new(p.x + 60_000, p.y));
             if [p, medio, fin].into_iter().all(libre) {
                 return (p, fin);
@@ -932,6 +931,6 @@ async fn quien_no_llega_a_conectarse_reabre_la_batalla_con_un_ticket_nuevo_para_
 fn la_foto_vuelve_igual(n: &Nucleo, m: &M) {
     let bytes = n.estado().serializar();
     assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
-    let vuelta = nucleo::Estado::deserializar(&bytes, &reglas(false), &m.0.hash().to_string()).expect("la foto vuelve");
+    let vuelta = nucleo::Estado::deserializar(&bytes, &reglas(false), m.0.hash()).expect("la foto vuelve");
     assert_eq!(vuelta.serializar(), bytes);
 }

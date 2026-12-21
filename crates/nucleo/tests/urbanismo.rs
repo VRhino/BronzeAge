@@ -472,7 +472,7 @@ fn sitio_verde(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let p = m.campamentos()[i].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let q = comun::real::hacia(Punto::new(p.x, p.y), r as i64, g as i32);
+            let q = comun::real::hacia(Punto::new(p.x, p.y), r as i64, g);
             if n.viabilidad(q, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return q;
             }

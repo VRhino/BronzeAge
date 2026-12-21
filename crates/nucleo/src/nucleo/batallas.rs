@@ -20,6 +20,8 @@ use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
 use militar::{sumar, Carga as Mercancia};
 
+type SaqueoConResultado<'a> = Option<(&'a ResultadoDeBatalla, &'a [(u64, usize, Lado)])>;
+
 struct AntesDelCierre {
     heroe: u64,
     lado: Lado,
@@ -1641,7 +1643,7 @@ impl Nucleo {
                     }
                 }
                 let perdidos: Vec<usize> = perdidos.into_iter().filter(|&i| i < antes.len()).collect();
-                let robados: Vec<_> = perdidos.iter().map(|&i| antes[i].clone()).collect();
+                let robados: Vec<_> = perdidos.iter().map(|&i| antes[i]).collect();
                 let p = self.caer_caravana(t, k.id, Modalidad::Disputa, Some(&perdidos), cae);
                 (robados, p.carga_perdida)
             };
@@ -1689,7 +1691,7 @@ impl Nucleo {
         self.evento("ejercito.caravana_adjuntada", t, ejercito, None, vec![("caravana", id as i64), ("robada", 1)]);
     }
 
-    fn saqueo_de_batalla(&mut self, t: Instante, b: &Batalla, gana_el_bandido: bool, con: Option<(&ResultadoDeBatalla, &[(u64, usize, Lado)])>) {
+    fn saqueo_de_batalla(&mut self, t: Instante, b: &Batalla, gana_el_bandido: bool, con: SaqueoConResultado) {
         let res = con.map(|(r, _)| r);
         let participo = |h: u64| res.is_none_or(|r| r.por_heroe.iter().any(|x| x.heroe == h && x.participo));
         let defensores: Vec<u64> = self.participantes_del_lado(b, Lado::Defensor).iter().map(|p| p.heroe).filter(|&h| participo(h)).collect();
@@ -1707,17 +1709,14 @@ impl Nucleo {
 
     fn captura_de_batalla(&mut self, t: Instante, b: &Batalla) {
         let atacantes = self.columnas_del_bando(b, Lado::Atacante);
-        match &b.ticket.contexto {
-            &Contexto::CampamentoBandidos { campamento, .. } => {
-                let campamento = u64::from(campamento);
-                let Some((nivel, origen)) = self.estado.combate.bandidos.get(&campamento).map(|c| (c.nivel, c.origen)) else { return };
-                let heroes: Vec<u64> = self.participantes_del_lado(b, Lado::Atacante).iter().map(|p| p.heroe).collect();
-                let (recursos, _) = self.botin_de_los_heroes(heroes, origen, nivel, t);
-                self.repartir_en_columnas(&atacantes, &recursos);
-                self.destruir_bandidos(campamento, t);
-                self.experiencia_de_bandidos(t, b.ticket.atacante.faccion);
-            }
-            _ => {}
+        if let &Contexto::CampamentoBandidos { campamento, .. } = &b.ticket.contexto {
+            let campamento = u64::from(campamento);
+            let Some((nivel, origen)) = self.estado.combate.bandidos.get(&campamento).map(|c| (c.nivel, c.origen)) else { return };
+            let heroes: Vec<u64> = self.participantes_del_lado(b, Lado::Atacante).iter().map(|p| p.heroe).collect();
+            let (recursos, _) = self.botin_de_los_heroes(heroes, origen, nivel, t);
+            self.repartir_en_columnas(&atacantes, &recursos);
+            self.destruir_bandidos(campamento, t);
+            self.experiencia_de_bandidos(t, b.ticket.atacante.faccion);
         }
     }
 

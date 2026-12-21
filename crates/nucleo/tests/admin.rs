@@ -40,7 +40,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = m.campamentos()[i].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(Punto::new(c.x, c.y), r as i64, g as i32);
+            let p = comun::real::hacia(Punto::new(c.x, c.y), r as i64, g);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -54,7 +54,7 @@ fn en_tierra(m: &Mundo, centro: Punto, dx: Mil, dy: Mil) -> Punto {
     (0..100i64)
         .flat_map(|r| (0..8i64).map(move |k| (r, k)))
         .map(|(r, k)| {
-            comun::real::hacia(p, r as i64 * 2_000, (k * 45) as i32)
+            comun::real::hacia(p, r * 2_000, (k * 45) as i32)
         })
         .find(|q| m.transitable_en(q.x, q.y))
         .expect("hay tierra cerca")

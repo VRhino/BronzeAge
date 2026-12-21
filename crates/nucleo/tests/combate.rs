@@ -456,7 +456,9 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
         ("origen", Box::new(|c| c.bandidos.get_mut(&1).unwrap().origen = OrigenBandidos::Plaza(5))),
         ("bosque", Box::new(|c| c.bandidos.get_mut(&1).unwrap().bosque = None)),
         ("último saqueo", Box::new(|c| c.bandidos.get_mut(&1).unwrap().ultimo_saqueo = None)),
-        ("un campamento menos", Box::new(|c| drop(c.bandidos.remove(&4)))),
+        ("un campamento menos", Box::new(|c| {
+            c.bandidos.remove(&4);
+        })),
         ("origen interior", Box::new(|c| c.bandidos.get_mut(&5).unwrap().origen = OrigenBandidos::Descontento(4))),
         ("plaza del origen interior", Box::new(|c| c.bandidos.get_mut(&6).unwrap().origen = OrigenBandidos::Descontento(5))),
         ("contador de ids", Box::new(|c| c.siguiente_bandidos = 8)),
@@ -466,7 +468,9 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
         ("reintento de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().reintento_en = None)),
         ("cita de aparición de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().aparece_en = None)),
         ("cita de dispersión de descontento", Box::new(|c| c.descontento.get_mut(&4).unwrap().dispersa_en = None)),
-        ("plazos de descontento de otra plaza", Box::new(|c| drop(c.descontento.remove(&4)))),
+        ("plazos de descontento de otra plaza", Box::new(|c| {
+            c.descontento.remove(&4);
+        })),
         ("guarnición del pueblo", Box::new(|c| c.guarniciones.get_mut(&9).unwrap().escuadra.cantidad -= 1)),
         ("reposición de la guarnición", Box::new(|c| c.guarniciones.get_mut(&9).unwrap().repone_en = None)),
         ("héroe que destruyó", Box::new(|c| c.destruidos.get_mut(&6).unwrap().push(300))),
@@ -1070,7 +1074,7 @@ fn fertil(m: &Mundo, p: Punto) -> bool {
 }
 
 fn sitio_junto_a(n: &Nucleo, m: &Mundo, c: Punto, r: i64) -> Option<Punto> {
-    (0..36).map(|g| comun::real::hacia(c, r, (g * 10) as i32)).find(|&p| {
+    (0..36).map(|g| comun::real::hacia(c, r, g * 10)).find(|&p| {
         n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3 && !v.condenada) && fertil(m, p)
     })
 }
@@ -1363,7 +1367,7 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     let ahora = suyos(&e, a);
     assert_eq!(ahora.len(), por_plaza, "llegan de golpe los dos que faltaban");
     assert!(ahora.iter().all(|c| c.id != ca[0].id && c.id != ca[1].id));
-    assert!(e.n.estado().combate.reaparecen.get(&a).is_none());
+    assert!(!e.n.estado().combate.reaparecen.contains_key(&a));
     assert_eq!(reaparece(&e.n), None);
     let tiempos: Vec<i64> = hechos(&e.n, "bandidos.campamento_aparece").iter().filter(|h| h.2 == vec![a]).map(|h| h.0).collect();
     assert_eq!((tiempos.iter().filter(|&&x| x == 0).count(), tiempos.iter().filter(|&&x| x == t + 2 * HORA).count(), tiempos.len()), (por_plaza + 3, 2, por_plaza + 5), "al fundar, los diez y los tres fundacionales; a las 2 h, los dos repuestos");
@@ -1400,7 +1404,7 @@ fn al_fundar_la_plaza_recibe_tres_fundacionales_de_nivel_1_dentro_de_su_zona_que
     let destruido = hechos(&e.n, "combate.campamento_destruido");
     let h = destruido.iter().find(|h| dato(h, "campamento") == interiores[0].id as i64).expect("el fundacional cae");
     assert!(dato(h, "monedas") > 0 && dato(h, "madera") + dato(h, "piedra") + dato(h, "trigo") > 0, "{h:?}");
-    assert!(e.n.estado().combate.reaparecen.get(&a).is_none(), "no programa la oleada de los exteriores");
+    assert!(!e.n.estado().combate.reaparecen.contains_key(&a), "no programa la oleada de los exteriores");
     e.avanzar(3 * HORA);
     assert_eq!((de(&e, Fundacional(a)).len(), de(&e, Plaza(a)).len()), (2, por_plaza));
 }

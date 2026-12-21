@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acceso"
-version = "0.7.0"
+version = "0.7.1"
 dependencies = [
  "argon2",
  "contrato",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "asentamiento"
-version = "0.46.0"
+version = "0.46.1"
 dependencies = [
  "base",
  "serde_json",
@@ -64,7 +64,7 @@ checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
 name = "batch"
-version = "0.19.1"
+version = "0.19.2"
 dependencies = [
  "asentamiento",
  "base",
@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "combate"
-version = "0.25.0"
+version = "0.25.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -173,7 +173,7 @@ dependencies = [
 
 [[package]]
 name = "comercio"
-version = "0.23.1"
+version = "0.23.2"
 dependencies = [
  "asentamiento",
  "base",
@@ -188,7 +188,7 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 
 [[package]]
 name = "contrato"
-version = "0.80.0"
+version = "0.80.1"
 dependencies = [
  "prost",
  "prost-build",
@@ -294,7 +294,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "encuentros"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base",
 ]
@@ -500,7 +500,7 @@ dependencies = [
 
 [[package]]
 name = "informe"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "lanzador"
-version = "0.7.1"
+version = "0.7.2"
 dependencies = [
  "acceso",
  "base",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "militar"
-version = "0.26.0"
+version = "0.26.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -624,7 +624,7 @@ checksum = "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
 
 [[package]]
 name = "mundo"
-version = "0.9.0"
+version = "0.9.1"
 dependencies = [
  "contrato",
  "prost",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.127.0"
+version = "0.127.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -668,7 +668,7 @@ dependencies = [
 
 [[package]]
 name = "objetos"
-version = "0.6.0"
+version = "0.6.1"
 dependencies = [
  "base",
  "serde_json",
@@ -693,7 +693,7 @@ dependencies = [
 
 [[package]]
 name = "persistencia"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "base",
  "sha2",
@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "rutas"
-version = "0.6.1"
+version = "0.6.2"
 dependencies = [
  "base",
  "contrato",
@@ -1029,7 +1029,7 @@ dependencies = [
 
 [[package]]
 name = "servicio"
-version = "0.18.1"
+version = "0.18.2"
 dependencies = [
  "acceso",
  "asentamiento",
@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "servidor"
-version = "0.15.2"
+version = "0.15.3"
 dependencies = [
  "base",
  "contrato",
@@ -1142,7 +1142,7 @@ dependencies = [
 
 [[package]]
 name = "tecnologia"
-version = "0.7.2"
+version = "0.7.3"
 dependencies = [
  "asentamiento",
  "base",
@@ -1232,7 +1232,7 @@ dependencies = [
 
 [[package]]
 name = "trazado"
-version = "0.3.0"
+version = "0.3.1"
 dependencies = [
  "base",
 ]
@@ -1273,7 +1273,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vision"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base",
  "contrato",
