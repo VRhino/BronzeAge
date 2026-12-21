@@ -28,7 +28,7 @@ use rutas::Rutas;
 use servidor::{servir_con_http, ComandoSesion, Config, Http, PeticionHttp, RelojCompartido, RespuestaHttp, Servidor};
 use tokio::{sync::mpsc, task::JoinHandle};
 
-/// El artefacto de mundo: `ruta` si es un fichero; si es una carpeta, el primer `mundo-*.bin` que tenga.
+/// El artefacto de mundo: `ruta` si es un fichero; si es una carpeta, el único `mundo-*.bin` que tenga.
 pub fn buscar_mundo(ruta: &Path) -> io::Result<PathBuf> {
     if ruta.is_file() {
         return Ok(ruta.to_owned());
@@ -38,8 +38,14 @@ pub fn buscar_mundo(ruta: &Path) -> io::Result<PathBuf> {
         .map(|e| e.path())
         .filter(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("mundo-")) && p.extension().is_some_and(|x| x == "bin"))
         .collect();
-    candidatos.sort();
-    candidatos.into_iter().next().ok_or_else(|| io::Error::new(io::ErrorKind::NotFound, format!("no hay ningún mundo-*.bin en {}", ruta.display())))
+    match candidatos.len() {
+        0 => Err(io::Error::new(io::ErrorKind::NotFound, format!("no hay ningún mundo-*.bin en {}", ruta.display()))),
+        1 => Ok(candidatos.remove(0)),
+        _ => {
+            candidatos.sort();
+            Err(io::Error::new(io::ErrorKind::InvalidInput, format!("hay varios mundo-*.bin en {}: indica el fichero ({candidatos:?})", ruta.display())))
+        }
+    }
 }
 
 /// La ruta del artefacto de mundo, sin el hash.

@@ -9,7 +9,7 @@
 //! | `GET /v1/admin/registro/codigo` | `{ codigo }`: el código de invitación vigente (`null`: registro abierto) |
 //! | `PUT /v1/admin/registro/codigo` | `{ codigo }` (texto, o `null` para abrir el registro): lo cambia en caliente, hasta el próximo reinicio (luego vuelve `CODIGO_REGISTRO`) |
 //! | `POST /v1/admin/respaldos` | respaldo ahora: foto y copia de `mundo/` y `acceso/` en `<datos>/respaldos/<id>/`; `201` con el respaldo |
-//! | `GET /v1/admin/respaldos` | `{ respaldos: [...] }`, del más nuevo al más viejo |
+//! | `GET /v1/admin/respaldos` | `{ respaldos: [...] }`, del más nuevo al más viejo; uno dañado, `{ id, danado: true }` |
 //! | `GET /v1/admin/carga` | la medida de carga del actor: `{ activo, detalle, cada_s, ultima }`, con la última ventana de `cada_s` segundos (ver `Docs/Arquitectura/Medida_De_Carga.md`) |
 //! | `POST /v1/admin/carga` | `{ activo?, detalle? }` (booleanos): la enciende o la apaga en caliente, sin reiniciar; contesta como el `GET` |
 //! | `GET /v1/admin/trafico` | el modo tráfico: `{ activo, desde_ms, ahora_ms, total, por_mensaje, por_ambito, por_entidad, extras, jugadores }`, acumulados desde que se encendió (ver `Docs/Arquitectura/Medida_De_Carga.md`) |
@@ -111,7 +111,12 @@ impl Admin {
             .into_iter()
             .flatten()
             .flatten()
-            .filter_map(|e| serde_json::from_slice::<Value>(&std::fs::read(e.path().join("respaldo.json")).ok()?).ok())
+            .map(|e| {
+                std::fs::read(e.path().join("respaldo.json"))
+                    .ok()
+                    .and_then(|b| serde_json::from_slice::<Value>(&b).ok())
+                    .unwrap_or_else(|| json!({ "id": e.file_name().to_string_lossy(), "danado": true }))
+            })
             .collect();
         v.sort_by_key(|r| std::cmp::Reverse(r["creado_ms"].as_i64().unwrap_or(0)));
         v

@@ -135,7 +135,10 @@ async fn un_bot_entra_por_el_acceso_real_y_sigue_tras_un_reinicio() {
 }
 
 fn mundo_real() -> Option<std::path::PathBuf> {
-    servicio::buscar_mundo(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo")).ok()
+    let generador = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
+    let acordado: Value = serde_json::from_str(&std::fs::read_to_string(generador.join("mundo-acordado.json")).ok()?).ok()?;
+    let f = generador.join(format!("salida/mundo/mundo-{}.bin", acordado["hash"].as_str()?));
+    f.is_file().then_some(f)
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -292,6 +295,7 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     let (_, l) = pedir(dir, "GET", "/v1/admin/respaldos", Some(&jefa), None).await;
     assert_eq!(l["respaldos"].as_array().map(|a| a.len()), Some(1));
     assert_eq!(l["respaldos"][0]["id"], json!(id));
+    assert!(!copia.join("mundo").join(persistencia::CERROJO).exists());
     assert_eq!(pedir(dir, "DELETE", "/v1/admin/respaldos", Some(&jefa), None).await.0, 405);
     assert_eq!(pedir(dir, "GET", "/v1/admin/nada", Some(&jefa), None).await.0, 404);
 
@@ -425,7 +429,7 @@ fn per_01_el_nucleo_no_admite_ordenes_con_un_hueco() {
 }
 
 fn archivos_mundo(dir: &Path) -> std::collections::BTreeMap<std::path::PathBuf, Vec<u8>> {
-    std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file())
+    std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path()).filter(|p| p.is_file() && !p.ends_with(persistencia::CERROJO))
         .map(|p| (p.clone(), std::fs::read(p).unwrap())).collect()
 }
 
@@ -547,7 +551,7 @@ async fn svc_01_09_restaurar_recupera_cuentas_y_conserva_la_identidad() {
     std::fs::write(roto.join("respaldo.json"), "{").unwrap();
     let (estado, lista) = pedir(dir, "GET", ruta, token, None).await;
     assert_eq!(estado, 200);
-    assert_eq!(lista["respaldos"], json!([r]));
+    assert_eq!(lista["respaldos"], json!([r, { "id": "roto", "danado": true }]));
     let original = s.parar().await.unwrap().id_de_partida();
     assert_eq!(r["id_partida"], original);
     assert_eq!(r["hash_relieve"], serde_json::Value::Null);
@@ -620,4 +624,27 @@ fn svc_02_el_binario_falla_si_registra_error_de_apagado() {
     let salida = hijo.wait_with_output().unwrap();
     assert!(enviado && !salida.status.success());
     assert!(String::from_utf8_lossy(&salida.stderr).contains("error al apagar"));
+}
+
+#[test]
+fn svc_05_los_datos_exportan_distancia_nodo_y_cambian_de_version() {
+    let mut reglas = Reglas::default();
+    let antes = servicio::datos::datos_de_juego(&reglas);
+    reglas.territorio.distancia_nodo += 1;
+    let despues = servicio::datos::datos_de_juego(&reglas);
+    let v: Value = serde_json::from_slice(&despues.json).unwrap();
+    assert_eq!(v["reglas"]["territorio"]["distancia_nodo"], json!(reglas.territorio.distancia_nodo));
+    assert_ne!(antes.version, despues.version);
+}
+
+#[test]
+fn svc_06_una_carpeta_con_varios_mundos_exige_el_fichero() {
+    let d = tempfile::tempdir().unwrap();
+    let (a, b) = (d.path().join("mundo-a.bin"), d.path().join("mundo-b.bin"));
+    assert_eq!(servicio::buscar_mundo(d.path()).unwrap_err().kind(), std::io::ErrorKind::NotFound);
+    std::fs::write(&a, []).unwrap();
+    assert_eq!(servicio::buscar_mundo(d.path()).unwrap(), a);
+    std::fs::write(&b, []).unwrap();
+    assert_eq!(servicio::buscar_mundo(d.path()).unwrap_err().kind(), std::io::ErrorKind::InvalidInput);
+    assert_eq!(servicio::buscar_mundo(&b).unwrap(), b);
 }
