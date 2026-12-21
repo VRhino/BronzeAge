@@ -1,0 +1,7 @@
+caso;pr;prueba;main_1428dbe3;rama_windows
+DT-22;#126;dt_22_al_conectar_antes_del_primer_pulso_el_ticket_llega_una_vez_por_sesion;fallo;ok
+PER-12;#127;per_12_no_borra_temporales_ajenos;fallo;ok
+PER-05;#127;per_05_un_lote_fallido_exige_reabrir_antes_de_continuar;fallo;ok
+PER-04;#127;per_04_un_error_de_lectura_no_equivale_a_foto_corrupta;fallo;ok
+PER-13;#127;per_13_una_foto_publicada_se_puede_reabrir_tras_cierre_normal;ok con cierre normal;ok
+PER-11;#127;per_11_una_foto_rota_no_desplaza_un_respaldo_valido;fallo;ok
