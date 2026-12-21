@@ -103,15 +103,11 @@ impl Plan {
     /// Posición en `t`: antes del primer vértice, la del primero; después del último, la del último.
     pub fn posicion_en(&self, t: Instante) -> Option<Punto> {
         let (primero, ultimo) = (self.vertices.first()?, self.vertices.last()?);
-        if t < primero.en {
-            return Some(primero.p);
-        }
-        if t >= ultimo.en {
-            return Some(ultimo.p);
-        }
-        let i = self.vertices.partition_point(|v| v.en <= t); // primer vértice con en > t
-        let (a, b) = (self.vertices[i - 1], self.vertices[i]);
-        Some(interpolar(a, b, t))
+        Some(match self.tramo_en(t) {
+            Some((a, b)) => interpolar(a, b, t),
+            None if t < primero.en => primero.p,
+            None => ultimo.p,
+        })
     }
 
     /// Tramo `(a, b)` activo en `t` (para el cálculo de encuentros), o `None` si `t` está fuera.
@@ -187,7 +183,7 @@ impl Ritmo {
         // valor_en_t0 + por_minuto * dt / 60000 >= objetivo  →  dt = ceil((objetivo - valor_en_t0) * 60000 / por_minuto)
         let num = (objetivo as i128 - self.valor_en_t0 as i128) * MS_POR_MINUTO as i128;
         let den = self.por_minuto as i128;
-        let dt = if (num >= 0) == (den > 0) { (num.abs() + den.abs() - 1) / den.abs() } else { -(num.abs() / den.abs()) };
+        let dt = -(-num * den.signum()).div_euclid(den.abs());
         let t = self.t0 + dt as Instante;
         Some(t.max(desde))
     }
@@ -326,6 +322,36 @@ mod tests {
         assert_eq!(p.tramo_en(500), None);
         assert_eq!(p.tramo_en(1_000).unwrap().1.en, 11_000);
         assert_eq!(p.tramo_en(31_000), None);
+    }
+
+    #[test]
+    fn tiempos_iguales_y_extremos_en_tramo_y_posicion() {
+        let v = |x, en| Vertice { p: Punto::new(x, 0), en };
+        let (a, b, c, d, e, f) = (v(0, 10), v(1, 10), v(2, 20), v(3, 20), v(13, 30), v(14, 30));
+        let p = Plan::nuevo(1, vec![a, b, c, d, e, f]);
+        let visto = |t| (p.posicion_en(t).unwrap().x, p.tramo_en(t));
+        assert_eq!(visto(9), (0, None), "antes del primero rige el primero");
+        assert_eq!(visto(10), (1, Some((b, c))), "con instantes repetidos rige el último");
+        assert_eq!(visto(19), (1, Some((b, c))));
+        assert_eq!(visto(20), (3, Some((d, e))));
+        assert_eq!(visto(29), (12, Some((d, e))));
+        assert_eq!(visto(30), (14, None));
+        assert_eq!(visto(31), (14, None));
+        let solo = Plan::nuevo(1, vec![a]);
+        assert!([9, 10, 11].iter().all(|&t| solo.posicion_en(t) == Some(a.p) && solo.tramo_en(t).is_none()));
+    }
+
+    #[test]
+    fn instante_de_valor_es_el_primer_milisegundo_en_los_dos_sentidos() {
+        for por_minuto in [-90_000, -7, 7, 90_000] {
+            for distancia in [1, 2, 6, 7, 8, 90_000, 90_001] {
+                let r = Ritmo { valor_en_t0: 500_000, t0: 100, por_minuto, maximo: None, minimo: None };
+                let objetivo = 500_000 + distancia * por_minuto.signum();
+                let t = r.instante_de_valor(objetivo, 100).unwrap();
+                let llega = |t| if por_minuto > 0 { r.valor_en(t) >= objetivo } else { r.valor_en(t) <= objetivo };
+                assert!(llega(t) && !llega(t - 1), "{por_minuto} {distancia} {t}");
+            }
+        }
     }
 
     #[test]
