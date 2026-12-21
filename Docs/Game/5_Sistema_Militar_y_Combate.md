@@ -924,7 +924,7 @@ El detalle de datos del héroe está en `typescript-final:Docs/Coordinacion/01_M
 
 "Herido" es un estado del **Héroe**, no de sus escuadrones ni de su columna:
 
-- Lo sufre **todo héroe que Unity da por derrotado**: lo trae el resultado de la batalla (`derrotado`), y también quien sale a mitad de partida sin reaparecer, sea del bando que sea. En el combate con números (bot contra bot) quedan heridos todos los del bando que pierde.
+- Lo sufre **todo héroe que Unity da por derrotado y que participó**: lo trae el resultado de la batalla (`derrotado`), y también quien sale a mitad de partida sin reaparecer, sea del bando que sea. En el combate con números (bot contra bot) quedan heridos todos los del bando que pierde.
 - Dura **2 minutos** de tiempo de mundo.
 - Mientras dura, el héroe **no puede ser perseguido, no puede perseguir y no puede entrar en batallas**.
 - Como es por héroe, una columna se puede atacar mientras lleve algún héroe sano; los heridos no entran en esa batalla. Si todos los héroes de la columna están heridos, ningún jugador puede tocarla. Excepción: los bandidos sí pueden emboscarla, y se resuelve con números (la columna que pierde pierde sus caravanas; 5.15.1c; decisiones de Víctor, tercera ronda (2026-12-11)).

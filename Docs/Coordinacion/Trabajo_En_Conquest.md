@@ -42,7 +42,7 @@ Conquest tiene dos papeles:
    - **Muere donde no se reaparece:** que el héroe reaparezca lo decide el tipo de batalla. **En campo abierto no reaparece:** al morir sale (`eliminado`), herido y con sus bajas. En asedio, caravana, campamento de bandidos, saqueo de pueblo y avanzada reaparece, igual los héroes de los jugadores que los de la IA.
 9. **El resultado:** ganador, razón y objetivos.
    - Por escuadra: desplegados, supervivientes al cierre y muertos.
-   - Por héroe: si participó y si sobrevivió. **`derrotado` no se manda** (decisión del autor, 2026-11-12): el héroe gana o pierde con su bando, caiga o no en la batalla, y sin ese dato el motor hiere a los del bando perdedor ([`Batalla_Unity_Ciclo.md`](../Mechanics/Batalla_Unity_Ciclo.md) §9.1).
+   - Por héroe: si participó y si sobrevivió. **`derrotado` no se manda** (decisión del autor, 2026-11-12): el héroe gana o pierde con su bando, caiga o no en la batalla, y sin ese dato el motor hiere a los del bando perdedor que participaron ([`Batalla_Unity_Ciclo.md`](../Mechanics/Batalla_Unity_Ciclo.md) §9.1).
    - **Nada más** (D7, 2026-11-12): la experiencia y el botín los pone el motor (§7). `ResultadoEscuadra.xp_ganada` (5), `ResultadoHeroe.xp_ganada` (4) y `ResultadoHeroe.botin` (6) son `reserved`, y los mensajes `Botin` y `ObjetoBotin` ya no existen.
 10. **Rechazar el ticket** que traiga una tropa, una clase, un objeto o una versión de catálogo que no conozca. Las versiones van en `BattleRules`: `version_catalogo_tropas` (3, hoy 3: `VERSION_CATALOGO_TROPAS`), `version_catalogo_heroe` (4, la `version` de `CLASES_HEROE`, hoy `bronzeage-clases-1`) y `version_catalogo_objetos` (5, la de `OBJETOS`, hoy `bronzeage-objetos-1`, que sustituye a la fija `conquest-items-1`); los tres bloques se leen de `GET /v1/datos`.
 11. **IA:** maneja a los héroes con `controlador: bot` (también en bot contra bot) y a las escuadras sin héroe. Cada escuadra sin héroe sale con un capitán de la IA que no figura en el resultado (decisión del autor, 2026-11-12).
@@ -78,7 +78,7 @@ Conquest tiene dos papeles:
    - Cada tropa tiene su formación de reposo, la de seguir al héroe o pararse, con forma propia: unos granjeros van dispersos y unos hoplitas, juntos.
    - Conquest decide qué familias tiene cada tropa. Las familias son `reposo`, `linea`, `columna`, `dispersa`, `muro_escudos`, `testudo`, `cuadro` y `cuna`.
    - Solo se usan las de `formacionesPermitidas` del ticket. Se empieza en la de `formacion` si la tropa la tiene y, si no, en la de reposo.
-9. **La experiencia de escuadra la pone el motor** (D7): 4 por victoria y 2 por derrota a cada escuadra que entró (`MILITAR.experienciaUnityPorVictoria` y `experienciaUnityPorDerrota`). Conquest no la calcula ni la manda (`xp_ganada` es `reserved`). **Listo en el motor** (commit `c38ec28`).
+9. **La experiencia de escuadra la pone el motor** (D7): 4 por victoria y 2 por derrota a cada escuadra que entró y desplegó al menos un soldado (`desplegados` ≥ 1) (`MILITAR.experienciaUnityPorVictoria` y `experienciaUnityPorDerrota`). Conquest no la calcula ni la manda (`xp_ganada` es `reserved`). **Listo en el motor** (commit `c38ec28`).
 10. **El estandarte y el aspecto de cada escuadra** (`SquadSnapshot.estandarte`, 13, y `aspecto`, 14): viajan vacíos (D20). El motor no los guarda ni tiene orden para elegirlos hasta que haya un estandarte en el catálogo y arte (pendiente en `Docs/Mecanicas a desarrollar.md`). Conquest solo tiene que leerlos cuando lleguen.
 
 ## 3. El héroe: clases, atributos y nivel
