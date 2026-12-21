@@ -2,7 +2,7 @@
 
 [Plan vivo](Plan_de_Pruebas.md) · [Decisiones](Decisiones.md) · [Original](Plan_de_Pruebas_Original.md)
 
-**20 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R39, LAN-R2, SVC-R1 y NUC-R2.**
+**21 de diciembre de 2026 · revisión inicial sobre R29, actualizada con R40, LAN-R2, SVC-R1 y NUC-R2.**
 
 Este documento no cambia ningún veredicto del plan. Separa los casos por lo que le importan a una partida, para decidir en la fase 5 qué se arregla, qué se deja y qué es en realidad una regla nueva. La clasificación y la evidencia son independientes. Una prueba verde puede reproducir un defecto.
 
@@ -198,10 +198,10 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| COM-01 | Partida | Crítico de verdad: con órdenes normales en el mundo acordado, aceptar un trueque borra 30 de cobre que la caravana aún llevaba. |
-| COM-02 | Partida | Preparar un envío con carga a bordo la sustituye o sale con 530 sobre 500 de capacidad. |
-| COM-07 | Partida | Al cancelar en preparación se pierde lo que no cabe de vuelta. En tránsito se rechaza la cancelación. Aprobado conservar el excedente a bordo, punto 2. |
-| LOCAL-02 | Regla aprobada | Excluir caravanas cargadas hasta descargar o desechar. Al cancelar, el sobrante sigue a bordo. |
+| COM-01 | Partida | Crítico de verdad: con órdenes normales en el mundo acordado, aceptar un trueque borra 30 de cobre que la caravana aún llevaba. R40 · [PR #119](https://github.com/VRhino/BronzeAge/pull/119) en revisión. |
+| COM-02 | Partida | Preparar un envío con carga a bordo la sustituye o sale con 530 sobre 500 de capacidad. R40 · [PR #119](https://github.com/VRhino/BronzeAge/pull/119) en revisión. |
+| COM-07 | Partida | Al cancelar en preparación se pierde lo que no cabe de vuelta. En tránsito se rechaza la cancelación. Aprobado conservar el excedente a bordo, punto 2. R40 · [PR #119](https://github.com/VRhino/BronzeAge/pull/119) en revisión. |
+| LOCAL-02 | Regla aprobada | Excluir caravanas cargadas hasta descargar o desechar. Al cancelar, el sobrante sigue a bordo. R40 · [PR #119](https://github.com/VRhino/BronzeAge/pull/119) en revisión. |
 | COM-04, COM-05 | Regla | Hoy el trueque se liquida por lo transportado (lo cubren pruebas originales). Decisión aprobada: reputación por lo que llega, comisión y Camino Real solo por lo almacenado. Experiencia fija una vez por cumplimiento entre facciones distintas. |
 | COM-06 | Sin fallo | La transición intermedia no se demostró alcanzable en juego. |
 | COM-03, 08 a 17 | Sin fallo | Verdes, reglas actuales caracterizadas o inspección. |
@@ -210,7 +210,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| NUC-02 | Partida | Pasa al operar: se cambia una regla y se reinicia antes de la primera foto, y el registro se reproduce con reglas distintas sin aviso. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
+| NUC-02 | Partida | Pasa al operar: se cambia una regla y se reinicia antes de la primera foto, y el registro se reproduce con reglas distintas sin aviso. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
 | TEC-01 | Partida | Cambiar la sangría de una línea del documento de tecnologías aborta la carga. Falla con ruido al arrancar, no en silencio; menor. |
 | TEC-08 | Extremo, con aviso | Dato alterado: posiciones permutadas en memoria. Ojo: reordenar el catálogo de verdad con una partida viva sí cambiaría qué tecnología es cuál; lo protege hoy la huella de documentos. |
 | TEC-02, TEC-03 | Extremo | Puerta interior: índices 64 o 255 pasados a mano; el cargador ya limita a 64. |
@@ -389,10 +389,10 @@ Qué debe traer cada PR para pasar esa revisión:
 
 | Caso | Marca | Evidencia y criterio |
 |---|---|---|
-| SVC-01 | Partida | Restaurar en carpeta vacía cambia la identidad. Conservar partida.id y verificar modo y artefactos. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
-| SVC-02 | Partida | El proceso real sale con éxito tras fallar la compactación. No prueba pérdida de foto. Cruzar con NUC-03/04. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
-| SVC-03 | Partida | Alta entre dos cortes con núcleo simulado y acceso real. Coordinar el respaldo. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
-| SVC-04 | Partida | El error de lectura se confunde con ausencia. Bloquear si el relieve esperado falta o no coincide. Ver R34. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
+| SVC-01 | Partida | Restaurar en carpeta vacía cambia la identidad. Conservar partida.id y verificar modo y artefactos. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
+| SVC-02 | Partida | El proceso real sale con éxito tras fallar la compactación. No prueba pérdida de foto. Cruzar con NUC-03/04. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
+| SVC-03 | Partida | Alta entre dos cortes con núcleo simulado y acceso real. Coordinar el respaldo. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
+| SVC-04 | Partida | El error de lectura se confunde con ausencia. Bloquear si el relieve esperado falta o no coincide. Ver R34. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
 | SVC-05 | Partida | Cambiar distancia_nodo no cambia ni datos exportados ni versión. |
 | SVC-06 | Partida | Una carpeta con dos mundos selecciona por nombre. Validar selección al arrancar. |
 | SVC-07 | En observación | Espera mientras se retiene la respuesta. Falta medir el plazo externo y el efecto bajo carga. |
@@ -408,10 +408,10 @@ Qué debe traer cada PR para pasar esa revisión:
 
 | Caso | Marca | Evidencia y criterio |
 |---|---|---|
-| NUC-01 | Partida | Semilla distinta rechazada con registro solo, aceptada al cargar foto. Validar también la semilla al recuperar. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
-| NUC-02 | Partida | TEC-08 reproduce cambio de reglas antes de la primera foto. Con foto se rechaza y con reglas iguales se conserva el estado. Comprobar reglas antes de reproducir. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
-| NUC-03 | Partida | Al impedir crear foto-1 temporal, respaldar devuelve éxito sin foto nueva. Al retirar el obstáculo la misma foto se escribe. Exigir confirmación antes de publicar (SVC-01). R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
-| NUC-04 | Partida | El mismo fallo queda en stderr y apagar devuelve éxito. Propagarlo hasta el proceso (SVC-02). No se ha simulado la muerte del hilo. R39 · [PR #118](https://github.com/VRhino/BronzeAge/pull/118) en revisión. |
+| NUC-01 | Partida | Semilla distinta rechazada con registro solo, aceptada al cargar foto. Validar también la semilla al recuperar. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
+| NUC-02 | Partida | TEC-08 reproduce cambio de reglas antes de la primera foto. Con foto se rechaza y con reglas iguales se conserva el estado. Comprobar reglas antes de reproducir. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
+| NUC-03 | Partida | Al impedir crear foto-1 temporal, respaldar devuelve éxito sin foto nueva. Al retirar el obstáculo la misma foto se escribe. Exigir confirmación antes de publicar (SVC-01). R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
+| NUC-04 | Partida | El mismo fallo queda en stderr y apagar devuelve éxito. Propagarlo hasta el proceso (SVC-02). No se ha simulado la muerte del hilo. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
 | NUC-05 | Partida | AvanzarHasta(10000) por administración deja cambios en 0, 0, 2000, 0 ms. El reloj sí llega a 10000. Corregir el instante de cierre y comprobar plazos por separado. |
 | NUC-06 | Partida | WebSocket de administración, dos altas distintas con ID vacío. La primera se acepta y la segunda figura duplicada. Con clave propia entra. Rechazo aprobado. Verificar compatibilidad de clientes. |
 | NUC-07 | Partida | Canal real de Principal con 1024 encargos y receptor detenido en prueba. El envío siguiente sigue pendiente a 250 ms. Falta medir frecuencia real. No descartar pasos, resincronizar la réplica afectada. |

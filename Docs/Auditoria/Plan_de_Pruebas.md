@@ -1,10 +1,10 @@
 # BronzeAge · Plan de pruebas y registro de continuidad
 
-**20 de diciembre de 2026 · Revisión 39 · Responsable de decisiones de diseño: Víctor**
+**21 de diciembre de 2026 · Revisión 40 · Responsable de decisiones de diseño: Víctor**
 
 ## Leer primero al retomar
 
-- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 fusionados en #116. ACC-01 fusionado en #117. NUC-01 a 04 y SVC-01 a 04 en [PR #118](https://github.com/VRhino/BronzeAge/pull/118), pendiente de revisión independiente. El siguiente bloque previsto es comercio (COM-01, 02, 07 y Desechar). [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
+- **Punto de reanudación.** Fase 5 en curso. QA fusionado en #115. PER-01 a 03 fusionados en #116. ACC-01 fusionado en #117. NUC-01 a 04 y SVC-01 a 04 fusionados en #118. COM-01, 02, 07 y Desechar en [PR #119](https://github.com/VRhino/BronzeAge/pull/119), pendiente de revisión independiente. El siguiente bloque previsto es BAT-01, BAT-02 y LAN-01 a 06. [Acuerdos R34 y R36](Decisiones.md), [deuda D-233](Consolidacion.md), [criba](Criba_de_Casos.md) y [original](Plan_de_Pruebas_Original.md). Las rondas históricas conservan el estado que tenían al medirse. Los acuerdos posteriores prevalecen para las correcciones.
 - **Referencia.** [VRhino/BronzeAge](https://github.com/VRhino/BronzeAge/tree/c3332d6a6af49c1a337fe5474fea0b51e6471499) en `c3332d6a6af49c1a337fe5474fea0b51e6471499`, coincidente con main al consultar. Si cambia la revisión, guardar los resultados por separado y revisar las diferencias antes de compararlos.
 - **Alcance autorizado.** Entregar cada bloque en un PR separado desde main. Aplicar las [reglas de la casa](Criba_de_Casos.md#reglas-de-la-casa-para-las-fases-5-a-7) y los [acuerdos R36](Decisiones.md#r36--entrega-y-alcance-de-fase-5). Mantener intacta la referencia de fase 4 y registrar por separado los cambios de cada bloque.
 - **Acuerdos.** Preservar el comportamiento correcto. Demostrar cada defecto reproducible con una prueba que falle por la causa buscada. Revisar con Víctor las decisiones contraintuitivas antes de fijar la expectativa o tocar el comentario asociado. Conservar restos temporales y de recursos. Revisar por separado pérdidas por capacidad.
@@ -28,7 +28,7 @@ Lee primero este bloque y el último registro de continuidad. Trabaja sobre el r
 | 2 | Línea base original con entorno, nombres, estados y registros archivados | Completada en c3332d6a |
 | 3 | Una pasada por crate con auditoría, cambios de pruebas y ejecución | Primera pasada de 25 bloques. Acuerdos R34 |
 | 4 | Batería ampliada congelada y comparación con el original | [Cerrada · R34](Resultados/fase4/) |
-| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER y ACC-01 fusionados. Núcleo y servicio en revisión R39 |
+| 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER, ACC-01 y primer bloque de núcleo y servicio fusionados. Comercio en revisión R40 |
 | 6 | Refactorización y limpieza de comentarios en cambios separados | Pendiente |
 | 7 | Validación integral contra ambas referencias y cierre | Pendiente |
 
@@ -719,6 +719,20 @@ Original mide 15 binarios de integración antes de añadir pruebas. Ampliada rep
 - NUC-05 a 08 y 35. El historial retrocede tras un salto de reloj. Se acepta el primer ID vacío y se confunde el segundo con un reintento. El reintento de un alta pierde la referencia creada. Con receptor detenido o cerrado se reproduce bloqueo o pánico del emisor. Inyección controlada, no medición de incidencia en el servidor real.
 - NUC-18. El lote mixto diverge de la serie. Solo se localizó uso de la API en ejemplo y pruebas. Mantener como extremo hasta decidir en fase 5. NUC-36 confirma la cota superior del contrato.
 - Los otros casos se revisaron por código, documentación y pruebas relacionadas. Quedan en observación los que necesitan medir carga o demostrar una secuencia jugable. No se han modificado reglas, producción ni pruebas anteriores.
+
+### R40 · Cierre de núcleo y servicio, comercio y Desechar
+
+21 de diciembre de 2026. La [PR #118](https://github.com/VRhino/BronzeAge/pull/118) se integró en `68d8abba`. La [corrección final](https://github.com/VRhino/BronzeAge/commit/76aaaa89) sincroniza el registro aunque falle la foto al apagar e intenta retirar el directorio si falla una copia. Si la apertura de relieve o partida.id devuelve NotFound por un enlace roto se trata como ausencia. Sigue siendo necesario el relieve esperado por BAN91.
+
+**COM-01, COM-02, COM-07 y LOCAL-02.** [PR #119](https://github.com/VRhino/BronzeAge/pull/119) desde `fase5/comercio` en `e7e71aad`. Comercio 0.23.0, núcleo 0.122.0 y contrato 0.78.0. Se conserva BAN91. Aplicación de R34 y R36.
+
+- El reparto excluye caravanas con carga y la preparación manual se rechaza antes de reservar recursos. Al cancelar en preparación se devuelve lo que cabe de cada recurso. El resto sigue a bordo. En tránsito se mantiene el rechazo. Al descargar o desechar la última línea se comprueban los trueques pendientes si está disponible y sin reserva manual.
+- La orden 270, subcódigo 206/78, permite confirmar la destrucción de una cantidad exacta o todo un recurso sin compensación ni aviso. Se aplica al carro propio, al común por el Líder y a las caravanas de la flota por la autoridad logística de origen. Se bloquea en batalla. Vaciar no cambia la marcha. Al ordenar volver a una aparcada, solo vuelve al instante si no lleva carga ni escolta. La caravana de Fundación tiene una lógica independiente.
+- [Comparación dirigida](Resultados/fase5-com/comercio.csv). Comando sobre la base con las pruebas trasplantadas, `cargo test --profile suite -p comercio --test flujo -p nucleo --test a_mano --no-fail-fast -- com_0` con `CARGO_INCREMENTAL=0`. Fallaron cinco y pasó el recorrido con vehículo vacío. En el mundo acordado el trueque redujo el cobre total de 3.230 a 3.200 y al cancelar faltaban las siete unidades que no cabían. Los dos casos nuevos de Desechar no existían sobre la base. También se ampliaron pruebas existentes de cancelación, reutilización, reintento, permisos, sesión, escolta y codificación.
+- Windows 11 con mundo y relieve de semilla 42. `node scripts/suite.mjs`, 157 binarios, 3.076 aprobadas, 0 fallidas y 18 ignoradas. Frente a los registros de R39 se mantienen 3.086 nombres y estados y se añaden ocho aprobadas. Frente a fase 4 se mantienen 3.054 de las 3.056 originales y las otras dos se sustituyeron en PER-03. Tras recolocar un comentario del proto pasó `cargo check --profile suite -p contrato -p nucleo`.
+- En los repositorios consumidores queda regenerar el contrato para TS, Conquest y BotsBrain y presentar la confirmación antes de enviar la orden. Ver contrato 05 §6 y coordinación 08.
+
+Siguiente bloque después de la integración, BAT-01, BAT-02 y LAN-01 a 06. Se mantienen aparte la redundancia LAN-R2 y la captura de carros D-233.
 
 ### R39 · Cierre de ACC-01 y entrega conjunta de núcleo y servicio
 
