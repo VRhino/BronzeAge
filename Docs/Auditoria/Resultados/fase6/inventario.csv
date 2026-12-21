@@ -9,10 +9,10 @@ BASE-07;M;Inconsistencia con vértices simultáneos;1584;;Resuelta;;;#130;main d
 BASE-08;M;Desbordamiento en operaciones de redondeo;1585;;Sin asignar a F6;;;;
 BASE-09;M;Reanudación del reloj sin comprobar su estado;1586;;Sin asignar a F6;;;;
 BASE-10;M;Conversión insegura de vencimientos;1587;;Sin asignar a F6;;;;
-BASE-11;B;Fórmula de división difícil de mantener;1588;D01;En curso;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;instante_de_valor con techo en una línea, prueba de primer milisegundo (base 0.2.1)
+BASE-11;B;Fórmula de división difícil de mantener;1588;D01;Resuelta;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;main 575a8b0f, instante_de_valor con techo en una línea, prueba de primer milisegundo (base 0.2.1)
 BASE-12;B;Generación aleatoria con límite cero;1589;;Resuelta;;;#139;main 1a7bc7df; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
 BASE-13;B;Cobertura insuficiente del determinismo;1590;;Sin asignar a F6;;;;
-BASE-14;B;Duplicación de la búsqueda de tramos;1591;D01;En curso;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;posicion_en sobre tramo_en, prueba de tiempos iguales y extremos (base 0.2.1)
+BASE-14;B;Duplicación de la búsqueda de tramos;1591;D01;Resuelta;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;main 575a8b0f, posicion_en sobre tramo_en, prueba de tiempos iguales y extremos (base 0.2.1)
 CON-01;A;Serialización/reconstrucción excesivas;1599;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;Huella y máscara 4-34 µs
 CON-02;A;Comparación cuadrática;1600;;Sin asignar a F6;;;;
 CON-03;A;Máscara duplicada puede borrar información;1601;;Sin asignar a F6;;;;
@@ -60,9 +60,9 @@ PER-14;M;Invariantes del diario protegidas parcialmente;1656;D06;Conservar;Revis
 PER-15;M;Duplicación silenciosa de secuencias;1657;;Sin asignar a F6;;;;
 PER-16;M;Ausencia de garantía interna de escritor único;1658;;Resuelta;Cerrojo de fichero en mundo/, soltado al apagar;Segundo abrir da WouldBlock; tras soltar se recupera;main 49680112; pruebas del caso en verde (suite nube 3.115/1/18 con DT-22 ajena; Windows 3.116/0/18);
 PER-17;M;Validación insuficiente de entradas del diario;1659;;Sin asignar a F6;;;;
-PER-18;B;Implementación manual de CRC32;1660;D06;En curso;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;#142;Prueba crc32_da_el_vector_de_ieee_802_3
+PER-18;B;Implementación manual de CRC32;1660;D06;Resuelta;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;#142;main 575a8b0f, Prueba crc32_da_el_vector_de_ieee_802_3
 PER-19;B;Copias innecesarias durante la lectura;1661;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;Página de 1.000: <1 ms
-PER-20;B;Números mágicos distribuidos por el formato binario;1662;D06;En curso;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;#142;diario::leer usa CABECERA y FIJO (persistencia 0.4.1)
+PER-20;B;Números mágicos distribuidos por el formato binario;1662;D06;Resuelta;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;#142;main 575a8b0f, diario::leer usa CABECERA y FIJO (persistencia 0.4.1)
 PER-21;B;Complejidad del método de paginación;1663;D06;Conservar;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;#142;pagina 0,2-0,8 ms con 100.000 y 1 M
 PER-22;B;Operaciones innecesariamente costosas sobre vectores;1664;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;remove(0) quita una sola entrada de guarda
 MUN-01;A;Parcelas cuya pertenencia geográfica al bosque no se valida;1672;;Sin asignar a F6;;;;
@@ -106,7 +106,7 @@ RUT-13;M;Suavizado cuadrático;1716;M02;Conservar;Medir búsquedas y tamaños re
 RUT-14;M;Red comercial completa;1717;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;factor_minimo 1,4-149 µs frente a ~16 ms por ruta
 RUT-15;M;Posible colisión de claves de caché;1718;;Sin asignar a F6;;;;
 RUT-16;M;Heurística no admisible por costes;1719;;Resuelta;;;#131;main b1778d29; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
-RUT-17;M;Desconexión entre ruta y plan;1720;D02;En curso;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#142;Camino::a_plan delega en a_plan_por_minuto, huella igual en 808 rutas (rutas 0.6.1)
+RUT-17;M;Desconexión entre ruta y plan;1720;D02;Resuelta;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#142;main 575a8b0f, Camino::a_plan delega en a_plan_por_minuto, huella igual en 808 rutas (rutas 0.6.1)
 RUT-18;M;Suavizado elimina vértices críticos;1721;;Sin asignar a F6;;;;
 RUT-19;M;Desbordamientos en operaciones geométricas y temporales;1722;;Sin asignar a F6;;;;
 RUT-20;M;Vértices diferentes con el mismo instante;1723;;Sin asignar a F6;;;;
@@ -115,11 +115,11 @@ RUT-22;M;Recorrido de todos los obstáculos por petición;1725;M02;Aplazada;Medi
 RUT-23;M;Memoria de trabajo dimensionada sin validación;1726;;Sin asignar a F6;;;;
 RUT-24;M;Penalizar un obstáculo no garantiza evitarlo;1727;;Resuelta;;;#133;main a6c961d1; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
 RUT-25;B;Función principal de búsqueda excesivamente extensa;1728;D02;Aplazada;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#142;Hasta decidir DT-20
-RUT-26;B;Duplicación de consultas espaciales;1729;D02;En curso;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#142;enganches usa para_nodos_a, misma huella
+RUT-26;B;Duplicación de consultas espaciales;1729;D02;Resuelta;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#142;main 575a8b0f, enganches usa para_nodos_a, misma huella
 RUT-27;B;Asignaciones temporales dentro de las búsquedas;1730;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;Escritorio reutilizado: 36-42 reservas por ruta
-RUT-28;B;Cálculo repetido de la heurística;1731;D02;En curso;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#142;buscar usa la heurística de la cola, misma huella
-RUT-29;B;Constantes de precisión y escala repetidas;1732;D02;En curso;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#142;UNO en hasta_el_contorno, clave_arista en base (DT-08)
-RUT-30;B;Tests dependientes de artefactos externos;1733;D08;En curso;Revisar consumidores en scripts, binarios, características, API y pruebas antes de retirar;Evidencia de consumidores o retirada aislada con cobertura equivalente;#142;suite.mjs pasa --show-output y ve los «se omite» (DT-01)
+RUT-28;B;Cálculo repetido de la heurística;1731;D02;Resuelta;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#142;main 575a8b0f, buscar usa la heurística de la cola, misma huella
+RUT-29;B;Constantes de precisión y escala repetidas;1732;D02;Resuelta;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#142;main 575a8b0f, UNO en hasta_el_contorno, clave_arista en base (DT-08)
+RUT-30;B;Tests dependientes de artefactos externos;1733;D08;Resuelta;Revisar consumidores en scripts, binarios, características, API y pruebas antes de retirar;Evidencia de consumidores o retirada aislada con cobertura equivalente;#142;main 575a8b0f, suite.mjs pasa --show-output y ve los «se omite» (DT-01)
 RUT-31;B;Concentración de responsabilidades en un único archivo;1734;D02;Aplazada;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#142;Hasta decidir DT-20
 ENC-01;A;La saturación aritmética puede ocultar encuentros;1742;;Sin asignar a F6;;;;
 ENC-02;A;Desbordamiento en intercepciones;1743;;Sin asignar a F6;;;;
@@ -180,11 +180,11 @@ TER-08;M;Unión de zonas cuadrática;1811;M02;Conservar;Medir búsquedas y tama�
 TER-09;M;Precisión al elegir parcelas;1812;;Resuelta;;;#131;main b1778d29; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 TER-10;M;Barrido de nodos durante fundación;1813;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;89 µs con 2.000 plazas y 10.000 nodos
 TER-11;M;Distancia de fundación comentada de 12 frente a 10;1814;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
-TER-12;B;Comprobación de pertenencia duplicada;1815;D01;En curso;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;Disco::contiene en en_zona y validar (territorio 0.6.1)
+TER-12;B;Comprobación de pertenencia duplicada;1815;D01;Resuelta;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;main 575a8b0f, Disco::contiene en en_zona y validar (territorio 0.6.1)
 TER-13;B;Funciones geométricas con responsabilidades mezcladas;1816;D01;Conservar;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;Regla exacta y dibujo ya en funciones separadas
 TER-14;B;Conversión de usize a u32 sin comprobar;1817;;Sin asignar a F6;;;;
 TER-15;B;Estructuras públicas sin invariantes;1818;;Sin asignar a F6;;;;
-TER-16;B;Criterio geométrico duplicado;1819;D01;En curso;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;Mismo cambio que TER-12, la_zona_dibujada_es_la_de_la_regla
+TER-16;B;Criterio geométrico duplicado;1819;D01;Resuelta;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;main 575a8b0f, Mismo cambio que TER-12, la_zona_dibujada_es_la_de_la_regla
 TER-17;B;Nombres imprecisos en pruebas;1820;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
 TER-18;B;Historial de decisiones en comentarios;1821;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
 TRA-01;A;Alta económica aunque falle la colocación física;1829;;Sin asignar a F6;;;;
@@ -206,7 +206,7 @@ TRA-16;M;Validación cuadrática;1844;M02;Conservar;Medir búsquedas y tamaños 
 TRA-17;M;Límite cero admite un primer paso;1845;;Sin asignar a F6;;;;
 TRA-18;M;Ventana física independiente de la configuración;1846;;Sin asignar a F6;;;;
 TRA-19;M;Conectividad validada según la rama;1847;;Sin asignar a F6;;;;
-TRA-20;M;Pruebas de murallas filtran ciudades problemáticas;1848;D08;En curso;Revisar consumidores en scripts, binarios, características, API y pruebas antes de retirar;Evidencia de consumidores o retirada aislada con cobertura equivalente;#142;tests/muralla.rs nombra la ciudad que no se amuralla y exige ≥190 (solo pruebas)
+TRA-20;M;Pruebas de murallas filtran ciudades problemáticas;1848;D08;Resuelta;Revisar consumidores en scripts, binarios, características, API y pruebas antes de retirar;Evidencia de consumidores o retirada aislada con cobertura equivalente;#142;main 575a8b0f, tests/muralla.rs nombra la ciudad que no se amuralla y exige ≥190 (solo pruebas)
 TRA-21;M;Garantías contradictorias sobre puertas irregulares;1849;;Sin asignar a F6;;;;
 TRA-22;M;Documentación de LAYOUT_VERSION 3 frente a constante 7;1850;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#131;main b1778d29; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 TRA-23;M;Conversiones y operaciones numéricas sin protección;1851;;Sin asignar a F6;;;;
@@ -261,13 +261,13 @@ COM-11;M;Dependencia del orden de caravanas para el reparto;1920;;Sin asignar a 
 COM-12;M;Comprobaciones de transiciones distribuidas;1921;D04;Conservar;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;Cada método guarda su precondición y pasa por transicion_valida, flota.rs solo cupos (DT-05)
 COM-13;M;Dudas de conquista y caravanas en batalla todavía documentadas;1922;;Sin asignar a F6;;;;
 COM-14;B;`caravana.rs` concentra 2.113 líneas;1923;D04;Conservar;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;1.171 líneas de producción de una entidad y su máquina de estados
-COM-15;B;Redondeos económicos dispersos;1924;D04;En curso;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;caravana.rs: cuatro copias pasan a porcion (comercio 0.23.1)
+COM-15;B;Redondeos económicos dispersos;1924;D04;Resuelta;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;main 575a8b0f, caravana.rs: cuatro copias pasan a porcion (comercio 0.23.1)
 COM-16;B;Clonaciones de almacenes y colecciones completas;1925;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;mide_clonar_caravana_y_almacen: caravana 1,7 µs, almacén 55 ns
 COM-17;B;Referencias históricas y comentarios narrativos;1926;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
 TEC-01;A;Los identificadores dependen de la indentación del documento;1934;;Resuelta;;;#131;main b1778d29; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 TEC-02;M;Límite físico de 64 tecnologías;1935;;Sin asignar a F6;;;;
 TEC-03;M;Identificadores públicos que permiten desplazamientos inválidos;1936;;Sin asignar a F6;;;;
-TEC-04;M;Parámetros enteros leídos mediante conversiones desde `f64`;1937;D03;En curso;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;#142;Enteros de tecnologia/datos.rs por entero (tecnologia 0.7.2)
+TEC-04;M;Parámetros enteros leídos mediante conversiones desde `f64`;1937;D03;Resuelta;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;#142;main 575a8b0f, Enteros de tecnologia/datos.rs por entero (tecnologia 0.7.2)
 TEC-05;M;Posible división por cero en la generación de aedas;1938;;Sin asignar a F6;;;;
 TEC-06;M;Diferencia entre contadores y récords garantizada solo en debug;1939;;Sin asignar a F6;;;;
 TEC-07;M;Umbrales de logros y contadores sin protección aritmética;1940;;Sin asignar a F6;;;;
@@ -295,7 +295,7 @@ MIL-06;M;Reposición admite cantidades no positivas;1975;;Sin asignar a F6;;;;
 MIL-07;M;Velocidad toma al héroe como alternativa;1976;;Sin asignar a F6;;;;
 MIL-08;M;Nivel superior al límite físico;1977;;Sin asignar a F6;;;;
 MIL-09;M;Dependencia de colecciones externas para comprobar pertenencia de escuadras;1978;;Sin asignar a F6;;;;
-MIL-10;M;Diferencias entre sucesión militar pura y sucesión en el núcleo;1979;D04;En curso;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;separarse usa Columna::sucesor (militar 0.25.1)
+MIL-10;M;Diferencias entre sucesión militar pura y sucesión en el núcleo;1979;D04;Resuelta;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;main 575a8b0f, separarse usa Columna::sucesor (militar 0.25.1)
 MIL-11;B;Clonaciones completas de columnas;1980;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;mide_clonar_una_columna: 0,5 µs (100 participantes, 800 escuadras)
 MIL-12;B;Cálculos repetidos de experiencia acumulada;1981;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;mide_experiencia_para_nivel: 0,15-4,4 µs, ~9 ms con 2.000 héroes
 MIL-13;B;Valores de balance en comentarios;1982;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
@@ -364,7 +364,7 @@ NUC-09;A;Cola de fotos y crónica sin límite de mensajes;2079;;Sin asignar a F6
 NUC-10;A;Compra en destino cuenta como importación antes de entregar;2080;;Sin asignar a F6;;;;
 NUC-11;M;Concentración de responsabilidades en Comando;2081;D05;Aplazada;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;Partir comando.rs movería comentarios (lint regla 1), retomar tras la ola 2
 NUC-12;M;Clasificación de órdenes repartida entre varios métodos;2082;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;autoriza e implicados clasifican cada orden, matriz ya probada
-NUC-13;M;Codificación y decodificación manuales deben evolucionar juntas;2083;D05;En curso;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;cada_comando_..._da_la_vuelta_por_el_registro (268 comandos)
+NUC-13;M;Codificación y decodificación manuales deben evolucionar juntas;2083;D05;Resuelta;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;main 575a8b0f, cada_comando_..._da_la_vuelta_por_el_registro (268 comandos)
 NUC-14;M;Lista manual de órdenes que bloquea una mudanza;2084;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;Lista manual ya con shortcut
 NUC-15;M;Rechazar limpia marcas pero no revierte mutaciones arbitrarias;2085;;Sin asignar a F6;;;;
 NUC-16;M;Bits del número de carros codifican clase y bando;2086;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;Bits 61 y 62 con constantes y shortcut, simétricos
@@ -388,7 +388,7 @@ NUC-33;M;Fallo de incorporación automática queda hasta otro aviso;2103;;Sin as
 NUC-34;M;Cuentas de flujo caducadas retenidas hasta otro intercambio;2104;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;~20.000 cuentas con 30 Facciones, <1 MB (cálculo)
 NUC-35;M;Respuesta duplicada sin referencias a entidades creadas;2105;;Sin asignar a F6;;;;
 NUC-36;M;Versión esperada futura admitida;2106;;Sin asignar a F6;;;;
-NUC-37;B;Historial de formatos retirados junto a BAN90;2107;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#142;Historial BAN12..BAN92 a Arquitectura 13 §6 (DT-16)
+NUC-37;B;Historial de formatos retirados junto a BAN90;2107;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#142;main 575a8b0f, Historial BAN12..BAN92 a Arquitectura 13 §6 (DT-16)
 NUC-38;B;Fases de desarrollo en documentación operativa;2108;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
 NUC-39;B;Fechas editoriales dispersas;2109;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
 NUC-40;B;Funciones de muchos argumentos con excepciones de Clippy;2110;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;too_many_arguments sin fallo
@@ -410,7 +410,7 @@ SVC-06;M;Selección alfabética si se entrega una carpeta con varios mundos;2132
 SVC-07;M;Espera administrativa sin plazo propio;2133;M03;Aplazada;Medir latencia, memoria retenida y saturación antes de limitar o indexar;Carga reproducible, recuperación sin perder respuestas ni alterar FIFO;#142;Retomar con la prueba de saturación (2.000 sesiones), un plazo cambiaría el comportamiento
 SVC-08;B;Límites de chat y órdenes fijados al arrancar;2134;D03;Conservar;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;#142;Cada límite una vez en servicio::arrancar
 SVC-09;B;Listado omite respaldos ilegibles;2135;;Resuelta;Listar el respaldo dañado como { id, danado: true };Respaldo con respaldo.json roto aparece al final;#124;main 49680112; pruebas del caso en verde (suite nube 3.115/1/18 con DT-22 ajena; Windows 3.116/0/18)
-SVC-10;B;Parser de bloques usa panic y admite sobrescritura de nombres;2136;D03;En curso;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;#142;Aserción de bloques sin nombre repetido en los_datos_de_juego_llevan_todos_los_documentos_con_bloques
+SVC-10;B;Parser de bloques usa panic y admite sobrescritura de nombres;2136;D03;Resuelta;Contrastar lectores con bloque_de y num. Separar carga, validación y reglas;Mismos datos válidos, huellas y diagnósticos de bloques inválidos;#142;main 575a8b0f, Aserción de bloques sin nombre repetido en los_datos_de_juego_llevan_todos_los_documentos_con_bloques
 LAN-01;A;Try_send fallido deja mensajes pendientes hasta reconexión;2144;;Sin asignar a F6;;;;
 LAN-02;A;Ticket sin puerto pierde incorporaciones al faltar en batallas;2145;;Sin asignar a F6;;;;
 LAN-03;A;Reenvío de incorporaciones sin deduplicar secuencias;2146;;Sin asignar a F6;;;;

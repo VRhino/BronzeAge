@@ -84,9 +84,12 @@ LAN-R2 y D-233 mantienen su calendario de diseño. Tampoco se incorporan a limpi
 
 Ocho líneas por crates sobre main 11bd6213, sin cambio de comportamiento. Suite en Windows 3.217 bien, 0 mal, 44 ignoradas. Estado de cada caso en el [registro](Resultados/fase6/inventario.csv) con `pr_seguimiento` #142.
 
-- **En curso hasta fusionar:** DT-01, DT-06, DT-08, DT-09, DT-10 (uno por crate), DT-12, DT-13 (error HTTP), DT-16, DT-17, DT-19 y DT-21.
+Fusionada en main 575a8b0f el 21-12.
+
+- **Resueltas:** DT-01, DT-06, DT-08, DT-09, DT-10 (uno por crate), DT-12, DT-13 (error HTTP), DT-16, DT-17, DT-19 y DT-21.
 - **Conservar con medición o búsqueda:** DT-02, DT-03, DT-05, DT-07, DT-11, DT-13 (`var`), DT-14, DT-23, DT-24 y DT-27. DT-18 se probó: no hay fallo.
-- **Pendiente del autor:** DT-20 (opciones en `/mnt/project-files/motor/fase6/DT-20-opciones.md`, recomendada B) y la lista de excepciones de comentarios de la ola 2 (E01).
+- **Decidido por el autor (21-12):** DT-20 opción B (un solo dueño de la rejilla en `mundo`, `rutas` sin copia, sin cambiar el muestreo de `coste_recto`) y comentarios opción B (quitar el 99,7 %: quedan los `shortcut:` y unas 8 líneas de invariantes; las descripciones de rechazos se escriben a mano en 07_Catalogo y la prueba solo comprueba códigos y constantes). Se hacen en la ola 2.
+- **Antes de la ola 2 (decidido por el autor):** arreglar DT-28, DT-29, DT-30 y NUC-28 en una PR.
 - **Sin tocar, cambian comportamiento:** DT-25, DT-26, DT-28 a DT-30 y NUC-28.
 
 ## Comentarios y atajos
