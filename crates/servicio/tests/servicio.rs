@@ -208,6 +208,10 @@ fn los_datos_de_juego_llevan_todos_los_documentos_con_bloques() {
     let v: Value = serde_json::from_slice(&d.json).unwrap();
     let incluidos: Vec<String> = v["documentos"].as_object().unwrap().keys().cloned().collect();
     assert_eq!(incluidos, con_bloques, "un documento de Mechanics con bloques nuevo va en servicio::datos::DOCUMENTOS");
+    for nombre in &con_bloques {
+        let doc = std::fs::read_to_string(dir.join(format!("{nombre}.md"))).unwrap();
+        assert_eq!(v["documentos"][nombre].as_object().unwrap().len(), doc.matches("<!-- parametros:").count(), "{nombre}: dos bloques con el mismo nombre");
+    }
     assert_eq!(d.version, servicio::datos::datos_de_juego(&Reglas::default()).version, "la versión es estable");
 }
 
