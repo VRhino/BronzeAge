@@ -1119,6 +1119,53 @@ fn repostar_en_la_zona_no_mueve_nada_con_menos_de_una_unidad_de_sobra_y_sirve_po
     }
 }
 
+#[test]
+#[ignore = "mide: recorridos por plaza y copia del estado con 2.000 héroes; en release"]
+fn coste_de_recorridos_y_de_la_replica_con_2000_heroes() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    for k in 0..2_000u32 {
+        e.heroe(&format!("c{k}"), k % m.0.campamentos().len() as u32);
+    }
+    let us = |f: &dyn Fn()| {
+        let i0 = std::time::Instant::now();
+        (0..1_000).for_each(|_| f());
+        i0.elapsed().as_secs_f64() * 1e3
+    };
+    let plaza = e.a;
+    let comensales = us(&|| {
+        std::hint::black_box(e.n.soldados_de_guarnicion(plaza));
+    });
+    let mut s = e.n.estado().clone();
+    for i in 0..1_000u64 {
+        let campamento = nucleo::CampamentoBandidos { id: i, posicion: Punto::new(0, 0), nivel: 1, origen: nucleo::OrigenBandidos::Descontento(i % 200), bosque: None, ultimo_saqueo: None };
+        s.combate.bandidos.insert(i, campamento);
+        s.grupos.grupos.insert(i, nucleo::grupos::Grupo { id: i, jefe: 2 * i, miembros: vec![2 * i, 2 * i + 1] });
+    }
+    for i in 0..2_000u64 {
+        use mercenarios::{Ambito, Contratante, Contrato, Objetivo, Trabajo};
+        let contrato = Contrato { mercenario: i, contratante: Contratante::Faccion(1), ambito: Ambito::Plaza(i % 200), trabajo: Trabajo::Permanente, objetivo: Objetivo::Faccion(1), plazo: None, firmado_por: 1, puesto_firma: None, firmado_en: 0, vence: None, campamento_base: 0, orden: None, fin_aplazado: None, renombre: 0, cedido_a: None, devolucion_aplazada: false, retenido_hasta: None, juramentado: false };
+        s.contratos.contratos.insert(i, contrato);
+    }
+    let bandidos = us(&|| {
+        std::hint::black_box(s.combate.bandidos.values().filter(|b| b.origen == nucleo::OrigenBandidos::Descontento(std::hint::black_box(7))).count());
+    });
+    let contratos = us(&|| {
+        std::hint::black_box(s.contratos.contratos.values().filter(|c| c.ambito == mercenarios::Ambito::Plaza(std::hint::black_box(7))).count());
+    });
+    let grupo = us(&|| {
+        std::hint::black_box(s.grupos.de_heroe(std::hint::black_box(u64::MAX)));
+    });
+    println!("por llamada: comensales {comensales:.2} µs; descontentos (1.000 campamentos) {bandidos:.2} µs; contratos de una plaza (2.000) {contratos:.2} µs; grupo de un héroe (1.000 grupos) {grupo:.2} µs");
+    let rss = || std::fs::read_to_string("/proc/self/statm").ok().and_then(|x| x.split(' ').nth(1)?.parse::<u64>().ok()).unwrap_or(0) * 4;
+    let antes = rss();
+    let i0 = std::time::Instant::now();
+    let copias: Vec<_> = (0..16).map(|_| e.n.estado().clone()).collect();
+    let ms = i0.elapsed().as_secs_f64() * 1e3 / 16.0;
+    println!("copia del estado: {} KiB de RSS y {ms:.2} ms cada una; foto {} KiB; versión {}", (rss().saturating_sub(antes)) / 16, e.n.estado().serializar().len() / 1024, e.n.version());
+    drop(copias);
+}
+
 // ───────────────────────────── 10. Convocatorias ─────────────────────────────
 
 fn convocar(e: &mut Escenario, cuenta: &str, h: u64, ids: &[u64], politica: Politica) -> u64 {

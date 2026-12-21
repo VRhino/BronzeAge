@@ -878,6 +878,14 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     assert_eq!((tabla.len(), en_el_contrato), (243, 243), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
+#[test]
+fn cada_comando_de_jugador_y_de_administracion_da_la_vuelta_por_el_registro() {
+    for (_, comando) in ordenes_traducidas().into_iter().chain(ordenes_de_administracion()) {
+        let p = Peticion::nueva("ana", "x", comando);
+        assert_eq!(Peticion::decodificar(&p.codificar()), Ok(p));
+    }
+}
+
 /// El nombre de una orden en el contrato (el campo del `oneof`): la variante de `Cuerpo` en serpiente (`MarcharA` → `marchar_a`).
 fn en_el_contrato(variante: &str) -> String {
     let mut s = String::new();
