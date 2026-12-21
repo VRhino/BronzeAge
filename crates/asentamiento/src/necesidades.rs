@@ -163,6 +163,7 @@ impl Asentamiento {
             let mut e = Edificio::nuevo(id, cand.tipo, Estado::EnCola);
             e.prioridad = cand.score;
             e.fuente = cand.fuente;
+            e.receta = self.receta_de_partida(r, cand.tipo);
             self.edificios.push(e);
             ev.push(Evento::NecesidadDetectada { id, tipo: cand.tipo, prioridad: cand.score });
             comprometidos.push(cand.tipo);
