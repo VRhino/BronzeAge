@@ -2,6 +2,7 @@
 //! el servidor; [`aplicar_niebla`], lo que hace el cliente con la niebla de una `Foto` o de una `Delta`.
 
 use crate::v1 as pb;
+use prost::Message;
 
 /// Bytes iguales que se mandan dentro de un tramo antes que abrir otro (un tramo cuesta unos 5 bytes de cabecera).
 const HUECO_EN_UN_TRAMO: usize = 8;
@@ -34,25 +35,32 @@ pub fn cambio_de_niebla(antes: &pb::NieblaProyectada, ahora: &pb::NieblaProyecta
         return ahora.clone();
     }
     let (tramos_celdas, tramos_visibles) = (tramos(&antes.celdas, &ahora.celdas), tramos(&antes.visibles, &ahora.visibles));
-    let bytes: usize = tramos_celdas.iter().chain(&tramos_visibles).map(|t| t.datos.len() + 5).sum();
-    if bytes >= ahora.celdas.len() + ahora.visibles.len() {
-        return ahora.clone();
-    }
-    pb::NieblaProyectada { tamano_celda: ahora.tamano_celda, columnas: ahora.columnas, filas: ahora.filas, parcial: true, tramos_celdas, tramos_visibles, ..Default::default() }
+    let parcial = pb::NieblaProyectada { tamano_celda: ahora.tamano_celda, columnas: ahora.columnas, filas: ahora.filas, parcial: true, tramos_celdas, tramos_visibles, ..Default::default() };
+    if parcial.encoded_len() < ahora.encoded_len() { parcial } else { ahora.clone() }
 }
 
 /// Lo que hace el cliente con la niebla de una `Delta` o de una `Foto`: la entera sustituye a la que tiene; la parcial sobrescribe los bytes de sus tramos en la que tiene.
-pub fn aplicar_niebla(destino: &mut Option<pb::NieblaProyectada>, llega: &pb::NieblaProyectada) {
+/// Devuelve false sin modificar el destino si falta la base o algún tramo no cabe.
+pub fn aplicar_niebla(destino: &mut Option<pb::NieblaProyectada>, llega: &pb::NieblaProyectada) -> bool {
     if !llega.parcial {
         *destino = Some(llega.clone());
-        return;
+        return true;
     }
-    let d = destino.as_mut().expect("una niebla parcial llega sobre la que el cliente ya tiene");
+    let Some(d) = destino.as_mut() else { return false };
+    if d.parcial || (d.tamano_celda, d.columnas, d.filas) != (llega.tamano_celda, llega.columnas, llega.filas) {
+        return false;
+    }
+    for (mascara, tramos) in [(&d.celdas, &llega.tramos_celdas), (&d.visibles, &llega.tramos_visibles)] {
+        if tramos.iter().any(|t| mascara.get(t.desde as usize..).is_none_or(|resto| t.datos.len() > resto.len())) {
+            return false;
+        }
+    }
     for (mascara, tramos) in [(&mut d.celdas, &llega.tramos_celdas), (&mut d.visibles, &llega.tramos_visibles)] {
         for t in tramos {
             mascara[t.desde as usize..t.desde as usize + t.datos.len()].copy_from_slice(&t.datos);
         }
     }
+    true
 }
 
 #[cfg(test)]
@@ -88,5 +96,37 @@ mod pruebas {
         let mut cliente = Some(a);
         aplicar_niebla(&mut cliente, &todo);
         assert_eq!(cliente, Some(todo));
+    }
+
+    #[test]
+    fn con_08_rechaza_el_parcial_sin_base_o_con_un_tramo_fuera_de_la_segunda_mascara() {
+        let mut cambio = niebla(&[], &[]);
+        cambio.columnas = 8;
+        cambio.parcial = true;
+        cambio.tramos_celdas.push(pb::TramoDeNiebla { desde: 0, datos: vec![1] });
+        cambio.tramos_visibles.push(pb::TramoDeNiebla { desde: 1, datos: vec![2] });
+        let original = niebla(&[0], &[0]);
+        let mut destino = Some(original.clone());
+        assert!(!aplicar_niebla(&mut destino, &cambio));
+        assert_eq!(destino, Some(original));
+        let mut vacio = None;
+        assert!(!aplicar_niebla(&mut vacio, &cambio));
+        assert!(vacio.is_none());
+    }
+
+    #[test]
+    fn con_09_el_parcial_debe_ahorrar_bytes_codificados() {
+        let antes = niebla(&[0; 149], &[0; 149]);
+        let mut ahora = antes.clone();
+        for mascara in [&mut ahora.celdas, &mut ahora.visibles] {
+            mascara[1..131].fill(1);
+            mascara[139] = 1;
+            mascara[148] = 1;
+        }
+        let cambio = cambio_de_niebla(&antes, &ahora);
+        assert!(cambio.encoded_len() <= ahora.encoded_len());
+        let mut cliente = Some(antes);
+        aplicar_niebla(&mut cliente, &cambio);
+        assert_eq!(cliente, Some(ahora));
     }
 }

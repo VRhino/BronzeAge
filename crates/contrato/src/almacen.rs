@@ -79,17 +79,25 @@ pub fn clave(c: &Cuerpo) -> Clave {
 
 impl Almacen {
     /// Aplica un mensaje del servidor (lo que no es de un ámbito no cambia nada).
-    pub fn aplicar(&mut self, m: &ms::Cuerpo) {
+    /// Si la niebla no puede aplicarse devuelve false y se necesita una foto nueva.
+    pub fn aplicar(&mut self, m: &ms::Cuerpo) -> bool {
         match m {
             ms::Cuerpo::Foto(f) => {
+                if f.niebla.as_ref().is_some_and(|n| n.parcial) { return false; }
                 let entidades = f.entidades.iter().filter_map(|e| e.cuerpo.clone()).map(|c| (clave(&c), c)).collect();
                 self.ambitos.insert(clave_de_ambito(&f.ambito), Ambito { version: f.version, entidades, niebla: f.niebla.clone() });
             }
             ms::Cuerpo::Delta(d) => {
                 let k = clave_de_ambito(&d.ambito);
-                let a = self.ambitos.get_mut(&k).unwrap_or_else(|| panic!("una Delta de {k}, que el cliente no tiene"));
+                let Some(a) = self.ambitos.get_mut(&k) else {
+                    if d.niebla.as_ref().is_some_and(|n| n.parcial) { return false; }
+                    panic!("una Delta de {k}, que el cliente no tiene");
+                };
                 assert_eq!(d.desde, a.version, "la Delta de {k} no empieza donde acabó la anterior (hueco)");
                 assert!(d.hasta >= d.desde, "la Delta de {k} va hacia atrás");
+                if let Some(x) = &d.niebla {
+                    if !crate::niebla::aplicar_niebla(&mut a.niebla, x) { return false; }
+                }
                 for c in &d.cambios {
                     let e = (c.entidad, c.id.clone());
                     let datos = c.datos.clone().and_then(|x| x.cuerpo);
@@ -104,9 +112,6 @@ impl Almacen {
                         assert!(crate::parcial::aplicar(destino, &datos.expect("un parcial con datos"), &c.campos), "en {k}, un parcial de otra clase: {e:?}");
                     }
                 }
-                if let Some(x) = &d.niebla {
-                    crate::niebla::aplicar_niebla(&mut a.niebla, x);
-                }
                 a.version = d.hasta;
                 self.hechos.extend(d.eventos.iter().map(|ev| (k.clone(), ev.clone())));
             }
@@ -116,6 +121,7 @@ impl Almacen {
             }
             _ => {}
         }
+        true
     }
 
     pub fn aplicar_todo<'a>(&mut self, mensajes: impl IntoIterator<Item = &'a ms::Cuerpo>) {
@@ -176,4 +182,22 @@ fn normalizada(mut e: Cuerpo, vista: bool) -> Cuerpo {
         _ => {}
     }
     e
+}
+
+#[test]
+fn con_08_rechazar_la_niebla_conserva_el_ambito_y_sus_hechos() {
+    let mut cliente = Almacen::default();
+    let ambito = Some(pb::Ambito { tipo: pb::AmbitoTipo::AmbitoVista as i32, ..Default::default() });
+    let parcial = Some(pb::NieblaProyectada { parcial: true, ..Default::default() });
+    let delta = ms::Cuerpo::Delta(pb::Delta {
+        ambito: ambito.clone(), hasta: 1, niebla: parcial.clone(), eventos: vec![Default::default()], ..Default::default()
+    });
+    assert!(!cliente.aplicar(&delta));
+    assert!(!cliente.aplicar(&ms::Cuerpo::Foto(pb::Foto { ambito: ambito.clone(), niebla: parcial, ..Default::default() })));
+    assert!(cliente.ambitos.is_empty());
+    assert!(cliente.aplicar(&ms::Cuerpo::Foto(pb::Foto { ambito, ..Default::default() })));
+    let antes = cliente.ambitos.clone();
+    assert!(!cliente.aplicar(&delta));
+    assert_eq!(cliente.ambitos, antes);
+    assert!(cliente.hechos.is_empty());
 }
