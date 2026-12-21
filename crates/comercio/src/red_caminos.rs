@@ -10,19 +10,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Clave canónica de una arista: los dos extremos **redondeados a unidad entera** y ordenados.
 pub type Arista = ((i64, i64), (i64, i64));
 
-fn entero(v: i64) -> i64 {
-    (v + 500).div_euclid(1000)
-}
-
-/// `claveArista(a, b)`.
-pub fn clave_arista(a: Punto, b: Punto) -> Arista {
-    let (p, q) = ((entero(a.x), entero(a.y)), (entero(b.x), entero(b.y)));
-    if p <= q {
-        (p, q)
-    } else {
-        (q, p)
-    }
-}
+pub use base::clave_arista;
 
 /// Las aristas de una ruta, sin repetir (`aristasDeTrazado`), en el orden en que se pisan.
 // DUDA: un par de puntos consecutivos que redondean al mismo entero no es un tramo: se omite (en TypeScript daba una clave degenerada).

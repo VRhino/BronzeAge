@@ -54,19 +54,7 @@ pub const HOLGURA_ESTORBO: i64 = 100;
 /// `comercio::red_caminos::Arista`, que este crate no conoce).
 pub type ClaveArista = ((i64, i64), (i64, i64));
 
-fn entero(v: i64) -> i64 {
-    (v + 500).div_euclid(1000)
-}
-
-/// `claveArista(a, b)`: la misma clave sea cual sea el sentido.
-pub fn clave_arista(a: Punto, b: Punto) -> ClaveArista {
-    let (p, q) = ((entero(a.x), entero(a.y)), (entero(b.x), entero(b.y)));
-    if p <= q {
-        (p, q)
-    } else {
-        (q, p)
-    }
-}
+pub use base::clave_arista;
 
 /// La atracción de la red de caminos (Comercio_Caravanas §7.1): el coste de una arista se multiplica por `factorAtraccion(peso)`, con
 /// `factorAtraccion(p) = p > 0 ? max(minimo, 1 − por_peso × p) : 1`. Solo desvía la ruta; no entra en los tiempos del plan.
