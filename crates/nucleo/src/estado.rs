@@ -140,6 +140,12 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
     (24 * crate::estado_comercio::ETIQUETA) | mercenario
 }
 
+macro_rules! formato {
+    () => {
+        "BAN92"
+    };
+}
+
 /// BAN55: BAN54 con el nombre de cada caravana comercial (`Caravana::nombre`, `renombrarCaravana`, 2026-11-02; al final de cada caravana, en `codec_comercio`). BAN54 a BAN40 ya no
 /// se admiten.
 ///
@@ -379,7 +385,8 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 /// BAN88: BAN87 con el informe de una columna ajena completo (2026-12-14): el nivel y la herida de cada héroe, y el nivel de cada escuadra. BAN87 y anteriores ya no se leen.
 /// BAN91: cabecera común a Inicio y foto con semilla, identidad de partida y relieve.
 /// BAN92: las peticiones recordadas incluyen las referencias creadas.
-const MAGIA: &[u8; 5] = b"BAN92";
+pub const FORMATO: &str = formato!();
+const MAGIA: &[u8] = FORMATO.as_bytes();
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
 /// pueden confundir (recuperar con otras reglas es un error).
@@ -1703,10 +1710,10 @@ impl Estado {
     }
 
     fn leer_cabecera(r: &mut Lector<'_>, reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
-        // La cabecera es de 5 bytes (`BAN92`). Solo se lee el formato vigente: una partida de un formato anterior no se migra (la partida es nueva).
+        // Solo se lee el formato vigente: una partida de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
         if magia != MAGIA[..4] || formato != MAGIA[4] {
-            return Err(ErrorFormato(if magia.starts_with(b"BAN") { "foto de un formato que no es el vigente (BAN92): ya no se admite, se requiere partida nueva" } else { "no es un estado del núcleo" }));
+            return Err(ErrorFormato(if magia.starts_with(b"BAN") { concat!("foto de un formato que no es el vigente (", formato!(), "): ya no se admite, se requiere partida nueva") } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
             return Err(ErrorFormato("la partida es de otro mundo (hash del artefacto distinto)"));
@@ -1750,7 +1757,7 @@ impl Estado {
 
     pub(crate) fn desde_inicio(bytes: &[u8], reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
         if !bytes.starts_with(MAGIA) {
-            return Err(ErrorFormato("registro sin cabecera BAN92: se requiere partida nueva"));
+            return Err(ErrorFormato(concat!("registro sin cabecera ", formato!(), ": se requiere partida nueva")));
         }
         let mut r = Lector::nuevo(bytes);
         let s = Self::leer_cabecera(&mut r, reglas, mundo_hash, inicio)?;
@@ -1964,8 +1971,7 @@ impl Recordada {
             Some(Aeda) => w.u8(20),
         }
         if self.tipo.is_some() {
-            w.u64(self.creadas.len() as u64);
-            for &id in &self.creadas { w.u64(id); }
+            w.lista_u64(&self.creadas);
         }
     }
 
@@ -1996,10 +2002,7 @@ impl Recordada {
             20 => Some(Aeda),
             _ => return Err(ErrorFormato("tipo de creación desconocido")),
         };
-        let mut creadas = Vec::new();
-        if tipo.is_some() {
-            for _ in 0..r.cuenta()? { creadas.push(r.u64()?); }
-        }
+        let creadas = if tipo.is_some() { r.lista_u64()? } else { Vec::new() };
         Ok(Self { id, version, tipo, creadas })
     }
 }

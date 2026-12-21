@@ -59,6 +59,10 @@ impl Escritor {
         self.u64(b.len() as u64);
         self.0.extend_from_slice(b);
     }
+    pub fn lista_u64(&mut self, v: &[u64]) {
+        self.u64(v.len() as u64);
+        v.iter().for_each(|&x| self.u64(x));
+    }
 }
 
 pub(crate) struct Lector<'a> {
@@ -118,6 +122,9 @@ impl<'a> Lector<'a> {
     pub fn bytes(&mut self) -> Result<&'a [u8], ErrorFormato> {
         let n = self.cuenta()?;
         self.tomar(n)
+    }
+    pub fn lista_u64(&mut self) -> Result<Vec<u64>, ErrorFormato> {
+        (0..self.cuenta()?).map(|_| self.u64()).collect()
     }
     /// Cuenta de elementos, acotada por los bytes que quedan (una cuenta absurda no reserva memoria).
     pub fn cuenta(&mut self) -> Result<usize, ErrorFormato> {

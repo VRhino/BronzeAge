@@ -99,15 +99,6 @@ fn motivo_de_u8(i: u8) -> Result<MotivoSalida, ErrorFormato> {
     })
 }
 
-fn lista_u64(w: &mut Escritor, v: &[u64]) {
-    w.u64(v.len() as u64);
-    v.iter().for_each(|&x| w.u64(x));
-}
-
-fn leer_lista_u64(r: &mut Lector) -> Result<Vec<u64>, ErrorFormato> {
-    (0..r.cuenta()?).map(|_| r.u64()).collect()
-}
-
 fn u32_de(v: u64, que: &'static str) -> Result<u32, ErrorFormato> {
     u32::try_from(v).map_err(|_| ErrorFormato(que))
 }
@@ -580,8 +571,8 @@ fn batalla_escribir(w: &mut Escritor, b: &Batalla) {
         w.i64(*en);
     }
     let Bloqueo { ejercitos, caravanas, asentamiento, campamento, pueblo, avanzada } = bloqueo;
-    lista_u64(w, ejercitos);
-    lista_u64(w, caravanas);
+    w.lista_u64(ejercitos);
+    w.lista_u64(caravanas);
     w.opt_u64(asentamiento.map(u64::from));
     w.opt_u64(campamento.map(u64::from));
     w.opt_u64(*pueblo);
@@ -608,7 +599,7 @@ fn batalla_leer(r: &mut Lector) -> Result<Batalla, ErrorFormato> {
     let (id, estado, iniciada_por, punto, ticket) = (r.u64()?, estado_de_u8(r.u8()?)?, r.u64()?, r.punto()?, ticket_leer(r)?);
     let incorporaciones = (0..r.cuenta()?).map(|_| Ok(Incorporacion { secuencia: r.u32()?, lado: lado_de_u8(r.u8()?)?, participante: participante_leer(r)? })).collect::<Result<_, ErrorFormato>>()?;
     let salidas = (0..r.cuenta()?).map(|_| Ok(Salida { heroe: r.u64()?, motivo: motivo_de_u8(r.u8()?)?, derrotado: r.bool()?, en: r.i64()? })).collect::<Result<_, ErrorFormato>>()?;
-    let (ejercitos, caravanas) = (leer_lista_u64(r)?, leer_lista_u64(r)?);
+    let (ejercitos, caravanas) = (r.lista_u64()?, r.lista_u64()?);
     let asentamiento = r.opt_u64()?.map(|a| u32_de(a, "plaza fuera de rango")).transpose()?;
     let campamento = r.opt_u64()?.map(|c| u32_de(c, "campamento fuera de rango")).transpose()?;
     let bloqueo = Bloqueo { ejercitos, caravanas, asentamiento, campamento, pueblo: r.opt_u64()?, avanzada: r.opt_u64()? };
