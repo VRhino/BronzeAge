@@ -268,8 +268,8 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 
 | Caso | Marca | Justificación |
 |---|---|---|
-| CON-08 | Partida | Un cliente sin foto que recibe niebla parcial entra en pánico, y un tramo fuera de rango deja el destino a medias. Visto en el cliente de referencia. En revisión en [#128](https://github.com/VRhino/BronzeAge/pull/128). |
-| CON-09 | Partida | A veces el parcial pesa más que la completa (318 frente a 312 bytes). Solo tráfico. En revisión en [#128](https://github.com/VRhino/BronzeAge/pull/128). |
+| CON-08 | Partida | Un cliente sin foto que recibe niebla parcial entra en pánico, y un tramo fuera de rango deja el destino a medias. Visto en el cliente de referencia. Fusionado en [#128](https://github.com/VRhino/BronzeAge/pull/128). |
+| CON-09 | Partida | A veces el parcial pesa más que la completa (318 frente a 312 bytes). Solo tráfico. Fusionado en [#128](https://github.com/VRhino/BronzeAge/pull/128). |
 | CON-03 | Extremo | Puerta interior: una delta con el campo repetido. El emisor ya deduplica; no se vio en tráfico real. Decisión aprobada de deduplicar al aplicar: barata. |
 | CON-07 | Extremo | Puerta interior: reutilizar a mano la huella de otra entidad; el servidor indexa por clave. |
 | CON-01, 02, 04 a 06, 10 a 18 | Sin fallo | Verdes, coste sin umbral o inspección. |
@@ -293,7 +293,7 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 | SRV-01 | Partida | Una respuesta de crónica que no cabe se descarta en silencio y deja el cupo de órdenes ocupado. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
 | SRV-02 | Partida | Una segunda conexión con mundo incompatible tira la buena y deja al héroe en el mundo sin salida programada. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
 | SRV-03, SRV-04 | Partida | Con la cola del núcleo llena no se contesta el ping; la sustitución de sesión depende de un plazo fijo de 5 s. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
-| SRV-08 | Partida | Un texto libre que contiene «heroe-42» hace que se añada un nombre al mensaje. En revisión en [#128](https://github.com/VRhino/BronzeAge/pull/128). |
+| SRV-08 | Partida | Un texto libre que contiene «heroe-42» hace que se añada un nombre al mensaje. Fusionado en [#128](https://github.com/VRhino/BronzeAge/pull/128). |
 | SRV-09 | Partida | Se pierde el aviso de «amigo conectado» si la entrega falla. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
 | SRV-05, SRV-07 | Sin fallo | Cola sin límite y contadores retenidos: riesgo real a largo plazo, sin agotamiento demostrado. |
 | SRV-06, 10 a 12 | Sin fallo | Inspección o redacción. |
