@@ -12,6 +12,7 @@ import cp from 'node:child_process';
 import { syncBuiltinESMExports } from 'node:module';
 import { join } from 'node:path';
 const { spawn } = cp;
+cp.spawnSync = () => ({ status: 0 });
 const caso = JSON.parse(process.env.CASO);
 cp.spawn = (cmd, args, opts) => {
   const cargo = cmd === 'cargo';

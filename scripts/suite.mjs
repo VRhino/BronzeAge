@@ -9,7 +9,7 @@
 //
 // Cada binario escribe su salida en target/suite-registros/<paquete>--<binario>.log; al final sale un resumen con las que fallaron y los más
 // lentos, y los tiempos se guardan en target/suite-tiempos.json para ordenar la vez siguiente. Sale con código 1 si algo falla.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -58,6 +58,8 @@ const min = (ms) => (ms < 90_000 ? seg(ms) : `${Math.floor(ms / 60_000)} min ${M
   if (mundos.length > 1) console.warn(`— aviso: hay ${mundos.length} artefactos de mundo en ${path.relative(RAIZ, carpeta)}; deja solo el acordado: ${bueno}`);
   else console.log(`— mundo: ${mundos[0]} (el acordado)`);
 }
+
+if (spawnSync(process.execPath, [path.join(RAIZ, 'scripts', 'lint.mjs')], { cwd: RAIZ, stdio: 'inherit' }).status !== 0) process.exit(1);
 
 // 1. Compilar y recoger los binarios de prueba.
 function compilar() {

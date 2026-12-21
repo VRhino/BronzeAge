@@ -1,0 +1,7 @@
+disallowed-methods = [
+  { path = "std::time::SystemTime::now", reason = "la hora de pared va por una sola función por crate de servicio; el núcleo usa su reloj" },
+]
+disallowed-types = [
+  { path = "std::collections::HashMap", reason = "el orden de recorrido cambia entre ejecuciones: BTreeMap en lo que decide el estado" },
+  { path = "std::collections::HashSet", reason = "el orden de recorrido cambia entre ejecuciones: BTreeSet en lo que decide el estado" },
+]
