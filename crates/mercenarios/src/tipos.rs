@@ -136,7 +136,6 @@ impl Puesto {
         }
     }
 
-    /// El orden para elegir entre puestos: el rango y, a igual rango, el General antes que el Gobernador.
     pub fn prioridad(self) -> (u8, bool) {
         (self.rango(), matches!(self, Puesto::General(_)))
     }
