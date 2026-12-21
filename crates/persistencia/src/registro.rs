@@ -40,8 +40,8 @@ pub enum Sincronia {
     Intervalo(Duration),
 }
 
-const CABECERA: usize = 8;
-const FIJO: usize = 18; // secuencia + instante + tipo
+pub(crate) const CABECERA: usize = 8;
+pub(crate) const FIJO: usize = 18; // secuencia + instante + tipo
 /// Tope de `datos` de una entrada; también protege la lectura de longitudes absurdas por corrupción.
 pub const MAX_DATOS: usize = 64 << 20;
 

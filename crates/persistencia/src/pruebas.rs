@@ -71,6 +71,11 @@ fn exigir_revision(dir: &Path) {
 }
 
 #[test]
+fn crc32_da_el_vector_de_ieee_802_3() {
+    assert_eq!((crc32(b""), crc32(b"123456789")), (0, 0xCBF4_3926));
+}
+
+#[test]
 fn corte_a_mitad_de_registro() {
     let d = tempdir().unwrap();
     let mut a = Almacen::abrir(d.path(), cfg()).unwrap();
