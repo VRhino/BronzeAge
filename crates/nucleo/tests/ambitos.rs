@@ -720,7 +720,7 @@ async fn la_plaza_que_cae_en_ruinas_se_revoca_con_ya_no_existe_y_su_gente_sale_a
     let ruina = instante_de_la_ruina(m);
     // La misma partida, a unos segundos de la caída, con el reloj acelerado para que llegue sin esperar.
     let mut x = aldea(m, Ajustes::default(), false);
-    x.n.avanzar_hasta(ruina - 3_000);
+    x.n.avanzar_hasta(ruina - 60_000);
     let (as_, h_ana) = (ids::asentamiento(x.plaza), ids::heroe(x.ana));
     let w = arrancar_con(x.n).await;
     let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;

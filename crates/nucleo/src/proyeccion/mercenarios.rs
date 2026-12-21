@@ -28,6 +28,7 @@ use asentamiento::Cargo;
 use contrato::v1 as pb;
 use militar::convocatoria::lugar_de;
 use militar::heroe::Controlador;
+use militar::inspeccion::MercenarioVisto;
 use politica::Marca;
 
 /// La marca de ciudadanía como la lleva el contrato (`MiembroFaccion.marca`, `Heroe.contratado`).
@@ -264,10 +265,28 @@ pub(super) fn del_heroe(n: &Nucleo, id: u64, propio: bool) -> pb::Heroe {
         }),
         elecciones_pieza: if propio { elecciones(e, id) } else { vec![] },
         ficha_mercenario: e.contratos.fichas.get(&id).map(|f| ficha(&e.reglas.economia.contratos, f, propio)),
-        // Sale del contrato y no de la marca: el Séquito de quien no tiene Facción no la lleva.
-        contratado: e.contratos.contratos.get(&id).and_then(|c| if c.es_personal() { Some("sequito") } else { e.politica.facciones.marca_de(id).map(marca) }).map(str::to_owned),
+        contratado: contratado_de(e, id).map(str::to_owned),
         ..Default::default()
     }
+}
+
+// Sale del contrato y no de la marca: el Séquito de quien no tiene Facción no la lleva.
+fn contratado_de(e: &Estado, id: u64) -> Option<&'static str> {
+    e.contratos.contratos.get(&id).and_then(|c| if c.es_personal() { Some("sequito") } else { e.politica.facciones.marca_de(id).map(marca) })
+}
+
+pub(crate) fn visto_de(e: &Estado, id: u64) -> MercenarioVisto {
+    let ficha = e.contratos.fichas.get(&id).map(|f| (f.rango, f.renombre, Medalla::TODAS.map(|m| f.grados.get(&m).copied().unwrap_or(0)).to_vec()));
+    MercenarioVisto { contratado: contratado_de(e, id).map(str::to_owned), ficha }
+}
+
+pub(super) fn del_informe(n: &Nucleo, id: u64, visto: Option<&MercenarioVisto>) -> (Option<String>, Option<pb::FichaMercenario>) {
+    let Some(v) = visto else {
+        let h = del_heroe(n, id, false);
+        return (h.contratado, h.ficha_mercenario);
+    };
+    let f = v.ficha.as_ref().map(|(rango, renombre, grados)| Ficha { rango: *rango, renombre: *renombre, grados: Medalla::TODAS.into_iter().zip(grados.iter().copied()).collect(), ..Ficha::default() });
+    (v.contratado.clone(), f.map(|f| ficha(&n.estado().reglas.economia.contratos, &f, false)))
 }
 
 /// Los contratos vigentes que cuelgan de la plaza `plaza`, por héroe: los temporales y los permanentes de su pool, cedidos incluidos, con dónde está cada mercenario (2026-12-12: para escoltar o

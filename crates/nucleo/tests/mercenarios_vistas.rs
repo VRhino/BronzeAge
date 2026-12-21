@@ -20,7 +20,7 @@ use nucleo::proyeccion::ambito::Ambito;
 use nucleo::proyeccion::propios::{self, Espectador};
 use nucleo::proyeccion::vista::{Mirada, Perspectiva};
 use nucleo::proyeccion::{audiencia, ids, interior, vista};
-use nucleo::{Clase, Comando, Nucleo};
+use nucleo::{Clase, Comando, Nucleo, PagarCon};
 use servidor::prueba::{hola, ClientePrueba};
 use std::collections::BTreeMap;
 use vision::Rect;
@@ -605,4 +605,45 @@ async fn al_firmar_la_faccion_recibe_el_contrato_y_el_tablon_pierde_la_oferta() 
     assert_eq!(suyos(el_tablon(&actualizado(&visto, &format!("CAMPAMENTO:{}", ids::campamento(0))))), std::slice::from_ref(&h_otro));
     assert!(hechos(&visto, &format!("HEROE:{}", ids::heroe(dentro))).is_empty());
     w.parar().await;
+}
+
+fn heroe_inspeccionado(n: &Nucleo, observador: u64, mercenario: u64) -> pb::HeroeInspeccionado {
+    let informe = n.informes_de_inspeccion(observador).into_iter().next().expect("el informe sigue vigente");
+    let Some(pb::informe_inspeccion::Contenido::Columna(c)) = propios::informe_de_inspeccion(n, observador, informe).contenido else { panic!("una columna") };
+    c.heroes.into_iter().find(|h| h.heroe_id == ids::heroe(mercenario)).expect("el mercenario va en la columna")
+}
+
+#[test]
+fn el_informe_de_inspeccion_enseña_el_contrato_y_la_ficha_de_cuando_se_inspecciono() {
+    let m = con_mundo!();
+    let mut n = mc::nucleo(m);
+    let mut viejo = n.estado().serializar();
+    viejo[..5].copy_from_slice(nucleo::FORMATO_ANTERIOR.as_bytes());
+    assert!(nucleo::Estado::deserializar(&viejo, &n.estado().reglas, n.mundo_hash()).is_ok(), "una foto anterior sin informes se sigue leyendo");
+    let cmd = mc::firmante(&mut n, "a", 1, 0, mc::ORO, Controlador::Humano);
+    let unidades = |t| militar::Reglas::cargar().tropas.tropa(t).unidades;
+    mc::ok(&mut n, "a", Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
+    let propia = mc::ok(&mut n, "admin", Comando::DarEscuadra { heroe: cmd, tropa: Tropa::MiliciaLanceros, cantidad: unidades(Tropa::MiliciaLanceros) }).creadas[0];
+    mc::ok(&mut n, "a", Comando::SalirDelCampamento { campamento: 0, heroe: cmd, escuadras: vec![propia], carga: vec![], politica: militar::columna::Politica::Aceptar, caravana_fundacion: None });
+    let columna = n.heroe(cmd).unwrap().columna.unwrap();
+
+    let bot = mc::mercenario_ofrecido(&mut n, "bot", 0);
+    mc::ok(&mut n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::EspadachinesBronce, cantidad: unidades(Tropa::EspadachinesBronce) });
+    mc::ok(&mut n, "admin", Comando::DarMonedas { heroe: cmd, cantidad: 1_000_000 });
+    let r = mc::dar(&mut n, "a", Comando::ContratarMercenario { heroe: cmd, mercenario: bot, trabajo: Trabajo::ServicioPersonal, plazo: Some(7), residencia: None, pagar_con: Some(PagarCon::Monedas) });
+    assert!(r.aceptada(), "{r:?}");
+    n.avanzar_hasta(n.ahora());
+
+    let (t, donde) = (n.ahora(), n.ejercito(columna).unwrap().posicion_en(n.ahora()));
+    let otro = n.crear_ejercito(t, "otro", 2, Punto::new(donde.x + U, donde.y), 500, 350_000).unwrap();
+    let observador = n.ejercito(otro).unwrap().columna.lider;
+    mc::ok(&mut n, "otro", Comando::Inspeccionar { heroe: observador, objetivo: militar::inspeccion::Objetivo::Ejercito(columna) });
+    let visto = heroe_inspeccionado(&n, observador, bot);
+    assert_eq!(visto.contratado.as_deref(), Some("sequito"));
+    assert!(visto.ficha_mercenario.is_some());
+
+    mc::ok(&mut n, "a", Comando::DespedirMercenario { heroe: cmd, mercenario: bot });
+    n.avanzar_hasta(n.ahora() + MS_POR_MINUTO);
+    assert!(mc::contrato(&n, bot).is_none(), "el contrato ya no existe");
+    assert_eq!(heroe_inspeccionado(&n, observador, bot), visto, "el informe sigue con lo visto al inspeccionar");
 }

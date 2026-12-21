@@ -59,7 +59,7 @@ impl Nucleo {
                     return Err(a_cubierto());
                 }
                 let escuadras = self.escuadras_de_columna(x).into_iter().filter(|s| s.con_soldados()).map(|s| Avistada { tropa: s.tropa, cantidad: s.cantidad, nivel: s.nivel, heroe: s.heroe }).collect();
-                let visto = |h: u64| self.heroe(h).map_or(HeroeVisto { heroe: h, nivel: 0, herido_hasta: None }, |x| HeroeVisto { heroe: h, nivel: x.heroe.nivel, herido_hasta: x.heroe.herido_hasta });
+                let visto = |h: u64| self.heroe(h).map_or(HeroeVisto { heroe: h, nivel: 0, herido_hasta: None, mercenario: None }, |x| HeroeVisto { heroe: h, nivel: x.heroe.nivel, herido_hasta: x.heroe.herido_hasta, mercenario: Some(crate::proyeccion::mercenarios::visto_de(&self.estado, h)) });
                 let heroes = Self::participantes_de(o).into_iter().map(visto).collect();
                 (o.posicion_en(t), x == id, Contenido::Columna { faccion: o.columna.faccion, heroes, escuadras }, ("columna.observada", Some(x), vec![]))
             }

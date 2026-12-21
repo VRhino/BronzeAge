@@ -22,7 +22,7 @@
 //! cantidad i64 · nivel u8 · experiencia i64 · moral{valor i64, t0 i64, por_minuto i64, máximo opt_i64, mínimo opt_i64} · contenedor{u8 · u64:
 //! 0 campamento, 1 columna, 2 escolta de una caravana, 3 fuera, 4 avanzada, 5 pueblo, 6 guarnición de una plaza de su Facción donde no reside (2026-11-04)} · en_guarnicion bool · reserva_batalla opt_u64 · formación u8` (BAN62: la familia de formación elegida, posición en `FORMACIONES`).
 //! Un informe de inspección: `objetivo{u8: 0 columna, 1 caravana, 2 plaza · u64} · visto_en i64 · expira_en i64 · donde punto · contenido{u8 · payload}`: 0
-//! columna `facción opt_u64 · héroes{n u64 · n × (héroe u64, nivel u32, herido_hasta opt_i64)} · escuadras{n u64 · n × avistada}` (BAN88), 1 caravana `escoltada bool · recursos{n u64 · n × u8}`, 2 plaza
+//! columna `facción opt_u64 · héroes{n u64 · n × (héroe u64, nivel u32, herido_hasta opt_i64, mercenario bool · si hay: contratado bool · texto · ficha bool · rango u8 · renombre u32 · grados bytes)} · escuadras{n u64 · n × avistada}` (BAN88; lo de mercenario, BAN93), 1 caravana `escoltada bool · recursos{n u64 · n × u8}`, 2 plaza
 //! `facción u32 · héroes · guarnición{n u64 · n × avistada} · recintos{n u64 · n × (nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)}, avance u32)}` (BAN21), con una avistada `tropa u8 · cantidad i64 · nivel u8 · héroe u64` (el nivel, desde BAN88).
 //! Una carga: `n u64 · n × (recurso u8, cantidad i64)`.
 //! Unos atributos: `fuerza, destreza, armadura, vitalidad: 4 × i64`; unas cifras por daño: `perforante, cortante, contundente: 3 × i64`. Un equipo: `arma{pieza} ·
@@ -40,7 +40,7 @@ use militar::catalogo::{Origen, Tropa, TROPAS};
 use militar::convocatoria::{Convocatoria, Integrante, Lugar, Peticion, Seleccion};
 use militar::escuadra::{Contenedor, Escuadra};
 use militar::heroe::{Controlador, Heroe, Loadout, Residencia};
-use militar::inspeccion::{Avistada, Contenido, HeroeVisto, Informe, Objetivo, RecintoAvistado};
+use militar::inspeccion::{Avistada, Contenido, HeroeVisto, Informe, MercenarioVisto, Objetivo, RecintoAvistado};
 use militar::mercenarios::Reclutas;
 use militar::presencia::{Presencia, Ubicacion};
 use objetos::datos::{Atributos, Cifras, Hueco, PorDano};
@@ -504,10 +504,20 @@ pub(crate) fn contenido_escribir(w: &mut Escritor, contenido: &Contenido) {
             w.u8(0);
             w.opt_u64(faccion.map(u64::from));
             w.u64(heroes.len() as u64);
-            for HeroeVisto { heroe, nivel, herido_hasta } in heroes {
+            for HeroeVisto { heroe, nivel, herido_hasta, mercenario } in heroes {
                 w.u64(*heroe);
                 w.u32(*nivel);
                 w.opt_i64(*herido_hasta);
+                w.bool(mercenario.is_some());
+                if let Some(MercenarioVisto { contratado, ficha }) = mercenario {
+                    w.bool(contratado.is_some());
+                    w.texto(contratado.as_deref().unwrap_or(""));
+                    w.bool(ficha.is_some());
+                    let (rango, renombre, grados) = ficha.as_ref().map_or((0, 0, &[][..]), |(r, n, g)| (*r, *n, g.as_slice()));
+                    w.u8(rango);
+                    w.u32(renombre);
+                    w.bytes(grados);
+                }
             }
             avistadas_escribir(w, escuadras);
         }
@@ -538,11 +548,23 @@ fn informe_leer(r: &mut Lector) -> Result<Informe, ErrorFormato> {
     Ok(Informe { objetivo, visto_en, expira_en, donde, contenido: contenido_leer(r)? })
 }
 
+fn heroe_visto_leer(r: &mut Lector) -> Result<HeroeVisto, ErrorFormato> {
+    let (heroe, nivel, herido_hasta) = (r.u64()?, r.u32()?, r.opt_i64()?);
+    let mercenario = if !r.ban92 && r.bool()? {
+        let (hay_contrato, texto, hay_ficha) = (r.bool()?, r.texto()?, r.bool()?);
+        let (rango, renombre, grados) = (r.u8()?, r.u32()?, r.bytes()?.to_vec());
+        Some(MercenarioVisto { contratado: hay_contrato.then_some(texto), ficha: hay_ficha.then_some((rango, renombre, grados)) })
+    } else {
+        None
+    };
+    Ok(HeroeVisto { heroe, nivel, herido_hasta, mercenario })
+}
+
 pub(crate) fn contenido_leer(r: &mut Lector) -> Result<Contenido, ErrorFormato> {
     Ok(match r.u8()? {
         0 => {
             let faccion = opt_u32(r.opt_u64()?)?;
-            let heroes = (0..r.cuenta()?).map(|_| Ok(HeroeVisto { heroe: r.u64()?, nivel: r.u32()?, herido_hasta: r.opt_i64()? })).collect::<Result<_, ErrorFormato>>()?;
+            let heroes = (0..r.cuenta()?).map(|_| heroe_visto_leer(r)).collect::<Result<_, ErrorFormato>>()?;
             Contenido::Columna { faccion, heroes, escuadras: avistadas_leer(r)? }
         }
         1 => Contenido::Caravana { escoltada: r.bool()?, recursos: (0..r.cuenta()?).map(|_| recurso_de_u8(r.u8()?)).collect::<Result<_, _>>()? },
@@ -677,4 +699,26 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoMilitar, ErrorFormato> {
         m.aspectos.insert(heroe, aspecto_leer(r)?);
     }
     Ok(m)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn un_informe_de_ban92_se_lee_sin_lo_del_mercenario() {
+        let informe = |mercenario| Contenido::Columna { faccion: Some(2), heroes: vec![HeroeVisto { heroe: 7, nivel: 3, herido_hasta: None, mercenario }], escuadras: vec![] };
+        let mut w = Escritor::default();
+        contenido_escribir(&mut w, &informe(None));
+        let sin_escuadras = 8;
+        w.0.remove(w.0.len() - sin_escuadras - 1);
+        let mut r = Lector::nuevo(&w.0);
+        r.ban92 = true;
+        assert_eq!(contenido_leer(&mut r).unwrap(), informe(None));
+
+        let mut w = Escritor::default();
+        let visto = informe(Some(MercenarioVisto { contratado: Some("sequito".into()), ficha: Some((2, 40, vec![1, 0, 3])) }));
+        contenido_escribir(&mut w, &visto);
+        assert_eq!(contenido_leer(&mut Lector::nuevo(&w.0)).unwrap(), visto);
+    }
 }

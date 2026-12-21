@@ -30,11 +30,18 @@ pub struct Avistada {
 }
 
 /// Un héroe de una columna ajena visto de cerca (2026-12-14): su nivel y hasta cuándo está herido, que fuera del informe no se ven.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeroeVisto {
     pub heroe: HeroeId,
     pub nivel: u32,
     pub herido_hasta: Option<Instante>,
+    pub mercenario: Option<MercenarioVisto>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MercenarioVisto {
+    pub contratado: Option<String>,
+    pub ficha: Option<(u8, u32, Vec<u8>)>,
 }
 
 /// Un recinto de muralla visto de cerca (Murallas §9.1): su anillo entero y cuántas celdas hay levantadas. Solo se ven los que ya tienen alguna.
@@ -133,7 +140,7 @@ mod pruebas {
         let r = Reglas::cargar();
         let mut informes = Vec::new();
         anotar(&r, &mut informes, Objetivo::Caravana(7), 0, Punto::new(1, 2), caravana(false));
-        anotar(&r, &mut informes, Objetivo::Ejercito(9), 4 * MS_POR_MINUTO, Punto::new(3, 4), Contenido::Columna { faccion: None, heroes: vec![HeroeVisto { heroe: 1, nivel: 1, herido_hasta: None }], escuadras: vec![] });
+        anotar(&r, &mut informes, Objetivo::Ejercito(9), 4 * MS_POR_MINUTO, Punto::new(3, 4), Contenido::Columna { faccion: None, heroes: vec![HeroeVisto { heroe: 1, nivel: 1, herido_hasta: None, mercenario: None }], escuadras: vec![] });
         assert_eq!(informes.len(), 2);
         assert!(informes[0].vigente(10 * MS_POR_MINUTO - 1) && !informes[0].vigente(10 * MS_POR_MINUTO));
         // Mirar otra vez la caravana, ya escoltada, sustituye al viejo informe; el de la columna sigue.

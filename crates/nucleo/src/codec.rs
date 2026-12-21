@@ -68,11 +68,12 @@ impl Escritor {
 pub(crate) struct Lector<'a> {
     bytes: &'a [u8],
     i: usize,
+    pub ban92: bool,
 }
 
 impl<'a> Lector<'a> {
     pub fn nuevo(bytes: &'a [u8]) -> Self {
-        Self { bytes, i: 0 }
+        Self { bytes, i: 0, ban92: false }
     }
     fn tomar(&mut self, n: usize) -> Result<&'a [u8], ErrorFormato> {
         let fin = self.i.checked_add(n).filter(|&f| f <= self.bytes.len()).ok_or(ErrorFormato("datos truncados"))?;

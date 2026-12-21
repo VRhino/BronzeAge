@@ -215,8 +215,9 @@ Actualizar primero el motor y después el lanzador. Un motor antiguo no devuelve
 
 ### Historial de formatos de la foto
 
-El formato vigente es `nucleo::FORMATO` (`crates/nucleo/src/estado.rs`). Solo se lee ese: uno anterior se rechaza sin migración. Cada subida añade aquí su línea, la más reciente arriba.
+El formato vigente es `nucleo::FORMATO` (`crates/nucleo/src/estado.rs`). Solo se lee ese, salvo la excepción de BAN93: uno anterior se rechaza sin migración. Cada subida añade aquí su línea, la más reciente arriba.
 
+- BAN93 (2026-12-21): BAN92 con lo de mercenario de cada héroe del informe de una columna ajena (su marca y su ficha pública de cuando se inspeccionó). Es la única excepción a «solo se lee el vigente»: BAN92 se sigue leyendo, con esos informes sin el dato (se leen de ahora), y no pide partida nueva; esa lectura se quita en la próxima subida de formato.
 - BAN92: las peticiones recordadas incluyen las referencias creadas.
 - BAN91: cabecera común a Inicio y foto con semilla, identidad de partida y relieve.
 - BAN90: BAN89 con los grupos (Grupos_Y_Chat, 2026-12-16) y los amigos, solicitudes de amistad y bloqueados de cada héroe. BAN89 y anteriores ya no se leen.

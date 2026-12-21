@@ -142,11 +142,13 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 
 macro_rules! formato {
     () => {
-        "BAN92"
+        "BAN93"
     };
 }
 
 pub const FORMATO: &str = formato!();
+// shortcut: se lee también el formato anterior, quitarlo (con `Lector::ban92`) en la próxima subida de formato.
+pub const FORMATO_ANTERIOR: &str = "BAN92";
 const MAGIA: &[u8] = FORMATO.as_bytes();
 
 /// Reglas de juego mínimas del núcleo genérico. Entran en el hash y en las fotos: dos mundos con reglas distintas no se
@@ -1471,9 +1473,10 @@ impl Estado {
     }
 
     fn leer_cabecera(r: &mut Lector<'_>, reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
-        // Solo se lee el formato vigente: una partida de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
-        if magia != MAGIA[..4] || formato != MAGIA[4] {
+        let anterior = FORMATO_ANTERIOR.as_bytes();
+        r.ban92 = magia == anterior[..4] && formato == anterior[4];
+        if !r.ban92 && (magia != MAGIA[..4] || formato != MAGIA[4]) {
             return Err(ErrorFormato(if magia.starts_with(b"BAN") { concat!("foto de un formato que no es el vigente (", formato!(), "): ya no se admite, se requiere partida nueva") } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
@@ -1517,7 +1520,7 @@ impl Estado {
     }
 
     pub(crate) fn desde_inicio(bytes: &[u8], reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
-        if !bytes.starts_with(MAGIA) {
+        if !(bytes.starts_with(MAGIA) || bytes.starts_with(FORMATO_ANTERIOR.as_bytes())) {
             return Err(ErrorFormato(concat!("registro sin cabecera ", formato!(), ": se requiere partida nueva")));
         }
         let mut r = Lector::nuevo(bytes);

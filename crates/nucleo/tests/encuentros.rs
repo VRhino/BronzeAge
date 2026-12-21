@@ -7,7 +7,7 @@ mod comun;
 use asentamiento::Recurso;
 use base::{Instante, Punto, Rng, MS_POR_MINUTO};
 use comun::{c, marchar, nucleo};
-use militar::inspeccion::{Contenido, HeroeVisto, Objetivo};
+use militar::inspeccion::{Contenido, HeroeVisto, MercenarioVisto, Objetivo};
 use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Nucleo, Peticion, Relacion, Reglas, Resultado, Respuesta};
 use rutas::Rutas;
@@ -604,7 +604,7 @@ fn inspeccionar_guarda_un_informe_diez_minutos_avisa_al_observado_y_se_comprueba
     let i = informes[0];
     assert_eq!((i.objetivo, i.visto_en, i.expira_en, i.donde), (Objetivo::Ejercito(b), 1_000, 1_000 + 10 * MIN, c(1, 2)));
     let hb = heroe(&n, b);
-    let visto = HeroeVisto { heroe: hb, nivel: n.heroe(hb).unwrap().heroe.nivel, herido_hasta: None };
+    let visto = HeroeVisto { heroe: hb, nivel: n.heroe(hb).unwrap().heroe.nivel, herido_hasta: None, mercenario: Some(MercenarioVisto { contratado: None, ficha: None }) };
     assert_eq!(i.contenido, Contenido::Columna { faccion: Some(2), heroes: vec![visto], escuadras: vec![] });
     // El aviso es del observado.
     let aviso = hechos(&n, "columna.observada");

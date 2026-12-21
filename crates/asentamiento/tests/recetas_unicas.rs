@@ -1,7 +1,7 @@
 //! La bodega y la prensa trabajan una sola receta (`TALLERES_DE_UNA_RECETA`, 2026-11-09): receta de partida, tope de edificios por plaza,
 //! elección con tope de recetas distintas por nivel y recetas paradas cuando la plaza baja de nivel.
 
-use asentamiento::asentamiento::{Asentamiento, Exterior, SitiosLibres};
+use asentamiento::asentamiento::{Asentamiento, Evento, Exterior, SitiosLibres};
 use asentamiento::catalogo::Tipo;
 use asentamiento::datos::{Reglas, UNO};
 use asentamiento::edificio::{Edificio, Estado};
@@ -113,6 +113,26 @@ fn una_armeria_nueva_nace_con_la_receta_que_la_plaza_ya_trabaja() {
     a.elegir_receta(&r, primera, ArmaCobre).unwrap();
     let segunda = a.anadir_manual(0, &r, &mut x, Tipo::Armeria, &mut vec![]).unwrap();
     assert_eq!(a.edificio(segunda).unwrap().receta, Some(ArmaCobre));
+}
+
+#[test]
+fn la_armeria_levantada_por_la_auto_construccion_nace_con_la_receta_que_la_plaza_ya_trabaja() {
+    let r = Reglas::cargar();
+    let (mut s, mut w) = (SitiosLibres, SinMundo);
+    let mut talleres = vec![(100, Tipo::Armeria, Some(ArmaCobre))];
+    talleres.extend((0..5).flat_map(|k| [(110 + k, Tipo::Curtiduria, None), (120 + k, Tipo::Fundicion, None)]));
+    let mut a = plaza(&r, 3, &talleres);
+    let mut x = exterior!(&r, s, w);
+    let mut nueva = None;
+    for t in 1..=60 {
+        for e in a.avanzar_minuto(t, &mut x) {
+            if let Evento::NecesidadDetectada { id, tipo: Tipo::Armeria, .. } = e {
+                nueva = Some(id);
+            }
+        }
+    }
+    let id = nueva.expect("la auto-construcción levanta una segunda Armería");
+    assert_eq!(a.edificio(id).unwrap().receta, Some(ArmaCobre));
 }
 
 #[test]

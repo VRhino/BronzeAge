@@ -563,3 +563,23 @@ fn mide_acc_03_retencion_de_sesiones() {
         drop(a);
     }
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn dt_28_una_rafaga_de_claves_malas_no_se_salta_el_tope() {
+    let a = Acceso::en_memoria(Config { coste: Coste::PRUEBAS, argon_a_la_vez: 50, argon_espera: Duration::from_secs(30), ..Config::default() });
+    a.registrar("ana", "una clave larga", None).await.unwrap();
+    let ip = Some("10.0.0.1".parse().unwrap());
+    let tareas: Vec<_> = (0..50)
+        .map(|_| {
+            let a = a.clone();
+            tokio::spawn(async move { a.entrar_desde(ip, "ana", "mala mala mala", 1_000_000).await })
+        })
+        .collect();
+    let mut verificadas = 0;
+    for t in tareas {
+        if matches!(t.await.unwrap(), Err(ErrorLogin::Credenciales)) {
+            verificadas += 1;
+        }
+    }
+    assert!(verificadas <= acceso::FALLOS_ANTES_DEL_FRENO, "{verificadas} verificaciones de Argon2");
+}

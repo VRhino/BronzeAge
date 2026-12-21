@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "acceso"
-version = "0.6.1"
+version = "0.7.0"
 dependencies = [
  "argon2",
  "contrato",
@@ -45,7 +45,7 @@ dependencies = [
 
 [[package]]
 name = "asentamiento"
-version = "0.45.1"
+version = "0.46.0"
 dependencies = [
  "base",
  "serde_json",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "militar"
-version = "0.25.1"
+version = "0.26.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -624,7 +624,7 @@ checksum = "1d87ecb2933e8aeadb3e3a02b828fed80a7528047e68b4f424523a0981a3a084"
 
 [[package]]
 name = "mundo"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "contrato",
  "prost",
@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.126.1"
+version = "0.127.0"
 dependencies = [
  "asentamiento",
  "base",

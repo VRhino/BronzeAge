@@ -553,30 +553,33 @@ impl Acceso {
         self.entrar_en(nick, clave, ahora_ms()).await
     }
 
-    /// [`Acceso::entrar`] desde `ip`, con el freno de las claves malas: tras [`FALLOS_ANTES_DEL_FRENO`] seguidas para ese nick desde esa IP, las siguientes
+    /// [`Acceso::entrar`] desde `ip`, con el freno de las claves malas: tras [`FALLOS_ANTES_DEL_FRENO`] intentos seguidos para ese nick desde esa IP (el intento se apunta antes de probar la clave, así que una ráfaga no se los salta), los siguientes
     /// se rechazan sin probar la clave hasta que pasen [`FRENO_MS`] desde la última.
     pub async fn entrar_desde(&self, ip: Option<IpAddr>, nick: &str, clave: &str, ahora: i64) -> Result<Sesion, ErrorLogin> {
         let clave_freno = (ip, normalizar(nick));
         {
-            let fallos = self.interior.fallos.lock().unwrap_or_else(|e| e.into_inner());
-            if fallos.get(&clave_freno).is_some_and(|&(n, ultimo)| n >= FALLOS_ANTES_DEL_FRENO && ahora - ultimo < FRENO_MS) {
+            let mut fallos = self.interior.fallos.lock().unwrap_or_else(|e| e.into_inner());
+            // Las rachas viejas se olvidan cuando el mapa crece (no en cada intento: con una avalancha de nicks inventados eso sería cuadrático).
+            if fallos.len() >= 4096 {
+                fallos.retain(|_, &mut (_, ultimo)| ahora - ultimo < FRENO_MS);
+            }
+            let f = fallos.entry(clave_freno.clone()).or_insert((0, ahora));
+            let racha = if ahora - f.1 < FRENO_MS { f.0 } else { 0 };
+            if racha >= FALLOS_ANTES_DEL_FRENO {
                 return Err(ErrorLogin::Frenado);
             }
+            *f = (racha + 1, ahora);
         }
         let r = self.entrar_en(nick, clave, ahora).await;
         let mut fallos = self.interior.fallos.lock().unwrap_or_else(|e| e.into_inner());
         match &r {
-            Err(ErrorLogin::Credenciales) => {
-                // Las rachas viejas se olvidan cuando el mapa crece (no en cada fallo: con una avalancha de nicks inventados eso sería cuadrático).
-                if fallos.len() >= 4096 {
-                    fallos.retain(|_, &mut (_, ultimo)| ahora - ultimo < FRENO_MS);
-                }
-                let f = fallos.entry(clave_freno).or_insert((0, ahora));
-                let racha = if ahora - f.1 < FRENO_MS { f.0 } else { 0 };
-                *f = (racha + 1, ahora);
-            }
             Ok(_) => drop(fallos.remove(&clave_freno)),
-            Err(_) => {}
+            Err(ErrorLogin::Credenciales) => {}
+            Err(_) => {
+                if let Some(f) = fallos.get_mut(&clave_freno) {
+                    f.0 = f.0.saturating_sub(1);
+                }
+            }
         }
         r
     }
