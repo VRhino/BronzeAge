@@ -230,11 +230,11 @@ impl Batalla {
     pub fn efectos_del_resultado(&self, res: &Resultado) -> Efectos {
         let perdedor = res.ganador.otro();
         let gana = |l: Lado| res.empate || l == res.ganador;
-        // En empate nadie sale herido.
+        // En empate nadie sale herido, ni quien no participó.
         let mut heridos: Vec<HeroeId> = res
             .por_heroe
             .iter()
-            .filter(|h| !res.empate && h.derrotado.unwrap_or_else(|| self.lado_de(h.heroe) == Some(perdedor)))
+            .filter(|h| !res.empate && h.participo && h.derrotado.unwrap_or_else(|| self.lado_de(h.heroe) == Some(perdedor)))
             .map(|h| h.heroe)
             .collect();
         heridos.sort_unstable();
@@ -246,7 +246,7 @@ impl Batalla {
         Efectos {
             ganador: res.ganador,
             heridos,
-            escuadras: res.por_escuadra.iter().map(|e| EfectoEscuadra { escuadra: e.escuadra, cantidad: e.supervivientes_al_cierre, victoria: entraron.get(&e.escuadra).map(|&l| gana(l)) }).collect(),
+            escuadras: res.por_escuadra.iter().map(|e| EfectoEscuadra { escuadra: e.escuadra, cantidad: e.supervivientes_al_cierre, victoria: entraron.get(&e.escuadra).filter(|_| e.desplegados > 0).map(|&l| gana(l)) }).collect(),
             heroes: res.por_heroe.iter().map(|h| EfectoHeroe { heroe: h.heroe, victoria: h.participo.then(|| self.lado_de(h.heroe).is_some_and(gana)) }).collect(),
             carros: self.carros(res).expect("el resultado ya está validado"),
             empate: res.empate,

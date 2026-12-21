@@ -876,6 +876,36 @@ fn bat_02_el_tesoro_no_puede_pertenecer_a_dos_bandos_en_ningun_orden() {
 }
 
 #[test]
+fn bat_03_solo_las_escuadras_con_un_desplegado_ganan_experiencia() {
+    let b = en_curso(CAMPAL);
+    for (desplegados, con_experiencia) in [(0, false), (1, true)] {
+        let mut res = resultado(&b);
+        for s in &mut res.por_escuadra {
+            s.supervivientes_al_cierre += s.muertos;
+            (s.muertos, s.desplegados) = (0, desplegados);
+        }
+        b.validar_resultado("srv", &res).unwrap();
+        let efectos = b.efectos_del_resultado(&res);
+        assert_eq!(efectos.escuadras.len(), 3);
+        assert!(efectos.escuadras.iter().all(|s| s.victoria.is_some() == con_experiencia), "{:?}", efectos.escuadras);
+    }
+}
+
+#[test]
+fn bat_04_sin_participacion_no_hay_herida_sea_cual_sea_derrotado() {
+    let b = en_curso(CAMPAL);
+    for derrotado in [Some(false), None, Some(true)] {
+        let mut res = resultado(&b);
+        let h = res.por_heroe.iter_mut().find(|h| h.heroe == 2).unwrap();
+        (h.participo, h.derrotado) = (false, derrotado);
+        let s = res.por_escuadra.iter_mut().find(|s| s.escuadra == 20).unwrap();
+        (s.desplegados, s.muertos, s.supervivientes_al_cierre) = (0, 0, 25);
+        b.validar_resultado("srv", &res).unwrap();
+        assert!(!b.efectos_del_resultado(&res).heridos.contains(&2), "{derrotado:?}");
+    }
+}
+
+#[test]
 fn bat_07_dos_tokens_del_mismo_heroe_en_la_asignacion_se_rechazan() {
     let mut a = asignacion("a1", "srv", 0, &[1, 1]);
     a.tokens[1].token = "nuevo".into();
