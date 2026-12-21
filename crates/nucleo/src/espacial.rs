@@ -66,7 +66,6 @@ impl GeneradorDeEventos for GeneradorVision {
         for a in estado.asentamientos.values() {
             ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| Observador::fijo(a.faccion, v.posicion, estado.reglas.economia.militar.vision.avanzada)));
         }
-        // Las plazas y las Miradas abiertas también son ojos de su Facción (las columnas de los aliados y todos estos ojos se comparten con ellos, abajo): no la visión personal de grupo.
         ojos.extend(estado.asentamientos.values().map(|a| Observador::fijo(a.faccion, a.posicion, a.radio)));
         ojos.extend(estado.memoria.miradas.iter().filter(|m| m.activa(t)).map(|m| Observador::fijo(m.faccion, m.centro, m.radio)));
         // Las caravanas en el mapa se ven como móviles de la Facción de su plaza de origen; una «grande» en tránsito llama la atención a 60.
