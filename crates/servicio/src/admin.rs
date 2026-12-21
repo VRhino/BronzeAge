@@ -28,7 +28,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use acceso::{ahora_ms, token_de, Acceso, ErrorAdmin};
+use acceso::{ahora_ms, error, token_de, Acceso, ErrorAdmin};
 use serde_json::{json, Value};
 use servidor::{ip_de_administracion, trafico::Cifras, ComandoSesion, EstadoNucleo, MetricasRed, PeticionAdmin, PeticionHttp, RespuestaHttp};
 use tokio::sync::{mpsc, oneshot};
@@ -54,10 +54,6 @@ pub(crate) struct Admin {
     pub ips_admin: Vec<IpAddr>,
     /// Los contadores de red de las sesiones (el modo tráfico se lee y se cambia aquí, sin pasar por el núcleo).
     pub red: std::sync::Arc<MetricasRed>,
-}
-
-fn error(estado: u16, codigo: &str, mensaje: &str) -> RespuestaHttp {
-    RespuestaHttp::json(estado, json!({ "error": codigo, "mensaje": mensaje }).to_string())
 }
 
 fn tamano(dir: &Path) -> u64 {
