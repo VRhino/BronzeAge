@@ -193,7 +193,7 @@ fn copiar_carpeta(de: &Path, a: &Path) -> io::Result<()> {
         let e = e?;
         if e.file_type()?.is_dir() {
             copiar_carpeta(&e.path(), &a.join(e.file_name()))?;
-        } else {
+        } else if e.file_name() != persistencia::CERROJO {
             std::fs::copy(e.path(), a.join(e.file_name()))?;
         }
     }
@@ -1776,7 +1776,7 @@ impl Nucleo {
         copiar_carpeta(&p.dir, destino)
     }
 
-    /// Parada limpia: escribe un `Avance` final, sincroniza el registro y espera a las fotos.
+    /// Parada limpia: escribe un `Avance` final, sincroniza el registro, espera a las fotos y deja la carpeta libre.
     pub fn apagar(&mut self) -> io::Result<()> {
         let t = self.estado.ahora;
         if self.persist.as_ref().is_some_and(|p| p.ultimo_instante_log < t) {
@@ -1789,6 +1789,7 @@ impl Nucleo {
             p.almacen.registro().sincronizar()?;
             foto?;
             p.almacen.compactar()?;
+            p.almacen.soltar();
         }
         Ok(())
     }
