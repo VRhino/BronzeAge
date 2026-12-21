@@ -168,7 +168,7 @@ fn fijar_tecnologias_las_hace_aparecer_y_adoptar_sin_quitar_lo_aparecido_y_la_de
 
 #[test]
 fn el_record_de_plazas_por_nivel_actual_sube_con_el_indice_y_no_baja() {
-    let Some(m) = comun::real::mundo() else { return };
+    let Some(m) = comun::real::mundo() else { return eprintln!("sin artefacto de mundo real: se omite") };
     let a = nucleo::Arranque { reglas: comun::reglas(), ajustes: nucleo::Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
     let mut n = Nucleo::nuevo(a);
     let p1 = comun::real::sitio_rico(&n, &m.0, 0, 1);
@@ -190,7 +190,7 @@ fn el_record_de_plazas_por_nivel_actual_sube_con_el_indice_y_no_baja() {
 #[test]
 fn los_umbrales_por_plaza_siguen_a_las_plazas_vivas_del_mundo_y_se_ven_en_la_forma_publica() {
     use nucleo::proyeccion::propios::{estado_tecnologia, Espectador};
-    let Some(m) = comun::real::mundo() else { return };
+    let Some(m) = comun::real::mundo() else { return eprintln!("sin artefacto de mundo real: se omite") };
     let a = nucleo::Arranque { reglas: comun::reglas(), ajustes: nucleo::Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
     let mut n = Nucleo::nuevo(a);
     // Sin plazas, N cuenta como 1.

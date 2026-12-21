@@ -102,7 +102,7 @@ function lanzar(b) {
     const log = path.join(REGISTROS, `${b.clave}.log`);
     const salida = createWriteStream(log);
     const t0 = Date.now();
-    const p = spawn(b.exe, paraBinarios, { cwd: b.dir, env: { ...process.env, CARGO_MANIFEST_DIR: b.dir, CARGO_PKG_NAME: b.paquete } });
+    const p = spawn(b.exe, [...paraBinarios.filter((a) => a !== '--show-output'), '--show-output'], { cwd: b.dir, env: { ...process.env, CARGO_MANIFEST_DIR: b.dir, CARGO_PKG_NAME: b.paquete } });
     let texto = '';
     const tomar = (d) => { salida.write(d); texto += d; };
     p.stdout.on('data', tomar);
@@ -121,7 +121,7 @@ function lanzar(b) {
       else if (codigo !== 0 && !fallan) error = 'terminación anómala';
       // La suite ya exige el mundo acordado: una prueba que dice que se omite por falta de mundo no lo encontró, y eso es un fallo (revisión del
       // 2026-11-29: con dos artefactos en la carpeta, las de `batch` se omitían y contaban como bien).
-      const omitidas = (texto.match(/sin artefacto de mundo real: se omite/g) ?? []).length;
+      const omitidas = (texto.match(/sin artefacto[^\n]*: se omite/g) ?? []).length;
       // shortcut: solo detectamos omisiones visibles. Sustituir el aviso al migrar esos retornos a fallos de libtest.
       pasan = Math.max(0, pasan - omitidas);
       fallan += omitidas;
