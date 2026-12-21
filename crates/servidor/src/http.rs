@@ -205,6 +205,7 @@ fn razon(estado: u16) -> &'static str {
         404 => "Not Found",
         405 => "Method Not Allowed",
         409 => "Conflict",
+        429 => "Too Many Requests",
         503 => "Service Unavailable",
         _ => "Internal Server Error",
     }
@@ -288,6 +289,11 @@ mod pruebas {
     use super::{escribir_por_trozos, ip_de_administracion, origen_permitido};
     use std::{net::IpAddr, time::Duration};
     use tokio::io::AsyncReadExt;
+
+    #[test]
+    fn acc_08_el_freno_se_describe_como_too_many_requests() {
+        assert_eq!(super::razon(429), "Too Many Requests");
+    }
 
     #[tokio::test]
     async fn escribir_por_trozos_corta_al_cliente_que_no_lee_y_deja_pasar_al_que_avanza() {
