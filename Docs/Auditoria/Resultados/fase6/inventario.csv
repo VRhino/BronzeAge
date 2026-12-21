@@ -379,7 +379,7 @@ NUC-24;M;Reintentos de conducta acumulables;2094;M02;Aplazada;Medir búsquedas y
 NUC-25;M;Réplica completa por repartidor. Medir memoria;2095;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;12,8 MiB y 12,7 ms por copia del estado (2.000 héroes)
 NUC-26;M;Armadura incompatible descartada al restaurar arma propia;2096;;Sin asignar a F6;;;;
 NUC-27;M;Precio proyectado de reposición puede quedar antiguo;2097;;Sin asignar a F6;;;;
-NUC-28;M;Inspección histórica completa campos con datos actuales;2098;D06;Aplazada;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;#142;Fallo: el informe de inspección toma el contrato actual, arreglarlo cambia la foto: retomar en la próxima subida de formato
+NUC-28;M;Inspección histórica completa campos con datos actuales;2098;D06;En curso;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;#143;Foto BAN93 con la marca y la ficha de cuando se inspeccionó (nucleo 0.127.0). BAN92 se sigue leyendo (DT-32)
 NUC-29;M;Velocidad de escolta no se recalcula con cada cambio de tropa;2099;;Sin asignar a F6;;;;
 NUC-30;M;Plan futuro puede salir con velocidad previa;2100;;Sin asignar a F6;;;;
 NUC-31;M;Ubicación de bandidos sin distancia definida a aldeas y nodos;2101;;Sin asignar a F6;;;;
