@@ -93,7 +93,7 @@ impl Plan {
     /// Posición en `t`: antes del primer vértice, la del primero; después del último, la del último.
     pub fn posicion_en(&self, t: Instante) -> Option<Punto> {
         let (primero, ultimo) = (self.vertices.first()?, self.vertices.last()?);
-        if t <= primero.en {
+        if t < primero.en {
             return Some(primero.p);
         }
         if t >= ultimo.en {
@@ -184,6 +184,9 @@ impl Ritmo {
 
     /// El mismo ritmo, reanclado en `t` con el valor que tenía (cambia `por_minuto` sin saltos).
     pub fn reanclado(&self, t: Instante, nuevo_por_minuto: Mil) -> Self {
+        if nuevo_por_minuto == self.por_minuto {
+            return *self;
+        }
         Self { valor_en_t0: self.valor_en(t), t0: t, por_minuto: nuevo_por_minuto, ..*self }
     }
 }
@@ -232,7 +235,8 @@ impl RelojMundo {
         if self.pausado || self.factor_milesimas == 0 || t < self.mundo_base {
             return None;
         }
-        Some(self.pared_base_ms + ((t - self.mundo_base) as i128 * 1000 / self.factor_milesimas as i128) as i64)
+        let f = self.factor_milesimas as i128;
+        Some(self.pared_base_ms + (((t - self.mundo_base) as i128 * 1000 + f - 1) / f) as i64)
     }
     fn reanclar(&mut self, pared_ms: i64) {
         self.mundo_base = self.mundo_en(pared_ms);

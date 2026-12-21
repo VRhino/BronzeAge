@@ -1235,3 +1235,28 @@ fn volver_a_la_base_se_rechaza_dentro_de_un_ejercito() {
     assert_eq!(e.ejercito(ej).columna.tipo, TipoColumna::Ejercito);
     assert_eq!(e.rechazada("ana", Comando::VolverABase { heroe: h }), rechazos::COLUMNA_ES_UN_EJERCITO);
 }
+
+#[test]
+fn vis_02_volver_a_base_no_explora_la_recta_del_regreso() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let (h, _, col) = lejos_de_casa(&mut e);
+    let casa = e.plaza();
+    let p = e.ejercito(col).posicion_en(e.n.ahora());
+    let destino = Punto::new(p.x + casa.y - p.y, p.y - casa.x + p.x);
+    e.ok("ana", Comando::MarcharA { ejercito: col, destino });
+    let fin = e.ejercito(col).plan.fin().unwrap();
+    e.n.avanzar_hasta(fin);
+    let desde = e.ejercito(col).posicion_en(fin);
+    let antes = e.n.estado().memoria.exploracion[&1].clone();
+    let mut recta = antes.clone();
+    let radio = e.n.alcance_de_vista(col).unwrap();
+    assert!(desde.dist(casa) > 40_000);
+    assert!(recta.barrer(&[base::Vertice { p: desde, en: fin }, base::Vertice { p: casa, en: fin + 60_000 }], radio));
+    e.ok("ana", Comando::VolverABase { heroe: h });
+    assert_eq!(e.n.ahora(), fin);
+    assert!(e.n.ejercito(col).is_none());
+    assert_eq!(e.n.heroe(h).unwrap().heroe.presencia.ubicacion, Ubicacion::Asentamiento(e.a as u32));
+    assert!(e.n.estado().memoria.exploracion[&1] == antes);
+}

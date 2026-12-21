@@ -54,7 +54,7 @@ dependencies = [
 
 [[package]]
 name = "base"
-version = "0.1.1"
+version = "0.1.2"
 
 [[package]]
 name = "base64ct"
@@ -294,7 +294,7 @@ checksum = "0e9c71c2167ca323c882b99918929403426e2373ea17242ff5653e0d5e1058be"
 
 [[package]]
 name = "encuentros"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base",
 ]
@@ -547,7 +547,7 @@ dependencies = [
 
 [[package]]
 name = "militar"
-version = "0.24.0"
+version = "0.24.1"
 dependencies = [
  "asentamiento",
  "base",
@@ -1222,7 +1222,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 
 [[package]]
 name = "vision"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "base",
  "contrato",
