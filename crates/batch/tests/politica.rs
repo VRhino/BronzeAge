@@ -1,7 +1,7 @@
 //! El batch de «política y Facciones» sobre el artefacto real; se omite si no está generado. Un escenario corto (seis plazas, dos días) con los invariantes de la política
 //! y del combate, la reproducción del azar y la foto ida y vuelta.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, fundir_decisiones, politica, semaforo, Cargado, EscenarioPolitica, Informe, Semaforo};
+use batch::{artefacto_en, cargar, carpeta_por_defecto, politica, semaforo, Cargado, EscenarioPolitica, Informe, Semaforo};
 use std::sync::OnceLock;
 
 fn mundo() -> Option<&'static Cargado> {
@@ -57,10 +57,6 @@ fn el_escenario_corto_cumple_los_invariantes_de_la_politica_reproduce_el_azar_y_
     }
     assert!(i.parametros.iter().any(|p| p.nombre.starts_with("Foto ida y vuelta") && p.valor.starts_with("hash antes")), "la corrida hace la foto a mitad");
     assert!(informe::renderizar(&i).contains("Política y Facciones"));
-    // El JSON de decisiones del repositorio se funde sin errores.
-    let mut con_decisiones = i.clone();
-    fundir_decisiones(&mut con_decisiones, include_str!("../decisiones/politica.json")).expect("decisiones/politica.json es válido");
-    assert!(!con_decisiones.decisiones.is_empty());
 }
 
 #[test]

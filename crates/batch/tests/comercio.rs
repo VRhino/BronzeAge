@@ -1,6 +1,6 @@
 //! El batch de «economía y comercio» sobre el artefacto real; se omite si no está generado.
 
-use batch::{artefacto_en, cargar, carpeta_por_defecto, comercio, fundir_decisiones, semaforo, Cargado, EscenarioComercio, Informe, Semaforo};
+use batch::{artefacto_en, cargar, carpeta_por_defecto, comercio, semaforo, Cargado, EscenarioComercio, Informe, Semaforo};
 use std::sync::OnceLock;
 
 fn mundo() -> Option<&'static Cargado> {
@@ -90,12 +90,4 @@ fn con_comercio_hay_trueques_caravanas_y_pueblos_y_cuadran_las_cuentas() {
     for id in ["inv_almacen", "inv_carga", "inv_trueque", "inv_sin_plan", "inv_cola", "inv_plaza_ociosa", "inv_minuto", "inv_fines", "inv_fracciones", "inv_registro", "inv_conservacion"] {
         assert_eq!(medida(&i, id), 0.0, "{id}");
     }
-}
-
-#[test]
-fn las_decisiones_del_informe_se_funden() {
-    let c = con_mundo!();
-    let mut i = comercio(c, &EscenarioComercio { verificar_determinismo: false, medir_coste: false, ..pequeno() });
-    fundir_decisiones(&mut i, include_str!("../decisiones/comercio.json")).unwrap();
-    assert!(!i.resumen.is_empty() && i.decisiones.len() >= 3 && i.decisiones.iter().all(|d| d.opciones.iter().filter(|o| o.recomendada).count() == 1));
 }

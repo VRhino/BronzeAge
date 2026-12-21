@@ -267,8 +267,9 @@ impl Rng {
         z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
         z ^ (z >> 31)
     }
-    /// Entero en `[0, n)`.
+    /// Entero en `[0, n)`. Con `n == 0` (lista vacía) falla sin avanzar el estado.
     pub fn por_debajo(&mut self, n: u64) -> u64 {
+        assert!(n > 0, "por_debajo(0): no hay nada que sortear");
         ((self.siguiente() as u128 * n as u128) >> 64) as u64
     }
     /// Estado interno, para guardarlo en las fotos y retomar la misma secuencia.
@@ -360,6 +361,15 @@ mod tests {
         assert_ne!(Rng::derivado(42, "x").siguiente(), Rng::derivado(42, "y").siguiente());
         let mut r = Rng::nuevo(7);
         assert!((0..1000).all(|_| r.por_debajo(10) < 10));
+    }
+
+    #[test]
+    fn base_12_el_limite_cero_no_consume_azar_silenciosamente() {
+        let mut rng = Rng::nuevo(42);
+        assert_eq!(rng.por_debajo(1), 0);
+        let antes = rng.estado();
+        let resultado = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| rng.por_debajo(0)));
+        assert_eq!((resultado.is_err(), rng.estado()), (true, antes));
     }
 
     #[test]
