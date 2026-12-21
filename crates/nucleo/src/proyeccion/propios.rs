@@ -548,11 +548,10 @@ pub fn informe_de_inspeccion(n: &Nucleo, heroe: u64, i: &Informe) -> pb::Informe
             heroes: heroes
                 .iter()
                 .map(|h| {
-                    // shortcut: si es mercenario y su ficha se leen de ahora, no de cuando se miró; guardarlos en el informe si llegan a cambiar en sus 10 minutos.
-                    let m = mercenarios::del_heroe(n, h.heroe, false);
+                    let (contratado, ficha_mercenario) = mercenarios::del_informe(n, h.heroe, h.mercenario.as_ref());
                     let suyas = escuadras.iter().filter(|s| s.heroe == h.heroe);
                     let escuadras = suyas.map(|s| pb::EscuadraQueLleva { tropa_id: s.tropa.nombre().to_owned(), cantidad: s.cantidad.max(0) as u32, nivel: u32::from(s.nivel) }).collect();
-                    pb::HeroeInspeccionado { heroe_id: ids::heroe(h.heroe), nivel: h.nivel, herido_hasta_ms: h.herido_hasta, contratado: m.contratado, ficha_mercenario: m.ficha_mercenario, escuadras }
+                    pb::HeroeInspeccionado { heroe_id: ids::heroe(h.heroe), nivel: h.nivel, herido_hasta_ms: h.herido_hasta, contratado, ficha_mercenario, escuadras }
                 })
                 .collect(),
         }),

@@ -142,7 +142,7 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 
 macro_rules! formato {
     () => {
-        "BAN92"
+        "BAN93"
     };
 }
 
@@ -1471,9 +1471,9 @@ impl Estado {
     }
 
     fn leer_cabecera(r: &mut Lector<'_>, reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
-        // Solo se lee el formato vigente: una partida de un formato anterior no se migra (la partida es nueva).
         let (magia, formato) = (r.magia()?, r.u8()?);
-        if magia != MAGIA[..4] || formato != MAGIA[4] {
+        r.ban92 = formato == b'2';
+        if magia != MAGIA[..4] || (formato != MAGIA[4] && !r.ban92) {
             return Err(ErrorFormato(if magia.starts_with(b"BAN") { concat!("foto de un formato que no es el vigente (", formato!(), "): ya no se admite, se requiere partida nueva") } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
@@ -1517,7 +1517,7 @@ impl Estado {
     }
 
     pub(crate) fn desde_inicio(bytes: &[u8], reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
-        if !bytes.starts_with(MAGIA) {
+        if !(bytes.starts_with(MAGIA) || bytes.starts_with(b"BAN92")) {
             return Err(ErrorFormato(concat!("registro sin cabecera ", formato!(), ": se requiere partida nueva")));
         }
         let mut r = Lector::nuevo(bytes);
