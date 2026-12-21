@@ -1905,3 +1905,31 @@ fn la_caravana_propia_dice_cuanto_cabe_en_ella_y_crece_con_cada_carro() {
     e.ok("ana", Comando::AnadirAnimal { caravana: car, carro: 1, animal: Animal::Buey });
     assert_eq!(capacidad(&e), Some(2 * uno));
 }
+
+#[test]
+fn com_04_05_trueque_con_el_destino_lleno_se_cumple_por_lo_transportado_y_acuna_por_lo_almacenado() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let (a, b) = (e.a, e.b);
+    e.dar(a, Cobre, 100_000);
+    e.dar(b, Estano, 100_000);
+    let ca = e.caravana("ana", a, 1, false);
+    let cb = e.caravana("beto", b, 1, false);
+    let tr = e.trueque(&[(Cobre, 60_000)], &[(Estano, 30_000)]);
+    let fin = fin_del_plan(&e, ca);
+    assert!(fin_del_plan(&e, cb) < fin);
+    e.avanzar_hasta(fin - 1);
+    e.dar(b, Cobre, 1_000_000_000);
+    let lleno = cantidad(&e.n, b, Cobre);
+    assert_eq!(e.n.economia(b).unwrap().almacen.espacio(Cobre), 0);
+    let oro = cantidad(&e.n, b, Oro);
+    e.avanzar_hasta(fin);
+    let h = hechos(&e.n, "comercio.caravana_llega").into_iter().find(|h| dato(h, "caravana") == ca as i64).unwrap();
+    assert_eq!(cantidad(&e.n, b, Cobre), lleno);
+    assert_eq!(dato(&h, "perdido"), 60_000);
+    assert_eq!(dato(&h, "comision"), 0, "no cupo nada: no acuña");
+    assert_eq!(cantidad(&e.n, b, Oro), oro);
+    assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Cumplido);
+    assert_eq!((e.n.reputacion(1), e.n.reputacion(2)), (5 * PUNTO, 5 * PUNTO));
+    assert_eq!(hechos(&e.n, "faccion.experiencia").iter().filter(|h| dato(h, "motivo") == 1).count(), 2, "una vez por Facción, aunque el almacén se llenara");
+}

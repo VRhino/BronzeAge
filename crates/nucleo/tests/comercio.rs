@@ -1846,3 +1846,28 @@ fn quitar_carros_los_deja_libres_en_el_cupo_y_se_asignan_o_se_destruyen_y_las_de
     assert_eq!(cantidad(&e.n, a, Madera), madera, "sin devolver nada");
     e.ok("ana", Comando::CrearCaravana { asentamiento: a });
 }
+
+#[test]
+fn com_04_camino_real_y_flujo_solo_cuentan_el_cobre_ingresado() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let (a, b) = (e.a, e.b);
+    let col = e.columna_en("ana", 1, b);
+    let ca = e.caravana_adjunta("ana", a, col, 1);
+    e.dar(a, Cobre, 60_000);
+    e.cargar(ca, Cobre, 60_000);
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        s.tecnologia.era = 3;
+        let almacen = &mut s.asentamientos.get_mut(&b).unwrap().economia.almacen;
+        almacen.poner(Cobre, almacen.capacidad(Cobre) - 20_000);
+    });
+    e.n = n;
+    let contador = tecnologia::Contador::ComercioEntreFacciones;
+    let antes = e.n.tecnologia().contador(contador);
+    let esperada = comision_esperada(&e.n, a, b, &[(Cobre, 20_000)]) / 1_000 * 1_000;
+    let entrega = e.n.entregar_contenido(e.n.ahora(), ca, b, None).unwrap();
+    assert_eq!((entrega.ingresado[&Cobre], entrega.perdido[&Cobre]), (20_000, 40_000));
+    let neto = e.n.estado().comercio.flujo[&(1, 2, Cobre)].valor;
+    assert!(esperada > 0);
+    assert_eq!((neto, e.n.tecnologia().contador(contador) - antes, entrega.comision), (20_000, 20, esperada));
+}

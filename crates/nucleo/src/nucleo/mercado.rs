@@ -763,13 +763,19 @@ impl Nucleo {
     }
 
     /// Entrega `contenido` en el almacén de la plaza `destino` (§4.4, §3.3): cada recurso topado por su capacidad, la comisión **acuñada** en la capital de su Facción (solo entre Facciones, y
-    /// solo por lo que no devuelve lo que la otra mandó, [`Nucleo::acunable_entre_facciones`]) y, si procede, el recargo por mala reputación que sale del oro del almacén de `origen` (se
+    /// solo por lo que cabe en el almacén y no devuelve lo que la otra mandó, [`Nucleo::acunable_entre_facciones`]) y, si procede, el recargo por mala reputación que sale del oro del almacén de `origen` (se
     /// conserva). Lo que llega de otra Facción suma a lo importado por el destino. Devuelve lo que ocurrió, o `None` si alguna de las dos plazas ya no existe. No abona nada a ningún trueque.
     pub(super) fn liquidar_entrega(&mut self, t: Instante, origen: u64, destino: u64, contenido: &Mercancia) -> Option<ResultadoEntrega> {
         let cr = self.estado.reglas.economia.comercio.clone();
         let (faccion_origen, faccion_destino) = (self.estado.asentamientos.get(&origen)?.faccion, self.estado.asentamientos.get(&destino)?.faccion);
         let entre_facciones = faccion_origen != faccion_destino;
-        let acunable = if entre_facciones { self.acunable_entre_facciones(t, faccion_origen, faccion_destino, contenido) } else { Mercancia::new() };
+        let acunable = if entre_facciones {
+            let almacen = &self.estado.asentamientos.get(&destino)?.economia.almacen;
+            let almacenado: Mercancia = contenido.iter().map(|(&r, &n)| (r, base::entero(n.max(0)).min(almacen.espacio(r)))).collect();
+            self.acunable_entre_facciones(t, faccion_origen, faccion_destino, &almacenado)
+        } else {
+            Mercancia::new()
+        };
         let (po, pd) = (self.estado.asentamientos.get(&origen)?, self.estado.asentamientos.get(&destino)?);
         let precios = self.tabla_de_precios().into_owned();
         let datos = DatosEntrega {
