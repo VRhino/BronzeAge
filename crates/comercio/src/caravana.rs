@@ -416,11 +416,11 @@ impl Caravana {
         total(&self.contenido)
     }
 
-    /// ¿La mira el reparto automático? Comercial, `disponible`, no reservada a mano, de este origen y con capacidad > 0 (las que no
+    /// ¿La mira el reparto automático? Comercial, disponible, vacía, no reservada a mano, de este origen y con capacidad > 0 (las que no
     /// tienen ningún carro con animal no cuentan ni ocupan el turno de las que sí).
     pub fn candidata_de_reparto(&self, r: &ReglasFlota, origen: AsentamientoId, factor_capacidad: i64) -> Option<Candidata> {
         let capacidad = self.capacidad_efectiva(r, factor_capacidad);
-        (self.tipo == TipoCaravana::Comercial && self.estado == EstadoCaravana::Disponible && !self.reservada_manual && self.origen == origen && capacidad > 0)
+        (self.tipo == TipoCaravana::Comercial && self.estado == EstadoCaravana::Disponible && self.contenido.is_empty() && !self.reservada_manual && self.origen == origen && capacidad > 0)
             .then_some(Candidata { caravana: self.id, capacidad })
     }
 
@@ -573,6 +573,9 @@ impl Caravana {
     /// `EnTransito` y el núcleo le pone el plan con [`Caravana::poner_plan`] (sin evento `caravana_sale`).
     pub fn preparar(&mut self, r: &ReglasFlota, p: Lanzamiento, almacen: &mut Almacen, ahora: Instante) -> Result<Preparacion, ErrorCaravana> {
         self.exigir_disponible_comercial()?;
+        if !self.contenido.is_empty() {
+            return Err(ErrorCaravana::ConCarga);
+        }
         let capacidad = self.capacidad_efectiva(r, p.factor_capacidad);
         if capacidad <= 0 {
             return Err(ErrorCaravana::SinCapacidad);
@@ -619,16 +622,17 @@ impl Caravana {
         Ok(Preparacion { estado, sale_en })
     }
 
-    /// `cancelarCaravana` (solo `Preparando`): la carga vuelve al almacén (topada por su capacidad: lo que no cabe se pierde), la
-    /// caravana pasa a `Disponible` sin destino, contenido, ruta ni escolta, y se devuelve la escolta. La ruta ya registrada en la red
+    /// `cancelarCaravana` (solo `Preparando`): vuelve al almacén lo que cabe y el resto sigue a bordo, la
+    /// caravana pasa a `Disponible` sin destino, ruta ni escolta, y se devuelve la escolta. La ruta ya registrada en la red
     /// **no se retira** (eso es del núcleo).
     pub fn cancelar(&mut self, almacen: &mut Almacen) -> Result<Vec<Escuadra>, ErrorCaravana> {
         if self.estado != EstadoCaravana::Preparando {
             return Err(ErrorCaravana::NoPreparando);
         }
-        for (rec, n) in std::mem::take(&mut self.contenido) {
-            almacen.agregar(rec, n);
-        }
+        self.contenido.retain(|&rec, n| {
+            *n -= almacen.agregar(rec, *n);
+            *n > 0
+        });
         self.limpiar_viaje();
         self.estado = EstadoCaravana::Disponible;
         Ok(std::mem::take(&mut self.escolta))
@@ -722,6 +726,9 @@ impl Caravana {
     #[allow(clippy::too_many_arguments)]
     pub fn salir_por_reparto(&mut self, destino: AsentamientoId, carga: Carga, acuerdo: AcuerdoId, lado: Lado, ruta: Vec<Punto>, peajes: Vec<Peaje>, plan: Plan) -> Result<(), ErrorCaravana> {
         self.exigir_disponible_comercial()?;
+        if !self.contenido.is_empty() {
+            return Err(ErrorCaravana::ConCarga);
+        }
         self.pasar(EstadoCaravana::EnTransito)?;
         self.destino = Some(destino);
         self.contenido = carga;
@@ -996,14 +1003,18 @@ impl Caravana {
         Ok(n)
     }
 
-    /// `enviarCaravanaAlOrigen`: **vacía** ⇒ `Disponible` al instante en su origen (sin viaje). **Con carga** ⇒ `Retornando` con
+    pub fn puede_volver_al_instante(&self) -> bool {
+        self.contenido.is_empty() && self.escolta.is_empty() && self.escolta_mercenarios.is_empty()
+    }
+
+    /// `enviarCaravanaAlOrigen`: **vacía y sin escolta** ⇒ `Disponible` al instante en su origen (sin viaje). **Con carga o escolta** ⇒ `Retornando` con
     /// `destino` = la anfitriona y el plan dado (`calcularRuta(anfitriona → origen)` sin atracción de la red ni peajes); sin plan (sin ruta
     /// por tierra) ⇒ error.
     pub fn enviar_al_origen(&mut self, posicion_origen: Punto, plan: Option<Plan>) -> Result<(), ErrorCaravana> {
         if self.estado != EstadoCaravana::Aparcada {
             return Err(ErrorCaravana::NoAparcada);
         }
-        if self.contenido.is_empty() {
+        if self.puede_volver_al_instante() {
             self.pasar(EstadoCaravana::Disponible)?;
             self.limpiar_viaje();
             self.posicion = posicion_origen;
@@ -1604,12 +1615,12 @@ mod pruebas {
         p.escolta_nueva = vec![esc(1, 7, 30)];
         c.preparar(&r, p, &mut alm, 0).unwrap();
         assert_eq!(c.estado, Preparando);
-        // Mientras esperaba, el almacén se llenó: lo que no cabe se pierde.
+        // Mientras esperaba, el almacén se llenó. El resto sigue a bordo.
         alm.poner(Recurso::Madera, 9_900_000);
         let escolta = c.cancelar(&mut alm).unwrap();
         assert_eq!(escolta, vec![esc(1, 7, 30)]);
         assert_eq!(alm.cantidad(Recurso::Madera), 10_000_000, "topado por la capacidad");
-        assert_eq!((c.estado, c.destino, c.ruta.len(), c.contenido.is_empty(), c.escolta.is_empty(), c.prepara_hasta), (Disponible, None, 0, true, true, None));
+        assert_eq!((c.estado, c.destino, c.ruta.len(), c.contenido[&Recurso::Madera], c.escolta.is_empty(), c.prepara_hasta), (Disponible, None, 0, 100_000, true, None));
         assert_eq!(c.cancelar(&mut alm), Err(ErrorCaravana::NoPreparando));
     }
 
@@ -1821,6 +1832,14 @@ mod pruebas {
 
     #[test]
     fn enviar_al_origen_vacia_es_instantaneo_y_con_carga_viaja() {
+        let mut escoltada = aparcada();
+        escoltada.escolta.push(esc(1, 7, 30));
+        assert_eq!(escoltada.enviar_al_origen(Punto::new(0, 0), None), Err(ErrorCaravana::SinRuta));
+        escoltada.escolta.clear();
+        escoltada.escolta_mercenarios.push(7);
+        let plan = plan_uniforme(&ruta(), 0, 24_000, 1).unwrap();
+        escoltada.enviar_al_origen(Punto::new(0, 0), Some(plan)).unwrap();
+        assert_eq!(escoltada.estado, Retornando);
         let mut vacia = aparcada();
         vacia.enviar_al_origen(Punto::new(0, 0), None).unwrap();
         assert_eq!((vacia.estado, vacia.posicion, vacia.anfitriona), (Disponible, Punto::new(0, 0), None));

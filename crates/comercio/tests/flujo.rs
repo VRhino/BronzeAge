@@ -374,3 +374,86 @@ fn las_transiciones_de_una_caravana_siempre_son_validas_y_deterministas() {
     let vistos: std::collections::BTreeSet<String> = (0..40).flat_map(|s| recorrido_aleatorio(s).0).map(|e| format!("{e:?}")).collect();
     assert!(vistos.len() >= 5, "estados alcanzados: {vistos:?}");
 }
+
+fn pedido_de_trigo(n: Mil) -> comercio::caravana::Lanzamiento {
+    comercio::caravana::Lanzamiento {
+        destino: B,
+        carga: [(Trigo, n)].into_iter().collect(),
+        escolta_nueva: vec![],
+        cupo_escolta: 100,
+        salir_en: None,
+        factor_capacidad: UNO,
+        ruta: Some(vec![pos(A), pos(B)]),
+        peajes: vec![],
+    }
+}
+
+fn lado_de_trigo() -> comercio::reparto::LadoPendiente {
+    comercio::reparto::LadoPendiente {
+        acuerdo: 1,
+        lado: Lado::A,
+        origen: A,
+        destino: B,
+        lineas: vec![(Trigo, 10_000)],
+        score: 1,
+    }
+}
+
+#[test]
+fn com_01_02_carro_vacio_conserva_el_trigo_por_ambas_vias() {
+    let r = Reglas::cargar();
+    for manual in [true, false] {
+        let mut a = almacen(&[(Trigo, 30_000)]);
+        let mut b = almacen(&[]);
+        let mut c = buey(1, A);
+        let ruta = [pos(A), pos(B)];
+        if manual {
+            let prep = c.preparar(&r.flota, pedido_de_trigo(10_000), &mut a, 0).unwrap();
+            let plan = plan_uniforme(&ruta, prep.sale_en, c.velocidad(&r.flota), 1).unwrap();
+            c.salir(prep.sale_en, plan).unwrap();
+        } else {
+            let candidatas = candidatas_de_reparto(std::slice::from_ref(&c), &r.flota, A, UNO);
+            let s = asignar_origen(A, &[lado_de_trigo()], &candidatas, &mut a, &mut |_, _| Some(ruta.to_vec()))
+                .pop()
+                .unwrap();
+            let plan = plan_uniforme(&s.trazado, 0, c.velocidad(&r.flota), 1).unwrap();
+            c.salir_por_reparto(s.destino, s.carga, s.acuerdo, s.lado, s.trazado, vec![], plan)
+                .unwrap();
+        }
+        assert_eq!(c.contenido[&Trigo], 10_000);
+        assert_eq!(mundo(Trigo, &[&a, &b], &[&c]), 30_000);
+        let Llegada::Entrega { contenido, destino, .. } = c.llegar(c.llegada_en().unwrap()).unwrap() else {
+            panic!()
+        };
+        assert_eq!(destino, B);
+        assert_eq!(b.agregar(Trigo, contenido[&Trigo]), 10_000);
+        assert_eq!(mundo(Trigo, &[&a, &b], &[&c]), 30_000);
+    }
+}
+
+#[test]
+fn com_07_cancelar_con_hueco_parcial_y_repetir() {
+    let r = Reglas::cargar();
+    let mut a = Almacen::nuevo(30_000);
+    a.poner(Trigo, 30_000);
+    let mut c = buey(1, A);
+    c.preparar(&r.flota, pedido_de_trigo(10_000), &mut a, 0).unwrap();
+    assert_eq!(a.agregar(Trigo, 7_000), 7_000);
+    c.cancelar(&mut a).unwrap();
+    assert_eq!(a.cantidad(Trigo), 30_000);
+    assert_eq!(c.contenido.get(&Trigo), Some(&7_000));
+    assert_eq!(c.estado, EstadoCaravana::Disponible);
+    assert!(c.cancelar(&mut a).is_err());
+    assert_eq!(a.cantidad(Trigo), 30_000);
+}
+
+#[test]
+fn com_01_02_excluir_caravana_con_resto_antes_de_reservar() {
+    let r = Reglas::cargar();
+    let mut a = almacen(&[(Trigo, 20_000)]);
+    let mut c = buey(1, A);
+    c.contenido.insert(Cobre, 3_000);
+    assert!(candidatas_de_reparto(std::slice::from_ref(&c), &r.flota, A, UNO).is_empty());
+    assert!(c.preparar(&r.flota, pedido_de_trigo(10_000), &mut a, 0).is_err());
+    assert_eq!((a.cantidad(Trigo), c.carga_total()), (20_000, 3_000));
+}

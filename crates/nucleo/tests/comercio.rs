@@ -1023,19 +1023,34 @@ fn preparar_reserva_la_carga_registra_el_fin_y_cancelar_la_devuelve_topada_por_l
     assert!(hechos(&e.n, "comercio.caravana_sale").is_empty());
     assert_eq!(e.n.caravana(c).unwrap().estado, EstadoCaravana::Preparando);
     assert!(e.n.caravana(c).unwrap().plan.is_none());
-    // Cancelar: la carga vuelve al almacén, pero solo cabe lo que deja la capacidad (el resto se pierde).
+    // Cancelar: la carga vuelve al almacén, pero solo cabe lo que deja la capacidad (el resto sigue a bordo).
     let espacio = e.n.economia(a).unwrap().almacen.espacio(Madera);
     assert!(espacio >= 100_000, "{espacio}");
     e.dar(a, Madera, espacio - 100_000);
     let (madera_antes, mundo_antes) = (cantidad(&e.n, a, Madera), mundo_de(&e.n, Madera));
     e.ok("ana", Comando::CancelarCaravana { caravana: c });
     let casco = e.n.caravana(c).unwrap();
-    assert_eq!((casco.estado, casco.contenido.is_empty(), casco.destino, casco.prepara_hasta, casco.ruta.len(), casco.carros.len()), (EstadoCaravana::Disponible, true, None, None, 0, 2));
+    assert_eq!((casco.estado, casco.contenido[&Madera], casco.destino, casco.prepara_hasta, casco.ruta.len(), casco.carros.len()), (EstadoCaravana::Disponible, 100_000, None, None, 0, 2));
     assert_eq!(cantidad(&e.n, a, Madera), madera_antes + 100_000, "solo cabían 100");
-    assert_eq!(mundo_de(&e.n, Madera), mundo_antes - 100_000, "lo que no cupo se pierde");
+    assert_eq!(mundo_de(&e.n, Madera), mundo_antes, "lo que no cupo queda a bordo");
     let cc = hechos(&e.n, "comercio.caravana_cancelada");
-    assert_eq!((cc.len(), dato(&cc[0], "devuelto"), dato(&cc[0], "perdido")), (1, 100_000, 100_000));
+    assert_eq!((cc.len(), dato(&cc[0], "devuelto"), dato(&cc[0], "perdido"), dato(&cc[0], "a_bordo")), (1, 100_000, 0, 100_000));
     assert_eq!(e.rechazada("ana", Comando::CancelarCaravana { caravana: c }), rechazos::CARAVANA_NO_PREPARANDO);
+    assert_eq!(e.rechazada("ana", preparar(vec![(Madera, 1_000)], None)), rechazos::CARAVANA_CON_CARGA);
+    let ana = e.n.estado().militar.heroes_de_cuenta("ana")[0];
+    comun::gobierna(&mut e.n, a, ana);
+    let descarte = |cantidad| Comando::Desechar { heroe: ana, caravana: Some(c), recurso: Madera, cantidad };
+    let p = Peticion::nueva("ana", "descartar", descarte(Some(30_000)));
+    let ahora = e.n.ahora();
+    let r = e.n.aplicar_en(ahora, p.clone());
+    assert!(r.aceptada(), "{r:?}");
+    let version = e.n.version();
+    e.n.aplicar_en(ahora, p);
+    assert_eq!(e.n.version(), version);
+    assert_eq!(e.n.caravana(c).unwrap().contenido[&Madera], 70_000);
+    e.ok("ana", descarte(None));
+    assert_eq!(mundo_de(&e.n, Madera), mundo_antes - 100_000);
+    assert_eq!(cantidad(&e.n, a, Madera), madera_antes + 100_000);
     // El fin de la preparación cancelada no vuelve a salir, y una caravana que se prepara de nuevo tiene su propio plazo.
     e.avanzar(10 * MIN);
     assert!(hechos(&e.n, "comercio.caravana_sale").is_empty());

@@ -1,5 +1,7 @@
 # Cómo consumen el contrato los otros repositorios (fase 7, tanda 7A)
 
+> **Contrato 0.78.0 · Desechar (270).** Cliente TS, Conquest y BotsBrain deben regenerar el contrato antes de enviar `Orden.desechar`. Elegir explícitamente `heroe_id`, `carro_heroe=true` o `caravana_id` dentro de `vehiculo`, y `recurso`. Usar `cantidad` positiva en milésimas o `todo=true` con cantidad cero. Mostrar vehículo, recurso y cantidad antes de enviar `confirmar=true`. Para reintentos conservar el mismo `peticion_id` no vacío. Los bots deben requerir una decisión explícita de descarte. Tras cancelar, leer la carga residual y ofrecer descargar en origen o desechar. Descargar transfiere, desechar destruye. Esperar los cambios de estado del servidor. No hay aviso global ni cambio del formato BAN91.
+
 Escrito el 2026-10-26 para los frentes de la fase 7: bots (`BronceAgeBotsBrain`, Rust), admin web (`BronceAgeAdminClient`, TypeScript) y cliente de jugador (`BronzeAgeClient`, TypeScript). Todos entran al juego **solo por el contrato 05** (`05_Contrato_de_Sesion.md`), igual que un jugador; ninguno depende del núcleo ni corre dentro del proceso del motor (decisión del autor del 2026-10-26: los bots siempre fuera, para no gastar la CPU del motor).
 
 ## Quién es el dueño

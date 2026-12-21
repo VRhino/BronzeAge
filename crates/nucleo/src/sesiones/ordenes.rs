@@ -888,6 +888,18 @@ impl Ctx<'_> {
             Cuerpo::MejorarAldea(o) => Comando::MejorarAldea { pueblo: self.pueblo(&o.pueblo_id)? },
             Cuerpo::EntrarEnPueblo(o) => Comando::EntrarEnPueblo { pueblo: self.pueblo(&o.pueblo_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::SalirDePueblo(o) => Comando::SalirDePueblo { pueblo: self.pueblo(&o.pueblo_id)?, heroe: self.heroe(&o.heroe_id)? },
+            Cuerpo::Desechar(o) => {
+                use pb::orden_desechar::Vehiculo;
+                let caravana = match &o.vehiculo {
+                    Some(Vehiculo::CaravanaId(id)) => Some(self.caravana(id)?),
+                    Some(Vehiculo::CarroHeroe(true)) => None,
+                    _ => return self.forma("indica la caravana o el carro del héroe"),
+                };
+                if !o.confirmar || (o.todo && o.cantidad != 0) || (!o.todo && o.cantidad <= 0) {
+                    return self.forma("confirma el descarte e indica una cantidad positiva o todo el recurso");
+                }
+                Comando::Desechar { heroe: self.heroe(&o.heroe_id)?, caravana, recurso: self.recurso(&o.recurso)?, cantidad: (!o.todo).then_some(o.cantidad) }
+            }
             Cuerpo::VaciarCarro(o) => Comando::VaciarCarro { heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::VolverABase(o) => Comando::VolverABase { heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::PedirAmistad(o) => Comando::PedirAmistad { heroe: self.mi_heroe()?, nombre: o.nombre.clone() },

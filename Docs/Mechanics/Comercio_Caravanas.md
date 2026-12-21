@@ -261,7 +261,7 @@ Corre **después** de mover las caravanas (§6) y de podar la red. Para cada acu
 Luego, **por asentamiento de origen** (en el orden en que aparecen):
 
 ```
-disponibles = caravanas con tipo 'comercial', estado 'disponible', !reservadaManual, origen = este asentamiento, capacidadCaravana > 0    (en el orden del array de caravanas)
+disponibles = caravanas con tipo 'comercial', estado 'disponible', contenido vacío, !reservadaManual, origen = este asentamiento, capacidadCaravana > 0    (en el orden del array de caravanas)
              ; las que no tienen ningún carro con animal no cuentan: no pueden cargar nada ni ocupan el turno de las que sí
 si no hay → siguiente asentamiento
 para cada lado pendiente con destino existente: score ∈ [0,100]   ; orden DESCENDENTE (sort estable)
@@ -524,7 +524,7 @@ caravana **adjunta** (`cargarCaravanaAdjunta`), la de una **aparcada** y `capaci
 `prepararCaravanaManual(caravana, origen, destino, carga, escolta, yaCedidas, mapa, territorio, ahora, salirEn?)`. Validaciones, en este orden (cualquiera falla ⇒ `CaravanaInvalidaError`, no se
 cambia nada):
 
-1. La caravana es comercial con `carros`; está `disponible`; su origen es `origen`.
+1. La caravana es comercial con `carros`; está `disponible`; su origen es `origen`. Si lleva carga se rechaza con `caravana.con_carga` antes de retirar existencias.
 2. `capacidad = capacidadCaravana × factorCapacidadCaravana(origen)` es > 0.
 3. `Σ carga > 0` y `≤ capacidad + 1e-6`; ninguna cantidad negativa; el almacén del origen tiene cada cantidad (sin reserva previa).
 4. Cupo de escolta (§5.5) con lo ya cedido más lo nuevo.
@@ -552,8 +552,11 @@ evento comercio.caravana_preparando
 Salida inmediata (`en_transito` desde el comando): **no** hay evento `comercio.caravana_sale`; su plan empieza en ese instante. Con preparación, el **evento programado** a `preparaHasta` la pasa a
 `en_transito`, emite `comercio.caravana_sale` y le calcula el plan desde ese instante. Una caravana `preparando` está en su ciudad: no es interceptable.
 
-**`cancelarCaravana`** (solo `preparando`): la carga vuelve al almacén del origen (`agregarRecurso`, topada por capacidad), la caravana pasa a `disponible` sin destino/contenido/ruta/escolta y se devuelve
-la escolta al campamento. La ruta ya registrada en la red **no se retira**.
+**`cancelarCaravana`** solo se admite durante la preparación. El almacén de origen recibe lo que cabe de cada recurso. El resto permanece en la caravana, que queda disponible, sin destino ni ruta. La escolta regresa al campamento y se conserva la ruta registrada en la red. El evento informa de `devuelto`, `a_bordo` y `perdido` (cero). Al descargar o desechar la última línea, el reparto vuelve a evaluar la caravana si está disponible y no tiene reserva manual. La entrega final mantiene sus propias reglas.
+
+**Desechar (orden 270, contrato 0.78.0).** Para liberar espacio se elige un recurso y una cantidad exacta en milésimas o todo ese recurso. La confirmación es obligatoria. Se rechaza una cantidad superior a la existente. Se elimina solo lo elegido, sin almacén, compensación ni aviso. Se conserva el vehículo con su ruta, escolta y demás recursos. Dentro del origen se puede descargar antes lo que quepa y desechar solo el resto.
+
+El Gobernador, Tesorero o Maestro de Caravanas residente del origen puede hacerlo a distancia sobre las caravanas de su flota, incluso adjuntas o en marcha. El héroe puede hacerlo en su carro personal y, si va en columna, solo el Líder decide sobre su carga común. Una batalla activa del héroe, la columna o la caravana impide el descarte. La caravana de Fundación tiene su propio sistema y no pertenece a la flota comercial.
 
 <!-- parametros:CARAVANA_PREPARACION -->
 ```json
@@ -572,7 +575,7 @@ Una caravana `aparcada` (dejada en una plaza de su Facción al entrar un ejérci
 - **Cargarse/descargarse** (`moverCargaCaravanaAparcada`) contra el almacén de la plaza anfitriona; hay que estar **presente** en ella siendo **residente del origen de la caravana**, y la caravana tiene que estar
   exactamente en la posición de la plaza. `cargar`: `min(pedido, capacidadCaravana − ya cargado, disponible en el almacén)`; `descargar`: `min(pedido, lo que lleva, hueco del almacén de ese recurso)`;
   si el resultado es ≤ 0 se rechaza. No hay reserva.
-- **Volver** (`enviarCaravanaAlOrigen`): **vacía** ⇒ pasa a `disponible` **al instante** en su origen (sin viaje). **Con carga** ⇒ `retornando` con `destinoAsentamientoId = la anfitriona`, ruta
+- **Volver** (`enviarCaravanaAlOrigen`): **vacía y sin escolta** ⇒ pasa a `disponible` **al instante** en su origen (sin viaje). **Con carga, tropas o mercenarios de escolta** ⇒ `retornando` con `destinoAsentamientoId = la anfitriona`, ruta
   `calcularRuta(anfitriona → origen)` **sin atracción de la red ni peajes**; al llegar vuelca el contenido en el almacén del origen (topado) y queda `disponible`. Sin ruta por tierra ⇒ error.
 
 **Llamar a casa** (decisión del autor, 2026-12-11). Los cargos de la plaza de origen (Gobernador, Tesorero y Maestro de Caravanas) mandan volver a una caravana comercial con `llamarCaravanaACasa`: aparcada en otra plaza sale ya, como `enviarCaravanaAlOrigen`; adjunta a un ejército se le pregunta al Líder (30 s; sin respuesta, se entrega) y, entregada, vuelve `retornando` por el mismo plan que cualquier regreso (sin atracción de la red ni peajes) y al llegar queda `disponible` y vuelca lo que lleva en el almacén. En casa o en una ruta o encargo en marcha se rechaza. Reglas completas en Movimiento_Ejercitos §9. *Implementado en Rust (2026-12-11): `nucleo/llamadas.rs`; pruebas en `nucleo/tests/llamar_caravana.rs`.*

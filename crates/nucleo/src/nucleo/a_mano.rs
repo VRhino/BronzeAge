@@ -37,6 +37,7 @@ pub(super) fn quitar(carga: &mut Mercancia, r: Recurso, n: Mil) {
 impl Nucleo {
     pub(super) fn ejecutar_a_mano(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
+            Comando::Desechar { heroe, caravana, recurso, cantidad } => self.desechar(t, p, *heroe, *caravana, *recurso, *cantidad),
             Comando::GuardarEnAlmacenPersonal { heroe, recurso, cantidad } => self.mover_almacen_personal(t, p, *heroe, *recurso, *cantidad, true),
             Comando::SacarDelAlmacenPersonal { heroe, recurso, cantidad } => self.mover_almacen_personal(t, p, *heroe, *recurso, *cantidad, false),
             Comando::CargarCaravana { ejercito, caravana, asentamiento, recurso, cantidad } => self.cargar_caravana(t, p, *ejercito, *caravana, *asentamiento, *recurso, *cantidad),
@@ -48,6 +49,67 @@ impl Nucleo {
             Comando::CerrarReclutamientoACiudadanos { asentamiento, cerrado } => self.cerrar_reclutamiento_a_ciudadanos(t, p, *asentamiento, *cerrado),
             _ => unreachable!("solo se llama con las órdenes del almacén personal y de las caravanas a mano"),
         }
+    }
+
+    fn desechar(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: Option<u64>, recurso: Recurso, cantidad: Option<Mil>) -> Result<Vec<u64>, Respuesta> {
+        use comercio::caravana::EstadoCaravana;
+        use politica::autorizacion::Actor;
+        let v = self.estado.version;
+        let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
+        self.autorizar_heroe(p, heroe, false)?;
+        if p.peticion_id.is_empty() {
+            return Err(rechazo(rechazos::ORDEN_FORMA_INVALIDA, "desechar exige id de petición"));
+        }
+        if self.heroe_en_batalla(heroe) {
+            return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "no se puede desechar durante una batalla"));
+        }
+        let mut adjunta = None;
+        let (carga, clase, id) = if let Some(id) = caravana {
+            let i = self.estado.comercio.posicion_caravana(id).ok_or_else(|| rechazo(rechazos::CARAVANA_DESCONOCIDA, &ids::caravana(id)))?;
+            let k = &self.estado.comercio.flota[i];
+            let origen = k.origen;
+            self.plaza_o_rechazo(origen as u64)?;
+            self.rechazar_si_tomada(p, origen as u64)?;
+            let Autoriza::CargoDondeSea(cargos) = p.comando.autoriza() else { unreachable!() };
+            if !p.admin && !(Actor { yo: heroe, politica: &self.estado.politica, vista: self }).cargo_en_el_sitio(origen, cargos) {
+                return Err(rechazo(rechazos::NO_AUTORIZADO, "solo la autoridad logística de la plaza de origen puede desechar"));
+            }
+            adjunta = self.estado.columna_de_llamada(id);
+            if k.estado == EstadoCaravana::EnBatalla || (k.estado == EstadoCaravana::Adjunta && adjunta.is_none()) {
+                return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la caravana está en batalla"));
+            }
+            (&mut self.estado.comercio.flota[i].contenido, Clase::Caravana, id)
+        } else if let Some(e) = self.columna_del_heroe(heroe) {
+            if e.columna.lider != heroe {
+                return Err(rechazo(rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder puede desechar carga común"));
+            }
+            if e.en_batalla {
+                return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la columna está en batalla"));
+            }
+            let id = e.id;
+            (&mut self.estado.ejercitos.get_mut(&id).expect("existe").columna.carga, Clase::Ejercito, id)
+        } else {
+            (&mut self.estado.militar.heroes.get_mut(&heroe).expect("existe").carro, Clase::Heroe, heroe)
+        };
+        let lleva = de(carga, recurso);
+        let n = cantidad.unwrap_or(lleva);
+        if cantidad.is_some() && n <= 0 {
+            return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "la cantidad debe ser positiva"));
+        }
+        if lleva <= 0 || n > lleva {
+            return Err(rechazo(rechazos::CARRO_NO_LLEVA, "no hay suficiente cantidad de ese recurso a bordo"));
+        }
+        quitar(carga, recurso, n);
+        self.tr.tocar(clase, id);
+        if let Some(c) = adjunta {
+            self.tr.tocar(Clase::Ejercito, c);
+        }
+        if let Some(k) = caravana {
+            self.repartir_si_vacia(k, t);
+        } else if clase == Clase::Ejercito {
+            self.tr.tocar(Clase::Heroe, heroe);
+        }
+        Ok(vec![])
     }
 
     /// `guardarEnAlmacenPersonal` (`guarda`) y `sacarDelAlmacenPersonal`: del carro al almacén personal hasta su capacidad, o del almacén al carro hasta lo que cabe en él. **Dentro de su

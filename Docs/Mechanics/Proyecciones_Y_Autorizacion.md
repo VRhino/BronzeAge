@@ -60,7 +60,7 @@
 
 ## 1. Alcance y fuentes
 
-Cubre **quién puede hacer qué** y **qué ve cada uno**: los roles técnicos y las superficies del servidor, el camino de un comando desde la petición hasta el motor, los predicados de pertenencia en los que se apoya la autorización, **la matriz de autorización** (en Rust, las 242 órdenes del contrato y los 272 comandos del núcleo, §5.1, cuentas al día el 2026-12-16; la del TypeScript, de 122 comandos, en §5.2), lo que el servidor proyecta a cada audiencia (administración, jugador, eventos) y cómo se reparte por los canales de tiempo real (foto + delta).
+Cubre **quién puede hacer qué** y **qué ve cada uno**: los roles técnicos y las superficies del servidor, el camino de un comando desde la petición hasta el motor, los predicados de pertenencia en los que se apoya la autorización, **la matriz de autorización** (en Rust, las 243 órdenes del contrato y los 273 comandos del núcleo, §5.1, cuentas al día el 2026-12-21; la del TypeScript, de 122 comandos, en §5.2), lo que el servidor proyecta a cada audiencia (administración, jugador, eventos) y cómo se reparte por los canales de tiempo real (foto + delta).
 
 - **Verificado contra:** `3d19d31` (2026-10-12).
 - **Fuentes:** `acceso/tipos.ts`, `acceso/rolesDePartida.ts`, `acceso/servicioAutenticacion.ts`, `engine/pertenencia.ts`, `session/comandos/autorizacion.ts`, `session/comandos/registro.ts`, `session/comandos/tipos.ts`, `session/proyecciones/jugador.ts`, `session/canales.ts`, `session/vistas/{segmentos,diff,movimiento}.ts`, `session/estado.ts` (`vistaAdminDeEstado`), `server/rutas/*.ts`, `server/difusion/{hub,difusorDeVistas}.ts`, `server/runnerDePartida.ts` (`ejecutar`).
@@ -238,7 +238,7 @@ Todos son funciones del estado y del héroe del actor (`yo`). Los de pertenencia
 
 ### 5.1 En Rust: quién da cada orden hoy (4H T7, 2026-10-24)
 
-Las **241 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día el 2026-12-16), la orden genérica de administración y los cinco mensajes del canal del servidor de batalla, con el comando del núcleo que da cada una y quién puede darla. Desde 5E es la matriz de §5.2 (cargos, residencia y presencia); las órdenes que el TypeScript no tenía (pueblos, avanzadas, murallas) siguen su misma lógica.
+Las **242 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día el 2026-12-21), la orden genérica de administración y los cinco mensajes del canal del servidor de batalla, con el comando del núcleo que da cada una y quién puede darla. Desde 5E es la matriz de §5.2 (cargos, residencia y presencia); las órdenes que el TypeScript no tenía (pueblos, avanzadas, murallas) siguen su misma lógica.
 
 
 > **Implementado en Rust (2026-12-16): el grupo y lo social** ([`Grupos_Y_Chat.md`](Grupos_Y_Chat.md); contrato 0.76.0). Doce órdenes nuevas, todas del **héroe de la cuenta**, por el código extendido 206:
@@ -277,7 +277,7 @@ Las **241 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 > (159, antes `FijarAcceso`, que se quedó en el núcleo como alias hasta 5H: retirado el 2026-10-25, 5E-12; el código 117 ya no se lee) y `vetar_jugador` (160); quedan 11 órdenes no disponibles. El `cargo` de las órdenes de obras no viaja al núcleo: vale el titular de
 > cualquiera de los dos (Gobernador o Maestro de Obras).
 
-- **Quién la da** es `Comando::autoriza` (`crates/nucleo/src/comando.rs`, un `match` sin comodín sobre los 272 comandos: un comando nuevo no compila hasta decidirlo). Cada orden comprueba la suya en su sitio y rechaza con `no_autorizado`; la de administración la comprueba una sola vez `Nucleo::ejecutar`. La administración (`Peticion.admin`) puede con todas salvo las del servidor de batalla, que exigen su credencial (`batalla-servidor:<id>`, `batalla.sin_credencial`).
+- **Quién la da** es `Comando::autoriza` (`crates/nucleo/src/comando.rs`, un `match` sin comodín sobre los 273 comandos: un comando nuevo no compila hasta decidirlo). Cada orden comprueba la suya en su sitio y rechaza con `no_autorizado`; la de administración la comprueba una sola vez `Nucleo::ejecutar`. La administración (`Peticion.admin`) puede con todas salvo las del servidor de batalla, que exigen su credencial (`batalla-servidor:<id>`, `batalla.sin_credencial`).
 - **La sesión** añade dos filtros antes del núcleo (`sesiones::ordenes::traducir`, `sesiones.rs`): la orden genérica de administración y `controlar_reloj` solo los da una sesión `CLIENTE_ADMIN_WEB` (`no_autorizado` en cualquier otra), y los mensajes del canal de batalla solo llegan de una sesión `CLIENTE_SERVIDOR_BATALLA`. El actor de la petición es siempre la cuenta de la sesión, nunca un dato del cuerpo: las órdenes que no nombran héroe usan el de la cuenta.
 - **«Además»** es lo que la orden exige después de autorizarla, con su rechazo de dominio (el catálogo de códigos está en `Docs/Coordinacion/07_Catalogo_de_Rechazos.md`). Un héroe fuera del mundo solo puede `conectarse` (`heroe.fuera_del_mundo`), salvo `cancelar_convocatoria`. Una entidad que no existe se rechaza con su código de «desconocida», antes de mirar quién la manda (como el fail-open de §4.2).
 - **La prueba** `la_matriz_de_autorizacion_del_documento_es_la_del_codigo` (`crates/nucleo/src/sesiones/ordenes/pruebas.rs`) lee este bloque y lo compara con el código: falla si falta una orden, sobra una o no coincide su comando o quién la da. La columna «Además» no se compara.
@@ -509,6 +509,8 @@ Las **241 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `unirse_a_convocatoria` | `UnirseAConvocatoria` | la cuenta del héroe | dentro del lugar de la convocatoria |
 | `unirse_a_ejercito` | `UnirseAEjercito` | la cuenta del héroe | su columna a la puerta (`radioPuerta`) de la columna; la política de unión |
 | `unirse_en_campo` | `UnirseEnCampo` | la cuenta del héroe | a la vista de la columna; la política de unión |
+| `desechar` | `Desechar` | la cuenta del héroe | carro propio o carga común si es el Líder, fuera de batalla |
+| `desechar` | `Desechar` | el Gobernador, el Tesorero o el Maestro de Caravanas de la plaza de origen, residente, esté donde esté | caravana fuera de batalla |
 | `vaciar_carro` | `VaciarCarro` | la cuenta del héroe | dentro de su residencia |
 | `volver_a_base` | `VolverABase` | la cuenta del héroe | con residencia; su columna personal en el mapa, no en un ejército ni en formación ni en batalla; sin perseguidor (`heroe.volver_base_perseguido`); con el enfriamiento cumplido (`heroe.volver_base_enfriamiento`); su residencia no es una plaza tomada (`orden.plaza_tomada`) ni tiene un levantamiento convocado (`orden.levantamiento_convocado`); no mira la puerta |
 | `pedir_amistad` | `PedirAmistad` | la cuenta del héroe, aunque esté fuera | a un héroe de jugador por su nombre, esté o no en el mundo; `social.heroe_desconocido`, `social.es_bot`, `social.uno_mismo`, `social.ya_amigos`, `social.bloqueado`, `social.tope_solicitudes`; si te tiene bloqueado se acepta igual y no le llega (Grupos_Y_Chat §5; comando extendido 206, subcódigo 73, orden 265) |
