@@ -94,7 +94,7 @@ impl Centralita {
     /// Lanza la tarea de la centralita (hace falta un runtime de tokio). Termina cuando se sueltan todas las vías.
     pub fn arrancar(limites: LimitesChat) -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
-        tokio::spawn(Estado { limites, sesiones: HashMap::new(), cubos: HashMap::new() }.correr(rx));
+        tokio::spawn(Estado { limites, pendientes: HashSet::new(), sesiones: HashMap::new(), cubos: HashMap::new() }.correr(rx));
         Self { tx }
     }
 
@@ -125,9 +125,30 @@ struct Sesion {
     rol: TipoCliente,
     difusion: mpsc::WeakSender<Difusion>,
     ficha: Option<FichaDeChat>,
+    anunciados: Option<BTreeSet<u64>>,
 }
 
 impl Sesion {
+    /// Solo se reintenta si falta sitio. Se recalcula la diferencia para no anunciar estados caducados.
+    fn anunciar(&mut self, en_linea: &HashSet<u64>) -> bool {
+        let Some(f) = &self.ficha else { return true };
+        let nuevos: BTreeSet<_> = f.amigos.iter().copied().filter(|h| en_linea.contains(h)).collect();
+        if self.anunciados.as_ref() == Some(&nuevos) { return true; }
+        let Some(tx) = self.difusion.upgrade() else { return true };
+        let vacio = BTreeSet::new();
+        let antes = self.anunciados.as_ref().unwrap_or(&vacio);
+        let aviso = AmigosConectados {
+            conectados: nuevos.difference(antes).copied().map(heroe_id).collect(),
+            desconectados: antes.difference(&nuevos).copied().map(heroe_id).collect(),
+        };
+        match tx.try_send(Difusion::Amigos(aviso)) {
+            Ok(()) => self.anunciados = Some(nuevos),
+            Err(mpsc::error::TrySendError::Full(_)) => return false,
+            Err(mpsc::error::TrySendError::Closed(_)) => {}
+        }
+        true
+    }
+
     /// Si el canal está lleno o la sesión ya cerró, el mensaje se pierde.
     fn entregar(&self, d: Difusion) {
         if let Some(tx) = self.difusion.upgrade() {
@@ -137,6 +158,7 @@ impl Sesion {
 }
 
 struct Estado {
+    pendientes: HashSet<SesionId>,
     limites: LimitesChat,
     sesiones: HashMap<SesionId, Sesion>,
     /// Los cubos de ritmo por héroe (general y región); se quedan aunque el héroe se desconecte, para que reconectar no los rellene.
@@ -189,14 +211,29 @@ fn heroe_id(n: u64) -> String {
 
 impl Estado {
     async fn correr(mut self, mut rx: mpsc::UnboundedReceiver<Msg>) {
-        while let Some(m) = rx.recv().await {
+        let mut reintento = tokio::time::interval(std::time::Duration::from_millis(250));
+        reintento.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            let m = tokio::select! {
+                m = rx.recv() => match m { Some(m) => m, None => break },
+                _ = reintento.tick(), if !self.pendientes.is_empty() => {
+                    let en_linea = self.en_linea();
+                    for id in std::mem::take(&mut self.pendientes) {
+                        if let Some(s) = self.sesiones.get_mut(&id) {
+                            if !s.anunciar(&en_linea) { self.pendientes.insert(id); }
+                        }
+                    }
+                    continue;
+                }
+            };
             match m {
                 Msg::Alta { sesion, rol, difusion } => {
-                    self.sesiones.insert(sesion, Sesion { rol, difusion, ficha: None });
+                    self.sesiones.insert(sesion, Sesion { rol, difusion, ficha: None, anunciados: None });
                 }
                 Msg::Baja { sesion } => {
                     self.poner_ficha(sesion, None);
                     self.sesiones.remove(&sesion);
+                    self.pendientes.remove(&sesion);
                 }
                 Msg::Ficha { sesion, ficha } => self.poner_ficha(sesion, ficha),
                 Msg::Hablar { sesion, hablar } => self.hablar(sesion, hablar),
@@ -213,43 +250,25 @@ impl Estado {
     /// Cambia la ficha de una sesión y avisa de amigos: al dueño, de los que se conectan o desconectan de su lista; a los amigos, de que él entra o sale.
     fn poner_ficha(&mut self, sesion: SesionId, nueva: Option<FichaDeChat>) {
         let Some(s) = self.sesiones.get(&sesion).filter(|s| s.rol == TipoCliente::ClienteUnity) else { return };
-        let antes = s.ficha.clone();
-        let en_linea_antes = self.en_linea();
-        self.sesiones.get_mut(&sesion).expect("la sesión existe").ficha = nueva.clone();
+        let anterior = s.ficha.as_ref().map(|f| f.heroe);
+        let actual = nueva.as_ref().map(|f| f.heroe);
+        self.sesiones.get_mut(&sesion).unwrap().ficha = nueva;
         let en_linea = self.en_linea();
-
-        let conectados = |f: &Option<FichaDeChat>, en_linea: &HashSet<u64>| -> BTreeSet<u64> {
-            f.iter().flat_map(|f| f.amigos.iter().copied()).filter(|a| en_linea.contains(a)).collect()
-        };
-        if nueva.is_some() {
-            let (viejos, nuevos) = (conectados(&antes, &en_linea_antes), conectados(&nueva, &en_linea));
-            let dicen = |a: &BTreeSet<u64>, b: &BTreeSet<u64>| a.difference(b).copied().map(heroe_id).collect::<Vec<_>>();
-            let (conectados, desconectados) = (dicen(&nuevos, &viejos), dicen(&viejos, &nuevos));
-            // Al entrar (sin ficha antes) llega siempre la lista, aunque esté vacía; después, solo si cambió.
-            if antes.is_none() || !conectados.is_empty() || !desconectados.is_empty() {
-                self.sesiones[&sesion].entregar(Difusion::Amigos(AmigosConectados { conectados, desconectados }));
-            }
-        }
-
-        for ficha in [&antes, &nueva].into_iter().flatten() {
-            let (estaba, esta) = (en_linea_antes.contains(&ficha.heroe), en_linea.contains(&ficha.heroe));
-            if estaba == esta {
+        for (&id, s) in &mut self.sesiones {
+            let Some(f) = &s.ficha else { s.anunciados = None; continue };
+            if id != sesion && (anterior == actual || ![anterior, actual].into_iter().flatten().any(|h| f.amigos.contains(&h))) {
                 continue;
             }
-            let heroe = ficha.heroe;
-            let aviso = if esta {
-                AmigosConectados { conectados: vec![heroe_id(heroe)], desconectados: vec![] }
+            if s.anunciar(&en_linea) {
+                self.pendientes.remove(&id);
             } else {
-                AmigosConectados { conectados: vec![], desconectados: vec![heroe_id(heroe)] }
-            };
-            for amigo in self.sesiones.values().filter(|a| a.ficha.as_ref().is_some_and(|f| ficha.amigos.contains(&f.heroe))) {
-                amigo.entregar(Difusion::Amigos(aviso.clone()));
+                self.pendientes.insert(id);
             }
         }
     }
 
     fn hablar(&mut self, sesion: SesionId, h: Hablar) {
-        let Self { limites, sesiones, cubos } = self;
+        let Self { limites, sesiones, cubos, .. } = self;
         let Some(autor) = sesiones.get(&sesion) else { return };
         let Some(fa) = autor.ficha.as_ref().filter(|_| autor.rol == TipoCliente::ClienteUnity) else { return autor.entregar(sin_canal()) };
         let canal = h.canal();

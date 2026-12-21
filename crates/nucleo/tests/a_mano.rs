@@ -505,7 +505,7 @@ fn renombrar_una_caravana_recorta_el_nombre_lo_proyecta_y_viaja_en_la_foto() {
     // Viaja en la foto (BAN55).
     let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], b"BAN91");
+    assert_eq!(&bytes[..5], b"BAN92");
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!(s.comercio.flota.iter().find(|c| c.id == k).unwrap().nombre, "á".repeat(32));
     // Vacío: se queda sin nombre.
@@ -770,7 +770,6 @@ fn desechar_carro_personal_solo_lo_elegido_y_sin_abonar_al_almacen() {
     assert_eq!(e.no("beto", orden(None)), rechazos::NO_AUTORIZADO);
     assert_eq!(e.no("ana", orden(Some(0))), rechazos::CANTIDAD_NO_POSITIVA);
     assert_eq!(e.no("ana", orden(Some(10_001))), rechazos::CARRO_NO_LLEVA);
-    assert!(!e.n.aplicar_en(e.n.ahora(), Peticion::nueva("ana", "", orden(None))).aceptada());
     e.ok("ana", orden(Some(125)));
     assert_eq!(e.n.heroe(ana).unwrap().carro[&Madera], 9_875);
     e.ok("ana", orden(None));

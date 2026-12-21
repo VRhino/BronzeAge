@@ -57,9 +57,6 @@ impl Nucleo {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
-        if p.peticion_id.is_empty() {
-            return Err(rechazo(rechazos::ORDEN_FORMA_INVALIDA, "desechar exige id de petición"));
-        }
         if self.heroe_en_batalla(heroe) {
             return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "no se puede desechar durante una batalla"));
         }

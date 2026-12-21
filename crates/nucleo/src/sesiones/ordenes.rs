@@ -118,6 +118,9 @@ fn sigilo(s: &pb::orden_crear_faccion::Sigilo) -> politica::sigilo::Sigilo {
 pub fn traducir(mundo: &dyn Consulta, orden: &pb::Orden, cliente: &str, admin: bool, bot: bool) -> Result<Peticion, Respuesta> {
     let x = Ctx { mundo, cliente, bot };
     // La `peticion_id` que manda el cliente se guarda para la idempotencia: con tope. (Las que arma el núcleo para el servidor de batalla no pasan por aquí.)
+    if orden.peticion_id.is_empty() {
+        return Err(x.no(rechazos::ORDEN_FORMA_INVALIDA, "la peticion_id no puede estar vacía"));
+    }
     if orden.peticion_id.len() > PETICION_ID_MAX {
         return Err(x.no(rechazos::PETICION_ID_LARGO, format!("la peticion_id tiene como mucho {PETICION_ID_MAX} bytes")));
     }

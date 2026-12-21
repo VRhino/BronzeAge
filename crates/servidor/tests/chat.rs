@@ -548,3 +548,37 @@ async fn la_sesion_tira_el_chat_que_pasa_de_su_tope_antes_de_la_centralita() {
     // 20 de la ráfaga y, como mucho, alguno que rellenó el cubo mientras llegaban.
     assert!((20..=22).contains(&dichos), "{dichos}");
 }
+
+#[tokio::test]
+async fn srv_09_la_presencia_perdida_se_recupera_al_actualizar_la_ficha() {
+    let mut b = Banco::nuevo(LimitesChat::default());
+    let mut ana = ficha(1, "Ana", Lugar::Region(1));
+    ana.amigos.push(2);
+    let mut a = b.entra(ana.clone());
+    let inicial = b.recibido(&mut a).await;
+    assert!(matches!(&inicial[..], [Difusion::Amigos(x)] if x.conectados.is_empty()));
+    let reserva = a._tx.reserve_many(a._tx.max_capacity()).await.unwrap();
+    let mut beto = ficha(2, "Beto", Lugar::Region(1));
+    beto.amigos.push(1);
+    let _beto = b.entra(beto);
+    b.sincronizar().await;
+    drop(reserva);
+    b.c.ficha(a.id, Some(ana));
+    b.c.pedir_ficha(a.id, "heroe-2".into());
+    let mensajes = b.recibido(&mut a).await;
+    assert!(mensajes.iter().any(|d| matches!(d, Difusion::Ficha(x) if x.heroe_id == "heroe-2")));
+    assert!(mensajes.iter().any(|d| matches!(d, Difusion::Amigos(x) if x.conectados.iter().any(|h| h == "heroe-2"))));
+}
+
+#[tokio::test]
+async fn srv_09_la_presencia_se_reintenta_sin_otra_ficha() {
+    let mut b = Banco::nuevo(LimitesChat::default());
+    let mut ana = b.entra(FichaDeChat { amigos: vec![2], ..ficha(1, "Ana", Lugar::Region(1)) });
+    b.recibido(&mut ana).await;
+    let reserva = ana._tx.reserve_many(ana._tx.max_capacity()).await.unwrap();
+    let _beto = b.entra(FichaDeChat { amigos: vec![1], ..ficha(2, "Beto", Lugar::Region(1)) });
+    b.sincronizar().await;
+    drop(reserva);
+    let aviso = tokio::time::timeout(Duration::from_secs(3), ana.rx.recv()).await.unwrap().unwrap();
+    assert_eq!(amigos(&[aviso]), [(vec!["heroe-2"], vec![])]);
+}

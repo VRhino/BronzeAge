@@ -748,3 +748,30 @@ async fn la_plaza_que_cae_en_ruinas_se_revoca_con_ya_no_existe_y_su_gente_sale_a
     assert_eq!(siguiente, format!("delta HEROE:{h_ana}"));
     w.parar().await;
 }
+
+#[tokio::test]
+async fn srv_02_si_el_relevo_falla_no_queda_un_heroe_sin_socket_como_conectado() {
+    let m = con_mundo!();
+    let x = aldea(m, Ajustes::default(), true);
+    let beto = x.beto;
+    let w = arrancar_con(x.n).await;
+    let (mut anterior, _) = w.entrar("beto", TipoCliente::ClienteUnity).await;
+    let mut nueva = ClientePrueba::conectar(w.srv.direccion).await;
+    let mut h = hola("ok:beto", TipoCliente::ClienteUnity);
+    h.mundo_hash_conocido = Some("otro-mundo".into());
+    nueva.enviar(mc::Cuerpo::Hola(h)).await;
+    assert!(matches!(nueva.esperar().await.cuerpo, Some(ms::Cuerpo::Error(e)) if e.codigo == "mundo_distinto" && e.fatal));
+    assert!(nueva.recibir().await.is_none());
+    // Si conserva el socket anterior, debe responder al ping. Si lo expulsó, ha de registrar la caída.
+    let sigue_activa = tokio::time::timeout(std::time::Duration::from_secs(1), async {
+        while anterior.recibir().await.is_some() {}
+    }).await.is_err();
+    if sigue_activa {
+        anterior.ping(77).await;
+        assert!(matches!(anterior.esperar().await.cuerpo, Some(ms::Cuerpo::Pong(_))));
+    }
+    let n = w.parar().await;
+    let p = n.heroe(beto).unwrap().heroe.presencia;
+    assert!(sigue_activa, "un mundo incompatible no puede expulsar al titular");
+    assert!(!p.fuera && p.desconecta_en.is_none());
+}
