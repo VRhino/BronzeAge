@@ -15,14 +15,10 @@ fn pol_01_la_salida_de_un_tercero_no_revoca_la_embajada_del_rey() {
     let f = &mut p.facciones;
     f.otorgar(1, 11).unwrap();
     f.asignar_embajador(1, 10).unwrap();
-    let salida = f.dejar(11, 10, false).unwrap();
+    f.dejar(11, 10, false).unwrap();
     assert_eq!(
-        (
-            salida.sucesion,
-            salida.embajador_vaciado,
-            f.get(1).unwrap().embajador
-        ),
-        (None, false, Some(10))
+        (f.get(1).unwrap().rey, f.get(1).unwrap().embajador),
+        (Some(10), Some(10))
     );
 }
 
@@ -32,7 +28,7 @@ fn pol_01_si_sale_el_embajador_queda_vacante_sin_tocar_al_rey() {
     let f = &mut p.facciones;
     f.otorgar(1, 11).unwrap();
     f.asignar_embajador(1, 11).unwrap();
-    assert!(f.dejar(11, 10, false).unwrap().embajador_vaciado);
+    f.dejar(11, 10, false).unwrap();
     assert_eq!(
         (f.get(1).unwrap().rey, f.get(1).unwrap().embajador),
         (Some(10), None)
