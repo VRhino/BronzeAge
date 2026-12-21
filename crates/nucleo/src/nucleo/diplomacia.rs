@@ -128,7 +128,14 @@ impl Nucleo {
     /// `autoridadDiplomatica(f)`: el héroe es de la cuenta (y en el mundo) y es Rey o Embajador de `f`. Una Facción que no existe pasa (la orden la rechaza con su código).
     pub(super) fn exigir_autoridad(&self, p: &Peticion, heroe: u64, f: u32) -> Result<(), Respuesta> {
         self.autorizar_heroe(p, heroe, false)?;
-        if p.admin || (Actor { yo: heroe, politica: &self.estado.politica, vista: self }).autoridad_diplomatica(f) {
+        if p.admin {
+            return Ok(());
+        }
+        self.exigir_rey_o_embajador(heroe, f)
+    }
+
+    pub(super) fn exigir_rey_o_embajador(&self, heroe: u64, f: u32) -> Result<(), Respuesta> {
+        if (Actor { yo: heroe, politica: &self.estado.politica, vista: self }).autoridad_diplomatica(f) {
             return Ok(());
         }
         Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, format!("solo el Rey o el Embajador de f-{f}"), self.estado.version))

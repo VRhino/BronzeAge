@@ -139,7 +139,7 @@ impl Nucleo {
         let valor_propio = tropa + equipo_en_monedas * UNIDAD / i64::from(e.contratos.monedas_por_oro);
         // Sin ficha todavía, el rango es el primero.
         let rango = self.estado.contratos.fichas.get(&mercenario).map_or(1, |f| f.rango);
-        tarifa(&e.contratos, plazo, u8::try_from(h.nivel).unwrap_or(u8::MAX), valor_propio, rango).expect("el plazo es uno de la tabla")
+        tarifa(&e.contratos, plazo, h.nivel, valor_propio, rango).expect("el plazo es uno de la tabla")
     }
 
     /// Quita la oferta de `heroe` del tablón y se lo cuenta, si la tenía. Se retira sola al mudarse de residencia (§3).

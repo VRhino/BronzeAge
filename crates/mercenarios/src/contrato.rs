@@ -26,11 +26,11 @@ pub fn renombre_del_plazo(d: &Datos, trabajo: Trabajo, plazo: Option<u8>) -> Res
     }
 }
 
-/// El puesto de más rango de `puestos` que puede firmar este trabajo (§3); con el mismo rango, el primero de la lista. El Rey y el Embajador firman el temporal y el permanente; un cargo local, solo el temporal
+/// El puesto de más rango de `puestos` que puede firmar este trabajo (§3); con el mismo rango, el General antes que el Gobernador y, si no, el primero de la lista. El Rey y el Embajador firman el temporal y el permanente; un cargo local, solo el temporal
 /// (el personal lo firma el comandante, sin cargos: no pasa por aquí).
 pub fn puesto_para_firmar(trabajo: Trabajo, puestos: &[Puesto]) -> Result<Puesto, ErrorFirma> {
     let puede = |p: &Puesto| matches!(p, Puesto::Rey | Puesto::Embajador) || trabajo == Trabajo::Temporal;
-    puestos.iter().copied().filter(puede).min_by_key(|p| Reverse(p.rango())).ok_or(ErrorFirma::SinAlcance)
+    puestos.iter().copied().filter(puede).min_by_key(|p| Reverse(p.prioridad())).ok_or(ErrorFirma::SinAlcance)
 }
 
 /// De quién es el contrato que firma ese puesto (§5): de la plaza del cargo local; si lo firma el Rey o el Embajador, de la plaza donde reside quien firma (`residencia`, solo si es de su
@@ -58,7 +58,7 @@ pub fn gestiona_ambito(puestos: &[Puesto], ambito: Ambito) -> bool {
 /// Lo que cuesta un contrato (duda 1 del plan, §5): ⌈(oroPorNivelHeroe × nivel + valor_propio) × pct del plazo (o `permanentePct`) × tarifaPct del rango × factorOroPct⌉, en oro entero.
 /// `plazo` son los días de un temporal, los del juramento (`juramentoDias`) o `None` en el permanente; `valor_propio` es lo que costaría hoy reclutar su tropa propia completa más lo que vale su equipo propio, en milésimas de oro; `rango`, el de su
 /// ficha (1 a 5, §8.3).
-pub fn tarifa(d: &Datos, plazo: Option<u8>, nivel: u8, valor_propio: Mil, rango: u8) -> Result<Mil, ErrorFirma> {
+pub fn tarifa(d: &Datos, plazo: Option<u8>, nivel: u32, valor_propio: Mil, rango: u8) -> Result<Mil, ErrorFirma> {
     let pct_del_plazo = match plazo {
         Some(dias) if dias == d.juramento_dias => d.juramento_pct,
         Some(dias) => d.plazo(dias).ok_or(ErrorFirma::PlazoInvalido)?.tarifa_pct,
@@ -128,12 +128,13 @@ mod pruebas {
     }
 
     #[test]
-    fn firma_el_puesto_de_mas_rango_y_con_igual_rango_el_primero() {
+    fn firma_el_puesto_de_mas_rango_y_con_igual_rango_el_general_y_luego_el_primero() {
         let temporal = |puestos: &[Puesto]| puesto_para_firmar(Trabajo::Temporal, puestos);
         assert_eq!(temporal(&[Puesto::Gobernador(4), Puesto::Rey]), Ok(Puesto::Rey));
         assert_eq!(temporal(&[Puesto::MaestroCaravanas(4), Puesto::General(4)]), Ok(Puesto::General(4)));
         assert_eq!(temporal(&[Puesto::General(4), Puesto::Gobernador(4)]), Ok(Puesto::General(4)));
-        assert_eq!(temporal(&[Puesto::Gobernador(4), Puesto::General(4)]), Ok(Puesto::Gobernador(4)));
+        assert_eq!(temporal(&[Puesto::Gobernador(4), Puesto::General(4)]), Ok(Puesto::General(4)));
+        assert_eq!(temporal(&[Puesto::General(5), Puesto::General(4)]), Ok(Puesto::General(5)));
         assert_eq!(puesto_para_firmar(Trabajo::Permanente, &[Puesto::General(4), Puesto::Embajador]), Ok(Puesto::Embajador));
         assert_eq!(temporal(&[]), Err(ErrorFirma::SinAlcance), "sin cargos no se firma");
     }

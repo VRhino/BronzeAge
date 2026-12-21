@@ -565,3 +565,25 @@ fn quien_llega_por_anexion_a_una_faccion_con_plaza_recibe_las_misiones_con_plaza
     assert_eq!(e.n.heroe(dora).unwrap().faccion, Some(1));
     assert!(["H16", "H17", "H18"].iter().all(|id| cumplida(&e, id)), "{:?}", e.n.misiones_de(nucleo::misiones::Dueno::Heroe(dora)));
 }
+
+#[test]
+fn pol_02_solo_la_autoridad_vigente_puede_retirar_la_anexion() {
+    let mut e = facciones(2);
+    let anterior = e.rey(1);
+    let (_, nuevo) = e.columna("nuevo", 1, c(11, 2));
+    let propuesta = e.ok("c1", Comando::ProponerAnexion { heroe: anterior, absorbente: 1, absorbida: 2 }).creadas[0];
+    e.ok("c1", Comando::AsignarRey { heroe: anterior, faccion: 1, designado: nuevo });
+    assert_eq!(e.no("c1", Comando::RetirarAnexion { heroe: anterior, propuesta }), rechazos::NO_AUTORIZADO);
+    e.ok("nuevo", Comando::RetirarAnexion { heroe: nuevo, propuesta });
+    assert!(e.n.propuesta(propuesta).is_none());
+    assert!(e.n.faccion(2).is_some());
+}
+
+#[test]
+fn pol_02_la_administracion_tampoco_propone_una_anexion_sin_cargo() {
+    let mut e = facciones(2);
+    let (_, sin_cargo) = e.columna("sin_cargo", 1, c(11, 2));
+    assert_eq!(e.no("admin", Comando::ProponerAnexion { heroe: sin_cargo, absorbente: 1, absorbida: 2 }), rechazos::NO_AUTORIZADO);
+    let rey = e.rey(1);
+    e.ok("admin", Comando::ProponerAnexion { heroe: rey, absorbente: 1, absorbida: 2 });
+}

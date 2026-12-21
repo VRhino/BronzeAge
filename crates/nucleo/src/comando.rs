@@ -4578,7 +4578,7 @@ pub mod rechazos {
     // La anexión y la fusión (sistema 5, tanda 5F; `ErrorPropuesta` del crate `politica`; comparten los demás rechazos con las relaciones y con el nombre de una Facción).
     /// El Rey de la Facción nueva de una fusión ha de ser el Rey de una de las dos.
     pub const DIPLOMACIA_REY_NO_VALIDO: &str = "diplomacia.rey_no_valido";
-    /// Al aceptar una fusión, el Rey de la Facción que la propuso ya no es quien la propuso: su consentimiento no vale.
+    /// Al aceptar una fusión, el Rey de la Facción que la propuso ya no es quien la propuso; al aceptar una anexión, quien la propuso ya no es Rey ni Embajador de la absorbente. Su consentimiento no vale.
     pub const DIPLOMACIA_PROPONENTE_YA_NO_ES_REY: &str = "diplomacia.proponente_ya_no_es_rey";
     // Refundación y Caravana de Fundación (sistema 5, tanda 5G-b; Fundacion_Y_Refundacion §4, §6 y §9).
     /// Lanzar una Caravana de Fundación sin residir en la plaza o sin estar dentro de ella (Proyecciones §5.2.4).

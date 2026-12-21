@@ -584,7 +584,7 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 
 [[package]]
 name = "mercenarios"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "militar"
-version = "0.24.1"
+version = "0.25.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -726,7 +726,7 @@ checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
 
 [[package]]
 name = "politica"
-version = "0.12.0"
+version = "0.13.0"
 dependencies = [
  "asentamiento",
  "base",

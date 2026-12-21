@@ -201,6 +201,19 @@ mod pruebas {
         n
     }
 
+    #[test]
+    fn mer_07_la_tarifa_permanente_sigue_el_nivel_real_despues_de_255() {
+        let mut n = nucleo_con_bot();
+        let precio = |n: &mut Nucleo, nivel| {
+            n.heroe_mut(BOT).heroe.nivel = nivel;
+            n.tarifa_de(BOT, None)
+        };
+        let paso = precio(&mut n, 255) - precio(&mut n, 254);
+        assert!(paso > 0);
+        let base = precio(&mut n, 255);
+        assert_eq!([precio(&mut n, 256), precio(&mut n, 500)], [base + paso, base + 245 * paso]);
+    }
+
     /// Los hechos de ese código que ha dado la transición en curso, en orden.
     fn hechos<'a>(n: &'a Nucleo, codigo: &str) -> Vec<&'a EventoNucleo> {
         n.tr.eventos.iter().filter(|e| e.codigo == codigo).collect()

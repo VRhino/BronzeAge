@@ -703,10 +703,9 @@ Un **pacto entre dos Facciones**, aparte de la alianza, el vasallaje y la guerra
 ## 6. Anexión y fusión
 
 ### 6.1 Anexión (A absorbe a B)
-- **Proponer** (`proponerAnexion`): Rey o Embajador de A. `exigirAnexionPosible`: distintas; existen; **B tiene Rey**; B **no es vasalla de una tercera** (si su señor es A, vale: el vasallaje termina con la anexión). Una
+- **Proponer** (`proponerAnexion`): Rey o Embajador de A, **también cuando la orden llega por la administración** (desde el 2026-12-21: la administración no se salta este cargo; un héroe sin él, `no_autorizado`). `exigirAnexionPosible`: distintas; existen; **B tiene Rey**; B **no es vasalla de una tercera** (si su señor es A, vale: el vasallaje termina con la anexión). Una
   sola pendiente del par en cualquier sentido. `expiraEn = ahora + ANEXION.caducidadDias`; `propuestaPor` = el actor.
-- **Responder** (solo el Rey de B): rechazar la quita; aceptar vuelve a mirar `exigirAnexionPosible` y que **ninguna de las dos tenga batalla abierta** (que ataque o defienda una, o que algún héroe suyo combata en una, como bando o incorporado: 5F-3), y ejecuta `anexionar` → `trasladarFaccion(B → A)` (§6.3).
-  No se vuelve a comprobar que quien propuso aún tenga autoridad.
+- **Responder** (solo el Rey de B): rechazar la quita; aceptar vuelve a mirar `exigirAnexionPosible`, que quien la propuso **siga siendo Rey o Embajador de A** (desde el 2026-12-21; si no, `diplomacia.proponente_ya_no_es_rey` y la propuesta sigue pendiente hasta que caduque o se retire) y que **ninguna de las dos tenga batalla abierta** (que ataque o defienda una, o que algún héroe suyo combata en una, como bando o incorporado: 5F-3), y ejecuta `anexionar` → `trasladarFaccion(B → A)` (§6.3).
 - **A conserva** nombre, Rey, Embajador, sigilo, reputación, experiencia y tecnología; de B se pierden sus cargos de Facción, sigilo, reputación, experiencia y tecnología. Evento público `diplomacia.anexion`.
 
 ### 6.2 Fusión (A y B se disuelven en C)
@@ -834,7 +833,6 @@ La crónica de los Aedas canta la anexión, la fusión, la liberación de vasall
 - **La alianza da reputación mínima:** el bonus por alianza (`bonusPorMinutoAlianzaActiva`) es menor que el decaimiento, así que por sí sola no sube una reputación por encima de ~0,05 (suman varias alianzas).
 - **El Embajador designado puede ser el propio Rey**, y al irse el Rey el Embajador se vacía si el heredero era él mismo.
 - **`asignarRey` con Rey ya presente** es un traspaso: el antiguo sigue siendo ciudadano; el Embajador no se toca.
-- **Aceptar una anexión no mira si quien propuso conserva autoridad** (la fusión sí mira que el Rey de A siga siendo el mismo).
 - **La puerta cerrada a `aliados` cierra también a vasallos y señores** (el grupo los incluye).
 - **Un veto no alcanza a un residente:** se rechaza al vetar, y si alguien vetado acaba residiendo (p. ej. reubicado desde una ruina, que no mira los vetos) entra siempre.
 

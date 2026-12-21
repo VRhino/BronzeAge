@@ -782,3 +782,63 @@ fn pol_01_despedir_a_un_mercenario_conserva_la_embajada_del_rey() {
     let f = e.n.faccion(1).unwrap();
     assert_eq!((f.rey, f.embajador), (Some(rey), Some(rey)));
 }
+
+#[test]
+fn pol_02_un_embajador_relevado_no_puede_despedir_aunque_firmase_el_contrato() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (rey, bot) = (e.rey, e.bot("bot-1"));
+    let (primero, segundo) = (e.ciudadano("ana"), e.ciudadano("bea"));
+    let nombrar = |designado| Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado };
+    mc::ok(&mut e.n, "rey", nombrar(primero));
+    mc::residir_en(&mut e.n, primero, e.plaza);
+    assert!(e.contratar(primero, bot, Trabajo::Temporal, Some(1)).aceptada());
+    mc::ok(&mut e.n, "rey", nombrar(segundo));
+    let orden = Comando::DespedirMercenario { heroe: primero, mercenario: bot };
+    assert_eq!(mc::rechazo(&mut e.n, "ana", orden), rechazos::MERCENARIO_SIN_ALCANCE);
+    assert!(mc::contrato(&e.n, bot).is_some());
+    assert!(e.despedir(segundo, bot).aceptada());
+    libre(&e.n, bot, 1);
+}
+
+fn anexion_tras_relevo(m: &M, conserva_embajada: bool) {
+    let mut e = E::nuevo(m);
+    let (rey, rey3, bot) = (e.rey, e.rey_de_la_3(m), e.bot("bot-1"));
+    let sucesor = mc::firmante(&mut e.n, "sucesor", 3, 0, mc::ORO, Controlador::Humano);
+    assert!(e.contratar(rey, bot, Trabajo::Temporal, Some(7)).aceptada());
+    let propuesta = mc::ok(&mut e.n, "rey3", Comando::ProponerAnexion { heroe: rey3, absorbente: 3, absorbida: 1 }).creadas[0];
+    mc::ok(&mut e.n, "rey3", Comando::AsignarRey { heroe: rey3, faccion: 3, designado: sucesor });
+    let f = e.n.faccion(3).unwrap();
+    assert_eq!(f.rey, Some(sucesor));
+    assert_ne!(f.embajador, Some(rey3));
+    assert!(mc::contrato(&e.n, bot).is_some());
+    if !conserva_embajada {
+        let respuesta = mc::dar(&mut e.n, "rey", Comando::ResponderAnexion { heroe: rey, propuesta, aceptar: true });
+        assert!(matches!(respuesta.resultado, nucleo::Resultado::Rechazada { .. }), "{respuesta:?}");
+        assert!(mc::contrato(&e.n, bot).is_some());
+        assert_eq!(e.n.estado().asentamientos[&e.plaza].faccion, 1);
+        return;
+    }
+    mc::ok(&mut e.n, "sucesor", Comando::AsignarEmbajador { heroe: sucesor, faccion: 3, designado: rey3 });
+    mc::ok(&mut e.n, "rey", Comando::ResponderAnexion { heroe: rey, propuesta, aceptar: true });
+    assert!(e.n.faccion(1).is_none());
+    assert_eq!(e.n.estado().asentamientos[&e.plaza].faccion, 3);
+    assert_eq!(e.n.faccion(3).unwrap().rey, Some(sucesor));
+    assert_eq!(fines(&e.n), [(bot, "faccion_perdida".to_owned())]);
+    assert!(mc::contrato(&e.n, bot).is_none());
+    let s = e.n.estado();
+    let vuelta = nucleo::Estado::deserializar(&s.serializar(), &s.reglas, m.0.hash()).unwrap();
+    assert_eq!(vuelta.politica, s.politica);
+    assert_eq!(vuelta.contratos, s.contratos);
+    assert_eq!(vuelta.politica.facciones.faccion_de(bot), None);
+}
+
+#[test]
+fn pol_02_anexion_rechazada_si_el_proponente_perdio_el_mandato() {
+    anexion_tras_relevo(con_mundo!(), false);
+}
+
+#[test]
+fn pol_02_05_anexion_valida_si_el_antiguo_rey_es_embajador() {
+    anexion_tras_relevo(con_mundo!(), true);
+}

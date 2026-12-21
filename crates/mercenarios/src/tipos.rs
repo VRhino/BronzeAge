@@ -135,6 +135,10 @@ impl Puesto {
             Puesto::MaestroCaravanas(_) => 1,
         }
     }
+
+    pub fn prioridad(self) -> (u8, bool) {
+        (self.rango(), matches!(self, Puesto::General(_)))
+    }
 }
 
 /// Una orden de mando con su ciclo (§6.3): quién la dio, con qué puesto, cuándo y hasta cuándo.

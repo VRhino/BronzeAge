@@ -740,9 +740,9 @@ fn separarse_te_lleva_lo_tuyo_el_lider_cede_antes_y_el_mando_pasa_al_mas_antiguo
     assert_eq!((n.columna.tipo, n.columna.lider, n.columna.politica, n.posicion), (TipoColumna::Personal, b, Politica::Rechazar, e.ejercito(ej).posicion));
     assert_eq!(n.columna.escuadras, ib, "se lleva sus escuadras");
     assert_eq!(n.columna.viveres.maximo, Some(35_000));
-    // Su parte igual de los víveres: víveres × su capacidad / la capacidad total, en unidades enteras hacia abajo (EE-3); el resto oculto se queda.
-    assert_eq!(e.viveres(nueva), base::entero(antes_viveres / 2));
-    assert_eq!(e.viveres(ej), (antes_viveres - base::entero(antes_viveres / 2)).min(35_000), "topado a la capacidad de uno");
+    // Su parte igual de los víveres: víveres × su capacidad / la capacidad total, en unidades enteras hacia abajo (EE-3), más lo que no cabe en el ejército.
+    let queda = (antes_viveres - base::entero(antes_viveres / 2)).min(35_000);
+    assert_eq!((e.viveres(ej), e.viveres(nueva)), (queda, antes_viveres - queda));
     assert_eq!(e.ejercito(ej).columna.viveres.maximo, Some(35_000));
     assert_eq!(e.n.consumo_de_columna(ej), Some(racion::racion_columna(&mr(), 60, 1, Marcha::Estacionada)));
     assert_eq!(e.ejercito(ej).columna.tipo, TipoColumna::Ejercito, "un ejército reducido a uno sigue siéndolo");
@@ -755,6 +755,21 @@ fn separarse_te_lleva_lo_tuyo_el_lider_cede_antes_y_el_mando_pasa_al_mas_antiguo
     assert_eq!(e.ejercito(ej).columna.lider, b);
     assert_eq!(hechos(&e.n, "columna.liderazgo_cedido").len(), 1);
     e.ok("ana", Comando::SepararseDelEjercito { heroe: a });
+}
+
+#[test]
+fn mil_01_separarse_tras_un_minuto_de_consumo_conserva_los_viveres() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let ((_, id, _), (b, _, suyas)) = ejercito_y_viajero(&mut e, Politica::Aceptar);
+    e.ok("beto", Comando::UnirseEnCampo { heroe: b, ejercito: id });
+    e.avanzar(MIN);
+    let antes = e.viveres(id);
+    let hueco = e.ejercito(id).columna.viveres.maximo.unwrap() - antes;
+    assert!((1..base::UNIDAD).contains(&hueco), "hueco {hueco}");
+    let nueva = e.ok("beto", Comando::SepararseDelEjercito { heroe: b }).creadas[0];
+    assert_eq!(e.ejercito(nueva).columna.escuadras, suyas);
+    assert_eq!(e.viveres(id) + e.viveres(nueva), antes);
 }
 
 // ───────────────────────────── 6. Formar un ejército en campo ─────────────────────────────
