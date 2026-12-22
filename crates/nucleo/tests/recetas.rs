@@ -186,6 +186,12 @@ fn la_armeria_elige_receta_con_la_misma_orden_y_la_armadura_basica_no_sale_en_la
     let otra = p.levantar(Tipo::Armeria);
     assert_eq!(p.receta(otra), Some(ArmaCobre), "la que trabaja la plaza");
     assert!(p.elegir(otra, ArmaMadera).aceptada());
+    let molino = p.levantar(Tipo::Molino);
+    let nota: Vec<bool> = {
+        let v = nucleo::proyeccion::interior::asentamiento(&p.n, p.id).unwrap();
+        [armeria, molino].map(|i| v.edificios.iter().find(|e| e.id == nucleo::proyeccion::ids::edificio(p.id, i)).unwrap().nota_nutricion).to_vec()
+    };
+    assert_eq!(nota, [true, false], "el taller la nota y el de comida no");
 }
 
 #[test]

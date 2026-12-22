@@ -332,7 +332,7 @@ Un pueblo (extractor o aldea, también la ganadera) o una atalaya pueden tener *
 
 ### 8.2 Cuándo aparecen y se van (`cadencias`)
 
-- **Resistencias**: el tope sale de `cadencias.resistencias.tramos` (1 bajo −40, 2 bajo −70). Bajo el tope, una nueva cada `intervaloMinutos` (2 h; la primera, 2 h después de entrar en el tramo) en un extractor o una aldea activos al azar sin incidente y sin batalla. Por encima del tope, una se retira cada `retiradaMinutos`, la más antigua primero (`orden.resistencia_fin`).
+- **Resistencias**: el tope sale de `cadencias.resistencias.tramos` (1 bajo −40, 2 bajo −70). Bajo el tope, una nueva cada `intervaloMinutos` (2 h; la primera, 2 h después de entrar en el tramo) en un extractor o una aldea activos al azar sin incidente y sin batalla. Por encima del tope, una se retira cada `retiradaMinutos`, la más antigua primero (`orden.resistencia_fin`). Dentro de la plaza, `orden_publico.retirada_de_resistencias` dice por cada pueblo en resistencia el orden desde el que se retira la suya.
 - **Ocupaciones**: tras `esperaMinutos` (4 h) seguidos por debajo de `bajoDe` (−70), un intento cada `intervaloMinutos` (4 h) mientras haya menos de `tope` (2), en un extractor, una aldea o una atalaya activos/operativos al azar sin incidente y sin batalla. Si el orden sube a −70 o más, la cuenta de las 4 h se reinicia. Un intento que no puede darse (tope lleno o sin sitio) espera al siguiente intervalo, sin acumular.
 - **Nunca la última aldea**: ni resistencia ni ocupación en la única aldea activa de la plaza sin incidente.
 - **Gravedad** de la ocupación, fijada al ocupar: 1 baja (−80 < orden < −70), 2 media (−90 < orden ≤ −80), 3 alta (−100 < orden ≤ −90), 4 colapso (−100).

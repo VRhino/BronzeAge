@@ -1025,6 +1025,10 @@ fn el_paso_de_minuto_guarda_su_tendencia_y_no_sube_la_version_con_o_sin_sesiones
     assert_eq!((e.producido_por_minuto, e.consumido_por_minuto, e.cantidad.as_ref().unwrap().por_minuto), (t.producido[trigo], t.consumido[trigo], t.almacen[trigo]), "el interior los lleva");
     assert!((0..29).all(|i| t.produccion[i] >= t.producido[i]), "la producción cuenta lo que entró y lo que no cupo: {t:?}");
     assert_eq!(e.produccion_por_minuto, t.produccion[trigo], "el interior la lleva");
+    for (nombre, x) in &interior.almacen {
+        let baja = x.consumido_por_minuto - x.producido_por_minuto;
+        assert_eq!(x.autonomia_minutos, (baja > 0).then(|| x.cantidad.as_ref().unwrap().valor_en_t0 / baja), "{nombre}");
+    }
 
     let bytes = n.estado().serializar();
     let reglas = Reglas::default();

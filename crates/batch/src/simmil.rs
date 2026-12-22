@@ -1063,7 +1063,7 @@ impl Sim<'_> {
         let heroe = self.bots[i].heroe;
         self.bots[i].convocatoria = None;
         let lugar = self.n.estado().militar.convocatorias.get(&conv).map(|c| c.lugar);
-        let partir = Comando::PartirConvocatoria { heroe, caravana_fundacion: None };
+        let partir = Comando::PartirConvocatoria { heroe, caravana_fundacion: None, caravanas: vec![] };
         let r = match lugar {
             Some(militar::convocatoria::Lugar::Asentamiento(a)) => self.con_gasto(t, i, u64::from(a), "PartirConvocatoria", partir),
             _ => self.suya(t, i, "PartirConvocatoria", partir),

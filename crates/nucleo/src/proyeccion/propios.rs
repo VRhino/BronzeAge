@@ -52,7 +52,10 @@ pub(super) fn constante(valor: Mil) -> pb::Ritmo {
 pub(super) fn existencia(a: &Almacen, r: Recurso, tendencia: Option<&asentamiento::asentamiento::Tendencia>) -> pb::Existencia {
     let i = r.indice();
     let (neto, producido, consumido, produccion) = tendencia.map_or((0, 0, 0, 0), |t| (t.almacen[i], t.producido[i], t.consumido[i], t.produccion[i]));
+    // shortcut: al neto del último minuto, sin el cambio de saciedad al acabarse otro alimento; simular el almacén si el cliente lo pide.
+    let baja = consumido - producido;
     pb::Existencia {
+        autonomia_minutos: (baja > 0).then(|| a.visible(r) / baja),
         cantidad: Some(pb::Ritmo { en_escalones: true, maximo: Some(a.capacidad(r)), por_minuto: neto, ..constante(a.visible(r)) }),
         capacidad: a.capacidad(r),
         producido_por_minuto: producido,
@@ -530,6 +533,7 @@ pub fn ejercito(n: &Nucleo, e: &Ejercito) -> pb::Ejercito {
     });
     x.en_batalla = e.en_batalla;
     x.marcha_forzada = e.columna.forzada;
+    x.tropas = n.escuadras_de_columna(e.id).into_iter().map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: sin_signo(s.cantidad), heroe_id: ids::heroe(s.heroe) }).collect();
     x.caravana_fundacion_id = n.estado().fundacion.de_columna(e.id).map(ids::caravana);
     x.fundacion_pendiente_hasta_ms = n.estado().fundacion.pendientes.get(&e.id).map(|p| p.vence);
     x.batalla_id = e.en_batalla.then(|| n.batallas().find(|b| b.activa(n.ahora()) && b.bloqueo.ejercitos.contains(&e.id)).map(|b| n.uuid_de_batalla(b.id))).flatten();
@@ -656,6 +660,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
         capacidad: Some(n.capacidad_de_caravana(c)),
         protegida_hasta_ms: c.protegida_hasta,
         reservada_manual: c.reservada_manual,
+        en_creacion: c.en_creacion,
         prepara_hasta_ms: c.prepara_hasta,
         pueblo_id: pueblo,
         encargo: c.encargo.as_ref().map(encargo),
@@ -717,7 +722,12 @@ fn encargo(e: &Encargo) -> pb::Encargo {
 fn seleccion(n: &Nucleo, heroe: u64, s: &Seleccion) -> pb::SeleccionDeSalida {
     let h = n.heroe(heroe);
     let tropa = |e: u64| h.and_then(|h| h.heroe.escuadra(e)).map(|x| x.tropa.nombre().to_owned()).unwrap_or_default();
-    pb::SeleccionDeSalida { escuadron_ids: s.escuadras.iter().map(|&e| ids::escuadra(e)).collect(), carga: Some(carga(&s.carga)), tropa_ids: s.escuadras.iter().map(|&e| tropa(e)).collect() }
+    pb::SeleccionDeSalida {
+        escuadron_ids: s.escuadras.iter().map(|&e| ids::escuadra(e)).collect(),
+        carga: Some(carga(&s.carga)),
+        tropa_ids: s.escuadras.iter().map(|&e| tropa(e)).collect(),
+        cantidades: s.escuadras.iter().map(|&e| h.and_then(|h| h.heroe.escuadra(e)).map_or(0, |x| sin_signo(x.cantidad))).collect(),
+    }
 }
 
 pub fn convocatoria(n: &Nucleo, c: &Convocatoria, quien: Espectador, version: u64) -> pb::Convocatoria {
@@ -745,6 +755,7 @@ pub fn convocatoria(n: &Nucleo, c: &Convocatoria, quien: Espectador, version: u6
             .map(|p| pb::PeticionConvocatoria { heroe_id: ids::heroe(p.heroe), pedido_en_ms: p.pedido_en, expira_en_ms: p.expira_en, seleccion: Some(seleccion(n, p.heroe, &p.seleccion)) })
             .collect(),
         creada_en_ms: c.creada_en,
+        capacidad_carga: c.integrantes.len() as i64 * n.capacidad_carro(),
     }
 }
 
@@ -767,7 +778,7 @@ pub fn batalla(n: &Nucleo, b: &Batalla, quien: Espectador) -> pb::Batalla {
     let salida = b.salidas.iter().find(|s| suyo(s.heroe)).filter(|_| propio.is_none());
     let entera = admin || propio.is_some() || salida.is_some();
     let asignacion_propia = propio.filter(|_| b.activa(n.ahora())).and_then(|h| match n.token_de_jugador(h, b.id) {
-        TokenDeJugador::Token { instancia, token, expira_en } => Some(pb::AsignacionPropia { instancia: Some(pb::InstanciaDeBatalla { host: instancia.host, puerto: u32::from(instancia.puerto), protocolo: instancia.protocolo }), token, expira_en_ms: expira_en }),
+        TokenDeJugador::Token { instancia, token, expira_en } => Some(pb::AsignacionPropia { instancia: Some(pb::InstanciaDeBatalla { host: instancia.host, puerto: u32::from(instancia.puerto), protocolo: instancia.protocolo }), token, expira_en_ms: expira_en, asignada_en_ms: b.asignada_en }),
         _ => None,
     });
     pb::Batalla {

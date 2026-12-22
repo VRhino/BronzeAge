@@ -796,10 +796,15 @@ impl Peticion {
                 w.u8(89);
                 w.u64(*heroe);
             }
-            Comando::PartirConvocatoria { heroe, caravana_fundacion } => {
+            Comando::PartirConvocatoria { heroe, caravana_fundacion, caravanas } => {
                 w.u8(90);
                 w.u64(*heroe);
                 w.opt_u64(*caravana_fundacion);
+                w.u64(caravanas.len() as u64);
+                for (k, carga) in caravanas {
+                    w.u64(*k);
+                    lineas(&mut w, carga);
+                }
             }
             Comando::Perseguir { heroe, objetivo } => {
                 w.u8(91);
@@ -1837,7 +1842,7 @@ impl Peticion {
             87 => Comando::CambiarSeleccionDeConvocatoria { heroe: r.u64()?, escuadras: r.lista_u64()?, carga: leer_lineas(&mut r)? },
             88 => Comando::SepararseDeConvocatoria { heroe: r.u64()? },
             89 => Comando::CancelarConvocatoria { heroe: r.u64()? },
-            90 => Comando::PartirConvocatoria { heroe: r.u64()?, caravana_fundacion: r.opt_u64()? },
+            90 => Comando::PartirConvocatoria { heroe: r.u64()?, caravana_fundacion: r.opt_u64()?, caravanas: (0..r.cuenta()?).map(|_| Ok((r.u64()?, leer_lineas(&mut r)?))).collect::<Result<_, ErrorFormato>>()? },
             91 => Comando::Perseguir { heroe: r.u64()?, objetivo: objetivo_leer(&mut r)? },
             92 => Comando::DejarDePerseguir { heroe: r.u64()? },
             93 => Comando::Inspeccionar { heroe: r.u64()?, objetivo: objetivo_leer(&mut r)? },

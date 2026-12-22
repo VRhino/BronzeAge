@@ -857,10 +857,17 @@ message OrdenOrganizarEjercito {
   string politica_de_union = 2;  // aceptar | preguntar
 }
 
+message CaravanaAlPartir {
+  string caravana_id = 1;
+  Cantidades carga = 2;
+}
+
 message OrdenPartirConvocatoria {
   string heroe_id = 1;
   // Una Caravana de Fundación (`car-N`) de la Facción que espera dentro del lugar: el ejército se la lleva al partir y su Líder pasa a ser su titular.
   optional string caravana_fundacion_id = 2;
+  // Las caravanas comerciales que están en la plaza y el ejército engancha al partir, cada una con lo que carga del almacén de la plaza. Si algo se rechaza, no sale nada.
+  repeated CaravanaAlPartir caravanas = 3;
 }
 
 message OrdenPasarAViveres {

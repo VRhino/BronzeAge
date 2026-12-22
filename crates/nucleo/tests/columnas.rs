@@ -1126,6 +1126,11 @@ fn convocar_y_unirse_piden_el_mismo_lugar_la_misma_faccion_y_una_salida_posible_
     let de_beto = p.integrantes[1].seleccion.clone().unwrap();
     let tropas: Vec<String> = ib.iter().map(|&s| e.escuadra(b, s).tropa.nombre().to_owned()).collect();
     assert_eq!((de_beto.escuadron_ids.len(), de_beto.tropa_ids), (ib.len(), tropas));
+    assert_eq!(de_beto.cantidades, ib.iter().map(|&s| e.escuadra(b, s).cantidad as u32).collect::<Vec<_>>());
+    assert_eq!(p.capacidad_carga, 2 * mr().logistica.capacidad_carro);
+    let antes = e.n.version_de(nucleo::Clase::Convocatoria, conv);
+    e.ok("admin", Comando::DarMonedas { heroe: b, cantidad: 1 });
+    assert!(e.n.version_de(nucleo::Clase::Convocatoria, conv) > antes, "lo de un integrante vuelve a mandar la convocatoria");
     assert_eq!(e.rechazada("beto", unirse_a(b, conv, &ib)), rechazos::CONVOCATORIA_YA_EN_ELLA);
     assert_eq!(hechos(&e.n, "convocatoria.unido").len(), 1);
     e.ok("beto", Comando::CambiarSeleccionDeConvocatoria { heroe: b, escuadras: vec![ib[0]], carga: vec![] });
@@ -1141,6 +1146,16 @@ fn convocar_y_unirse_piden_el_mismo_lugar_la_misma_faccion_y_una_salida_posible_
     assert_eq!(hechos(&e.n, "convocatoria.cancelada").len(), 1);
     assert!(ia.iter().all(|&s| e.escuadra(a, s).contenedor == Contenedor::Campamento));
     assert_eq!(e.n.heroe(b).unwrap().heroe.presencia.ubicacion, Ubicacion::Mercenarios(0));
+
+    let conv = convocar(&mut e, "ana", a, &ia, Politica::Aceptar);
+    e.ok("beto", unirse_a(b, conv, &ib));
+    let col = e.ok("ana", Comando::PartirConvocatoria { heroe: a, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
+    let tropas = nucleo::proyeccion::propios::ejercito(&e.n, e.ejercito(col)).tropas;
+    let esperadas: Vec<(String, u32)> = [(a, &ia), (b, &ib)].into_iter().flat_map(|(h, ss)| ss.iter().map(move |&s| (h, s))).map(|(h, s)| (e.escuadra(h, s).tropa.nombre().to_owned(), e.escuadra(h, s).cantidad as u32)).collect();
+    assert_eq!(tropas.iter().map(|x| (x.tropa_id.clone(), x.cantidad)).collect::<Vec<_>>(), esperadas);
+    let antes = e.ejercito(col).version;
+    e.ok("admin", Comando::DarMonedas { heroe: b, cantidad: 1 });
+    assert!(e.ejercito(col).version > antes, "lo de un integrante vuelve a mandar el ejército");
 }
 
 #[test]
@@ -1185,21 +1200,21 @@ fn partir_es_todo_o_nada_y_sale_un_ejercito_con_lo_que_cada_uno_eligio() {
     let conv = convocar(&mut e, "ana", a, &ia, Politica::Preguntar);
     e.ok("beto", unirse_a(b, conv, &ib));
     e.ok("ana", Comando::ResponderPeticionDeConvocatoria { heroe: a, convocatoria: conv, solicitante: b, aceptar: true });
-    assert_eq!(e.rechazada("beto", Comando::PartirConvocatoria { heroe: b, caravana_fundacion: None }), rechazos::CONVOCATORIA_SOLO_EL_LIDER);
+    assert_eq!(e.rechazada("beto", Comando::PartirConvocatoria { heroe: b, caravana_fundacion: None, caravanas: vec![] }), rechazos::CONVOCATORIA_SOLO_EL_LIDER);
     e.ok("admin", Comando::FijarResidencia { heroe: b, residencia: None });
     let (v, hash) = (e.n.version(), e.n.hash_estado());
-    assert_eq!(e.rechazada("ana", Comando::PartirConvocatoria { heroe: a, caravana_fundacion: None }), rechazos::CONVOCATORIA_NO_PUEDE_SALIR);
+    assert_eq!(e.rechazada("ana", Comando::PartirConvocatoria { heroe: a, caravana_fundacion: None, caravanas: vec![] }), rechazos::CONVOCATORIA_NO_PUEDE_SALIR);
     assert_eq!((e.n.version(), e.n.hash_estado()), (v, hash), "todo o nada: ni el Líder sale");
     assert!(e.n.convocatoria(conv).is_some());
     e.ok("beto", Comando::SepararseDeConvocatoria { heroe: b });
-    let col = e.ok("ana", Comando::PartirConvocatoria { heroe: a, caravana_fundacion: None }).creadas[0];
+    let col = e.ok("ana", Comando::PartirConvocatoria { heroe: a, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
     let c = &e.ejercito(col).columna;
     assert_eq!((c.tipo, c.politica, c.lider, c.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), c.escuadras.clone()), (TipoColumna::Ejercito, Politica::Preguntar, a, vec![a], ia));
     assert!(e.n.convocatoria(conv).is_none());
     assert_eq!(e.n.heroe(a).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(col));
     assert_eq!(hechos(&e.n, "convocatoria.partio").len(), 1);
     assert_eq!(e.ejercito(col).columna.viveres.maximo, Some(35_000));
-    assert_eq!(e.rechazada("ana", Comando::PartirConvocatoria { heroe: a, caravana_fundacion: None }), rechazos::CONVOCATORIA_NO_ESTAS);
+    assert_eq!(e.rechazada("ana", Comando::PartirConvocatoria { heroe: a, caravana_fundacion: None, caravanas: vec![] }), rechazos::CONVOCATORIA_NO_ESTAS);
 }
 
 #[test]
@@ -1214,7 +1229,7 @@ fn quien_sale_del_lugar_por_su_cuenta_se_queda_fuera_de_la_convocatoria_al_parti
     e.ok("carla", unirse_a(c, conv, &ic));
     e.ok("beto", Comando::Desconectarse { heroe: b });
     e.avanzar(150_000);
-    let col = e.ok("ana", Comando::PartirConvocatoria { heroe: a, caravana_fundacion: None }).creadas[0];
+    let col = e.ok("ana", Comando::PartirConvocatoria { heroe: a, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
     let c1 = &e.ejercito(col).columna;
     assert_eq!(c1.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), vec![a, c], "el que se fue no parte");
     assert_eq!(c1.escuadras.len(), ia.len() + ic.len());
@@ -1223,7 +1238,7 @@ fn quien_sale_del_lugar_por_su_cuenta_se_queda_fuera_de_la_convocatoria_al_parti
     e.ok("dana", Comando::Desconectarse { heroe: d });
     e.avanzar(150_000);
     assert!(e.n.heroe(d).unwrap().heroe.presencia.fuera);
-    assert_eq!(e.rechazada("dana", Comando::PartirConvocatoria { heroe: d, caravana_fundacion: None }), rechazos::HEROE_FUERA_DEL_MUNDO);
+    assert_eq!(e.rechazada("dana", Comando::PartirConvocatoria { heroe: d, caravana_fundacion: None, caravanas: vec![] }), rechazos::HEROE_FUERA_DEL_MUNDO);
 }
 
 impl Escenario {
@@ -1253,7 +1268,7 @@ fn formar(e: &mut Escenario, base: Instante, avanzar: &dyn Fn(&mut Escenario, In
     avanzar(e, base + 5_000);
     e.ok_en(base + 5_000, "ana", Comando::ResponderPeticionDeConvocatoria { heroe: ana, convocatoria: conv, solicitante: beto, aceptar: true });
     avanzar(e, base + MIN);
-    let col = e.ok_en(base + MIN, "ana", Comando::PartirConvocatoria { heroe: ana, caravana_fundacion: None }).creadas[0];
+    let col = e.ok_en(base + MIN, "ana", Comando::PartirConvocatoria { heroe: ana, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
     e.ok_en(base + MIN, "carla", Comando::SalirDelCampamento { campamento: 0, heroe: carla, escuadras: ic, carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
     (ana, beto, carla, col)
 }

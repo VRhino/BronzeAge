@@ -1753,3 +1753,34 @@ fn com_04_05_trueque_con_el_destino_lleno_se_cumple_por_lo_transportado_y_acuna_
     assert_eq!((e.n.reputacion(1), e.n.reputacion(2)), (5 * PUNTO, 5 * PUNTO));
     assert_eq!(hechos(&e.n, "faccion.experiencia").iter().filter(|h| dato(h, "motivo") == 1).count(), 2, "una vez por Facción, aunque el almacén se llenara");
 }
+
+#[test]
+fn al_partir_la_convocatoria_se_enganchan_las_comerciales_cargadas_o_no_sale_nada() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let a = e.a;
+    e.dar(a, Cobre, 100_000);
+    let k = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
+    let en_creacion = |e: &Escenario| nucleo::proyeccion::propios::caravana(&e.n, e.caravana_de(k)).en_creacion;
+    assert!(en_creacion(&e));
+    e.ok("ana", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
+    e.ok("ana", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
+    e.ok("ana", Comando::TerminarCaravana { caravana: k });
+    e.ok("ana", Comando::LlevarCaravanaAlTaller { caravana: k });
+    assert!(!en_creacion(&e), "al taller de vuelta es una edición");
+    e.ok("ana", Comando::TerminarCaravana { caravana: k });
+
+    let lider = e.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: militar::heroe::Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    e.ok("admin", Comando::ColocarHeroe { heroe: lider, ubicacion: militar::presencia::Ubicacion::Asentamiento(a as u32) });
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: lider, faccion: Some(1) });
+    e.ok("ana", Comando::ConvocarEjercito { heroe: lider, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Aceptar });
+    let partir = |carga: Vec<(Recurso, i64)>| Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None, caravanas: vec![(k, carga)] };
+    let (v, hash) = (e.n.version(), e.n.hash_estado());
+    assert_eq!(e.rechazada("ana", partir(vec![(Cobre, 10_000), (Estano, 1_000)])), rechazos::ALMACEN_SIN_EXISTENCIAS);
+    assert_eq!((e.n.version(), e.n.hash_estado()), (v, hash), "no sale nada");
+
+    let en_almacen = cantidad(&e.n, a, Cobre);
+    let col = e.ok("ana", partir(vec![(Cobre, 10_000)])).creadas[0];
+    assert_eq!(e.n.ejercito(col).unwrap().caravanas_adjuntas, vec![k]);
+    assert_eq!((e.caravana_de(k).estado, e.caravana_de(k).contenido[&Cobre], cantidad(&e.n, a, Cobre)), (EstadoCaravana::Adjunta, 10_000, en_almacen - 10_000));
+}

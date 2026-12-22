@@ -496,6 +496,7 @@ message AsignacionPropia {
   InstanciaDeBatalla instancia = 1;
   string token = 2;
   int64 expira_en_ms = 3;
+  int64 asignada_en_ms = 4;              // cuándo se asignó el servidor de batalla: el mismo para todos sus combatientes
 }
 
 // Estado de una batalla tal como lo guarda el servidor y lo proyecta a los clientes.

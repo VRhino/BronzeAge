@@ -521,7 +521,7 @@ pub(crate) fn resultado_leer(r: &mut Lector) -> Result<Resultado, ErrorFormato> 
 }
 
 fn batalla_escribir(w: &mut Escritor, b: &Batalla) {
-    let Batalla { id, estado, iniciada_por, punto, ticket, incorporaciones, salidas, bloqueo, expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en, asignacion, resultado, procedencias } = b;
+    let Batalla { id, estado, iniciada_por, punto, ticket, incorporaciones, salidas, bloqueo, expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en, asignacion, asignada_en, resultado, procedencias } = b;
     w.u64(*id);
     w.u8(estado_a_u8(*estado));
     w.u64(*iniciada_por);
@@ -553,6 +553,7 @@ fn batalla_escribir(w: &mut Escritor, b: &Batalla) {
     if let Some(a) = asignacion {
         asignacion_escribir(w, a);
     }
+    w.i64(*asignada_en);
     w.bool(resultado.is_some());
     if let Some(res) = resultado {
         resultado_escribir(w, res);
@@ -575,10 +576,11 @@ fn batalla_leer(r: &mut Lector) -> Result<Batalla, ErrorFormato> {
     let bloqueo = Bloqueo { ejercitos, caravanas, asentamiento, campamento, pueblo: r.opt_u64()?, avanzada: r.opt_u64()? };
     let (expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en) = (r.i64()?, r.opt_i64()?, r.opt_i64()?, r.opt_i64()?, r.opt_i64()?);
     let asignacion = if r.bool()? { Some(asignacion_leer(r)?) } else { None };
+    let asignada_en = r.i64()?;
     let resultado = if r.bool()? { Some(resultado_leer(r)?) } else { None };
     let mut procedencia = || -> Result<Option<base::Punto>, ErrorFormato> { Ok(if r.bool()? { Some(r.punto()?) } else { None }) };
     let procedencias = [procedencia()?, procedencia()?];
-    Ok(Batalla { id, estado, iniciada_por, punto, ticket, incorporaciones, salidas, bloqueo, expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en, asignacion, resultado, procedencias })
+    Ok(Batalla { id, estado, iniciada_por, punto, ticket, incorporaciones, salidas, bloqueo, expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en, asignacion, asignada_en, resultado, procedencias })
 }
 
 pub(crate) fn escribir(w: &mut Escritor, b: &EstadoBatallas) {

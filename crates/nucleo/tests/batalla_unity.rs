@@ -517,11 +517,14 @@ async fn dos_servidores_compiten_por_la_asignacion_y_cada_combatiente_recibe_su_
     assert_eq!(acuse_g.battle_id, uuid);
     assert_eq!(rechazado(&acuse_p, "asignacion"), "batalla.ya_asignada");
 
+    let mut inicios = std::collections::BTreeSet::new();
     for (c, heroe) in [(&mut ana, &h_ana), (&mut beto, &h_beto), (&mut nora, &h_nora)] {
         let b = batalla_hasta(c, &ambito_b, |b| b.estado == pb::EstadoBatalla::BatallaAsignada as i32).await;
+        inicios.insert(b.asignacion_propia.as_ref().map(|a| a.asignada_en_ms));
         let (token, host, puerto, expira) = token_propio(&b).expect("su token");
         assert_eq!((token, host, puerto, expira), (format!("tok-{heroe}").as_str(), format!("unity-{intento}.test").as_str(), 7777, 4_000_000_000_000));
     }
+    assert!(inicios.len() == 1 && inicios.first().copied().flatten() > Some(0), "el mismo instante para todos: {inicios:?}");
     for (c, faccion) in [(&mut carla, "f-2"), (&mut fede, "f-1")] {
         let b = batalla_hasta(c, &format!("FACCION:{faccion}"), |b| b.estado == pb::EstadoBatalla::BatallaAsignada as i32).await;
         assert!(b.asignacion_propia.is_none() && b.ticket.is_none() && b.lado_para_unirse.is_some(), "{b:?}");

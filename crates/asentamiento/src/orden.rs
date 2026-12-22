@@ -146,6 +146,10 @@ impl Cadencias {
         self.resistencias.iter().find(|t| efectivo >= t.desde).expect("el último tramo de resistencias cubre todo el rango").tope
     }
 
+    pub fn retirada_de_resistencia(&self, quedan: usize) -> Mil {
+        self.resistencias.iter().rev().find(|t| t.tope as usize <= quedan).expect("el primer tramo de resistencias tiene tope 0").desde
+    }
+
     pub fn gravedad(&self, efectivo: Mil) -> u8 {
         1 + self.gravedad_limites[1..].iter().filter(|&&limite| efectivo <= limite).count() as u8
     }

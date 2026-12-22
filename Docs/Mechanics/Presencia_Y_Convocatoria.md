@@ -254,6 +254,10 @@ la convocatoria se elimina
 
 **Todo o nada**: si alguien ya no puede salir con lo que eligió, el comando entero se aborta (transacción) y nadie sale; el mensaje dice quién y por qué. Resultado `{ ejercitoId }`, evento `convocatoria.partio { ejercitoId }` más los eventos de cada salida. El ejército nace **quieto en la puerta** y lo dirige su Líder con `marcharA`. Los integrantes que ya no estaban dentro **quedan fuera** y no salen.
 
+**Las caravanas comerciales** (`caravanas`) salen enganchadas en la misma orden, cada una con su carga. Valen las condiciones de `adjuntarCaravana` (comercial, `disponible` o `aparcada` en la plaza del lugar, de la Facción, sin mercenarios dentro; un Líder mercenario necesita la orden de guardarla) y las de `cargarCaravana` (lo que cabe y lo que queda en el almacén tras la carga y los víveres de quienes parten). Si algo se rechaza, no sale nadie. En un campamento no hay ninguna que enganchar (`caravana.fuera_de_la_puerta`).
+
+La convocatoria lleva `capacidad_carga` (los carros de sus integrantes) y, de cada selección, los soldados de cada escuadra (`cantidades`); el ejército propio lleva la tropa de todos sus integrantes (`tropas`).
+
 ### 9.5 Quién no puede salir por su cuenta
 
 `sinConvocatoria` envuelve `salirAlMundo`, `salirDeAsentamiento`, `salirDelCampamento`, `movilizarEjercito` y `unirseAEjercito`: si el héroe va en una convocatoria, rechazan con «Estás en un ejército en preparación: sepárate o cancélalo antes de salir por tu cuenta» (`movilizacion.invalida`). `partirConvocatoria` usa los manejadores **sin** envolver. Los demás comandos (`entrarEn*`, `desconectarse`, `fundar`, `guarnecer`) no se envuelven.

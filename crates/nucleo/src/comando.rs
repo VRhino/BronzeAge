@@ -54,6 +54,8 @@ pub const NOMBRE_HEROE_MAX: usize = 24;
 
 pub const PETICION_ID_MAX: usize = 64;
 
+pub type CaravanaAlPartir = (u64, Vec<(Recurso, Mil)>);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Comando {
     CrearEjercito { cuenta: String, faccion: u32, posicion: Punto, velocidad: Mil, viveres: Mil },
@@ -182,7 +184,7 @@ pub enum Comando {
     CambiarSeleccionDeConvocatoria { heroe: u64, escuadras: Vec<u64>, carga: Vec<(Recurso, Mil)> },
     SepararseDeConvocatoria { heroe: u64 },
     CancelarConvocatoria { heroe: u64 },
-    PartirConvocatoria { heroe: u64, caravana_fundacion: Option<u64> },
+    PartirConvocatoria { heroe: u64, caravana_fundacion: Option<u64>, caravanas: Vec<CaravanaAlPartir> },
     Perseguir { heroe: u64, objetivo: Objetivo },
     DejarDePerseguir { heroe: u64 },
     Inspeccionar { heroe: u64, objetivo: Objetivo },

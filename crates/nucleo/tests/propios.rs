@@ -540,7 +540,7 @@ async fn una_convocatoria_llega_a_su_faccion_con_las_peticiones_redactadas_y_la_
     aceptada(&dar_todo(&mut ana, "c3", responder).await.1);
     pendiente(&mut dora).await;
     pendiente(&mut beto).await;
-    let partir = orden::Cuerpo::PartirConvocatoria(pb::OrdenPartirConvocatoria { heroe_id: h_ana.clone(), caravana_fundacion_id: None });
+    let partir = orden::Cuerpo::PartirConvocatoria(pb::OrdenPartirConvocatoria { heroe_id: h_ana.clone(), caravana_fundacion_id: None, caravanas: vec![] });
     let (previos, r) = dar_todo(&mut ana, "c4", partir).await;
     aceptada(&r);
     let columna = r.creadas.iter().find(|c| c.entidad == TipoEntidad::Ejercito as i32).expect("la columna que sale").id.clone();

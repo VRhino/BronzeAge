@@ -393,7 +393,7 @@ Resultado: un casco **vacío y gratis** `{carros: [], contenido: {}, estado: en_
 
 Una caravana comercial se arma en el **taller** de su origen. Estado `en_taller` (proto `CARAVANA_EN_TALLER = 8`), distinto de `preparando` (lanzada a mano, esperando en el origen).
 
-- **Crear** (§5.2) la deja `en_taller`. Cuenta en el cupo de caravanas y arranca la espera entre caravanas, como siempre.
+- **Crear** (§5.2) la deja `en_taller`. Cuenta en el cupo de caravanas y arranca la espera entre caravanas, como siempre. Hasta que se termina por primera vez lleva `Caravana.en_creacion`; llevada después al taller, no.
 - **`LlevarCaravanaAlTaller { caravana }`** (extendido 61; orden `llevar_caravana_al_taller`, 253): una comercial `disponible` (en su origen, sin encargo ni viaje) pasa a `en_taller` (`caravana.no_disponible` con otra). La escolta que ya tuviera la conserva.
 - **En el taller** se ponen y quitan carros, animales y escolta (escuadras y mercenarios): `AnadirCarro`, `AnadirAnimal`, `MoverCarro`, `QuitarCarro`, `AsignarCarroLibre`, `AsignarEscolta`, `QuitarEscolta` (`caravana.no_en_taller` fuera de él). Carros y animales **solo** se tocan allí; la escolta, allí y, como antes, con la caravana `esperando` en su origen con encargo.
 - **Mientras está en el taller nada más la usa**: ni el reparto del trueque (§4.3), ni un encargo, ni preparar, ni adjuntarla a un ejército, ni rutas (todas exigen `disponible`); no se ve en el mapa ni se ataca.

@@ -302,6 +302,7 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         escolta,
         escolta_mercenarios,
         reservada_manual,
+        en_creacion,
         anfitriona,
         antes_de_batalla,
         pausada_desde,
@@ -364,6 +365,7 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
     w.u64(escolta_mercenarios.len() as u64);
     escolta_mercenarios.iter().for_each(|&h| w.u64(h));
     w.bool(*reservada_manual);
+    w.bool(*en_creacion);
     w.opt_u64(anfitriona.map(u64::from));
     w.u8(antes_de_batalla.map_or(NINGUNO, estado_caravana_a_u8));
     w.opt_i64(*pausada_desde);
@@ -547,7 +549,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
     for _ in 0..r.cuenta()? {
         escolta_mercenarios.push(r.u64()?);
     }
-    let reservada_manual = r.bool()?;
+    let (reservada_manual, en_creacion) = (r.bool()?, r.bool()?);
     let anfitriona = r.opt_u64()?.map(id32).transpose()?;
     let antes_de_batalla = match r.u8()? {
         NINGUNO => None,
@@ -577,6 +579,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
         escolta,
         escolta_mercenarios,
         reservada_manual,
+        en_creacion,
         anfitriona,
         antes_de_batalla,
         pausada_desde,

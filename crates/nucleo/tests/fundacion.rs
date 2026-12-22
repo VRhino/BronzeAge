@@ -306,7 +306,7 @@ fn la_que_espera_dentro_se_la_lleva_al_salir_cualquier_ejercito_de_su_faccion_y_
     }
     let k2 = e.ok("ana", Comando::LanzarCaravanaFundacion { heroe: ana, asentamiento: a }).creadas[0];
     e.ok("carla", Comando::ConvocarEjercito { heroe: carla, escuadras: vec![suya], carga: vec![], politica: Politica::Aceptar });
-    let base = e.ok("carla", Comando::PartirConvocatoria { heroe: carla, caravana_fundacion: Some(k2) }).creadas[0];
+    let base = e.ok("carla", Comando::PartirConvocatoria { heroe: carla, caravana_fundacion: Some(k2), caravanas: vec![] }).creadas[0];
     let c2 = e.caravana(k2).unwrap();
     assert_eq!((c2.situacion.clone(), c2.titular), (SituacionFundacion::Adjunta(base), carla));
 }

@@ -713,6 +713,7 @@ impl Nucleo {
         let escuadras: Vec<u64> = self.tr.tocados.de(Clase::Heroe).iter().filter_map(|h| self.estado.militar.heroes.get(h)).flat_map(|h| h.heroe.escuadras.iter().map(|e| e.id)).collect();
         self.tr.tocar_todos(Clase::Escuadra, escuadras);
         self.tocar_comandantes();
+        self.tocar_formaciones();
         self.tocar_grupos();
         self.tocar_plazas_del_pool();
         self.auditar_cambios();

@@ -361,7 +361,7 @@ fn enviar_a_atacar(e: &mut E, m: &M, objetivo: Objetivo, tropas: &[Tropa], desti
     let antes = e.del_contrato(bot);
     let escuadras: Vec<u64> = tropas.iter().map(|&t| mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) }).creadas[0]).collect();
     mc::ok(&mut e.n, "admin", Comando::ConvocarEjercito { heroe: bot, escuadras, carga: vec![], politica: Politica::Aceptar });
-    let columna = mc::ok(&mut e.n, "admin", Comando::PartirConvocatoria { heroe: bot, caravana_fundacion: None }).creadas[0];
+    let columna = mc::ok(&mut e.n, "admin", Comando::PartirConvocatoria { heroe: bot, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
     mc::ok(&mut e.n, "admin", Comando::MarcharA { ejercito: columna, destino: pisable(&m.0, destino, 1_000, 0) });
     let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
     let mut _registro = None;
@@ -639,7 +639,7 @@ fn disolverse_un_ejercito_cuenta_campana_al_mercenario_que_lo_acompano_hasta_el_
     let (lider, convocatoria) = convocatoria_de_capi(&mut e);
     let bot = e.bot("bot-1");
     e.contrata(rey, bot, Trabajo::Temporal, 7); e.ordena(rey, bot, TipoOrden::Unirse, Objetivo::Convocatoria(convocatoria));
-    let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
+    let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
     assert_eq!(mc::contrato(&e.n, bot).and_then(|c| c.orden).map(|o| o.objetivo), Some(Objetivo::Ejercito(ejercito)));
 
     let t = e.n.ahora();
@@ -666,7 +666,7 @@ fn desarmar_un_ejercito_a_la_puerta_de_un_lugar_cuenta_campana_a_quien_lo_acompa
     for b in [bot, otro] {
         e.contrata(rey, b, Trabajo::Temporal, 7); e.ordena(rey, b, TipoOrden::Unirse, Objetivo::Convocatoria(convocatoria));
     }
-    let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
+    let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
     let plaza = e.plaza;
     e.ordena(rey, otro, TipoOrden::Guardar, Objetivo::Plaza(plaza));
 
@@ -783,7 +783,7 @@ fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atac
             mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: t, cantidad: completa(t) });
         }
         e.contrata(rey, bot, Trabajo::Temporal, 3); e.ordena(rey, bot, TipoOrden::Unirse, Objetivo::Convocatoria(convocatoria));
-        let columna = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
+        let columna = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
         mc::ok(&mut e.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![bot], tipo: TipoOrden::Guardar, objetivo: Objetivo::Caravana(k) });
         mc::ok(&mut e.n, "admin", Comando::AdjuntarCaravana { caravana: k, ejercito: columna });
         let donde = claro(&e, m);

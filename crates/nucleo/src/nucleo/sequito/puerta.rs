@@ -76,6 +76,15 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Heroe, comandantes);
     }
 
+    pub(in crate::nucleo) fn tocar_formaciones(&mut self) {
+        let tocados = &self.tr.tocados;
+        let tocado = |m: u64| tocados.contiene(Clase::Heroe, m) || self.heroe(m).is_some_and(|h| h.heroe.escuadras.iter().any(|s| tocados.contiene(Clase::Escuadra, s.id)));
+        let ejercitos: Vec<u64> = self.estado.ejercitos.values().filter(|e| e.columna.participantes.len() > 1 && e.columna.participantes.iter().any(|p| tocado(p.heroe))).map(|e| e.id).collect();
+        let convocatorias: Vec<u64> = self.estado.militar.convocatorias.values().filter(|c| c.integrantes.iter().any(|i| tocado(i.heroe))).map(|c| c.id).collect();
+        self.tr.tocar_todos(Clase::Ejercito, ejercitos);
+        self.tr.tocar_todos(Clase::Convocatoria, convocatorias);
+    }
+
     pub(in crate::nucleo) fn vigilar_sequito(&mut self, t: Instante) {
         if self.estado.contratos.contratos.is_empty() {
             return;

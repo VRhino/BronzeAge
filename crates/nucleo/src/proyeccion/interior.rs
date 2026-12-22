@@ -92,6 +92,12 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
     }
 }
 
+fn retirada_de_resistencias(n: &Nucleo, eco: &asentamiento::asentamiento::Asentamiento) -> BTreeMap<String, i64> {
+    let pueblos = Nucleo::resistencias_de(eco);
+    let cadencias = &n.estado().reglas.economia.datos.orden.cadencias;
+    pueblos.iter().enumerate().map(|(i, &p)| (ids::pueblo(p), cadencias.retirada_de_resistencia(pueblos.len() - 1 - i))).collect()
+}
+
 pub(crate) fn recintos(id: u64, eco: &asentamiento::asentamiento::Asentamiento) -> Vec<pb::Recinto> {
     eco.recintos
         .iter()
@@ -153,6 +159,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         .map(|b| pb::Edificio {
             receta: receta_activa(&datos.catalogo, b).map(|r| r.nombre().to_owned()),
             receta_parada: paradas.contains(&b.id),
+            nota_nutricion: !b.tipo.de_comida() && datos.catalogo.tipo(b.tipo).nivel(b.nivel_interno).is_some_and(|n| !n.recetas.is_empty()),
             ..edificio(id, b, &ciudad)
         })
         .collect();
@@ -229,6 +236,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
         hacia: orden.calculo.objetivo,
         sin_tope_de_comida: orden.calculo.estructural,
         sin_incidentes: orden.calculo.sin_incidentes,
+        retirada_de_resistencias: retirada_de_resistencias(n, eco),
         estado: tramo.id.clone(),
         factores: orden.calculo.factores.iter().map(|(id, puntos)| pb::FactorDeOrden { id: id.clone(), puntos: *puntos }).collect(),
         guarnicion: orden.calculo.guarnicion,

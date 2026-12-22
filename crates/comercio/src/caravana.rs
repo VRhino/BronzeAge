@@ -124,6 +124,7 @@ pub struct Caravana {
     pub escolta: Vec<Escuadra>,
     pub escolta_mercenarios: Vec<HeroeId>,
     pub reservada_manual: bool,
+    pub en_creacion: bool,
     pub anfitriona: Option<AsentamientoId>,
     pub antes_de_batalla: Option<EstadoCaravana>,
     pub pausada_desde: Option<Instante>,
@@ -250,6 +251,7 @@ impl Caravana {
             escolta: Vec::new(),
             escolta_mercenarios: Vec::new(),
             reservada_manual: false,
+            en_creacion: false,
             anfitriona: None,
             antes_de_batalla: None,
             pausada_desde: None,
@@ -270,7 +272,7 @@ impl Caravana {
         if c.existentes >= c.cupo_caravanas as usize {
             return Err(ErrorCaravana::CupoDeCaravanas);
         }
-        Ok(Self { estado: EstadoCaravana::EnTaller, ..Self::nueva(id, origen, posicion) })
+        Ok(Self { estado: EstadoCaravana::EnTaller, en_creacion: true, ..Self::nueva(id, origen, posicion) })
     }
 
     pub fn carros_con_traccion(&self) -> impl Iterator<Item = (&Carro, Animal)> {
@@ -367,6 +369,7 @@ impl Caravana {
         if self.carros_con_traccion().next().is_none() {
             return Err(ErrorCaravana::SinCarroConAnimal);
         }
+        self.en_creacion = false;
         self.pasar(EstadoCaravana::Disponible)
     }
 

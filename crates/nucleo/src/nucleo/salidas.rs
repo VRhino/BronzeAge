@@ -26,7 +26,7 @@ pub(super) struct PlanDeSalida {
 
 #[derive(Default)]
 pub(super) struct Reservas {
-    almacen: Option<Almacen>,
+    pub(super) almacen: Option<Almacen>,
 }
 
 pub(super) enum Destino {

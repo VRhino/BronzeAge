@@ -199,7 +199,7 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         ),
         (orden!(SepararseDeConvocatoria, OrdenSepararseDeConvocatoria, heroe_id: h.clone()), Comando::SepararseDeConvocatoria { heroe: 7 }),
         (orden!(CancelarConvocatoria, OrdenCancelarConvocatoria, heroe_id: h.clone()), Comando::CancelarConvocatoria { heroe: 7 }),
-        (orden!(PartirConvocatoria, OrdenPartirConvocatoria, heroe_id: h.clone(), caravana_fundacion_id: Some(s("car-3"))), Comando::PartirConvocatoria { heroe: 7, caravana_fundacion: Some(3) }),
+        (orden!(PartirConvocatoria, OrdenPartirConvocatoria, heroe_id: h.clone(), caravana_fundacion_id: Some(s("car-3")), caravanas: vec![pb::CaravanaAlPartir { caravana_id: s("car-2"), carga: carga(&[("madera", 5_000)]) }]), Comando::PartirConvocatoria { heroe: 7, caravana_fundacion: Some(3), caravanas: vec![(2, vec![(Madera, 5_000)])] }),
         (
             orden!(Perseguir, OrdenPerseguir, heroe_id: h.clone(), objetivo: Some(pb::orden_perseguir::Objetivo { tipo: Some(pb::orden_perseguir::objetivo::Tipo::CaravanaId(s("car-2"))) })),
             Comando::Perseguir { heroe: 7, objetivo: Objetivo::Caravana(2) },

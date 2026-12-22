@@ -572,7 +572,11 @@ impl Ctx<'_> {
             Cuerpo::CambiarSeleccionDeConvocatoria(o) => Comando::CambiarSeleccionDeConvocatoria { heroe: self.heroe(&o.heroe_id)?, escuadras: self.escuadras(&o.escuadron_ids)?, carga: self.cantidades(o.carga.as_ref())? },
             Cuerpo::SepararseDeConvocatoria(o) => Comando::SepararseDeConvocatoria { heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::CancelarConvocatoria(o) => Comando::CancelarConvocatoria { heroe: self.heroe(&o.heroe_id)? },
-            Cuerpo::PartirConvocatoria(o) => Comando::PartirConvocatoria { heroe: self.heroe(&o.heroe_id)?, caravana_fundacion: o.caravana_fundacion_id.as_deref().map(|c| self.caravana(c)).transpose()? },
+            Cuerpo::PartirConvocatoria(o) => Comando::PartirConvocatoria {
+                heroe: self.heroe(&o.heroe_id)?,
+                caravana_fundacion: o.caravana_fundacion_id.as_deref().map(|c| self.caravana(c)).transpose()?,
+                caravanas: o.caravanas.iter().map(|c| Ok((self.caravana(&c.caravana_id)?, self.cantidades(c.carga.as_ref())?))).collect::<R<_>>()?,
+            },
 
             Cuerpo::Perseguir(o) => {
                 use pb::orden_perseguir::objetivo::Tipo;

@@ -125,7 +125,7 @@ es la lista de mensajes de orden que hay que cubrir.
 | `cambiarSeleccionDeConvocatoria` | `heroeId`: string<br>`escuadronIds`: string[]<br>`carga`: object |
 | `separarseDeConvocatoria` | `heroeId`: string |
 | `cancelarConvocatoria` | `heroeId`: string |
-| `partirConvocatoria` | `heroeId`: string |
+| `partirConvocatoria` | `heroeId`: string; `caravanaFundacionId?`: string; `caravanas?`: {`caravanaId`: string, `carga?`: por recurso}[] |
 | `inspeccionar` | `heroeId`: string<br>`objetivo`: {tipo: "ejercito", id: string}|{tipo: "caravana", id: string}|{tipo: "asentamiento", id: string} |
 | `atacar` | `heroeId`: string<br>`objetivo`: {tipo: "ejercito", id: string}|{tipo: "caravana", id: string}|{tipo: "campamento"|"asentamiento", id: string} |
 | `perseguir` | `heroeId`: string<br>`objetivo`: {tipo: "ejercito", id: string}|{tipo: "caravana", id: string} |

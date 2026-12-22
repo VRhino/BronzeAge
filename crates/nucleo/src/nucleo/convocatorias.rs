@@ -1,6 +1,7 @@
 use super::*;
 use crate::estado::{SucesoMilitar, PRIO_LLEGADA};
 use crate::estado_militar::entidad_peticion_de_convocatoria;
+use crate::comando::CaravanaAlPartir;
 use crate::nucleo::salidas::{Destino, Reservas};
 use ::mercenarios::Objetivo;
 use asentamiento::Recurso;
@@ -203,12 +204,12 @@ impl Nucleo {
                 self.autorizar_heroe(p, *heroe, true)?;
                 self.cancelar_convocatoria(t, *heroe).map(|()| vec![])
             }
-            Comando::PartirConvocatoria { heroe, caravana_fundacion } => self.partir_convocatoria(t, p, *heroe, *caravana_fundacion),
+            Comando::PartirConvocatoria { heroe, caravana_fundacion, caravanas } => self.partir_convocatoria(t, p, *heroe, *caravana_fundacion, caravanas),
             _ => unreachable!("solo se llama con órdenes de convocatoria"),
         }
     }
 
-    fn partir_convocatoria(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: Option<u64>) -> Result<Vec<u64>, Respuesta> {
+    fn partir_convocatoria(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: Option<u64>, comerciales: &[CaravanaAlPartir]) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         self.autorizar_heroe(p, heroe, false)?;
         let c = self.convocatoria_del_heroe(heroe)?.clone();
@@ -233,6 +234,7 @@ impl Nucleo {
             }
             Err(ErrorPartir::NoPuedeSalir { .. }) => unreachable!("la simulación solo rechaza"),
             Ok(_) => {
+                self.validar_comerciales_al_salir(p, &c, comerciales, reservas)?;
                 let (lider, otros) = planes.split_first().expect("el Líder sale el primero");
                 let base = self.aplicar_salida(t, lider, Destino::Columna { tipo: TipoColumna::Ejercito, politica: c.politica });
                 for plan in otros {
@@ -248,9 +250,48 @@ impl Nucleo {
                 if let Some(k) = caravana {
                     self.llevar_fundacion_al_salir(t, k, base, c.lider);
                 }
+                for (k, carga) in comerciales {
+                    self.adjuntar_caravana(t, p, *k, base).expect("validada antes de partir");
+                    for &(recurso, cantidad) in carga {
+                        let Lugar::Asentamiento(a) = c.lugar else { unreachable!("una comercial solo se engancha en una plaza") };
+                        self.cargar_caravana(t, p, base, *k, u64::from(a), recurso, cantidad).expect("validada antes de partir");
+                    }
+                }
                 Ok(vec![base])
             }
         }
+    }
+
+    fn validar_comerciales_al_salir(&self, p: &Peticion, c: &Convocatoria, comerciales: &[CaravanaAlPartir], reservas: Reservas) -> Result<(), Respuesta> {
+        if comerciales.is_empty() {
+            return Ok(());
+        }
+        let v = self.estado.version;
+        let Lugar::Asentamiento(a) = c.lugar else {
+            return Err(Respuesta::rechazo(rechazos::CARAVANA_FUERA_DE_LA_PUERTA, "en un campamento no hay caravanas comerciales que enganchar", v));
+        };
+        let plaza = u64::from(a);
+        let sitio = self.puerta_de(c.lugar);
+        let mut almacen = reservas.almacen.unwrap_or_else(|| self.estado.asentamientos[&plaza].economia.almacen.clone());
+        let mut vistas = std::collections::BTreeSet::new();
+        for (k, carga) in comerciales {
+            if !vistas.insert(*k) {
+                return Err(Respuesta::rechazo(rechazos::CARAVANA_ESTADO_INVALIDO, format!("{} se repite", ids::caravana(*k)), v));
+            }
+            self.comprobar_enganche(*k, Some(c.faccion), sitio)?;
+            let caravana = self.estado.comercio.caravana(*k).expect("comprobada al enganchar");
+            let mut libre = self.capacidad_de_caravana(caravana) - caravana.carga_total();
+            for &(recurso, cantidad) in carga {
+                let pedido = base::entero(cantidad);
+                super::a_mano::exigir_positiva(pedido, "hay que cargar al menos una unidad", v)?;
+                self.rechazar_si_tomada(p, plaza)?;
+                self.comprobar_almacen_para_caravana(plaza, Some(c.faccion))?;
+                let cargado = self.cuanto_entra_en_caravana(recurso, pedido, libre, almacen.cantidad(recurso))?;
+                almacen.quitar(recurso, cargado);
+                libre -= cargado;
+            }
+        }
+        Ok(())
     }
 
     pub(super) fn caduca_peticion_de_convocatoria(&mut self, convocatoria: u64, solicitante: u64, t: Instante) {

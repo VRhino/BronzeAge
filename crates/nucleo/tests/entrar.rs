@@ -410,7 +410,7 @@ fn una_convocatoria_parte_con_el_carro_del_residente_y_con_la_columna_entera_del
 
     let conv = e.ok("ana", Comando::ConvocarEjercito { heroe: ana, escuadras: vec![milicia], carga: vec![], politica: Politica::Aceptar }).creadas[0];
     e.ok("beto", Comando::UnirseAConvocatoria { heroe: b, convocatoria: conv, escuadras: vec![], carga: vec![] });
-    let ejercito = e.ok("ana", Comando::PartirConvocatoria { heroe: ana, caravana_fundacion: None }).creadas[0];
+    let ejercito = e.ok("ana", Comando::PartirConvocatoria { heroe: ana, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
     let c = &e.ejercito(ejercito).columna;
     assert_eq!(c.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>(), vec![ana, b]);
     assert_eq!((c.carga.get(&Madera).copied(), c.carga.get(&Oro).copied()), (Some(40_000), Some(20_000)), "el carro del residente y el del visitante, juntos");

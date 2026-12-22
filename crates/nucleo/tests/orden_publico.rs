@@ -613,6 +613,8 @@ fn si_sobran_se_retira_una_cada_2_horas_la_mas_antigua_primero() {
     assert_eq!(citas_de_incidentes(&n).len(), 1);
     n.avanzar_hasta(ancla + 2 * HORA - 2 * MIN);
     assert_eq!(resistencias(&n, plaza), 2);
+    let retirada = nucleo::proyeccion::interior::asentamiento(&n, plaza).unwrap().orden_publico.unwrap().retirada_de_resistencias;
+    assert_eq!(retirada.into_iter().collect::<Vec<_>>(), [("pueblo-9001".to_string(), -40_000), ("pueblo-9002".to_string(), -70_000)], "la más antigua se va antes");
     n.avanzar_hasta(ancla + 2 * HORA + MIN);
     assert_eq!(incidentes(&n, plaza).iter().map(|x| x.0).collect::<Vec<_>>(), vec![9_001], "se va la de desde 10");
     n.avanzar_hasta(ancla + 4 * HORA + MIN);

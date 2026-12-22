@@ -276,7 +276,7 @@ fn las_ordenes_de_heroes_dan_la_vuelta_por_el_registro() {
         Comando::CambiarSeleccionDeConvocatoria { heroe: 2, escuadras: vec![], carga: vec![] },
         Comando::SepararseDeConvocatoria { heroe: 2 },
         Comando::CancelarConvocatoria { heroe: 2 },
-        Comando::PartirConvocatoria { heroe: 2, caravana_fundacion: Some(3) },
+        Comando::PartirConvocatoria { heroe: 2, caravana_fundacion: Some(3), caravanas: vec![(4, vec![(Recurso::Piedra, 5_000)]), (5, vec![])] },
         Comando::Perseguir { heroe: 2, objetivo: Objetivo::Ejercito(9) },
         Comando::Perseguir { heroe: 2, objetivo: Objetivo::Caravana(4) },
         Comando::DejarDePerseguir { heroe: 2 },
