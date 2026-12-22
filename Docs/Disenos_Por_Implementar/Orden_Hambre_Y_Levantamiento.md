@@ -204,7 +204,7 @@ Dentro del radio no aparecen bandidos ni pueden asaltar a una caravana. Protege 
 | Fuerte | **7 u** |
 | Ciudadela | **10 u** |
 
-Por confirmar: que no proteja mientras la ocupan los rebeldes (propuesta: no protege).
+**Deja de proteger** mientras la ocupan los rebeldes.
 
 ### B.6 Las rutas del reino en un solo sitio
 
@@ -214,7 +214,35 @@ Una consulta de solo lectura con todas las rutas activas de la Facción, que se 
 
 Una orden que saca las tropas propias de la escolta de una caravana, esté donde esté, y las deja en la base del héroe al instante. Hoy `quitar_escolta` solo vale en el taller o esperando en su origen. **Bloqueada** con la caravana en batalla o mientras la asaltan. Va al `proto/`.
 
-### B.8 Mirado y sin cambio en el motor
+### B.8 Bandidos hasta el nivel 5 y armaduras como botín
+
+**Niveles 4 y 5** (`CAMPAMENTOS_BANDIDOS.niveles` y `ORDEN_PUBLICO.saqueo.exteriores`; los tres primeros no cambian):
+
+| Nivel | Poder | Hombres | Monedas por héroe | Madera y piedra por héroe (de cada una) | Roba a las caravanas |
+|---|---|---|---|---|---|
+| 4 | 240 | 68 | 150 | 14 | 35 % |
+| 5 | 450 | 71 | 250 | 20 | 40 % |
+
+- **Tropa en la batalla jugada:** nivel 4, dos escuadras de 25 lanceros de mimbre y una de 18 honderos; nivel 5, dos de 18 espadachines de bronce, una de 25 lanceros de mimbre y una de 10 honderos.
+- **Dónde:** solo los de las plazas llegan al 4 y al 5. El anillo de los campamentos de mercenarios se queda en el 3 como máximo, para no castigar al jugador nuevo.
+- **Cuándo:** el nivel 4 aparece desde la Era II y el 5 desde la Era III.
+- **Descontento** (`nivelesPorNivelDePlaza`): una plaza de nivel 4 los saca de nivel 3 a 4, y una de nivel 5, de 4 a 5. Las de nivel 1 a 3, como hoy.
+
+**Pieza de armadura** (`BOTIN_OBJETOS.bandidos`), desde el nivel 3. Una sola tirada por héroe, así que cae **una pieza como mucho**:
+
+| Nivel del campamento | Tier 1 | Tier 2 | Tier 3 |
+|---|---|---|---|
+| 3 | 10 % | 4 % | 0,5 % |
+| 4 | 15 % | 6 % | 1 % |
+| 5 | 20 % | 8 % | 2 % |
+
+- La pieza es al azar dentro del tier, de un peso que la clase del héroe pueda llevar.
+- Cuenta como el resto de objetos: solo en las 8 primeras destrucciones de la ventana de 24 h.
+- Los niveles 4 y 5 dan los planos con las mismas probabilidades que el 3.
+
+Por decidir: el reparto por sorteo de los niveles junto a las plazas (`peso`; hoy 50 / 30 / 20 %; propuesta con los cinco: 40 / 28 / 18 / 10 / 4 %). Por concretar al implementar: la probabilidad de crisoles y medallas, el trigo y el intervalo entre saqueos de los niveles 4 y 5.
+
+### B.9 Mirado y sin cambio en el motor
 
 - **Un carro asegurado por los bandidos está perdido** aunque la defensa gane la batalla jugada: es lo que significa asegurar. Con números, si la defensa gana no se pierde nada.
 - **El tiempo que le queda a la Era** ya lo manda el motor (`era_minimo_hasta_ms`, `era_plazo_hasta_ms`); falta pintarlo en el cliente.
