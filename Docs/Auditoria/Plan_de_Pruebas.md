@@ -31,7 +31,7 @@ Lee primero este bloque y el último registro de continuidad. Trabaja sobre el r
 | 4 | Batería ampliada congelada y comparación con el original | [Cerrada · R34](Resultados/fase4/) |
 | 5 | Correcciones funcionales aisladas y verificadas | En curso · QA, PER, ACC-01 y primer bloque de núcleo y servicio fusionados. Comercio fusionado. Batallas y lanzador fusionados. Servidor y núcleo fusionados. Bloque 5 (mundo, rutas, militar, política) fusionado. Tanda 1 (R46) y tanda 2 (cambios de regla) fusionadas |
 | 6 | Refactorización y limpieza de comentarios en cambios separados | Cerrada en main 4b667d77 (#142, #143, #144 y #146) |
-| 7 | Validación integral contra ambas referencias y cierre | Fallos corregidos y fusionados en [#147](https://github.com/VRhino/BronzeAge/pull/147) (main 6a0458ef). Falta la prueba de carga |
+| 7 | Validación integral contra ambas referencias y cierre | Fallos corregidos y fusionados en [#147](https://github.com/VRhino/BronzeAge/pull/147) (main 6a0458ef). Entrada masiva y dudas resueltas en [#148](https://github.com/VRhino/BronzeAge/pull/148) (main dc00f0c0). Falta el resto de la prueba de carga |
 
 Esta tabla sustituye la numeración anterior. Las fases del anexo C son agrupaciones históricas por tema. La fase 3 actual recorre todos esos temas. La fase 6 mantiene el objetivo global del 99 % sujeto a las excepciones revisadas con Víctor.
 

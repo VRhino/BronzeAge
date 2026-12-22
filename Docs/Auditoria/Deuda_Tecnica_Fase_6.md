@@ -127,6 +127,7 @@ Base main 4b667d77. Informes de cada línea en [Resultados/fase7](Resultados/fas
 - **Decisiones (53):** 40 cumplidas, 4 sin prueba, 4 sin documentar, 2 sin cumplir (MUN-01 y CON-03, arregladas en #147) y 3 pendientes a propósito.
 - **Caídas:** 20 apagones forzados y 41 arranques con daños; ninguna orden confirmada perdida ni repetida. P-F1 (un reenvío podía contestar «rechazada») arreglado en #147.
 - **BCH-13:** las seis simulaciones largas, dos veces en Windows y una en Linux. Las seis dan el mismo resultado entre corridas y entre sistemas.
+- **Entrada masiva** ([#148](https://github.com/VRhino/BronzeAge/pull/148), main dc00f0c0): los 2.000 cayendo y volviendo tres veces seguidas hundían al servidor más de 5 minutos (p95 hasta 83 s, 6,8 GB). Ahora se recupera en 1-2 minutos (peor p95 15 s, 3,6 GB). La misma PR aplica las [decisiones](Decisiones.md) del 2026-12-22 y guarda el mundo cada 1.000 entradas (39 ms de parada por guardado).
 - **SVC-07, RUT-22 y NUC-24:** se miden con 2.000 sesiones después de #147.
 
 ## Comentarios y atajos
