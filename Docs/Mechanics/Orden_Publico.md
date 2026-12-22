@@ -111,7 +111,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 ```
 <!-- /parametros -->
 
-`guarnicionRequerida` va por nivel de plaza (1 a 5); 0 = sin bonus. Los estados van de mejor a peor y cada uno empieza en su `desde`: Rebelión es todo lo que queda por encima de −100 y Colapso es −100 exacto.
+`guarnicionRequerida`, `sinGuarnicion` y `sinMuralla` van por nivel de plaza (1 a 5); en `guarnicionRequerida`, 0 = sin bonus. Los estados van de mejor a peor y cada uno empieza en su `desde`: Rebelión es todo lo que queda por encima de −100 y Colapso es −100 exacto.
 
 `fundacionales` y `descontento` son los campamentos interiores (§6), `saqueo` el robo de caravanas (§7), `levantamiento` el levantamiento popular (§9) y `tomada` la plaza tomada (§10). Cada clave:
 
@@ -217,7 +217,7 @@ Los campamentos de bandidos de una plaza que están **dentro de su zona**. Hay d
 
 - Al **fundar de verdad** (no al avisar de la mudanza) la plaza recibe `fundacionales.cantidad` (3) campamentos de nivel `fundacionales.nivel` (1) dentro de su zona. Nivel fijo: no gastan tirada.
 - Uno por sector: la zona se parte en `360 ÷ cantidad` grados, el primero desde el norte. En cada sector, a `fundacionales.radio` (0,6) del radio de la zona, el primer ángulo (de 10 en 10°) que vale. No dependen de caminos.
-- Un sitio vale si es tierra firme, está fuera del cauce de los ríos (como los del anillo), dentro de la zona real de la plaza y fuera de la protección de un campamento de mercenarios. Un sector sin sitio válido se queda sin campamento y no se reintenta.
+- Un sitio vale si es tierra firme, está fuera del cauce de los ríos (como los del anillo), dentro de la zona real de la plaza, fuera de la protección de un campamento de mercenarios y del radio de una avanzada que funciona (`AVANZADA.radioProteccionBandidos`, [`Combate.md`](Combate.md) §12) y a `CAMPAMENTOS_BANDIDOS.separacion` (5 u) o más de cualquier otro campamento de bandidos. Un sector sin sitio válido se queda sin campamento y no se reintenta.
 - Combatibles desde el inicio. No cuentan para el tope de descontento ni para el factor `campamentos`, no se dispersan al mejorar el orden y **no reaparecen** al destruirlos. Su edad es la de su plaza: no saquean hasta `fundacionalInactivoHoras` (24 h) después de fundarse.
 
 ### 6.2 Aparición por descontento
@@ -264,6 +264,7 @@ La caravana pasa a ≤ `radioAtaqueCaravana` (7 u) de un campamento: el cruce es
 
 - La caravana está parada en una plaza (`disponible`, `en_taller`, `preparando`, `aparcada`, `esperando`), en la protección de un campamento de mercenarios o `en_batalla`.
 - La carga está vacía.
+- Está dentro del radio de protección de una avanzada que funciona (operativa y no ocupada; `AVANZADA.radioProteccionBandidos`, [`Combate.md`](Combate.md) §12).
 - Está en su **protección** de `proteccionMinutos` (60) desde su último saqueo, frente a cualquier campamento (§7.4).
 - **Zona**: un exterior no actúa dentro de ninguna zona; un interior, solo dentro de **la zona de su plaza** (fuera de ella la caravana no es presa suya).
 - Es una columna con la que ese campamento ya jugó una batalla de saqueo que aún se conserva, o una sin ningún héroe a bordo.
@@ -479,7 +480,7 @@ Cualquier enemigo puede asediarla y conquistarla con las reglas normales (§6 y 
 - Los hechos de batalla de estos contextos llevan `contexto` 9 (levantamiento, más `campamentos`: el nivel de cada campamento de descontento) y 10 (retoma), con `plaza`, `nivelPlaza` y, en el levantamiento, `gravedad`.
 - **Contrato 0.68.0**: mensaje `PlazaTomada` (`desde_ms`, `nivel`, `poblacion_minima`, `proximo_deterioro_ms`) y `LevantamientoConvocado` (`batalla_en_ms`); `Asentamiento.tomada` (86), `levantamiento` (87) y `retomada_hasta_ms` (88); contextos de batalla `levantamiento` (10) y `retoma` (11) en `ContextoEstrategico`; `OrdenRecuperarEstructura.asentamiento_id` (4); el factor `retoma` en `OrdenPublico.factores`.
 - **Quién lo ve**: que la plaza está tomada (`desde_ms` y `nivel`) y que tiene un levantamiento convocado lo ve todo el mundo, en la ficha y en la plaza avistada. Solo dentro de una plaza de la propia Facción y en la plaza propia vista desde fuera (`FACCION`): `poblacion_minima`, `proximo_deterioro_ms` (ausente en el nivel 1), la **hora** del levantamiento (`batalla_en_ms`) y `retomada_hasta_ms`. Los tres campos están entre los de la plaza propia que el paso de minuto renueva.
-- La foto (**BAN87**) guarda la plaza tomada (`desde`, `suelo_poblacion`, `nivel_reservado`) y `retomada_hasta` de cada plaza, los plazos del levantamiento, los agravios y la marca de tesoro vacío por plaza y los contextos 9 y 10 de las batallas. BAN86 y anteriores ya no se leen.
+- La foto (**BAN94**; las anteriores no se leen) guarda la plaza tomada (`desde`, `suelo_poblacion`, `nivel_reservado`) y `retomada_hasta` de cada plaza, los plazos del levantamiento, los agravios y la marca de tesoro vacío por plaza y los contextos 9 y 10 de las batallas.
 
 ## 11. Fiestas (2026-12-16, decisión del autor)
 

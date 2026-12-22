@@ -120,7 +120,7 @@ Leñadores, granjeros y mineros son muy malos en combate y muy desorganizados: e
 
 | Nivel | Tropa | Tecnología (Era) | Costo (por soldado) | Escalón | poderBase | Unidades | Velocidad | Asent. |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Hacheros ligeros | `metalurgia_cobre` (I) | 1 Arma de Cobre | 2 | 2 | 18 | 24 | 1 |
+| 1 | Hacheros ligeros | `metalurgia_cobre` (I) | 1 Arma de Cobre | 2 | 2 | 18 | 30 | 1 |
 | 2 | Lanceros con escudo de mimbre | `escudos_ligeros` (I) | 1 Arma de Madera + 1 Armadura Básica | 2 | 3 | 25 | 30 | 2 |
 | 2 | Espadachines de espada corta de cobre | `armamento_palacial` (I) | 1 Arma de Cobre + 1 Armadura Básica | 2 | 4 | 20 | 24 | 2 |
 | 2 | Espadachines con espadas y escudos de bronce | `aleacion_bronce` (I) | 2 Arma de Bronce + 1 Armadura Intermedia | 3 | 9 | 18 | 24 | 2 |
@@ -140,7 +140,7 @@ Leñadores, granjeros y mineros son muy malos en combate y muy desorganizados: e
 
 | Nivel | Tropa | Tecnología (Era) | Costo (por soldado) | Escalón | poderBase | Unidades | Velocidad | Asent. |
 |---|---|---|---|---|---|---|---|---|
-| 1 | Honderos (escaramuzadores) | `hostigamiento_tribal` (I) | 1 Arma de Madera | 2 | 5 | 20 | 30 | 1 |
+| 1 | Honderos (escaramuzadores) | `hostigamiento_tribal` (I) | 1 Cuero | 2 | 5 | 20 | 30 | 1 |
 | 2 | Escaramuzadores con jabalina | `hostigamiento_tribal` (I) | 1 Arma de Cobre + 1 Armadura Básica | 3 | 8 | 20 | 30 | 2 |
 | 2 | Arqueros | `arqueria_palacial` (I) | 1 Arma de Bronce + 1 Armadura Intermedia | 3 | 9 | 20 | 24 | 2 |
 | 2 | Peltastas | `pantalla_escaramuzadores` (III) | 2 Arma de Hierro (jabalinas) + 1 Armadura de Bronce | 3 | 9 | 20 | 30 | 2 |
@@ -170,7 +170,7 @@ Los exploradores a caballo son caballería de exploración, floja en combate. Un
 
 **Unidades por defecto** (`unidadesPorDefecto`): es el TOPE del escuadrón, el jugador nunca elige cuántos soldados reclutar. `costoEquipo` sigue siendo por soldado. Reclutar desde cero cuesta "Costo (por soldado)" × "Unidades" de la tabla — ej. Milicia de lanceros cuesta 2 Madera/soldado × 25 = 50 Madera. Si el escuadrón ya existe y está por debajo del tope (bajas de combate, Doc 5.4), reclutar de nuevo REPONE solo las unidades que faltan hasta el tope, al mismo costo por soldado — no es un bloque nuevo completo (ver el párrafo "Escuadrón por héroe" más abajo). Antes de confirmar, la interfaz muestra el coste de ESTE reclutamiento, que puede ser parcial.
 
-**Milicia de lanceros y Arma de Madera.** La Milicia de lanceros se recluta en el Centro Urbano y se paga con madera en bruto, sin pasar por la Armería: es de las más débiles del roster (poderBase 2) y existe para que el bucle de juego arranque pronto, no para ganar batallas. Para reclutarla basta con residir en el asentamiento (Doc 2.5) y tener los 25 soldados de población y los 50 de madera del escuadrón. "Lanceros con escudo de mimbre" y "Honderos" se pagan con Arma de Madera: si la cadena metalúrgica o del cuero completa fuera el único camino, casi ningún asentamiento tendría tropa pronto, porque muy pocos nacen con cobre o piel en su zona.
+**Milicia de lanceros y Arma de Madera.** La Milicia de lanceros se recluta en el Centro Urbano y se paga con madera en bruto, sin pasar por la Armería: es de las más débiles del roster (poderBase 2) y existe para que el bucle de juego arranque pronto, no para ganar batallas. Para reclutarla basta con residir en el asentamiento (Doc 2.5) y tener los 25 soldados de población y los 50 de madera del escuadrón. "Lanceros con escudo de mimbre" se paga con Arma de Madera y "Honderos" con Cuero, sin metal: si la cadena metalúrgica fuera el único camino, casi ningún asentamiento tendría tropa pronto, porque muy pocos nacen con cobre en su zona.
 
 **Población que recluta cada escalón.** Los escalones 1 y 2 se reclutan con **Pesants**, el 3 con **Artesanos**, y el 4 y el 5 con **Nobleza**. Hay una sola excepción, que la tropa declara en su propio campo `poblacion`: los **Falangitas** son de escalón 4 y se reclutan con Artesanos, porque la falange de sarisa era infantería de ciudadanos y no de nobles (desde el 2026-11-12). Muchas tropas de élite tempranas eran históricamente nobles (carros, guardias palaciales), y por eso el Palacio se adelanta al nivel 2 (Doc 4.2.1). Reclutar saca a los soldados de su clase de población, también a los nobles.
 
@@ -271,7 +271,7 @@ El Héroe puede salir **solo** (con las tropas que quiera, incluidas ninguna) o 
 | Cómo nace | Se **sale al mundo** desde la residencia | Se **moviliza** desde un asentamiento, se **parte una convocatoria** (5.14.5) o se **forma en campo** (5.14.4), aunque salga uno solo |
 | Quién dirige el rumbo | Él mismo, con sus clics | **Su Líder**, con sus clics, las veces que quiera; los demás acompañan |
 | Caravanas adjuntas | **No puede llevarlas**: la que reclama deja de serlo (5.13.2) | Sí, y las conserva aunque baje a un miembro |
-| Se le pueden unir otros | No | Sí, **solo de su misma Facción** (5.14) |
+| Se le pueden unir otros | No | Sí, héroes y otros ejércitos, **solo de su misma Facción** (5.14) |
 | Separarse | No aplica: separarse es disolverla | Sí, **mientras quede alguien** (5.14) |
 
 Dos reglas cierran el modelo:
@@ -375,7 +375,7 @@ Si el asedio **resiste**, el ejército se queda acampado fuera con sus escuadron
 
 ### 5.12.5 Velocidad
 
-**Un ejército es tan rápido como su escuadrón más lento** — el mismo criterio que una caravana, tan rápida como su animal más lento (Doc 3.13.1). El terreno modula por encima de eso: cruzar colina o montaña cuesta más que el llano.
+**Un ejército es tan rápido como su escuadrón más lento** — el mismo criterio que una caravana, tan rápida como su animal más lento (Doc 3.13.1). El terreno modula por encima de eso: cruzar colina o montaña cuesta más que el llano. **Las columnas van por los caminos** como las caravanas: la ruta se arrima a la red de caminos, y sobre ella se avanza más deprisa (Doc 3).
 
 **Y el agua no se cruza** (Doc 1.0b): un ejército la rodea, y si no hay camino por tierra hasta el destino, sencillamente **no se puede movilizar**. Tampoco replegarse, si el regreso quedara cortado. No hay embarque.
 
@@ -384,8 +384,8 @@ Si el asedio **resiste**, el ejército se queda acampado fuera con sus escuadron
 | Clase | Tropas | Velocidad |
 |---|---|---|
 | **Montada** | Exploradores a caballo, Jinetes asirios, Jinetes escitas, Caballería asiria, Pródromos, Caballería tesalia, Caballería noble persa, Compañeros | **84** (42 hasta el 2026-10-27: el autor dobló la caballería y el héroe solo, que va a 66) |
-| **Ligera** | Milicia de lanceros, Leñadores, Granjeros, Honderos, Lanceros con escudo de mimbre, Escaramuzadores con jabalina, Peltastas, Honderos rodios, Carros de guerra, Peltastas de Ifícrates, Agrianos | **30** |
-| **Media** | Espadachines de cobre, Espadachines de bronce, Hacheros ligeros, Arqueros, Guerreros filisteos, Shardana, Hoplitas ciudadanos, Arqueros escitas, Epílektoi, Inmortales, Hipaspistas | **24** |
+| **Ligera** | Milicia de lanceros, Leñadores, Granjeros, Honderos, Lanceros con escudo de mimbre, Escaramuzadores con jabalina, Peltastas, Honderos rodios, Carros de guerra, Peltastas de Ifícrates, Agrianos, Hacheros ligeros | **30** |
+| **Media** | Espadachines de cobre, Espadachines de bronce, Arqueros, Guerreros filisteos, Shardana, Hoplitas ciudadanos, Arqueros escitas, Epílektoi, Inmortales, Hipaspistas | **24** |
 | **Pesada** | Hacheros armados, Lanceros pesados micénicos, Arqueros con arco compuesto, Hequetai, Espartiatas, Falangitas | **18** |
 
 Dos reglas fijan esta tabla:
@@ -619,17 +619,18 @@ Una caravana adjunta **puede ir cargada de mercancía y hacer su entrega** mient
 
 **Una caravana enganchada deja de ser automática.** No la reparte el sistema por score: el jugador que la engancha **elige qué carga y a dónde la lleva**. Son viajes conscientes.
 
-En la práctica son tres actos del jugador:
+En la práctica son estos actos del jugador:
 
 1. **Enganchar** una caravana disponible, estando el ejército dentro del asentamiento donde está la caravana (5.13.2).
 2. **Cargar** lo que quiera del almacén de una plaza que le abra la puerta —la propia siempre, una aliada si tiene la opción activa—, con el ejército **en su puerta**. Son las mismas plazas donde puede repostar.
-3. **Entregar**, al llegar a la puerta del destino: interactuando con un asentamiento se ven los **trueques activos**, cuánto falta **por tu parte** en cada uno, y se entrega de lo que la caravana lleve. Se entrega el menor de lo cargado y lo que falta, y el destino cobra su comisión exactamente igual que en una entrega automática — el camino manual no es una puerta trasera con otras reglas.
+3. **Descargar** de vuelta, recurso a recurso, al almacén de una plaza, con las mismas condiciones que para cargar; entra lo que quepa en el almacén.
+4. **Entregar**, al llegar a la puerta del destino: interactuando con un asentamiento se ven los **trueques activos**, cuánto falta **por tu parte** en cada uno, y se entrega de lo que la caravana lleve. Se entrega el menor de lo cargado y lo que falta, y el destino cobra su comisión exactamente igual que en una entrega automática — el camino manual no es una puerta trasera con otras reglas.
 
 **Los bandidos atacan a la columna, no a la caravana**: una caravana escoltada se resuelve contra el poder de combate del ejército y no contra la defensa base fija. Si no, escoltar no protegería de los bandidos. Con servidores de batalla y héroes sanos en la columna, el saqueo es una batalla de caravana de Unity entre los bandidos y esos héroes (5.2.5, 5.15.1c, 5.15.6), también si la columna solo lleva la Caravana de Fundación: se juegan los carros, y los que se quedan los bandidos se destruyen (decisión de Víctor, 2026-12-13).
 
 La regla de velocidad lo equilibra sola: escoltar baja el ejército a la velocidad de la caravana, así que **no se puede escoltar y depredar a la vez**.
 
-**Escolta SIN héroe (Doc 3.13.4).** Una tercera vía: un héroe residente del origen **cede escuadrones** a la caravana por viaje (`Caravana.escoltaIds`), sin marchar con ella; desde el 2026-11-04 también un héroe de la Facción del origen que está de visita dentro, con las escuadras de la columna con la que entró. Salen de su campamento (o de esa columna), cuentan Liderazgo, no comen ración y combaten manejados por la IA del juego. Siguen con la caravana hasta que termina el viaje o es destruida; si se destruye, quedan a 0 unidades y vuelven al campamento de su héroe (5.15.4). Es distinto de esta escolta por ejército (que exige un héroe en columna) y de la defensa base fija (Doc 3.10): tres capas de defensa.
+**Escolta SIN héroe (Doc 3.13.4).** Una tercera vía: un héroe residente del origen **cede escuadrones** a la caravana por viaje (`Caravana.escoltaIds`), sin marchar con ella; desde el 2026-11-04 también un héroe de la Facción del origen que está de visita dentro, con las escuadras de la columna con la que entró. Salen de su campamento (o de esa columna), cuentan Liderazgo, no comen ración y combaten manejados por la IA del juego. Siguen con la caravana hasta que termina el viaje, es destruida o su héroe las recupera (Doc 3.13.4); si se destruye, quedan a 0 unidades y vuelven al campamento de su héroe (5.15.4). Es distinto de esta escolta por ejército (que exige un héroe en columna) y de la defensa base fija (Doc 3.10): tres capas de defensa.
 
 ### 5.13.4 Una columna se disuelve cuando no queda NADIE dentro
 
@@ -690,6 +691,8 @@ Sin esto, un desconocido podría engancharse a tu marcha sin que pudieras negart
 
 **Solo se puede unir a un EJÉRCITO** (o a una formación en curso, 5.14.4). Dos Columnas personales que se cruzan no se fusionan por sí solas: para formar un ejército en campo hay que organizarlo (5.14.4).
 
+**Un ejército también puede unirse a otro ejército** de su Facción. Solo lo pide el Líder del que se une, y manda el Líder del que acepta. Pasan todos sus héroes con sus escuadras, carga, víveres y caravanas adjuntas, con la misma política de unión y la misma distancia que para un héroe. Una formación no se une a nadie, ni un ejército a una formación.
+
 ### 5.14.2 Separarse
 
 Sales del Ejército con lo tuyo —tus escuadrones, **hasta un carro** de suministro, que es lo que aportaste, y **tu parte igual de los víveres del ejército** (5.13)— y naces como **Columna personal** en la posición donde estabas. Recuperas la libertad de movimiento al instante.
@@ -735,6 +738,7 @@ Un ejército también se puede preparar **antes de salir**, dentro de una plaza 
 - **Esperar.** Sin caducidad: dura hasta que el Líder **parte** o **cancela**. Mientras tanto un integrante puede **separarse**: sigue dentro, sin nada que devolver. El Líder no se separa (no cede el mando mientras se prepara): cancela.
 - **Cancelar.** No mueve nada: todos siguen dentro del lugar.
 - **Partir.** Salen **todos juntos, como un único ejército**, en la puerta del lugar, con el Líder de la convocatoria y su política. Sale quieto y su Líder lo dirige (5.12.1). Es todo o nada: si alguien ya no puede salir con lo que eligió (el almacén ya no da, su Liderazgo no llega), no sale nadie y se dice quién y por qué. Quien ya no esté dentro del lugar al partir se queda fuera de la salida.
+- **Partir con caravanas.** En una plaza, el Líder puede llevarse en la misma orden caravanas comerciales que estén en ella, enganchadas y cargadas de su almacén (5.13.2); si algo se rechaza, no sale nadie. La convocatoria muestra la capacidad de carga de los carros de sus integrantes y la tropa de cada uno.
 - **Cambiar la selección.** Cada integrante, también el Líder, cambia **su** selección —las escuadras, **en el orden en que quiere que entren en combate**, y la carga— sin separarse, con las mismas comprobaciones que al unirse. Nunca la de otro: la de los demás solo se ve.
 - **Quien va en una convocatoria no sale por su cuenta**: tiene que separarse o cancelar antes.
 
@@ -842,7 +846,7 @@ El campamento es donde un héroe guarda las escuadras que no lleva consigo, y es
 
 **La tropa que va con su héroe se queda con su héroe**: nunca vuelve sola a ningún sitio. Si el héroe saca una escuadra de una guarnición y se une a un ejército, y el ejército se desarma, la escuadra sigue con él.
 
-**Tropa prestada** es la que está fuera de la columna de su héroe: la guarnición de una plaza y la escolta de una caravana. Cuando ya no puede estar donde está prestada (cae la plaza, se destruye la caravana, la caravana termina su viaje), **vuelve sin viaje al campamento de su héroe**: con 0 soldados si la causa es una derrota (5.15.5, Doc 3.13.4), intacta si es un final normal. Mientras siga prestada y su sitio siga en pie, el héroe puede ir a buscarla y sacarla.
+**Tropa prestada** es la que está fuera de la columna de su héroe: la guarnición de una plaza y la escolta de una caravana. Cuando ya no puede estar donde está prestada (cae la plaza, se destruye la caravana, la caravana termina su viaje), **vuelve sin viaje al campamento de su héroe**: con 0 soldados si la causa es una derrota (5.15.5, Doc 3.13.4), intacta si es un final normal. Mientras siga prestada y su sitio siga en pie, el héroe puede ir a buscarla y sacarla; la escolta la recupera sin ir a buscarla (Doc 3.13.4).
 
 ### 5.15.3 La guarnición
 
@@ -863,11 +867,11 @@ El campamento es donde un héroe guarda las escuadras que no lleva consigo, y es
 - En un asedio entra directamente, sin ocupar plaza de héroe.
 - Si el cupo baja por debajo de lo que ya tiene asignado (expira la política, se daña un edificio), lo asignado se queda; solo se impide asignar más.
 - Si no hay héroes defensores presentes, la guarnición es la única defensa: la batalla se juega igual, con ella, o sin defensores si no hay guarnición.
-- **La guarnición también pesa en el orden público** (Doc 4.7.2): el Liderazgo de las escuadras de la guarnición de la **plaza** (cada una por los soldados que le quedan con vida) suma hasta +30 puntos de orden, en proporción a lo que pide su nivel (nada en el nivel 1; 45 / 90 / 180 / 270 en los niveles 2 a 5). No cuentan las guarniciones de pueblos, aldeas ni avanzadas ni la tropa prestada por un campamento de mercenarios. Contra un levantamiento, la guarnición defiende de oficio (4.7.5).
+- **La guarnición también pesa en el orden público** (Doc 4.7.2): el Liderazgo de las escuadras de la guarnición de la **plaza** (cada una por los soldados que le quedan con vida) suma hasta +30 puntos de orden, en proporción a lo que pide su nivel (nada en el nivel 1; 45 / 90 / 180 / 270 en los niveles 2 a 5). No cuentan las guarniciones de pueblos, aldeas ni avanzadas ni la tropa prestada por un campamento de mercenarios. Una plaza de nivel 2 o más sin guarnición pierde además 10 puntos. Contra un levantamiento, la guarnición defiende de oficio (4.7.5).
 
 ### 5.15.4 La escolta
 
-Una escuadra cedida como escolta sigue con la caravana hasta que esta termina el viaje o es destruida. **Si la caravana es destruida, por el motivo que sea, la escuadra queda a 0 unidades y vuelve al campamento de su héroe** (a donde resida). En una batalla de caravana con servidores solo queda a 0 si su bando pierde: si gana o hay empate conserva a sus soldados, aunque pierda un carro, y sigue con su caravana.
+Una escuadra cedida como escolta sigue con la caravana hasta que esta termina el viaje, es destruida o su héroe la recupera (Doc 3.13.4). **Si la caravana es destruida, por el motivo que sea, la escuadra queda a 0 unidades y vuelve al campamento de su héroe** (a donde resida). En una batalla de caravana con servidores solo queda a 0 si su bando pierde: si gana o hay empate conserva a sus soldados, aunque pierda un carro, y sigue con su caravana.
 
 Toda escuadra cedida que combate, esté donde esté (en una guarnición o de escolta), **avisa a su dueño**, solo a él: si ganó su bando, sus bajas y la experiencia ganada. Además el dueño oye el informe del combate entero, como quien combatió.
 
@@ -971,6 +975,7 @@ Tres piezas sociales para los héroes de jugador, con o sin Facción. Los bots q
 - **Plaza madre**: atalaya y fuerte desde el **nivel 2**; ciudadela desde el **3** (como las murallas). **Cupo**: una avanzada por nivel de la madre (2 en nivel 2 … 5 en nivel 5).
 - **Ubicación**: donde quiera el jugador **dentro de la zona propia, nunca fuera**, a 15 u o más del centro de su plaza madre (desde el 2026-11-23, con los tamaños reales del mapa; antes, sin pisar su ciudad, una vigésima del radio de la zona) y sin pisar ningún otro elemento del mapa: cada uno mide su tamaño real (`TAMANOS_MAPA`, la avanzada según su etapa, de 0,9 a 2,3 u de radio), así que dos no se pisan si sus centros distan al menos la suma de sus radios. Se construye, se mejora y se repara como obra de mapa (4.2.2); una mejora o una reparación en marcha se puede **cancelar** (sin reembolso: lo entregado se pierde) y la avanzada sigue como estaba. **No genera zona de influencia.**
 - **Visión**: círculo fijo de **12** alrededor de sí (5.12.7). Es lo que ve la plaza fuera de su frontera.
+- **Protección contra bandidos**: a 5 u (atalaya), 7 (fuerte) o 10 (ciudadela) no nace ningún campamento de bandidos ni se asalta ninguna caravana (Doc 1.9); los campamentos que ya estaban dentro se quedan. No protege de otros jugadores, y deja de proteger mientras la ocupan los rebeldes.
 - **Guarnición de jugadores**: cupo **por héroe residente de la madre y por avanzada**, en puntos de Liderazgo: **14 / 45 / 90** (atalaya / fuerte / ciudadela). Las escuadras las llevan sus héroes hasta allí y comen el trigo de la madre.
 - **Guarnición de serie**, manejada por la IA y fuera de cupo, que se repone gratis **soldado a soldado, entera en 6 horas desde cero** (como los mineros de un pueblo; decisión del autor, 2026-10-24). **La tropa la elige el Gobernador de la madre** para cada escalón, solo entre las que la plaza madre puede reclutar (la tecnología de la Facción y el edificio activo al nivel que pide); por defecto, milicia de lanceros —la del escalón 2— en todos los escalones.
 

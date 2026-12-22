@@ -63,7 +63,7 @@ BiomaTipo   = agua | costa | estepa | llanuraFertil | colina | montana | cima   
 ```
 CampamentoMercenarios { id: "mercenarios-{i}", posicion, origen, edificios[], residentesIds[], eligieronComoInicial, bandidosEn?, poblacion, poblacionEn, mercado, fondos, creadoEn, … }
 Alijo                 { id: "alijo-{i}", posicion, oro }
-CampamentoBandido     { id, posicion, bosqueId, asentamientoId? | campamentoMercenariosId?, nivel: 1|2|3, poder }
+CampamentoBandido     { id, posicion, bosqueId, asentamientoId? | campamentoMercenariosId?, nivel: 1..5, poder }
 ```
 
 ## 3. El pipeline `generarMapa(config)`
@@ -933,10 +933,8 @@ Evento `alijo.abierto { heroeId, alijoId, oro }`.
 
 **No hay ninguno al crear el mundo** (`campamentosBandidos = []`): aparecen por un evento programado al fin del plazo de cada plaza, y solo mientras existan asentamientos o campamentos de mercenarios que los atraigan. Los dos orígenes los evalúa `avanzarSpawnBandidos` cada tick (paso 8, consume el generador de la partida):
 
-**Nivel** (`nivelAlAzar`): `t = r`; para los niveles 1, 2, 3 en ese orden, `t −= peso`; el primero que deja `t < 0`. Si ninguno, nivel 1. `poder` = `niveles[nivel].poder`.
-
-En el motor hay cinco niveles. Cada uno sale desde su Era (`niveles.N.desdeEra`: el 4 desde la II, el 5 desde la III). Con solo los tres primeros abiertos (y siempre en el anillo, que no pasa de `anillo.nivelMaximo`) se sortea con `peso`; con el 4 o el 5 abiertos, con `pesoConNivelesAltos` entre los abiertos. Un campamento de descontento cuyo nivel no permite la Era sale con el más alto permitido. En la batalla jugada la tropa la compone quien la juega: `unidades` es el número de hombres.
-Ningún campamento nace dentro del radio de una avanzada que funciona (`AVANZADA.radioProteccionBandidos`, [`Combate.md`](Combate.md) §12).
+**Nivel** (`nivel_al_azar`): hay cinco. Una tirada sobre la suma de los pesos de los niveles abiertos; se van restando en orden y sale el primero que la agota. `poder` = `niveles[nivel].poder`. Cada nivel sale desde su Era (`niveles.N.desdeEra`: el 4 desde la II, el 5 desde la III). Con solo los tres primeros abiertos (y siempre en el anillo, que no pasa de `anillo.nivelMaximo`) se sortea con `peso`; con el 4 o el 5 abiertos, con `pesoConNivelesAltos` entre los abiertos. Un campamento de descontento cuyo nivel no permite la Era sale con el más alto permitido. En la batalla jugada la tropa la compone quien la juega: `unidades` es el número de hombres.
+Ningún campamento nace dentro del radio de una avanzada que funciona (`AVANZADA.radioProteccionBandidos`, [`Combate.md`](Combate.md) §7.2). Los que siembra la partida tampoco nacen a menos de `separacion` (5 u) de otro: el sitio se descarta, también el de una veta del artefacto.
 
 **A. Uno por asentamiento, siempre.** Para cada asentamiento en orden: salta si ya tiene un campamento (`asentamientoId`) o si `instante < asentamiento.bandidosReaparecenEn`. Elige el **bosque no reclamado más cercano** a la posición del asentamiento
 (bosque sin campamento ya encima — por `bosqueId` de **cualquier** campamento existente, incluidos los que se acaban de crear este tick — y con el **centro fuera de todo polígono de zona**; empate de distancia → el primero). Sin bosque, nada (y no gasta tirada). Si lo hay:
@@ -1318,7 +1316,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 >
 > **2026-11-02 (decisión del autor):** `porPlaza` **10** (antes uno por plaza, sin parámetro) y `respawnMinutos` de 360 a **120** (2 h): la oleada repone de golpe los que falten a la plaza (§13 A).
 >
-> **Implementado en Rust (2026-11-08, tanda 69, T1):** el campamento destruido **ya no da oro**. `niveles.N.oroPorHeroe` (30 / 33 / 36) desaparece y lo sustituyen `botinPorHeroe` (5 / 7 / 10 **de cada uno** de madera y piedra), `trigoPorHeroe` (1 / 1 / 1 de trigo desde el 2026-12-05: la comida ÷10, redondeada hacia arriba) y `monedasPorHeroe` (50 / 75 / 100 monedas del héroe); los `rendimientos` (24 h, 8 completas, −15 % cada una, solo experiencia desde la 14.ª) se aplicaban a los dos. **Desde el 2026-12-11** `rendimientos` solo lleva `ventanaHoras` y `completas`: las **monedas** se cobran siempre y los **recursos** solo en las 8 primeras destrucciones de la ventana de 24 h del héroe, desde la 9.ª solo monedas (sin caída del 15 % ni «nada desde la 14.ª»). Detalle del cobro y de los hechos en [`Combate.md`](Combate.md) §7.2 (`combate::bandidos::botin_de_bandidos`). Los alijos (`ALIJOS`) siguen dando oro.
+> **Implementado en Rust (2026-11-08, tanda 69, T1):** el campamento destruido **ya no da oro**. `niveles.N.oroPorHeroe` (30 / 33 / 36) desaparece y lo sustituyen `botinPorHeroe` (5 / 7 / 10 / 14 / 20 **de cada uno** de madera y piedra), `trigoPorHeroe` (1 / 1 / 1 / 10 / 10 de trigo) y `monedasPorHeroe` (50 / 75 / 100 / 150 / 250 monedas del héroe); los `rendimientos` (24 h, 8 completas, −15 % cada una, solo experiencia desde la 14.ª) se aplicaban a los dos. **Desde el 2026-12-11** `rendimientos` solo lleva `ventanaHoras` y `completas`: las **monedas** se cobran siempre y los **recursos** solo en las 8 primeras destrucciones de la ventana de 24 h del héroe, desde la 9.ª solo monedas (sin caída del 15 % ni «nada desde la 14.ª»). Detalle del cobro y de los hechos en [`Combate.md`](Combate.md) §7.2 (`combate::bandidos::botin_de_bandidos`). Los alijos (`ALIJOS`) siguen dando oro.
 
 ## 15. Invariantes
 

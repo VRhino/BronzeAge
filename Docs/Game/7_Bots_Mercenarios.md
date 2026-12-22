@@ -48,7 +48,7 @@ permanente cuelga de la plaza donde reside. El contrato se ve en la plaza, no en
 | Temporal | 1, 3 o 7 días | Rey, Embajador, o el Gobernador, el General o el Maestro de Caravanas de esa plaza |
 | Permanente (ser parte del ejército de la Facción) | sin plazo | Rey o Embajador |
 
-Al contratar **no se elige qué hacer**: el mercenario de plaza entra **sin orden**, como **disponible** en el pool de la plaza. Un disponible que está dentro de su plaza la defiende si la atacan y gana el renombre de defensa como si la guardara; si está fuera, vuelve solo a ella. Lo que haga después lo dicen las órdenes (7.4).
+Al contratar **no se elige qué hacer**: el mercenario de plaza entra **sin orden**, como **disponible** en el pool de la plaza. Un disponible que está dentro de su plaza la defiende si la atacan como si la guardara; si está fuera, vuelve solo a ella. Lo que haga después lo dicen las órdenes (7.4).
 
 El temporal sigue viviendo en su campamento (el del Séquito, donde reside su comandante: 7.8); el permanente pasa a vivir en la plaza que elige quien firma. Un temporal se puede **prorrogar** en persona (el del Séquito, también a distancia: 7.8). Tras un **despido**, la
 misma Facción no puede recontratarlo hasta pasados unos días. **Los permanentes se mudan** de una plaza a otra por traspaso (Rey o Embajador); el tope de permanentes sigue siendo por Facción.
@@ -81,11 +81,13 @@ Acaba por plazo, por despido, si el mercenario deja de ser ciudadano de la Facci
 que acabe.** Al acabar se separa de su ejército donde esté, sale de la Facción y vuelve a su campamento, donde repone su tropa y se ofrece de nuevo. Si una plaza veta a un permanente que vive en ella, vuelve a su
 campamento sin perder el contrato.
 
+**Fundar.** Al mercenario que va en la columna que funda no se le pregunta si se muda ni se muda como fundador (el del Séquito sigue a su comandante: 7.8).
+
 ## 7.6 Progresión
 
-El mercenario tiene experiencia propia, el **renombre**, que solo gana bajo contrato: al terminar un temporal sin despido, al ganar el ataque que le mandaron, al ganar una batalla
-defendiendo lo que guarda, al llegar a destino la caravana que escolta y con cada medalla nueva. El del temporal se le apunta al acabar (con despido lo pierde); el del permanente, al
-momento. Quien lo firmó o el Rey lo **valora** al acabar: buena suma la mitad otra vez, mala se lo quita.
+El mercenario tiene experiencia propia, el **renombre**, que solo gana bajo contrato: al terminar un temporal sin despido, al **ganar una batalla en la que está su tropa** (5 × nivel contra bandidos, 10 en cualquier
+otra; con cualquier orden o sin ella, también «Contigo») y con cada medalla nueva. Un empate no da nada, ni escoltar, defender o acompañar sin batalla, y un mercenario herido no gana. El de las batallas y las medallas se
+apunta en el momento y no se pierde con el despido; el del plazo de un temporal se apunta al acabar (con despido lo pierde). Quien lo firmó o el Rey lo **valora** al acabar: buena suma la mitad otra vez, mala se lo quita.
 
 | Rango | Le da |
 |---|---|
@@ -93,7 +95,7 @@ momento. Quien lo firmó o el Rey lo **valora** al acabar: buena suma la mitad o
 | 2. Lanza · 3. Capitán · 4. Veterano · 5. Señor de la guerra | un **premio de tropa** por rango y una tarifa más alta |
 
 **Premios de tropa.** Se ganan **uno por rango** y **uno por cada grado nuevo de una medalla**, y se acumulan. Los gasta **quien manda al mercenario** (su comandante, si va en un Séquito; quien firmó, si el contrato es de plaza), eligiendo
-una tropa **que se entrene hoy en su plaza**, hasta el escalón del rango del mercenario: el premio le da una escuadra completa de esa tropa. Sin contrato los premios no se gastan.
+una tropa **que se entrene hoy en su plaza**, hasta el escalón del rango del mercenario: el premio le da una escuadra completa de esa tropa. No se ofrece ni se acepta una tropa que ya tiene, aunque vaya a medias. Sin contrato los premios no se gastan.
 
 **Puntos de atributo.** Los que gana el mercenario bajo contrato los reparte quien lo manda; si no hay contrato, o no los reparte antes de que acabe, se reparten solos según su clase.
 
@@ -113,7 +115,8 @@ Cada **jugador** puede llevar consigo hasta **cuatro mercenarios** a sus órdene
 
 **El contrato personal.** Lo firma cualquier jugador en el tablón (o desde la taberna de una plaza de su Facción, solo con sus monedas), a 1, 3 o 7 días, nunca permanente, y lo paga
 él: la Facción no pone nada ni se entera. El mercenario comparte su bando, sus puertas y sus batallas, pero **no es miembro de su Facción**: no tiene cargos, no cuenta en sus misiones
-ni gana Participación, no usa sus almacenes (plaza, pueblo, avanzada ni caravana) y no se lleva su mapa. Si el comandante cambia de Facción, le sigue; si se queda sin ella, también.
+ni gana Participación, no usa sus almacenes (plaza, pueblo, avanzada ni caravana) y no se lleva su mapa. Si el comandante cambia de Facción, le sigue (y la columna en la que solo van él y los suyos cambia con él); si se queda sin ella, también.
+Si el comandante sale del mundo, los que van en su columna salen con él y vuelven con él; los que tiene prestados a otro se quedan.
 **Solo le manda su comandante**: unirse a su columna, guardar algo de su Facción; nunca atacar por su cuenta. Despedirlo deja la misma espera de recontrato que en una Facción, pero solo con ese jugador.
 
 **«Contigo».** La orden normal de un Séquito es **ir con su comandante**, y el juego la cumple: sale y entra con él de plazas, pueblos, avanzadas y campamentos, se suma a su columna (que pasa a ser un ejército)

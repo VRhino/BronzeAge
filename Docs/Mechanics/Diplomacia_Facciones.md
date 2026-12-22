@@ -78,7 +78,7 @@ Una propuesta **vigente** es la que cumple `ahora < expiraEn`. Entre dos Faccion
 Validaciones, en este orden: nombre no vacío (tras recortar) · nombre no usado por otra (comparación sin mayúsculas) · si trae sigilo, del catálogo y no idéntico a otro (§3.8) · el actor **no es ciudadano de
 ninguna** (1 héroe, 1 Facción). Haber dejado otra hace poco **no** lo impide (decisión del autor, 2026-11-19: el enfriamiento de la salida es del ingreso, §3.2; hasta entonces bloqueaba crear durante 7 días), y una solicitud abierta tampoco: se borra al crear. Resultado: la Facción nace con el
 actor como **primer ciudadano y primer Rey** (`nivel 1`, `experiencia 0`, `reputacion 0`, sin Embajador), sin sus solicitudes en otras; lo que anduvo sin bandera (`exploracionPersonal`) pasa a su memoria, y
-su columna (si va solo) toma la Facción. Sin sigilo dado se le asigna `sigiloLibre(faccionId, ocupados)`.
+su columna toma la Facción si va solo o solo con los mercenarios a su mando (lo mismo en cualquier otro cambio de Facción del héroe). Sin sigilo dado se le asigna `sigiloLibre(faccionId, ocupados)`.
 
 ### 3.2 Entrar (`solicitarIngreso`, `cancelarSolicitud`, `responderSolicitud`)
 

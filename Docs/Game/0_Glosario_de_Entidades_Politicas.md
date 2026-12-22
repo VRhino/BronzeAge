@@ -148,7 +148,7 @@ Las dos condiciones de aparición de una tecnología: algo que ha pasado en todo
 El asentamiento de la Facción donde el Rey adopta tecnología y que paga su adopción; también es el centro de poder del mantenimiento por distancia (Doc 4.5). La designa el Rey en un asentamiento con Palacio (Doc 2.2); mientras no la designa, o si la pierde, es el asentamiento vivo más antiguo de la Facción. Una plaza **tomada** por los rebeldes no hace de capital mientras lo esté: la capital pasa a la siguiente plaza y vuelve al retomarla (Doc 2.2, 4.7.6).
 
 ## Orden público
-Medidor de cada plaza, de −100 a +100, que dice cuánto se deja gobernar: empieza en 30 y se acerca despacio a lo que suman y restan el hambre, las políticas, la guarnición, el mantenimiento, los Aedas, una conquista reciente y los incidentes. Según su **tramo** (Prosperidad, Estabilidad, Normalidad, Tensión, Descontento, Insurgencia, Rebelión y Colapso) multiplica la producción de lo que no es comida y el crecimiento de población. Es información interior de la plaza (Doc 4.7).
+Medidor de cada plaza, de −100 a +100, que dice cuánto se deja gobernar: empieza en 30 y se acerca despacio a lo que suman y restan el hambre, las políticas, la guarnición, el mantenimiento, los saqueos, el Gobernador, el tesoro, la muralla, la capital, los Aedas, una conquista reciente, los incidentes y lo demás de Doc 4.7.2. Según su **tramo** (Prosperidad, Estabilidad, Normalidad, Tensión, Descontento, Insurgencia, Rebelión y Colapso) multiplica la producción de lo que no es comida y el crecimiento de población. Es información interior de la plaza (Doc 4.7).
 
 ## Tramo (de orden público)
 Cada uno de los ocho escalones del orden público de una plaza, de Prosperidad (desde +80) a Colapso (−100 exacto), con su multiplicador de producción y de crecimiento (Doc 4.7.1).
@@ -157,10 +157,10 @@ Cada uno de los ocho escalones del orden público de una plaza, de Prosperidad (
 Lo que el mal orden hace aparecer en una plaza y resta orden mientras dura y no se resuelve: un campamento de descontento, la resistencia civil de un pueblo o la ocupación rebelde de un pueblo o una atalaya. Los incidentes no se compensan con otros factores: restan mientras existan (Doc 4.7.2).
 
 ## Campamento de bandidos
-Entidad del mundo, de nivel 1 a 3, que saquea caravanas y no es de nadie: los diez de cada plaza, los del anillo de los campamentos de mercenarios y las vetas actúan fuera de toda zona; los **interiores** (los tres fundacionales y los de descontento) actúan solo dentro de la zona de su plaza (Doc 1.9). Se destruyen con una columna y dan botín.
+Entidad del mundo, de nivel 1 a 5, que saquea caravanas y no es de nadie: los diez de cada plaza, los del anillo de los campamentos de mercenarios y las vetas actúan fuera de toda zona; los **interiores** (los tres fundacionales y los de descontento) actúan solo dentro de la zona de su plaza (Doc 1.9). Se destruyen con una columna y dan botín.
 
 ## Campamento de descontento
-Campamento de bandidos que el mal orden de una plaza hace aparecer dentro de su zona: más cuanto peor el orden (hasta seis). Cada uno resta 5 puntos de orden (hasta −30), se dispersa al mejorar el orden o conquistar la plaza, y son la condición, junto con el fondo de la escala, del levantamiento popular (Doc 4.7.3 y 4.7.5).
+Campamento de bandidos que el mal orden de una plaza hace aparecer dentro de su zona: más cuanto peor el orden (hasta seis). Cada uno resta 5 puntos de orden (hasta −30) y se dispersa al mejorar el orden o conquistar la plaza (Doc 4.7.3).
 
 ## Saqueo
 Lo que hace un campamento de bandidos a una caravana que pasa cerca: tras una convocatoria de 30 segundos para acudir a defenderla, se resuelve con números (le roba un porcentaje de la carga y la caravana sigue su viaje; solo la de Fundación se pierde entera) o, con héroes que la defiendan y servidores de batalla, en una batalla de caravana en la que los bandidos destruyen los carros que se quedan (Doc 4.7.3 y 5.15.1c). La caravana que sigue queda a salvo 60 minutos. No confundir con el saqueo de un pueblo (Doc 4.2.2) ni con el de una plaza conquistada (Doc 5.12.9).
@@ -175,7 +175,7 @@ Incidente de un pueblo, una aldea o una atalaya de una plaza con el orden bajo �
 Orden de un ejército de la Facción dueña: sobre una estructura ocupada por los rebeldes la libera; sobre una plaza tomada es la **retoma** (Doc 4.7.4 y 4.7.6).
 
 ## Levantamiento popular
-Batalla de los rebeldes contra una plaza que lleva 12 horas con el orden en −100 y con cuatro o más campamentos de descontento, convocada con 24 horas de aviso. Si ganan los rebeldes, la plaza queda tomada (Doc 4.7.5).
+Batalla de los rebeldes contra una plaza cuyo orden llega a −100, convocada con 12 horas de aviso. Si ganan los rebeldes, la plaza queda tomada (Doc 4.7.5).
 
 ## Plaza tomada
 Estado de una plaza cuyo levantamiento ganaron los rebeldes: sigue siendo de su dueño y de su Facción, pero con el orden fijo en −100 no produce ni crece, su dueño no puede administrarla, no hace de capital y pierde un nivel operativo cada 24 horas. Dura hasta que se retoma o un enemigo la conquista (Doc 4.7.6).

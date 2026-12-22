@@ -53,7 +53,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `obra.tope_transformacion` | `OBRA_TOPE_TRANSFORMACION` | — |
 | `obra.gran_fundicion` | `OBRA_GRAN_FUNDICION` | — |
 | `obra.cola_llena` | `OBRA_COLA_LLENA` | — |
-| `obra.sin_sitio` | `OBRA_SIN_SITIO` | — |
+| `obra.sin_sitio` | `OBRA_SIN_SITIO` | No hay sitio libre para el edificio; el texto distingue el caso en que lo que falta es subir de nivel la plaza. |
 | `obra.recursos_insuficientes` | `OBRA_RECURSOS_INSUFICIENTES` | — |
 | `edificio.desconocido` | `EDIFICIO_DESCONOCIDO` | — |
 | `obra.no_esta_en_cola` | `OBRA_NO_ESTA_EN_COLA` | — |
@@ -172,7 +172,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `caravana.desconocida` | `CARAVANA_DESCONOCIDA` | — |
 | `caravana.no_es_comercial` | `CARAVANA_NO_ES_COMERCIAL` | — |
 | `caravana.con_mercenarios` | `CARAVANA_CON_MERCENARIOS` | — |
-| `caravana.no_disponible` | `CARAVANA_NO_DISPONIBLE` | — |
+| `caravana.no_disponible` | `CARAVANA_NO_DISPONIBLE` | La caravana no está para esa orden; entre otras, `recuperar_escolta` con la caravana o las escuadras en batalla. |
 | `caravana.no_preparando` | `CARAVANA_NO_PREPARANDO` | — |
 | `caravana.no_aparcada` | `CARAVANA_NO_APARCADA` | — |
 | `caravana.estado_invalido` | `CARAVANA_ESTADO_INVALIDO` | — |
@@ -306,7 +306,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.levantamiento_convocado` | `ORDEN_LEVANTAMIENTO_CONVOCADO` | No se vuelve a la base a una plaza con un levantamiento convocado (Orden_Publico §9.1). |
 | `orden.no_ocupada` | `ORDEN_NO_OCUPADA` | «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §8.4). |
 | `orden.no_tomada` | `ORDEN_NO_TOMADA` | «Retomar» una plaza que los rebeldes no han tomado (Orden_Publico §10.5). |
-| `orden.no_es_tuya` | `ORDEN_NO_ES_TUYA` | «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §8.4). |
+| `orden.no_es_tuya` | `ORDEN_NO_ES_TUYA` | «Recuperar» una estructura o «sofocar» un levantamiento de otra Facción que la del héroe: solo la dueña (Orden_Publico §8.4 y §9.1). |
 | `orden.sin_levantamiento` | `ORDEN_SIN_LEVANTAMIENTO` | «Sofocar el levantamiento» en una plaza sin levantamiento convocado (Orden_Publico §9.1). |
 | `orden.sin_defensores` | `ORDEN_SIN_DEFENSORES` | «Sofocar el levantamiento» sin nadie en pie que defienda la plaza (Orden_Publico §9.1). |
 | `avanzada.no_resides` | `AVANZADA_NO_RESIDES` | — |
@@ -358,7 +358,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mercenarios.no_resides` | `MERCENARIOS_NO_RESIDES` | — |
 | `mercenarios.tropa_no_disponible` | `MERCENARIOS_TROPA_NO_DISPONIBLE` | — |
 | `mercenarios.ya_la_tienes_fuera` | `MERCENARIOS_YA_LA_TIENES_FUERA` | — |
-| `mercenarios.al_tope` | `MERCENARIOS_AL_TOPE` | — |
+| `mercenarios.al_tope` | `MERCENARIOS_AL_TOPE` | La escuadra ya está completa; o, al elegir el premio de tropa, el mercenario ya tiene esa tropa. |
 | `mercenarios.sin_reclutas` | `MERCENARIOS_SIN_RECLUTAS` | — |
 
 ### Mercenarios por contrato (entrada 48, Mercenarios_Por_Contrato)
@@ -515,7 +515,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `columna.ya_vas_en_ella` | `COLUMNA_YA_VAS_EN_ELLA` | — |
 | `columna.no_admite` | `COLUMNA_NO_ADMITE` | — |
 | `columna.no_es_ejercito` | `COLUMNA_NO_ES_EJERCITO` | — |
-| `columna.solo_una_personal` | `COLUMNA_SOLO_UNA_PERSONAL` | — |
+| `columna.solo_una_personal` | `COLUMNA_SOLO_UNA_PERSONAL` | Una columna en formación no se une a otra. |
 | `columna.otra_faccion` | `COLUMNA_OTRA_FACCION` | — |
 | `columna.lejos` | `COLUMNA_LEJOS` | — |
 | `columna.no_pregunta` | `COLUMNA_NO_PREGUNTA` | — |
@@ -655,8 +655,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `combate.avanzada_invulnerable` | `COMBATE_AVANZADA_INVULNERABLE` | Un fuerte en ruinas es invulnerable un día (Doc 5.17). |
 | `combate.avanzada_sin_dueno` | `COMBATE_AVANZADA_SIN_DUENO` | Unas ruinas de ciudadela sin dueño: no hay Facción con la que estar en guerra ni nada que defender. |
 | `bandidos.desconocido` | `CAMPAMENTO_DE_BANDIDOS_DESCONOCIDO` | — |
-| `bandidos.nivel_invalido` | `BANDIDOS_NIVEL_INVALIDO` | — |
-| `bandidos.sobre_una_zona` | `BANDIDOS_SOBRE_UNA_ZONA` | — |
+| `bandidos.nivel_invalido` | `BANDIDOS_NIVEL_INVALIDO` | El nivel de un campamento de bandidos va de 1 a 5. |
+| `bandidos.sobre_una_zona` | `BANDIDOS_SOBRE_UNA_ZONA` | Los bandidos no actúan en una zona de influencia ni junto a un campamento de mercenarios o una avanzada. |
 
 ### Batallas de Unity (fase 4E; Batalla_Unity_Ciclo §5-§9). El contrato responde `404` a `batalla.no_existe` y `409` al resto
 

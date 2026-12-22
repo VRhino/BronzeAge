@@ -110,6 +110,7 @@ política_alimentaria u8 (índice de PoliticaAlimentaria) · política_alimentar
 auto_pausada bool · reserva_manual N × i64 · ocupado bool
 tomada{opt: desde i64, suelo_poblacion i64, nivel_reservado u32} · retomada_hasta opt_i64
 ultima_fiesta{opt: fiesta u8, desde i64} · tesoro_sin_saqueo_hasta opt_i64
+tesoro_vacio bool · agravios{n u64 · n × (agravio u8: 0 saqueo, 1 caravana destruida, 2 caravana saqueada · en i64)}
 completados_pendientes u32 · destruido bool · ultimo_minuto i64
 tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64
           · comida_poblacion N × i64 · comida_guarnicion N × i64
@@ -174,7 +175,7 @@ El carro (`suministro`) y las caravanas adjuntas de cada columna viajan con la c
 
 - **Carga**: `n u64 · n × (recurso u8, cantidad i64)`.
 - **Acuerdo**: `id u64 · a u32 · b u32 · líneas_a{n u64 · n × (recurso u8, total i64, entregada i64)} · líneas_b (igual) · creado_en i64 · aceptado_en opt_i64 · expira_en i64 · estado u8 · propuesto_por opt_u64`.
-- **Orden de mercado**: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 · precio i64 · apartado i64 · creado_en i64 · expira_en i64 · estado u8`.
+- **Orden de mercado**: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 · precio i64 · apartado i64 · comision_propia i64 · comision_ajena i64 · creado_en i64 · expira_en i64 · estado u8`.
 - **Caravana**:
 
 ```
@@ -188,7 +189,7 @@ origen_acuerdo{bool · id u64 · lado u8}
 prepara_hasta opt_i64
 escolta{n u64 · n × (id u64, héroe u64, liderazgo i64)}
 escolta_mercenarios{n u64 · n × héroe u64}
-reservada_manual bool · anfitriona opt_u64 · antes_de_batalla u8 (255 ninguno) · pausada_desde opt_i64
+reservada_manual bool · en_creacion bool · anfitriona opt_u64 · antes_de_batalla u8 (255 ninguno) · pausada_desde opt_i64
 encargo{bool · modo u8 · destino u32 · salir_en opt_i64 · parada del origen · parada del destino
         · vueltas u32 · punta u8 · fase u8 · fin_paso opt_i64 · cancelado bool · inicio_paso opt_i64
         · detener bool · llego_en opt_i64 · mas{n u64 · n × (plaza u32, parada)} · tramo u8}
@@ -231,6 +232,7 @@ plazas recordadas{n u64 · n × (plaza u32 · visto_en i64 · almacén{carga}
 residencia_cambiada_en opt_i64
 alijos abiertos{n u64 · n × u32, en orden}
 volver_a_base_en opt_i64
+politica_al_volver opt{bool · política u8}
 escuadras{n u64 · n × escuadra}
 ```
 
@@ -257,7 +259,7 @@ reaparecen{n u64 · n × (plaza u64, en i64)}
 anillos{n u64 · n × (campamento u32, en i64)}
 descontento{n u64 · n × (plaza u64, ancla opt_i64, reintento_en opt_i64, aparece_en opt_i64, dispersa_en opt_i64)}
 incidentes{n u64 · n × (plaza u64, resistencia_en opt_i64, ocupacion_en opt_i64, liberacion_en opt_i64)}
-levantamientos{n u64 · n × (plaza u64, convoca_en opt_i64, batalla_en opt_i64, en_calma_hasta opt_i64)}
+levantamientos{n u64 · n × (plaza u64, batalla_en opt_i64, en_calma_hasta opt_i64)}
 guarniciones{n u64 · n × (pueblo u64, escuadra, repone_en opt_i64)}
 avanzadas{n u64 · n × (avanzada u64, elegidas{k u64 · k × (escalón u8, tropa u8)}, escuadras{k u64 · k × escuadra}, repone_en opt_i64)}
 huérfanas{n u64 · n × avanzada}
@@ -275,7 +277,7 @@ También sirve a las órdenes del registro que traen un mensaje del servidor de 
 batallas{n u64 · n × batalla}
 ```
 
-- **Batalla**: `id u64 · estado u8 (0 convocando, 1 asignada, 2 en curso, 3 aplicada, 4 cancelada, 5 fallida) · iniciada_por u64 · punto · ticket · incorporaciones{n u64 · n × (secuencia u32, lado u8, participante)} · salidas{n u64 · n × (héroe u64, motivo u8, derrotado bool, en i64)} · bloqueo · expira_en i64 · convocatoria_hasta opt_i64 · iniciada_en opt_i64 · aplicada_en opt_i64 · cerrada_en opt_i64 · asignación opt{bool · asignación} · resultado opt{bool · resultado} · procedencias 2 × opt{bool · punto}` (de dónde llegaban el atacante y el defensor, para el recorte del lugar). Lado: 0 atacante, 1 defensor.
+- **Batalla**: `id u64 · estado u8 (0 convocando, 1 asignada, 2 en curso, 3 aplicada, 4 cancelada, 5 fallida) · iniciada_por u64 · punto · ticket · incorporaciones{n u64 · n × (secuencia u32, lado u8, participante)} · salidas{n u64 · n × (héroe u64, motivo u8, derrotado bool, en i64)} · bloqueo · expira_en i64 · convocatoria_hasta opt_i64 · iniciada_en opt_i64 · aplicada_en opt_i64 · cerrada_en opt_i64 · asignación opt{bool · asignación} · asignada_en i64 · resultado opt{bool · resultado} · procedencias 2 × opt{bool · punto}` (de dónde llegaban el atacante y el defensor, para el recorte del lugar). Lado: 0 atacante, 1 defensor.
 - **Ticket**: `revisión u32 · contexto · duración_máxima i64 · atacante bando · defensor bando · plaza opt{bool · plaza}`.
 - **Plaza congelada** (un asedio): `layout_version u32 · unidades_por_celda u32 · edificios{n u64 · n × (id u32, tipo texto, centro punto, ancho u32, alto u32, nivel_interno u8, estado u8: 0 en cola, 1 en construcción, 2 activo, dañado bool)} · recintos{n u64 · n × (id u32, nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)})}`.
 - **Contexto**: `tag u8` y, según él:

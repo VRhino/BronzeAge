@@ -120,7 +120,7 @@ para cada tramo:   enCamino = el tramo es una arista de la red de caminos
 - **Grafo calibrado:** espaciado **4** desde el 2026-10-30 (decisión del autor con la mesa de escalas 3D; antes 8, con ~333 nodos por lado), un nodo por celda transitable del raster (~200.000 en la semilla 42) más uno por vado, un vado cada 100 (antes 300). Medido con 1.000 rutas entre campamentos: 15 ms por ruta (4 ms en lote, en paralelo); suavizada, 17 ms y diez veces menos vértices.
 - **Suavizado por coste** (2026-10-30, `crates/rutas`; diseño en `Consideraciones/Escalas_Mundo_3D_Definicion.md` §6). La ruta del A\* zigzaguea por la retícula de 8 direcciones. Con la capa `coste` del artefacto (06 §2), las rutas de las **columnas** (`marcharA`, también la de un ejército, y la persecución) se estiran desde el origen. Desde cada vértice saltan al más lejano, hasta `MAX_SALTO` (64), siempre que se cumplan las tres condiciones:
   - la recta es transitable, con la misma regla que los enganches;
-  - no se salta ninguna arista de vado (los vados se quedan tal cual);
+  - no se salta ninguna arista de vado ni ninguna de la red de caminos (se quedan tal cual);
   - la recta **no cuesta más** que el tramo que sustituye, medidos los dos con la capa (la media de la capa cada media celda × largo / espaciado).
 
   Los tramos nuevos llevan en el plan ese coste de la capa; las aristas que quedan, el suyo. Todo en enteros: mismo mundo y misma petición, mismo camino. **Las caravanas y los aedas no suavizan**: van por la red de caminos, y la red se forma con sus aristas. Sin la capa `coste` (artefactos viejos), nadie suaviza. El coste de la recta se mide cada media celda: puede rozar una esquina de terreno caro sin pagarla.
