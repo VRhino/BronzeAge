@@ -1,6 +1,6 @@
 # El cerco: cómo se conquista una ciudad
 
-> **Diseño del 2026-12-22 con el autor. Sin implementar.** Sustituye a la campaña de conquista de la entrada 81 (campamento, declaración, calendario de 18 h, franja común, colas y contraataques). Contrastado con `main` `ab92b00b`. Las cifras de §12 son propuestas por calibrar; lo que decidió el autor está en §13. No hay bloque `parametros` hasta implementarlo.
+> **Diseño cerrado con el autor el 2026-12-22. Sin implementar.** Sustituye a la campaña de conquista de la entrada 81 (campamento, declaración, calendario de 18 h, franja común, colas y contraataques). Contrastado con `main` `ab92b00b`. Las cifras de §12 las aprobó el autor ese día y se calibran al probarlas; sus decisiones están en §13. No hay bloque `parametros` hasta implementarlo.
 
 ## 1. Objetivo
 
@@ -164,18 +164,18 @@ peso de turno   = peso × (1 + 0,25 × días enteros de espera)   ; como mucho �
 
 Pide partida nueva.
 
-## 12. Cifras propuestas
+## 12. Cifras (aprobadas el 2026-12-22, por calibrar)
 
 | Parámetro | Valor |
 |---|---|
 | Horas de asalto posibles | 18 a 23 (de partida, 21) |
 | Cambio de hora | 7 días |
 | Aviso mínimo | 48 h |
-| Coste de plantar, por nivel de la ciudad | 750 de madera y 300 de oro (nivel 3: 2.250 y 900, unos 7 carros; nivel 5: 3.750 y 1.500, unos 11). Subido por el autor el 2026-12-22 desde 500 y 200 |
+| Coste de plantar, por nivel de la ciudad | 750 de madera y 300 de oro (nivel 3: 2.250 y 900, unos 7 carros; nivel 5: 3.750 y 1.500, unos 11) |
 | Comida del campamento | ×4 la de una columna acampada |
 | Prestigio mínimo para plantar | 50 |
 | Reputación en el peso | de ×0,5 a ×1,5 |
-| Espera | +25 % por día, hasta el doble (el 25 % lo decidió el autor; el tope es propuesto) |
+| Espera | +25 % por día, hasta el doble |
 | Exaliado o exvasallo | detrás de todos 7 días |
 | Cierre del turno | 24 h antes |
 | Descanso de la ciudad | 3 días |
