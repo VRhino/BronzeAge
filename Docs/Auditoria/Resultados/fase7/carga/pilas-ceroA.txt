@@ -1,0 +1,387 @@
+== tokio-rt-worker (tid 604116): 634 muestras, 634 corriendo
+-- propia (arriba de la pila):
+   634  100%  NtReadFile
+-- inclusiva:
+   634  100%  RNvMs8_NtNtNtCsd8r1ljOVBpN_5tokio7runtime8blocking4poolNtB5_5Inner3run
+   634  100%  std::io::stdio::impl$5::read
+   634  100%  RtlUserThreadStart
+   634  100%  std::sys::stdio::windows::impl$2::read
+   634  100%  RNvMs0_NtNtNtCsd8r1ljOVBpN_5tokio7runtime4task7harnessINtB5_7HarnessINtNtNtB9_8blocking4task12BlockingTaskNCNvXNtNtBb_2io8blockingINtB1L_8BlockingNtNtNtCsljvfXcM3w8L_3std2io5stdio5StdinENtNtB1N_10asyn
+   634  100%  BaseThreadInitThunk
+   634  100%  RINvMs0_NtNtCsd8r1ljOVBpN_5tokio2io8blockingNtB6_3Buf9read_fromNtNtNtCsljvfXcM3w8L_3std2io5stdio5StdinEBa_
+   634  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvMs5_NtNtNtCsd8r1ljOVBpN_5tokio7runtime8blocking4poolNtB1f_7Spawner12spawn_thread0uEB1l_
+   634  100%  alloc::io::buffered::bufreader::impl$6::read<std::io::stdio::StdinRaw>
+   634  100%  std::sys::pal::windows::handle::Handle::read
+   634  100%  RNvXs0_NtNtNtCsd8r1ljOVBpN_5tokio7runtime8blocking4taskINtB5_12BlockingTaskNCNvXNtNtBb_2io8blockingINtB1g_8BlockingNtNtNtCsljvfXcM3w8L_3std2io5stdio5StdinENtNtB1i_10async_read9AsyncRead9poll_read0ENtN
+   634  100%  NtReadFile
+   634  100%  RINvNtNtNtNtCsljvfXcM3w8L_3std3sys12thread_local6native5eager7destroyNtNtNtCsd8r1ljOVBpN_5tokio7runtime7context7ContextEB1b_.llvm.10667624095582997349
+   634  100%  std::sys::thread::windows::impl$0::new::thread_start
+   634  100%  std::sys::pal::windows::handle::Handle::synchronous_read
+   634  100%  RNvMs4_NtNtNtCsd8r1ljOVBpN_5tokio7runtime4task4coreINtB5_4CoreINtNtNtB9_8blocking4task12BlockingTaskNCNvXNtNtBb_2io8blockingINtB1F_8BlockingNtNtNtCsljvfXcM3w8L_3std2io5stdio5StdinENtNtB1H_10async_read
+== tokio-rt-worker (tid 600364): 634 muestras, 547 corriendo
+-- propia (arriba de la pila):
+   547  100%  ZwRemoveIoCompletionEx
+-- inclusiva:
+   547  100%  GetQueuedCompletionStatusEx
+   547  100%  RNvMs3_NtNtCsd8r1ljOVBpN_5tokio7runtime6driverNtB5_8IoHandle6unpark
+   547  100%  RNvMs_NtNtNtNtCsd8r1ljOVBpN_5tokio7runtime9scheduler12multi_thread6workerNtB4_7Context3run
+   547  100%  RNvMs4_NtNtNtCsd8r1ljOVBpN_5tokio7runtime4task4coreINtB5_4CoreINtNtNtB9_8blocking4task12BlockingTaskNCNCNvNtNtNtB9_9scheduler12multi_thread6worker18maybe_move_runtime00ENtNtB13_8schedule16BlockingSche
+   547  100%  RtlUserThreadStart
+   547  100%  RNvMs3_NtNtNtCs3vJ2S2MeK6e_3mio3sys7windows8selectorNtB5_13SelectorInner7select2.llvm.17436588411539157243
+   547  100%  BaseThreadInitThunk
+   547  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvMs5_NtNtNtCsd8r1ljOVBpN_5tokio7runtime8blocking4poolNtB1f_7Spawner12spawn_thread0uEB1l_
+   547  100%  RNvMs0_NtNtNtCsd8r1ljOVBpN_5tokio7runtime4task7harnessINtB5_7HarnessINtNtNtB9_8blocking4task12BlockingTaskNCNvMNtNtNtB9_9scheduler12multi_thread6workerNtB1L_6Launch6launch0ENtNtB19_8schedule16Blocking
+   547  100%  RINvNtNtNtCsd8r1ljOVBpN_5tokio7runtime7context7runtime13enter_runtimeNCNvNtNtNtB6_9scheduler12multi_thread6worker3run0uEB8_
+   547  100%  RINvNtNtNtNtCsljvfXcM3w8L_3std3sys12thread_local6native5eager7destroyNtNtNtCsd8r1ljOVBpN_5tokio7runtime7context7ContextEB1b_.llvm.10667624095582997349
+   547  100%  RNvNtNtNtNtCsd8r1ljOVBpN_5tokio7runtime9scheduler12multi_thread6worker3run.llvm.30360527455728975
+   547  100%  ZwRemoveIoCompletionEx
+   547  100%  RNvMNtCs3vJ2S2MeK6e_3mio4pollNtB2_4Poll4poll
+   547  100%  RNvMNtNtCsd8r1ljOVBpN_5tokio7runtime4timeNtB2_6Driver13park_internal.llvm.3738471053598131986
+   547  100%  RNvMs8_NtNtNtCsd8r1ljOVBpN_5tokio7runtime8blocking4poolNtB5_5Inner3run
+   547  100%  RNvMNtNtNtNtCsd8r1ljOVBpN_5tokio7runtime9scheduler12multi_thread4parkNtB2_6Parker4park
+   547  100%  RNvMs3_NtNtNtCs3vJ2S2MeK6e_3mio3sys7windows4iocpNtB5_14CompletionPort8get_many
+   547  100%  std::sys::thread::windows::impl$0::new::thread_start
+   547  100%  RINvMNtNtNtCsd8r1ljOVBpN_5tokio7runtime7context6scopedINtB3_6ScopedNtNtB7_9scheduler7ContextE3setNCNCNvNtNtB15_12multi_thread6worker3run00uEB9_
+   547  100%  RNvMNtNtNtCsd8r1ljOVBpN_5tokio7runtime2io6driverNtB2_6Driver4turn.llvm.6903982779913484395
+== tokio-rt-worker (tid 600652): 634 muestras, 87 corriendo
+-- propia (arriba de la pila):
+    87  100%  ZwRemoveIoCompletionEx
+-- inclusiva:
+    87  100%  GetQueuedCompletionStatusEx
+    87  100%  RNvMs3_NtNtCsd8r1ljOVBpN_5tokio7runtime6driverNtB5_8IoHandle6unpark
+    87  100%  RNvMs_NtNtNtNtCsd8r1ljOVBpN_5tokio7runtime9scheduler12multi_thread6workerNtB4_7Context3run
+    87  100%  RNvMs4_NtNtNtCsd8r1ljOVBpN_5tokio7runtime4task4coreINtB5_4CoreINtNtNtB9_8blocking4task12BlockingTaskNCNCNvNtNtNtB9_9scheduler12multi_thread6worker18maybe_move_runtime00ENtNtB13_8schedule16BlockingSche
+    87  100%  RtlUserThreadStart
+    87  100%  RNvMs3_NtNtNtCs3vJ2S2MeK6e_3mio3sys7windows8selectorNtB5_13SelectorInner7select2.llvm.17436588411539157243
+    87  100%  BaseThreadInitThunk
+    87  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvMs5_NtNtNtCsd8r1ljOVBpN_5tokio7runtime8blocking4poolNtB1f_7Spawner12spawn_thread0uEB1l_
+    87  100%  RNvMs0_NtNtNtCsd8r1ljOVBpN_5tokio7runtime4task7harnessINtB5_7HarnessINtNtNtB9_8blocking4task12BlockingTaskNCNvMNtNtNtB9_9scheduler12multi_thread6workerNtB1L_6Launch6launch0ENtNtB19_8schedule16Blocking
+    87  100%  RINvNtNtNtCsd8r1ljOVBpN_5tokio7runtime7context7runtime13enter_runtimeNCNvNtNtNtB6_9scheduler12multi_thread6worker3run0uEB8_
+    87  100%  RINvNtNtNtNtCsljvfXcM3w8L_3std3sys12thread_local6native5eager7destroyNtNtNtCsd8r1ljOVBpN_5tokio7runtime7context7ContextEB1b_.llvm.10667624095582997349
+    87  100%  RNvNtNtNtNtCsd8r1ljOVBpN_5tokio7runtime9scheduler12multi_thread6worker3run.llvm.30360527455728975
+    87  100%  ZwRemoveIoCompletionEx
+    87  100%  RNvMNtCs3vJ2S2MeK6e_3mio4pollNtB2_4Poll4poll
+    87  100%  RNvMNtNtCsd8r1ljOVBpN_5tokio7runtime4timeNtB2_6Driver13park_internal.llvm.3738471053598131986
+    87  100%  RNvMs8_NtNtNtCsd8r1ljOVBpN_5tokio7runtime8blocking4poolNtB5_5Inner3run
+    87  100%  RNvMNtNtNtNtCsd8r1ljOVBpN_5tokio7runtime9scheduler12multi_thread4parkNtB2_6Parker4park
+    87  100%  RNvMs3_NtNtNtCs3vJ2S2MeK6e_3mio3sys7windows4iocpNtB5_14CompletionPort8get_many
+    87  100%  std::sys::thread::windows::impl$0::new::thread_start
+    87  100%  RINvMNtNtNtCsd8r1ljOVBpN_5tokio7runtime7context6scopedINtB3_6ScopedNtNtB7_9scheduler7ContextE3setNCNCNvNtNtB15_12multi_thread6worker3run00uEB9_
+    87  100%  RNvMNtNtNtCsd8r1ljOVBpN_5tokio7runtime2io6driverNtB2_6Driver4turn.llvm.6903982779913484395
+== repartidor-3 (tid 602656): 634 muestras, 10 corriendo
+-- propia (arriba de la pila):
+     5   50%  RtlGetSuiteMask
+     1   10%  RNvXs0_NtCs8uJfRvPeyju_6nucleo8espacialNtB5_15GeneradorVisionNtNtB7_11generadores18GeneradorDeEventos9muestrear
+     1   10%  RINvNtNtNtNtCs9rw95XCWuke_4core5slice4sort6stable9quicksort9quicksortNtCs6TRWJVt14Jc_6vision3OjoNCINvMNtCs89r4j2vouvF_5alloc5sliceSB15_11sort_by_keymNCNvMs2_B17_NtB17_6Vision9muestrears2_0E0EB17_
+     1   10%  RtlSetProcessPreferredUILanguages
+     1   10%  RNvMs2_Cs6TRWJVt14Jc_6visionNtB5_6Vision9muestrear
+     1   10%  RNvXs1_NtNtNtCs9rw95XCWuke_4core3ops8function5implsQNCNvCs6TRWJVt14Jc_6vision4diffs_0INtB7_5FnMutTmEE8call_mutBS_
+-- inclusiva:
+    10  100%  RNvMs0_NtCs8uJfRvPeyju_6nucleo8sesionesNtB5_10Repartidor6correr
+    10  100%  RNvXs0_NtCs8uJfRvPeyju_6nucleo8espacialNtB5_15GeneradorVisionNtNtB7_11generadores18GeneradorDeEventos9muestrear
+    10  100%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice15IterMutProducerTyQNtNtNtCs8uJfRvPeyju_6nucleo8sesion
+    10  100%  RtlUserThreadStart
+    10  100%  BaseThreadInitThunk
+    10  100%  std::sys::thread::windows::impl$0::new::thread_start
+    10  100%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo6seguir
+    10  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvMNtCs8uJfRvPeyju_6nucleo8sesionesNtB1c_9Principal10nueva_fila0uEB1e_
+    10  100%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo14procesar_hasta.llvm.9868739329467116437
+     6   60%  RtlSizeHeap
+     5   50%  RtlQueryWnfStateDataWithExplicitScope
+     5   50%  RtlGetSuiteMask
+     5   50%  RtlAllocateHeap
+     4   40%  RNvMs5_NtCs89r4j2vouvF_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs12kPAi9j9qa_10territorio.llvm.11253618340062584635
+     4   40%  RNvMs2_Cs6TRWJVt14Jc_6visionNtB5_6Vision9muestrear
+     3   30%  RtlReAllocateHeap
+     3   30%  RNvMs4_NtCs89r4j2vouvF_5alloc7raw_vecINtB5_6RawVecNtCs6TRWJVt14Jc_6vision5MovilE8grow_oneCs8uJfRvPeyju_6nucleo
+     2   20%  RINvNtNtNtCs9rw95XCWuke_4core5slice4sort6stable14driftsort_mainNtCs6TRWJVt14Jc_6vision3OjoNCINvMNtCs89r4j2vouvF_5alloc5sliceSBZ_11sort_by_keymNCNvMs2_B11_NtB11_6Vision9muestrears2_0E0INtNtB1y_3vec3Vec
+     1   10%  RINvNtNtNtNtCs9rw95XCWuke_4core5slice4sort6stable5drift4sortNtCs6TRWJVt14Jc_6vision3OjoNCINvMNtCs89r4j2vouvF_5alloc5sliceSBW_11sort_by_keymNCNvMs2_BY_NtBY_6Vision9muestrears2_0E0EBY_
+     1   10%  RINvNtNtNtNtCs9rw95XCWuke_4core5slice4sort6stable9quicksort9quicksortNtCs6TRWJVt14Jc_6vision3OjoNCINvMNtCs89r4j2vouvF_5alloc5sliceSB15_11sort_by_keymNCNvMs2_B17_NtB17_6Vision9muestrears2_0E0EB17_
+     1   10%  RtlFreeHeap
+     1   10%  RtlSetProcessPreferredUILanguages
+     1   10%  RINvNvMs2_NtCs89r4j2vouvF_5alloc7raw_vecINtB8_11RawVecInnerpE7reserve21do_reserve_and_handleNtNtBa_5alloc6GlobalECs12kPAi9j9qa_10territorio
+     1   10%  RINvXsv_NtNtCsgSrxmkJHkAE_5rayon4iter6extendINtNtCs89r4j2vouvF_5alloc3vec3VecTymNtCscbPUn30jcGx_4base5PuntoINtNtCs9rw95XCWuke_4core6option6OptionxEEEINtB8_14ParallelExtendB1d_E10par_extendINtNtB8_10fi
+     1   10%  RNvXs1_NtNtNtCs9rw95XCWuke_4core3ops8function5implsQNCNvCs6TRWJVt14Jc_6vision4diffs_0INtB7_5FnMutTmEE8call_mutBS_
+== repartidor-0 (tid 603392): 634 muestras, 10 corriendo
+-- propia (arriba de la pila):
+     3   30%  RtlSetProcessPreferredUILanguages
+     2   20%  RtlGetSuiteMask
+     1   10%  RNvXs0_NtCs8uJfRvPeyju_6nucleo8espacialNtB5_15GeneradorVisionNtNtB7_11generadores18GeneradorDeEventos9muestrear
+     1   10%  RNvXs1_NtNtNtCs9rw95XCWuke_4core3ops8function5implsQNCNvCs6TRWJVt14Jc_6vision4diffs_0INtB7_5FnMutTmEE8call_mutBS_
+     1   10%  RNvMsz_NtNtNtCs89r4j2vouvF_5alloc11collections5btree3mapINtB5_8IntoIterRTNtNtCs8uJfRvPeyju_6nucleo6estado5ClaseyENtNtB7_7set_val9SetValZSTE10dying_nextB1d_.llvm.16307304868207754009
+     1   10%  RINvNvXs0_NtNtNtCs89r4j2vouvF_5alloc11collections5btree3mapINtB8_8BTreeMappppENtNtCs9rw95XCWuke_4core5clone5Clone5clone13clone_subtreeTmmENtNtBa_7set_val9SetValZSTNtNtBe_5alloc6GlobalECs8uJfRvPeyju_6n
+     1   10%  NtFreeVirtualMemory
+-- inclusiva:
+    10  100%  RNvMs0_NtCs8uJfRvPeyju_6nucleo8sesionesNtB5_10Repartidor6correr
+    10  100%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice15IterMutProducerTyQNtNtNtCs8uJfRvPeyju_6nucleo8sesion
+    10  100%  RtlUserThreadStart
+    10  100%  BaseThreadInitThunk
+    10  100%  std::sys::thread::windows::impl$0::new::thread_start
+    10  100%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo6seguir
+    10  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvMNtCs8uJfRvPeyju_6nucleo8sesionesNtB1c_9Principal10nueva_fila0uEB1e_
+    10  100%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo14procesar_hasta.llvm.9868739329467116437
+     9   90%  RNvXs0_NtCs8uJfRvPeyju_6nucleo8espacialNtB5_15GeneradorVisionNtNtB7_11generadores18GeneradorDeEventos9muestrear
+     6   60%  RtlSizeHeap
+     4   40%  RNvMs5_NtCs89r4j2vouvF_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs12kPAi9j9qa_10territorio.llvm.11253618340062584635
+     4   40%  RtlFreeHeap
+     4   40%  RtlSetProcessPreferredUILanguages
+     3   30%  RtlReAllocateHeap
+     2   20%  RtlQueryWnfStateDataWithExplicitScope
+     2   20%  RtlGetSuiteMask
+     2   20%  RtlAllocateHeap
+     2   20%  RNvMs4_NtCs89r4j2vouvF_5alloc7raw_vecINtB5_6RawVecNtCs6TRWJVt14Jc_6vision5MovilE8grow_oneCs8uJfRvPeyju_6nucleo
+     2   20%  RNvMs2_Cs6TRWJVt14Jc_6visionNtB5_6Vision9muestrear
+     1   10%  RNvMs4_NtCs89r4j2vouvF_5alloc7raw_vecINtB5_6RawVecINtNtNtCs9HjIHwXb8Wy_9i_overlay5split8fragment8FragmentlEE8grow_oneCs12kPAi9j9qa_10territorio
+     1   10%  RNvXs1_NtNtNtCs9rw95XCWuke_4core3ops8function5implsQNCNvCs6TRWJVt14Jc_6vision4diffs_0INtB7_5FnMutTmEE8call_mutBS_
+     1   10%  RNvCs6TRWJVt14Jc_6vision4diff
+     1   10%  RNvXNtNtCs89r4j2vouvF_5alloc3vec21spec_from_iter_nestedINtB4_3VecTmNtCs6TRWJVt14Jc_6vision11CambioVistaEEINtB2_18SpecFromIterNestedB11_INtNtNtNtCs9rw95XCWuke_4core4iter8adapters10filter_map9FilterMapI
+     1   10%  RNvMsz_NtNtNtCs89r4j2vouvF_5alloc11collections5btree3mapINtB5_8IntoIterRTNtNtCs8uJfRvPeyju_6nucleo6estado5ClaseyENtNtB7_7set_val9SetValZSTE10dying_nextB1d_.llvm.16307304868207754009
+     1   10%  RINvNvMs2_NtCs89r4j2vouvF_5alloc7raw_vecINtB8_11RawVecInnerpE7reserve21do_reserve_and_handleNtNtBa_5alloc6GlobalECs12kPAi9j9qa_10territorio
+== tokio-rt-worker (tid 505812): 634 muestras, 8 corriendo
+-- propia (arriba de la pila):
+     3   38%  RtlSetProcessPreferredUILanguages
+     2   25%  NtFlushBuffersFile
+     2   25%  RtlGetSuiteMask
+     1   12%  RtlFreeHeap
+-- inclusiva:
+     8  100%  RINvMNtNtCsd8r1ljOVBpN_5tokio7runtime7runtimeNtB3_7Runtime8block_onNCNvMNtCs8uJfRvPeyju_6nucleo8sesionesNtB18_9Principal6correr0EB1a_
+     8  100%  RNvMs8_NtNtNtCsd8r1ljOVBpN_5tokio7runtime8blocking4poolNtB5_5Inner3run
+     8  100%  RtlUserThreadStart
+     8  100%  RNCINvNvXsi_NtNtNtCs9rw95XCWuke_4core4iter8adapters7flattenINtBa_13FlattenCompatppENtNtNtBe_6traits8iterator8Iterator8try_fold7flattenINtNtNtNtCs89r4j2vouvF_5alloc11collections5btree3set4IteryEuINtNtN
+     8  100%  BaseThreadInitThunk
+     8  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvMs5_NtNtNtCsd8r1ljOVBpN_5tokio7runtime8blocking4poolNtB1f_7Spawner12spawn_thread0uEB1l_
+     8  100%  RINvNtNtNtNtCsljvfXcM3w8L_3std3sys12thread_local6native5eager7destroyNtNtNtCsd8r1ljOVBpN_5tokio7runtime7context7ContextEB1b_.llvm.10667624095582997349
+     8  100%  RNvXs0_NtNtNtCsd8r1ljOVBpN_5tokio7runtime8blocking4taskINtB5_12BlockingTaskNCNvNtCs8uJfRvPeyju_6nucleo8sesiones14lanzar_con_reds1_0ENtNtNtCs9rw95XCWuke_4core6future6future6Future4pollB1h_
+     8  100%  std::sys::thread::windows::impl$0::new::thread_start
+     8  100%  RNvMs0_NtNtNtCsd8r1ljOVBpN_5tokio7runtime4task7harnessINtB5_7HarnessINtNtNtB9_8blocking4task12BlockingTaskNCNvNtCs8uJfRvPeyju_6nucleo8sesiones14lanzar_con_reds1_0ENtNtB19_8schedule16BlockingScheduleE4
+     6   75%  RNvXs0_NtCs8uJfRvPeyju_6nucleo8espacialNtB5_15GeneradorVisionNtNtB7_11generadores18GeneradorDeEventos9muestrear
+     6   75%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo13avanzar_hasta
+     6   75%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo14procesar_hasta.llvm.9868739329467116437
+     5   62%  RtlSizeHeap
+     4   50%  RtlFreeHeap
+     4   50%  RNvMs5_NtCs89r4j2vouvF_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs12kPAi9j9qa_10territorio.llvm.11253618340062584635
+     4   50%  RtlReAllocateHeap
+     3   38%  RtlSetProcessPreferredUILanguages
+     2   25%  RNvMNtCsgV7sMEb3qN8_12persistencia8registroNtB2_8Registro9confirmar
+     2   25%  std::fs::File::sync_all
+     2   25%  NtFlushBuffersFile
+     2   25%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo10volcar_log.llvm.9868739329467116437
+     2   25%  FlushFileBuffers
+     2   25%  RNvMs4_NtCs89r4j2vouvF_5alloc7raw_vecINtB5_6RawVecINtNtNtCs9HjIHwXb8Wy_9i_overlay5split8fragment8FragmentlEE8grow_oneCs12kPAi9j9qa_10territorio
+     2   25%  RtlQueryWnfStateDataWithExplicitScope
+== repartidor-1 (tid 603236): 634 muestras, 8 corriendo
+-- propia (arriba de la pila):
+     2   25%  RtlSetProcessPreferredUILanguages
+     2   25%  RtlGetSuiteMask
+     1   12%  RNvXs0_NtCs8uJfRvPeyju_6nucleo8espacialNtB5_15GeneradorVisionNtNtB7_11generadores18GeneradorDeEventos9muestrear
+     1   12%  RtlFreeHeap
+     1   12%  NtAlertThreadByThreadIdEx
+     1   12%  RNvMsz_NtNtNtCs89r4j2vouvF_5alloc11collections5btree3mapINtB5_8IntoIterRTNtNtCs8uJfRvPeyju_6nucleo6estado5ClaseyENtNtB7_7set_val9SetValZSTE10dying_nextB1d_.llvm.16307304868207754009
+-- inclusiva:
+     8  100%  RNvMs0_NtCs8uJfRvPeyju_6nucleo8sesionesNtB5_10Repartidor6correr
+     8  100%  RNvXs0_NtCs8uJfRvPeyju_6nucleo8espacialNtB5_15GeneradorVisionNtNtB7_11generadores18GeneradorDeEventos9muestrear
+     8  100%  RtlUserThreadStart
+     8  100%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice15IterMutProducerTyQNtNtNtCs8uJfRvPeyju_6nucleo8sesion
+     8  100%  BaseThreadInitThunk
+     8  100%  std::sys::thread::windows::impl$0::new::thread_start
+     8  100%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo6seguir
+     8  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvMNtCs8uJfRvPeyju_6nucleo8sesionesNtB1c_9Principal10nueva_fila0uEB1e_
+     8  100%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo14procesar_hasta.llvm.9868739329467116437
+     5   62%  RtlSizeHeap
+     3   38%  RtlFreeHeap
+     3   38%  RtlQueryWnfStateDataWithExplicitScope
+     3   38%  RtlAllocateHeap
+     2   25%  RtlSetProcessPreferredUILanguages
+     2   25%  RtlReAllocateHeap
+     2   25%  RtlGetSuiteMask
+     2   25%  RNvMs5_NtCs89r4j2vouvF_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs12kPAi9j9qa_10territorio.llvm.11253618340062584635
+     1   12%  RNvMs4_NtCs89r4j2vouvF_5alloc7raw_vecINtB5_6RawVecNtCs6TRWJVt14Jc_6vision5MovilE8grow_oneCs8uJfRvPeyju_6nucleo
+     1   12%  RtlLeaveCriticalSection
+     1   12%  NtAlertThreadByThreadIdEx
+     1   12%  RNvMs2_Cs6TRWJVt14Jc_6visionNtB5_6Vision9muestrear
+     1   12%  RtlRaiseStatus
+     1   12%  RNvMsz_NtNtNtCs89r4j2vouvF_5alloc11collections5btree3mapINtB5_8IntoIterRTNtNtCs8uJfRvPeyju_6nucleo6estado5ClaseyENtNtB7_7set_val9SetValZSTE10dying_nextB1d_.llvm.16307304868207754009
+     1   12%  RNvMs4_NtCs89r4j2vouvF_5alloc7raw_vecINtB5_6RawVecINtNtNtCs9HjIHwXb8Wy_9i_overlay5split8fragment8FragmentlEE8grow_oneCs12kPAi9j9qa_10territorio
+== repartidor-2 (tid 602336): 634 muestras, 5 corriendo
+-- propia (arriba de la pila):
+     4   80%  RtlSetProcessPreferredUILanguages
+     1   20%  RNvXs1_NtNtNtCs9rw95XCWuke_4core3ops8function5implsQNCNvCs6TRWJVt14Jc_6vision4diffs_0INtB7_5FnMutTmEE8call_mutBS_
+-- inclusiva:
+     5  100%  RNvMs0_NtCs8uJfRvPeyju_6nucleo8sesionesNtB5_10Repartidor6correr
+     5  100%  RNvXs0_NtCs8uJfRvPeyju_6nucleo8espacialNtB5_15GeneradorVisionNtNtB7_11generadores18GeneradorDeEventos9muestrear
+     5  100%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice15IterMutProducerTyQNtNtNtCs8uJfRvPeyju_6nucleo8sesion
+     5  100%  RtlUserThreadStart
+     5  100%  BaseThreadInitThunk
+     5  100%  std::sys::thread::windows::impl$0::new::thread_start
+     5  100%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo6seguir
+     5  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvMNtCs8uJfRvPeyju_6nucleo8sesionesNtB1c_9Principal10nueva_fila0uEB1e_
+     5  100%  RNvMs_NtCs8uJfRvPeyju_6nucleo6nucleoNtB4_6Nucleo14procesar_hasta.llvm.9868739329467116437
+     4   80%  RtlSizeHeap
+     4   80%  RtlFreeHeap
+     4   80%  RtlSetProcessPreferredUILanguages
+     1   20%  RtlReAllocateHeap
+     1   20%  RNvMs4_NtCs89r4j2vouvF_5alloc7raw_vecINtB5_6RawVecNtCs6TRWJVt14Jc_6vision5MovilE8grow_oneCs8uJfRvPeyju_6nucleo
+     1   20%  RNvMs5_NtCs89r4j2vouvF_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs12kPAi9j9qa_10territorio.llvm.11253618340062584635
+     1   20%  RNvXs1_NtNtNtCs9rw95XCWuke_4core3ops8function5implsQNCNvCs6TRWJVt14Jc_6vision4diffs_0INtB7_5FnMutTmEE8call_mutBS_
+     1   20%  RNvCs6TRWJVt14Jc_6vision4diff
+     1   20%  RNvXNtNtCs89r4j2vouvF_5alloc3vec21spec_from_iter_nestedINtB4_3VecTmNtCs6TRWJVt14Jc_6vision11CambioVistaEEINtB2_18SpecFromIterNestedB11_INtNtNtNtCs9rw95XCWuke_4core4iter8adapters10filter_map9FilterMapI
+== tid603920 (tid 603920): 634 muestras, 4 corriendo
+-- propia (arriba de la pila):
+     1   25%  RNvMs8_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_7StealerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB10_
+     1   25%  RtlMoveMemory
+     1   25%  RINvNtNtNtNtCs9rw95XCWuke_4core5slice4sort6shared9smallsort18small_sort_networkjNvYjNtNtBa_3cmp10PartialOrd2ltECsgS5nThSg3tX_7trazado
+     1   25%  NtAlertThreadByThreadIdEx
+-- inclusiva:
+     4  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvXs0_NtCs5LxswqCnKu9_10rayon_core8registryNtB1f_12DefaultSpawnNtB1f_11ThreadSpawn5spawn0uEB1h_
+     4  100%  RtlUserThreadStart
+     4  100%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold
+     4  100%  BaseThreadInitThunk
+     4  100%  RINvXs_NtNtNtCs9rw95XCWuke_4core4iter8adapters5chainINtB5_5ChainINtNtNtBb_3ops5range5RangejEB10_ENtNtNtB9_6traits8iterator8Iterator8try_folduNCINvNtB7_6filter15filter_try_foldjuINtNtB15_12control_flow
+     4  100%  std::sys::thread::windows::impl$0::new::thread_start
+     4  100%  RNvMNtCs5LxswqCnKu9_10rayon_core8registryNtB2_13ThreadBuilder3run
+     3   75%  RINvNtCs9rw95XCWuke_4core3ptr9drop_glueINtNtB4_4cell10UnsafeCellINtNtCs5LxswqCnKu9_10rayon_core3job9JobResultINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouvF_5all
+     2   50%  RINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB8_5slice12IterProducermEINtNtB6_3map11MapConsumerINtNtNtB6_7collect8consumer15CollectConsumerTmINtNtCs89r4j2vouvF_5al
+     2   50%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice12IterProducermEINtNtBY_3map11MapConsumerINtNtNtBY_7co
+     2   50%  RNvXs2_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobINtNtB7_5latch8LatchRefNtBT_9LockLatchENCNCINvMs4_NtB7_8registryNtB1E_8Registry14in_worker_coldNCINvNtB7_4join12join_contextNCINvNvNtNtCsgSrxmkJHk
+     2   50%  RINvYINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouvF_5alloc3vec3VecyEEEINtNtBa_8plumbing6FolderB17_E12consume_iterINtNtNtNtCs9rw95XCWuke_4core4iter8adapters3map3
+     2   50%  RNvXs_NtNtNtCs9rw95XCWuke_4core3ops8function5implsRNCNvMs2_Cs6TRWJVt14Jc_6visionNtBV_6Vision9muestrears5_0INtB6_5FnMutTRmEE8call_mutBV_
+     2   50%  RNvXs2_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_bINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouv
+     2   50%  RINvNtCs5LxswqCnKu9_10rayon_core8registry9in_workerNCINvNtB4_4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB1r_5slice12IterProducermEINtNtB1p_3m
+     1   25%  RNvXs2_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobINtNtB7_5latch8LatchRefNtBT_9LockLatchENCNCINvMs4_NtB7_8registryNtB1E_8Registry14in_worker_coldNCINvNtB7_4join12join_contextNCINvNvNtNtCsgSrxmkJHk
+     1   25%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice12IterProducerNtCs6TRWJVt14Jc_6vision5MovilEINtNtBY_10
+     1   25%  RNvMs8_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_7StealerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB10_
+     1   25%  RNvXs2_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_bINtNtNtCs89r4j2vouvF_5alloc11collections11linked_list10LinkedListINtNtB1W_3vec3VecTym
+     1   25%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread9find_work.llvm.18318311966868687133
+     1   25%  RINvNtCs5LxswqCnKu9_10rayon_core8registry9in_workerNCINvNtB4_4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB1r_5slice12IterProducerNtCs6TRWJVt14
+     1   25%  RINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB8_5slice12IterProducerNtCs6TRWJVt14Jc_6vision5MovilEINtNtB6_10filter_map17FilterMapConsumerNtNtB6_6extend15ListVecCon
+     1   25%  RNvMs4_NtCs89r4j2vouvF_5alloc7raw_vecINtB5_6RawVecINtNtB7_4sync3ArcNtNtCs8uJfRvPeyju_6nucleo11recurrentes10RecurrenteEE8grow_oneB17_
+     1   25%  RtlMoveMemory
+     1   25%  RNvMs5_NtCs89r4j2vouvF_5alloc7raw_vecNtB5_11RawVecInner11finish_growCs12kPAi9j9qa_10territorio.llvm.11253618340062584635
+== tid603280 (tid 603280): 634 muestras, 4 corriendo
+-- propia (arriba de la pila):
+     1   25%  RNvMs8_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_7StealerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB10_
+     1   25%  ZwDelayExecution
+     1   25%  RNvMsg_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_8InjectorNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB11_
+     1   25%  RINvNtNtNtNtCs9rw95XCWuke_4core5slice4sort8unstable8heapsort8heapsortTnnENvYB15_NtNtBa_3cmp10PartialOrd2ltECs6TRWJVt14Jc_6vision
+-- inclusiva:
+     4  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvXs0_NtCs5LxswqCnKu9_10rayon_core8registryNtB1f_12DefaultSpawnNtB1f_11ThreadSpawn5spawn0uEB1h_
+     4  100%  RtlUserThreadStart
+     4  100%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold
+     4  100%  BaseThreadInitThunk
+     4  100%  RINvXs_NtNtNtCs9rw95XCWuke_4core4iter8adapters5chainINtB5_5ChainINtNtNtBb_3ops5range5RangejEB10_ENtNtNtB9_6traits8iterator8Iterator8try_folduNCINvNtB7_6filter15filter_try_foldjuINtNtB15_12control_flow
+     4  100%  std::sys::thread::windows::impl$0::new::thread_start
+     4  100%  RNvMNtCs5LxswqCnKu9_10rayon_core8registryNtB2_13ThreadBuilder3run
+     2   50%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread9find_work.llvm.18318311966868687133
+     1   25%  RNvMs8_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_7StealerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB10_
+     1   25%  SwitchToThread
+     1   25%  ZwDelayExecution
+     1   25%  RtlDelayExecution
+     1   25%  RNvMsg_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_8InjectorNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB11_
+     1   25%  RNvXs_NtNtNtCs9rw95XCWuke_4core3ops8function5implsRNCNvMs2_Cs6TRWJVt14Jc_6visionNtBV_6Vision9muestrears5_0INtB6_5FnMutTRmEE8call_mutBV_
+     1   25%  RNvXs2_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_bINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouv
+     1   25%  RINvNtNtNtNtCs9rw95XCWuke_4core5slice4sort8unstable8heapsort8heapsortTnnENvYB15_NtNtBa_3cmp10PartialOrd2ltECs6TRWJVt14Jc_6vision
+     1   25%  RINvNtNtNtCs9rw95XCWuke_4core5slice4sort8unstable7ipnsortyNvYyNtNtB8_3cmp10PartialOrd2ltECs6TRWJVt14Jc_6vision
+     1   25%  RNvMs1_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_bINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouv
+     1   25%  RINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB8_5slice12IterProducermEINtNtB6_3map11MapConsumerINtNtNtB6_7collect8consumer15CollectConsumerTmINtNtCs89r4j2vouvF_5al
+     1   25%  RINvNtCs5LxswqCnKu9_10rayon_core8registry9in_workerNCINvNtB4_4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB1r_5slice12IterProducermEINtNtB1p_3m
+     1   25%  RINvYINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouvF_5alloc3vec3VecyEEEINtNtBa_8plumbing6FolderB17_E12consume_iterINtNtNtNtCs9rw95XCWuke_4core4iter8adapters3map3
+     1   25%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice12IterProducermEINtNtBY_3map11MapConsumerINtNtNtBY_7co
+== tid603904 (tid 603904): 634 muestras, 3 corriendo
+-- propia (arriba de la pila):
+     1   33%  RINvNtNtNtNtCs9rw95XCWuke_4core5slice4sort6shared9smallsort18small_sort_networkjNvYjNtNtBa_3cmp10PartialOrd2ltECsgS5nThSg3tX_7trazado
+     1   33%  ZwDelayExecution
+     1   33%  RINvYINtNtNtCsgSrxmkJHkAE_5rayon4iter10filter_map15FilterMapFolderINtNtB8_6extend13ListVecFolderNtCs6TRWJVt14Jc_6vision3OjoENCNvMs2_B1y_NtB1y_6Vision9muestrear0EINtNtB8_8plumbing6FolderRNtB1y_10Observ
+-- inclusiva:
+     3  100%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold
+     2   67%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvXs0_NtCs5LxswqCnKu9_10rayon_core8registryNtB1f_12DefaultSpawnNtB1f_11ThreadSpawn5spawn0uEB1h_
+     2   67%  RtlUserThreadStart
+     2   67%  BaseThreadInitThunk
+     2   67%  RINvXs_NtNtNtCs9rw95XCWuke_4core4iter8adapters5chainINtB5_5ChainINtNtNtBb_3ops5range5RangejEB10_ENtNtNtB9_6traits8iterator8Iterator8try_folduNCINvNtB7_6filter15filter_try_foldjuINtNtB15_12control_flow
+     2   67%  std::sys::thread::windows::impl$0::new::thread_start
+     2   67%  RNvMNtCs5LxswqCnKu9_10rayon_core8registryNtB2_13ThreadBuilder3run
+     1   33%  RNvXs_NtNtNtCs9rw95XCWuke_4core3ops8function5implsRNCNvMs2_Cs6TRWJVt14Jc_6visionNtBV_6Vision9muestrears5_0INtB6_5FnMutTRmEE8call_mutBV_
+     1   33%  RINvNtNtNtNtCs9rw95XCWuke_4core5slice4sort6shared9smallsort18small_sort_networkjNvYjNtNtBa_3cmp10PartialOrd2ltECsgS5nThSg3tX_7trazado
+     1   33%  RNvXs2_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_bINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouv
+     1   33%  RINvNtNtNtNtCs9rw95XCWuke_4core5slice4sort8unstable8heapsort8heapsortTnnENvYB15_NtNtBa_3cmp10PartialOrd2ltECs6TRWJVt14Jc_6vision
+     1   33%  RINvNtNtNtCs9rw95XCWuke_4core5slice4sort8unstable7ipnsortyNvYyNtNtB8_3cmp10PartialOrd2ltECs6TRWJVt14Jc_6vision
+     1   33%  RNvMs1_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_bINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouv
+     1   33%  RINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB8_5slice12IterProducermEINtNtB6_3map11MapConsumerINtNtNtB6_7collect8consumer15CollectConsumerTmINtNtCs89r4j2vouvF_5al
+     1   33%  RINvNtCs5LxswqCnKu9_10rayon_core8registry9in_workerNCINvNtB4_4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB1r_5slice12IterProducermEINtNtB1p_3m
+     1   33%  RINvYINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouvF_5alloc3vec3VecyEEEINtNtBa_8plumbing6FolderB17_E12consume_iterINtNtNtNtCs9rw95XCWuke_4core4iter8adapters3map3
+     1   33%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice12IterProducermEINtNtBY_3map11MapConsumerINtNtNtBY_7co
+     1   33%  SwitchToThread
+     1   33%  ZwDelayExecution
+     1   33%  RtlDelayExecution
+     1   33%  RINvYINtNtNtCsgSrxmkJHkAE_5rayon4iter10filter_map15FilterMapFolderINtNtB8_6extend13ListVecFolderNtCs6TRWJVt14Jc_6vision3OjoENCNvMs2_B1y_NtB1y_6Vision9muestrear0EINtNtB8_8plumbing6FolderRNtB1y_10Observ
+     1   33%  RINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB8_5slice12IterProducerNtCs6TRWJVt14Jc_6vision10ObservadorEINtNtB6_10filter_map17FilterMapConsumerNtNtB6_6extend15List
+     1   33%  RNvXs2_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_bINtNtNtCs89r4j2vouvF_5alloc11collections11linked_list10LinkedListINtNtB1W_3vec3VecNtC
+     1   33%  RINvNtCs5LxswqCnKu9_10rayon_core8registry9in_workerNCINvNtB4_4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB1r_5slice12IterProducerNtCs6TRWJVt14
+     1   33%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice12IterProducerNtCs6TRWJVt14Jc_6vision10ObservadorEINtN
+== tid603680 (tid 603680): 634 muestras, 2 corriendo
+-- propia (arriba de la pila):
+     1   50%  RINvNtCs9rw95XCWuke_4core3ptr9drop_glueTINtNtCs89r4j2vouvF_5alloc3vec3VecINtNtCs1WkLpSu87o2_15crossbeam_deque5deque6WorkerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefEEIBD_INtB1c_7StealerB1W_EEEEB20_.llv
+     1   50%  RNvXs_NtNtNtCs9rw95XCWuke_4core3ops8function5implsRNCNvMs2_Cs6TRWJVt14Jc_6visionNtBV_6Vision9muestrears5_0INtB6_5FnMutTRmEE8call_mutBV_
+-- inclusiva:
+     2  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvXs0_NtCs5LxswqCnKu9_10rayon_core8registryNtB1f_12DefaultSpawnNtB1f_11ThreadSpawn5spawn0uEB1h_
+     2  100%  RtlUserThreadStart
+     2  100%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold
+     2  100%  BaseThreadInitThunk
+     2  100%  RINvXs_NtNtNtCs9rw95XCWuke_4core4iter8adapters5chainINtB5_5ChainINtNtNtBb_3ops5range5RangejEB10_ENtNtNtB9_6traits8iterator8Iterator8try_folduNCINvNtB7_6filter15filter_try_foldjuINtNtB15_12control_flow
+     2  100%  std::sys::thread::windows::impl$0::new::thread_start
+     2  100%  RNvMNtCs5LxswqCnKu9_10rayon_core8registryNtB2_13ThreadBuilder3run
+     1   50%  RNvMs8_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_7StealerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB10_
+     1   50%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread9find_work.llvm.18318311966868687133
+     1   50%  RINvNtCs9rw95XCWuke_4core3ptr9drop_glueTINtNtCs89r4j2vouvF_5alloc3vec3VecINtNtCs1WkLpSu87o2_15crossbeam_deque5deque6WorkerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefEEIBD_INtB1c_7StealerB1W_EEEEB20_.llv
+     1   50%  RNvXs_NtNtNtCs9rw95XCWuke_4core3ops8function5implsRNCNvMs2_Cs6TRWJVt14Jc_6visionNtBV_6Vision9muestrears5_0INtB6_5FnMutTRmEE8call_mutBV_
+     1   50%  RINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB8_5slice12IterProducerNtCs6TRWJVt14Jc_6vision10ObservadorEINtNtB6_10filter_map17FilterMapConsumerNtNtB6_6extend15List
+     1   50%  RNvXs2_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_bINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouv
+     1   50%  RNvXs2_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_bINtNtNtCs89r4j2vouvF_5alloc11collections11linked_list10LinkedListINtNtB1W_3vec3VecNtC
+     1   50%  RINvNtCs5LxswqCnKu9_10rayon_core8registry9in_workerNCINvNtB4_4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB1r_5slice12IterProducerNtCs6TRWJVt14
+     1   50%  RNvMs1_NtCs5LxswqCnKu9_10rayon_core3jobINtB5_8StackJobNtNtB7_5latch9SpinLatchNCINvNvNtB7_4join12join_context6call_bINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouv
+     1   50%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice12IterProducerNtCs6TRWJVt14Jc_6vision10ObservadorEINtN
+     1   50%  RINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB8_5slice12IterProducermEINtNtB6_3map11MapConsumerINtNtNtB6_7collect8consumer15CollectConsumerTmINtNtCs89r4j2vouvF_5al
+     1   50%  RINvNtCs5LxswqCnKu9_10rayon_core8registry9in_workerNCINvNtB4_4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB1r_5slice12IterProducermEINtNtB1p_3m
+     1   50%  RINvYINtNtNtNtCsgSrxmkJHkAE_5rayon4iter7collect8consumer13CollectResultTmINtNtCs89r4j2vouvF_5alloc3vec3VecyEEEINtNtBa_8plumbing6FolderB17_E12consume_iterINtNtNtNtCs9rw95XCWuke_4core4iter8adapters3map3
+     1   50%  RNCINvNtCs5LxswqCnKu9_10rayon_core4join12join_contextNCINvNvNtNtCsgSrxmkJHkAE_5rayon4iter8plumbing24bridge_producer_consumer6helperINtNtB10_5slice12IterProducermEINtNtBY_3map11MapConsumerINtNtNtBY_7co
+== tid603876 (tid 603876): 634 muestras, 2 corriendo
+-- propia (arriba de la pila):
+     1   50%  RINvNtCs9rw95XCWuke_4core3ptr9drop_glueTINtNtCs89r4j2vouvF_5alloc3vec3VecINtNtCs1WkLpSu87o2_15crossbeam_deque5deque6WorkerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefEEIBD_INtB1c_7StealerB1W_EEEEB20_.llv
+     1   50%  RNvMs4_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_6WorkerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE3popBZ_
+-- inclusiva:
+     2  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvXs0_NtCs5LxswqCnKu9_10rayon_core8registryNtB1f_12DefaultSpawnNtB1f_11ThreadSpawn5spawn0uEB1h_
+     2  100%  RtlUserThreadStart
+     2  100%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold
+     2  100%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread9find_work.llvm.18318311966868687133
+     2  100%  BaseThreadInitThunk
+     2  100%  RINvXs_NtNtNtCs9rw95XCWuke_4core4iter8adapters5chainINtB5_5ChainINtNtNtBb_3ops5range5RangejEB10_ENtNtNtB9_6traits8iterator8Iterator8try_folduNCINvNtB7_6filter15filter_try_foldjuINtNtB15_12control_flow
+     2  100%  std::sys::thread::windows::impl$0::new::thread_start
+     2  100%  RNvMNtCs5LxswqCnKu9_10rayon_core8registryNtB2_13ThreadBuilder3run
+     1   50%  RNvMs8_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_7StealerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB10_
+     1   50%  RINvNtCs9rw95XCWuke_4core3ptr9drop_glueTINtNtCs89r4j2vouvF_5alloc3vec3VecINtNtCs1WkLpSu87o2_15crossbeam_deque5deque6WorkerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefEEIBD_INtB1c_7StealerB1W_EEEEB20_.llv
+     1   50%  RNvMs4_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_6WorkerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE3popBZ_
+== tid603816 (tid 603816): 634 muestras, 1 corriendo
+-- propia (arriba de la pila):
+     1  100%  RNvMs8_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_7StealerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB10_
+-- inclusiva:
+     1  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvXs0_NtCs5LxswqCnKu9_10rayon_core8registryNtB1f_12DefaultSpawnNtB1f_11ThreadSpawn5spawn0uEB1h_
+     1  100%  RtlUserThreadStart
+     1  100%  RNvMs8_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_7StealerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB10_
+     1  100%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold
+     1  100%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread9find_work.llvm.18318311966868687133
+     1  100%  BaseThreadInitThunk
+     1  100%  RINvXs_NtNtNtCs9rw95XCWuke_4core4iter8adapters5chainINtB5_5ChainINtNtNtBb_3ops5range5RangejEB10_ENtNtNtB9_6traits8iterator8Iterator8try_folduNCINvNtB7_6filter15filter_try_foldjuINtNtB15_12control_flow
+     1  100%  std::sys::thread::windows::impl$0::new::thread_start
+     1  100%  RNvMNtCs5LxswqCnKu9_10rayon_core8registryNtB2_13ThreadBuilder3run
+== tid603912 (tid 603912): 634 muestras, 1 corriendo
+-- propia (arriba de la pila):
+     1  100%  RNvMs8_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_7StealerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB10_
+-- inclusiva:
+     1  100%  RINvNtNtCsljvfXcM3w8L_3std3sys9backtrace28___rust_begin_short_backtraceNCNvXs0_NtCs5LxswqCnKu9_10rayon_core8registryNtB1f_12DefaultSpawnNtB1f_11ThreadSpawn5spawn0uEB1h_
+     1  100%  RtlUserThreadStart
+     1  100%  RNvMs8_NtCs1WkLpSu87o2_15crossbeam_deque5dequeINtB5_7StealerNtNtCs5LxswqCnKu9_10rayon_core3job6JobRefE5stealB10_
+     1  100%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread15wait_until_cold
+     1  100%  RNvMs8_NtCs5LxswqCnKu9_10rayon_core8registryNtB5_12WorkerThread9find_work.llvm.18318311966868687133
+     1  100%  BaseThreadInitThunk
+     1  100%  RINvXs_NtNtNtCs9rw95XCWuke_4core4iter8adapters5chainINtB5_5ChainINtNtNtBb_3ops5range5RangejEB10_ENtNtNtB9_6traits8iterator8Iterator8try_folduNCINvNtB7_6filter15filter_try_foldjuINtNtB15_12control_flow
+     1  100%  std::sys::thread::windows::impl$0::new::thread_start
+     1  100%  RNvMNtCs5LxswqCnKu9_10rayon_core8registryNtB2_13ThreadBuilder3run

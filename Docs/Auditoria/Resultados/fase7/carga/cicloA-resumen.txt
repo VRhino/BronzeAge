@@ -1,0 +1,48 @@
+ventanas 107, 1072 s
+sesiones media 1644.3 (min 0.0, max 2017.0)
+actor % media 12.5 (min 2.8, max 57.0)
+repartidor 0 % media 44.6 (min 4.5, max 159.7)
+repartidor 1 % media 49.0 (min 11.8, max 149.0)
+repartidor 2 % media 45.1 (min 0.0, max 184.5)
+repartidor 3 % media 49.3 (min 4.4, max 168.3)
+vistas % media 63.2 (min 0.0, max 244.1)
+ordenes/s media 38.3 (min 2.7, max 275.1)
+orden p50 media 3341.2 (min 2.1, max 65943.0)
+orden p95 media 10959.8 (min 8.3, max 83402.8)
+orden p99 media 11648.3 (min 18.1, max 84383.3)
+orden max media 12056.3 (min 40.6, max 85947.8)
+fila max media 69.7 (min 1.0, max 1025.0)
+descartes 6901 rehechas 172 escrituras lentas 41
+KB/s media 1775.2 (min 0.0, max 6586.8) msg/s media 4393.3 (min 0.0, max 7532.8)
+servidor CPU media 219.0 (min 19.1, max 788.1) RSS media 2750.6 (min 1704.0, max 6787.0)
+bots CPU media 68.6 (min 0.0, max 156.7) RSS media 3623.1 (min 0.0, max 6950.0)
+fases ms/s: vistas 607.9, repetir 191.2, mundo 53.9, derechos y deltas 53.7, fuera del registro 31.4, alijos 24.9, entregar 23.9, aplicar órdenes 20.9, batallas 1.2, chat 0.9
+ordenes por tipo (n, media ms, max ms):
+  MarcharA: 14483, 1617.13, 85941.3
+  ComprarEnCampamento: 6192, 3762.35, 84709.3
+  Conectarse: 7016, 1989.92, 17972.2
+  EntrarEnCampamento: 3704, 2954.32, 84316.1
+  SalirDelCampamento: 4142, 1463.04, 85947.8
+  VaciarCarro: 2794, 1925.42, 84383.3
+  SepararseDelEjercito: 779, 1337.70, 77785.5
+  UnirseAEjercito: 95, 5665.91, 81393.9
+  AportarARefundacion: 265, 1294.53, 82210.4
+  EntrarEnAsentamiento: 36, 6866.41, 78963.4
+  Repostar: 30, 5956.95, 51006.6
+  AdoptarTecnologia: 12, 13170.59, 83743.9
+  Guarnecer: 40, 3628.85, 54103.6
+  ReclamarRecompensa: 134, 1037.76, 79128.4
+  MovilizarEjercito: 25, 4573.99, 19430.4
+rechazos: 7104 de 41000 órdenes
+  ComprarEnCampamento mercenarios.sin_stock: 6214
+  MarcharA ruta.imposible: 747
+  Repostar columna.viveres_llenos: 46
+  UnirseEnCampo columna.lejos: 15
+  ComprometerRecinto murallas.nivel_de_plaza: 14
+  AdoptarTecnologia tecnologia.sin_tarifa: 12
+  EntrarEnCampamento heroe.sin_columna: 10
+  AdoptarTecnologia tecnologia.rey_fuera_de_la_capital: 7
+  SepararseDelEjercito heroe.sin_columna: 6
+  EntrarEnAsentamiento heroe.sin_columna: 5
+  CrearCaravana caravana.en_cooldown: 4
+  ReclamarRecompensa mision.almacen_lleno: 3

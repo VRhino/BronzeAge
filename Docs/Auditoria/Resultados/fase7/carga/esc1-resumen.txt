@@ -1,0 +1,48 @@
+ventanas 61, 610 s
+sesiones media 1957.6 (min 1868.0, max 2016.0)
+actor % media 5.4 (min 4.8, max 6.5)
+repartidor 0 % media 31.0 (min 25.5, max 40.4)
+repartidor 1 % media 31.3 (min 25.5, max 40.8)
+repartidor 2 % media 31.4 (min 25.4, max 38.2)
+repartidor 3 % media 31.3 (min 25.9, max 37.1)
+vistas % media 61.2 (min 48.6, max 81.4)
+ordenes/s media 40.9 (min 31.9, max 51.8)
+orden p50 media 4.5 (min 3.7, max 6.3)
+orden p95 media 49.0 (min 30.3, max 101.6)
+orden p99 media 119.4 (min 68.0, max 264.0)
+orden max media 176.5 (min 98.8, max 313.2)
+fila max media 10.2 (min 5.0, max 23.0)
+descartes 66 rehechas 0 escrituras lentas 0
+KB/s media 1612.5 (min 1444.5, max 1852.1) msg/s media 6278.7 (min 5627.0, max 6675.7)
+servidor CPU media 234.2 (min 210.9, max 265.2) RSS media 2272.4 (min 2220.0, max 2373.0)
+bots CPU media 2.4 (min 0.2, max 6.9) RSS media 222.4 (min 189.0, max 264.0)
+fases ms/s: vistas 596.0, repetir 180.1, derechos y deltas 95.6, fuera del registro 51.1, entregar 21.7, aplicar órdenes 20.9, alijos 16.4, mundo 14.4, batallas 1.8, chat 1.4
+ordenes por tipo (n, media ms, max ms):
+  MarcharA: 10041, 10.57, 313.2
+  SalirDelCampamento: 3946, 13.64, 234.4
+  EntrarEnCampamento: 3874, 13.79, 227.2
+  UnirseEnCampo: 1938, 13.99, 277.2
+  SepararseDelEjercito: 1817, 12.24, 253.9
+  VaciarCarro: 2070, 9.76, 301.3
+  ReclamarRecompensa: 498, 12.34, 193.3
+  AportarARefundacion: 398, 13.36, 227.6
+  AceptarMision: 97, 16.33, 217.6
+  EntrarEnAsentamiento: 31, 23.60, 95.2
+  ComprarEnCampamento: 44, 16.58, 192.6
+  Atacar: 31, 13.37, 66.2
+  Fundar: 3, 55.56, 70.0
+  SalirAlMundo: 13, 11.92, 70.0
+  AsignarCargoLocal: 5, 28.24, 75.8
+rechazos: 673 de 24968 órdenes
+  MarcharA ruta.imposible: 497
+  ComprarEnCampamento mercenarios.sin_stock: 77
+  UnirseEnCampo columna.lejos: 61
+  AnadirEdificioManualmente obra.recursos_insuficientes: 18
+  Fundar fundacion.cerca_de_nodo: 3
+  SalirAlMundo almacen.sin_existencias: 3
+  CambiarResidencia residencia.cooldown: 3
+  Fundar batalla.bloqueado: 2
+  MarcharA batalla.bloqueado: 2
+  Repostar columna.viveres_llenos: 2
+  Fundar fundacion.pendiente: 2
+  Atacar bandidos.desconocido: 1

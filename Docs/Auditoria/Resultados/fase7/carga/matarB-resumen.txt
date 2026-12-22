@@ -1,0 +1,45 @@
+ventanas 27, 270 s
+sesiones media 1630.7 (min 1223.0, max 2019.0)
+actor % media 5.3 (min 4.3, max 19.4)
+repartidor 0 % media 25.9 (min 18.7, max 100.6)
+repartidor 1 % media 27.6 (min 20.2, max 103.6)
+repartidor 2 % media 27.1 (min 19.9, max 102.9)
+repartidor 3 % media 27.5 (min 20.4, max 73.2)
+vistas % media 48.5 (min 36.9, max 100.6)
+ordenes/s media 38.1 (min 23.8, max 187.0)
+orden p50 media 92.2 (min 2.7, max 2397.0)
+orden p95 media 286.1 (min 21.6, max 5212.4)
+orden p99 media 453.0 (min 36.9, max 6476.1)
+orden max media 508.4 (min 55.5, max 6560.8)
+fila max media 17.1 (min 2.0, max 295.0)
+descartes 143 rehechas 6 escrituras lentas 0
+KB/s media 1654.2 (min 920.1, max 7903.3) msg/s media 5724.4 (min 3695.7, max 7103.9)
+servidor CPU media 203.8 (min 166.6, max 355.7) RSS media 2206.0 (min 2037.0, max 2296.0)
+bots CPU media 124.8 (min 117.8, max 177.3) RSS media 6835.0 (min 4305.0, max 7385.0)
+fases ms/s: vistas 473.4, repetir 160.7, derechos y deltas 50.0, fuera del registro 31.9, entregar 21.6, aplicar órdenes 18.2, mundo 17.3, alijos 11.2, batallas 1.2, chat 0.9
+ordenes por tipo (n, media ms, max ms):
+  Conectarse: 1211, 2553.16, 6480.1
+  ComprarEnCampamento: 2012, 475.78, 6560.8
+  MarcharA: 4493, 100.62, 6527.9
+  SalirDelCampamento: 1000, 214.47, 6539.8
+  EntrarEnCampamento: 684, 160.45, 6533.2
+  VaciarCarro: 534, 109.16, 6476.1
+  ReclamarRecompensa: 23, 495.40, 5485.4
+  AdoptarTecnologia: 3, 3172.82, 5396.0
+  SepararseDelEjercito: 143, 64.02, 6424.1
+  SalirAlMundo: 1, 6462.61, 6462.6
+  AnadirEdificioManualmente: 1, 1623.29, 1623.3
+  UnirseEnCampo: 94, 10.93, 123.0
+  AportarARefundacion: 35, 9.14, 79.6
+  UnirseAEjercito: 13, 11.68, 28.9
+  Atacar: 15, 7.52, 26.0
+rechazos: 2197 de 10300 órdenes
+  ComprarEnCampamento mercenarios.sin_stock: 1972
+  MarcharA ruta.imposible: 208
+  Repostar columna.viveres_llenos: 5
+  AdoptarTecnologia tecnologia.sin_tarifa: 3
+  ComprometerRecinto murallas.nivel_de_plaza: 3
+  UnirseEnCampo columna.lejos: 3
+  AnadirEdificioManualmente obra.cola_llena: 1
+  CrearCaravana caravana.en_cooldown: 1
+  AdoptarTecnologia tecnologia.rey_fuera_de_la_capital: 1

@@ -1,0 +1,48 @@
+ventanas 58, 587 s
+sesiones media 807.9 (min 32.0, max 1986.0)
+actor % media 49.7 (min 15.6, max 90.6)
+repartidor 0 % media 185.0 (min 0.0, max 538.1)
+repartidor 1 % media 160.3 (min 0.0, max 389.2)
+repartidor 2 % media 187.9 (min 0.0, max 484.7)
+repartidor 3 % media 168.9 (min 0.0, max 545.9)
+vistas % media 103.0 (min 30.1, max 254.4)
+ordenes/s media 18.5 (min 1.0, max 165.0)
+orden p50 media 21476.8 (min 75.8, max 127351.4)
+orden p95 media 63322.1 (min 3037.8, max 212234.5)
+orden p99 media 69390.3 (min 3771.7, max 212313.4)
+orden max media 70828.9 (min 4205.8, max 212313.4)
+fila max media 395.6 (min 6.0, max 1025.0)
+descartes 3191 rehechas 310 escrituras lentas 0
+KB/s media 1681.6 (min 322.9, max 3630.4) msg/s media 1176.5 (min 211.4, max 4161.2)
+servidor CPU media 203.3 (min 156.1, max 286.1) RSS media 5877.0 (min 3320.0, max 8091.0)
+bots CPU media 121.0 (min 0.0, max 166.2) RSS media 4963.9 (min 0.0, max 5696.0)
+fases ms/s: vistas 997.3, repetir 335.3, mundo 185.1, alijos 31.5, derechos y deltas 22.3, entregar 21.0, aplicar órdenes 19.9, fuera del registro 10.8, batallas 0.3, chat 0.2
+ordenes por tipo (n, media ms, max ms):
+  MarcharA: 3182, 15379.66, 212232.1
+  ComprarEnCampamento: 2291, 14806.36, 212231.3
+  EntrarEnCampamento: 1222, 16769.08, 212313.4
+  VaciarCarro: 826, 13928.74, 212272.0
+  SalirDelCampamento: 942, 11813.79, 199191.1
+  Conectarse: 1872, 2961.87, 9806.9
+  SepararseDelEjercito: 92, 24492.38, 182338.5
+  UnirseAEjercito: 27, 36502.05, 140101.5
+  AportarARefundacion: 72, 13087.94, 212232.0
+  ReclamarRecompensa: 57, 14538.96, 110616.9
+  UnirseEnCampo: 66, 11884.62, 85803.8
+  EntrarEnAsentamiento: 16, 10545.81, 44000.3
+  Guarnecer: 9, 16878.79, 63175.7
+  AceptarMision: 11, 13732.41, 49033.2
+  CambiarResidencia: 1, 128497.56, 128497.6
+rechazos: 2831 de 10793 órdenes
+  ComprarEnCampamento mercenarios.sin_stock: 2539
+  MarcharA ruta.imposible: 169
+  EntrarEnCampamento heroe.sin_columna: 37
+  EntrarEnCampamento campamento.fuera_de_la_puerta: 15
+  SalirDelCampamento heroe.no_esta_en_el_campamento: 13
+  VaciarCarro carro.vaciar_solo_en_tu_residencia: 9
+  AnadirEdificioManualmente obra.recursos_insuficientes: 8
+  Repostar columna.viveres_llenos: 8
+  ComprometerRecinto murallas.nivel_de_plaza: 6
+  SalirAlMundo heroe.ya_en_columna: 5
+  SepararseDelEjercito columna.de_una_personal_no_te_separas: 5
+  AportarARefundacion almacen.sin_existencias: 3

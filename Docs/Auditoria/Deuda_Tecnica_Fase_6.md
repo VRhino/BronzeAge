@@ -116,11 +116,11 @@ Fusionada en main 4b667d77 el 22-12.
 - **Ficheros partidos:** NUC-11, RUT-25 y RUT-31. Comparados línea a línea con el original: solo se mueven.
 - **Casos de texto:** COL-12 y TER-17 corregidos, ASE-17 y TEC-10 ya resueltos en la ola 2, INF-04 se conserva.
 - **Quedan abiertas:** DT-32 (en la próxima subida de formato) y DT-34 (al tocar cada función).
-- **Aplazadas con condición:** RUT-22, NUC-24 y LAN-11. BCH-13 y SVC-07 se deciden en la fase 7.
+- **Aplazadas con condición:** NUC-24 y LAN-11. BCH-13, SVC-07 y RUT-22 se cierran en la fase 7.
 
 ## Fase 7 · [#147](https://github.com/VRhino/BronzeAge/pull/147)
 
-Base main 4b667d77. Informes de cada línea en [Resultados/fase7](Resultados/fase7/). Fusionada en main 6a0458ef el 22-12. Queda la prueba de carga.
+Base main 4b667d77. Informes de cada línea en [Resultados/fase7](Resultados/fase7/). Fusionada en main 6a0458ef el 22-12. La prueba de carga llevó a #148. Fase cerrada.
 
 - **Pruebas que no estaban en main (292):** 117 ya cubiertas, 24 traídas (cada una falla al romper su regla), 87 se conservan como extremo, 59 descartadas con motivo y 5 eran fallos (MUN-01, CON-03 y CON-07).
 - **Casos sin ficha (ENC-15 a 22, VIS-04 a 26, TRA-24 a 32):** sin texto original no se les asigna requisito. Se revisaron enteros sus tres crates y quienes los usan; lo hallado lleva identificador propio (A1-F1 a F5 y A2-F1 y F2).
@@ -128,7 +128,10 @@ Base main 4b667d77. Informes de cada línea en [Resultados/fase7](Resultados/fas
 - **Caídas:** 20 apagones forzados y 41 arranques con daños; ninguna orden confirmada perdida ni repetida. P-F1 (un reenvío podía contestar «rechazada») arreglado en #147.
 - **BCH-13:** las seis simulaciones largas, dos veces en Windows y una en Linux. Las seis dan el mismo resultado entre corridas y entre sistemas.
 - **Entrada masiva** ([#148](https://github.com/VRhino/BronzeAge/pull/148), main dc00f0c0): los 2.000 cayendo y volviendo tres veces seguidas hundían al servidor más de 5 minutos (p95 hasta 83 s, 6,8 GB). Ahora se recupera en 1-2 minutos (peor p95 15 s, 3,6 GB). La misma PR aplica las [decisiones](Decisiones.md) del 2026-12-22 y guarda el mundo cada 1.000 entradas (39 ms de parada por guardado).
-- **SVC-07, RUT-22 y NUC-24:** se miden con 2.000 sesiones después de #147.
+- **Carga con 2.000 sesiones** ([informe](Resultados/fase7/carga.md)): hilo principal al 5 %, p95 de 14-49 ms, memoria estable en 1,9-2,3 GB. Apagado con todos dentro 1,5-2,2 s, arranque menos de 1 s y 11 s tras matarlo.
+- **SVC-07 y RUT-22:** se conservan. La consulta administrativa tarda 1-34 ms y el respaldo 235-250 ms con los 2.000 dentro. Las marchas tardan 3,8 ms de media, esperas incluidas.
+- **NUC-24:** sigue aplazada. Los bots no contratan héroes mercenarios y no hay citas de contrato que medir.
+- **Sin explicar:** 74 de 2.000 bots no se dieron de alta en la primera entrada (conexión cortada). No se repite con 300 altas a la vez. Retomar si le pasa a un jugador.
 
 ## Comentarios y atajos
 

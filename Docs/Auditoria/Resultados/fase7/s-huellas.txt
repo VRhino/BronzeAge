@@ -1,0 +1,24 @@
+# Huellas línea s (Windows), filtro: 'tiempo de pared','coste de un','µs','tiempo en'
+== s-42-a
+Economía y comercio 106 resumen=4cb47a1c6f28 parametros=4e7e4b011337 metricas=db7d70429895 series=91bfba544ae5 mapa=03902b413f68 anomalias=4f53cda18c2b
+Militar y combate 103 resumen=03e6f903ff47 parametros=77309ac5443d metricas=40485e9541b4 series=a1ef343d6449 mapa=077b5497663d anomalias=4f53cda18c2b
+Población, construcción y mantenimiento 85 resumen=3bc897ed4016 parametros=3818774923d6 metricas=a8611d3cb3fd series=6d6651bea9cf mapa=d6962c58218d anomalias=4f53cda18c2b
+Política y Facciones 141 resumen=911147078462 parametros=d04280f7c7c7 metricas=c285c522a34d series=67777172807e mapa=5822dfbf1c41 anomalias=4f53cda18c2b
+Tecnología y Aedas 205 resumen=c2ad59c8f060 parametros=55dcdce7f8bc metricas=5c1d3322069d series=e4b8ef818ee5 mapa=c76c0194b7c6 anomalias=558bcdd45c30
+Mundo y territorio 38 resumen=eec5a10ba81a parametros=303d701dc109 metricas=9058c7ec85f0 series=8548f584bc68 mapa=96579be6ef6a anomalias=4f53cda18c2b
+== s-42-b
+Economía y comercio 106 resumen=4cb47a1c6f28 parametros=4e7e4b011337 metricas=db7d70429895 series=91bfba544ae5 mapa=03902b413f68 anomalias=4f53cda18c2b
+Militar y combate 103 resumen=03e6f903ff47 parametros=77309ac5443d metricas=40485e9541b4 series=a1ef343d6449 mapa=077b5497663d anomalias=4f53cda18c2b
+Población, construcción y mantenimiento 85 resumen=3bc897ed4016 parametros=3818774923d6 metricas=a8611d3cb3fd series=6d6651bea9cf mapa=d6962c58218d anomalias=4f53cda18c2b
+Política y Facciones 141 resumen=911147078462 parametros=d04280f7c7c7 metricas=c285c522a34d series=67777172807e mapa=5822dfbf1c41 anomalias=4f53cda18c2b
+Tecnología y Aedas 205 resumen=c2ad59c8f060 parametros=55dcdce7f8bc metricas=5c1d3322069d series=e4b8ef818ee5 mapa=c76c0194b7c6 anomalias=558bcdd45c30
+Mundo y territorio 38 resumen=eec5a10ba81a parametros=303d701dc109 metricas=9058c7ec85f0 series=8548f584bc68 mapa=96579be6ef6a anomalias=4f53cda18c2b
+== s-7-a
+Economía y comercio 106 resumen=0fc2cfb9754c parametros=563d84b7179e metricas=36544f373537 series=be0cb880c9c1 mapa=4cc25a9c947d anomalias=4f53cda18c2b
+Militar y combate 103 resumen=03e6f903ff47 parametros=aed4a064b258 metricas=3576593d7fb7 series=b66a7ae313d2 mapa=f92a3a76d5ae anomalias=4f53cda18c2b
+Población, construcción y mantenimiento 85 resumen=7b047b4c4e52 parametros=fc8bb5f5d9b5 metricas=c47f225e4913 series=67dafab4857c mapa=715b9e5630b2 anomalias=4f53cda18c2b
+Política y Facciones 140 resumen=c8279e5fb2cd parametros=49c878162596 metricas=60487ac1d62b series=edcb0364cd74 mapa=926b7e4d5f5a anomalias=4f53cda18c2b
+Tecnología y Aedas 205 resumen=a5039d74e077 parametros=3fc2164e1fc1 metricas=0f7934c85720 series=f563c3662aa8 mapa=6b362036bd9c anomalias=4f53cda18c2b
+Mundo y territorio 38 resumen=14b2aa3fdcf2 parametros=6ae02c68999a metricas=8908d0f0a653 series=8bd05ea1e762 mapa=403211d690fa anomalias=4f53cda18c2b
+== s-7-b
+Población, construcción y mantenimiento 85 resumen=7b047b4c4e52 parametros=fc8bb5f5d9b5 metricas=c47f225e4913 series=67dafab4857c mapa=715b9e5630b2 anomalias=4f53cda18c2b

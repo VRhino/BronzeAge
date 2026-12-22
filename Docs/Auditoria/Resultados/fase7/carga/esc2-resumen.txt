@@ -1,0 +1,48 @@
+ventanas 56, 560 s
+sesiones media 1697.2 (min 1528.0, max 1721.0)
+actor % media 5.3 (min 3.7, max 15.1)
+repartidor 0 % media 13.1 (min 10.5, max 27.1)
+repartidor 1 % media 13.7 (min 11.0, max 26.6)
+repartidor 2 % media 14.0 (min 11.1, max 28.2)
+repartidor 3 % media 13.7 (min 10.5, max 27.5)
+vistas % media 19.4 (min 14.2, max 51.7)
+ordenes/s media 33.4 (min 23.9, max 44.6)
+orden p50 media 2.2 (min 2.0, max 2.6)
+orden p95 media 27.8 (min 4.8, max 334.5)
+orden p99 media 71.7 (min 12.9, max 677.3)
+orden max media 109.3 (min 39.2, max 775.6)
+fila max media 9.7 (min 2.0, max 52.0)
+descartes 4 rehechas 0 escrituras lentas 0
+KB/s media 1158.0 (min 810.2, max 1344.4) msg/s media 5051.6 (min 3941.8, max 5602.3)
+servidor CPU media 180.8 (min 126.2, max 385.5) RSS media 1948.8 (min 1818.0, max 2010.0)
+bots CPU media 119.2 (min 93.5, max 132.0) RSS media 5760.1 (min 5499.0, max 6114.0)
+fases ms/s: vistas 182.6, repetir 137.7, derechos y deltas 44.4, fuera del registro 32.7, aplicar órdenes 25.1, mundo 15.0, alijos 11.0, entregar 7.2, batallas 1.4, chat 1.0
+ordenes por tipo (n, media ms, max ms):
+  MarcharA: 8716, 4.79, 775.6
+  SalirDelCampamento: 2568, 8.06, 761.1
+  EntrarEnCampamento: 2729, 5.46, 722.4
+  SepararseDelEjercito: 1002, 6.28, 759.8
+  UnirseEnCampo: 1055, 5.56, 313.8
+  VaciarCarro: 1755, 2.62, 658.5
+  ReclamarRecompensa: 221, 7.21, 268.2
+  AportarARefundacion: 271, 4.48, 177.6
+  AceptarMision: 40, 19.54, 59.5
+  Atacar: 46, 7.60, 59.8
+  ComprarEnCampamento: 102, 2.84, 68.8
+  EntrarEnAsentamiento: 23, 7.10, 34.0
+  ReclutarTropa: 14, 6.87, 14.7
+  SalirDePueblo: 6, 14.37, 58.2
+  CambiarResidencia: 5, 16.96, 44.9
+rechazos: 515 de 18694 órdenes
+  MarcharA ruta.imposible: 385
+  ComprarEnCampamento mercenarios.sin_stock: 104
+  AnadirEdificioManualmente obra.recursos_insuficientes: 5
+  Repostar columna.viveres_llenos: 5
+  UnirseEnCampo columna.lejos: 3
+  EntrarEnAsentamiento heroe.sin_columna: 2
+  SepararseDelEjercito heroe.sin_columna: 2
+  MarcharA batalla.bloqueado: 2
+  MarcharA no_autorizado: 1
+  AnadirEdificioManualmente obra.unico: 1
+  ComprometerRecinto murallas.nivel_de_plaza: 1
+  SolicitarAscenso ascenso.falta_poblacion: 1

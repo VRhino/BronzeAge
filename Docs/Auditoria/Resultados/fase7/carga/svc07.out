@@ -1,0 +1,6 @@
+{"t": 1797927264.470502, "ruta": "/v1/admin/partida", "metodo": "GET", "estado": 200, "ms": 34.1, "resp": {"version": 347523, "instante": 2860484, "cuentas": 2067, "bots": 2066, "id": "p-18f382b837ee7f7c-8c470"}}
+{"t": 1797927289.4716868, "ruta": "/v1/admin/partida", "metodo": "GET", "estado": 200, "ms": 1.2, "resp": {"version": 351974, "instante": 2885489, "cuentas": 2067, "bots": 2066, "id": "p-18f382b837ee7f7c-8c470"}}
+{"t": 1797927314.5057719, "ruta": "/v1/admin/partida", "metodo": "GET", "estado": 200, "ms": 33.3, "resp": {"version": 355706, "instante": 2910516, "cuentas": 2067, "bots": 2066, "id": "p-18f382b837ee7f7c-8c470"}}
+{"t": 1797927339.745329, "ruta": "/v1/admin/respaldos", "metodo": "POST", "estado": 201, "ms": 239.3, "resp": {"version": 359774, "instante": 2935538, "cuentas": null, "bots": null, "id": "r-1797927339528"}}
+{"t": 1797927364.9805303, "ruta": "/v1/admin/respaldos", "metodo": "POST", "estado": 201, "ms": 235.0, "resp": {"version": 363737, "instante": 2960763, "cuentas": null, "bots": null, "id": "r-1797927364747"}}
+{"t": 1797927390.2305667, "ruta": "/v1/admin/respaldos", "metodo": "POST", "estado": 201, "ms": 250.1, "resp": {"version": 368014, "instante": 2986021, "cuentas": null, "bots": null, "id": "r-1797927390004"}}

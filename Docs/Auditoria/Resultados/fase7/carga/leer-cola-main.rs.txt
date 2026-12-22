@@ -1,0 +1,50 @@
+use nucleo::{Carga, Nucleo, SucesoContrato};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let art = servicio::arranque_de(Path::new(&a[1]), 42).expect("mundo");
+    let mut n = Nucleo::abrir_partida(art.arranque, Path::new(&a[2]), persistencia::Config::default(), vec![], None, &a[3]).expect("partida");
+    if a.get(4).map(String::as_str) == Some("foto") {
+        let mut ms = vec![];
+        for _ in 0..10 {
+            n.esperar_fotos();
+            let t = std::time::Instant::now();
+            n.foto_ahora();
+            ms.push(t.elapsed().as_secs_f64() * 1000.0);
+        }
+        n.esperar_fotos();
+        println!("foto_ahora ms: {ms:.1?}");
+        let mut o = ms.clone();
+        o.sort_by(f64::total_cmp);
+        println!("mediana {:.1} ms, máx {:.1} ms", (o[4] + o[5]) / 2.0, o[9]);
+        return;
+    }
+    let e = n.estado();
+    let ev = e.cola.volcar();
+    let mut por_tipo: BTreeMap<String, usize> = BTreeMap::new();
+    let mut conducta: BTreeMap<u64, usize> = BTreeMap::new();
+    let mut contrato: BTreeMap<u64, usize> = BTreeMap::new();
+    for x in &ev {
+        let nombre = match &x.carga {
+            Carga::Contrato(s) => {
+                *contrato.entry(x.clave.entidad).or_default() += 1;
+                if matches!(s, SucesoContrato::Conducta) {
+                    *conducta.entry(x.clave.entidad).or_default() += 1;
+                }
+                format!("Contrato::{}", match s { SucesoContrato::Vence => "Vence", SucesoContrato::VenceOrden => "VenceOrden", SucesoContrato::Leal => "Leal", SucesoContrato::VenceCesion => "VenceCesion", SucesoContrato::Aviso => "Aviso", SucesoContrato::Volver => "Volver", SucesoContrato::Conducta => "Conducta", SucesoContrato::Seguir => "Seguir", SucesoContrato::VenceEleccion => "VenceEleccion" })
+            }
+            otra => format!("{:?}", std::mem::discriminant(otra)),
+        };
+        *por_tipo.entry(nombre).or_default() += 1;
+    }
+    println!("version {} instante {} cola {} descartados {}", n.version(), n.ahora(), ev.len(), e.cola.descartados());
+    for (k, v) in por_tipo.iter().filter(|(k, _)| k.starts_with("Contrato")) {
+        println!("  {k}: {v}");
+    }
+    let mut c: Vec<_> = conducta.values().copied().collect();
+    c.sort_unstable();
+    println!("mercenarios con Conducta pendiente {}, máx por mercenario {}, con >1: {}", c.len(), c.last().copied().unwrap_or(0), c.iter().filter(|&&x| x > 1).count());
+    println!("mercenarios con alguna cita de contrato {}, citas {}", contrato.len(), contrato.values().sum::<usize>());
+}

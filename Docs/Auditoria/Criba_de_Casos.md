@@ -396,7 +396,7 @@ Qué debe traer cada PR para pasar esa revisión:
 | SVC-04 | Partida | El error de lectura se confunde con ausencia. Bloquear si el relieve esperado falta o no coincide. Ver R34. R40 · Fusionado en [PR #118](https://github.com/VRhino/BronzeAge/pull/118). |
 | SVC-05 | Partida | Cambiar distancia_nodo no cambia ni datos exportados ni versión. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
 | SVC-06 | Partida | Una carpeta con dos mundos selecciona por nombre. Validar selección al arrancar. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
-| SVC-07 | En observación | Espera mientras se retiene la respuesta. Falta medir el plazo externo y el efecto bajo carga. |
+| SVC-07 | Sin fallo | Medido con 2.000 sesiones: consulta 1-34 ms y respaldo 235-250 ms. |
 | SVC-08 | Sin fallo | Límites fijos. Controles de ritmo verdes. |
 | SVC-09 | Partida | Un respaldo dañado desaparece del listado. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
 | SVC-10 | Extremo | Requiere editar documentos de parámetros. Validar duplicados y sintaxis al preparar datos. |

@@ -1,0 +1,251 @@
+diff --git a/Cargo.lock b/Cargo.lock
+index 252db9a..35a931e 100644
+--- a/Cargo.lock
++++ b/Cargo.lock
+@@ -95,7 +95,7 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
+ 
+ [[package]]
+ name = "contrato"
+-version = "0.69.0"
++version = "0.80.1"
+ dependencies = [
+  "prost",
+  "prost-build",
+diff --git a/README.md b/README.md
+index c95ef59..3ed8ebd 100644
+--- a/README.md
++++ b/README.md
+@@ -21,7 +21,7 @@ cargo test
+ 
+ ## Los cerebros (7E)
+ 
+-`src/cerebro.rs`: hoy el bot **sin plaza**. Forma su Facción según su perfil (el Rey acepta toda solicitud), pide la leva, explora el anillo, caza en grupo lo que pueden vencer los que están listos, junta el fondo, compra la Caravana de Fundación, funda en un sitio que el mapa da por bueno y los suyos se mudan a la plaza nueva. Las cifras salen de `GET /v1/datos` del motor (`src/datos.rs`) y el terreno del artefacto de mundo (`src/mapa.rs`); ninguna va copiada. Prueba a mano: `BOTS_FACTOR=360 BOTS_TRAZA=1 cargo test --test cerebro -- --ignored --nocapture` (seis horas de mundo).
++`src/cerebro.rs`: hoy el bot **sin plaza**. Forma su Facción según su perfil (el Rey acepta toda solicitud), repone su leva, explora el anillo, caza en grupo lo que pueden vencer los que están listos, junta el fondo, compra la Caravana de Fundación, funda en un sitio que el mapa da por bueno y los suyos se mudan a la plaza nueva. Las cifras salen de `GET /v1/datos` del motor (`src/datos.rs`) y el terreno del artefacto de mundo (`src/mapa.rs`); ninguna va copiada. Prueba a mano: `BOTS_FACTOR=360 BOTS_TRAZA=1 cargo test --test cerebro -- --ignored --nocapture` (seis horas de mundo).
+ 
+ ## El batch «partida» (7F)
+ 
+diff --git a/src/bin/partida.rs b/src/bin/partida.rs
+index be069dc..881384d 100644
+--- a/src/bin/partida.rs
++++ b/src/bin/partida.rs
+@@ -117,7 +117,7 @@ fn foto(admin: &Puerto, dia: u32) -> serde_json::Value {
+                 heroes += 1;
+                 con_plaza += h.residencia_id.as_deref().is_some_and(|r| r.starts_with("as-")) as u32;
+             }
+-            Cuerpo::Escuadron(e) if e.prestada_por_campamento_id.is_none() => {
++            Cuerpo::Escuadron(e) => {
+                 escuadras += 1;
+                 soldados += e.cantidad as u64;
+             }
+@@ -147,7 +147,7 @@ fn mediciones(admin: &Puerto) -> serde_json::Value {
+     let mut minas_estano = Vec::new();
+     for c in todo() {
+         match c {
+-            Cuerpo::Escuadron(e) if e.prestada_por_campamento_id.is_none() => {
++            Cuerpo::Escuadron(e) => {
+                 let t = tropas.entry(e.tropa_id.clone()).or_default();
+                 t.0 += 1;
+                 t.1 += e.cantidad as u64;
+diff --git a/src/cerebro.rs b/src/cerebro.rs
+index 042b603..5792ea7 100644
+--- a/src/cerebro.rs
++++ b/src/cerebro.rs
+@@ -1,5 +1,5 @@
+ //! El cerebro de un bot (`Docs/Arquitectura/12_NPC_Fuera_Del_Motor.md` §3, §12 y §16 del motor), sobre lo que le llega por el contrato. Hoy, el bot **sin plaza**: se busca una
+-//! Facción (la crea o pide entrar, según su perfil, D57; el Rey acepta toda solicitud), pide la leva prestada, sale a buscar los bandidos del anillo de su campamento y los caza
++//! Facción (la crea o pide entrar, según su perfil, D57; el Rey acepta toda solicitud), repone su leva, sale a buscar los bandidos del anillo de su campamento y los caza
+ //! con lo que puede vencer, abre los alijos que pisa, vuelve, vacía el carro y, si su Facción ya tiene una plaza, se muda a ella.
+ //!
+ //! El orden de las órdenes sigue a los bots del batch de Rust (`crates/batch/src/simmil/pol.rs`) y las decisiones al cerebro TypeScript (`typescript-final`,
+@@ -25,7 +25,7 @@ use crate::{
+ };
+ 
+ /// La tecnología de las tropas que presta el campamento: pide todas (al empezar, de nivel bajo, su Liderazgo se llena así; sale con lo que cabe).
+-const LEVA: &str = "leva_comunal";
++pub(crate) const LEVA: &str = "leva_comunal";
+ /// Una unidad en las `Cantidades` del contrato (milésimas): lo almacenado va en unidades enteras.
+ const UNIDAD: i64 = 1000;
+ /// Lo que mira alrededor al pensar, más allá del anillo de bandidos.
+@@ -1086,24 +1086,23 @@ async fn en_el_campamento<C: Tipos + ?Sized>(ctx: &mut Contexto<'_, C>, d: &Dato
+         let yo = ctx.yo.to_string();
+         ctx.con_pizarra(|p| p.tablero.soltar_todas(&yo));
+     }
+-    // La leva: todas las tropas que presta el campamento; pide las que le faltan (el préstamo es todo o nada: con una ya prestada, se rechaza entero) y repone las mermadas.
+     let a = ctx.puerto.observar();
+-    let prestadas: Vec<(String, u32)> = entidades(a)
++    let levas: Vec<(String, u32, u32)> = entidades(a)
+         .filter_map(|c| match c {
+-            Cuerpo::Escuadron(e) if e.heroe_id == ctx.yo && e.prestada_por_campamento_id.is_some() => Some((e.tropa_id.clone(), e.cantidad)),
++            Cuerpo::Escuadron(e) if e.heroe_id == ctx.yo && matches!(e.contenedor.as_ref().and_then(|c| c.donde.as_ref()), Some(Contenedor::Campamento(_))) => {
++                d.tropas.iter().find(|x| x.id == e.tropa_id && x.escalon == 1 && x.tecnologia.as_deref() == Some(LEVA)).map(|x| (x.id.clone(), e.cantidad, x.unidades))
++            }
+             _ => None,
+         })
+         .collect();
+-    let faltan: Vec<String> = d.tropas.iter().filter(|x| x.tecnologia.as_deref() == Some(LEVA) && !prestadas.iter().any(|(t, _)| *t == x.id)).map(|x| x.id.clone()).collect();
+-    let soldados: u32 = prestadas.iter().map(|(_, n)| n).sum();
++    let soldados: u32 = levas.iter().map(|(_, n, _)| n).sum();
+     ctx.memoria.leva_max = ctx.memoria.leva_max.max(soldados);
+-    if !faltan.is_empty() {
+-        ctx.intentar("prestamo", O::PedirPrestamo(pb::OrdenPedirPrestamo { tropa_ids: faltan.clone() }), ESPERA_TRAS_RECHAZO_MS).await?;
+-    } else if soldados < ctx.memoria.leva_max {
+-        ctx.intentar("reponer", O::ReponerPrestamo(pb::OrdenReponerPrestamo {}), ESPERA_TRAS_RECHAZO_MS).await?;
++    let mut listo = soldados > 0;
++    for (tropa_id, _, _) in levas.into_iter().filter(|(_, n, unidades)| n < unidades) {
++        let clave = format!("reponer:{tropa_id}");
++        ctx.intentar(&clave, O::ReclutarEnCampamento(pb::OrdenReclutarEnCampamento { tropa_id, pagar_con: None }), ESPERA_TRAS_RECHAZO_MS).await?;
++        listo &= ctx.esperando(&clave);
+     }
+-    // Listo para salir: con todas las prestadas y repuestas.
+-    let listo = faltan.is_empty() && soldados >= ctx.memoria.leva_max && soldados > 0;
+     let a = ctx.puerto.observar();
+     let Some(k) = campamento(a, casa) else { return Ok(()) };
+     let puerta = k.posicion.clone().unwrap_or_default();
+diff --git a/src/datos.rs b/src/datos.rs
+index ea584c0..6804377 100644
+--- a/src/datos.rs
++++ b/src/datos.rs
+@@ -21,7 +21,7 @@ pub struct Tropa {
+     pub nivel_edificio: u32,
+     /// La tecnología que la desbloquea.
+     pub tecnologia: Option<String>,
+-    /// El equipo por soldado (`costoEquipo`) y el oro por soldado (`RECLUTAMIENTO_ORO_POR_ESCALON` más los caballos; la milicia del Centro Urbano no paga oro), en unidades.
++    /// El equipo por soldado (`costoEquipo`) y el oro por soldado (`RECLUTAMIENTO_ORO_POR_BANDA` más los caballos; la milicia del Centro Urbano no paga oro), en unidades.
+     pub equipo: Vec<(String, i64)>,
+     pub oro: i64,
+     /// Los soldados de una escuadra entera (`unidadesPorDefecto`).
+@@ -240,7 +240,7 @@ impl Datos {
+             .filter_map(|t| {
+                 let escalon = t["escalon"].as_u64()? as u32;
+                 let edificio: String = t["edificio"].as_str()?.into();
+-                let oro = if edificio == "centroUrbano" { 0 } else { ht["RECLUTAMIENTO_ORO_POR_ESCALON"][escalon.to_string()].as_i64().unwrap_or(0) + t["caballos"].as_i64().unwrap_or(0) * por_caballo };
++                let oro = if edificio == "centroUrbano" { 0 } else { ht["RECLUTAMIENTO_ORO_POR_BANDA"][t["banda"].to_string()].as_i64().unwrap_or(0) + t["caballos"].as_i64().unwrap_or(0) * por_caballo };
+                 Some(Tropa {
+                     id: t["id"].as_str()?.into(),
+                     edificio,
+diff --git a/src/plaza.rs b/src/plaza.rs
+index b623c77..6f9ce1b 100644
+--- a/src/plaza.rs
++++ b/src/plaza.rs
+@@ -578,7 +578,7 @@ fn tiene_aldea<C: Tipos + ?Sized>(ctx: &Contexto<'_, C>, plaza: &str) -> bool {
+     })
+ }
+ 
+-/// El Gobernador pone a trabajar la comida: el buey del molino (12 de oro, el doble de harina) cuando sobra oro, y en la bodega y la prensa la receta del insumo que
++/// El Gobernador pone a trabajar la comida: el buey del molino (12 de oro, el doble de harina) cuando sobra oro, y en la bodega y la prensa la receta del cultivo que
+ /// dan sus aldeas (el motor empieza con vino y con aceite de aceituna). ponytail: una receta por plaza; dos en la bodega a nivel 5 cuando haga falta.
+ async fn cocina<C: Tipos + ?Sized>(ctx: &mut Contexto<'_, C>, plaza: &pb::Asentamiento) -> Result<(), Fallo> {
+     let t = ctx.ahora_ms;
+@@ -586,7 +586,7 @@ async fn cocina<C: Tipos + ?Sized>(ctx: &mut Contexto<'_, C>, plaza: &pb::Asenta
+     let oro_de_sobra = plaza.almacen.get("oro").is_some_and(|e| fraccion(e, t) >= COLCHON);
+     let cultivos = cultivos_de(ctx, &id);
+     let insumo = |edificio: &str| {
+-        let opciones: &[(&str, &str)] = if edificio == "bodega" { &[("vid", "uva"), ("cebada", "cebada")] } else { &[("oliva", "aceituna"), ("sesamo", "sesamo")] };
++        let opciones: &[(&str, &str)] = if edificio == "bodega" { &[("vid", "vino"), ("cebada", "cerveza")] } else { &[("oliva", "aceite"), ("sesamo", "aceiteSesamo")] };
+         opciones.iter().find(|(c, _)| cultivos.iter().any(|x| x == c)).map(|(_, i)| i.to_string())
+     };
+     for e in plaza.edificios.iter().filter(|e| e.estado == pb::EstadoEdificio::EdificioActivo as i32) {
+@@ -818,18 +818,19 @@ async fn colocar_avanzada<C: Tipos + ?Sized>(ctx: &mut Contexto<'_, C>, d: &Dato
+ 
+ /// ¿Cae `p` en la zona real de la plaza? El polígono que manda el motor, recortado por las fronteras; sin él, el círculo de su radio.
+ fn en_zona(plaza: &pb::Asentamiento, p: &Punto) -> bool {
+-    let z = &plaza.zona;
+-    if z.len() < 3 {
++    if plaza.zona.is_empty() {
+         return plaza.posicion.as_ref().is_some_and(|c| distancia(c, p) <= plaza.radio_potencial);
+     }
+     let mut dentro = false;
+-    let mut j = z.len() - 1;
+-    for i in 0..z.len() {
+-        let (a, b) = (&z[i], &z[j]);
+-        if (a.y > p.y) != (b.y > p.y) && (p.x as f64) < (b.x - a.x) as f64 * (p.y - a.y) as f64 / (b.y - a.y) as f64 + a.x as f64 {
+-            dentro = !dentro;
++    for z in plaza.zona.iter().map(|c| &c.puntos) {
++        let mut j = z.len().saturating_sub(1);
++        for i in 0..z.len() {
++            let (a, b) = (&z[i], &z[j]);
++            if (a.y > p.y) != (b.y > p.y) && (p.x as f64) < (b.x - a.x) as f64 * (p.y - a.y) as f64 / (b.y - a.y) as f64 + a.x as f64 {
++                dentro = !dentro;
++            }
++            j = i;
+         }
+-        j = i;
+     }
+     dentro
+ }
+@@ -1112,7 +1113,7 @@ async fn reclutar<C: Tipos + ?Sized>(ctx: &mut Contexto<'_, C>, d: &Datos, plaza
+     let (tec, _) = tecnologias(ctx, &plaza.faccion_id);
+     let mias: Vec<(String, u32)> = entidades(ctx.puerto.observar())
+         .filter_map(|c| match c {
+-            Cuerpo::Escuadron(e) if e.heroe_id == ctx.yo && e.prestada_por_campamento_id.is_none() && e.cantidad > 0 => Some((e.tropa_id.clone(), e.cantidad)),
++            Cuerpo::Escuadron(e) if e.heroe_id == ctx.yo && e.cantidad > 0 => Some((e.tropa_id.clone(), e.cantidad)),
+             _ => None,
+         })
+         .collect();
+@@ -1123,7 +1124,8 @@ async fn reclutar<C: Tipos + ?Sized>(ctx: &mut Contexto<'_, C>, d: &Datos, plaza
+     ctx.con_pizarra(|p| p.soldados.insert(yo, (soldados, por_completar)));
+     // Reclutar gasta la población que pide el ascenso (M9): con una escuadra propia ya, no recluta mientras la plaza no tenga los pesants de la subida siguiente.
+     let pesants = plaza.poblacion.as_ref().and_then(|p| p.pesants.as_ref()).map_or(0, |r| r.valor_en_t0);
+-    if b::LEVA_ESPERA_AL_ASCENSO && !mias.is_empty() && d.requisitos.get(&(plaza.nivel_actual + 1)).is_some_and(|r| pesants < r.pesants) {
++    let con_propia = mias.iter().any(|(t, _)| !d.tropas.iter().any(|x| x.id == *t && x.tecnologia.as_deref() == Some(crate::cerebro::LEVA)));
++    if b::LEVA_ESPERA_AL_ASCENSO && con_propia && d.requisitos.get(&(plaza.nivel_actual + 1)).is_some_and(|r| pesants < r.pesants) {
+         return Ok(());
+     }
+     for x in tropas {
+@@ -1326,7 +1328,7 @@ fn propias<C: Tipos + ?Sized>(ctx: &Contexto<'_, C>) -> Vec<pb::Escuadron> {
+     entidades(ctx.puerto.observar())
+         .filter_map(|c| match c {
+             Cuerpo::Escuadron(e)
+-                if e.heroe_id == ctx.yo && e.cantidad > 0 && e.prestada_por_campamento_id.is_none() && matches!(e.contenedor.as_ref().and_then(|x| x.donde.as_ref()), None | Some(En::Campamento(_))) =>
++                if e.heroe_id == ctx.yo && e.cantidad > 0 && matches!(e.contenedor.as_ref().and_then(|x| x.donde.as_ref()), None | Some(En::Campamento(_))) =>
+             {
+                 Some(e.clone())
+             }
+@@ -3660,8 +3662,10 @@ mod zona {
+         let p = |x, y| Punto { x, y };
+         let mut a = pb::Asentamiento { posicion: Some(p(0, 0)), radio_potencial: 10_000, ..Default::default() };
+         assert!(en_zona(&a, &p(9_000, 0)) && !en_zona(&a, &p(11_000, 0)), "sin polígono, el círculo");
+-        a.zona = vec![p(-10_000, -10_000), p(5_000, -10_000), p(5_000, 10_000), p(-10_000, 10_000)];
++        let cuadro = |x0, y0, x1, y1| pb::ContornoZona { puntos: vec![p(x0, y0), p(x1, y0), p(x1, y1), p(x0, y1)] };
++        a.zona = vec![cuadro(-10_000, -10_000, 5_000, 10_000), cuadro(-2_000, -2_000, 2_000, 2_000), cuadro(20_000, 0, 30_000, 10_000)];
+         assert!(en_zona(&a, &p(4_000, 0)), "dentro del polígono");
++        assert!(!en_zona(&a, &p(0, 0)) && en_zona(&a, &p(25_000, 5_000)), "el hueco no es zona; el segundo borde, sí");
+         assert!(!en_zona(&a, &p(9_000, 0)), "fuera del polígono, aunque dentro del radio");
+     }
+ }
+@@ -3749,7 +3753,7 @@ mod tecnologias_y_tropas {
+     /// Unos datos de juego con lo justo: la milicia, los honderos y los escaramuzadores; el barracón que sube con la carpintería, la galería y la fundición; la aleación del bronce.
+     fn datos() -> Datos {
+         let tropa = |id: &str, edificio: &str, nivel: u32, escalon: u32, poder: u32, equipo: serde_json::Value| {
+-            json!({"id": id, "tecnologia": "hostigamiento_tribal", "edificio": edificio, "nivelRequerido": nivel, "costoEquipo": equipo, "poderBase": poder, "velocidad": 30, "escalon": escalon, "unidadesPorDefecto": 25})
++            json!({"id": id, "tecnologia": "hostigamiento_tribal", "edificio": edificio, "nivelRequerido": nivel, "costoEquipo": equipo, "poderBase": poder, "velocidad": 30, "escalon": escalon, "banda": escalon, "unidadesPorDefecto": 25})
+         };
+         let v = json!({
+             "derivados": {"costo_refundacion": {}, "costo_caravana_fundacion": {}},
+@@ -3761,7 +3765,7 @@ mod tecnologias_y_tropas {
+                         tropa("honderos", "galeriaDeTiro", 1, 2, 5, json!({"armaMadera": 1})),
+                         tropa("escaramuzadores_jabalina", "galeriaDeTiro", 2, 3, 8, json!({"armaCobre": 1})),
+                     ],
+-                    "RECLUTAMIENTO_ORO_POR_ESCALON": {"2": 2, "3": 4}, "ORO_POR_CABALLO": 5,
++                    "RECLUTAMIENTO_ORO_POR_BANDA": {"2": 2, "3": 4}, "ORO_POR_CABALLO": 5,
+                     "LIDERAZGO": {"base": 100, "costePorEscalon": {"2": 14, "3": 22}}
+                 },
+                 "Movimiento_Ejercitos": {"MOVIMIENTO": {"radioPuerta": 1, "radioInspeccion": 1}, "LOGISTICA": {"radioEncuentro": 1}},
+diff --git a/src/puerto.rs b/src/puerto.rs
+index 148d0c5..b2f7f14 100644
+--- a/src/puerto.rs
++++ b/src/puerto.rs
+@@ -430,7 +430,12 @@ impl Puerto {
+                 }
+                 self.avisos.push(a.clone());
+             }
+-            otro => self.almacen.aplicar(otro),
++            otro => {
++                if !self.almacen.aplicar(otro) {
++                    self.almacen = Almacen::default();
++                    return Err(self.caido("niebla rechazada".into()));
++                }
++            }
+         }
+         self.consumo.proceso += t.elapsed();
+         Ok(m)
