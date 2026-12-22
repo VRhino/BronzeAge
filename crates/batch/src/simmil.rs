@@ -7,7 +7,7 @@ use crate::simcom::{sitio, Cuenta};
 use asentamiento::catalogo::Tipo;
 use asentamiento::pueblos::Cultivo;
 use asentamiento::recurso::N;
-use asentamiento::{Cargo, Recurso};
+use asentamiento::{Cargo, Costo, Recurso};
 use base::{Instante, Punto, Rng, MS_POR_MINUTO};
 use comercio::caravana::{Animal, EstadoCaravana, TipoCaravana, TipoCarro};
 use militar::catalogo::{Tropa, TROPAS};
@@ -17,7 +17,7 @@ use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::inspeccion::{Contenido, Objetivo};
 use militar::presencia::Ubicacion;
-use nucleo::{Ajustes, Arranque, Carga, Comando, Nucleo, ObjetivoAtaque, Peticion, Reglas, Relacion, Resultado, SucesoMilitar};
+use nucleo::{Ajustes, Arranque, Carga, Comando, FinDeAsalto, Nucleo, ObjetivoAtaque, Peticion, Reglas, Relacion, Resultado, SucesoMilitar};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 use std::path::PathBuf;
@@ -55,6 +55,9 @@ pub const CARAVANA_CADA_H: i64 = 4;
 pub const TRIGO_DE_CAMPANA: i64 = 60_000;
 pub const CARGA_DE_CARAVANA: i64 = 30_000;
 pub const CORREDOR_CARAVANA: i64 = 20_000;
+pub const TRIGO_DE_CERCO: i64 = 2_000_000;
+pub const BRECHAS_DE_RESERVA: i64 = 2;
+pub const VOLVER_AL_ASALTO_H: i64 = 12;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rol {
@@ -78,6 +81,9 @@ impl Rol {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Meta {
     Atacar(ObjetivoAtaque),
+    Cercar(u64),
+    Abastecer(u64),
+    Reforzar(u64),
     Explorar,
     Pueblo(u64),
     Avanzada(u64),
@@ -119,8 +125,8 @@ enum Accion {
     Turno { bot: usize, cita: Option<u32> },
     Observar,
     Foto,
-    AntesDelAsedio { batalla: u64 },
-    FinDelAsedio { batalla: u64 },
+    AntesDelAsedio { cerco: u64 },
+    FinDelAsedio { cerco: u64 },
     Diplomacia { faccion: u32 },
     Colonos,
     Refundar { tarea: usize },
@@ -130,9 +136,9 @@ enum Accion {
 
 struct AsedioAbierto {
     bot: usize,
-    columna: u64,
+    columnas: Vec<u64>,
     plaza: u64,
-    antes: Option<Antes>,
+    antes: Antes,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -144,7 +150,7 @@ pub struct Combate {
     pub t: Instante,
 }
 
-pub const TIPOS: [&str; 7] = ["columna", "caravana", "campamento", "asedio", "pueblo", "avanzada", "acoso"];
+pub const TIPOS: [&str; 8] = ["columna", "caravana", "campamento", "asedio", "pueblo", "avanzada", "cerco", "acoso"];
 
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ViolacionesMilitares {
@@ -181,10 +187,8 @@ pub struct Medidas {
     pub gasto: BTreeMap<(&'static str, Recurso), i64>,
     pub trigo_a_viveres: i64,
     pub chatarra_generada: i64,
-    pub asedios_descartados: u64,
-    pub asedios_abiertos: u64,
-    pub uniones_a_asedios: u64,
-    pub conquistas_con_convocatoria: u64,
+    pub cercos_descartados: u64,
+    pub cercos_acabados: [u64; 8],
     pub ataques_solos: u64,
     pub unidos_a_caravanas: u64,
     pub batidas: u64,
@@ -590,12 +594,8 @@ impl Sim<'_> {
                 }
                 Accion::Observar => self.observar(t),
                 Accion::Foto => self.ida_y_vuelta(),
-                Accion::AntesDelAsedio { batalla } => {
-                    if let Some(a) = self.asedios.get_mut(&batalla) {
-                        a.antes = Some(Antes::de(&self.n, a.columna, ObjetivoAtaque::Asentamiento(a.plaza)));
-                    }
-                }
-                Accion::FinDelAsedio { batalla } => self.fin_del_asedio(t, batalla),
+                Accion::AntesDelAsedio { cerco } => self.antes_del_asedio(cerco),
+                Accion::FinDelAsedio { cerco } => self.fin_del_asedio(t, cerco),
                 Accion::Diplomacia { faccion } => self.pol_diplomacia(t, faccion),
                 Accion::Colonos => self.pol_colonos(t),
                 Accion::Refundar { tarea } => self.pol_llega_a_refundar(t, tarea),
@@ -816,6 +816,7 @@ impl Sim<'_> {
             Ubicacion::Pueblo(x) => drop(self.suya(t, i, "SalirDePueblo", Comando::SalirDePueblo { pueblo: x, heroe: self.bots[i].heroe })),
             Ubicacion::Avanzada(x) => drop(self.suya(t, i, "SalirDeAvanzada", Comando::SalirDeAvanzada { avanzada: x, heroe: self.bots[i].heroe })),
             Ubicacion::Mercenarios(k) if self.pol.is_some() && self.casa(i).is_some() => self.pol_salir_del_campamento(t, i, k),
+            Ubicacion::Cerco(x) if self.n.cerco(x).is_some_and(|c| c.atacante == self.faccion_bot(i)) => {}
             Ubicacion::Cerco(x) => drop(self.suya(t, i, "SalirDeCerco", Comando::SalirDeCerco { cerco: x, heroe: self.bots[i].heroe })),
             Ubicacion::Mercenarios(_) | Ubicacion::Desconectado(_) | Ubicacion::Caravana(_) => {}
         }
@@ -851,7 +852,7 @@ impl Sim<'_> {
             }
             return;
         }
-        if !sano || !libre {
+        if !sano || !libre || self.salir_contra_el_cerco(t, i, p) || self.asalto_cerca(t, p) {
             return;
         }
         match self.bots[i].rol {
@@ -977,6 +978,9 @@ impl Sim<'_> {
             let (extractor, aldea) = (eco.pueblos.iter().any(|x| !x.es_aldea()), eco.pueblos.iter().any(|x| x.es_aldea()));
             (extractor, aldea, comida::aldea_que_sube(eco, datos).map(|x| x.id), comida::taller_que_falta(eco, datos), comida::molino_sin_buey(eco))
         };
+        for brecha in self.n.brechas_abiertas(p).into_iter().filter(|b| b.cierra_en.is_none()) {
+            self.suya(t, i, "RepararBrecha", Comando::RepararBrecha { asentamiento: p, cargo: Cargo::Gobernador, brecha: brecha.id });
+        }
         if t % (3 * HORA) < HORA {
             self.suya(t, i, "SolicitarAscenso", Comando::SolicitarAscenso { asentamiento: p });
         }
@@ -1085,9 +1089,205 @@ impl Sim<'_> {
         }
     }
 
+    fn asalto_cerca(&self, t: Instante, p: u64) -> bool {
+        self.n.cercos_de(p).any(|c| c.cita.is_some_and(|x| x.en - t <= VOLVER_AL_ASALTO_H * HORA))
+    }
+
+    fn salir_contra_el_cerco(&mut self, t: Instante, i: usize, p: u64) -> bool {
+        if self.bots[i].rol == Rol::Guardian || self.n.asalto_inminente(p, t) {
+            return false;
+        }
+        let cada = self.n.estado().reglas.economia.combate.cerco.salida_cada;
+        let Some((x, destino)) = self.n.cercos_de(p).find(|c| c.batalla.is_none() && c.ultima_salida_ganada.is_none_or(|u| t >= u + cada)).map(|c| (c.id, c.posicion)) else { return false };
+        let companeros = self.companeros_libres(t, i, p);
+        if self.del_campamento(i).is_empty() || 100 * self.poder_del_grupo(std::iter::once(i).chain(companeros.iter().copied())) < MARGEN_ASEDIO_PCT * self.poder_del_campamento_de_cerco(x) {
+            return false;
+        }
+        self.reunir(t, i, p, companeros, destino, Meta::Atacar(ObjetivoAtaque::Cerco(x)))
+    }
+
+    fn reforzar_un_cerco(&mut self, t: Instante, i: usize, p: u64) -> bool {
+        let f = self.faccion_bot(i);
+        let casa = self.n.estado().asentamientos[&p].posicion;
+        let cerco = self.n.estado().cercos.cercos.values().find(|c| c.atacante == f && c.batalla.is_none() && c.eleccion.is_none() && casa.dist(c.posicion) <= RADIO_CAMPANA).map(|c| (c.id, c.posicion));
+        let Some((x, destino)) = cerco else { return false };
+        if self.del_campamento(i).is_empty() {
+            return false;
+        }
+        let companeros = self.companeros_libres(t, i, p);
+        self.reunir(t, i, p, companeros, destino, Meta::Reforzar(x))
+    }
+
+    fn reunir(&mut self, t: Instante, i: usize, p: u64, companeros: Vec<usize>, destino: Punto, meta: Meta) -> bool {
+        let (heroe, escuadras) = (self.bots[i].heroe, self.del_campamento(i));
+        let carga = self.cabe(p, &[(Recurso::Trigo, TRIGO_DE_CAMPANA)], self.libre_en_el_carro(i));
+        let r = self.con_gasto(t, i, p, "MovilizarEjercito", Comando::MovilizarEjercito { asentamiento: p, heroe, escuadras, carga, politica: Politica::Aceptar, caravana_fundacion: None });
+        let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) else { return false };
+        for j in companeros {
+            let (otro, suyas) = (self.bots[j].heroe, self.del_campamento(j));
+            if !suyas.is_empty() {
+                self.con_gasto(t, j, p, "UnirseAEjercito", Comando::UnirseAEjercito { asentamiento: p, heroe: otro, ejercito: c, escuadras: suyas, carga: vec![] });
+            }
+        }
+        self.bots[i].objetivos = OBJETIVOS_POR_SALIDA;
+        self.ir(t, i, c, destino, meta);
+        true
+    }
+
+    fn poder_del_campamento_de_cerco(&self, x: u64) -> i64 {
+        let n = &self.n;
+        let dentro: Vec<u64> = n.heroes().filter(|h| h.heroe.presencia.ubicacion == Ubicacion::Cerco(x)).map(|h| h.heroe.id).collect();
+        let columnas: BTreeSet<u64> = dentro.iter().filter_map(|&h| n.estado().ejercito_de_heroe(h)).collect();
+        let escuadras: Vec<militar::escuadra::Escuadra> = n.guarnicion_de_jugadores_de_cerco(x).into_iter().chain(columnas.into_iter().flat_map(|c| n.escuadras_de_columna(c))).cloned().collect();
+        combate::resolucion::poder_de_bando(&n.estado().reglas.economia.combate, &escuadras, dentro.len())
+    }
+
+    fn plaza_a_cercar(&self, t: Instante, i: usize, p: u64) -> Option<(u64, Punto, Costo)> {
+        let n = &self.n;
+        let e = n.estado();
+        let r = &e.reglas.economia.combate.cerco;
+        let f = self.faccion_bot(i);
+        if n.faccion(f).is_none_or(|x| x.prestigio < r.prestigio_minimo) {
+            return None;
+        }
+        let casa = e.asentamientos.get(&p)?;
+        let candidatas = e.asentamientos.values().filter(|a| {
+            self.enemiga(f, a.faccion)
+                && !matches!(n.relacion(f, a.faccion), Some(Relacion::Alianza | Relacion::Vasallaje))
+                && !n.plaza_protegida(a.id)
+                && !n.en_proteccion_de_campamento(a.posicion)
+                && !n.cercos_de(a.id).any(|c| c.atacante == f)
+                && e.cercos.vetos.get(&(f, a.id)).is_none_or(|&hasta| t >= hasta)
+                && self.bots[i].descartadas.get(&a.id).is_none_or(|&hasta| t >= hasta)
+        });
+        let (posicion, (id, nivel)) = Self::cercano(casa.posicion, RADIO_CAMPANA, candidatas.map(|a| (a.posicion, (a.id, i64::from(a.economia.nivel_actual())))))?;
+        let coste: Costo = r.coste_por_nivel.iter().map(|&(rc, q)| (rc, q * nivel)).collect();
+        coste.iter().all(|&(rc, q)| casa.economia.almacen.cantidad(rc) >= q).then_some((id, posicion, coste))
+    }
+
+    fn lo_que_lleva(&self, c: u64, recurso: Recurso) -> i64 {
+        let Some(e) = self.n.ejercito(c) else { return 0 };
+        let adjuntas: i64 = e.caravanas_adjuntas.iter().filter_map(|&k| self.n.caravana(k)).map(|k| k.contenido.get(&recurso).copied().unwrap_or(0)).sum();
+        e.columna.carga.get(&recurso).copied().unwrap_or(0) + adjuntas
+    }
+
+    fn manda_cercos(&mut self, t: Instante, i: usize, p: u64) -> bool {
+        let (heroe, f) = (self.bots[i].heroe, self.faccion_bot(i));
+        let rey = self.n.faccion(f).and_then(|x| x.rey);
+        if rey == Some(heroe) || self.n.plazas_de(f).any(|a| a.cargos.es_titular(Cargo::General, heroe)) {
+            return true;
+        }
+        let gobernador = self.n.estado().asentamientos[&p].cargos.titular(Cargo::Gobernador);
+        let Some((gobernador, cuenta)) = gobernador.and_then(|h| self.n.heroe(h).map(|x| (h, x.cuenta.clone()))) else { return false };
+        self.orden(t, &cuenta, "AsignarCargoLocal", Comando::AsignarCargoLocal { heroe: gobernador, asentamiento: p, cargo: Cargo::General, designado: heroe }).aceptada()
+    }
+
+    fn campana_de_cerco(&mut self, t: Instante, i: usize, p: u64) -> bool {
+        let Some((objetivo, destino, coste)) = self.plaza_a_cercar(t, i, p) else { return false };
+        let caravana = self.n.flota_de(p).iter().find(|k| k.estado == EstadoCaravana::Disponible && k.carros.iter().any(|x| x.animal.is_some())).map(|k| k.id);
+        let companeros = self.companeros_libres(t, i, p);
+        let brecha = self.n.estado().reglas.economia.combate.cerco.brecha_madera * BRECHAS_DE_RESERVA;
+        let hueco = self.libre_en_el_carro(i) + companeros.iter().map(|&j| self.libre_en_el_carro(j)).sum::<i64>() + caravana.and_then(|k| self.n.caravana(k)).map_or(0, |k| self.n.capacidad_de_caravana(k) - k.carga_total());
+        if hueco < coste.iter().map(|x| x.1).sum::<i64>() || !self.manda_cercos(t, i, p) {
+            return false;
+        }
+        let mut pedido = coste.clone();
+        pedido.iter_mut().filter(|x| x.0 == Recurso::Madera).for_each(|x| x.1 += brecha);
+        pedido.sort_by_key(|x| x.0 != Recurso::Oro);
+        pedido.push((Recurso::Trigo, TRIGO_DE_CERCO));
+        let (heroe, escuadras) = (self.bots[i].heroe, self.del_campamento(i));
+        let carga = self.cabe(p, &pedido, self.libre_en_el_carro(i));
+        descontar(&mut pedido, &carga);
+        let r = self.con_gasto(t, i, p, "MovilizarEjercito", Comando::MovilizarEjercito { asentamiento: p, heroe, escuadras, carga, politica: Politica::Aceptar, caravana_fundacion: None });
+        let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) else { return false };
+        for j in companeros {
+            let (otro, suyas) = (self.bots[j].heroe, self.del_campamento(j));
+            let carga = self.cabe(p, &pedido, self.libre_en_el_carro(j));
+            if self.con_gasto(t, j, p, "UnirseAEjercito", Comando::UnirseAEjercito { asentamiento: p, heroe: otro, ejercito: c, escuadras: suyas, carga: carga.clone() }).aceptada() {
+                descontar(&mut pedido, &carga);
+            }
+        }
+        if let Some(caravana) = caravana {
+            self.suya(t, i, "LlevarCaravanaAlTaller", Comando::LlevarCaravanaAlTaller { caravana });
+            if self.n.caravana(caravana).is_some_and(|k| !k.escolta.is_empty()) {
+                self.suya(t, i, "QuitarEscolta", Comando::QuitarEscolta { caravana, heroe, escuadras: None });
+            }
+            self.suya(t, i, "TerminarCaravana", Comando::TerminarCaravana { caravana });
+            if self.suya(t, i, "AdjuntarCaravana", Comando::AdjuntarCaravana { caravana, ejercito: c }).aceptada() {
+                for (recurso, cantidad) in self.cabe(p, &pedido, i64::MAX) {
+                    let libre = self.n.caravana(caravana).map_or(0, |k| self.n.capacidad_de_caravana(k) - k.carga_total());
+                    if libre > 0 {
+                        self.suya(t, i, "CargarCaravana", Comando::CargarCaravana { ejercito: c, caravana, asentamiento: p, recurso, cantidad: cantidad.min(libre) });
+                    }
+                }
+            }
+        }
+        self.bots[i].objetivos = OBJETIVOS_POR_SALIDA;
+        if coste.iter().all(|&(rc, q)| self.lo_que_lleva(c, rc) >= q) {
+            self.ir(t, i, c, destino, Meta::Cercar(objetivo));
+        } else {
+            self.volver(t, i, c);
+        }
+        true
+    }
+
+    fn plantar(&mut self, t: Instante, i: usize, c: u64, p: u64) {
+        if !self.vale_la_pena_asediar(t, i, c, p) {
+            self.medidas.cercos_descartados += 1;
+            self.bots[i].descartadas.insert(p, t + DESCARTE_H * HORA);
+            return self.volver(t, i, c);
+        }
+        let (heroe, yo) = (self.bots[i].heroe, self.faccion_bot(i));
+        let Some(contra) = self.faccion_de_plaza(p) else { return self.volver(t, i, c) };
+        let declara_guerra = self.n.relacion(yo, contra) != Some(Relacion::Guerra);
+        let esperado = (declara_guerra && self.pol.is_some()).then(|| (yo, contra, self.n.estado().politica.relaciones.arrastre(yo, contra)));
+        let version = self.n.version();
+        let r = self.suya(t, i, "PlantarCerco", Comando::PlantarCerco { heroe, asentamiento: p, declara_guerra });
+        let Some(&cerco) = r.creadas.first().filter(|_| r.aceptada()) else {
+            self.bots[i].descartadas.insert(p, t + DESCARTE_H * HORA);
+            return self.volver(t, i, c);
+        };
+        if let Some(e) = esperado {
+            self.pol_tras_guerra_obligada(version, Some(e));
+        }
+        for recurso in [Recurso::Trigo, Recurso::Madera] {
+            let cantidad = self.lo_que_lleva(c, recurso);
+            if cantidad > 0 {
+                self.suya(t, i, "DepositarEnCerco", Comando::DepositarEnCerco { ejercito: c, cerco, recurso, cantidad });
+            }
+        }
+    }
+
+    fn abastecer(&mut self, t: Instante, i: usize, p: u64) -> bool {
+        let f = self.faccion_bot(i);
+        let posicion = self.n.estado().asentamientos[&p].posicion;
+        let hambriento = self
+            .n
+            .estado()
+            .cercos
+            .cercos
+            .values()
+            .filter(|c| c.atacante == f && posicion.dist(c.posicion) <= RADIO_CAMPANA)
+            .find(|c| c.almacen.get(&Recurso::Trigo).copied().unwrap_or(0) < self.n.consumo_de_cerco(c) * (DIA / MIN))
+            .map(|c| (c.id, c.posicion));
+        let Some((cerco, destino)) = hambriento else { return false };
+        let carga = self.cabe(p, &[(Recurso::Trigo, TRIGO_DE_CERCO)], self.libre_en_el_carro(i));
+        if carga.is_empty() {
+            return false;
+        }
+        let heroe = self.bots[i].heroe;
+        let r = self.con_gasto(t, i, p, "SalirAlMundo", Comando::SalirAlMundo { asentamiento: p, heroe, escuadras: vec![], carga });
+        let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) else { return false };
+        self.ir(t, i, c, destino, Meta::Abastecer(cerco));
+        true
+    }
+
     fn lanzar_campana(&mut self, t: Instante, i: usize, p: u64) {
         let escuadras = self.del_campamento(i);
         if escuadras.is_empty() {
+            return;
+        }
+        if self.reforzar_un_cerco(t, i, p) || self.campana_de_cerco(t, i, p) {
             return;
         }
         let heroe = self.bots[i].heroe;
@@ -1164,6 +1364,9 @@ impl Sim<'_> {
         let posicion = self.n.estado().asentamientos[&p].posicion;
         let capacidad = self.libre_en_el_carro(i);
         self.escoltar_carros(t, i, p);
+        if self.abastecer(t, i, p) {
+            return;
+        }
         let obra = self.n.pueblos_de(p).iter().find(|x| !x.falta().is_empty()).map(|x| (x.id, x.falta()));
         if let Some((pueblo, falta)) = obra {
             let carga = self.cabe(p, &falta, capacidad);
@@ -1335,6 +1538,9 @@ impl Sim<'_> {
         if let Some(hasta) = self.heroe(i).and_then(|h| h.heroe.herido_hasta).filter(|&x| x > t) {
             return self.cita(hasta, i);
         }
+        if self.bots[i].tarea != Tarea::Ir(Meta::Casa) && !matches!(self.bots[i].tarea, Tarea::Ir(Meta::Atacar(ObjetivoAtaque::Cerco(_)))) && self.casa(i).is_some_and(|p| self.asalto_cerca(t, p)) {
+            return self.volver(t, i, c);
+        }
         let (viveres, maximo) = (e.columna.viveres.valor_en(t), e.columna.viveres.maximo.unwrap_or(1).max(1));
         let trigo = e.columna.carga.get(&Recurso::Trigo).copied().unwrap_or(0);
         if 100 * viveres < VOLVER_VIVERES_PCT * maximo {
@@ -1376,8 +1582,8 @@ impl Sim<'_> {
         let poder = Some(self.poder_de_columna(c));
         let objetivo = match rol {
             Rol::Capitan => {
-                let primero = self.rng.por_debajo(4) as usize;
-                (0..4).map(|k| (primero + k) % 4).find_map(|k| if k == 3 { self.bandidos_cerca(t, i, poder) } else { self.enemigo_cerca(f, aqui, k, &self.bots[i].descartadas) })
+                let primero = self.rng.por_debajo(3) as usize;
+                (0..3).map(|k| 1 + (primero + k) % 3).find_map(|k| if k == 3 { self.bandidos_cerca(t, i, poder) } else { self.enemigo_cerca(f, aqui, k, &self.bots[i].descartadas) })
             }
             _ => self.bandidos_cerca(t, i, poder).filter(|_| !self.bots[i].temerario && self.rng.por_debajo(100) < 30),
         };
@@ -1455,15 +1661,18 @@ impl Sim<'_> {
         let heroe = self.bots[i].heroe;
         self.bots[i].tarea = Tarea::Libre;
         match meta {
-            Meta::Atacar(obj) => {
-                if let ObjetivoAtaque::Asentamiento(p) = obj {
-                    if !self.vale_la_pena_asediar(t, i, c, p) {
-                        self.medidas.asedios_descartados += 1;
-                        self.bots[i].descartadas.insert(p, t + DESCARTE_H * HORA);
-                        self.bots[i].objetivos += 1;
-                        return self.elegir(t, i, c);
-                    }
+            Meta::Cercar(plaza) => self.plantar(t, i, c, plaza),
+            Meta::Abastecer(cerco) => {
+                let cantidad = self.lo_que_lleva(c, Recurso::Trigo);
+                self.suya(t, i, "DepositarEnCerco", Comando::DepositarEnCerco { ejercito: c, cerco, recurso: Recurso::Trigo, cantidad });
+                self.volver(t, i, c)
+            }
+            Meta::Reforzar(cerco) => {
+                if !self.suya(t, i, "EntrarEnCerco", Comando::EntrarEnCerco { cerco, heroe }).aceptada() {
+                    self.volver(t, i, c)
                 }
+            }
+            Meta::Atacar(obj) => {
                 self.atacar(t, i, c, obj);
                 self.bots[i].objetivos += 1;
                 self.cita(t + MIN, i);
@@ -1511,6 +1720,10 @@ impl Sim<'_> {
                     self.con_gasto(t, i, p, "Repostar", Comando::Repostar { heroe, asentamiento: p });
                 }
                 if ejercito {
+                    let adjuntas = self.n.ejercito(c).map_or_else(Vec::new, |e| e.caravanas_adjuntas.clone());
+                    for caravana in adjuntas {
+                        self.suya(t, i, "SoltarCaravana", Comando::SoltarCaravana { ejercito: c, caravana, heroe });
+                    }
                     self.suya(t, i, "Guarnecer", Comando::Guarnecer { asentamiento: p, heroe })
                 } else {
                     self.suya(t, i, "EntrarEnAsentamiento", Comando::EntrarEnAsentamiento { asentamiento: p, heroe })
@@ -1533,23 +1746,17 @@ impl Sim<'_> {
         }
         let Some(Contenido::Plaza { heroes, .. }) = self.n.informes_de_inspeccion(heroe).iter().find(|x| x.objetivo == Objetivo::Asentamiento(p)).map(|x| x.contenido.clone()) else { return true };
         let defensa = self.defensa_supuesta(t, p, &heroes);
-        let poder: i64 = std::iter::once(c).chain(self.refuerzos(t, i, p).into_iter().map(|(_, col)| col)).map(|col| self.poder_de_columna(col)).sum();
-        100 * poder >= MARGEN_ASEDIO_PCT * defensa
+        100 * (self.poder_de_columna(c) + self.poder_que_puede_venir(i, c, p)) >= MARGEN_ASEDIO_PCT * defensa
     }
 
-    fn refuerzos(&self, t: Instante, i: usize, p: u64) -> Vec<(usize, u64)> {
-        let Some(puerta) = self.n.estado().asentamientos.get(&p).map(|a| a.posicion) else { return vec![] };
-        let radio = self.n.estado().reglas.economia.militar.logistica.radio_encuentro;
+    fn poder_que_puede_venir(&self, i: usize, c: u64, p: u64) -> i64 {
+        let Some(puerta) = self.n.estado().asentamientos.get(&p).map(|a| a.posicion) else { return 0 };
         let yo = self.faccion_bot(i);
-        (0..self.bots.len())
-            .filter(|&j| j != i && (self.faccion_bot(j) == yo || self.n.relacion(yo, self.faccion_bot(j)) == Some(Relacion::Alianza)))
-            .filter_map(|j| {
-                let col = self.n.estado().ejercito_de_heroe(self.bots[j].heroe)?;
-                let e = self.n.ejercito(col)?;
-                let libre = e.columna.lider == self.bots[j].heroe && !e.en_batalla && self.n.en_el_mapa(col) && e.posicion_en(t).dist(puerta) <= radio;
-                (libre && self.n.soldados_de_columna(col).unwrap_or(0) > 0 && !self.n.heroe_herido(self.bots[j].heroe)).then_some((j, col))
-            })
-            .collect()
+        let pueden = (0..self.bots.len()).filter(|&j| {
+            let b = &self.bots[j];
+            b.rol != Rol::Guardian && self.faccion_bot(j) == yo && self.n.estado().ejercito_de_heroe(b.heroe) != Some(c) && self.casa(j).is_some_and(|x| self.n.estado().asentamientos[&x].posicion.dist(puerta) <= RADIO_CAMPANA)
+        });
+        self.poder_del_grupo(pueden)
     }
 
     fn defensa_supuesta(&self, t: Instante, p: u64, dentro: &[u64]) -> i64 {
@@ -1584,41 +1791,47 @@ impl Sim<'_> {
             self.pol_tras_guerra_obligada(version, Some(e));
         }
         self.medidas.ataques_solos += (solo && matches!(obj, ObjetivoAtaque::Campamento(_))) as u64;
-        if let ObjetivoAtaque::Asentamiento(p) = obj {
-            return self.abrir_asedio(t, i, c, p);
-        }
         let ef = auditmil::comparar(&self.n, &antes, t, &[c], obj);
-        self.apuntar_combate(t, i, c, obj, &ef);
+        self.apuntar_combate(t, c, obj, &ef);
     }
 
-    fn abrir_asedio(&mut self, t: Instante, i: usize, c: u64, p: u64) {
-        self.medidas.asedios_abiertos += 1;
-        let Some((batalla, fin)) = self.n.batalla_sobre(Ubicacion::Asentamiento(p as u32)).and_then(|b| Some((b.id, b.convocatoria_hasta?))) else { return };
-        for (j, _) in self.refuerzos(t, i, p) {
-            let heroe = self.bots[j].heroe;
-            if self.suya(t, j, "UnirseABatalla", Comando::UnirseABatalla { heroe, batalla, lado: None, escuadras: vec![] }).aceptada() {
-                self.medidas.uniones_a_asedios += 1;
-            }
-        }
-        self.asedios.insert(batalla, AsedioAbierto { bot: i, columna: c, plaza: p, antes: None });
-        self.programar(fin - 1, Accion::AntesDelAsedio { batalla });
-        self.programar(fin, Accion::FinDelAsedio { batalla });
+    fn antes_del_asedio(&mut self, cerco: u64) {
+        let Some(x) = self.n.cerco(cerco) else { return };
+        let (plaza, lider) = (x.plaza, x.lider);
+        let Some(bot) = self.bots.iter().position(|b| b.heroe == lider) else { return };
+        let mut columnas: Vec<u64> = self.n.heroes().filter(|h| h.heroe.presencia.ubicacion == Ubicacion::Cerco(cerco)).filter_map(|h| self.n.estado().ejercito_de_heroe(h.heroe.id)).collect();
+        columnas.sort_unstable();
+        columnas.dedup();
+        let Some(&primera) = columnas.first() else { return };
+        let antes = Antes::de(&self.n, primera, ObjetivoAtaque::Asentamiento(plaza));
+        self.asedios.insert(cerco, AsedioAbierto { bot, columnas, plaza, antes });
     }
 
-    fn fin_del_asedio(&mut self, t: Instante, batalla: u64) {
-        let Some(AsedioAbierto { bot, columna, plaza, antes: Some(antes) }) = self.asedios.remove(&batalla) else { return };
-        let Some(b) = self.n.batalla(batalla) else { return };
-        let columnas: Vec<u64> = std::iter::once(columna).chain(b.bloqueo.ejercitos.iter().copied().filter(|&x| x != columna && self.n.ejercito(x).is_some_and(|e| b.lado_de(e.columna.lider) == Some(combate::resolucion::Lado::Atacante)))).collect();
+    fn fin_del_asedio(&mut self, t: Instante, cerco: u64) {
+        let Some(AsedioAbierto { bot, columnas, plaza, antes }) = self.asedios.remove(&cerco) else { return };
         let obj = ObjetivoAtaque::Asentamiento(plaza);
         let ef = auditmil::comparar(&self.n, &antes, t, &columnas, obj);
-        if ef.combate().is_some_and(|h| h.codigo == "combate.asedio_conquista" && h.dato("columnas") > 1) {
-            self.medidas.conquistas_con_convocatoria += 1;
-        }
-        self.apuntar_combate(t, bot, columna, obj, &ef);
+        self.apuntar_combate(t, columnas[0], obj, &ef);
+        self.quedarsela(t, bot, columnas[0], plaza, cerco);
     }
 
-    fn apuntar_combate(&mut self, t: Instante, i: usize, c: u64, obj: ObjetivoAtaque, ef: &auditmil::Efecto) {
-        let yo = self.faccion_bot(i);
+    fn quedarsela(&mut self, t: Instante, i: usize, c: u64, p: u64, cerco: u64) {
+        let Some((atacante, contra)) = self.n.cerco(cerco).filter(|x| x.eleccion.is_some()).map(|x| (x.atacante, x.defensor)) else { return };
+        let Some((rey, cuenta)) = self.n.faccion(atacante).and_then(|x| x.rey).and_then(|h| self.n.heroe(h).map(|x| (h, x.cuenta.clone()))) else { return };
+        let antes = Antes::de(&self.n, c, ObjetivoAtaque::Asentamiento(p));
+        if !self.segura(t, &cuenta, "ElegirFinDeCerco", Comando::ElegirFinDeCerco { heroe: rey, cerco, fin: FinDeAsalto::Quedarsela, tributo: None }).aceptada() {
+            return;
+        }
+        let (bien, danada) = auditmil::conquista(&self.n, &antes, t, p, atacante);
+        self.combate.cascada += (!bien) as u64;
+        self.medidas.conquistas.push((t, p, contra, atacante, danada));
+        if danada {
+            self.medidas.murallas_danadas.insert(p, (t, None));
+        }
+        self.quedarse(t, i, c, p);
+    }
+
+    fn apuntar_combate(&mut self, t: Instante, c: u64, obj: ObjetivoAtaque, ef: &auditmil::Efecto) {
         self.combate.sumar(&ef.v);
         let m = &mut self.medidas;
         ef.bajas_por_tropa.iter().for_each(|(&tr, &q)| *m.bajas_por_tropa.entry(tr).or_insert(0) += q);
@@ -1634,7 +1847,7 @@ impl Sim<'_> {
             ObjetivoAtaque::Avanzada(_) => "avanzada",
             ObjetivoAtaque::Cerco(_) => "cerco",
         };
-        let gana = matches!(h.codigo.as_str(), "combate.caravana_interceptada" | "combate.campamento_destruido" | "combate.asedio_conquista" | "combate.pueblo_saqueado" | "combate.avanzada_destruida" | "combate.avanzada_en_ruinas" | "combate.avanzada_saqueada") || (h.codigo == "combate.resuelto" && h.dato("ganaElAtacante") == 1);
+        let gana = matches!(h.codigo.as_str(), "combate.caravana_interceptada" | "combate.campamento_destruido" | "combate.asedio_conquista" | "combate.pueblo_saqueado" | "combate.avanzada_destruida" | "combate.avanzada_en_ruinas" | "combate.avanzada_saqueada") || (h.codigo == "combate.resuelto" && h.dato("ganaElAtacante") == 1) || (h.codigo == "cerco.salida" && h.dato("gana") == 1);
         let defensa = [h.dato("poderDefensor"), h.dato("defensa"), h.dato("poderCampamento")].into_iter().max().unwrap_or(0);
         m.combates.push(Combate { tipo, gana_atacante: gana, poder_a: h.dato("poderAtacante"), poder_d: defensa, t });
         m.chatarra_generada += h.dato("chatarra");
@@ -1646,15 +1859,6 @@ impl Sim<'_> {
                 m.monedas_por_heroe.extend(std::iter::repeat_n(h.dato("monedas") / heroes, heroes as usize));
             }
             "combate.pueblo_saqueado" => m.saqueado_de_pueblos += h.dato("saqueado"),
-            "combate.asedio_conquista" => {
-                if let ObjetivoAtaque::Asentamiento(p) = obj {
-                    let danada = ef.hechos.iter().any(|x| x.codigo == "asentamiento.conquistada" && x.dato("murallaDanada") == 1);
-                    m.conquistas.push((t, p, h.dato("faccionDefensora") as u32, yo, danada));
-                    if danada {
-                        m.murallas_danadas.insert(p, (t, None));
-                    }
-                }
-            }
             _ => {}
         }
         m.carros_perdidos_adjuntas += ef.hechos.iter().filter(|x| x.codigo == "ejercito.caravanas_perdidas").map(|x| x.dato("carros")).sum::<i64>();
@@ -1668,9 +1872,6 @@ impl Sim<'_> {
             (ObjetivoAtaque::Pueblo(x), (antes, Some((d, _)))) => apuntar_reposicion(m.reponiendo.entry(x).or_default(), antes, d, llena, t),
             (ObjetivoAtaque::Avanzada(x), (antes, Some((d, _)))) => apuntar_reposicion(m.reponiendo_avanzada.entry(x).or_default(), antes, d, llena, t),
             _ => {}
-        }
-        if let (ObjetivoAtaque::Asentamiento(p), true) = (obj, ef.combate().is_some_and(|h| h.codigo == "combate.asedio_conquista")) {
-            self.quedarse(t, i, c, p);
         }
     }
 
@@ -1797,6 +1998,12 @@ impl Sim<'_> {
                     m.reposiciones_avanzada.push(t - desde);
                 }
             }
+            "cerco.turno_cerrado" | "cerco.fase_ganada" => {
+                let (cerco, en) = (dato("cerco") as u64, if codigo == "cerco.fase_ganada" { dato("siguiente") } else { dato("en") });
+                self.programar(en - 1, Accion::AntesDelAsedio { cerco });
+                self.programar(en, Accion::FinDelAsedio { cerco });
+            }
+            "cerco.acabado" => m.cercos_acabados[dato("motivo") as usize] += 1,
             "asentamiento.ruinas" => {
                 if let Some(&p) = plazas.first() {
                     m.ruinas.push((t, p));
@@ -1830,6 +2037,9 @@ impl Sim<'_> {
         v.batalla += e.ejercitos.values().filter(|x| x.en_batalla && !activas.iter().any(|b| b.bloqueo.ejercitos.contains(&x.id))).count() as u64;
         let citas: BTreeSet<u64> = e.cola.volcar().iter().filter(|ev| e.generaciones.es_vigente(ev.clave) && matches!(ev.carga, Carga::Militar(SucesoMilitar::Desercion))).map(|ev| ev.clave.entidad).collect();
         for x in e.ejercitos.values().filter(|x| !x.en_batalla) {
+            if !x.columna.participantes.is_empty() && x.columna.participantes.iter().all(|p| n.heroe(p.heroe).is_some_and(|h| matches!(h.heroe.presencia.ubicacion, Ubicacion::Cerco(_)))) {
+                continue;
+            }
             let soldados = n.soldados_de_columna(x.id).unwrap_or(0);
             let hambre = x.columna.viveres.valor_en(t) <= 0 && soldados > 0;
             v.hambre += (hambre != citas.contains(&x.id)) as u64;
@@ -1912,6 +2122,14 @@ fn apuntar_reposicion(q: &mut VecDeque<(Instante, i64)>, antes: Option<(i64, boo
 
 pub fn huella(c: &Corrida) -> [u8; 32] {
     c.nucleo.hash_estado()
+}
+
+fn descontar(pedido: &mut [(Recurso, i64)], cargado: &[(Recurso, i64)]) {
+    for &(r, q) in cargado {
+        if let Some(x) = pedido.iter_mut().find(|x| x.0 == r) {
+            x.1 -= q;
+        }
+    }
 }
 
 fn hacia(centro: Punto, r: i64, grados: i32) -> Punto {

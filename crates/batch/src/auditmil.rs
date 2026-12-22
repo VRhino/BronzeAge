@@ -44,6 +44,7 @@ pub fn recursos(n: &Nucleo) -> [i64; N] {
     for x in e.combate.huerfanas.values() {
         TODOS.iter().for_each(|&r| sumar(r, x.almacen.disponible(r)));
     }
+    e.cercos.cercos.values().flat_map(|c| c.almacen.iter()).for_each(|(&r, &q)| sumar(r, q));
     e.ejercitos.values().flat_map(|c| c.columna.carga.iter()).for_each(|(&r, &q)| sumar(r, q));
     e.comercio.flota.iter().flat_map(|c| c.contenido.iter()).for_each(|(&r, &q)| sumar(r, q));
     n.heroes().flat_map(|h| h.almacen_personal.iter().chain(h.carro.iter())).for_each(|(&r, &q)| sumar(r, q));
@@ -175,7 +176,7 @@ impl Efecto {
 }
 
 fn del_combate(hechos: &[Hecho]) -> Option<&Hecho> {
-    hechos.iter().find(|h| h.codigo.starts_with("combate.") && h.codigo != "combate.encuentro")
+    hechos.iter().find(|h| h.codigo.starts_with("combate.") && h.codigo != "combate.encuentro" || h.codigo == "cerco.salida")
 }
 
 fn perdida(antes: &BTreeMap<u64, Esc>, despues: &BTreeMap<u64, Esc>, ids: &[u64]) -> i64 {
@@ -184,7 +185,11 @@ fn perdida(antes: &BTreeMap<u64, Esc>, despues: &BTreeMap<u64, Esc>, ids: &[u64]
 
 pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: ObjetivoAtaque) -> Efecto {
     let columna = columnas[0];
-    let hechos: Vec<Hecho> = n.cambios_desde(a.version).map(|c| c.flat_map(|c| c.eventos.iter()).map(|e| Hecho { codigo: e.codigo.to_string(), datos: e.datos.clone() }).collect()).unwrap_or_default();
+    let asalto = match objetivo {
+        ObjetivoAtaque::Asentamiento(p) => Some(u32::try_from(p).ok().map(Residencia::Asentamiento)),
+        _ => None,
+    };
+    let hechos: Vec<Hecho> = n.cambios_desde(a.version).map(|c| c.flat_map(|c| c.eventos.iter()).filter(|e| asalto.is_none() || !e.codigo.starts_with("combate.") || e.ejercitos.contains(&columna)).map(|e| Hecho { codigo: e.codigo.to_string(), datos: e.datos.clone() }).collect()).unwrap_or_default();
     let despues = escuadras(n);
     let e = n.estado();
     let combate = del_combate(&hechos);
@@ -192,7 +197,9 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
     let (mut v, mut bajas_por_tropa, mut heridos) = (ViolacionesCombate::default(), BTreeMap::new(), 0);
 
     let atacantes: Vec<u64> = a.escuadras.iter().filter(|(_, x)| columnas.iter().any(|&c| x.contenedor == Contenedor::Ejercito(c))).map(|(&id, _)| id).collect();
-    let resto: Vec<u64> = a.escuadras.keys().copied().filter(|id| !atacantes.contains(id)).collect();
+    let residentes: Vec<u64> = n.heroes().filter(|h| Some(h.heroe.residencia) == asalto).flat_map(|h| h.heroe.escuadras.iter().filter(|s| s.contenedor == Contenedor::Campamento).map(|s| s.id)).collect();
+    let cuenta = |id: &u64| asalto.is_none() || atacantes.contains(id) || residentes.contains(id);
+    let resto: Vec<u64> = a.escuadras.keys().copied().filter(|id| !atacantes.contains(id) && cuenta(id)).collect();
     let nacidas: i64 = despues.iter().filter(|(id, _)| !a.escuadras.contains_key(id)).map(|(_, x)| x.cantidad).sum();
     let (perdida_a, perdida_d) = (perdida(&a.escuadras, &despues, &atacantes), perdida(&a.escuadras, &despues, &resto) + a.nacen - nacidas);
     match combate {
@@ -212,13 +219,13 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
         let d = despues.get(id);
         v.experiencia += d.is_some_and(|d| d.experiencia < s.experiencia || d.nivel < s.nivel) as u64;
         let perdidos = s.cantidad - d.map_or(0, |d| d.cantidad);
-        if perdidos > 0 {
+        if perdidos > 0 && cuenta(id) {
             *bajas_por_tropa.entry(s.tropa).or_insert(0) += perdidos;
         }
     }
 
     let herido = e.reglas.economia.militar.heroe.herido;
-    for h in n.heroes() {
+    for h in n.heroes().filter(|h| asalto.is_none() || h.heroe.escuadras.iter().any(|s| cuenta(&s.id))) {
         let antes = a.heridos.get(&h.heroe.id).copied().flatten();
         if antes.is_some_and(|x| x > t) {
             v.heridos += (h.heroe.herido_hasta != antes) as u64;
@@ -230,7 +237,7 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
         }
     }
 
-    let r = recursos(n);
+    let r = if asalto.is_some() { a.recursos } else { recursos(n) };
     let suma = |c: &str| hechos.iter().map(|h| h.dato(c)).sum::<i64>();
     let crece = |rc: Recurso| r[rc.indice()] - a.recursos[rc.indice()];
     let de_bandidos = |c: &str| if combate.is_some_and(|h| h.codigo == "combate.campamento_destruido") { suma(c) } else { 0 };
@@ -244,7 +251,8 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
     };
     v.conservacion += TODOS.iter().filter(|&&rc| !CHATARRA.contains(&rc) && crece(rc) > permitido(rc)).count() as u64;
     v.conservacion += (crece(Recurso::Piel).max(0) + crece(Recurso::Carne).max(0) > del_rebano) as u64;
-    v.conservacion += (CHATARRA.iter().map(|&c| crece(c)).sum::<i64>() > suma("chatarra")) as u64;
+    let salida = combate.is_some_and(|h| h.codigo == "cerco.salida");
+    v.conservacion += (!salida && CHATARRA.iter().map(|&c| crece(c)).sum::<i64>() > suma("chatarra")) as u64;
 
     if let Some(c) = e.ejercitos.get(&columna) {
         let carga: i64 = c.columna.carga.values().sum();
@@ -275,22 +283,24 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
         let soldados: i64 = atacantes.iter().map(|id| a.escuadras[id].cantidad).sum();
         v.heroe_solo += (soldados == 0 && h.codigo == "combate.campamento_destruido") as u64;
     }
-
-    if let (ObjetivoAtaque::Asentamiento(p), Some(h)) = (objetivo, combate.filter(|h| h.codigo == "combate.asedio_conquista")) {
-        let oc = &e.reglas.economia.combate.ocupacion;
-        let (dentro, reside) = (Ubicacion::Asentamiento(p as u32), Some(Residencia::Asentamiento(p as u32)));
-        let mut ok = e.asentamientos.get(&p).is_some_and(|x| x.faccion as i64 == h.dato("faccionAtacante") && x.protegida_hasta == Some(t + oc.proteccion) && x.ocupada_hasta == Some(t + oc.duracion));
-        ok &= !n.heroes().any(|x| x.heroe.presencia.ubicacion == dentro || x.heroe.residencia == reside);
-        ok &= !e.comercio.flota.iter().any(|c| c.estado == EstadoCaravana::Aparcada && c.anfitriona == Some(p as u32));
-        ok &= !e.comercio.acuerdos.iter().any(|x| !x.estado.terminado() && (x.a as u64 == p || x.b as u64 == p));
-        if let Some(x) = e.asentamientos.get(&p) {
-            for (antes, ahora) in a.recintos.iter().zip(&x.economia.recintos) {
-                let dano = (antes.celdas.len() as i64 * oc.dano_muralla / UNO) as i32;
-                let esperado = if antes.completo() && antes.mejora.is_none() { (antes.avance - dano).max(-1) } else { antes.avance };
-                ok &= ahora.avance == esperado || ahora.avance == esperado + 1;
-            }
-        }
-        v.cascada += (!ok) as u64;
-    }
     Efecto { v, bajas_por_tropa, heridos, serie: (a.serie, serie(n, objetivo)), hechos }
+}
+
+pub fn conquista(n: &Nucleo, a: &Antes, t: Instante, p: u64, faccion: u32) -> (bool, bool) {
+    let e = n.estado();
+    let oc = &e.reglas.economia.combate.ocupacion;
+    let (dentro, reside) = (Ubicacion::Asentamiento(p as u32), Some(Residencia::Asentamiento(p as u32)));
+    let mut ok = e.asentamientos.get(&p).is_some_and(|x| x.faccion == faccion && x.protegida_hasta == Some(t + oc.proteccion) && x.ocupada_hasta == Some(t + oc.duracion));
+    ok &= !n.heroes().any(|x| x.heroe.presencia.ubicacion == dentro || x.heroe.residencia == reside);
+    ok &= !e.comercio.flota.iter().any(|c| c.estado == EstadoCaravana::Aparcada && c.anfitriona == Some(p as u32));
+    ok &= !e.comercio.acuerdos.iter().any(|x| !x.estado.terminado() && (x.a as u64 == p || x.b as u64 == p));
+    if let Some(x) = e.asentamientos.get(&p) {
+        for (antes, ahora) in a.recintos.iter().zip(&x.economia.recintos) {
+            let dano = (antes.celdas.len() as i64 * oc.dano_muralla / UNO) as i32;
+            let esperado = if antes.completo() && antes.mejora.is_none() { (antes.avance - dano).max(-1) } else { antes.avance };
+            ok &= ahora.avance == esperado || ahora.avance == esperado + 1;
+        }
+    }
+    let danada = n.cambios_desde(a.version).is_some_and(|c| c.flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "asentamiento.conquistada" && x.datos.contains(&("murallaDanada", 1))));
+    (ok, danada)
 }
