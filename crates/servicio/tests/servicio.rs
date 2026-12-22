@@ -167,6 +167,13 @@ async fn con_el_mundo_real_el_bot_crea_su_heroe_y_lo_conserva() {
     if relieve.is_some() {
         assert!(servicio::arrancar(a.arranque, Some(a.bytes), None, datos.path(), libre(), acceso()).await.is_err());
     }
+    let (cuentas, apartadas) = (datos.path().join("acceso"), datos.path().join("acceso-aparte"));
+    std::fs::rename(&cuentas, &apartadas).unwrap();
+    let a = servicio::arranque_de(&f, 42).unwrap();
+    let error = servicio::arrancar(a.arranque, Some(a.bytes), relieve.clone(), datos.path(), libre(), acceso()).await.err().expect("con héroes y sin cuentas no arranca");
+    assert!(error.to_string().contains("no hay cuentas"), "{error}");
+    std::fs::remove_dir_all(&cuentas).unwrap();
+    std::fs::rename(&apartadas, &cuentas).unwrap();
     let a = servicio::arranque_de(&f, 42).unwrap();
     let relieve = servicio::relieve_junto_a(&f, &a.arranque).unwrap();
     let (s, i) = servicio::arrancar(a.arranque, Some(a.bytes), relieve, datos.path(), libre(), acceso()).await.unwrap();
@@ -538,6 +545,26 @@ async fn svc_01_09_restaurar_recupera_cuentas_y_conserva_la_identidad() {
     assert_eq!(pedir(otro.direccion, "GET", "/v1/admin/partida", token, None).await.0, 200);
     let restaurada = otro.parar().await.unwrap().id_de_partida();
     assert_eq!(original, restaurada);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn con_cuentas_y_sin_los_datos_del_mundo_no_se_inventa_otra_partida() {
+    let datos = tempfile::tempdir().unwrap();
+    let iniciar = || servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso());
+    let (s, _) = iniciar().await.unwrap();
+    token_de_bot(s.direccion, "bot-1", true).await;
+    drop(s.parar().await.unwrap());
+    let (mundo, aparte) = (datos.path().join("mundo"), datos.path().join("aparte"));
+    std::fs::rename(&mundo, &aparte).unwrap();
+    for _ in 0..2 {
+        let error = iniciar().await.err().expect("sin mundo no arranca");
+        assert!(error.to_string().contains("faltan los datos del mundo"), "{error}");
+        assert!(!mundo.exists());
+    }
+    std::fs::rename(&aparte, &mundo).unwrap();
+    let (s, i) = iniciar().await.unwrap();
+    assert!(i.recuperado && i.cuentas == 1);
+    s.parar().await.unwrap();
 }
 
 #[tokio::test(flavor = "multi_thread")]
