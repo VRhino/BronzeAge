@@ -113,7 +113,7 @@ fn las_puertas_son_una_por_cruce_y_conectan_con_la_red() {
         let mut c = s.c.clone();
         c.set_recintos(vec![Recinto::desde_celdas(&t.celdas, &t.red_de_puertas, t.tras_pieza, false)]);
         assert!(conexa(&c), "ciudad {k}: el muro parte la red");
-        let sin_salida: Vec<u32> = c.piezas().iter().filter(|p| p.rol != Rol::Centro && !p.rect.adyacentes().into_iter().any(|x| c.es_calle(x) || c.es_camino(x))).map(|p| p.id).collect();
+        let sin_salida = sin_frente(&c);
         assert!(sin_salida.is_empty(), "ciudad {k}: piezas sin salida {sin_salida:?}");
         let con_red = t.celdas.iter().filter(|c| red.contains(&c.celda)).count();
         assert!(t.puertas() <= con_red, "ciudad {k}");
@@ -134,7 +134,6 @@ fn con_el_anillo_puesto_la_red_sigue_siendo_un_solo_componente() {
             );
         }
         verificar(&c, s.radio());
-        assert_eq!(trazar_recinto(&c, &P, 2), Ok(t));
     }
 }
 
@@ -285,7 +284,7 @@ fn ningun_anillo_pasa_de_cuatro_puertas_y_la_red_sigue_conectada_en_200_ciudades
         assert!(anchas.is_empty(), "ciudad {k}: puertas de {anchas:?} celdas");
         let mut c = s.c.clone();
         c.set_recintos(vec![Recinto::desde_celdas(&t.celdas, &t.red_de_puertas, t.tras_pieza, true)]);
-        let sin_salida: Vec<u32> = c.piezas().iter().filter(|p| p.rol != Rol::Centro && !p.rect.adyacentes().into_iter().any(|x| c.es_calle(x) || c.es_camino(x))).map(|p| p.id).collect();
+        let sin_salida = sin_frente(&c);
         if !conexa(&c) || !sin_salida.is_empty() {
             fallos.push((k, s.c.semilla(), t.puertas(), conexa(&c), sin_salida));
         } else {
@@ -324,4 +323,24 @@ fn casi_toda_puerta_tiene_dos_celdas_rectas_de_muro_a_cada_lado_en_200_ciudades(
     }
     eprintln!("puertas sin 2+2 celdas rectas: {} de {puertas} en {} ciudades", quebradas.len(), con_trazo.len());
     assert!(quebradas.len() * 8 <= puertas, "demasiadas puertas sin enderezar: {} de {puertas}", quebradas.len());
+}
+
+#[test]
+fn ampliar_la_muralla_no_deja_edificios_sin_calle() {
+    let mut s = ciudad_de(1034, Perfil::Nucleos, 10);
+    let dentro = trazar_recinto(&s.c, &P, 1).unwrap();
+    let primero = Recinto::desde_celdas(&dentro.celdas, &dentro.red_de_puertas, dentro.tras_pieza, true);
+    s.c.set_recintos(vec![primero.clone()]);
+    for i in 0..100 {
+        if s.c.piezas().len() >= 28 {
+            break;
+        }
+        s.construir([T_VIVIENDA, T_ALMACEN, T_VIVIENDA, T_FUNDICION, T_BARRACON, T_VIVIENDA, T_PUESTO][i % 7]);
+    }
+    let fuera = trazar_recinto(&s.c, &P, 1).unwrap();
+    assert!(contiene_a(&fuera.celdas, &dentro.celdas));
+    assert!(edificios_extramuros(&s.c, &interior_de(&s.c, &dentro.celdas).unwrap()) >= 6);
+    assert_eq!(sin_frente(&s.c), Vec::<u32>::new(), "antes de ampliar");
+    s.c.set_recintos(vec![primero, Recinto::desde_celdas(&fuera.celdas, &fuera.red_de_puertas, fuera.tras_pieza, false)]);
+    assert_eq!(sin_frente(&s.c), Vec::<u32>::new());
 }

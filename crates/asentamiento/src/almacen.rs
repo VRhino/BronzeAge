@@ -331,4 +331,24 @@ mod pruebas {
         a.ampliar(Trigo, -9_000_000);
         assert_eq!((a.capacidad(Trigo), a.cantidad(Trigo)), (0, 0), "la capacidad no baja de 0 y lo que no cabe se pierde");
     }
+
+    #[test]
+    fn al_reducir_capacidad_solo_se_pierde_el_exceso_y_no_reaparece_al_ampliarla() {
+        let mut a = Almacen::nuevo(10_000);
+        a.producir(Madera, 9_750);
+        a.ampliar(Madera, -3_000);
+        assert_eq!((a.cantidad(Madera), a.disponible(Madera)), (7_000, 7_000));
+        a.ampliar(Madera, 3_000);
+        assert_eq!(a.disponible(Madera), 7_000);
+    }
+
+    #[test]
+    fn llenar_por_entrega_descarta_la_fraccion_que_ya_no_cabe() {
+        let mut a = Almacen::nuevo(10_000);
+        a.producir(Madera, 9_500);
+        assert_eq!(a.agregar(Madera, 1_000), 1_000);
+        assert_eq!(a.disponible(Madera), 10_000);
+        a.quitar(Madera, 1_000);
+        assert_eq!(a.disponible(Madera), 9_000);
+    }
 }

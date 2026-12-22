@@ -2,6 +2,7 @@ use super::combates::{de_su_columna, loadout_en_el_campamento};
 use super::contratos::puerta::Desenlace;
 use super::*;
 use super::botin_de_objetos::Fuente;
+use super::rebeldes::Ocupada;
 use crate::comando::Implicados;
 use crate::estado::{Dato, SucesoBatalla, PRIO_BATALLA, PRIO_SALIDA, SIN_BANDERA};
 use crate::estado_batallas::entidad_batalla;
@@ -458,7 +459,9 @@ impl Nucleo {
         }
     }
 
-    pub(super) fn apertura_de_intento(&self, t: Instante, estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, faccion: u32, punto: Punto) -> Apertura {
+    pub(super) fn apertura_de_intento(&self, t: Instante, plaza: u64, estructura: EstructuraOcupable, nivel: u32, gravedad: u8, punto: Punto) -> Apertura {
+        let a = &self.estado.asentamientos[&plaza];
+        let (faccion, nivel_plaza) = (a.faccion, a.economia.nivel);
         let (serie, jugadores, bloqueo) = match estructura {
             EstructuraOcupable::Extractor(x) | EstructuraOcupable::Aldea(x) => {
                 let serie = self.estado.combate.guarniciones.get(&x).map(|g| &g.escuadra).into_iter().collect::<Vec<_>>();
@@ -479,7 +482,11 @@ impl Nucleo {
         }
     }
 
-    pub(super) fn apertura_de_levantamiento(&self, t: Instante, plaza: u64, nivel_plaza: u32, gravedad: u8, campamentos: Vec<u8>, faccion: u32, punto: Punto) -> Apertura {
+    pub(super) fn apertura_de_levantamiento(&self, t: Instante, plaza: u64) -> Apertura {
+        let a = &self.estado.asentamientos[&plaza];
+        let (faccion, nivel_plaza, punto) = (a.faccion, a.economia.nivel_actual(), a.posicion);
+        let gravedad = self.estado.reglas.economia.datos.orden.cadencias.gravedad(a.economia.orden.efectivo);
+        let campamentos = self.descontentos_de(plaza).filter_map(|id| self.estado.combate.bandidos.get(&id)).map(|c| c.nivel).collect();
         let guarnicion = self.escuadras_de_guarnicion(plaza).into_iter().filter(|s| s.con_soldados()).map(|s| escuadra_en_batalla(s, t));
         Apertura {
             contexto: Contexto::Levantamiento { asentamiento: plaza as u32, nivel_plaza, gravedad, campamentos, punto },
@@ -492,7 +499,8 @@ impl Nucleo {
         }
     }
 
-    pub(super) fn apertura_contra_rebeldes(&self, t: Instante, heroe: u64, columna: u64, estructura: EstructuraOcupable, nivel: u32, nivel_plaza: u32, gravedad: u8, punto: Punto, recuperacion: bool) -> Apertura {
+    pub(super) fn apertura_contra_rebeldes(&self, t: Instante, heroe: u64, columna: u64, o: &Ocupada, recuperacion: bool) -> Apertura {
+        let &Ocupada { estructura, nivel, nivel_plaza, gravedad, punto, .. } = o;
         let bloqueo = match estructura {
             EstructuraOcupable::Extractor(x) | EstructuraOcupable::Aldea(x) => Bloqueo { ejercitos: vec![columna], pueblo: Some(x), ..Default::default() },
             EstructuraOcupable::Atalaya(x) => Bloqueo { ejercitos: vec![columna], avanzada: Some(x), ..Default::default() },

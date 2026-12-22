@@ -510,22 +510,22 @@ fn pausar_la_auto_construccion_y_las_recetas_es_idempotente() {
 fn pausar_el_consumo_vale_para_los_bienes_de_consumo_el_trigo_incluido_y_guarda_su_orden() {
     let r = Reglas::cargar();
     let mut a = Asentamiento::fundar(&r, 0, &[], 3);
-    assert_eq!(a.pausar_consumo(&r, Recurso::Madera, true), Err(()), "la madera no es un bien de consumo");
-    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, true), Ok(true));
-    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, true), Ok(false), "ya estaba pausado");
-    assert_eq!(a.pausar_consumo(&r, Recurso::Carne, true), Ok(true));
+    assert_eq!(a.pausar_consumo(&r, Recurso::Madera, true), None, "la madera no es un bien de consumo");
+    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, true), Some(true));
+    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, true), Some(false), "ya estaba pausado");
+    assert_eq!(a.pausar_consumo(&r, Recurso::Carne, true), Some(true));
     let orden: Vec<Recurso> = r.poblacion.bienes.iter().map(|b| b.recurso).filter(|x| [Recurso::Aceite, Recurso::Carne].contains(x)).collect();
     assert_eq!(a.consumo_pausado, orden, "en el orden de BIENES_DE_CONSUMO");
-    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, false), Ok(true));
+    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, false), Some(true));
     assert_eq!(a.consumo_pausado, vec![Recurso::Carne]);
-    assert_eq!(a.pausar_consumo(&r, Recurso::Trigo, true), Ok(true), "el trigo se pausa como los demás");
+    assert_eq!(a.pausar_consumo(&r, Recurso::Trigo, true), Some(true), "el trigo se pausa como los demás");
 }
 
 #[test]
 fn el_aceite_de_sesamo_se_pausa_como_los_demas_bienes_de_consumo() {
     let r = Reglas::cargar();
     let mut a = Asentamiento::fundar(&r, 0, &[], 3);
-    assert_eq!(a.pausar_consumo(&r, Recurso::AceiteSesamo, true), Ok(true));
+    assert_eq!(a.pausar_consumo(&r, Recurso::AceiteSesamo, true), Some(true));
     assert_eq!(a.consumo_pausado, vec![Recurso::AceiteSesamo]);
 }
 
@@ -861,4 +861,81 @@ fn el_tesoro_pide_plaza_2_es_unico_y_guarda_oro_con_una_parte_que_no_se_roba() {
     }
     a.aplicar_capacidad(&r, Tipo::Tesoro, 3, -1);
     assert_eq!(a.almacen.capacidad(Recurso::Oro), base);
+}
+
+#[test]
+fn si_el_sitio_se_pierde_antes_de_pagar_no_hay_alta_ni_cobro() {
+    struct SinReserva(bool);
+    impl Sitios for SinReserva {
+        fn proponer(&mut self, _: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+            Some(None)
+        }
+        fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
+            self.0 = true;
+            None
+        }
+    }
+
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SinReserva(false), SinMundo);
+    let saldo = |a: &Asentamiento| asentamiento::recurso::TODOS.iter().map(|&rec| a.almacen.cantidad(rec)).collect::<Vec<_>>();
+    let antes = (saldo(&a), a.siguiente_edificio, a.edificios.len());
+    let mut eventos = Vec::new();
+    let mut x = exterior!(&r, s, w);
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut eventos), Err(ErrorObra::SinSitio));
+    assert!(s.0);
+    assert!(eventos.is_empty());
+    assert_eq!((saldo(&a), a.siguiente_edificio, a.edificios.len()), antes);
+}
+
+#[test]
+fn quitar_de_la_cola_con_el_almacen_lleno_no_pasa_del_tope() {
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    ocupar_cuadrillas(&mut a, &r);
+    let mut x = exterior!(&r, s, w);
+    let id = a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]).unwrap();
+    a.almacen.agregar(Recurso::Madera, a.almacen.espacio(Recurso::Madera));
+    let lleno = a.almacen.clone();
+    a.quitar_de_cola(&r, id).unwrap();
+    assert_eq!(a.almacen.cantidad(Recurso::Madera), lleno.cantidad(Recurso::Madera));
+    let tras = a.almacen.clone();
+    assert_eq!(a.quitar_de_cola(&r, id), Err(ErrorObra::NoExiste));
+    assert_eq!(a.almacen, tras);
+}
+
+#[test]
+fn sin_recursos_no_se_consulta_el_suelo_ni_nace_nada() {
+    struct SinConsulta;
+    impl Sitios for SinConsulta {
+        fn proponer(&mut self, _: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+            panic!("se propuso una obra sin fondos")
+        }
+        fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
+            panic!("se reservó una obra sin fondos")
+        }
+    }
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SinConsulta, SinMundo);
+    a.almacen.poner(Recurso::Madera, 0);
+    let antes = a.clone();
+    let mut x = exterior!(&r, s, w);
+    let mut ev = vec![];
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Barracon, &mut ev), Err(ErrorObra::RecursosInsuficientes));
+    assert!(ev.is_empty());
+    assert_eq!(a, antes);
+}
+
+#[test]
+fn una_plaza_destruida_no_acaba_obras_ni_produce() {
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
+    let mut x = exterior!(&r, s, w);
+    let id = a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]).unwrap();
+    let fin = a.edificio(id).unwrap().completa_en.unwrap();
+    a.destruido = true;
+    let antes = a.clone();
+    assert!(a.cumplir_fines(fin, &mut x).is_empty());
+    assert!(a.avanzar_minuto(fin, &mut x).is_empty());
+    assert_eq!(a, antes);
 }

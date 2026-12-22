@@ -62,10 +62,10 @@ trazo válido: «un recinto que no se puede cerrar no es un recinto»). Determin
 
 ```
 internos := las piezas de la ciudad;  centro := el Centro Urbano (si no hay → error SinCentroUrbano)
-red := la red de calles de la ciudad SIN recintos: el trazo se calcula sobre la ciudad, no sobre sí mismo (y una ampliación no ve el anillo viejo como muro)
+red := la red de calles de la ciudad tal como está, con sus recintos; en una ampliación el anillo viejo (muros y puertas) cuenta como núcleo, así que queda dentro del nuevo
 
 1. vetadas := celdas de granjas y corrales;  vetadasConMargen := dilatar(vetadas, 1)
-2. núcleoBruto := celdas de las piezas urbanas (no afueras) ∪ celdas de CALLE (nunca caminos: un camino rural arrastraría la región hasta las granjas),
+2. núcleoBruto := celdas de las piezas urbanas (no afueras) ∪ celdas de los recintos anteriores ∪ celdas de CALLE (nunca caminos: un camino rural arrastraría la región hasta las granjas),
                   todo menos vetadasConMargen
    núcleo := componente conexa (vecindad 4) de núcleoBruto que contiene al Centro Urbano;  si vacío → error NoSePuedeCerrar
 3-5. semilla := núcleo
@@ -127,7 +127,7 @@ crear Recinto { nivel, celdas: trazo.celdas, avance: −1, comprometidoEn }
 
 - **Comprometer es gratis.** Lo que cuesta es levantarlo, celda a celda (§5). Así «anillo a medio cerrar» es un estado normal y visible.
 - **Consulta de presupuesto** (sin comprometer): el mismo trazo con sus celdas, puertas, torres, coste, área y extramuros. Hace falta porque el nº de puertas es irreversible y se enseña antes de pagar.
-- **`contiene_a(nuevo, anterior)`**: ninguna celda del anillo nuevo coincide con una del viejo, y un flood fill desde fuera del anillo nuevo no llega a ninguna del viejo sin cruzar el muro nuevo. Es el invariante «el área encerrada nunca decrece». Calcar el anillo no es ampliar. Si la ciudad solo ha crecido por un lado, el anillo nuevo coincide con el viejo en los otros y la ampliación se rechaza (en la práctica hace falta haber crecido por todos los lados).
+- **`contiene_a(nuevo, anterior)`**: ninguna celda del anillo nuevo coincide con una del viejo, y un flood fill desde fuera del anillo nuevo no llega a ninguna del viejo sin cruzar el muro nuevo. Es el invariante «el área encerrada nunca decrece». Calcar el anillo no es ampliar. Si la ciudad solo ha crecido por un lado, en los otros el anillo nuevo pasa justo por fuera del viejo (desde el 2026-12-22; antes coincidía con él y la ampliación se rechazaba). Se sigue rechazando cuando una granja, un corral o un edificio pegados al anillo viejo no dejan sitio al nuevo.
 - **Extramuros** = edificios urbanos (no granja/corral) con alguna celda fuera del interior del recinto.
 - El interior de un recinto ya congelado es `interior_de` (§3); da el mismo número en cualquier instante posterior (el anillo no cambia).
 - Un recinto se puede comprometer **directamente en cualquier nivel permitido por su gate** (el esquema acepta 1, 2 o 3) pagando la tarifa acumulada de ese nivel (§5, §11), sin pasar por los anteriores. Es intencional (2026-10-10): permite defenderse antes con lo que se pueda, o levantar la muralla más tarde con la ciudad más grande. Por la tarifa acumulada (Q4) saltarse niveles **no** sale más barato que subirlos uno a uno.

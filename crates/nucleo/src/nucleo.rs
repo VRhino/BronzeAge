@@ -255,7 +255,7 @@ pub struct Nucleo {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Paso {
-    Peticion(Instante, Peticion),
+    Peticion(Instante, Box<Peticion>),
     Avance(Instante),
 }
 
@@ -330,7 +330,7 @@ impl Nucleo {
     pub(crate) fn seguir(&mut self, paso: Paso) -> Option<Respuesta> {
         match paso {
             Paso::Peticion(t, p) => {
-                let r = self.aplicar_interno(t, p, None);
+                let r = self.aplicar_interno(t, *p, None);
                 self.retiradas.clear();
                 Some(r)
             }
@@ -923,9 +923,14 @@ impl Nucleo {
         r
     }
 
+    pub(crate) fn duplicada(&mut self, actor: &str, peticion_id: &str) -> Option<Respuesta> {
+        let r = self.estado.duplicada(actor, peticion_id)?;
+        self.metricas.ordenes_duplicadas += 1;
+        Some(r)
+    }
+
     fn aplicar_interno(&mut self, t: Instante, p: Peticion, precalculado: Option<Option<Camino>>) -> Respuesta {
-        if let Some(r) = self.estado.duplicada(&p.actor, &p.peticion_id) {
-            self.metricas.ordenes_duplicadas += 1;
+        if let Some(r) = self.duplicada(&p.actor, &p.peticion_id) {
             return r;
         }
         let t = t.max(self.estado.ahora);
@@ -959,7 +964,7 @@ impl Nucleo {
                 self.estado.recordar(&p.actor, &p.peticion_id, r.version_tras, r.tipo_creadas, r.creadas.clone());
                 self.registrar(t, ENTRADA_PETICION, p.codificar());
                 if let Some(pasos) = &mut self.pasos {
-                    pasos.push(Paso::Peticion(t, p));
+                    pasos.push(Paso::Peticion(t, Box::new(p)));
                 }
             }
             Resultado::Rechazada { .. } => self.metricas.ordenes_rechazadas += 1,

@@ -546,12 +546,13 @@ mod pruebas {
         assert_eq!(comprobar(&v, &re), ViolacionesCiudad { plazas: 1, ..Default::default() }, "una plaza recién fundada cumple todo");
         let c = v.urbe.ciudad();
         let mut piezas = c.piezas().to_vec();
-        let pieza = |id, col| Pieza { id, tipo: Tipo::Almacen as u8 as u16, categoria: Categoria::Generico, rol: Rol::Normal, rect: Rect::new(col, 0, 1, 1), rotado: false, ancla_llena: false, semilla_saturada: false };
-        piezas.push(pieza(50, 60));
+        let pieza = |id, (col, row)| Pieza { id, tipo: Tipo::Almacen as u8 as u16, categoria: Categoria::Generico, rol: Rol::Normal, rect: Rect::new(col, row, 1, 1), rotado: false, ancla_llena: false, semilla_saturada: false };
+        let rodeada = [(60, 0), (59, 0), (61, 0), (60, 1), (60, -1)];
+        piezas.extend((50..).zip(rodeada).map(|(id, celda)| pieza(id, celda)));
         v.urbe = Urbe::desde_ciudad(Ciudad::desde_partes(c.semilla(), *c.params(), trazado::LAYOUT_VERSION, piezas, vec![]).unwrap());
-        v.a.edificios.push(Edificio::nuevo(50, Tipo::Almacen, Estado::Activo));
+        (50..55).for_each(|id| v.a.edificios.push(Edificio::nuevo(id, Tipo::Almacen, Estado::Activo)));
         let o = comprobar(&v, &re);
-        assert_eq!((o.disco, o.sin_salida, o.solape, o.suelo, o.economia), (1, 1, 0, 0, 0), "{o:?}");
+        assert_eq!((o.disco, o.sin_salida, o.solape, o.suelo, o.economia), (5, 1, 0, 0, 0), "{o:?}");
         v.a.edificios.pop();
         assert_eq!(comprobar(&v, &re).economia, 1);
     }

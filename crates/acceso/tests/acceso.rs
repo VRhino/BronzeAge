@@ -557,3 +557,37 @@ async fn dt_28_una_rafaga_de_claves_malas_no_se_salta_el_tope() {
     }
     assert!(verificadas <= acceso::FALLOS_ANTES_DEL_FRENO, "{verificadas} verificaciones de Argon2");
 }
+
+#[tokio::test]
+async fn acc_02_03_el_respaldo_conserva_solo_las_sesiones_vigentes_al_reabrir() {
+    let dir = tempfile::tempdir().unwrap();
+    let copia = tempfile::tempdir().unwrap();
+    let a = Acceso::abrir(dir.path(), config()).unwrap();
+    a.registrar("ana", "una clave larga", Some("humanos")).await.unwrap();
+    let vieja = a.entrar_en("ana", "una clave larga", ahora_ms() - a.config().duracion_sesion_ms).await.unwrap();
+    let cerrada = a.entrar("ana", "una clave larga").await.unwrap();
+    let actual = a.entrar("ana", "una clave larga").await.unwrap();
+    assert!(a.cerrar_sesion(&cerrada.token).unwrap());
+    assert!(a.sesion(&vieja.token, vieja.expira_ms).is_none());
+    a.respaldar(copia.path()).unwrap();
+    let lineas = || std::fs::read_to_string(copia.path().join("sesiones.jsonl")).unwrap().lines().count();
+    assert_eq!(lineas(), 4);
+    let b = Acceso::abrir(copia.path(), config()).unwrap();
+    assert_eq!(lineas(), 1);
+    assert!(b.sesion(&actual.token, ahora_ms()).is_some());
+    assert!(b.sesion(&cerrada.token, ahora_ms()).is_none());
+    assert!(b.sesion(&vieja.token, ahora_ms()).is_none());
+}
+
+#[tokio::test]
+async fn acc_05_el_cambio_de_invitacion_es_temporal() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = Acceso::abrir(dir.path(), config()).unwrap();
+    a.cambiar_codigo_registro(Some(" nuevo ".into()));
+    assert_eq!(a.codigo_registro().as_deref(), Some("nuevo"));
+    a.registrar("ana", "una clave larga", Some("nuevo")).await.unwrap();
+    drop(a);
+    let b = Acceso::abrir(dir.path(), config()).unwrap();
+    assert_eq!(b.codigo_registro(), config().codigo_registro);
+    assert_eq!(b.cuentas(), 1);
+}

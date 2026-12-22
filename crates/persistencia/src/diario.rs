@@ -367,4 +367,22 @@ mod pruebas {
         println!("100.000 entradas, {bytes} bytes: escribir {escribir:?}, abrir e indexar {abrir:?}; página de las últimas 200 {:?} ({}), 1.000 hasta la mitad {:?} ({}), 200 desde el principio {:?} ({})", ultimas.0, ultimas.1, mitad.0, mitad.1, principio.0, principio.1);
         assert_eq!((ultimas.1, mitad.1, principio.1), (200, 1_000, 200));
     }
+
+    #[test]
+    fn una_clave_mayor_que_un_bloque_de_marcas_sale_entera() {
+        let dir = tempfile::tempdir().unwrap();
+        let (mut d, _) = Diario::abrir(dir.path(), 4 << 10, 0).unwrap();
+        for k in [1].into_iter().chain(std::iter::repeat_n(2, CADA as usize + 1)).chain([3, 4]) {
+            d.anadir(k, 0, b"x").unwrap();
+        }
+        d.confirmar().unwrap();
+        drop(d);
+        let (d, _) = Diario::abrir(dir.path(), 4 << 10, 3).unwrap();
+        assert_eq!(d.total(), CADA + 3);
+        for p in [d.pagina(Some(2), None, 2).unwrap(), d.pagina(None, Some(2), 2).unwrap()] {
+            assert!(p.mas_antiguas && p.mas_recientes);
+            assert_eq!(p.apuntes.len() as u64, CADA + 1);
+            assert!(p.apuntes.iter().all(|a| a.clave == 2));
+        }
+    }
 }

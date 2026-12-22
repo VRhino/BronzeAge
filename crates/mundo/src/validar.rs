@@ -277,6 +277,9 @@ fn parcelas(m: &Mundo, minima: i64) -> R<()> {
             return Err(ErrorMundo::ParcelaSinBosque { id: p.id.clone(), bosque_id: p.bosque_id.clone() });
         }
         let c = p.centro.ok_or_else(|| ErrorMundo::SinPosicion { coleccion: "parcelas", id: p.id.clone() })?;
+        if m.densidad_bosque_en(c.x, c.y).unwrap_or(0) == 0 {
+            return Err(ErrorMundo::ParcelaFueraDelBosque { id: p.id.clone(), posicion: (c.x, c.y) });
+        }
         let (gx, gy) = (c.x.div_euclid(minima), c.y.div_euclid(minima));
         for otra in (gx - 1..=gx + 1).flat_map(|x| (gy - 1..=gy + 1).map(move |y| (x, y))).filter_map(|k| rejilla.get(&k)).flatten() {
             let d = distancia(c, otra.centro.unwrap());

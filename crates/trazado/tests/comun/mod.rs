@@ -174,3 +174,6 @@ pub fn verificar(c: &Ciudad, radio_ul: i32) {
     }
 }
 
+pub fn sin_frente(c: &Ciudad) -> Vec<u32> {
+    c.piezas().iter().filter(|p| p.rol != Rol::Centro && !p.rect.adyacentes().into_iter().any(|x| c.es_calle(x) || c.es_camino(x))).map(|p| p.id).collect()
+}

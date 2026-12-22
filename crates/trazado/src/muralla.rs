@@ -144,20 +144,9 @@ fn se_llega_desde_fuera(muro: &[bool], objetivo: &[usize]) -> bool {
     objetivo.iter().any(|&i| alcanzadas[i])
 }
 
-pub fn trazar_recinto(ciudad: &Ciudad, p: &ParametrosMuralla, nivel: u8) -> Result<Trazo, ErrorMuralla> {
-    let centro: Vec<usize> = celdas_de_pieza(&ciudad.centro().ok_or(ErrorMuralla::SinCentroUrbano)?.rect);
-    let sin_recintos;
-    let base = if ciudad.recintos().is_empty() {
-        ciudad
-    } else {
-        sin_recintos = {
-            let mut c = ciudad.clone();
-            c.set_recintos(Vec::new());
-            c
-        };
-        &sin_recintos
-    };
-    let piezas = ciudad.piezas();
+pub fn trazar_recinto(base: &Ciudad, p: &ParametrosMuralla, nivel: u8) -> Result<Trazo, ErrorMuralla> {
+    let centro: Vec<usize> = celdas_de_pieza(&base.centro().ok_or(ErrorMuralla::SinCentroUrbano)?.rect);
+    let piezas = base.piezas();
     let por_pieza: Vec<Vec<usize>> = piezas.iter().map(|q| celdas_de_pieza(&q.rect)).collect();
     let afueras = |k: usize| piezas[k].categoria == Categoria::Afueras;
 
@@ -174,6 +163,7 @@ pub fn trazar_recinto(ciudad: &Ciudad, p: &ParametrosMuralla, nivel: u8) -> Resu
     for i in (0..CELDAS).filter(|&i| base.suelo.red[i] == CALLE && !vetadas[i]) {
         bruto[i] = true;
     }
+    base.recintos().iter().flat_map(|r| r.muros.iter().chain(&r.puertas)).filter_map(|&c| idx(c)).filter(|&i| !vetadas[i]).for_each(|i| bruto[i] = true);
     let mut semilla = inundar(centro.iter().copied(), |i| bruto[i]);
     if cuenta(&semilla) == 0 {
         return Err(ErrorMuralla::NoSePuedeCerrar);
@@ -584,7 +574,8 @@ fn enderezar_puertas(celdas: &mut Vec<CeldaMuro>, region: &mut Vec<bool>, muro: 
 
 fn sigue_conectada(base: &Ciudad, celdas: &[CeldaMuro], red_de_puertas: &[CeldaDeRed], tras_pieza: u32) -> bool {
     let mut c = base.clone();
-    c.set_recintos(vec![Recinto::desde_celdas(celdas, red_de_puertas, tras_pieza, false)]);
+    let nuevo = Recinto::desde_celdas(celdas, red_de_puertas, tras_pieza, false);
+    c.set_recintos(base.recintos().iter().cloned().chain([nuevo]).collect());
     let red = &c.suelo.red;
     let total = red.iter().filter(|&&r| r != 0).count();
     let una_pieza = red.iter().position(|&r| r != 0).is_none_or(|i| cuenta(&inundar([i], |n| red[n] != 0)) == total);

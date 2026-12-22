@@ -19,13 +19,13 @@ pub enum Estructura {
     Avanzada(u64),
 }
 
-struct Ocupada {
+pub(super) struct Ocupada {
     madre: u64,
-    estructura: EstructuraOcupable,
-    nivel: u32,
-    nivel_plaza: u32,
-    gravedad: u8,
-    punto: Punto,
+    pub(super) estructura: EstructuraOcupable,
+    pub(super) nivel: u32,
+    pub(super) nivel_plaza: u32,
+    pub(super) gravedad: u8,
+    pub(super) punto: Punto,
     huella: Mil,
 }
 
@@ -60,7 +60,7 @@ impl Defensa {
 impl Nucleo {
     pub(super) fn intentar_ocupacion(&mut self, plaza: u64, estructura: Estructura, gravedad: u8, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
-        let (faccion, nivel_plaza) = (a.faccion, a.economia.nivel);
+        let faccion = a.faccion;
         let Some((ocupable, nivel, punto)) = self.ocupable(plaza, estructura) else { return };
         if self.en_batalla(ocupable) {
             return;
@@ -73,7 +73,7 @@ impl Nucleo {
             let gana = self.pelear_intento(t, ocupable, gravedad, defensa);
             return self.concluir_intento(t, ocupable, gravedad, gana);
         }
-        let ap = self.apertura_de_intento(t, ocupable, nivel, nivel_plaza, gravedad, faccion, punto);
+        let ap = self.apertura_de_intento(t, plaza, ocupable, nivel, gravedad, punto);
         let batalla = self.abrir_batalla(t, ap);
         let empieza = self.estado.batallas.batallas[&batalla].convocatoria_hasta.unwrap_or(t);
         let mut datos = vec![("plaza", plaza as i64), ("batalla", batalla as i64), ("empiezaEn", empieza)];
@@ -272,7 +272,7 @@ impl Nucleo {
             return Err(rechazo(rechazos::COMBATE_SIN_ATACANTES, "sin soldados no hay con quién combatir: un héroe solo no recupera una estructura"));
         }
         let ap = match &destino {
-            Destino::Estructura(_, o) => self.apertura_contra_rebeldes(t, heroe, id, o.estructura, o.nivel, o.nivel_plaza, o.gravedad, o.punto, true),
+            Destino::Estructura(_, o) => self.apertura_contra_rebeldes(t, heroe, id, o, true),
             Destino::Plaza(nivel_reservado) => self.apertura_de_retoma(t, heroe, id, madre, *nivel_reservado, punto),
         };
         let batalla = self.abrir_batalla(t, ap);
@@ -293,7 +293,7 @@ impl Nucleo {
     pub(super) fn atacar_ocupada(&mut self, t: Instante, heroe: u64, columna: u64, estructura: Estructura, guerra: Option<(u32, u32)>) {
         let Some(o) = self.ocupada(estructura) else { return };
         if self.estado.reglas.batallas_en_unity {
-            let ap = self.apertura_contra_rebeldes(t, heroe, columna, o.estructura, o.nivel, o.nivel_plaza, o.gravedad, o.punto, false);
+            let ap = self.apertura_contra_rebeldes(t, heroe, columna, &o, false);
             return self.abrir_batalla_de_ataque(t, ap, guerra);
         }
         if let Some((a, b)) = guerra {

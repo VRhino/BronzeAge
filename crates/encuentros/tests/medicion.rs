@@ -28,7 +28,7 @@ fn medicion_rejilla() {
         let candidatas: usize = (0..1_000u64).map(|i| r.candidatos(i).len()).sum();
         let buscar = t.elapsed() / 1_000;
         let t = Instant::now();
-        let encuentros: usize = (0..1_000u64).map(|i| r.encuentros_de(i, &planes[i as usize], 2_000, Entradas::Todas).len()).sum();
+        let encuentros: usize = (0..1_000u64).map(|i| r.encuentros_de(i, &planes[i as usize], 2_000, Entradas::Todas, 0).len()).sum();
         let consultar = t.elapsed() / 1_000;
         let t = Instant::now();
         (0..1_000u64).for_each(|i| r.quitar(i));

@@ -430,6 +430,8 @@ impl Principal {
             Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el moderador ve la partida y no da órdenes", self.nucleo.version()))
         } else if servidor_de_batalla {
             Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el servidor de batalla arbitra y no da órdenes", self.nucleo.version()))
+        } else if let Some(r) = self.nucleo.duplicada(&cliente, &id) {
+            Err(r)
         } else {
             ordenes::traducir(&self.nucleo, &orden, &cliente, admin, bot)
         };

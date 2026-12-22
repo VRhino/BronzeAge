@@ -959,3 +959,52 @@ fn la_caravana_ajena_que_vuelve_de_tu_plaza_no_se_ve_a_traves_de_la_niebla() {
     assert_eq!(x.n.caravana(k).unwrap().estado, EstadoCaravana::Retornando);
     assert!(!mira_todo(&x.n, Perspectiva::Faccion(1), ana).contains_key(&(TipoEntidad::Caravana as i32, ids::caravana(k))), "a medio camino de casa, F1 ya no la ve");
 }
+
+#[test]
+fn al_mover_el_rectangulo_la_red_de_caminos_se_vuelve_a_mandar() {
+    use asentamiento::Recurso::{Cobre, Madera};
+    use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
+    let m = con_mundo!();
+    let mut x = escenario(m);
+    let (plaza, ana) = (x.plaza, x.ana);
+    let sitio = sitio_rico(&x.n, &m.0, 3, 2);
+    let col = x.n.crear_ejercito(x.n.ahora(), "bea", 2, sitio, 500, 100_000).unwrap();
+    x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
+    let suya = x.ok("bea", Comando::Fundar { ejercito: col }).creadas[0];
+    for p in [plaza, suya] {
+        x.ok("admin", Comando::DarRecursos { asentamiento: p, recurso: Madera, cantidad: 350_000 });
+        x.ok("admin", Comando::AnadirEdificio { asentamiento: p, tipo: asentamiento::catalogo::Tipo::Mercado });
+        x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: p, pausada: false });
+    }
+    let t = x.n.ahora() + 9 * 60 * MS_POR_MINUTO;
+    x.n.avanzar_hasta(t);
+    let k = x.ok("admin", Comando::CrearCaravana { asentamiento: suya }).creadas[0];
+    x.ok("admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
+    x.ok("admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
+    x.ok("admin", Comando::TerminarCaravana { caravana: k });
+    x.ok("admin", Comando::DarRecursos { asentamiento: suya, recurso: Cobre, cantidad: 100_000 });
+    let trueque = x.ok("admin", Comando::ProponerTrueque { a: suya, b: plaza, lineas_a: vec![(Cobre, 10_000)], lineas_b: vec![(Madera, 1_000)] }).creadas[0];
+    x.ok("admin", Comando::AceptarTrueque { acuerdo: trueque });
+    for _ in 0..(3 * 24 * 6) {
+        if x.n.caravana(k).is_some_and(|c| c.estado == EstadoCaravana::Retornando) {
+            break;
+        }
+        let t = x.n.ahora() + 10 * MS_POR_MINUTO;
+        x.n.avanzar_hasta(t);
+    }
+
+    let mirada = Mirada::de(&x.n, Perspectiva::Faccion(1));
+    let c = x.n.estado().asentamientos[&plaza].posicion;
+    let mut vistas = BTreeMap::new();
+    for min_x in (c.x - 60_000..c.x + 60_000).step_by(1_000) {
+        for lado in [6_000, 12_000, 24_000] {
+            let min = Punto::new(min_x, c.y - lado / 2);
+            let r = Rect { min, max: Punto::new(min.x + lado, min.y + lado) };
+            let Some(v) = mirada.contenido(Some(ana), r, &BTreeMap::new()).into_iter().find(|v| v.clave.0 == TipoEntidad::RedCaminos as i32) else { continue };
+            let sello = format!("{:?}", v.sello);
+            let cuerpo = v.cuerpo().expect("la red");
+            assert_eq!(vistas.entry(sello).or_insert_with(|| cuerpo.clone()), &cuerpo, "{r:?}: mismo sello con otras aristas");
+        }
+    }
+    assert!(vistas.len() > 1, "hay red a la vista");
+}

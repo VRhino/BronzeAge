@@ -313,12 +313,7 @@
      "crates/vision/src/tests.rs": 3
     },
     "12-clippy": {
-     "crates/contrato/src/parcial.rs": 1,
-     "crates/asentamiento/src/obras.rs": 1,
-     "crates/nucleo/src/nucleo/batallas.rs": 3,
-     "crates/nucleo/src/nucleo/encargos.rs": 2,
-     "crates/nucleo/src/nucleo.rs": 1,
-     "crates/nucleo/src/sesiones/ordenes/pruebas.rs": 1
+     "crates/nucleo/src/nucleo/encargos.rs": 2
     },
     "15-determinismo": {
      "crates/trazado/src/ciudad.rs": 3,
@@ -536,7 +531,7 @@
      "crates/cola/src/lib.rs": 2,
      "crates/servidor/src/trafico.rs": 1,
      "crates/lanzador/src/lib.rs": 1,
-     "crates/rutas/src/lib.rs": 2,
+     "crates/rutas/src/lib.rs": 1,
      "crates/acceso/src/lib.rs": 1,
      "crates/nucleo/src/nucleo/batallas.rs": 1,
      "crates/nucleo/src/nucleo/lugar.rs": 3,
@@ -547,12 +542,7 @@
      "crates/batch/src/armar.rs": 1
     },
     "12-clippy": {
-     "crates/asentamiento/src/obras.rs": 1,
-     "crates/contrato/src/parcial.rs": 1,
-     "crates/nucleo/src/nucleo/batallas.rs": 3,
-     "crates/nucleo/src/nucleo/encargos.rs": 2,
-     "crates/nucleo/src/nucleo.rs": 1,
-     "crates/nucleo/src/sesiones/ordenes/pruebas.rs": 1
+     "crates/nucleo/src/nucleo/encargos.rs": 2
     }
    },
    "version": "clippy 0.1.99 (b940084d7e 2026-09-28)"

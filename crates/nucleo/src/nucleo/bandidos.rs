@@ -456,10 +456,10 @@ impl Nucleo {
         let (t, radio) = (self.estado.ahora, self.estado.reglas.economia.combate.bandidos.radio_ataque_caravana);
         let es_campamento = es_entidad_bandidos(entidad);
         let clave = cola::Clave { entidad, generacion: self.estado.generaciones.actual(entidad) };
-        for e in self.espacio.rejilla.encuentros_de(entidad, plan, radio, entradas) {
+        for e in self.espacio.rejilla.encuentros_de(entidad, plan, radio, entradas, t) {
             let pareja = if es_campamento { self.atrae_bandidos(e.otra) } else { es_entidad_bandidos(e.otra) };
             if pareja {
-                self.estado.cola.programar(e.instante.max(t), PRIO_BANDIDOS, clave, Carga::Encuentro { otra: e.otra, otra_generacion: e.otra_generacion });
+                self.estado.cola.programar(e.instante, PRIO_BANDIDOS, clave, Carga::Encuentro { otra: e.otra, otra_generacion: e.otra_generacion });
             }
         }
     }

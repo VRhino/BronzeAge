@@ -58,9 +58,14 @@ fn pb_punto(x: i64, y: i64) -> Option<pb::Punto> {
 }
 
 macro_rules! orden {
-    ($v:ident, $t:ident $(, $campo:ident : $valor:expr)* $(,)?) => {
-        Cuerpo::$v(pb::$t { $($campo: $valor,)* ..Default::default() })
+    ($v:ident, $t:ident $(,)?) => {
+        Cuerpo::$v(pb::$t::default())
     };
+    ($v:ident, $t:ident $(, $campo:ident : $valor:expr)+ $(,)?) => {{
+        let mut o = pb::$t::default();
+        $(o.$campo = $valor;)+
+        Cuerpo::$v(o)
+    }};
 }
 
 fn en(cuerpo: Cuerpo) -> pb::Orden {

@@ -126,7 +126,7 @@ impl Rejilla {
         self.apuntes.get(&entidad).map_or_else(Vec::new, |a| self.buscar(entidad, &a.indice))
     }
 
-    pub fn encuentros_de(&self, entidad: u64, plan: &Plan, radio: Mil, entradas: Entradas) -> Vec<Encuentro> {
+    pub fn encuentros_de(&self, entidad: u64, plan: &Plan, radio: Mil, entradas: Entradas, desde: Instante) -> Vec<Encuentro> {
         let mia = self.apuntes.get(&entidad).map_or(0, |a| a.huella);
         let mios = tramos_de(plan);
         let mut v: Vec<Encuentro> = self
@@ -136,7 +136,7 @@ impl Rejilla {
                 let a = &self.apuntes[&otra];
                 let radio = radio + mia + a.huella;
                 assert!(radio <= self.margen, "radio {radio} mayor que el margen de la rejilla ({})", self.margen);
-                let instante = primer_cruce(&mios, &a.tramos, radio, entradas)?;
+                let instante = primer_cruce(&mios, &a.tramos, radio, entradas, desde)?;
                 let (pa, pb) = (posicion(&mios, instante), posicion(&a.tramos, instante));
                 Some(Encuentro { otra, otra_generacion: a.generacion, instante, punto: Punto::new((pa.x + pb.x) >> 1, (pa.y + pb.y) >> 1) })
             })
@@ -264,15 +264,19 @@ fn avanzar(a: &[Tramo], b: &[Tramo], i: &mut usize, j: &mut usize) {
     }
 }
 
-fn primer_cruce(a: &[Tramo], b: &[Tramo], radio: Mil, entradas: Entradas) -> Option<Instante> {
-    let (inicio, existia) = (a.first()?.a.en, b.first()?.a.en <= a.first()?.a.en);
+fn primer_cruce(a: &[Tramo], b: &[Tramo], radio: Mil, entradas: Entradas, desde: Instante) -> Option<Instante> {
+    let inicio = a.first()?.a.en.max(desde);
+    let existia = b.first()?.a.en <= inicio;
     let (mut i, mut j) = (0, 0);
     let mut dentro = false;
     while i < a.len() && j < b.len() {
         match ventana(&a[i], &b[j]).zip((!cajas_separadas(&a[i], &b[j], radio)).then(|| intervalo_de_acercamiento(a[i], b[j], radio)).flatten()) {
             Some(((w0, w1), (primero, ultimo))) if primero <= w1.min(fin_de(a, i)).min(fin_de(b, j)) => {
-                let ya_juntas = dentro || (entradas == Entradas::Nuevas && existia && w0 == inicio);
-                if !(ya_juntas && primero == w0) {
+                if entradas == Entradas::Todas && primero < desde && desde <= ultimo {
+                    return Some(desde);
+                }
+                let ya_juntas = dentro || (entradas == Entradas::Nuevas && existia && w0 <= inicio);
+                if primero >= desde && !(ya_juntas && primero == w0) {
                     return Some(primero);
                 }
                 dentro = ultimo == w1;

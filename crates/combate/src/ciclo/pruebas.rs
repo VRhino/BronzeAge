@@ -921,3 +921,32 @@ fn medir_validar_y_aplicar_un_resultado() {
         eprintln!("{heroes} héroes, {} escuadras: validar {validar:?}, efectos {:?}", res.por_escuadra.len(), t.elapsed() / 100);
     }
 }
+
+#[test]
+fn bat_05_la_herida_sale_de_la_derrota_y_no_de_sobrevivir() {
+    let b = en_curso(CAMPAL);
+    for vivo in [true, false] {
+        for derrotado in [true, false] {
+            let mut res = resultado(&b);
+            for h in &mut res.por_heroe {
+                h.sobrevivio_al_cierre = vivo;
+                h.derrotado = Some(derrotado);
+            }
+            b.validar_resultado("srv", &res).unwrap();
+            assert_eq!(b.efectos_del_resultado(&res).heridos, if derrotado { vec![1, 2] } else { vec![] });
+        }
+    }
+}
+
+#[test]
+fn bat_08_repetir_intento_y_servidor_con_otros_datos_no_cambia_la_asignacion() {
+    let mut b = batalla(CAMPAL);
+    let mut a = asignacion("a1", "srv", 0, &[1]);
+    b.registrar_asignacion(r(), 2_000, a.clone()).unwrap();
+    let antes = b.clone();
+    a.instancia.puerto += 1;
+    a.revision += 1;
+    a.tokens.clear();
+    assert_eq!(b.registrar_asignacion(r(), 3_000, a), Ok(Efecto::SinCambios));
+    assert_eq!(antes, b);
+}

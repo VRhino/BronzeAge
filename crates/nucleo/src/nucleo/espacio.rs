@@ -222,9 +222,9 @@ impl Nucleo {
         self.espacio.rejilla.apuntar(entidad, g, &plan);
         let radio = self.estado.reglas.economia.militar.logistica.radio_encuentro;
         let clave = Clave { entidad, generacion: g };
-        for e in self.espacio.rejilla.encuentros_de(entidad, &plan, radio, entradas) {
+        for e in self.espacio.rejilla.encuentros_de(entidad, &plan, radio, entradas, t) {
             if self.interesa(entidad, e.otra) {
-                self.estado.cola.programar(e.instante.max(t), PRIORIDAD_ENCUENTROS, clave, Carga::Encuentro { otra: e.otra, otra_generacion: e.otra_generacion });
+                self.estado.cola.programar(e.instante, PRIORIDAD_ENCUENTROS, clave, Carga::Encuentro { otra: e.otra, otra_generacion: e.otra_generacion });
             }
         }
         if self.atrae_bandidos(entidad) {

@@ -44,10 +44,14 @@ struct AtraccionMemo {
 }
 
 impl Nucleo {
+    pub(crate) fn columna_de_caravana(&self, c: &Caravana) -> Option<&Ejercito> {
+        (c.estado == EstadoCaravana::Adjunta).then(|| self.estado.ejercitos.values().find(|e| e.caravanas_adjuntas.contains(&c.id))).flatten()
+    }
+
     pub fn posicion_de_caravana(&self, id: u64, t: Instante) -> Option<Punto> {
         let c = self.estado.comercio.caravana(id)?;
         Some(match c.estado {
-            EstadoCaravana::Adjunta => self.estado.ejercitos.values().find(|e| e.caravanas_adjuntas.contains(&id)).map_or(c.posicion, |e| e.posicion_en(t)),
+            EstadoCaravana::Adjunta => self.columna_de_caravana(c).map_or(c.posicion, |e| e.posicion_en(t)),
             EstadoCaravana::EnBatalla => c.posicion,
             _ => c.posicion_en(t),
         })
