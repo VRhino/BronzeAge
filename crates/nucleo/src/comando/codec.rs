@@ -1038,6 +1038,21 @@ impl Peticion {
                 w.u8(recurso_a_u8(*recurso));
                 w.opt_i64(*cantidad);
             }
+            Comando::DescargarCaravana { ejercito, caravana, asentamiento, recurso, cantidad } => {
+                w.u8(EXTENDIDO);
+                w.u8(80);
+                w.u64(*ejercito);
+                w.u64(*caravana);
+                w.u64(*asentamiento);
+                w.u8(recurso_a_u8(*recurso));
+                w.i64(*cantidad);
+            }
+            Comando::RecuperarEscolta { caravana, heroe } => {
+                w.u8(EXTENDIDO);
+                w.u8(82);
+                w.u64(*caravana);
+                w.u64(*heroe);
+            }
             Comando::Desbloquear { heroe, otro } => {
                 w.u8(EXTENDIDO);
                 w.u8(77);
@@ -2032,6 +2047,8 @@ impl Peticion {
                 79 => Comando::SofocarLevantamiento { heroe: r.u64()?, asentamiento: r.u64()? },
                 78 => Comando::Desechar { heroe: r.u64()?, caravana: r.opt_u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.opt_i64()? },
                 77 => Comando::Desbloquear { heroe: r.u64()?, otro: r.u64()? },
+                80 => Comando::DescargarCaravana { ejercito: r.u64()?, caravana: r.u64()?, asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
+                82 => Comando::RecuperarEscolta { caravana: r.u64()?, heroe: r.u64()? },
                 65 => Comando::CelebrarFiesta { asentamiento: r.u64()?, fiesta: *Fiesta::TODAS.get(r.u8()? as usize).ok_or(ErrorFormato("fiesta desconocida"))? },
                 66 => Comando::InvitarAGrupo { heroe: r.u64()?, nombre: r.texto()? },
                 67 => Comando::ResponderInvitacionGrupo { heroe: r.u64()?, grupo: r.u64()?, si: r.bool()? },

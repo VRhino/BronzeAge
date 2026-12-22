@@ -18,7 +18,7 @@ pub(super) fn rechazo_de_columna(e: ErrorColumna) -> (&'static str, &'static str
         ErrorColumna::YaVasEnEsaColumna => (COLUMNA_YA_VAS_EN_ELLA, "ya vas en esa columna"),
         ErrorColumna::NoAdmite => (COLUMNA_NO_ADMITE, "esa columna no admite a nadie más"),
         ErrorColumna::NoHayEjercito => (COLUMNA_NO_ES_EJERCITO, "solo se une a un ejército o a una formación"),
-        ErrorColumna::SoloUnaPersonal => (COLUMNA_SOLO_UNA_PERSONAL, "solo se une una columna personal sin formación"),
+        ErrorColumna::SoloUnaPersonal => (COLUMNA_SOLO_UNA_PERSONAL, "una columna en formación no se une a otra"),
         ErrorColumna::OtraFaccion => (COLUMNA_OTRA_FACCION, "un ejército lo componen ciudadanos de una sola Facción"),
         ErrorColumna::Lejos => (COLUMNA_LEJOS, "hay que estar junto a la columna"),
         ErrorColumna::NoPregunta => (COLUMNA_NO_PREGUNTA, "la política de esa columna no es preguntar: no hay a quién pedir permiso"),

@@ -317,8 +317,8 @@ impl Nucleo {
         }
     }
 
-    pub(super) fn pasar_a_ejercito(&mut self, convocatoria: u64, ejercito: u64) {
-        let (antes, ahora) = (Objetivo::Convocatoria(convocatoria), Objetivo::Ejercito(ejercito));
+    pub(super) fn pasar_a_ejercito(&mut self, antes: Objetivo, ejercito: u64) {
+        let ahora = Objetivo::Ejercito(ejercito);
         let mut cambiados = Vec::new();
         for c in self.estado.contratos.contratos.values_mut() {
             let mut cambia = false;

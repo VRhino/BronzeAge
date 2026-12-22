@@ -439,9 +439,13 @@ impl Caravana {
                 return Err(ErrorCaravana::EscoltaInvalida);
             }
         }
+        Ok(self.sacar_escolta(heroe, ids))
+    }
+
+    pub fn sacar_escolta(&mut self, heroe: HeroeId, ids: Option<&[EscuadraId]>) -> Vec<Escuadra> {
         let (quitadas, quedan): (Vec<_>, Vec<_>) = std::mem::take(&mut self.escolta).into_iter().partition(|e| e.heroe == heroe && ids.is_none_or(|ids| ids.contains(&e.id)));
         self.escolta = quedan;
-        Ok(quitadas)
+        quitadas
     }
 
     pub fn preparar(&mut self, r: &ReglasFlota, p: Lanzamiento, almacen: &mut Almacen, ahora: Instante) -> Result<Preparacion, ErrorCaravana> {

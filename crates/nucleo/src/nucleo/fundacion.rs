@@ -136,6 +136,7 @@ impl Nucleo {
                 | Comando::Guarnecer { .. }
                 | Comando::GuarnecerAvanzada { .. }
                 | Comando::UnirseEnCampo { .. }
+                | Comando::ResponderPeticionDeUnion { .. }
                 | Comando::SepararseDelEjercito { .. }
                 | Comando::CederLiderazgo { .. }
                 | Comando::OrganizarEjercito { .. }

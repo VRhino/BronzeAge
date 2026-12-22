@@ -1126,6 +1126,7 @@ impl Nucleo {
             | Comando::GuardarEnAlmacenPersonal { .. }
             | Comando::SacarDelAlmacenPersonal { .. }
             | Comando::CargarCaravana { .. }
+            | Comando::DescargarCaravana { .. }
             | Comando::ReclamarCaravana { .. }
             | Comando::SoltarCaravana { .. }
             | Comando::CargarDePlaza { .. }
@@ -1282,6 +1283,7 @@ impl Nucleo {
             | Comando::PasarAViveres { .. }
             | Comando::AsignarEscolta { .. }
             | Comando::QuitarEscolta { .. }
+            | Comando::RecuperarEscolta { .. }
             | Comando::Desconectarse { .. }
             | Comando::CerrarSesion { .. }
             | Comando::Conectarse { .. }

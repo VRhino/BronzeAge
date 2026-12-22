@@ -595,6 +595,27 @@ fn unirse_en_campo_funde_la_columna_con_lo_que_lleva_y_cada_condicion_tiene_su_r
 }
 
 #[test]
+fn un_ejercito_se_une_a_otro_por_orden_de_su_lider_y_manda_el_del_que_acepta() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let ((a, ej, _), (b, per, _)) = ejercito_y_viajero(&mut e, Politica::Preguntar);
+    let (c, ic) = e.con_levas("carla", 0);
+    let ej2 = e.ok("carla", Comando::SalirDelCampamento { campamento: 0, heroe: c, escuadras: ic.clone(), carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None }).creadas[0];
+    e.ok("beto", Comando::UnirseEnCampo { heroe: b, ejercito: ej2 });
+    assert!(e.n.ejercito(per).is_none());
+    assert_eq!(e.rechazada("beto", Comando::UnirseEnCampo { heroe: b, ejercito: ej }), rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder lleva su ejército a otro");
+    e.ok("carla", Comando::UnirseEnCampo { heroe: c, ejercito: ej });
+    assert!(e.n.ejercito(ej2).is_some(), "preguntar no une todavía");
+    e.ok("ana", Comando::ResponderPeticionDeUnion { heroe: a, ejercito: ej, solicitante: c, aceptar: true });
+    assert!(e.n.ejercito(ej2).is_none(), "el ejército que se une desaparece");
+    let col = &e.ejercito(ej).columna;
+    assert_eq!((col.lider, col.participantes.iter().map(|p| p.heroe).collect::<Vec<_>>()), (a, vec![a, c, b]));
+    assert!(ic.iter().all(|&s| e.escuadra(c, s).contenedor == Contenedor::Ejercito(ej)));
+    let hb = e.n.heroe(b).unwrap();
+    assert_eq!((hb.columna, hb.heroe.presencia.ubicacion), (Some(ej), Ubicacion::Columna(ej)));
+}
+
+#[test]
 fn con_preguntar_la_peticion_vive_diez_segundos_y_el_silencio_es_un_no() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);

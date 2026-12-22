@@ -101,6 +101,7 @@ impl Nucleo {
             | Comando::DejarEnPueblo { .. }
             | Comando::RepostarEnAvanzada { .. }
             | Comando::CargarCaravana { .. }
+            | Comando::DescargarCaravana { .. }
             | Comando::DepositarEnAvanzada { .. }
             | Comando::AceptarMision { .. }
             | Comando::EquiparObjeto { .. }
@@ -188,6 +189,7 @@ impl Nucleo {
             | Comando::RetirarGuarnicion { .. }
             | Comando::PasarAViveres { .. }
             | Comando::QuitarEscolta { .. }
+            | Comando::RecuperarEscolta { .. }
             | Comando::AnadirMercenarioACaravana { .. }
             | Comando::QuitarMercenarioDeCaravana { .. }
             | Comando::Desconectarse { .. }

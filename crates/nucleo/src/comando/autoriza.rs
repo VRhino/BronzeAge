@@ -138,6 +138,7 @@ impl Comando {
             | Comando::PasarAViveres { .. }
             | Comando::AsignarEscolta { .. }
             | Comando::QuitarEscolta { .. }
+            | Comando::RecuperarEscolta { .. }
             | Comando::AnadirMercenarioACaravana { .. }
             | Comando::QuitarMercenarioDeCaravana { .. }
             | Comando::EntrarEnCaravana { .. }
@@ -336,7 +337,8 @@ impl Comando {
             | Comando::EntregarMateriales { .. }
             | Comando::EntregarMaterialesAAvanzada { .. }
             | Comando::DepositarEnAvanzada { .. }
-            | Comando::CargarCaravana { .. } => ParticipanteDeLaColumna,
+            | Comando::CargarCaravana { .. }
+            | Comando::DescargarCaravana { .. } => ParticipanteDeLaColumna,
         }
     }
 
@@ -473,7 +475,7 @@ impl Comando {
                 i.heroes.push(*heroe);
                 i.avanzadas.push(*avanzada);
             }
-            Comando::CargarCaravana { ejercito, caravana, asentamiento, .. } => {
+            Comando::CargarCaravana { ejercito, caravana, asentamiento, .. } | Comando::DescargarCaravana { ejercito, caravana, asentamiento, .. } => {
                 i.ejercitos.push(*ejercito);
                 i.caravanas.push(*caravana);
                 i.asentamientos.push(*asentamiento);
@@ -596,7 +598,7 @@ impl Comando {
                 i.ejercitos.push(*ejercito);
             }
             Comando::ResponderMudanzaAlFundar { heroe, .. } | Comando::CancelarFundacionPendiente { heroe } => i.heroes.push(*heroe),
-            Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } | Comando::EntrarEnCaravana { heroe, caravana } => {
+            Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } | Comando::RecuperarEscolta { caravana, heroe } | Comando::EntrarEnCaravana { heroe, caravana } => {
                 i.heroes.push(*heroe);
                 i.caravanas.push(*caravana);
             }

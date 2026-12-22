@@ -145,7 +145,11 @@ impl Nucleo {
     }
 
     pub(in crate::nucleo) fn convocatoria_parte(&mut self, convocatoria: u64, ejercito: u64) {
-        self.pasar_a_ejercito(convocatoria, ejercito)
+        self.pasar_a_ejercito(Objetivo::Convocatoria(convocatoria), ejercito)
+    }
+
+    pub(in crate::nucleo) fn ejercito_absorbido(&mut self, absorbido: u64, ejercito: u64) {
+        self.pasar_a_ejercito(Objetivo::Ejercito(absorbido), ejercito)
     }
 
     pub(in crate::nucleo) fn campana(&mut self, t: Instante, siguieron: &[u64], objetivo: Objetivo) {

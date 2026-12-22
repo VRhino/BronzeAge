@@ -459,6 +459,7 @@ impl Ctx<'_> {
             Cuerpo::RetirarGuarnicion(o) => Comando::RetirarGuarnicion { heroe: self.mi_heroe()?, escuadra: self.escuadra(&o.squad_id)? },
             Cuerpo::PasarAViveres(o) => Comando::PasarAViveres { heroe: self.mi_heroe()?, cantidad: o.cantidad },
             Cuerpo::AsignarEscolta(o) => Comando::AsignarEscolta { caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)?, escuadras: self.escuadras(&o.escuadron_ids)? },
+            Cuerpo::RecuperarEscolta(o) => Comando::RecuperarEscolta { caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::QuitarEscolta(o) => {
                 let escuadras = if o.escuadron_ids.is_empty() { None } else { Some(self.escuadras(&o.escuadron_ids)?) };
                 Comando::QuitarEscolta { caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)?, escuadras }
@@ -966,6 +967,13 @@ impl Ctx<'_> {
 
             Cuerpo::GuardarEnAlmacenPersonal(o) => Comando::GuardarEnAlmacenPersonal { heroe: self.mi_heroe()?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad },
             Cuerpo::SacarDelAlmacenPersonal(o) => Comando::SacarDelAlmacenPersonal { heroe: self.mi_heroe()?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad },
+            Cuerpo::DescargarCaravana(o) => Comando::DescargarCaravana {
+                ejercito: self.ejercito(&o.ejercito_id)?,
+                caravana: self.caravana(&o.caravana_id)?,
+                asentamiento: self.plaza(&o.asentamiento_id)?,
+                recurso: self.recurso(&o.recurso)?,
+                cantidad: o.cantidad,
+            },
             Cuerpo::CargarCaravana(o) => Comando::CargarCaravana {
                 ejercito: self.ejercito(&o.ejercito_id)?,
                 caravana: self.caravana(&o.caravana_id)?,

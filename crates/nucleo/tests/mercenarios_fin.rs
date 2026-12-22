@@ -478,6 +478,25 @@ fn va_en(n: &Nucleo, columna: u64) -> Vec<u64> {
 }
 
 #[test]
+fn el_marcado_sigue_con_su_orden_cuando_su_ejercito_se_une_a_otro() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (rey, bot) = (e.rey, e.bot("bot-1"));
+    let (_, destino) = al_mando_de_un_ejercito(&mut e, "capi");
+    let (otro, propio) = al_mando_de_un_ejercito(&mut e, "otro");
+    assert!(e.contratar(rey, bot, Trabajo::Temporal, Some(1)).aceptada());
+    mc::ok(&mut e.n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![bot], tipo: TipoOrden::Unirse, objetivo: Objetivo::Ejercito(propio) });
+    e.n.avanzar_hasta(e.n.ahora());
+    assert_eq!(va_en(&e.n, propio), vec![otro, bot]);
+
+    mc::ok(&mut e.n, "otro", Comando::UnirseEnCampo { heroe: otro, ejercito: destino });
+    e.n.avanzar_hasta(e.n.ahora());
+    assert!(va_en(&e.n, destino).contains(&bot));
+    let orden = mc::contrato(&e.n, bot).and_then(|c| c.orden).expect("sigue con su orden");
+    assert_eq!((orden.tipo, orden.objetivo), (TipoOrden::Unirse, Objetivo::Ejercito(destino)));
+}
+
+#[test]
 fn la_plaza_veta_a_un_permanente_residente_y_este_vuelve_a_su_campamento_con_el_contrato() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);

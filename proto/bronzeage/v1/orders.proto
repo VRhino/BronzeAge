@@ -287,6 +287,14 @@ message OrdenCancelarObra {
   string obra_id = 2;
 }
 
+message OrdenDescargarCaravana {
+  string ejercito_id = 1;
+  string caravana_id = 2;
+  string asentamiento_id = 3;
+  string recurso = 4;
+  sint64 cantidad = 5;
+}
+
 message OrdenCargarCaravana {
   string ejercito_id = 1;
   string caravana_id = 2;
@@ -1174,6 +1182,11 @@ message OrdenEntrarEnCaravana {
   string caravana_id = 2;
 }
 
+message OrdenRecuperarEscolta {
+  string caravana_id = 1;
+  string heroe_id = 2;
+}
+
 message OrdenQuitarEscolta {
   string caravana_id = 1;
   string heroe_id = 2;
@@ -1871,6 +1884,8 @@ message Orden {
     OrdenBloquear bloquear = 268;
     OrdenDesechar desechar = 270;
     OrdenSofocarLevantamiento sofocar_levantamiento = 271;
+    OrdenDescargarCaravana descargar_caravana = 272;
+    OrdenRecuperarEscolta recuperar_escolta = 274;
     OrdenDesbloquear desbloquear = 269;
   }
   reserved 146;

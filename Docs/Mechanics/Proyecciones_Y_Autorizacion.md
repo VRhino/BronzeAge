@@ -373,6 +373,7 @@ Las **242 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 |---|---|---|---|
 | `adjuntar_caravana` | `AdjuntarCaravana` | el Líder de la columna | a la puerta de la caravana |
 | `cargar_caravana` | `CargarCaravana` | un participante de la columna | la caravana adjunta (`caravana.no_esta_adjunta`), a la puerta (`radioPuerta`) de una plaza de su Facción (`caravana.plaza_ajena`); hasta lo que le cabe (`caravana.sin_capacidad`) |
+| `descargar_caravana` | `DescargarCaravana` | un participante de la columna | las mismas condiciones que la carga; hasta lo que lleva la caravana y lo que cabe en el almacén (`caravana.nada_que_mover`, `almacen.sin_sitio`) |
 | `comerciar_en_plaza` | `ComerciarEnPlaza` | el Líder de la columna | a la puerta de la plaza de la orden |
 | `depositar_en_avanzada` | `DepositarEnAvanzada` | un participante de la columna | a la puerta de la avanzada operativa, o un participante de la cuenta dentro de ella con la columna (2026-11-07) |
 | `entregar_de_caravana` | `EntregarDeCaravana` | un participante de la columna | la caravana adjunta, a la puerta de la plaza B |
@@ -448,6 +449,7 @@ Las **242 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `pasar_a_viveres` | `PasarAViveres` | la cuenta del héroe | el héroe es el Líder de su columna (`columna.solo_el_lider`) |
 | `perseguir` | `Perseguir` | la cuenta del héroe | el héroe es el Líder de su columna (`columna.solo_el_lider`) |
 | `quitar_escolta` | `QuitarEscolta` | la cuenta del héroe | las escuadras que él cedió |
+| `recuperar_escolta` | `RecuperarEscolta` | la cuenta del héroe | todas las suyas, esté donde esté la caravana; no en batalla (`caravana.no_disponible`) |
 | `reclamar_caravana` | `ReclamarCaravana` | la cuenta del héroe | a bordo de su columna, en mundo abierto, a `radioEncuentro` (`caravana.lejos`) de la Caravana de Fundación de su Facción (`caravana.faccion_ajena`) que vuelve sola (`caravana.no_reclamable`); su columna personal pasa a ser un ejército (5G-b) |
 | `reclutar_en_campamento` | `ReclutarEnCampamento` | la cuenta del héroe | dentro del campamento o a su puerta |
 | `reclutar_tropa` | `ReclutarTropa` | la cuenta del héroe | dentro de la plaza; residente (todo) o de la Facción dueña sin veto: escuadra nueva, que va a la columna con la que entró (`heroe.sin_columna`, `liderazgo.superado`), y reponer; con el reclutamiento cerrado a los ciudadanos, solo reponer (`reclutamiento.solo_reponer`) (2026-11-10) |
