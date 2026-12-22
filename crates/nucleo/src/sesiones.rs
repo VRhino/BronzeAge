@@ -257,7 +257,7 @@ impl Principal {
             self.reiniciar(i);
             return;
         }
-        if !fila.recuperar || fila.tx.capacity() <= fila.pendientes.len() {
+        if !fila.recuperar || fila.tx.capacity() <= fila.pendientes.len().max(FILA_DE_ENCARGOS / 2) {
             return;
         }
         let replica = Encargo::Replica(Box::new(self.nucleo.replica()));
@@ -1119,6 +1119,24 @@ mod pruebas {
         assert!(matches!(rx.try_recv(), Ok(Encargo::Replica(_))));
         assert!(matches!(rx.try_recv(), Ok(Encargo::AvisoDeReloj)));
         assert!(libre, "el envío seguía pendiente al liberar una plaza");
+    }
+
+    #[test]
+    fn una_fila_llena_no_se_vuelve_a_llenar_de_replicas() {
+        let (mut p, mut rx) = principal_de_prueba();
+        for _ in 0..=FILA_DE_ENCARGOS {
+            p.encargar(0, Encargo::AvisoDeReloj);
+        }
+        for _ in 0..FILA_DE_ENCARGOS / 2 {
+            rx.try_recv().unwrap();
+            p.recuperar_fila(0);
+        }
+        assert!(p.repartidores[0].recuperar, "con media fila por delante todavía no se rehace");
+        rx.try_recv().unwrap();
+        p.recuperar_fila(0);
+        assert!(!p.repartidores[0].recuperar);
+        let resto: Vec<Encargo> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        assert_eq!(resto.iter().filter(|e| matches!(e, Encargo::Replica(_))).count(), 1);
     }
 
     #[test]
