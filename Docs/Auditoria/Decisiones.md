@@ -93,3 +93,11 @@ Acuerdos del 20 de diciembre tras revisar [la propuesta de la criba](Criba_de_Ca
 - En fase 6 revisar por este orden el inventario transversal, la lógica compartida, el código muerto y los antipatrones, la simplificación de funciones y estructuras, la documentación y la reducción global del 99 % de comentarios con las excepciones revisadas. Verificar equivalencia y rendimiento en cada tanda. Mantener la validación integral de fase 7.
 - Conservar las decisiones en Mechanics o en el registro correspondiente antes de eliminar comentarios. Separar los commits editoriales. Si las excepciones impiden alcanzar el objetivo, presentar el desfase a Víctor. No alterar reglas, formatos o API bajo una etiqueta de limpieza.
 - El cierre exige enlazar resolución o conservación justificada por caso y contabilizar aparte lo aplazado, lo no medido y lo que carece de ficha. Se mantienen la criba funcional y las deudas de diseño ya acordadas.
+
+## Fase 7 · Dudas de los informes (2026-12-22)
+
+- Un ejército en batalla sigue descubriendo Facciones. Se conserva.
+- Dos torres casi juntas donde se cierra el anillo de la muralla. Se conserva.
+- Las plazas, pozos y demás anclas vuelven a admitir vecinos cuando se libera sitio en la ciudad.
+- El servidor no arranca si hay cuentas y faltan los datos del mundo, ni si la partida tiene héroes de jugadores y no hay ninguna cuenta.
+- El mundo se guarda más a menudo, para que el arranque tras una caída repita menos.
