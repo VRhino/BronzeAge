@@ -1020,7 +1020,7 @@ fn reconciliar_una(n: &Nucleo, s: &mut Sesion, p: Perspectiva, vista: &Vista<'_>
         let cambio = |datos, reemplaza, campos| pb::Cambio { tipo: pb::TipoCambio::CambioActualiza as i32, entidad: x.clave.0, id: eid.clone(), datos: Some(datos), reemplaza, campos, ..Default::default() };
         match envio {
             contrato::parcial::Envio::Entera => cambios.push(cambio(e, true, Vec::new())),
-            contrato::parcial::Envio::Parcial(campos, datos) => cambios.push(cambio(datos, false, campos)),
+            contrato::parcial::Envio::Parcial(campos, datos) => cambios.push(cambio(*datos, false, campos)),
             contrato::parcial::Envio::Nada => {}
         }
         mapa.huellas.insert(x.clave, (huella, pasada, eid));

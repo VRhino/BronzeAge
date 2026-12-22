@@ -378,12 +378,12 @@ impl Asentamiento {
         true
     }
 
-    pub fn pausar_consumo(&mut self, r: &Reglas, recurso: Recurso, pausado: bool) -> Result<bool, ()> {
+    pub fn pausar_consumo(&mut self, r: &Reglas, recurso: Recurso, pausado: bool) -> Option<bool> {
         if !r.poblacion.bienes.iter().any(|b| b.recurso == recurso) {
-            return Err(());
+            return None;
         }
         if self.consumo_pausado.contains(&recurso) == pausado {
-            return Ok(false);
+            return Some(false);
         }
         if pausado {
             self.consumo_pausado.push(recurso);
@@ -392,7 +392,7 @@ impl Asentamiento {
         }
         let orden = |x: &Recurso| r.poblacion.bienes.iter().position(|b| b.recurso == *x);
         self.consumo_pausado.sort_by_key(orden);
-        Ok(true)
+        Some(true)
     }
 
     pub fn elegir_politica_alimentaria(&mut self, r: &Reglas, ahora: Instante, politica: PoliticaAlimentaria) -> Result<bool, Instante> {

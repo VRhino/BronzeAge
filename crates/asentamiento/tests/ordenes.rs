@@ -510,22 +510,22 @@ fn pausar_la_auto_construccion_y_las_recetas_es_idempotente() {
 fn pausar_el_consumo_vale_para_los_bienes_de_consumo_el_trigo_incluido_y_guarda_su_orden() {
     let r = Reglas::cargar();
     let mut a = Asentamiento::fundar(&r, 0, &[], 3);
-    assert_eq!(a.pausar_consumo(&r, Recurso::Madera, true), Err(()), "la madera no es un bien de consumo");
-    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, true), Ok(true));
-    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, true), Ok(false), "ya estaba pausado");
-    assert_eq!(a.pausar_consumo(&r, Recurso::Carne, true), Ok(true));
+    assert_eq!(a.pausar_consumo(&r, Recurso::Madera, true), None, "la madera no es un bien de consumo");
+    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, true), Some(true));
+    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, true), Some(false), "ya estaba pausado");
+    assert_eq!(a.pausar_consumo(&r, Recurso::Carne, true), Some(true));
     let orden: Vec<Recurso> = r.poblacion.bienes.iter().map(|b| b.recurso).filter(|x| [Recurso::Aceite, Recurso::Carne].contains(x)).collect();
     assert_eq!(a.consumo_pausado, orden, "en el orden de BIENES_DE_CONSUMO");
-    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, false), Ok(true));
+    assert_eq!(a.pausar_consumo(&r, Recurso::Aceite, false), Some(true));
     assert_eq!(a.consumo_pausado, vec![Recurso::Carne]);
-    assert_eq!(a.pausar_consumo(&r, Recurso::Trigo, true), Ok(true), "el trigo se pausa como los demás");
+    assert_eq!(a.pausar_consumo(&r, Recurso::Trigo, true), Some(true), "el trigo se pausa como los demás");
 }
 
 #[test]
 fn el_aceite_de_sesamo_se_pausa_como_los_demas_bienes_de_consumo() {
     let r = Reglas::cargar();
     let mut a = Asentamiento::fundar(&r, 0, &[], 3);
-    assert_eq!(a.pausar_consumo(&r, Recurso::AceiteSesamo, true), Ok(true));
+    assert_eq!(a.pausar_consumo(&r, Recurso::AceiteSesamo, true), Some(true));
     assert_eq!(a.consumo_pausado, vec![Recurso::AceiteSesamo]);
 }
 

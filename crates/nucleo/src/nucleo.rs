@@ -255,7 +255,7 @@ pub struct Nucleo {
 
 #[derive(Clone, Debug)]
 pub(crate) enum Paso {
-    Peticion(Instante, Peticion),
+    Peticion(Instante, Box<Peticion>),
     Avance(Instante),
 }
 
@@ -330,7 +330,7 @@ impl Nucleo {
     pub(crate) fn seguir(&mut self, paso: Paso) -> Option<Respuesta> {
         match paso {
             Paso::Peticion(t, p) => {
-                let r = self.aplicar_interno(t, p, None);
+                let r = self.aplicar_interno(t, *p, None);
                 self.retiradas.clear();
                 Some(r)
             }
@@ -964,7 +964,7 @@ impl Nucleo {
                 self.estado.recordar(&p.actor, &p.peticion_id, r.version_tras, r.tipo_creadas, r.creadas.clone());
                 self.registrar(t, ENTRADA_PETICION, p.codificar());
                 if let Some(pasos) = &mut self.pasos {
-                    pasos.push(Paso::Peticion(t, p));
+                    pasos.push(Paso::Peticion(t, Box::new(p)));
                 }
             }
             Resultado::Rechazada { .. } => self.metricas.ordenes_rechazadas += 1,

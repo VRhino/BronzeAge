@@ -16,7 +16,7 @@ pub struct Huella(Vec<(u32, u64)>);
 #[derive(Debug, PartialEq)]
 pub enum Envio {
     Entera,
-    Parcial(Vec<String>, Entidad),
+    Parcial(Vec<String>, Box<Entidad>),
     Nada,
 }
 
@@ -64,7 +64,7 @@ pub fn envio(antes: Option<&Huella>, e: &Entidad) -> (Huella, Envio) {
     let nombre = |n: u32| nombres()[&cuerpo][&n].clone();
     let mascara: Vec<String> = version.map(nombre).into_iter().chain(cambiados.iter().map(|&n| nombre(n))).collect();
     let datos: BTreeMap<u32, Vec<u8>> = campos.into_iter().filter(|(n, _)| Some(*n) == id || Some(*n) == version || cambiados.contains(n)).collect();
-    (ahora, Envio::Parcial(mascara, entidad(cuerpo, &datos)))
+    (ahora, Envio::Parcial(mascara, Box::new(entidad(cuerpo, &datos))))
 }
 
 pub fn aplicar(destino: &mut Cuerpo, datos: &Cuerpo, campos: &[String]) -> bool {

@@ -75,9 +75,7 @@ impl Nucleo {
             let gana = self.pelear_levantamiento(t, nivel_plaza, defensa);
             return self.concluir_levantamiento(t, plaza, gana);
         }
-        let gravedad = self.estado.reglas.economia.datos.orden.cadencias.gravedad(a.economia.orden.efectivo);
-        let campamentos = self.descontentos_de(plaza).filter_map(|id| self.estado.combate.bandidos.get(&id)).map(|c| c.nivel).collect();
-        let ap = self.apertura_de_levantamiento(t, plaza, nivel_plaza, gravedad, campamentos, faccion, punto);
+        let ap = self.apertura_de_levantamiento(t, plaza);
         let batalla = self.abrir_batalla(t, ap);
         let empieza = self.estado.batallas.batallas[&batalla].convocatoria_hasta.unwrap_or(t);
         let facciones = self.faccion_y_aliadas(faccion);

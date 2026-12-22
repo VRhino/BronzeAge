@@ -675,9 +675,9 @@ impl Nucleo {
             }
             Comando::PausarConsumo { recurso, pausado, .. } => {
                 match self.estado.asentamientos.get_mut(&id).expect("existe").economia.pausar_consumo(&datos, *recurso, *pausado) {
-                    Err(()) => return Err(rechazo(rechazos::CONSUMO_NO_SE_PAUSA, format!("{} no es un bien de consumo que se pueda pausar", recurso.nombre()))),
-                    Ok(false) => return Err(sin_cambios()),
-                    Ok(true) => {}
+                    None => return Err(rechazo(rechazos::CONSUMO_NO_SE_PAUSA, format!("{} no es un bien de consumo que se pueda pausar", recurso.nombre()))),
+                    Some(false) => return Err(sin_cambios()),
+                    Some(true) => {}
                 }
                 self.emitir_propio(t, "consumo.pausado", vec![id], vec![("recurso", recurso_a_u8(*recurso) as i64), ("pausado", *pausado as i64)]);
             }
