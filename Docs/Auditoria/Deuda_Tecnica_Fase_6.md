@@ -135,13 +135,13 @@ Base main 4b667d77. Informes de cada línea en [Resultados/fase7](Resultados/fas
 
 ## Repaso final · 22 de diciembre
 
-La rama entera contrastada con main dc00f0c0. El registro tenía 185 casos sin estado final. Ahora los 447 lo tienen: 145 resueltos, 258 conservados, 40 cerrados sin ficha, 2 aplazados y 2 abiertos.
+La rama entera contrastada con main dc00f0c0. El registro tenía 185 casos sin estado final. Ahora los 447 lo tienen: 147 resueltos, 258 conservados, 40 cerrados sin ficha y 2 aplazados. Los dos que halló abiertos se arreglaron en [#149](https://github.com/VRhino/BronzeAge/pull/149) (main 3c85bf60).
 
-- **NUC-32, abierto.** En un empate suben las batallas libradas y no los contadores de batalla de las Eras IV y V. `Tecnologia_Aedas.md` dice que se cuentan en las mismas batallas. Está en `batallas.rs`, `contadores_de_batalla`.
-- **LAN-07, abierto.** `rele.rs` marca el resultado como recibido antes de leerlo. Si llega ilegible no lo pide otra vez ni lo avisa, y la batalla queda parada hasta su plazo. Confirmado por lectura, sin reproducir.
+- **NUC-32, resuelto.** En un empate subían las batallas libradas y no los contadores de batalla de las Eras IV y V. Ahora suben los que no dependen de quién gana, y `Tecnologia_Aedas.md` lo dice.
+- **LAN-07, resuelto.** `rele.rs` daba por recibido un resultado ilegible y la batalla quedaba parada hasta su plazo. Reproducido con el proceso real. Ahora lo apunta, saca a los héroes sin castigo y termina.
 - **NUC-15, conservado.** En las 1.570 pruebas de `nucleo` ninguna orden rechazada cambia la huella del mundo. El control positivo sí se detecta.
 - **NUC-09, 26, 27, 31, 33, 42 y 44, conservados.** El motivo está en el registro.
-- **Diseños que solo están en esta rama.** La redundancia de servidores de batalla (LAN-R2, entrada 95) y los carros capturados sin plaza (D-233, [consolidación](Consolidacion.md)) no han pasado a main.
+- **Diseños pasados a main en [#149](https://github.com/VRhino/BronzeAge/pull/149).** La redundancia de servidores de batalla (LAN-R2) va a `Disenos_Por_Implementar`, entrada 95. Los carros capturados sin plaza (D-233, [consolidación](Consolidacion.md)) van a `Ideas a diseñar.md`, entrada 96.
 
 ## Comentarios y atajos
 

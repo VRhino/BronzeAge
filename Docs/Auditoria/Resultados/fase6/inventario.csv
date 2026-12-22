@@ -383,7 +383,7 @@ NUC-28;M;Inspección histórica completa campos con datos actuales;2098;D06;Resu
 NUC-29;M;Velocidad de escolta no se recalcula con cada cambio de tropa;2099;;Conservar;;;;Sin fallo según la criba
 NUC-30;M;Plan futuro puede salir con velocidad previa;2100;;Conservar;;;;Sin fallo según la criba
 NUC-31;M;Ubicación de bandidos sin distancia definida a aldeas y nodos;2101;;Conservar;;;;Ubicación escrita en Orden_Publico §6, con shortcut en bandidos.rs
-NUC-32;M;Empates omitidos en contadores de Eras IV y V;2102;;Abierta;;;;Repaso final 22-12: contradice Tecnologia_Aedas (los contadores de Eras IV y V se cuentan en las mismas batallas que batallas.libradas). Decide el autor
+NUC-32;M;Empates omitidos en contadores de Eras IV y V;2102;;Resuelta;;;;#149 (main 3c85bf60): un empate suma los contadores que no dependen de quién gana. Pruebas en contador.rs y nucleo/tests/batallas.rs
 NUC-33;M;Fallo de incorporación automática queda hasta otro aviso;2103;;Conservar;;;;Con shortcut en contigo.rs, espera al siguiente aviso
 NUC-34;M;Cuentas de flujo caducadas retenidas hasta otro intercambio;2104;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;~20.000 cuentas con 30 Facciones, <1 MB (cálculo)
 NUC-35;M;Respuesta duplicada sin referencias a entidades creadas;2105;;Resuelta;;;#121;Fusionada en fase 5, ver criba
@@ -417,7 +417,7 @@ LAN-03;A;Reenvío de incorporaciones sin deduplicar secuencias;2146;;Resuelta;;;
 LAN-04;A;Drain consume mensajes que no llegaron al reconectar;2147;;Resuelta;;;#120;Fusionada en fase 5, ver criba
 LAN-05;A;Lectura de tramas parciales cancelable por select;2148;;Resuelta;;;#120;Fusionada en fase 5, ver criba
 LAN-06;M;Acuses correlacionados por batalla y tipo, dependientes del orden;2149;;Resuelta;;;#120;Fusionada en fase 5, ver criba
-LAN-07;M;Resultado marcado antes de decodificar;2150;;Abierta;;;;Repaso final 22-12: confirmado por lectura en rele.rs, un resultado ilegible se da por recibido y la batalla espera a su plazo. Decide el autor
+LAN-07;M;Resultado marcado antes de decodificar;2150;;Resuelta;;;;#149 (main 3c85bf60): un resultado ilegible saca a los héroes sin castigo y el relé termina. Prueba lan_07 en lanzador/tests/rele.rs
 LAN-08;M;Reglas ausentes convertidas en poder cero;2151;;Resuelta;Sin cifras de combate no hay resultado: salida sin castigo;Datos completos dan resultado; cada cifra ausente da None;main 49680112; pruebas del caso en verde (suite nube 3.115/1/18 con DT-22 ajena; Windows 3.116/0/18);
 LAN-09;M;Resolución numérica paralela con bajas fijas;2152;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;rele::con_numeros replica resolverConNumeros del cliente a propósito
 LAN-10;M;Cierre sin esperar todas las tareas de proceso;2153;D07;Conservar;Revisar límites de módulos, utilidades de prueba, errores y transporte;Contrato HTTP y WebSocket estable, cierre y reintento sin fugas;#142;kill_on_drop mata los hijos al salir

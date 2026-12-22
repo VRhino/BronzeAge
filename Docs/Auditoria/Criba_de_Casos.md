@@ -306,7 +306,8 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 | LAN-08 | Partida | Si faltan las reglas, el relé resuelve con poder cero y da la victoria al defensor. Es un fallo de configuración, pero silencioso y con efecto en la partida. R43 · Fusionado en [PR #124](https://github.com/VRhino/BronzeAge/pull/124). |
 | LAN-12 | Partida | Repetir un ticket en espera lo retrasa y admite una revisión anterior. Menor. R46 · Se conserva sin código ([PR #129](https://github.com/VRhino/BronzeAge/pull/129)). |
 | LAN-09 | Regla aprobada | Mantener 5 % y 25 % en resolución numérica. Con humanos en modo táctico, no pasar a números por caída. |
-| LAN-07, 10, 11 | En observación | Inspección sin reproducir. |
+| LAN-07 | Resuelto | #149, main 3c85bf60. |
+| LAN-10, 11 | En observación | Inspección sin reproducir. |
 
 **LAN-R2 · Aprobado**. [Decisión completa](Decisiones.md). Distribuir entre servidores operativos. Esperar ante saturación. Ante caída, reiniciar desde el ticket original en otro servidor y aplicar una vez el resultado válido. Si todos caen, detener tiempo y órdenes, guardar, avisar, desconectar y cerrar. Verificar restauración sin avance durante la caída.
 
@@ -440,7 +441,7 @@ Qué debe traer cada PR para pasar esa revisión:
 | NUC-29 | Sin fallo | Mercenarios_Por_Contrato.md documenta recalcular al entrar o salir escoltas. Rehacer al cambiar tropa sería otra regla. |
 | NUC-30 | Sin fallo | La misma sección documenta que un plan aún sin iniciar no se reescala. |
 | NUC-31 | En observación | No hay distancia específica a pueblos y nodos para estos bandidos. Verificar un bloqueo real antes de proponer otra restricción. |
-| NUC-32 | En observación | El empate omite contadores de Eras IV y V. Separar hitos por participar de los que exigen victoria y probarlos. |
+| NUC-32 | Resuelto | #149, main 3c85bf60. El empate suma los contadores que no exigen victoria. |
 | NUC-33 | En observación | Incorporación automática espera otro aviso. Comprobar si al recuperar liderazgo se genera la señal que necesita. |
 | NUC-34 | En observación | Retención de cuentas de flujo vencidas. Separar memoria retenida del cómputo económico antes de añadir limpieza. |
 | NUC-35 | Partida | Repetir la misma alta por WebSocket devuelve duplicada y misma versión, pero desaparece ej-1. Aprobado devolver las referencias originales sin repetir el alta. R42 · Fusionado en [PR #121](https://github.com/VRhino/BronzeAge/pull/121). |
