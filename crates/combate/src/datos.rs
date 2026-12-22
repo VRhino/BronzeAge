@@ -123,6 +123,7 @@ pub struct ReglasBandidos {
     pub por_plaza: i64,
     pub margen_zona_plaza: Mil,
     pub respawn: i64,
+    pub separacion: Mil,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -294,6 +295,7 @@ impl Reglas {
                 por_plaza: entero(&bd, "porPlaza"),
                 margen_zona_plaza: mil(num(&bd, "margenZonaPlaza")),
                 respawn: minutos(&bd, "respawnMinutos"),
+                separacion: mil(num(&bd, "separacion")),
             },
             monedas: {
                 let m = bloque(COMBATE, "MONEDAS");

@@ -161,7 +161,7 @@ dependencies = [
 
 [[package]]
 name = "combate"
-version = "0.25.1"
+version = "0.26.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -595,7 +595,7 @@ dependencies = [
 
 [[package]]
 name = "militar"
-version = "0.26.1"
+version = "0.27.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "rutas"
-version = "0.6.3"
+version = "0.7.0"
 dependencies = [
  "base",
  "contrato",

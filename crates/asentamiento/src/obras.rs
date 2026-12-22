@@ -24,6 +24,7 @@ pub enum ErrorObra {
     GranFundicion,
     ColaLlena,
     SinSitio,
+    SinSitioPorNivel,
     RecursosInsuficientes,
     NoExiste,
     NoEstaEnCola,
@@ -249,13 +250,13 @@ impl Asentamiento {
         if !self.puede_iniciar(r, tipo, &def.costo, &reserva) {
             return Err(ErrorObra::RecursosInsuficientes);
         }
-        let Some(fuente) = self.proponer(x, tipo, &self.urbano(r), ev) else { return Err(ErrorObra::SinSitio) };
+        let Some(fuente) = self.proponer(x, tipo, &self.urbano(r), ev) else { return Err(self.sin_sitio(r, x, tipo)) };
         let id = self.siguiente_edificio;
         self.siguiente_edificio += 1;
         let u = self.urbano(r);
         let Some(gratuitos) = x.sitios.tomar(id, tipo, fuente, &u, &mut self.siguiente_edificio) else {
             self.siguiente_edificio = id;
-            return Err(ErrorObra::SinSitio);
+            return Err(self.sin_sitio(r, x, tipo));
         };
         self.almacen.pagar(&def.costo);
         self.alta_gratuitos(gratuitos, ev);
@@ -267,6 +268,10 @@ impl Asentamiento {
         ev.push(Evento::Encolada { id, tipo });
         self.arrancar_obras(t, r, ev);
         Ok(id)
+    }
+
+    fn sin_sitio(&self, r: &Reglas, x: &Exterior, tipo: Tipo) -> ErrorObra {
+        if x.sitios.falta_nivel(tipo, &self.urbano(r)) { ErrorObra::SinSitioPorNivel } else { ErrorObra::SinSitio }
     }
 
     pub fn maximo_viviendas(&self, r: &Reglas) -> u32 {

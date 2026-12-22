@@ -228,3 +228,91 @@ fn al_desarmar_la_parte_del_carro_del_mercenario_del_sequito_va_a_su_comandante(
     assert_eq!(carro(&n, mercenario), 0, "el mercenario no se queda nada");
     assert_eq!(carro(&n, rey), llevaba, "su comandante lo tiene todo");
 }
+
+#[test]
+fn al_salir_del_mundo_su_mercenario_sale_con_el_y_vuelven_juntos() {
+    let m = con_mundo!();
+    let (mut n, rey, mercenario) = con_rey_y_mercenario(m);
+    let columna = n.estado().ejercito_de_heroe(rey).unwrap();
+    mc::ok(&mut n, "rey", Comando::CerrarSesion { heroe: rey });
+    let fuera = |n: &Nucleo, h| n.heroe(h).unwrap().heroe.presencia.fuera;
+    assert!(fuera(&n, rey) && fuera(&n, mercenario) && n.ejercito(columna).is_none(), "salen los dos y no queda columna");
+    mc::ok(&mut n, "rey", Comando::Conectarse { heroe: rey });
+    assert!(!fuera(&n, rey) && !fuera(&n, mercenario) && juntos(&n, rey, mercenario), "{:?} {:?}", donde(&n, rey), donde(&n, mercenario));
+    let columna = n.estado().ejercito_de_heroe(rey).unwrap();
+    assert_eq!((n.ejercito(columna).unwrap().columna.participantes.len(), n.ejercito(columna).unwrap().columna.lider), (2, rey));
+}
+
+#[test]
+fn si_su_contrato_acaba_estando_fuera_el_mercenario_vuelve_al_mundo_y_a_casa() {
+    let m = con_mundo!();
+    let (mut n, rey, mercenario) = con_rey_y_mercenario(m);
+    mc::ok(&mut n, "rey", Comando::CerrarSesion { heroe: rey });
+    mc::ok(&mut n, "admin", Comando::FijarFaccionDeHeroe { heroe: rey, faccion: None });
+    let t = n.ahora() + 60 * 24 * 60 * MIN;
+    n.avanzar_hasta(t);
+    assert!(mc::contrato(&n, mercenario).is_none(), "el contrato venció");
+    assert!(!n.heroe(mercenario).unwrap().heroe.presencia.fuera, "no se queda fuera del mundo sin nadie que lo traiga: {:?}", donde(&n, mercenario));
+}
+
+#[test]
+fn quien_crea_una_faccion_en_columna_con_su_mercenario_cambia_la_columna_con_el() {
+    let m = con_mundo!();
+    let mut n = mc::nucleo_con_aparicion(m, |_| {});
+    let libre = mc::heroe_en(&mut n, "libre", 0, Controlador::Humano);
+    mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: libre, recurso: asentamiento::Recurso::Oro, cantidad: mc::ORO });
+    mc::salir_con_oro(&mut n, "libre", libre, 0, mc::ORO);
+    let mercenario = *n.estado().contratos.ofertas.keys().find(|h| n.heroe(**h).unwrap().heroe.presencia.ubicacion == Ubicacion::Mercenarios(0)).unwrap();
+    let r = mc::contratar(&mut n, libre, mercenario, Trabajo::ServicioPersonal, Some(7), None);
+    assert!(r.aceptada(), "{r:?}");
+    assert!(juntos(&n, libre, mercenario), "{:?} {:?}", donde(&n, libre), donde(&n, mercenario));
+    mc::ok(&mut n, "libre", Comando::CrearFaccion { heroe: libre, nombre: "Micenas".into(), sigilo: None });
+    let columna = n.estado().ejercito_de_heroe(libre).unwrap();
+    assert_eq!(n.ejercito(columna).unwrap().columna.faccion, n.heroe(libre).unwrap().faccion);
+    assert!(n.heroe(libre).unwrap().faccion.is_some() && juntos(&n, libre, mercenario));
+}
+
+#[test]
+fn al_fundar_no_se_pregunta_ni_se_espera_al_mercenario_y_no_se_muda() {
+    let m = con_mundo!();
+    let (mut n, rey, mercenario) = con_rey_y_mercenario(m);
+    let vieja = guardar_la_plaza(&n);
+    let Objetivo::Plaza(vieja) = vieja else { unreachable!() };
+    let centro = n.estado().asentamientos[&vieja].posicion;
+    let sitio = comun::real::fundable_cerca(&n, centro, 70_000, 0, 1);
+    mc::ok(&mut n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
+    for h in [rey, mercenario] {
+        mc::dar(&mut n, "admin", Comando::FijarResidencia { heroe: h, residencia: Some(militar::heroe::Residencia::Asentamiento(vieja as u32)) });
+    }
+    let columna = n.estado().ejercito_de_heroe(rey).unwrap();
+    mc::ok(&mut n, "rey", Comando::MarcharA { ejercito: columna, destino: sitio });
+    let llegada = n.ejercito(columna).unwrap().plan.fin().expect("marcha");
+    n.avanzar_hasta(llegada);
+    mc::ok(&mut n, "admin", Comando::DarCaravanaFundacion { ejercito: columna });
+    mc::ok(&mut n, "rey", Comando::Fundar { ejercito: columna });
+    mc::ok(&mut n, "rey", Comando::ResponderMudanzaAlFundar { heroe: rey, mudarse: false });
+    assert!(n.estado().fundacion.pendientes.is_empty(), "con el jugador contestado se funda ya");
+    assert_eq!(n.heroe(mercenario).unwrap().heroe.residencia, Some(militar::heroe::Residencia::Asentamiento(vieja as u32)), "el mercenario no se muda");
+}
+
+#[test]
+fn una_columna_va_por_el_camino_y_tarda_menos() {
+    let m = con_mundo!();
+    let (n, rey, _) = con_rey_y_mercenario(m);
+    let columna = n.estado().ejercito_de_heroe(rey).unwrap();
+    let (origen, t) = (n.ejercito(columna).unwrap().posicion_en(n.ahora()), n.ahora());
+    let destino = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
+    let ruta = m.1.ruta(origen, destino, &rutas::Opciones::default()).unwrap().puntos;
+    let marcha = |mut n: Nucleo| {
+        mc::ok(&mut n, "rey", Comando::MarcharA { ejercito: columna, destino });
+        n.ejercito(columna).unwrap().plan.fin().expect("marcha") - t
+    };
+    let (sin, _a) = mc::retocado(m, &n, |_| {});
+    let (con, _b) = mc::retocado(m, &n, |e| {
+        for x in 0..2 {
+            e.comercio.red.registrar_ruta(x, x + 1_000, 1, &ruta, t);
+        }
+    });
+    let (sin, con) = (marcha(sin), marcha(con));
+    assert!(con * 4 < sin * 3, "por el camino {con} ms, a campo través {sin} ms");
+}

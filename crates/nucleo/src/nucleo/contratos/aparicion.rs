@@ -130,6 +130,7 @@ impl Nucleo {
         if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {
             return self.citar_contrato(mercenario, SucesoContrato::Volver, reintento);
         }
+        self.reconectar_mercenario(t, mercenario);
         let donde = self.heroe(mercenario).expect("existe").heroe.presencia.ubicacion;
         let puerta_del_lugar = match donde {
             Ubicacion::Mercenarios(c) if c == base => return self.llega_a_su_base(t, mercenario, base),

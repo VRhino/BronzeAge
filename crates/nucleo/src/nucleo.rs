@@ -829,6 +829,7 @@ impl Nucleo {
         let e = &self.estado.ejercitos[&id];
         let (origen, velocidad) = (e.posicion_en(t), self.velocidad_de_columna(e).max(1));
         let g = self.estado.generaciones.subir(id);
+        let camino = Camino { costes: self.costes_efectivos(&camino.puntos, &camino.costes), ..camino };
         let e = self.estado.ejercitos.get_mut(&id).expect("existe");
         e.plan = camino.a_plan(t, velocidad, g);
         e.posicion = origen;

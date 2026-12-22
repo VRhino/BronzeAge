@@ -103,7 +103,11 @@ impl Nucleo {
     pub(crate) fn opciones_de_columna(&self) -> rutas::Opciones {
         let factor = self.estado.reglas.economia.militar.movimiento.factor_paso_por_plaza;
         let discos = self.estado.asentamientos.values().map(|a| (a.posicion, self.radio_de_plaza(a))).filter(|&(_, r)| r > 0).collect();
-        rutas::Opciones { estorbos: Some(std::sync::Arc::new(rutas::Estorbos { discos, factor })), ..rutas::Opciones::de_columna() }
+        // shortcut: la atracción de los caminos se rehace en cada marcha, guardarla en la caché si la red crece y pesa.
+        let camino = self.estado.reglas.economia.comercio.navegacion.factor_camino;
+        let red = &self.estado.comercio.red;
+        let atraccion = red.aristas().next().map(|_| std::sync::Arc::new(rutas::Atraccion { pesos: red.aristas().map(|&a| (a, 1)).collect(), por_peso: asentamiento::datos::UNO - camino, minimo: camino }));
+        rutas::Opciones { atraccion, estorbos: Some(std::sync::Arc::new(rutas::Estorbos { discos, factor })), ..rutas::Opciones::de_columna() }
     }
 
     pub(crate) fn trazado_entre_contornos(tz: &Trazado, inicio: (Punto, Mil), fin: (Punto, Mil)) -> Trazado {

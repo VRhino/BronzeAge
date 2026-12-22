@@ -102,6 +102,7 @@ para cada tramo:   enCamino = el tramo es una arista de la red de caminos
                    instante de paso por el vértice siguiente = instante del anterior + longitud / avance
 ```
 - El coste se evalúa **a lo largo del tramo**, no en un punto al inicio de un paso: el plan no tiene la aproximación del tick.
+- **Las columnas van por los caminos.** Al marchar, la búsqueda de ruta se arrima a las aristas de la red (las que ya son camino) y el plan les aplica `factorCamino`, como a las caravanas: la ruta y el tiempo salen de la misma red.
 - Llano = 1, y sube con colinas, montañas y bosque (`1 + bosquePorDensidad × densidad`) (`COSTE_MOVIMIENTO`, `worldgen/config.ts`). Sobre la red de caminos el coste se multiplica por `factorCamino`.
   *En Rust (decisión del autor, 2026-10-31):* el coste es la capa `coste` del artefacto, y desde el 2026-10-31 **solo la pendiente** lo sube: `1 + min(2,5; 3,6 · pendiente)` (llano 1, 35° 3,5). Ni la altura ni el bosque frenan. Detalle en `Generacion_Del_Mundo.md` §5.4.
 - `posicion(t)` interpola dentro del tramo, linealmente y en enteros exactos: el redondeo es hacia el vértice de salida del tramo (se trunca el desplazamiento). Antes del primer vértice la columna está en él y después del último, en el último. La longitud de un plan es la suma de sus tramos, cada uno con la distancia redondeada hacia abajo. Un plan de un solo punto o vacío no se mueve.

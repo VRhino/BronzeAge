@@ -1274,7 +1274,8 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
   "radioAtaqueCaravana": 7,
   "porPlaza": 10,
   "margenZonaPlaza": 5,
-  "respawnMinutos": 120
+  "respawnMinutos": 120,
+  "separacion": 5
 }
 ```
 <!-- /parametros -->
@@ -1282,6 +1283,8 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 > **2026-10-19 (fase 4A-2):** este bloque lleva ya los valores **calibrados** de `Calibracion_Distancias_Definicion` §4.3 (anillo de los campamentos de mercenarios 30-50 en vez de 150-250; `radioAtaqueCaravana` 7 en vez de 40), que el motor TypeScript no tenía; el crate `combate` lo lee tal cual.
 >
 > **2026-10-24 (calibración del sistema 4, M4):** `respawnMinutos` pasa de 60 a **360** (6 h): el campamento de bandidos de una plaza reaparece seis horas después de destruirse (decisión del autor tras el batch militar: con 60 min, 2.247 campamentos destruidos en 30 días). El anillo (`anillo.reaparicionMinutos`) no cambia.
+>
+> `separacion` (5): ningún campamento de bandidos que siembre la partida (vetas, plazas, fundacionales, descontento ni anillos) nace a menos de 5 u de otro. Los que coloca la administración no lo miran.
 >
 > **2026-11-02 (decisión del autor):** `porPlaza` **10** (antes uno por plaza, sin parámetro) y `respawnMinutos` de 360 a **120** (2 h): la oleada repone de golpe los que falten a la plaza (§13 A).
 >

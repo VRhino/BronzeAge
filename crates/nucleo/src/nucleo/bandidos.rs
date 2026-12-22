@@ -62,12 +62,20 @@ impl Nucleo {
         let (t, n) = (self.estado.ahora, geo.mapa.campamentos.len() as u32);
         let del_artefacto: Vec<(Punto, u8)> = geo.bandidos_del_artefacto();
         for (i, (p, nivel)) in del_artefacto.into_iter().enumerate() {
+            if self.hay_bandidos_cerca(p) {
+                continue;
+            }
             self.poner_bandidos(p, nivel, OrigenBandidos::Veta(i as u32), None, t);
         }
         for c in 0..n {
             self.programar_anillo(c, t);
         }
         self.arranca_la_partida(t);
+    }
+
+    fn hay_bandidos_cerca(&self, p: Punto) -> bool {
+        let separacion = self.estado.reglas.economia.combate.bandidos.separacion;
+        self.estado.combate.bandidos.values().any(|b| b.posicion.dist(p) < separacion)
     }
 
     fn poner_bandidos(&mut self, posicion: Punto, nivel: u8, origen: OrigenBandidos, bosque: Option<u32>, t: Instante) -> u64 {
@@ -227,7 +235,7 @@ impl Nucleo {
         candidatos.sort_by_key(|&(d, i, _)| (d, i));
         let margen = self.estado.reglas.economia.combate.bandidos.margen_zona_plaza;
         let ocupados: BTreeSet<u32> = self.estado.combate.bandidos.values().filter_map(|b| b.bosque).collect();
-        candidatos.into_iter().find(|&(_, i, centro)| !ocupados.contains(&i) && !self.estado.asentamientos.values().any(|a| a.posicion.dist(centro) < a.radio + margen)).map(|(_, i, c)| (i, c))
+        candidatos.into_iter().find(|&(_, i, centro)| !ocupados.contains(&i) && !self.hay_bandidos_cerca(centro) && !self.estado.asentamientos.values().any(|a| a.posicion.dist(centro) < a.radio + margen)).map(|(_, i, c)| (i, c))
     }
 
     pub(super) fn bandidos_de_la_plaza(&mut self, plaza: u64, t: Instante) {
@@ -254,14 +262,9 @@ impl Nucleo {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
         let (centro, o) = (a.posicion, &self.estado.reglas.economia.datos.orden);
         let (cantidad, nivel, distancia) = (o.fundacionales_cantidad, o.fundacionales_nivel, asentamiento::datos::por(a.radio, o.fundacionales_radio));
-        let valido = |p: Punto| self.es_sitio_de_bandidos_interiores(plaza, p);
-        let sitios: Vec<Punto> = (0..cantidad)
-            .filter_map(|k| {
-                let sector = 360 / cantidad;
-                (0..sector / 10).map(|j| 90 + k * sector + j * 10).map(|g| trazado::cos_sen_1000(g as i32)).map(|(cos, sen)| Punto::new(centro.x + distancia * cos as i64 / 1000, centro.y + distancia * sen as i64 / 1000)).find(|&p| valido(p))
-            })
-            .collect();
-        for p in sitios {
+        for k in 0..cantidad {
+            let sector = 360 / cantidad;
+            let Some(p) = (0..sector / 10).map(|j| 90 + k * sector + j * 10).map(|g| trazado::cos_sen_1000(g as i32)).map(|(cos, sen)| Punto::new(centro.x + distancia * cos as i64 / 1000, centro.y + distancia * sen as i64 / 1000)).find(|&p| self.es_sitio_de_bandidos_interiores(plaza, p)) else { continue };
             let id = self.poner_bandidos(p, nivel, OrigenBandidos::Fundacional(plaza), None, t);
             self.aparecio(id, t, vec![plaza]);
         }
@@ -269,7 +272,7 @@ impl Nucleo {
 
     fn es_sitio_de_bandidos_interiores(&self, plaza: u64, p: Punto) -> bool {
         let orilla = self.estado.reglas.economia.datos.orilla;
-        self.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && self.en_zona(plaza, p) && !self.en_proteccion_de_campamento(p)
+        self.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && self.en_zona(plaza, p) && !self.en_proteccion_de_campamento(p) && !self.hay_bandidos_cerca(p)
     }
 
     // shortcut: recorre todos los campamentos del mundo en cada paso de minuto de cada plaza, llevar un contador por plaza si las partidas grandes lo notan.
@@ -424,7 +427,7 @@ impl Nucleo {
         }
         let orilla = self.estado.reglas.economia.datos.orilla;
         let valido = |s: &Self, p: Punto| {
-            s.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && s.zona_en(p, None) == Zona::Ninguna && !s.en_proteccion_de_campamento(p)
+            s.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && s.zona_en(p, None) == Zona::Ninguna && !s.en_proteccion_de_campamento(p) && !s.hay_bandidos_cerca(p)
         };
         let mut creados = vec![];
         for _ in 0..cuantos {

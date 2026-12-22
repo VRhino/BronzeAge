@@ -50,6 +50,9 @@ pub trait Sitios {
     fn puestos_de_mercado(&mut self, _nivel: u8, _u: &Urbano, _ids: &mut u32) -> Vec<Gratuito> {
         vec![]
     }
+    fn falta_nivel(&self, _tipo: Tipo, _u: &Urbano) -> bool {
+        false
+    }
     fn hueco_al_mejorar(&mut self, _id: u32, _tipo: Tipo, _nivel: u8, _u: &Urbano) -> bool {
         true
     }

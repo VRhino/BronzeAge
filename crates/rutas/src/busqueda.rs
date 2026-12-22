@@ -177,7 +177,8 @@ impl Rutas {
         let (mut camino, vados) = self.reconstruir(e, (origen, &salidas), (destino, &llegadas), final_desde?);
         if opciones.suavizar {
             if let Some(t) = self.transitable.as_ref().filter(|t| t.tiene_coste()) {
-                self.estirar(t, &mut camino, &vados, &caro);
+                let fijos: Vec<bool> = vados.iter().zip(camino.puntos.windows(2)).map(|(&v, w)| v || atraccion.is_some_and(|a| a.pesos.contains_key(&clave_arista(w[0], w[1])))).collect();
+                self.estirar(t, &mut camino, &fijos, &caro);
             }
         }
         Some(camino)

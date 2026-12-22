@@ -180,13 +180,13 @@ mod pruebas {
             Tropa::CarrosGuerra,
             Tropa::PeltastasIficrates,
             Tropa::Agrianos,
+            Tropa::HacherosLigeros,
         ] {
             assert_eq!(de(t), 30_000, "ligera: {}", t.nombre());
         }
         for t in [
             Tropa::EspadachinesCobre,
             Tropa::EspadachinesBronce,
-            Tropa::HacherosLigeros,
             Tropa::Arqueros,
             Tropa::GuerrerosFilisteos,
             Tropa::Shardana,
@@ -271,6 +271,8 @@ mod pruebas {
         assert_eq!(compuesto.costo_equipo, vec![(Recurso::ArmaBronce, 3_000), (Recurso::ArmaduraIntermedia, 2_000)]);
         assert_eq!((compuesto.edificio, compuesto.nivel_requerido, compuesto.tecnologia.as_str()), (Tipo::GaleriaDeTiro, 3, "arco_compuesto"));
         assert_eq!(c.tropa(Tropa::Granjeros).costo_equipo, vec![]);
+        assert_eq!(c.tropa(Tropa::Honderos).costo_equipo, vec![(Recurso::Cuero, 1_000)]);
+        assert_eq!(c.tropa(Tropa::HacherosLigeros).velocidad, 30_000);
         assert_eq!(c.tropa(Tropa::Peltastas).costo_equipo, vec![(Recurso::ArmaHierro, 2_000), (Recurso::ArmaduraBronce, 1_000)]);
     }
 

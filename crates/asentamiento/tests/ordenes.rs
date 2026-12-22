@@ -891,6 +891,27 @@ fn si_el_sitio_se_pierde_antes_de_pagar_no_hay_alta_ni_cobro() {
 }
 
 #[test]
+fn sin_sitio_por_el_nivel_de_la_plaza_lo_dice() {
+    struct PideNivel;
+    impl Sitios for PideNivel {
+        fn proponer(&mut self, _: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+            None
+        }
+        fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
+            None
+        }
+        fn falta_nivel(&self, _: Tipo, _: &Urbano) -> bool {
+            true
+        }
+    }
+
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), PideNivel, SinMundo);
+    let mut x = exterior!(&r, s, w);
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]), Err(ErrorObra::SinSitioPorNivel));
+}
+
+#[test]
 fn quitar_de_la_cola_con_el_almacen_lleno_no_pasa_del_tope() {
     let r = Reglas::cargar();
     let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);

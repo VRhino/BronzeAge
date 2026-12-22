@@ -367,6 +367,14 @@ impl Nucleo {
             self.emitir_propio(t, "heroe.sale_del_mundo", residencia.into_iter().collect(), vec![("heroe", id as i64)]);
             return;
         };
+        let sequito: Vec<u64> = self.sequito_de(id).into_iter().filter(|&m| self.heroe(m).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Columna(c))).collect();
+        let e = &self.estado.ejercitos[&c];
+        let todos_suyos = e.columna.participantes.iter().all(|p| p.heroe == id || sequito.contains(&p.heroe));
+        let politica = (!sequito.is_empty() && todos_suyos).then_some(e.columna.politica);
+        self.heroe_mut(id).politica_al_volver = politica;
+        for m in sequito {
+            self.sale_del_mundo(m, t);
+        }
         let e = &self.estado.ejercitos[&c];
         let (posicion, suyas, antes) = (e.posicion_en(t), self.escuadras_de_heroe_en(id, c), self.velocidad_de_columna(e));
         let solo = e.columna.participantes.len() <= 1;
@@ -427,7 +435,25 @@ impl Nucleo {
         self.alta_de_columna(t, e);
         self.ubicar_en_columna(id, columna_id);
         self.emitir_propio(t, "heroe.vuelve_al_mundo", residencia.into_iter().collect(), vec![("heroe", id as i64), ("columna", columna_id as i64)]);
+        for m in self.sequito_de(id) {
+            if self.heroe(m).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Desconectado(punto)) {
+                if let Some(&suya) = self.reconectar_mercenario(t, m).first() {
+                    self.fusionar_sequito(t, columna_id, suya).expect("vuelven al mismo punto, en columnas personales y de la misma Facción");
+                }
+            }
+        }
+        if let Some(politica) = self.heroe_mut(id).politica_al_volver.take() {
+            self.estado.ejercitos.get_mut(&columna_id).expect("la acaba de crear").columna.politica = politica;
+        }
         vec![columna_id]
+    }
+
+    pub(super) fn reconectar_mercenario(&mut self, t: Instante, mercenario: u64) -> Vec<u64> {
+        if !matches!(self.heroe(mercenario).map(|h| h.heroe.presencia.ubicacion), Some(Ubicacion::Desconectado(_))) {
+            return vec![];
+        }
+        self.heroe_mut(mercenario).heroe.presencia.conectarse();
+        self.volver_al_mundo(t, mercenario)
     }
 
     pub fn columna_entra_en_batalla(&mut self, t: Instante, id: u64) -> bool {

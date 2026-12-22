@@ -308,7 +308,7 @@ fn lista_u32_leer(r: &mut Lector) -> Result<Vec<u32>, ErrorFormato> {
 }
 
 fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
-    let HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en } = h;
+    let HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en, politica_al_volver } = h;
     let Heroe { id, controlador, liderazgo_base, presencia, residencia, nivel, experiencia, puntos_de_atributo, puntos_repartidos, equipo, mochila, almacen_objetos, consigna, loadouts, monedas, herido_hasta, viveres, racion_en, escuadras } = heroe;
     w.u64(*id);
     w.texto(cuenta);
@@ -367,6 +367,10 @@ fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
     w.u64(alijos_abiertos.len() as u64);
     alijos_abiertos.iter().for_each(|&a| w.u32(a));
     w.opt_i64(*volver_a_base_en);
+    w.bool(politica_al_volver.is_some());
+    if let Some(p) = politica_al_volver {
+        w.u8(politica_a_u8(*p));
+    }
     w.u64(escuadras.len() as u64);
     escuadras.iter().for_each(|e| escuadra_escribir(w, e));
 }
@@ -396,12 +400,13 @@ fn heroe_leer(r: &mut Lector) -> Result<HeroeNucleo, ErrorFormato> {
     let residencia_cambiada_en = r.opt_i64()?;
     let alijos_abiertos = lista_u32_leer(r)?.into_iter().collect();
     let volver_a_base_en = r.opt_i64()?;
+    let politica_al_volver = if r.bool()? { Some(politica_de_u8(r.u8()?)?) } else { None };
     let mut escuadras = Vec::new();
     for _ in 0..r.cuenta()? {
         escuadras.push(escuadra_leer(r)?);
     }
     let heroe = Heroe { id, controlador, liderazgo_base, presencia, residencia, nivel, experiencia, puntos_de_atributo, puntos_repartidos, equipo, mochila, almacen_objetos, consigna, loadouts, monedas, herido_hasta, viveres, racion_en, escuadras };
-    Ok(HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en })
+    Ok(HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en, politica_al_volver })
 }
 
 pub(crate) fn relacion_a_u8(r: Relacion) -> u8 {

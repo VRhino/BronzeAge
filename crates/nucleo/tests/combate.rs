@@ -1305,6 +1305,10 @@ fn la_partida_nace_con_los_campamentos_de_las_vetas_y_cinco_en_el_anillo_de_cada
     }
     assert!(de_combate_pendientes(&n).is_empty(), "satisfechos los anillos, no queda nada pendiente: nada recurre por cosa ociosa");
     assert_eq!(n.campamentos_de_bandidos().count(), del_mundo.len() + 5 * m.0.campamentos().len());
+    let puntos: Vec<Punto> = n.campamentos_de_bandidos().map(|b| b.posicion).collect();
+    for (i, p) in puntos.iter().enumerate() {
+        assert!(puntos[..i].iter().all(|q| q.dist(*p) >= 5_000), "dos campamentos de bandidos a menos de 5 u en {p:?}");
+    }
     let mut otro = Nucleo::nuevo(arranque(m, 11));
     otro.avanzar_hasta(11 * MIN);
     assert_eq!(otro.hash_estado(), n.hash_estado());

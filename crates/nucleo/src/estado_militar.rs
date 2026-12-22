@@ -38,6 +38,7 @@ pub struct HeroeNucleo {
     pub residencia_cambiada_en: Option<Instante>,
     pub alijos_abiertos: BTreeSet<u32>,
     pub volver_a_base_en: Option<Instante>,
+    pub politica_al_volver: Option<militar::columna::Politica>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -76,6 +77,7 @@ impl HeroeNucleo {
             residencia_cambiada_en: None,
             alijos_abiertos: BTreeSet::new(),
             volver_a_base_en: None,
+            politica_al_volver: None,
         }
     }
 }

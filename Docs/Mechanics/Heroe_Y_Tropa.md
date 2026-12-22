@@ -769,7 +769,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
       "armaCobre": 1
     },
     "poderBase": 2,
-    "velocidad": 24,
+    "velocidad": 30,
     "escalon": 2,
     "tier": 2,
     "banda": 1,
@@ -873,7 +873,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "edificio": "galeriaDeTiro",
     "nivelRequerido": 1,
     "costoEquipo": {
-      "armaMadera": 1
+      "cuero": 1
     },
     "poderBase": 5,
     "velocidad": 30,
@@ -1638,11 +1638,11 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
 
 <!-- parametros:VERSION_CATALOGO_TROPAS -->
 ```json
-{ "version": 4 }
+{ "version": 5 }
 ```
 <!-- /parametros -->
 
-`VERSION_CATALOGO_TROPAS`: la versión de `TROPAS_RECLUTABLES`, que el ticket de una batalla de Unity manda en `BattleRules.version_catalogo_tropas` ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §3.2) para que Conquest sepa qué cifras leer. Se sube a mano al cambiar cualquier tropa. La 2 es la de las cifras de combate (2026-11-12), la 3, la del equilibrio del arranque (2026-12-16), y la 4 (2026-12-16) baja un 40 % el `dano` de todas las tropas de distancia (las que llevan `municion`): con todos sus hombres tirando a la vez, los honderos de tier 2 hacían casi tanto como una milicia trabada y los arqueros más que cualquier cuerpo a cuerpo de su tier. El 1 fijo era el de antes.
+`VERSION_CATALOGO_TROPAS`: la versión de `TROPAS_RECLUTABLES`, que el ticket de una batalla de Unity manda en `BattleRules.version_catalogo_tropas` ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §3.2) para que Conquest sepa qué cifras leer. Se sube a mano al cambiar cualquier tropa. La 2 es la de las cifras de combate (2026-11-12), la 3, la del equilibrio del arranque (2026-12-16), y la 4 (2026-12-16) baja un 40 % el `dano` de todas las tropas de distancia (las que llevan `municion`): con todos sus hombres tirando a la vez, los honderos de tier 2 hacían casi tanto como una milicia trabada y los arqueros más que cualquier cuerpo a cuerpo de su tier. La 5 equipa a los honderos con 1 cuero en vez de 1 arma de madera y pone la velocidad de los hacheros ligeros en 30. El 1 fijo era el de antes.
 
 <!-- parametros:FORMACIONES -->
 ```json
