@@ -154,8 +154,8 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
   que su réplica queda en la misma versión que el núcleo y, cada 512 tandas, con la misma huella del estado; si
   se separa (no debería pasar), pide otra réplica y sus sesiones reciben `Foto` de todos sus ámbitos: el
   servidor lo escribe en el registro (`sesiones: la réplica del repartidor N se separó del núcleo...`) y la
-  medida de carga lo cuenta (`replicas_rehechas`). La fila de cada repartidor es acotada (1.024 encargos): si
-  uno no da abasto, el hilo principal espera y su propia fila frena a los clientes, como siempre. Para el
+  medida de carga lo cuenta (`replicas_rehechas`). La fila de cada repartidor es acotada (1.024 encargos): qué
+  pasa cuando uno se atrasa está abajo, en «Saturación del reparto». Para el
   cliente no cambia nada observable (mismo contrato, mismos mensajes, misma causalidad, sin cambios de
   `proto/`). Es también el mecanismo del paso 3 (repartidores en otras máquinas: lo mismo con red por medio).
   Medida (2026-12-08, máquina del autor, 16 hilos, bots en la misma máquina): con 2.000 sesiones y 4
@@ -172,7 +172,7 @@ clientes ─┤ WS/HTTP · auth · parseo y validación sin estado       │
 - **Crates orientativos:** `tokio`, `axum` o `tokio-tungstenite`, `rayon`, `crossbeam-channel`, `slotmap`, `bytes`,
   `prost` (Protobuf, el formato del contrato 05, común con C# y TypeScript) + `zstd`, `tracing`, `mimalloc`.
 
-**Saturación del reparto.** Cada repartidor admite 1024 encargos. Si se llena, el principal sigue simulando. Condensa los pasos posteriores en una réplica del estado alcanzado y aplaza en orden hasta 1023 encargos de control. Cuando hay sitio, el repartidor recibe primero la réplica, vuelve a enviar fotos y después atiende los controles. Si se agota también esa reserva o se pierde el receptor, el principal reconstruye solo ese repartidor. Las sesiones afectadas deben reconectar y reanudar.
+**Saturación del reparto.** Cada repartidor admite 1024 encargos. Si al coger uno tiene 32 o más esperando, los coge todos y agrupa los pasos seguidos: los repite todos en su réplica, reparte una sola vez el resultado y después entrega los `ResultadoOrden` en su orden (desde el 2026-12-22; antes repartía cada paso por separado y, con 2.000 bots volviendo a entrar a la vez, no salía del atasco). Si aun así se llena, el principal sigue simulando. Condensa los pasos posteriores en una réplica del estado alcanzado y aplaza en orden hasta 1023 encargos de control. Cuando hay sitio, el repartidor recibe primero la réplica, vuelve a enviar fotos y después atiende los controles. Si se agota también esa reserva o se pierde el receptor, el principal reconstruye solo ese repartidor. Las sesiones afectadas deben reconectar y reanudar.
 
 **Saltos del reloj.** La orden de avance se registra en el instante de partida para poder repetirla. Su versión se cierra y los plazos se rearman en el instante alcanzado, después de procesar los eventos intermedios.
 
