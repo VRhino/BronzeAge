@@ -62,8 +62,8 @@ Las manzanas no existen como dato: son el espacio que queda encerrado cuando las
 | `nivelInterno` | solo cambia la huella en `granja` (progresión) y `puestoMercado` (identifica la **forma**, no el nivel) |
 | `rotado` | huella girada |
 | `ambito` | `'asentamiento'` (por defecto; participa de la rejilla) o `'mapa'` (minas, cantera: no participan) |
-| `anclaLlena` | (anclas) su núcleo ya no admite más satélites — latch permanente |
-| `semillaSaturada` | (anclas) sus 5 ranuras de crecimiento se agotaron — latch permanente |
+| `anclaLlena` | (anclas) su núcleo ya no admite más satélites; se quita al liberarse sitio (§14) |
+| `semillaSaturada` | (anclas) sus 5 ranuras de crecimiento se agotaron; se quita al liberarse sitio (§14) |
 
 El **orden del array `edificios` es significativo**: es el orden de construcción, solo se hace `push`/`map`, nunca se reordena, y la red de calles se reconstruye recorriéndolo.
 
@@ -590,7 +590,7 @@ La clave es el contenido exacto, no un hash: una colisión daría una red equivo
 ## 14. Decisiones que parecen raras
 
 - **Las anclas tienen un anillo de calle**, así que un satélite nunca *toca* al ancla: el hueco se mide contra el ancla *con su anillo*. Medir contra el ancla desnuda hacía imposible `hueco 0`.
-- **`anclaLlena` y `semillaSaturada` son latches permanentes** (nada libera celdas). Un ancla se marca llena **en cuanto no cabe en su núcleo la huella que se pide** (`anclaActivaParaCategoria`; en Rust desde la versión 4, que antes esperaba a que no cupiera ni una celda): un edificio grande puede así cerrar un núcleo que aún admitiría uno pequeño, y el siguiente pequeño irá a otra ancla.
+- **`anclaLlena` y `semillaSaturada` duran hasta que se libera sitio** (decisión del autor, 2026-12-22; antes eran permanentes). Al quitar un edificio, mudar uno que crece o abandonar una muralla sin cerrar se borran las marcas de todas las anclas de la ciudad, y la siguiente colocación vuelve a mirar desde la más cercana al origen. Un ancla se marca llena **en cuanto no cabe en su núcleo la huella que se pide** (`anclaActivaParaCategoria`; en Rust desde la versión 4, que antes esperaba a que no cupiera ni una celda): un edificio grande puede así cerrar un núcleo que aún admitiría uno pequeño, y el siguiente pequeño irá a otra ancla.
 - **Solo los genéricos viven dentro del disco urbano.** Las anclas y sus satélites no lo miran (§6.5, §7.2): la ciudad crece por su árbol de anclas y el `radioCiudad` limita lo que se coloca suelto.
 - **`nextId()` se consume por candidato propuesto** en la auto-construcción, aunque luego no se comprometa; por eso la búsqueda de sitio no puede filtrarse por «¿puedo pagarlo?» sin cambiar el comportamiento.
 - **Una granja envuelta por la ciudad** queda intramuros: ya no son las afueras (ver [`Murallas.md`](Murallas.md) §3).

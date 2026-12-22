@@ -90,7 +90,36 @@ fn un_ancla_queda_llena_en_cuanto_no_cabe_la_huella_que_se_pide() {
     assert!(s.c.siguiente_sitio(&s.pedido(T_VIVIENDA, s.sig_id)).is_some(), "una de 1×1 aún cabe");
     assert!(!s.c.piezas()[0].ancla_llena);
     assert_eq!(s.c.asegurar_ancla_para(&grande(&s), s.sig_id, 1, opciones(Categoria::Residencial)), Ancla::Ninguna);
-    assert!(s.c.piezas()[0].ancla_llena, "el latch es permanente: ya no recibe satélites");
+    assert!(s.c.piezas()[0].ancla_llena, "mientras no se libere sitio ya no recibe satélites");
+}
+
+#[test]
+fn al_liberarse_sitio_las_anclas_vuelven_a_admitir_vecinos() {
+    let mut s = Sim::nueva(9, Perfil::Nucleos, 1);
+    let grande = |s: &Sim| Pedido { huella: Huella::new(2, 2), permitir_rotacion: false, ..s.pedido(T_VIVIENDA, s.sig_id) };
+    while let Some(sitio) = s.c.siguiente_sitio(&grande(&s)) {
+        s.c.colocar(&grande(&s), sitio).unwrap();
+        s.sig_id += 1;
+    }
+    let mut piezas = s.c.piezas().to_vec();
+    (piezas[0].ancla_llena, piezas[0].semilla_saturada) = (true, true);
+    let recinto = Recinto { muros: vec![Celda::new(20, 20)], ..Default::default() };
+    let llena = Ciudad::desde_partes(s.c.semilla(), *s.c.params(), LAYOUT_VERSION, piezas, vec![recinto.clone()]).unwrap();
+    let marcas = |c: &Ciudad| (c.piezas()[0].ancla_llena, c.piezas()[0].semilla_saturada);
+    assert_eq!(marcas(&llena), (true, true));
+    assert!(llena.siguiente_sitio(&grande(&s)).is_none());
+
+    let mut c = llena.clone();
+    c.set_recintos(vec![recinto]);
+    assert_eq!(marcas(&c), (true, true), "el mismo recinto no libera nada");
+    c.set_recintos(vec![]);
+    assert_eq!(marcas(&c), (false, false), "abandonar una muralla libera sus celdas");
+
+    let mut c = llena;
+    let ultima = c.piezas().last().unwrap().clone();
+    c.quitar(ultima.id);
+    assert_eq!(marcas(&c), (false, false));
+    assert_eq!(c.siguiente_sitio(&grande(&s)).map(|x| x.rect), Some(ultima.rect));
 }
 
 #[test]

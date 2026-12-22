@@ -779,7 +779,7 @@ impl Mesa {
         cambios_de_propias(n, s, f, &BTreeMap::new(), &mut BTreeMap::new())
     }
 
-    pub(super) fn reconciliar_alijos(&mut self, n: &Nucleo, solo: Option<SesionId>, causante: Option<SesionId>, envios: &mut Vec<(SesionId, Difusion)>) {
+    pub(super) fn reconciliar_alijos(&mut self, n: &Nucleo, solo: Option<SesionId>, causantes: &BTreeSet<SesionId>, envios: &mut Vec<(SesionId, Difusion)>) {
         let heroes: Vec<(SesionId, u64)> = self
             .suscriptores
             .iter()
@@ -797,7 +797,7 @@ impl Mesa {
             .flat_map_iter(|(id, s)| {
                 let mut salida = Vec::new();
                 for &(k, h) in &suyos[id] {
-                    let cambios = cambios_de_heroe(n, s, h, causante == Some(*id));
+                    let cambios = cambios_de_heroe(n, s, h, causantes.contains(id));
                     let mut uno = Vec::new();
                     entregar_fuera_del_registro(n, *id, s, Ambito::Heroe(h), cambios, &mut uno);
                     salida.extend(uno.into_iter().map(|d| (k, d)));

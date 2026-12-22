@@ -112,7 +112,7 @@ pub struct Ajustes {
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Self { retencion_cambios: 65_536, muestreo_ms: 0, latido_ms: 10_000, foto_cada: 10_000, auditar_cambios: cfg!(debug_assertions) && std::env::var_os("BRONZEAGE_AUDITAR_CAMBIOS").is_some() }
+        Self { retencion_cambios: 65_536, muestreo_ms: 0, latido_ms: 10_000, foto_cada: 1_000, auditar_cambios: cfg!(debug_assertions) && std::env::var_os("BRONZEAGE_AUDITAR_CAMBIOS").is_some() }
     }
 }
 

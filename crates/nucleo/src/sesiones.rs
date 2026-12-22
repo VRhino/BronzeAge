@@ -35,6 +35,8 @@ const HUELLA_CADA: u64 = 512;
 
 const FILA_DE_ENCARGOS: usize = 1024;
 
+const ATRASO_QUE_AGRUPA: usize = 32;
+
 struct Publicada {
     revision: u32,
     incorporacion: u32,
@@ -214,10 +216,16 @@ impl Principal {
 
     fn nueva_fila(&self, indice: usize) -> Fila {
         let (tx, encargos) = mpsc::channel(FILA_DE_ENCARGOS);
+        let r = self.nuevo_repartidor(indice);
+        let hilo = std::thread::Builder::new().name(format!("repartidor-{indice}")).spawn(move || r.correr(encargos)).expect("el hilo del repartidor");
+        Fila { tx, hilo, recuperar: false, pendientes: VecDeque::new() }
+    }
+
+    fn nuevo_repartidor(&self, indice: usize) -> Repartidor {
         let n = self.nucleo.replica();
         let desfase = desfase(indice, self.cuantos);
         let (entregada, proxima_vista, minutos) = (n.version(), siguiente_muestreo(n.ahora(), desfase), n.minutos_dados());
-        let r = Repartidor {
+        Repartidor {
             indice,
             desfase,
             nucleo: n,
@@ -234,9 +242,7 @@ impl Principal {
             tiene_vistas: false,
             separado: false,
             aplazados: Vec::new(),
-        };
-        let hilo = std::thread::Builder::new().name(format!("repartidor-{indice}")).spawn(move || r.correr(encargos)).expect("el hilo del repartidor");
-        Fila { tx, hilo, recuperar: false, pendientes: VecDeque::new() }
+        }
     }
 
     fn reiniciar(&mut self, i: usize) {
@@ -251,7 +257,7 @@ impl Principal {
             self.reiniciar(i);
             return;
         }
-        if !fila.recuperar || fila.tx.capacity() <= fila.pendientes.len() {
+        if !fila.recuperar || fila.tx.capacity() <= fila.pendientes.len().max(FILA_DE_ENCARGOS / 2) {
             return;
         }
         let replica = Encargo::Replica(Box::new(self.nucleo.replica()));
@@ -579,7 +585,12 @@ impl Repartidor {
         self.publicar_batallas();
         while let Some(e) = encargos.blocking_recv() {
             let inicio = self.carga.inicio();
-            self.atender(e);
+            if encargos.len() < ATRASO_QUE_AGRUPA {
+                self.atender(e);
+            } else {
+                let tanda = std::iter::once(e).chain(std::iter::from_fn(|| encargos.try_recv().ok()).take(FILA_DE_ENCARGOS)).collect();
+                self.atender_agrupados(tanda);
+            }
             self.carga.descartadas(self.mesa.tomar_descartadas());
             self.carga.sesiones(self.mesa.cuantas(), self.mesa.vistas_abiertas());
             let tiene = self.mesa.hay_vistas();
@@ -596,26 +607,61 @@ impl Repartidor {
         }
     }
 
+    fn atender_agrupados(&mut self, tanda: Vec<Encargo>) {
+        let mut por_repartir: Option<(BTreeSet<SesionId>, bool)> = None;
+        let mut resultados = Vec::new();
+        for e in tanda {
+            match e {
+                Encargo::Pasos { pasos, version, huella, causante, parado } if !self.separado => {
+                    if self.repetir(pasos, version, huella) {
+                        let (causantes, ultimo) = por_repartir.get_or_insert_default();
+                        causantes.extend(causante);
+                        *ultimo = parado;
+                    } else {
+                        por_repartir = None;
+                    }
+                }
+                Encargo::Resultado { .. } if por_repartir.is_some() => resultados.push(e),
+                e => {
+                    self.repartir_agrupados(por_repartir.take(), &mut resultados);
+                    self.atender(e);
+                }
+            }
+        }
+        self.repartir_agrupados(por_repartir, &mut resultados);
+    }
+
+    fn repartir_agrupados(&mut self, por_repartir: Option<(BTreeSet<SesionId>, bool)>, resultados: &mut Vec<Encargo>) {
+        if let Some((causantes, parado)) = por_repartir {
+            self.distribuir(&causantes, parado);
+        }
+        for e in resultados.drain(..) {
+            self.atender(e);
+        }
+    }
+
+    fn repetir(&mut self, pasos: Vec<Paso>, version: u64, huella: Option<[u8; 32]>) -> bool {
+        let fase = self.carga.inicio_detalle();
+        let repetir = std::panic::AssertUnwindSafe(|| pasos.into_iter().all(|p| self.nucleo.seguir(p).is_none_or(|r| r.aceptada())));
+        let repetidos = std::panic::catch_unwind(repetir).unwrap_or(false);
+        let igual = repetidos && self.nucleo.version() == version && huella.is_none_or(|h| h == self.nucleo.hash_estado());
+        self.carga.fase("repetir", fase);
+        if !igual {
+            self.separado = true;
+            self.avisos.send(AvisoDeRepartidor::Separado(self.indice)).ok();
+        }
+        igual
+    }
+
     fn atender(&mut self, e: Encargo) {
         if self.separado && !matches!(e, Encargo::Pasos { .. } | Encargo::Replica(_)) {
             return self.aplazados.push(e);
         }
         match e {
             Encargo::Pasos { pasos, version, huella, causante, parado } => {
-                if self.separado {
-                    return;
+                if !self.separado && self.repetir(pasos, version, huella) {
+                    self.distribuir(&causante.into_iter().collect(), parado);
                 }
-                let fase = self.carga.inicio_detalle();
-                let repetir = std::panic::AssertUnwindSafe(|| pasos.into_iter().all(|p| self.nucleo.seguir(p).is_none_or(|r| r.aceptada())));
-                let repetidos = std::panic::catch_unwind(repetir).unwrap_or(false);
-                let igual = repetidos && self.nucleo.version() == version && huella.is_none_or(|h| h == self.nucleo.hash_estado());
-                self.carga.fase("repetir", fase);
-                if !igual {
-                    self.separado = true;
-                    self.avisos.send(AvisoDeRepartidor::Separado(self.indice)).ok();
-                    return;
-                }
-                self.distribuir(causante, parado);
             }
             Encargo::Conecta(c) => self.conecta(*c),
             Encargo::Vista { sesion, vista } => self.vista(sesion, vista),
@@ -828,13 +874,14 @@ impl Repartidor {
         }
     }
 
-    fn distribuir(&mut self, causante: Option<SesionId>, parado: bool) {
+    fn distribuir(&mut self, causantes: &BTreeSet<SesionId>, parado: bool) {
         let hasta = self.nucleo.version();
+        let causante = causantes.first().copied();
         let mut envios: Vec<(SesionId, Difusion)> = Vec::new();
         let registros = if hasta == self.entregada { Some(Vec::new()) } else { self.nucleo.cambios_desde(self.entregada).map(|r| r.collect::<Vec<&CambioVersion>>()) };
         let mut fase = self.carga.inicio_detalle();
         let ahora = self.nucleo.ahora();
-        let todas = ahora >= self.proxima_vista || (hasta != self.entregada && parado);
+        let todas = ahora >= self.proxima_vista || causantes.len() > 1 || (hasta != self.entregada && parado);
         match registros {
             Some(registros) => {
                 self.mesa.reasignar_heroes(&self.nucleo, registros.iter().copied());
@@ -904,7 +951,7 @@ impl Repartidor {
             self.mesa.reconciliar_vistas(&self.nucleo, solo, &mut envios);
             self.carga.fase("vistas", fase);
             let fase = self.carga.inicio_detalle();
-            self.mesa.reconciliar_alijos(&self.nucleo, solo, causante, &mut envios);
+            self.mesa.reconciliar_alijos(&self.nucleo, solo, causantes, &mut envios);
             self.carga.fase("alijos", fase);
         }
         if todas {
@@ -1072,6 +1119,55 @@ mod pruebas {
         assert!(matches!(rx.try_recv(), Ok(Encargo::Replica(_))));
         assert!(matches!(rx.try_recv(), Ok(Encargo::AvisoDeReloj)));
         assert!(libre, "el envío seguía pendiente al liberar una plaza");
+    }
+
+    #[test]
+    fn una_fila_llena_no_se_vuelve_a_llenar_de_replicas() {
+        let (mut p, mut rx) = principal_de_prueba();
+        for _ in 0..=FILA_DE_ENCARGOS {
+            p.encargar(0, Encargo::AvisoDeReloj);
+        }
+        for _ in 0..FILA_DE_ENCARGOS / 2 {
+            rx.try_recv().unwrap();
+            p.recuperar_fila(0);
+        }
+        assert!(p.repartidores[0].recuperar, "con media fila por delante todavía no se rehace");
+        rx.try_recv().unwrap();
+        p.recuperar_fila(0);
+        assert!(!p.repartidores[0].recuperar);
+        let resto: Vec<Encargo> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        assert_eq!(resto.iter().filter(|e| matches!(e, Encargo::Replica(_))).count(), 1);
+    }
+
+    #[test]
+    fn un_repartidor_atrasado_reparte_una_vez_lo_acumulado_y_despues_los_resultados() {
+        const ATRASO: u64 = 40;
+        let (mut p, _rx) = principal_de_prueba();
+        p.nucleo.seguir_pertenencias();
+        p.nucleo.publicar_pasos(true);
+        let mut r = p.nuevo_repartidor(0);
+        let (tx, mut rx) = mpsc::channel(256);
+        let (respuesta, _bienvenida) = oneshot::channel();
+        let conexion = Conexion { sesion: 1, cliente: "admin".into(), rol: pb::TipoCliente::ClienteAdminWeb, moderador: false, hola: pb::Hola::default(), tx, respuesta };
+        r.atender(Encargo::Conecta(Box::new(conexion)));
+        while rx.try_recv().is_ok() {}
+
+        let mut tanda = Vec::new();
+        for k in 0..ATRASO {
+            p.nucleo.crear_ejercito(0, &format!("c{k}"), 1, base::Punto::new(0, 0), 4_000, 350_000).unwrap();
+            let version = p.nucleo.version();
+            tanda.push(Encargo::Pasos { pasos: p.nucleo.tomar_pasos(), version, huella: None, causante: Some(1), parado: false });
+            let resultado = pb::ResultadoOrden { version_tras: version, ..Default::default() };
+            tanda.push(Encargo::Resultado { sesion: 1, difusion: Box::new(Difusion::Resultado(resultado)), recibida: None, tipo: None });
+        }
+        r.atender_agrupados(tanda);
+
+        let recibido: Vec<Difusion> = std::iter::from_fn(|| rx.try_recv().ok()).collect();
+        let (deltas, resultados) = recibido.split_at(recibido.len() - ATRASO as usize);
+        assert!(matches!(deltas, [Difusion::Delta(d)] if d.hasta == p.nucleo.version()), "{recibido:?}");
+        let versiones: Vec<u64> = resultados.iter().filter_map(|d| if let Difusion::Resultado(x) = d { Some(x.version_tras) } else { None }).collect();
+        assert!(versiones.len() == ATRASO as usize && versiones.is_sorted(), "{versiones:?}");
+        assert_eq!(r.nucleo.hash_estado(), p.nucleo.hash_estado());
     }
 
     #[test]

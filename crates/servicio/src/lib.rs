@@ -183,6 +183,10 @@ pub async fn arrancar(
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", fichero.display()))),
     };
+    let hay_mundo = std::fs::read_dir(&dir_mundo).is_ok_and(|mut d| d.any(|e| e.and_then(|e| e.metadata()).is_ok_and(|m| m.is_file() && m.len() > 0)));
+    if id.is_some() && !hay_mundo {
+        return Err(io::Error::other("hay partida.id pero faltan los datos del mundo. Restaura mundo/ de un respaldo. Para empezar otra partida con las mismas cuentas quita también partida.id"));
+    }
     // shortcut: un corte de luz pierde las órdenes de los últimos 50 ms, un `fsync` por orden si alguna no se puede perder.
     let persistencia = persistencia::Config { sincronia: persistencia::Sincronia::Intervalo(std::time::Duration::from_millis(50)), ..Default::default() };
     let vision: Vec<Box<dyn nucleo::GeneradorDeEventos>> = vec![Box::new(nucleo::espacial::GeneradorVision::nuevo())];
@@ -201,6 +205,9 @@ pub async fn arrancar(
     let origenes = acceso.origenes.clone();
     let ips_admin = acceso.ips_admin.clone();
     let acceso = Acceso::abrir(&datos.join("acceso"), acceso)?;
+    if acceso.cuentas() == 0 && n.estado().militar.heroes.values().any(|h| !h.del_motor()) {
+        return Err(io::Error::other("la partida tiene héroes de jugadores pero no hay cuentas. Restaura acceso/ del mismo respaldo que mundo/"));
+    }
     let informe = Informe { mundo_hash: n.mundo_hash().into(), version: n.version(), ahora: n.ahora(), recuperado: n.recuperado(), cuentas: acceso.cuentas(), codigo_admin: acceso.codigo_admin() };
     let reloj = RelojCompartido::nuevo(n.ahora());
     let (tx, rx) = mpsc::channel(1024);
