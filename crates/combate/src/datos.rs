@@ -80,6 +80,8 @@ pub struct NivelBandidos {
     pub trigo_por_heroe: Mil,
     pub monedas_por_heroe: i64,
     pub peso: i64,
+    pub peso_con_niveles_altos: i64,
+    pub desde_era: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -110,7 +112,8 @@ pub struct ReglasMonedas {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasBandidos {
-    pub niveles: [NivelBandidos; 3],
+    pub niveles: [NivelBandidos; 5],
+    pub anillo_nivel_maximo: u8,
     pub ventana: i64,
     pub completas: i64,
     pub anillo_min: Mil,
@@ -130,6 +133,7 @@ pub struct ReglasBandidos {
 pub struct ReglasAvanzada {
     pub invulnerabilidad: i64,
     pub cupo_guarnicion: [i64; 3],
+    pub radio_proteccion_bandidos: [Mil; 3],
     pub guarnicion_de_serie: [Vec<(u8, usize)>; 3],
     pub tropa_por_defecto: Tropa,
     pub reposicion: i64,
@@ -221,6 +225,8 @@ fn nivel_de_bandidos(b: &Value, nivel: &str) -> NivelBandidos {
         trigo_por_heroe: mil(num(n, "trigoPorHeroe")),
         monedas_por_heroe: entero(n, "monedasPorHeroe"),
         peso: ppm(num(n, "peso")),
+        peso_con_niveles_altos: ppm(num(n, "pesoConNivelesAltos")),
+        desde_era: u32::try_from(entero(n, "desdeEra")).expect("desdeEra"),
     }
 }
 
@@ -282,7 +288,8 @@ impl Reglas {
                 carreteros,
             },
             bandidos: ReglasBandidos {
-                niveles: [nivel_de_bandidos(&bd, "1"), nivel_de_bandidos(&bd, "2"), nivel_de_bandidos(&bd, "3")],
+                niveles: ["1", "2", "3", "4", "5"].map(|n| nivel_de_bandidos(&bd, n)),
+                anillo_nivel_maximo: u8::try_from(entero(&bd, "anillo.nivelMaximo")).expect("anillo.nivelMaximo"),
                 ventana: entero(&bd, "rendimientos.ventanaHoras") * 60 * MS_POR_MINUTO,
                 completas: entero(&bd, "rendimientos.completas"),
                 anillo_min: mil(num(&bd, "anillo.radioMin")),
@@ -305,6 +312,7 @@ impl Reglas {
             pueblos: ReglasPueblos { mineros: pueblos.mineros as i64, cada_minero: pueblos.minutos_por_minero * MS_POR_MINUTO, granjeros: pueblos.aldea.granjeros as i64 },
             avanzada: ReglasAvanzada {
                 invulnerabilidad: minutos(&av, "invulnerabilidadMinutos"),
+                radio_proteccion_bandidos: ["atalaya", "fuerte", "ciudadela"].map(|e| mil(num(&av, &format!("radioProteccionBandidos.{e}")))),
                 cupo_guarnicion: ["atalaya", "fuerte", "ciudadela"].map(|e| entero(&av, &format!("cupoGuarnicion.{e}"))),
                 guarnicion_de_serie: ["atalaya", "fuerte", "ciudadela"].map(|e| {
                     let por_escalon = av["guarnicionDeSerie"][e].as_object().unwrap_or_else(|| panic!("guarnicionDeSerie.{e}"));
@@ -364,11 +372,11 @@ mod pruebas {
     fn los_bandidos_traen_la_calibracion_de_distancias() {
         let b = r().bandidos;
         assert_eq!((b.radio_ataque_caravana, b.anillo_min, b.anillo_max), (7_000, 12_000, 25_000), "el anillo, a 12-25 u desde el 2026-10-27");
-        assert_eq!(b.niveles.clone().map(|n| (n.poder, n.peso)), [(20_000, 500_000), (60_000, 300_000), (120_000, 200_000)]);
+        assert_eq!(b.niveles.clone().map(|n| (n.poder, n.peso)), [(20_000, 500_000), (60_000, 300_000), (120_000, 200_000), (240_000, 0), (450_000, 0)]);
         let rend = Rendimientos { ventana: 24 * 60 * MS_POR_MINUTO, completas: 8, caida_por_cada: 150_000, solo_experiencia_desde: 14 };
         assert_eq!((b.ventana, b.completas), (rend.ventana, rend.completas), "los bandidos solo guardan la ventana y las completas: desde la 9.ª, solo monedas (2026-12-11)");
         assert_eq!(r().alijo_de_un_trigo, 100, "el alijo de 1 de trigo da 100 monedas (2026-12-11)");
-        assert_eq!(b.niveles.clone().map(|n| (n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe)), [(5_000, 1_000, 50), (7_000, 1_000, 75), (10_000, 1_000, 100)], "tanda 69; trigo ÷10 el 2026-12-05");
+        assert_eq!(b.niveles.clone().map(|n| (n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe)), [(5_000, 1_000, 50), (7_000, 1_000, 75), (10_000, 1_000, 100), (14_000, 10_000, 150), (20_000, 10_000, 250)], "tanda 69; trigo ÷10 el 2026-12-05");
         assert_eq!(r().monedas, ReglasMonedas { ganador: 500, perdedor: 150, rendimientos: rend }, "las monedas de combate decrecen como el botín (D8)");
         assert_eq!((b.bandidos_por_residente, b.anillo_minimo, b.anillo_maximo, b.reaparicion_anillo), (4, 5, 10, 10 * MS_POR_MINUTO), "4 por residente, de 5 a 10 (2026-11-03)");
         assert_eq!((b.por_plaza, b.respawn), (10, 120 * MS_POR_MINUTO), "10 por plaza, de golpe cada 2 h (2026-11-02)");

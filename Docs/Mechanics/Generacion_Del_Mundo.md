@@ -935,6 +935,9 @@ Evento `alijo.abierto { heroeId, alijoId, oro }`.
 
 **Nivel** (`nivelAlAzar`): `t = r`; para los niveles 1, 2, 3 en ese orden, `t −= peso`; el primero que deja `t < 0`. Si ninguno, nivel 1. `poder` = `niveles[nivel].poder`.
 
+En el motor hay cinco niveles. Cada uno sale desde su Era (`niveles.N.desdeEra`: el 4 desde la II, el 5 desde la III). Con solo los tres primeros abiertos (y siempre en el anillo, que no pasa de `anillo.nivelMaximo`) se sortea con `peso`; con el 4 o el 5 abiertos, con `pesoConNivelesAltos` entre los abiertos. Un campamento de descontento cuyo nivel no permite la Era sale con el más alto permitido. En la batalla jugada la tropa la compone quien la juega: `unidades` es el número de hombres.
+Ningún campamento nace dentro del radio de una avanzada que funciona (`AVANZADA.radioProteccionBandidos`, [`Combate.md`](Combate.md) §12).
+
 **A. Uno por asentamiento, siempre.** Para cada asentamiento en orden: salta si ya tiene un campamento (`asentamientoId`) o si `instante < asentamiento.bandidosReaparecenEn`. Elige el **bosque no reclamado más cercano** a la posición del asentamiento
 (bosque sin campamento ya encima — por `bosqueId` de **cualquier** campamento existente, incluidos los que se acaban de crear este tick — y con el **centro fuera de todo polígono de zona**; empate de distancia → el primero). Sin bosque, nada (y no gasta tirada). Si lo hay:
 `{ id: "campamento-{asentamiento.id}", posicion: centro del bosque, bosqueId, asentamientoId, nivel }` (**una tirada** de nivel) y evento `bandidos.campamento_aparece`. Al destruirse, `agendarReaparicionBandidos` fija `asentamiento.bandidosReaparecenEn = instante + respawnMinutos`.
@@ -1240,7 +1243,9 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "botinPorHeroe": 5,
       "trigoPorHeroe": 1,
       "monedasPorHeroe": 50,
-      "peso": 0.5
+      "peso": 0.5,
+      "pesoConNivelesAltos": 0.4,
+      "desdeEra": 1
     },
     "2": {
       "poder": 60,
@@ -1248,7 +1253,9 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "botinPorHeroe": 7,
       "trigoPorHeroe": 1,
       "monedasPorHeroe": 75,
-      "peso": 0.3
+      "peso": 0.3,
+      "pesoConNivelesAltos": 0.28,
+      "desdeEra": 1
     },
     "3": {
       "poder": 120,
@@ -1256,7 +1263,29 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
       "botinPorHeroe": 10,
       "trigoPorHeroe": 1,
       "monedasPorHeroe": 100,
-      "peso": 0.2
+      "peso": 0.2,
+      "pesoConNivelesAltos": 0.18,
+      "desdeEra": 1
+    },
+    "4": {
+      "poder": 240,
+      "unidades": 68,
+      "botinPorHeroe": 14,
+      "trigoPorHeroe": 10,
+      "monedasPorHeroe": 150,
+      "peso": 0,
+      "pesoConNivelesAltos": 0.1,
+      "desdeEra": 2
+    },
+    "5": {
+      "poder": 450,
+      "unidades": 71,
+      "botinPorHeroe": 20,
+      "trigoPorHeroe": 10,
+      "monedasPorHeroe": 250,
+      "peso": 0,
+      "pesoConNivelesAltos": 0.04,
+      "desdeEra": 3
     }
   },
   "rendimientos": {
@@ -1269,7 +1298,8 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
     "bandidosPorResidente": 4,
     "minimo": 5,
     "maximo": 10,
-    "reaparicionMinutos": 10
+    "reaparicionMinutos": 10,
+    "nivelMaximo": 3
   },
   "radioAtaqueCaravana": 7,
   "porPlaza": 10,

@@ -223,6 +223,7 @@ Consecuencias que aplica `asediarPlaza`:
 
 ### 7.2 Atacar un campamento de bandidos (`atacarCampamento` → `atacarCampamentoConColumna`)
 - **Los bandidos exteriores no actúan dentro de ninguna zona de influencia**; los interiores (fundacionales y de descontento, [`Orden_Publico.md`](Orden_Publico.md) §6) solo dentro de la zona de su plaza. Solo atacan caravanas que pasan junto a su campamento (un **encuentro exacto** con el radio de ataque, 7). Es PvE y no exige guerra.
+- **Las avanzadas protegen de los bandidos** (`AVANZADA.radioProteccionBandidos`: atalaya 5, fuerte 7, ciudadela 10): dentro del radio de una avanzada operativa y no ocupada por rebeldes no nace ningún campamento y no se asalta ninguna caravana. Los campamentos que ya estaban dentro se quedan, pero no asaltan ahí. No protege de otros jugadores.
 - **Cambio del 2026-12-13: el saqueo sustituye al acoso** ([`Orden_Publico.md`](Orden_Publico.md) §7). Lo que sigue describe el combate del cruce, que no cambia en lo que decide (una tirada, bajas del 25 % si pierde y 5 % si gana la defensa, el campamento cae si pierde), pero **la caravana ya no se pierde entera**: si ganan los bandidos le roban un porcentaje de la carga (15, 20 o 30 % según su nivel; recurso a recurso, hacia abajo) y ella sigue su viaje, protegida 60 minutos de todos los campamentos. Una caravana suelta sin escolta con soldados no tiene con qué medirse: robo directo, sin tirada. Los carreteros (`defensaBaseCaravana`) solo defienden ya a la Caravana de Fundación que vuelve sola. El motor no compone milicia para los bandidos: usa su poder por nivel (20 / 60 / 120).
 - *En el TypeScript* la columna debía llevar soldados; **en Rust basta un bando que combata** (el héroe suma 15, §3.3): **un héroe solo puede atacar un campamento, pero no destruye ninguno** (15 × 1,15 = 17,25 < 20, el poder del nivel 1; decisión del autor, 2026-10-23; prueba `un_heroe_solo_no_destruye_ni_el_campamento_mas_flojo`). Compara `poder × jitter` con el `poder` fijo del campamento (**una** tirada). Gana → bajas 5 %, el campamento cae (su botín por héroe, `botin_de_bandidos`, lo carga el comando en el carro de la columna: lo que no cabe se pierde); pierde → bajas 25 %, héroes heridos y se pierde la mitad del carro (nadie se la queda). Eventos: `combate.campamento_destruido` si gana y `combate.ataque_campamento_fallido` si pierde; el comando les añade al payload el botín (si cae: `madera`, `piedra` y `trigo` que cupieron en el carro y `monedas` de los héroes) o el carro perdido (si aguanta).
 - **Cuando los bandidos acosan, es un combate (2026-11-06, pedido del autor).** El campamento no se mueve: ataca a la caravana que cruza su radio (7), como siempre. Lo que cambia es el combate:
@@ -390,7 +391,8 @@ Los bloques de este documento son los vigentes (2026-10-19). `radioEncuentro` (2
     }
   },
   "tropaPorDefecto": "milicia_lanceros",
-  "reposicionMinutos": 360
+  "reposicionMinutos": 360,
+  "radioProteccionBandidos": { "atalaya": 5, "fuerte": 7, "ciudadela": 10 }
 }
 ```
 <!-- /parametros -->

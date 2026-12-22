@@ -51,7 +51,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
       { "desde": -70, "intervaloMinutos": 60, "tope": 4 },
       { "desde": -100, "intervaloMinutos": 30, "tope": 6 }
     ],
-    "nivelesPorNivelDePlaza": [[1, 1], [1, 2], [2, 2], [2, 3], [3, 3]],
+    "nivelesPorNivelDePlaza": [[1, 1], [1, 2], [2, 2], [3, 4], [4, 5]],
     "dispersionMinutos": 120,
     "reintentoMinutos": 30,
     "puntosPorCampamento": -5,
@@ -64,7 +64,9 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
     "exteriores": [
       { "porcentaje": 0.15, "intervaloMinutos": 60 },
       { "porcentaje": 0.2, "intervaloMinutos": 45 },
-      { "porcentaje": 0.3, "intervaloMinutos": 30 }
+      { "porcentaje": 0.3, "intervaloMinutos": 30 },
+      { "porcentaje": 0.35, "intervaloMinutos": 30 },
+      { "porcentaje": 0.4, "intervaloMinutos": 30 }
     ],
     "interiores": [
       { "bajoDe": -10, "porcentaje": 0.15, "intervaloMinutos": 60 },
@@ -119,7 +121,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 - `descontento.dispersionMinutos` y `reintentoMinutos`: lo que espera la dispersión de uno y lo que se espera para reintentar una aparición sin sitio.
 - `descontento.puntosPorCampamento` y `puntosMaximo`: el factor `campamentos` del medidor (§2).
 - `descontento.ubicacion`: a `distanciaPlaza` o más de la plaza, a entre `caminoMin` y `caminoMax` de un camino o ruta de acarreo (hasta `intentos` tiradas) o, sin caminos, en una corona de `corona` de ancho al borde de la zona.
-- `saqueo.exteriores`: por nivel de campamento (1 a 3), `porcentaje` de la carga que se llevan e `intervaloMinutos` que espera el campamento tras cada saqueo.
+- `saqueo.exteriores`: por nivel de campamento (1 a 5), `porcentaje` de la carga que se llevan e `intervaloMinutos` que espera el campamento tras cada saqueo.
 - `saqueo.interiores`: por tramo de orden de la plaza de origen. Cada fila vale mientras el efectivo esté por debajo de su `bajoDe` y vale la más dura que cumpla; con el efectivo en −10 o más no roban.
 - `saqueo.fundacionalInactivoHoras`: lo que un fundacional espera, desde que se funda su plaza, para empezar a saquear. Usa la primera fila de `interiores`.
 - `saqueo.proteccionMinutos`: lo que una caravana saqueada queda a salvo de todos los campamentos.
@@ -232,7 +234,7 @@ El tramo de `descontento.tramos` sale del orden efectivo de la plaza: da cada cu
 
 - **Una cita por plaza**, con entidad propia (no muere con la oleada de los exteriores). Vence en `ancla + intervalo del tramo`. El **ancla** es la entrada en un tramo con tope, la última aparición o la última destrucción con el tope lleno. Nunca aparece uno al entrar en el tramo sin haber cumplido su intervalo. Al cambiar de tramo se recalcula con la misma ancla; con el tope lleno no hay cita.
 - Sin sitio válido no gasta la tirada de nivel y se reintenta a los `reintentoMinutos` (30).
-- **Nivel**: tirada igual entre el mínimo y el máximo de `nivelesPorNivelDePlaza` para el nivel de la plaza (1: 1; 2: 1 o 2; 3: 2; 4: 2 o 3; 5: 3).
+- **Nivel**: tirada igual entre el mínimo y el máximo de `nivelesPorNivelDePlaza` para el nivel de la plaza (1: 1; 2: 1 o 2; 3: 2; 4: 3 o 4; 5: 4 o 5). Si la Era no permite el nivel que sale (el 4 desde la II, el 5 desde la III, `CAMPAMENTOS_BANDIDOS.niveles.N.desdeEra`), sale el más alto permitido.
 - **Ubicación**: hasta `intentos` (20) puntos a entre 3 y 6 u de un camino de la red o de una ruta de acarreo de la plaza, a 12 u o más de ella, con las mismas comprobaciones de sitio que los fundacionales. Sin caminos cerca, en una corona de 12 u de ancho al borde de la zona.
 - shortcut: no mira la distancia a pueblos, aldeas ni nodos; pendiente de que el autor dé la cifra de «lejos».
 - Nace con `bandidos.campamento_aparece` (`campamento`, `nivel`; lo oye la plaza).
@@ -274,6 +276,8 @@ La caravana pasa a ≤ `radioAtaqueCaravana` (7 u) de un campamento: el cruce es
 | Exterior, nivel 1 | 15 % | 60 min |
 | Exterior, nivel 2 | 20 % | 45 min |
 | Exterior, nivel 3 | 30 % | 30 min |
+| Exterior, nivel 4 | 35 % | 30 min |
+| Exterior, nivel 5 | 40 % | 30 min |
 | Fundacional (pasadas 24 h) | 15 % | 60 min |
 | Descontento, plaza bajo −10 | 15 % | 60 min |
 | Descontento, bajo −25 | 20 % | 45 min |
@@ -287,7 +291,7 @@ Un interior de descontento roba con la fila de **la plaza de su origen de ahora*
 Una sola ruta para todas:
 
 1. **Quiénes son presa**: la caravana suelta, o todas las adjuntas de una columna que cumplan §7.1 (una caravana de la columna en protección no entra).
-2. **Quién gana**, con **una** tirada: el poder del nivel del campamento (20 / 60 / 120, por la tirada de combate) contra:
+2. **Quién gana**, con **una** tirada: el poder del nivel del campamento (20 / 60 / 120 / 240 / 450, por la tirada de combate) contra:
    - la **escolta** de la caravana suelta (la tropa cedida y los mercenarios con la orden de guardarla; no la guarnición de la plaza), o
    - la **columna con sus héroes**, si va adjunta (como una emboscada).
    Una caravana suelta **sin escolta con soldados** no tiene con qué medirse: robo **directo**, sin tirada ni combate.

@@ -240,6 +240,7 @@ pub struct Tabla(pub Vec<Entrada>);
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Botin {
     pub bandidos: BTreeMap<u8, Tabla>,
+    pub pieza_bandidos: BTreeMap<u8, BTreeMap<u8, Mil>>,
     pub unity: Tabla,
     pub mision_diaria: Tabla,
     pub alijo: Tabla,
@@ -324,6 +325,12 @@ fn tabla(v: &Value, objetos: &BTreeMap<String, Ficha>) -> Tabla {
 
 fn por_nivel(v: &Value, objetos: &BTreeMap<String, Ficha>) -> BTreeMap<u8, Tabla> {
     v.as_object().unwrap_or_else(|| panic!("las tablas por nivel son un objeto: {v}")).iter().map(|(n, t)| (n.parse().unwrap_or_else(|_| panic!("nivel «{n}»")), tabla(t, objetos))).collect()
+}
+
+fn pieza_por_nivel(v: &Value) -> BTreeMap<u8, BTreeMap<u8, Mil>> {
+    let numero = |k: &String| k.parse::<u8>().unwrap_or_else(|_| panic!("«{k}» no es un nivel ni un tier"));
+    let objeto = |v: &Value| v.as_object().unwrap_or_else(|| panic!("la pieza de botín es un objeto: {v}")).clone();
+    objeto(v).iter().map(|(n, tiers)| (numero(n), objeto(tiers).iter().map(|(t, p)| (numero(t), probabilidad(&serde_json::json!({ "probabilidad": p })))).collect())).collect()
 }
 
 fn de_combate(o: &Value, tier: Option<u8>, metales: &BTreeMap<String, Option<String>>, cifras: Cifras) -> DeCombate {
@@ -429,6 +436,7 @@ impl Catalogo {
         }
         let botin = Botin {
             bandidos: por_nivel(campo(&bo, "bandidos"), &objetos),
+            pieza_bandidos: pieza_por_nivel(campo(&bo, "piezaBandidos")),
             unity: tabla(campo(&bo, "unity"), &objetos),
             mision_diaria: tabla(campo(&bo, "misionDiaria"), &objetos),
             alijo: tabla(campo(&bo, "alijo"), &objetos),
@@ -535,7 +543,7 @@ mod pruebas {
         let bandidos3: Vec<_> = c.botin.bandidos[&3].0.iter().map(|Entrada::Fija { objeto, probabilidad, .. }| (objeto.as_str(), *probabilidad)).filter(|(o, _)| o.starts_with("plano")).collect();
         assert_eq!(bandidos3, [("plano_2", 100_000), ("plano_3", 50_000), ("plano_4", 10_000), ("plano_5", 2_500)]);
         assert_eq!(c.objetos["cofre_monturas"].tipo, Tipo::Consumible(Consumo::MonturaDe(vec![("montura_escita".into(), 700_000), ("montura_tesalia".into(), 250_000), ("montura_nisea".into(), 50_000)])));
-        assert_eq!(c.botin.bandidos.keys().copied().collect::<Vec<_>>(), vec![1, 2, 3]);
+        assert_eq!(c.botin.bandidos.keys().copied().collect::<Vec<_>>(), vec![1, 2, 3, 4, 5]);
     }
 
     #[test]

@@ -22,7 +22,7 @@
 
 - **`OBJETOS`**: `ventaPct` (lo que paga la tienda al comprarte, en % del precio), `tiendaHastaTier`, `casillasMochila` (72) y `casillasAlmacen` (144, D22), `forja` (la forja en las plazas: `impuestoPorTier`, el impuesto base en monedas por tier de la pieza, II 100, III 175, IV 250 y V 350; `recargosPct`, los recargos que una plaza puede poner a cada grupo de fuera, sin recargo, +100, +200 o +500 %; `recargoInicialPct`, el de partida, +100 %; y `eraPorTier`, el `orden` de la Era del mundo que pide cada tier, III la III, IV la IV y V la V; el II no pide ninguna), `rarezas` (el nombre de la rareza de Conquest de cada tier, solo para los clientes), `metales` (la tecnología que abre cada metal; `inicio`, ninguna) y `objetos`: la ficha de cada uno, con su `id`, `tipo` (`arma`, `armadura`, `montura`, `material` o `consumible`), `tier` (1 a 5; los materiales y consumibles sin tier, `null`), `apilable` y `precio` en monedas. Las armas llevan `clase`; las armaduras, `hueco` y `tipoArmadura` (ligera, media o pesada); las dos, `metal`, `combate` (las cifras que aplica Conquest) y `forja` (la receta: `plano` es el tier del plano, `crisoles`, `materiales` por recurso del almacén y el rango de `calidad` en %; `null` en el tier I). Los consumibles llevan `efecto`: `experienciaTropa`, `experienciaHeroePct` o `monturaDe` (una montura al azar por sus probabilidades).
 - **`CLASES_HEROE`**: las cinco clases, con los pesos de armadura que admite cada una (`armaduras`), con cuál empieza (`armaduraInicial`) y sus `atributosBase`. Lleva su propia `version`.
-- **`BOTIN_OBJETOS`**: las tablas por fuente: `bandidos` por nivel del campamento (1 a 3), `unity` (el de cada héroe en una batalla de Unity), `misionDiaria` (D5) y `alijo` (la tabla `rangoMercenario` de los rangos 4 y 5 se retiró el 2026-12-03: un mercenario no tiene mochila ni almacén de objetos, [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §3.6). Cada entrada es fija (`objeto`, `cantidad`, `probabilidad` y `soloSiGana`); desde el 2026-12-11 ya no hay entradas `unoDe` (el alijo daba un plano seguro, III o IV): cada plano sale por su suerte.
+- **`BOTIN_OBJETOS`**: las tablas por fuente: `bandidos` por nivel del campamento (1 a 5) y `piezaBandidos` (desde el nivel 3, la probabilidad de cada tier de que caiga una pieza de armadura: una sola tirada por héroe, así que como mucho una, al azar entre las de ese tier de un peso que su clase pueda llevar; la de tier I es la de recluta, nunca la de inicio), `unity` (el de cada héroe en una batalla de Unity), `misionDiaria` (D5) y `alijo` (la tabla `rangoMercenario` de los rangos 4 y 5 se retiró el 2026-12-03: un mercenario no tiene mochila ni almacén de objetos, [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §3.6). Cada entrada es fija (`objeto`, `cantidad`, `probabilidad` y `soloSiGana`); desde el 2026-12-11 ya no hay entradas `unoDe` (el alijo daba un plano seguro, III o IV): cada plano sale por su suerte.
 
 **Al cargar** el motor se niega a arrancar (pánico con mensaje) si un objeto está dos veces, un metal no está en `metales`, una probabilidad no es una millonésima exacta en (0, 1], un arma nombra una clase que no existe, una clase no tiene exactamente un arma de tier I y una pieza de tier I de su `armaduraInicial` en torso, guantes, pantalones y botas del metal `inicio`, un `enTienda` no es un sí o no, no hay exactamente una montura de tier I, una receta está fuera de los tiers II a V o pide un plano (`plano_{tier}`) o un `crisol` que no sean materiales apilables del catálogo, una tabla o un `monturaDe` nombran un objeto que no existe, o un `monturaDe` no suma 1. Del bloque `forja` (`ReglasForja::leer`): si `recargosPct` no empieza en 0 y crece, si `recargoInicialPct` no es uno de `recargosPct` o si el tier de una pieza con receta no tiene su `impuestoPorTier`.
 
@@ -334,7 +334,30 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
       {"objeto": "plano_5", "cantidad": 1, "probabilidad": 0.0025, "soloSiGana": false},
       {"objeto": "medalla_tropa_muy_pequena", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
       {"objeto": "medalla_heroe_muy_pequena", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false}
+    ],
+    "4": [
+      {"objeto": "crisol", "cantidad": 1, "probabilidad": 0.6, "soloSiGana": false},
+      {"objeto": "plano_2", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
+      {"objeto": "plano_3", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false},
+      {"objeto": "plano_4", "cantidad": 1, "probabilidad": 0.01, "soloSiGana": false},
+      {"objeto": "plano_5", "cantidad": 1, "probabilidad": 0.0025, "soloSiGana": false},
+      {"objeto": "medalla_tropa_muy_pequena", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
+      {"objeto": "medalla_heroe_muy_pequena", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false}
+    ],
+    "5": [
+      {"objeto": "crisol", "cantidad": 1, "probabilidad": 0.7, "soloSiGana": false},
+      {"objeto": "plano_2", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
+      {"objeto": "plano_3", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false},
+      {"objeto": "plano_4", "cantidad": 1, "probabilidad": 0.01, "soloSiGana": false},
+      {"objeto": "plano_5", "cantidad": 1, "probabilidad": 0.0025, "soloSiGana": false},
+      {"objeto": "medalla_tropa_muy_pequena", "cantidad": 1, "probabilidad": 0.1, "soloSiGana": false},
+      {"objeto": "medalla_heroe_muy_pequena", "cantidad": 1, "probabilidad": 0.05, "soloSiGana": false}
     ]
+  },
+  "piezaBandidos": {
+    "3": {"1": 0.1, "2": 0.04, "3": 0.005},
+    "4": {"1": 0.15, "2": 0.06, "3": 0.01},
+    "5": {"1": 0.2, "2": 0.08, "3": 0.02}
   },
   "unity": [
     {"objeto": "crisol", "cantidad": 1, "probabilidad": 1, "soloSiGana": false},

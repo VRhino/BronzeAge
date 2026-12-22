@@ -294,8 +294,11 @@ fn con_caminos_el_campamento_nace_a_entre_3_y_6_u_de_uno() {
 fn el_nivel_del_campamento_sale_del_nivel_de_la_plaza() {
     let m = con_mundo!();
     let (n0, plaza) = plaza_congelada(m, |_| {});
-    for (nivel, permitidos) in [(1, vec![1]), (2, vec![1, 2]), (3, vec![2]), (4, vec![2, 3]), (5, vec![3])] {
-        let (mut n, _dir) = con_efectivo(m, &n0, plaza, -80_000, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.nivel = nivel);
+    for (era, nivel, permitidos) in [(0, 1, vec![1]), (0, 2, vec![1, 2]), (0, 3, vec![2]), (0, 4, vec![3]), (0, 5, vec![3]), (1, 5, vec![4]), (2, 4, vec![3, 4]), (2, 5, vec![4, 5])] {
+        let (mut n, _dir) = con_efectivo(m, &n0, plaza, -80_000, |e| {
+            e.asentamientos.get_mut(&plaza).unwrap().economia.nivel = nivel;
+            e.tecnologia.era = era;
+        });
         n.avanzar_hasta(n.ahora() + 6 * HORA);
         let niveles: Vec<u8> = descontentos(&n, plaza).iter().map(|c| c.nivel).collect();
         assert_eq!(niveles.len(), 6, "plaza de nivel {nivel}");

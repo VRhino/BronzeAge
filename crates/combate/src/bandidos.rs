@@ -8,13 +8,20 @@ use comercio::caravana::EstadoCaravana;
 use militar::{sumar, Carga, HeroeId};
 
 pub fn nivel_de(r: &Reglas, nivel: u8) -> &NivelBandidos {
-    &r.bandidos.niveles[nivel.clamp(1, 3) as usize - 1]
+    &r.bandidos.niveles[nivel.clamp(1, 5) as usize - 1]
 }
 
-pub fn nivel_al_azar(r: &Reglas, rng: &mut Rng) -> u8 {
-    let mut t = rng.por_debajo(UNO as u64) as i64;
-    for (i, n) in r.bandidos.niveles.iter().enumerate() {
-        t -= n.peso;
+pub fn nivel_maximo(r: &Reglas, era: u32) -> u8 {
+    r.bandidos.niveles.iter().zip(1..).filter(|(n, _)| n.desde_era <= era).map(|(_, nivel)| nivel).last().unwrap_or(1)
+}
+
+pub fn nivel_al_azar(r: &Reglas, maximo: u8, rng: &mut Rng) -> u8 {
+    let niveles = &r.bandidos.niveles[..maximo as usize];
+    let altos = niveles.iter().any(|n| n.desde_era > 1);
+    let pesos = niveles.iter().map(|n| if altos { n.peso_con_niveles_altos } else { n.peso });
+    let mut t = rng.por_debajo(pesos.clone().sum::<i64>().unsigned_abs()) as i64;
+    for (i, peso) in pesos.enumerate() {
+        t -= peso;
         if t < 0 {
             return i as u8 + 1;
         }
@@ -197,7 +204,7 @@ mod pruebas {
         let mut espejo = Rng::nuevo(11);
         let mut cuenta = [0u32; 3];
         for _ in 0..20_000 {
-            cuenta[nivel_al_azar(r, &mut rng) as usize - 1] += 1;
+            cuenta[nivel_al_azar(r, nivel_maximo(r, 1), &mut rng) as usize - 1] += 1;
             espejo.siguiente();
         }
         assert_eq!(rng.estado(), espejo.estado(), "una tirada por campamento");
@@ -209,7 +216,23 @@ mod pruebas {
     fn el_poder_de_cada_nivel_sale_de_los_datos() {
         let r = r();
         assert_eq!([1, 2, 3].map(|n| nivel_de(r, n).poder), [20_000, 60_000, 120_000]);
-        assert_eq!(nivel_de(r, 9).poder, 120_000, "un nivel fuera de rango se acota");
+        assert_eq!([4, 5].map(|n| nivel_de(r, n).poder), [240_000, 450_000]);
+        assert_eq!(nivel_de(r, 9).poder, 450_000, "un nivel fuera de rango se acota");
+    }
+
+    #[test]
+    fn la_era_abre_los_niveles_4_y_5_con_sus_pesos() {
+        let r = r();
+        assert_eq!([1, 2, 3, 4, 5].map(|era| nivel_maximo(r, era)), [3, 4, 5, 5, 5]);
+        for (maximo, esperados) in [(4, [41.7, 29.2, 18.8, 10.4, 0.0]), (5, [40.0, 28.0, 18.0, 10.0, 4.0])] {
+            let mut rng = Rng::nuevo(11);
+            let mut cuenta = [0u32; 5];
+            for _ in 0..20_000 {
+                cuenta[nivel_al_azar(r, maximo, &mut rng) as usize - 1] += 1;
+            }
+            let pct = cuenta.map(|c| c as f64 / 200.0);
+            assert!(pct.iter().zip(esperados).all(|(p, e)| (p - e).abs() < 1.5), "{maximo}: {pct:?}");
+        }
     }
 
     #[test]
@@ -447,10 +470,10 @@ mod pruebas {
     #[test]
     fn cada_nivel_da_madera_piedra_y_trigo_y_sus_monedas_pero_ningun_oro() {
         let r = r();
-        for (nivel, unidades, monedas) in [(1, 5_000, 50), (2, 7_000, 75), (3, 10_000, 100)] {
+        for (nivel, unidades, trigo, monedas) in [(1, 5_000, 1_000, 50), (2, 7_000, 1_000, 75), (3, 10_000, 1_000, 100), (4, 14_000, 10_000, 150), (5, 20_000, 10_000, 250)] {
             let (recursos, mon) = botin_de_bandidos(r, &mut vec![], nivel, 0);
-            let quiero: Carga = [(Recurso::Madera, unidades), (Recurso::Piedra, unidades), (Recurso::Trigo, 1_000)].into_iter().collect();
-            assert_eq!((recursos, mon), (quiero, monedas), "nivel {nivel}: 5/7/10 de madera y de piedra, 1 de trigo y 50/75/100 monedas (Generacion_Del_Mundo §13)");
+            let quiero: Carga = [(Recurso::Madera, unidades), (Recurso::Piedra, unidades), (Recurso::Trigo, trigo)].into_iter().collect();
+            assert_eq!((recursos, mon), (quiero, monedas), "nivel {nivel}: madera y piedra, trigo y monedas (Generacion_Del_Mundo §13)");
         }
         assert!(!botin_de_bandidos(r, &mut vec![], 3, 0).0.contains_key(&Recurso::Oro));
     }

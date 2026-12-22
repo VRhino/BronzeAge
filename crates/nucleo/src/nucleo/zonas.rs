@@ -68,7 +68,7 @@ impl Geografia {
     }
 
     pub(super) fn bandidos_del_artefacto(&self) -> Vec<(Punto, u8)> {
-        self.mundo.bandidos_iniciales().iter().filter_map(|b| b.posicion.as_ref().map(|p| (Punto::new(p.x, p.y), b.nivel.clamp(1, 3) as u8))).collect()
+        self.mundo.bandidos_iniciales().iter().filter_map(|b| b.posicion.as_ref().map(|p| (Punto::new(p.x, p.y), b.nivel.clamp(1, 5) as u8))).collect()
     }
 
     pub(super) fn campamentos_del_artefacto(&self) -> Vec<(Punto, u32)> {

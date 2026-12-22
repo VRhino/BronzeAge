@@ -801,7 +801,7 @@ mod pruebas {
         for (efectivo, debe) in casos {
             assert_eq!(tramo(efectivo), debe, "{efectivo}");
         }
-        assert_eq!([0, 1, 2, 3, 4, 5, 9].map(|n| r.niveles_de_descontento(n)), [(1, 1), (1, 1), (1, 2), (2, 2), (2, 3), (3, 3), (3, 3)]);
+        assert_eq!([0, 1, 2, 3, 4, 5, 9].map(|n| r.niveles_de_descontento(n)), [(1, 1), (1, 1), (1, 2), (2, 2), (3, 4), (4, 5), (4, 5)]);
         assert_eq!((r.dispersion_minutos, r.reintento_minutos, r.ubicacion.distancia_plaza, r.ubicacion.intentos), (120, 30, 12_000, 20));
     }
 

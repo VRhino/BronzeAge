@@ -7,7 +7,7 @@ use crate::estado_comercio::es_entidad_caravana;
 use crate::estado_fundacion::{es_entidad_fundacion, Origen as OrigenFundacion, Situacion as SituacionFundacion};
 use ::encuentros::{plan_quieto, Entradas};
 use ::mercenarios::Objetivo;
-use combate::bandidos::{campamentos_que_tocan, cuantos_crear_en_el_anillo, faltan_junto_a_plaza, nivel_al_azar, proxima_aparicion_en_el_anillo, punto_del_anillo, puede_acosar, reaparece_en, resolver_acoso, resolver_emboscada};
+use combate::bandidos::{campamentos_que_tocan, cuantos_crear_en_el_anillo, faltan_junto_a_plaza, nivel_al_azar, nivel_maximo, proxima_aparicion_en_el_anillo, punto_del_anillo, puede_acosar, reaparece_en, resolver_acoso, resolver_emboscada};
 use combate::ciclo::{Batalla, ClaseCaravana, Contexto};
 use combate::resolucion::{Bando, Lado};
 use super::combates::caidos;
@@ -235,7 +235,7 @@ impl Nucleo {
         candidatos.sort_by_key(|&(d, i, _)| (d, i));
         let margen = self.estado.reglas.economia.combate.bandidos.margen_zona_plaza;
         let ocupados: BTreeSet<u32> = self.estado.combate.bandidos.values().filter_map(|b| b.bosque).collect();
-        candidatos.into_iter().find(|&(_, i, centro)| !ocupados.contains(&i) && !self.hay_bandidos_cerca(centro) && !self.estado.asentamientos.values().any(|a| a.posicion.dist(centro) < a.radio + margen)).map(|(_, i, c)| (i, c))
+        candidatos.into_iter().find(|&(_, i, centro)| !ocupados.contains(&i) && !self.hay_bandidos_cerca(centro) && !self.en_proteccion_de_avanzada(centro) && !self.estado.asentamientos.values().any(|a| a.posicion.dist(centro) < a.radio + margen)).map(|(_, i, c)| (i, c))
     }
 
     pub(super) fn bandidos_de_la_plaza(&mut self, plaza: u64, t: Instante) {
@@ -250,7 +250,7 @@ impl Nucleo {
         }
         for _ in 0..faltan {
             let Some((bosque, centro)) = self.bosque_libre_mas_cercano(posicion) else { return };
-            let nivel = nivel_al_azar(&cr, &mut self.estado.rng);
+            let nivel = nivel_al_azar(&cr, nivel_maximo(&cr, self.orden_era()), &mut self.estado.rng);
             let id = self.poner_bandidos(centro, nivel, OrigenBandidos::Plaza(plaza), Some(bosque), t);
             self.aparecio(id, t, vec![plaza]);
         }
@@ -272,7 +272,13 @@ impl Nucleo {
 
     fn es_sitio_de_bandidos_interiores(&self, plaza: u64, p: Punto) -> bool {
         let orilla = self.estado.reglas.economia.datos.orilla;
-        self.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && self.en_zona(plaza, p) && !self.en_proteccion_de_campamento(p) && !self.hay_bandidos_cerca(p)
+        self.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && self.en_zona(plaza, p) && !self.en_proteccion_de_campamento(p) && !self.en_proteccion_de_avanzada(p) && !self.hay_bandidos_cerca(p)
+    }
+
+    fn en_proteccion_de_avanzada(&self, p: Punto) -> bool {
+        let radios = self.estado.reglas.economia.combate.avanzada.radio_proteccion_bandidos;
+        let de_las_plazas = self.estado.asentamientos.values().flat_map(|a| &a.economia.avanzadas);
+        de_las_plazas.chain(self.estado.combate.huerfanas.values()).any(|v| v.funciona() && v.posicion.dist(p) <= radios[v.etapa.indice()])
     }
 
     // shortcut: recorre todos los campamentos del mundo en cada paso de minuto de cada plaza, llevar un contador por plaza si las partidas grandes lo notan.
@@ -365,6 +371,7 @@ impl Nucleo {
             Some(punto) => {
                 (d.ancla, d.reintento_en) = (Some(t), None);
                 let nivel = if maximo > minimo { minimo + self.estado.rng.por_debajo(u64::from(maximo - minimo) + 1) as u8 } else { minimo };
+                let nivel = nivel.min(nivel_maximo(&self.estado.reglas.economia.combate, self.orden_era()));
                 let id = self.poner_bandidos(punto, nivel, OrigenBandidos::Descontento(plaza), None, t);
                 self.aparecio(id, t, vec![plaza]);
             }
@@ -427,7 +434,7 @@ impl Nucleo {
         }
         let orilla = self.estado.reglas.economia.datos.orilla;
         let valido = |s: &Self, p: Punto| {
-            s.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && s.zona_en(p, None) == Zona::Ninguna && !s.en_proteccion_de_campamento(p) && !s.hay_bandidos_cerca(p)
+            s.geografia.as_ref().is_some_and(|g| g.es_tierra_firme(p) && !g.junto_al_rio(p, orilla.bandidos, &orilla)) && s.zona_en(p, None) == Zona::Ninguna && !s.en_proteccion_de_campamento(p) && !s.en_proteccion_de_avanzada(p) && !s.hay_bandidos_cerca(p)
         };
         let mut creados = vec![];
         for _ in 0..cuantos {
@@ -435,7 +442,7 @@ impl Nucleo {
             let punto = punto_del_anillo(&cr, centro, &mut rng, |p| valido(self, p));
             self.estado.rng = rng;
             let Some(punto) = punto else { break };
-            let nivel = nivel_al_azar(&cr, &mut self.estado.rng);
+            let nivel = nivel_al_azar(&cr, cr.bandidos.anillo_nivel_maximo, &mut self.estado.rng);
             creados.push(self.poner_bandidos(punto, nivel, OrigenBandidos::Anillo(c), None, t));
         }
         let siguiente = proxima_aparicion_en_el_anillo(&cr, t);
@@ -503,7 +510,7 @@ impl Nucleo {
             OrigenBandidos::Fundacional(plaza) | OrigenBandidos::Descontento(plaza) => !self.en_zona(plaza, donde),
             _ => self.zona_en(donde, None) != Zona::Ninguna,
         };
-        puede_acosar(&self.estado.reglas.economia.combate, estado, 0, inmune, self.en_proteccion_de_campamento(donde))
+        puede_acosar(&self.estado.reglas.economia.combate, estado, 0, inmune || self.en_proteccion_de_avanzada(donde), self.en_proteccion_de_campamento(donde))
     }
 
     pub(super) fn es_saqueable(&self, origen: OrigenBandidos, k: &Caravana, donde: Punto, t: Instante) -> bool {
@@ -522,7 +529,7 @@ impl Nucleo {
                 let efectivo = self.estado.asentamientos.get(&plaza)?.economia.orden.efectivo;
                 saqueo.interiores.iter().rev().find(|(bajo_de, _)| efectivo < *bajo_de)?.1
             }
-            _ => saqueo.exteriores[b.nivel.clamp(1, 3) as usize - 1],
+            _ => saqueo.exteriores[b.nivel.clamp(1, 5) as usize - 1],
         };
         b.ultimo_saqueo.is_none_or(|u| t >= u + robo.intervalo).then_some(robo)
     }
@@ -810,14 +817,42 @@ impl Nucleo {
 
     pub(super) fn colocar_bandidos(&mut self, t: Instante, posicion: Punto, nivel: u8) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
-        if !(1..=3).contains(&nivel) {
-            return Err(Respuesta::rechazo(rechazos::BANDIDOS_NIVEL_INVALIDO, "el nivel de un campamento de bandidos va de 1 a 3", v));
+        if !(1..=5).contains(&nivel) {
+            return Err(Respuesta::rechazo(rechazos::BANDIDOS_NIVEL_INVALIDO, "el nivel de un campamento de bandidos va de 1 a 5", v));
         }
-        if self.zona_en(posicion, None) != Zona::Ninguna || self.en_proteccion_de_campamento(posicion) {
-            return Err(Respuesta::rechazo(rechazos::BANDIDOS_SOBRE_UNA_ZONA, "los bandidos no actúan dentro de una zona de influencia ni junto a un campamento de mercenarios", v));
+        if self.zona_en(posicion, None) != Zona::Ninguna || self.en_proteccion_de_campamento(posicion) || self.en_proteccion_de_avanzada(posicion) {
+            return Err(Respuesta::rechazo(rechazos::BANDIDOS_SOBRE_UNA_ZONA, "los bandidos no actúan dentro de una zona de influencia ni junto a un campamento de mercenarios o una avanzada", v));
         }
         let id = self.poner_bandidos(posicion, nivel, OrigenBandidos::Admin, None, t);
         self.aparecio(id, t, vec![]);
         Ok(vec![id])
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::{Ajustes, Arranque, Reglas};
+    use asentamiento::avanzadas::{Avanzada, Estado, Etapa};
+    use asentamiento::orden::Incidente;
+    use contrato::v1::GrafoNavegacion;
+    use rutas::Rutas;
+    use std::sync::Arc;
+
+    #[test]
+    fn una_avanzada_protege_su_radio_de_los_bandidos_salvo_ocupada() {
+        let rutas = Arc::new(Rutas::desde_grafo(&GrafoNavegacion::default()));
+        let mut n = Nucleo::nuevo(Arranque { reglas: Reglas::default(), ajustes: Ajustes::default(), semilla: 1, inicio: 0, rutas, mundo_hash: "h".into(), mundo: None });
+        let donde = Punto::new(100_000, 100_000);
+        let a_tantas = |u: i64| Punto::new(donde.x + u * 1000, donde.y);
+        let presa = |n: &Nucleo, p: Punto| n.es_presa_de_bandidos(OrigenBandidos::Admin, EstadoCaravana::EnTransito, p);
+        for (etapa, radio) in [(Etapa::Atalaya, 5), (Etapa::Fuerte, 7), (Etapa::Ciudadela, 10)] {
+            let avanzada = Avanzada { id: 1, posicion: donde, etapa, estado: Estado::Operativa, obra: None, almacen: asentamiento::Almacen::nuevo(0), incidente: None };
+            n.estado.combate.huerfanas.insert(1, avanzada);
+            assert_eq!((presa(&n, a_tantas(radio)), presa(&n, a_tantas(radio + 1))), (false, true), "{etapa:?}");
+            assert!(n.colocar_bandidos(0, a_tantas(radio), 1).is_err(), "ahí no nace ninguno");
+        }
+        n.estado.combate.huerfanas.get_mut(&1).unwrap().incidente = Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 2 });
+        assert!(presa(&n, donde) && n.colocar_bandidos(0, donde, 1).is_ok(), "ocupada por los rebeldes no protege");
     }
 }

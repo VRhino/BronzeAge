@@ -322,7 +322,7 @@ fn atacar_un_campamento_de_bandidos_no_exige_guerra_gasta_una_tirada_y_su_oro_va
     n.avanzar_hasta(5 * MIN);
     let rastro0 = rastro(&n);
     assert_eq!(codigo(&n.aplicar_en(5 * MIN, Peticion::nueva("ana", "x1", Comando::ColocarBandidos { posicion: cerca, nivel: 1 }))), rechazos::NO_AUTORIZADO);
-    assert_eq!(codigo(&n.aplicar_en(5 * MIN, admin("x2", Comando::ColocarBandidos { posicion: cerca, nivel: 4 }))), rechazos::BANDIDOS_NIVEL_INVALIDO);
+    assert_eq!(codigo(&n.aplicar_en(5 * MIN, admin("x2", Comando::ColocarBandidos { posicion: cerca, nivel: 6 }))), rechazos::BANDIDOS_NIVEL_INVALIDO);
     assert_eq!(rastro(&n), rastro0);
 
     let r = atacar(&mut n, 5 * MIN, "ana", "a1", ana.1, ObjetivoAtaque::Campamento(b), false);
@@ -392,15 +392,18 @@ fn los_bandidos_dan_la_tabla_de_objetos_de_su_nivel_solo_dentro_de_las_completas
     let ana = columna(&mut n, "ana", 1, c(10, 2));
     dar(&mut n, "d1", ana.1, Tropa::ArquerosCompuesto, completa(Tropa::ArquerosCompuesto));
     let completas = combate::Reglas::cargar().bandidos.completas as usize;
-    let tablas = objetos::Catalogo::default().botin.bandidos;
+    let catalogo = objetos::Catalogo::default();
+    let tablas = &catalogo.botin.bandidos;
+    let clase = n.heroe(ana.1).unwrap().heroe.clase(&n.estado().reglas.economia.militar).to_owned();
     let mut esperado = Vec::new();
     for k in 0..completas + 2 {
-        let nivel = (k % 2 + 1) as u8;
+        let nivel = [1, 2, 3][k % 3];
         let b = colocar(&mut n, &format!("b{k}"), Punto::new(c(10, 2).x + 1_000, c(10, 2).y), nivel);
         let mut rng = Rng::nuevo(n.estado().rng.estado());
         rng.siguiente();
         if k < completas {
-            let sale = tablas[&nivel].tirar(false, &mut rng);
+            let mut sale = tablas[&nivel].tirar(false, &mut rng);
+            sale.extend(catalogo.pieza_de_bandidos(nivel, &clase, &mut rng).map(|p| (p, 1)));
             if !sale.is_empty() {
                 esperado.push(comun::Botin { heroe: ana.1, origen: "bandidos".into(), mochila: sale, almacen: vec![], perdido: vec![] });
             }
@@ -1284,7 +1287,7 @@ fn la_partida_nace_con_los_campamentos_de_las_vetas_y_cinco_en_el_anillo_de_cada
     assert_eq!(n.campamentos_de_bandidos().count(), del_mundo.len(), "los de las vetas nacen con la partida");
     for (i, b) in del_mundo.iter().enumerate() {
         let p = b.posicion.as_ref().unwrap();
-        assert!(n.campamentos_de_bandidos().any(|c| c.posicion == Punto::new(p.x, p.y) && c.origen == nucleo::OrigenBandidos::Veta(i as u32) && c.nivel as u32 == b.nivel.clamp(1, 3)));
+        assert!(n.campamentos_de_bandidos().any(|c| c.posicion == Punto::new(p.x, p.y) && c.origen == nucleo::OrigenBandidos::Veta(i as u32) && c.nivel as u32 == b.nivel.clamp(1, 5)));
     }
     assert_eq!(de_combate_pendientes(&n).len(), m.0.campamentos().len(), "una cita por anillo, y nada más");
     n.avanzar_hasta(1);
@@ -1378,6 +1381,48 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     let tiempos: Vec<i64> = hechos(&e.n, "bandidos.campamento_aparece").iter().filter(|h| h.2 == vec![a]).map(|h| h.0).collect();
     assert_eq!((tiempos.iter().filter(|&&x| x == 0).count(), tiempos.iter().filter(|&&x| x == t + 2 * HORA).count(), tiempos.len()), (por_plaza + 3, 2, por_plaza + 5 + e.n.campamentos_de_bandidos().filter(|c| c.origen == nucleo::OrigenBandidos::Descontento(a)).count()), "al fundar, los diez y los tres fundacionales; a las 2 h, los dos repuestos");
     assert!(de_combate_pendientes(&e.n).is_empty());
+}
+
+#[test]
+fn los_campamentos_de_una_plaza_pasan_del_3_desde_su_era_y_los_del_anillo_no() {
+    let m = con_mundo!();
+    let niveles = |era: u8| {
+        let (n, _dir) = comun::mercenarios::retocado(m, &Nucleo::nuevo(arranque(m, 7)), |s| s.tecnologia.era = era);
+        let mut e = montar_sobre(n, m, false);
+        e.sin_proteccion();
+        let de = |plaza: bool| e.n.campamentos_de_bandidos().filter(|c| if plaza { matches!(c.origen, nucleo::OrigenBandidos::Plaza(_)) } else { matches!(c.origen, nucleo::OrigenBandidos::Anillo(_)) }).map(|c| c.nivel).max().unwrap();
+        (de(true), de(false))
+    };
+    assert_eq!(niveles(0), (3, 3));
+    let (plaza, anillo) = niveles(2);
+    assert!(plaza > 3 && anillo == 3, "{plaza} {anillo}");
+}
+
+#[test]
+fn ningun_campamento_de_una_plaza_reaparece_en_el_radio_de_una_avanzada() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, false);
+    e.sin_proteccion();
+    let a = e.a;
+    let primero = e.n.campamentos_de_bandidos().find(|c| c.origen == nucleo::OrigenBandidos::Plaza(a)).cloned().unwrap();
+    let atacante = e.ejercito("gus", 3, primero.posicion, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    let t = e.n.ahora();
+    assert!(e.atacar("gus", atacante.1, ObjetivoAtaque::Campamento(primero.id), false).aceptada());
+    let (mut n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        let atalaya = asentamiento::avanzadas::Avanzada {
+            id: 9_000,
+            posicion: primero.posicion,
+            etapa: asentamiento::avanzadas::Etapa::Atalaya,
+            estado: asentamiento::avanzadas::Estado::Operativa,
+            obra: None,
+            almacen: asentamiento::Almacen::nuevo(0),
+            incidente: None,
+        };
+        s.combate.huerfanas.insert(atalaya.id, atalaya);
+    });
+    n.avanzar_hasta(t + 2 * HORA);
+    let nuevo = n.campamentos_de_bandidos().filter(|c| c.origen == nucleo::OrigenBandidos::Plaza(a)).max_by_key(|c| c.id).unwrap();
+    assert!(nuevo.id > primero.id && nuevo.posicion.dist(primero.posicion) > 5_000, "{nuevo:?}");
 }
 
 #[test]
