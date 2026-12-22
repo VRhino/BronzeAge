@@ -126,7 +126,7 @@ Base main 4b667d77. Informes de cada línea en [Resultados/fase7](Resultados/fas
 - **Casos sin ficha (ENC-15 a 22, VIS-04 a 26, TRA-24 a 32):** sin texto original no se les asigna requisito. Se revisaron enteros sus tres crates y quienes los usan; lo hallado lleva identificador propio (A1-F1 a F5 y A2-F1 y F2).
 - **Decisiones (53):** 40 cumplidas, 4 sin prueba, 4 sin documentar, 2 sin cumplir (MUN-01 y CON-03, arregladas en #147) y 3 pendientes a propósito.
 - **Caídas:** 20 apagones forzados y 41 arranques con daños; ninguna orden confirmada perdida ni repetida. P-F1 (un reenvío podía contestar «rechazada») arreglado en #147.
-- **BCH-13:** las seis simulaciones largas, dos veces en Windows y una en Linux. Idénticas en territorio, población y comercio; faltan militar, política y tecnología.
+- **BCH-13:** las seis simulaciones largas, dos veces en Windows y una en Linux. Las seis dan el mismo resultado entre corridas y entre sistemas.
 - **SVC-07, RUT-22 y NUC-24:** se miden con 2.000 sesiones después de #147.
 
 ## Comentarios y atajos
