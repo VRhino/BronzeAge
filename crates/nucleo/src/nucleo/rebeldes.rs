@@ -265,6 +265,9 @@ impl Nucleo {
         if en_batalla {
             return Err(rechazo(rechazos::BATALLA_BLOQUEADO, "ese lugar ya está en una batalla"));
         }
+        if matches!(destino, Destino::Plaza(_)) && self.asalto_inminente(madre, t) {
+            return Err(rechazo(rechazos::CERCO_ASALTO_INMINENTE, "el asalto a la plaza es inminente: no se retoma"));
+        }
         self.comprobar_agresion(e, t, punto, huella, None, false)?;
         let cr = self.estado.reglas.economia.combate.clone();
         if !self.tropa_de_columna(id, t, cr.batalla.capacidad_resto).escuadras.iter().any(Escuadra::con_soldados) {

@@ -10,7 +10,7 @@ use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
 use nucleo::proyeccion::{ids, interior};
-use nucleo::{rechazos, Comando, Nucleo, ObjetivoAtaque};
+use nucleo::{rechazos, Comando, Nucleo};
 
 macro_rules! con_mundo {
     () => {
@@ -141,9 +141,8 @@ fn la_plaza_conquistada_desaloja_al_comandante_y_a_su_sequito_juntos() {
         let completa = militar::Reglas::cargar().tropas.tropa(tropa).unidades;
         mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa, cantidad: completa });
     }
-    mc::ok(&mut e.n, "otro", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    let convocatoria = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("un asedio convoca");
-    e.n.avanzar_hasta(convocatoria);
+    comun::cerco::coronar(&mut e.n, lider);
+    comun::cerco::conquistar(&mut e.n, "otro", lider, plaza);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2, "la plaza cambió de dueño");
 
     let donde = e.reside(rey);

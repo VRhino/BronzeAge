@@ -78,9 +78,20 @@ Cómo avanza el mundo en la reconstrucción: sin tick global (la economía de ca
 
 - **Reloj de mundo** = reloj de pared × factor (×1 en producción; ×N para pruebas y para el batch). No hay tick y no existe la unidad «minuto de mundo» como paso: sigue habiendo plazos declarados en minutos, horas y días, y se miden en instantes.
 - **Instante** = milisegundos de mundo desde la época (`2026-01-01T00:00:00.000Z`), en entero de 64 bits. Todos los `*En`, `*Hasta` y `expiraEn` son instantes. «Vence» significa `instante ≥ vencimiento`.
-- El reloj de pared **no entra en el estado**: dos partidas con la misma semilla y las mismas órdenes en los mismos instantes de mundo dan el mismo mundo.
+- El reloj de pared **no entra en el estado** (salvo el desfase de la hora local, que entra como una orden: §1.1): dos partidas con la misma semilla y las mismas órdenes en los mismos instantes de mundo dan el mismo mundo.
 - **Modo acelerado**: el batch procesa la cola sin esperar al reloj de pared; el factor es solo una forma de la misma regla.
 - **Parar el reloj** (`ControlarReloj` de administración: pausa o factor 0) es **solo para mantenimiento o como último recurso de la administración, y en pruebas** (decisión del autor, 2026-10-24): el juego en vivo no se para. Al pararlo o reanudarlo se avisa a todas las sesiones. Con el reloj parado no hay muestreo de visión que esperar: lo que cambia una orden se reconcilia al momento en todas las vistas.
+
+### 1.1 La hora de Madrid (decisión del autor, 2026-12-22)
+
+La hora de asalto de un cerco ([`Cerco.md`](Cerco.md)) es una hora de reloj, y el instante de mundo no lo es: el mundo se congela con el servidor apagado (§10).
+
+- `Estado.desfase_local` es lo que se suma a un instante para tener la hora de Madrid en milisegundos. De él salen `dia_local`, `hora_local`, `instante_de` y `primera_hora` (`crates/combate/src/cerco.rs`). Sin servidor (pruebas y batch) vale 0.
+- Madrid es UTC+1, y UTC+2 desde el último domingo de marzo a la 01:00 UTC hasta el último de octubre a la 01:00 UTC (`horario_de_madrid`).
+- **`AjustarHora { desfase }`** es una orden de administración que va al diario como las demás. La manda el servidor (`ajustar_hora`, `crates/nucleo/src/sesiones.rs`) al arrancar y después como mucho una vez cada 60 s, **solo** con partida en disco, sin pausa y a ×1, y solo si el desfase real difiere 1 minuto o más del guardado.
+- **Las citas de cerco se recitan** al ajustar: la `primera_hora` y la `cita` de cada cerco sin batalla abierta conservan su hora de reloj (`nuevo = viejo + desfase_viejo − desfase_nuevo`). Si algo aún por llegar queda a menos de 1 h (o atrás), pasa a la misma hora del primer día en que falte 1 h o más. Una cita aplazada así salta además los días en que la defensora ya tiene un asalto (dos seguidos si es de dos fases). Los días con el turno cerrado se rehacen con las citas que quedan. Un asalto ya convocado no se toca.
+- Así, tras una parada del servidor un asalto que se habría jugado con él apagado se juega otro día a su hora. Los demás plazos (vetos, descanso, obra de una brecha) no se recitan: conservan lo que les quedaba.
+- Pruebas: `madrid_adelanta_el_ultimo_domingo_de_marzo_y_atrasa_el_de_octubre` y `recitar_conserva_la_hora_y_salta_de_dia_si_queda_a_menos_de_una_hora` (`combate::cerco`); `al_cambiar_la_hora_de_verano_los_asaltos_conservan_la_hora_de_reloj` y `con_el_servidor_parado_a_la_hora_del_asalto_pasa_al_siguiente_dia_libre` (`crates/nucleo/src/nucleo/cerco/pruebas_l2.rs`); `el_servidor_pone_la_hora_de_madrid_solo_con_el_reloj_a_su_ritmo` (`sesiones.rs`).
 
 ## 2. La cola de eventos
 
@@ -123,6 +134,7 @@ Tres clases. **Ritmo**: el estado guarda `(valor en t₀, ritmo)` y el valor se 
 | Mantenimiento (costes, medidor, bajar nivel, ruina) | **Paso de minuto** | ruina |
 | Fin de ocupación y de protección | **Evento** a su instante | ocupación terminada |
 | Orden público: medidor, levantamiento, deterioro de la plaza tomada | **Paso de minuto** de la plaza (no tienen citas) | — |
+| Cercos: víveres del campamento, brechas y su reparación, turno, convocatoria del asalto y elección del final ([`Cerco.md`](Cerco.md)) | **Paso de minuto** de la plaza cercada, justo antes del levantamiento (`sincronizar_cercos`); no tienen citas en la cola | los de la batalla del asalto |
 | Resistencias y ocupaciones rebeldes de pueblos y atalayas, descontento | **Evento** a su cadencia (`entidad_incidentes`, `entidad_descontento`) | resistencia, intento de ocupación, liberación, aparición y dispersión de campamentos |
 
 ### 3.2 Global

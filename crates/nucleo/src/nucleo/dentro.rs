@@ -79,7 +79,7 @@ impl Nucleo {
         Ok(Sitio { lugar: Ubicacion::Cerco(cerco), id: cerco, madre: c.plaza, puerta: c.posicion })
     }
 
-    fn cerco_admite(&self, cerco: &Cerco, heroe: u64) -> bool {
+    pub(super) fn cerco_admite(&self, cerco: &Cerco, heroe: u64) -> bool {
         let Some(f) = self.heroe(heroe).and_then(|h| h.faccion) else { return false };
         if f == cerco.atacante {
             return true;
@@ -110,16 +110,18 @@ impl Nucleo {
                 let sitio = self.sitio_de_avanzada(*avanzada, false)?;
                 self.salir_de_sitio(t, p, &sitio, *heroe)
             }
-            Comando::EntrarEnCerco { cerco, heroe } => {
-                let sitio = self.sitio_de_cerco(*cerco)?;
-                self.entrar_en_sitio(t, p, &sitio, *heroe)
-            }
+            Comando::EntrarEnCerco { cerco, heroe } => self.meter_en_cerco(t, p, *cerco, *heroe),
             Comando::SalirDeCerco { cerco, heroe } => {
                 let sitio = self.sitio_de_cerco(*cerco)?;
                 self.salir_de_sitio(t, p, &sitio, *heroe)
             }
             _ => unreachable!("solo se llama con órdenes de entrar y salir de un pueblo, una avanzada o un campamento de cerco"),
         }
+    }
+
+    pub(super) fn meter_en_cerco(&mut self, t: Instante, p: &Peticion, cerco: u64, heroe: u64) -> Result<Vec<u64>, Respuesta> {
+        let sitio = self.sitio_de_cerco(cerco)?;
+        self.entrar_en_sitio(t, p, &sitio, heroe)
     }
 
     fn entrar_en_sitio(&mut self, t: Instante, p: &Peticion, sitio: &Sitio, heroe: u64) -> Result<Vec<u64>, Respuesta> {
@@ -202,6 +204,10 @@ impl Nucleo {
             self.detener(columna, t);
         }
         self.heroe_mut(heroe).heroe.presencia.ubicacion = dentro;
+        if matches!(dentro, Ubicacion::Cerco(_)) {
+            self.reanclar_consumo(columna, t);
+            self.reprogramar_columna(columna, t);
+        }
         self.anunciar_columna(columna, Motivo::Plan);
         self.tr.tocar(Clase::Ejercito, columna);
     }
@@ -209,9 +215,14 @@ impl Nucleo {
     pub(super) fn salir_al_mapa(&mut self, t: Instante, heroe: u64, puerta: Punto) -> u64 {
         let hn = self.heroe(heroe).expect("existe");
         let (columna, faccion) = (hn.columna, hn.faccion);
+        let de_cerco = matches!(hn.heroe.presencia.ubicacion, Ubicacion::Cerco(_));
         match columna {
             Some(c) => {
                 self.ubicar_en_columna(heroe, c);
+                if de_cerco {
+                    self.reanclar_consumo(c, t);
+                    self.reprogramar_columna(c, t);
+                }
                 self.tr.tocar(Clase::Ejercito, c);
                 c
             }
@@ -219,7 +230,7 @@ impl Nucleo {
         }
     }
 
-    fn dentro_de(&self, lugar: Ubicacion) -> Vec<u64> {
+    pub(super) fn dentro_de(&self, lugar: Ubicacion) -> Vec<u64> {
         self.heroes().filter(|h| h.heroe.presencia.ubicacion == lugar).map(|h| h.heroe.id).collect()
     }
 

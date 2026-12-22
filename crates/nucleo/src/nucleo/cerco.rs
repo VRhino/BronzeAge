@@ -6,6 +6,18 @@ mod plantar;
 #[cfg(test)]
 #[macro_use]
 mod pruebas;
+#[cfg(test)]
+mod pruebas_l1;
+#[cfg(test)]
+mod pruebas_l2;
+#[cfg(test)]
+mod pruebas_l4;
+#[cfg(test)]
+mod pruebas_l5;
+#[cfg(test)]
+mod pruebas_l3;
+#[cfg(test)]
+mod pruebas_l6;
 mod salidas;
 mod turno;
 
@@ -54,6 +66,17 @@ impl Nucleo {
         self.cerco(id).ok_or_else(|| Respuesta::rechazo(rechazos::CERCO_DESCONOCIDO, ids::cerco(id), self.estado.version))
     }
 
+    pub(super) fn tocar_cercos(&mut self) {
+        if self.estado.cercos.cercos.is_empty() {
+            return;
+        }
+        let facciones = self.tr.tocados.de(Clase::Faccion);
+        let mut tocados: Vec<u64> = self.estado.cercos.cercos.values().filter(|c| facciones.contains(&u64::from(c.atacante))).map(|c| c.id).collect();
+        let heroes = self.tr.tocados.de(Clase::Heroe).iter().filter_map(|h| self.estado.militar.heroes.get(h));
+        tocados.extend(heroes.flat_map(|h| &h.heroe.escuadras).filter_map(|e| if let Contenedor::Cerco(x) = e.contenedor { Some(x) } else { None }));
+        self.tr.tocar_todos(Clase::Cerco, tocados);
+    }
+
     pub fn cerco_mut(&mut self, id: u64) -> Option<&mut Cerco> {
         let cerco = self.estado.cercos.cercos.get_mut(&id)?;
         self.tr.tocar(Clase::Cerco, id);
@@ -62,13 +85,13 @@ impl Nucleo {
 
     pub fn asalto_inminente(&self, plaza: u64, t: Instante) -> bool {
         let bloqueo = self.estado.reglas.economia.combate.cerco.bloqueo;
-        self.cercos_de(plaza).any(|c| c.batalla.is_none() && c.cita.is_some_and(|cita| t >= cita.en - bloqueo))
+        self.cercos_de(plaza).any(|c| c.libre() && c.cita.is_some_and(|cita| t >= cita.en - bloqueo))
     }
 
     pub fn poner_cerco(&mut self, t: Instante, cerco: Cerco) {
         let entidad = entidad_cerco(cerco.id);
         self.espacio.rejilla.apuntar_con_huella(entidad, self.estado.generaciones.actual(entidad), &::encuentros::plan_quieto(cerco.posicion, t, 0), 0);
-        let datos = vec![("cerco", cerco.id as i64), ("plaza", cerco.plaza as i64), ("faccionAtacante", i64::from(cerco.atacante)), ("faccionDefensora", i64::from(cerco.defensor)), ("lider", cerco.lider as i64)];
+        let datos = vec![("lider", cerco.lider as i64)];
         self.tr.tocar(Clase::Cerco, cerco.id);
         self.avisar_de_cerco(t, "cerco.plantado", &cerco, datos);
         self.estado.cercos.cercos.insert(cerco.id, cerco);
@@ -81,12 +104,13 @@ impl Nucleo {
         self.estado.cercos.cercos.remove(&id);
         self.apartar(entidad_cerco(id));
         self.tr.tocar(Clase::Cerco, id);
-        let datos = vec![("cerco", id as i64), ("plaza", cerco.plaza as i64), ("faccionAtacante", i64::from(cerco.atacante)), ("faccionDefensora", i64::from(cerco.defensor)), ("motivo", motivo)];
-        self.avisar_de_cerco(t, "cerco.acabado", &cerco, datos);
+        self.avisar_de_cerco(t, "cerco.acabado", &cerco, vec![("motivo", motivo)]);
         cerco
     }
 
-    fn avisar_de_cerco(&mut self, t: Instante, codigo: &'static str, cerco: &Cerco, datos: Vec<(&'static str, i64)>) {
+    fn avisar_de_cerco(&mut self, t: Instante, codigo: &'static str, cerco: &Cerco, extras: Vec<(&'static str, i64)>) {
+        let mut datos = vec![("cerco", cerco.id as i64), ("plaza", cerco.plaza as i64), ("faccionAtacante", i64::from(cerco.atacante)), ("faccionDefensora", i64::from(cerco.defensor))];
+        datos.extend(extras);
         self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![cerco.plaza], punto: Some(cerco.posicion), facciones: vec![cerco.atacante, cerco.defensor], ..EventoNucleo::nuevo(codigo, t, datos) });
     }
 }

@@ -4,6 +4,13 @@ use crate::nucleo::contratos::puerta::Desenlace;
 use politica::Marca;
 
 impl Nucleo {
+    pub(in crate::nucleo) fn comandante_contigo(&self, mercenario: u64) -> Option<u64> {
+        let c = self.estado.contratos.contratos.get(&mercenario)?;
+        let comandante = c.comandante()?;
+        let contigo = c.orden.is_some_and(|o| o.tipo == TipoOrden::Unirse && o.objetivo == Objetivo::Heroe(comandante));
+        contigo.then_some(comandante)
+    }
+
     pub fn sequito_de(&self, heroe: u64) -> Vec<u64> {
         let prioridad = self.estado.contratos.prioridad_sequito.get(&heroe);
         let mut v: Vec<u64> = self.estado.contratos.contratos.values().filter(|c| c.comandante() == Some(heroe)).map(|c| c.mercenario).collect();

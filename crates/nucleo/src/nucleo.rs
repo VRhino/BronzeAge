@@ -717,6 +717,7 @@ impl Nucleo {
         self.tocar_formaciones();
         self.tocar_grupos();
         self.tocar_plazas_del_pool();
+        self.tocar_cercos();
         self.auditar_cambios();
         if self.tr.tocados.esta_vacio() && self.tr.eventos.is_empty() && !forzar {
             return false;

@@ -161,10 +161,9 @@ fn asediar_la_plaza(e: &mut E, tropas: &[Tropa]) -> Instante {
         mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa, cantidad: completa(tropa) });
     }
     let plaza = e.plaza;
-    mc::ok(&mut e.n, "otro", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    let convocatoria = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("un asedio convoca");
-    e.n.avanzar_hasta(convocatoria);
-    convocatoria
+    comun::cerco::coronar(&mut e.n, lider);
+    let batalla = comun::cerco::asaltar(&mut e.n, "otro", lider, plaza);
+    comun::cerco::acabar(&mut e.n, batalla)
 }
 
 fn completa(tropa: Tropa) -> i64 {
@@ -893,8 +892,8 @@ fn la_guarnicion_de_un_mercenario_ausente_que_gana_le_cobra_la_victoria_una_vez_
                 mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa, cantidad: completa(tropa) });
             }
             mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: lider, controlador: Controlador::Humano });
-            mc::ok(&mut e.n, "otro", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-            let id = e.n.batallas().next().expect("un asedio convoca").id;
+            comun::cerco::coronar(&mut e.n, lider);
+            let id = comun::cerco::asaltar(&mut e.n, "otro", lider, plaza);
             let empieza = e.n.batalla(id).unwrap().convocatoria_hasta.unwrap();
             e.n.avanzar_hasta(empieza);
             let t = empieza + MIN;

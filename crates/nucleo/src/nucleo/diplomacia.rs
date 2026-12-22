@@ -463,6 +463,9 @@ impl Nucleo {
             Comando::RebelionVasallo { heroe, relacion } => {
                 let r = rel(self, *relacion)?;
                 self.exigir_autoridad(p, *heroe, r.b)?;
+                if r.sin_rebelion_hasta.is_some_and(|hasta| t < hasta) {
+                    return Err(rechazo((rechazos::CERCO_SIN_REBELION_AUN, "un vasallaje por asalto no admite rebelión todavía")));
+                }
                 let mut ids = self.ids_desde();
                 let Politica { facciones, relaciones, .. } = &mut self.estado.politica;
                 let reb = relaciones.rebelion(facciones, *relacion, t, &mut ids).map_err(|e| rechazo(de_diplomacia(e)))?;

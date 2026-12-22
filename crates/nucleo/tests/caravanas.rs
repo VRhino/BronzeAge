@@ -869,14 +869,14 @@ fn la_conquista_pasa_la_flota_hace_volver_a_las_que_iban_y_destruye_la_aparcada(
     let tr = e.trueque(&[(Cobre, 100_000)], &[(Cobre, 50_000)]);
     e.avanzar(20 * MIN);
     let ahora = e.n.ahora();
-    let donde = e.n.posicion_de_caravana(cb, ahora + 30_000).unwrap();
+    let donde = e.n.posicion_de_caravana(cb, ahora + e.n.estado().reglas.economia.combate.cerco.convocatoria).unwrap();
     let p = pos(&e.n, a);
     let gus = e.n.crear_ejercito(ahora, "gus", 2, Punto::new(p.x + 1_000, p.y), 500, 100_000).unwrap();
     let heroe_gus = e.n.ejercito(gus).unwrap().columna.lider;
     let arqueros = militar::catalogo::Tropa::ArquerosCompuesto;
     e.ok("admin", Comando::DarEscuadra { heroe: heroe_gus, tropa: arqueros, cantidad: militar::Reglas::cargar().tropas.tropa(arqueros).unidades });
-    e.ok("gus", Comando::Atacar { heroe: heroe_gus, objetivo: nucleo::ObjetivoAtaque::Asentamiento(a), declara_guerra: true });
-    tras_la_convocatoria(&mut e.n);
+    comun::cerco::ganar(&mut e.n, "gus", heroe_gus, a);
+    comun::cerco::quedarsela(&mut e.n, a);
     assert_eq!(e.n.estado().asentamientos[&a].faccion, 2, "la plaza cambió de dueño");
     let conquista = hechos(&e.n, "asentamiento.conquistada")[0].0;
     assert!(a < b && e.n.estado().asentamientos[&a].fundado_en <= e.n.estado().asentamientos[&b].fundado_en, "por su fundación, A ganaría (la misma, y menor id)");
@@ -1646,13 +1646,6 @@ fn rendimiento_de_200_caravanas() {
     medir_caravanas(100);
 }
 
-fn tras_la_convocatoria(n: &mut Nucleo) {
-    let fin = n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max();
-    if let Some(h) = fin {
-        n.avanzar_hasta(h);
-    }
-}
-
 #[test]
 fn una_caravana_de_un_carro_lanzada_a_mano_sale_a_los_dos_minutos() {
     let m = con_mundo!();
@@ -1696,10 +1689,7 @@ fn la_caravana_que_combate_cuando_conquistan_su_destino_vuelve_a_casa_al_salir_d
     for tropa in [Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce, Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto] {
         e.ok("admin", Comando::DarEscuadra { heroe: zed, tropa, cantidad: militar::Reglas::cargar().tropas.tropa(tropa).unidades });
     }
-    e.ok("zed", Comando::Atacar { heroe: zed, objetivo: nucleo::ObjetivoAtaque::Asentamiento(a), declara_guerra: true });
-    if let Some(h) = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max() {
-        e.avanzar_hasta(h);
-    }
+    comun::cerco::conquistar(&mut e.n, "zed", zed, a);
     assert_eq!(e.n.estado().asentamientos[&a].faccion, 3, "conquistada");
     assert_eq!(e.caravana_de(cb).estado, EstadoCaravana::EnBatalla, "la cascada no la toca");
     let t = e.n.ahora() + 1;

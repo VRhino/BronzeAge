@@ -258,7 +258,7 @@ fn un_saqueo_tiene_convocatoria_de_30_s_y_quien_se_une_y_se_baja_no_lo_cancela()
     }
     assert_eq!((b.estado, b.humanos()), (EstadoBatalla::Convocando, 0));
     let mut a = saqueo_con_un_humano(ASEDIO);
-    assert!(a.bajarse(r(), 1_020, 3).unwrap().cancelada, "el asedio sí se cancela");
+    assert!(!a.bajarse(r(), 1_020, 3).unwrap().cancelada, "el asalto tampoco: a la hora se resuelve como no presentado");
 }
 
 #[test]

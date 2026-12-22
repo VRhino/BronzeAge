@@ -857,6 +857,19 @@ La regla fina de cada cosa del mundo (qué se ve, redactado a qué, con memoria 
 
 > **Fuga aceptada** (decisión del autor, 2026-09-05): la `zona` de una plaza vista está recortada contra *todos* sus vecinos, incluidos los que el jugador no ha visto; un lado plano en la frontera delata un tercero en esa dirección. Se prefiere «exacta con una pista de más» a «limpia pero falsa».
 
+#### El cerco (2026-12-22; Rust)
+
+Reglas en [`Cerco.md`](Cerco.md). Las órdenes de cerco y quién las da están en §5.1.
+
+- **Entidad `Cerco`** (`TipoEntidad.CERCO`, `Entidad.cerco`, id `cerco-N`). Va a los ámbitos `FACCION` de atacante y defensora. En `VISTA` la ve quien está dentro del campamento, y quien tiene su posición en el rectángulo y además es parte, ve esa posición, ve la plaza o está dentro de ella.
+- **Público:** `asentamiento_id`, `faccion_atacante_id`, `faccion_defensora_id`, `lider_id`, `posicion`, `plantado_en_ms`, `hora`, `primera_hora_ms`, `cita` (`en_ms`, `fase`, `fases`, `peso`), `peso`, `peso_de_turno`, `lazo_roto`, `eleccion_hasta_ms`, `sin_salidas_hasta_ms`, `batalla_id`. `peso`, `peso_de_turno` y `lazo_roto` se recalculan al cambiar la entidad, no al pasar el tiempo (`shortcut:` del código).
+- **Solo de la atacante** (`del_cerco`: administración, quien está dentro del campamento o la Facción que cerca): `almacen`, `consumo_por_minuto`, `sin_viveres_desde_ms`, `guarnicion_ids`.
+- **Quién está en él:** `UbicacionHeroe.cerco_id` y `ContenedorEscuadron.cerco_id`.
+- **Plaza** (`Asentamiento.brechas`: `id`, `recinto_id`, `desde`, `celdas`, `abierta_en_ms`, `cierra_en_ms`; y `descanso_de_asalto`: `hasta_ms`, `peso`): en el interior, en la ficha propia de `FACCION` y en la ficha de `VISTA` de quien la ve (`con_brechas_y_descanso`).
+- **Facción** (`Faccion` y `FaccionDelDirectorio`): `hora_de_asalto`, `hora_de_asalto_nueva` y `hora_nueva_en_ms`, públicos.
+- **Cuándo se toca:** al plantarlo, desmontarlo o cambiarlo, al guarnecer o retirar, al abrir o cerrar su batalla y cuando se toca la Facción atacante o un héroe con escuadras en él (`tocar_cercos`). Las brechas y el descanso tocan la plaza; la hora, la Facción.
+- **Hechos `cerco.*`:** los que avisa el cerco (`avisar_de_cerco`) llevan la plaza, el punto y las dos Facciones como audiencia. La lista de códigos está en [`Cerco.md`](Cerco.md).
+
 ### 6.4 Eventos
 
 - **Audiencia de un jugador** (`eventosVisiblesParaJugador`): le llegan los eventos **sin plaza** (`asentamientoId` ausente: globales), los de **una plaza de su Facción** y los que **nombran a su héroe** (`heroesNombrados`). *(En Rust, reglas del autor del 2026-10-24: un hecho sin plaza que nombra a alguien llega **solo a los nombrados y a sus Facciones**, no a todos —a todos, solo los públicos: la crónica y la reposición de los mercados—, y los de una plaza los oye su Facción y **quien esté dentro**, ciudadano o visitante; contrato 05 §8.)*

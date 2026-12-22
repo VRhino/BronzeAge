@@ -287,10 +287,10 @@ fn un_asedio_da_doscientos_y_cien_mas_si_se_gana_y_no_suma_la_batalla() {
     mc::ok(&mut e.n, "cmd", Comando::MarcharA { ejercito: columna, destino: puerta });
     let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
     e.n.avanzar_hasta(llegada);
-    mc::ok(&mut e.n, "cmd", Comando::Atacar { heroe: cmd, objetivo: ObjetivoAtaque::Asentamiento(ajena), declara_guerra: false });
-    let convocatoria = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("un asedio convoca");
+    comun::cerco::coronar(&mut e.n, cmd);
+    let batalla = comun::cerco::asaltar(&mut e.n, "cmd", cmd, ajena);
     assert_eq!(e.xp(cmd), 0, "mientras se asedia no ha ganado nada");
-    e.n.avanzar_hasta(convocatoria);
+    comun::cerco::acabar(&mut e.n, batalla);
     assert_eq!(e.n.estado().asentamientos[&ajena].faccion, 1, "la plaza cambió de dueño");
     assert_eq!(e.xp(cmd), ASEDIO + VICTORIA_ASEDIO);
     assert_eq!(hechos_de_xp(&e.n).len(), 1, "un solo hecho: asedio y batalla no se suman");
@@ -304,9 +304,8 @@ fn asediar_la_plaza(e: &mut E, tropas: &[Tropa]) {
         mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa, cantidad: completa(tropa) });
     }
     let plaza = e.plaza;
-    mc::ok(&mut e.n, "otro", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: false });
-    let convocatoria = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("un asedio convoca");
-    e.n.avanzar_hasta(convocatoria);
+    comun::cerco::coronar(&mut e.n, lider);
+    comun::cerco::conquistar(&mut e.n, "otro", lider, plaza);
 }
 
 fn a_la_plaza(e: &mut E, heroe: u64, plaza: u64) {

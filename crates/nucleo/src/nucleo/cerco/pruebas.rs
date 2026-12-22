@@ -226,6 +226,32 @@ fn en_el_campamento_entra_el_atacante_no_el_ajeno_y_el_defensor_no_se_entera() {
 }
 
 #[test]
+fn al_salir_del_campamento_cada_heroe_va_en_su_columna_y_se_vuelven_a_juntar() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let cerco = e.con_cerco(|_| {});
+    let lider = e.lider;
+    let posicion = e.n.cerco(cerco).unwrap().posicion;
+    let col = e.n.crear_ejercito(e.n.ahora(), "eli", ATACANTE, posicion, 500, 100_000).unwrap();
+    let eli = e.n.ejercito(col).unwrap().columna.lider;
+    for (cuenta, h) in [("leo", lider), ("eli", eli)] {
+        e.ok(cuenta, Comando::EntrarEnCerco { cerco, heroe: h });
+    }
+    for (cuenta, h) in [("leo", lider), ("eli", eli)] {
+        e.ok(cuenta, Comando::SalirDeCerco { cerco, heroe: h });
+    }
+    let columna = |e: &Esc, h| match e.n.heroe(h).unwrap().heroe.presencia.ubicacion {
+        Ubicacion::Columna(c) => c,
+        u => panic!("{u:?}"),
+    };
+    let ejercito = columna(&e, lider);
+    assert_ne!(ejercito, columna(&e, eli), "cada uno sale en la suya");
+    e.ok("leo", Comando::OrganizarEjercito { heroe: lider, politica: militar::columna::Politica::Aceptar });
+    e.ok("eli", Comando::UnirseEnCampo { heroe: eli, ejercito });
+    assert_eq!(columna(&e, eli), ejercito);
+}
+
+#[test]
 fn desmontar_el_cerco_echa_a_los_de_dentro_y_lo_cuenta() {
     let m = con_mundo!();
     let mut e = montar(m);
@@ -240,4 +266,10 @@ fn desmontar_el_cerco_echa_a_los_de_dentro_y_lo_cuenta() {
     let h = e.hechos("cerco.acabado");
     assert_eq!((h.len(), h[0].dato("motivo")), (1, Some(3)));
     assert_eq!(e.hechos("cerco.plantado").len(), 1);
+}
+
+impl Esc {
+    pub fn fundar(&mut self, m: &M, dueno: &str, faccion: u32) -> (u64, u64) {
+        fundar(&mut self.n, &m.0, dueno, faccion)
+    }
 }

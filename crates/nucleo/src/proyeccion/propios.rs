@@ -1,5 +1,6 @@
 use super::{audiencia, batalla, ids, mercenarios, plan, punto, ritmo, sin_signo};
 use crate::estado::{Clase, Ejercito};
+use crate::estado_cercos::Cerco;
 use crate::estado_militar::{HeroeNucleo, PlazaRecordada};
 use politica::relaciones::{RelacionPolitica, TipoRelacion};
 use crate::memoria::TipoInformeRegion;
@@ -815,6 +816,7 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
     let e = n.estado();
     let rep = e.comercio.reputacion.get(&f).map_or_else(|| base::Ritmo::constante(0, 0), |r| r.ritmo());
     let milesimas = |v: Mil| v / 1_000;
+    let (hora_de_asalto, hora_de_asalto_nueva, hora_nueva_en_ms) = horas_de_asalto(n, f);
     let base = pb::Faccion {
         id: ids::faccion(f),
         version: n.version_de(Clase::Faccion, u64::from(f)),
@@ -822,6 +824,9 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         nivel: n.nivel_de_faccion(f),
         capital_id: n.capital_de(f).map(ids::asentamiento),
         reputacion: Some(ritmo(base::Ritmo { valor_en_t0: milesimas(rep.valor_en_t0), por_minuto: milesimas(rep.por_minuto), maximo: rep.maximo.map(milesimas), minimo: rep.minimo.map(milesimas), ..rep })),
+        hora_de_asalto,
+        hora_de_asalto_nueva,
+        hora_nueva_en_ms,
         ..Default::default()
     };
     let Some(x) = e.politica.facciones.get(f) else { return base };
@@ -862,6 +867,11 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
     }
 }
 
+fn horas_de_asalto(n: &Nucleo, f: u32) -> (u32, Option<u32>, Option<i64>) {
+    let cambio = n.estado().cercos.horas.get(&f).and_then(|x| x.cambio).filter(|&(_, en)| en > n.ahora());
+    (u32::from(n.hora_de(f, n.ahora())), cambio.map(|(hora, _)| u32::from(hora)), cambio.map(|(_, en)| en))
+}
+
 fn informes_de_region(n: &Nucleo, f: u32) -> Vec<pb::InformeRegion> {
     let e = n.estado();
     let intel = &e.reglas.economia.militar.intel;
@@ -892,7 +902,8 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
         .politica
         .facciones
         .iter()
-        .map(|x| pb::FaccionDelDirectorio {
+        .map(|x| (x, horas_de_asalto(n, x.id)))
+        .map(|(x, (hora_de_asalto, hora_de_asalto_nueva, hora_nueva_en_ms))| pb::FaccionDelDirectorio {
             id: ids::faccion(x.id),
             nombre: x.nombre.clone(),
             sigilo: Some(sigilo(&x.sigilo)),
@@ -901,9 +912,9 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
             ciudadanos_maximo: politica::nivel::maximo_miembros(&n.estado().reglas.economia.politica.nivel, n.nivel_de_faccion(x.id)),
             derrotada: x.derrota.is_some(),
             es_bot: n.es_faccion_de_bots(x.id),
-            hora_de_asalto: u32::from(n.hora_de(x.id, n.ahora())),
-            hora_de_asalto_nueva: None,
-            hora_nueva_en_ms: None,
+            hora_de_asalto,
+            hora_de_asalto_nueva,
+            hora_nueva_en_ms,
         })
         .collect()
 }
@@ -1229,6 +1240,49 @@ pub fn obra_de_avanzada(n: &Nucleo, madre: Option<u64>, v: &Avanzada) -> Option<
     })
 }
 
+pub(super) fn del_cerco(n: &Nucleo, quien: Espectador, c: &Cerco) -> bool {
+    let dentro = |h: u64| n.heroe(h).is_some_and(|x| x.heroe.presencia.ubicacion == Ubicacion::Cerco(c.id));
+    match quien {
+        Espectador::Admin => true,
+        Espectador::Heroe(h) => h.is_some_and(dentro) || de_su_faccion(n, quien, c.atacante),
+    }
+}
+
+pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool) -> pb::Cerco {
+    let t = n.ahora();
+    let publico = pb::Cerco {
+        id: ids::cerco(c.id),
+        version: n.version_de(Clase::Cerco, c.id),
+        asentamiento_id: ids::asentamiento(c.plaza),
+        faccion_atacante_id: ids::faccion(c.atacante),
+        faccion_defensora_id: ids::faccion(c.defensor),
+        lider_id: ids::heroe(c.lider),
+        posicion: Some(punto(c.posicion)),
+        plantado_en_ms: c.plantado_en,
+        hora: u32::from(c.hora),
+        primera_hora_ms: c.primera_hora,
+        cita: c.cita.map(|x| pb::CitaDeAsalto { en_ms: x.en, fase: u32::from(x.fase), fases: u32::from(x.fases), peso: x.peso }),
+        // shortcut: peso, peso de turno y lazo roto se rehacen al tocarse el cerco o su atacante, no al pasar el tiempo; tocar los cercos cada día si el cliente lo pide.
+        peso: n.peso_de(c.atacante, t),
+        peso_de_turno: n.peso_de_turno(c, t),
+        lazo_roto: n.lazo_roto(c.atacante, c.defensor, t),
+        eleccion_hasta_ms: c.eleccion.as_ref().map(|x| x.hasta),
+        sin_salidas_hasta_ms: c.ultima_salida_ganada.map(|x| x + n.estado().reglas.economia.combate.cerco.salida_cada),
+        batalla_id: c.batalla.map(|b| n.uuid_de_batalla(b)),
+        ..Default::default()
+    };
+    if !suyo {
+        return publico;
+    }
+    pb::Cerco {
+        almacen: Some(cantidades(c.almacen.iter().map(|(&r, &x)| (r, x)))),
+        consumo_por_minuto: n.consumo_de_cerco(c),
+        sin_viveres_desde_ms: c.sin_viveres_desde,
+        guarnicion_ids: n.guarnicion_de_jugadores_de_cerco(c.id).iter().map(|s| ids::escuadra(s.id)).collect(),
+        ..publico
+    }
+}
+
 pub fn campamento_bandidos(n: &Nucleo, b: &crate::estado_combate::CampamentoBandidos) -> pb::CampamentoBandidos {
     use crate::estado_combate::OrigenBandidos;
     let r = &n.estado().reglas.economia.combate;
@@ -1458,6 +1512,7 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
             ids::asentamiento(id),
             e.asentamientos.get(&id).map(|a| {
                 let ficha = pb::Asentamiento { cargos: Some(super::interior::cargos(&a.cargos)), fundadores_ids: a.fundadores.iter().map(|&h| ids::heroe(h)).collect(), levantamiento: levantamiento(n, a.id, false), ..super::ficha_de_asentamiento(a, &n.lazos_zona(a.id), batalla_sobre(n, Ubicacion::Asentamiento(a.id as u32))) };
+                let ficha = super::con_brechas_y_descanso(n, a.id, ficha);
                 Cuerpo::Asentamiento(if de_su_faccion(n, quien, a.faccion) { plaza_propia(n, a.id, ficha) } else { ficha })
             }),
         ),
@@ -1527,7 +1582,7 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
         }
         Clase::Campamento => un(T::CampamentoMercenarios, ids::campamento(id as u32), super::interior::campamento_por_dentro(n, id as u32, quien).map(Cuerpo::CampamentoMercenarios)),
         Clase::Bandidos => un(T::CampamentoBandidos, ids::bandidos(id), e.combate.bandidos.get(&id).map(|b| Cuerpo::CampamentoBandidos(campamento_bandidos(n, b)))),
-        Clase::Cerco => un(T::Cerco, ids::cerco(id), None),
+        Clase::Cerco => un(T::Cerco, ids::cerco(id), n.cerco(id).map(|c| Cuerpo::Cerco(cerco(n, c, del_cerco(n, quien, c))))),
         Clase::Interior => Proyeccion { existen: Vec::new(), posibles: Vec::new() },
     }
 }

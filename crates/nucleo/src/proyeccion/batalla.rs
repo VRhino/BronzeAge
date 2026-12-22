@@ -188,7 +188,7 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
     pb::ContextoEstrategico { tipo: Some(tipo) }
 }
 
-fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada) -> pb::SettlementBattleSnapshot {
+pub(crate) fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada) -> pb::SettlementBattleSnapshot {
     pb::SettlementBattleSnapshot {
         settlement_id: ids::asentamiento(plaza),
         layout_version: p.layout_version,
@@ -211,7 +211,7 @@ fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada) -> pb::SettlementBattleSnapshot
                 danado: e.danado,
             })
             .collect(),
-        recintos: p.recintos.iter().map(|r| pb::RecintoEnBatalla { recinto_id: ids::recinto(plaza, r.id), nivel: u32::from(r.nivel), celdas: celdas(&r.celdas), brechas: vec![] }).collect(),
+        recintos: p.recintos.iter().map(|r| pb::RecintoEnBatalla { recinto_id: ids::recinto(plaza, r.id), nivel: u32::from(r.nivel), celdas: celdas(&r.celdas), brechas: r.brechas.iter().map(|&(desde, celdas)| pb::TramoDeBrecha { desde, celdas }).collect() }).collect(),
     }
 }
 

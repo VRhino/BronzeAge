@@ -1,11 +1,13 @@
-use asentamiento::datos::{mil, ppm};
+use asentamiento::datos::{mil, por, ppm, UNO};
 use asentamiento::{Costo, Recurso};
-use base::{Instante, Mil, MS_POR_MINUTO};
+use base::{Instante, Mil, MS_POR_MINUTO, UNIDAD};
+use comercio::datos::PUNTO;
 use militar::datos::{bloque, entero, entero_como, num};
+use std::cmp::Reverse;
 
 pub(crate) const CERCO: &str = include_str!("../../../Docs/Mechanics/Cerco.md");
 const HORA: i64 = 60 * MS_POR_MINUTO;
-const DIA: i64 = 24 * HORA;
+pub const DIA: i64 = 24 * HORA;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasCerco {
@@ -38,7 +40,6 @@ pub struct ReglasCerco {
     pub botin_del_defensor: i64,
     pub tributo_maximo: i64,
     pub sin_rebelion: i64,
-    pub saqueo_oro: i64,
     pub saqueo_almacen_protegido: i64,
     pub duracion_sin_muralla: i64,
     pub duracion_con_muralla: i64,
@@ -83,7 +84,6 @@ impl ReglasCerco {
             botin_del_defensor: ppm(num(&v, "fraccionBotinDelDefensor")),
             tributo_maximo: ppm(num(&v, "tributoMaximo")),
             sin_rebelion: minutos("sinRebelionMinutos"),
-            saqueo_oro: ppm(num(&v, "fraccionSaqueoOro")),
             saqueo_almacen_protegido: ppm(num(&v, "fraccionAlmacenProtegido")),
             duracion_sin_muralla: minutos("duracionSinMurallaMinutos"),
             duracion_con_muralla: minutos("duracionConMurallaMinutos"),
@@ -116,6 +116,79 @@ pub fn primera_hora(desde: Instante, hora: u8, desfase: i64) -> Instante {
     }
 }
 
+pub fn peso(prestigio: i64, reputacion: i64, r: &ReglasCerco) -> i64 {
+    let base = i128::from(r.divisor_de_reputacion) * i128::from(PUNTO);
+    i64::try_from(i128::from(prestigio) * i128::from(UNIDAD) * (base + i128::from(reputacion)) / base).unwrap_or(i64::MAX)
+}
+
+pub fn peso_con_espera(peso: i64, dias: i64, r: &ReglasCerco) -> i64 {
+    por(peso, (UNO + dias.max(0) * r.espera_por_dia).min(r.espera_maxima))
+}
+
+pub fn dias_de_espera(primera_hora: Instante, en: Instante) -> i64 {
+    (en - primera_hora + HORA).div_euclid(DIA).max(0)
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Aspirante {
+    pub cerco: u64,
+    pub asalto: Instante,
+    pub peso_de_turno: i64,
+    pub lazo_roto: bool,
+    pub plantado_en: Instante,
+    pub puede: bool,
+}
+
+impl Aspirante {
+    pub fn clave(&self) -> (bool, Reverse<i64>, Instante, u64) {
+        (self.lazo_roto, Reverse(self.peso_de_turno), self.plantado_en, self.cerco)
+    }
+}
+
+pub fn elegir_turno(t: Instante, aspirantes: &[Aspirante], r: &ReglasCerco) -> Option<Option<Aspirante>> {
+    let primero = aspirantes.iter().map(|a| a.asalto).min()?;
+    (t >= primero - r.cierre_de_turno).then(|| aspirantes.iter().filter(|a| a.puede).min_by_key(|a| a.clave()).copied())
+}
+
+pub fn frena_el_descanso(hasta: Instante, peso_del_descanso: i64, peso: i64, asalto: Instante, desfase: i64) -> bool {
+    peso <= peso_del_descanso && dia_local(asalto, desfase) < dia_local(hasta, desfase)
+}
+
+pub fn recitar(viejo: Instante, desfase_viejo: i64, desfase_nuevo: i64, t: Instante) -> Instante {
+    let nuevo = viejo + desfase_viejo - desfase_nuevo;
+    if viejo <= t || nuevo >= t + HORA {
+        return nuevo;
+    }
+    nuevo + (t + HORA - nuevo + DIA - 1).div_euclid(DIA) * DIA
+}
+
+fn dias_hasta(anio: i64, mes: i64, dia: i64) -> i64 {
+    let anio = if mes <= 2 { anio - 1 } else { anio };
+    let (era, de_la_era) = (anio.div_euclid(400), anio.rem_euclid(400));
+    let del_anio = (153 * ((mes + 9) % 12) + 2) / 5 + dia - 1;
+    era * 146_097 + de_la_era * 365 + de_la_era / 4 - de_la_era / 100 + del_anio - 719_468
+}
+
+pub fn horario_de_madrid(utc_ms: i64) -> i64 {
+    let hoy = utc_ms.div_euclid(DIA);
+    let mut anio = 1970 + hoy * 400 / 146_097;
+    while dias_hasta(anio, 1, 1) > hoy {
+        anio -= 1;
+    }
+    while dias_hasta(anio + 1, 1, 1) <= hoy {
+        anio += 1;
+    }
+    let cambio = |mes| {
+        let fin = dias_hasta(anio, mes, 31);
+        (fin - (fin + 4).rem_euclid(7)) * DIA + HORA
+    };
+    if (cambio(3)..cambio(10)).contains(&utc_ms) {
+        2 * HORA
+    } else {
+        HORA
+    }
+}
+
 #[cfg(test)]
 mod pruebas {
     use super::*;
@@ -132,7 +205,7 @@ mod pruebas {
         assert_eq!((r.brecha_cada, r.brechas_abiertas, r.brecha_madera, r.brecha_celdas, r.brecha_obra), (DIA, 3, 200_000, 4, DIA));
         assert_eq!((r.salida_cada, r.salida_viveres), (DIA, 300_000));
         assert_eq!((r.no_presentarse_reputacion, r.veto, r.reembolso, r.botin_del_defensor), (-25, 7 * DIA, 500_000, 500_000));
-        assert_eq!((r.tributo_maximo, r.sin_rebelion, r.saqueo_oro, r.saqueo_almacen_protegido), (100_000, 7 * DIA, 300_000, 500_000));
+        assert_eq!((r.tributo_maximo, r.sin_rebelion, r.saqueo_almacen_protegido), (100_000, 7 * DIA, 500_000));
         assert_eq!((r.duracion_sin_muralla, r.duracion_con_muralla), (30 * MS_POR_MINUTO, 45 * MS_POR_MINUTO));
         assert_eq!((r.bloqueo, r.convocatoria, r.eleccion, r.hambre_esperando_turno), (HORA, 10 * MS_POR_MINUTO, 10 * MS_POR_MINUTO, DIA));
     }
@@ -154,5 +227,43 @@ mod pruebas {
         assert_eq!(primera_hora(en_punto, 21, desfase), en_punto);
         assert_eq!(primera_hora(en_punto - 1, 21, desfase), en_punto);
         assert_eq!(primera_hora(en_punto + 1, 21, desfase), en_punto + DIA);
+    }
+
+    #[test]
+    fn el_ejemplo_del_diseno_pesa_462_180_315_y_282() {
+        let r = ReglasCerco::cargar();
+        assert_eq!(peso(420, 20 * PUNTO, &r), 462_000);
+        assert_eq!(peso(180, 0, &r), 180_000);
+        assert_eq!(peso_con_espera(peso(180, 0, &r), 3, &r), 315_000);
+        assert_eq!(peso(300, -12 * PUNTO, &r), 282_000);
+        assert_eq!(peso(0, 0, &r), 0);
+        assert_eq!((peso(100, -100 * PUNTO, &r), peso(100, 100 * PUNTO, &r)), (50_000, 150_000));
+        assert_eq!(peso_con_espera(100_000, 9, &r), 200_000, "como mucho el doble");
+    }
+
+    #[test]
+    fn la_espera_cuenta_dias_enteros_aunque_cambie_la_hora() {
+        let desde = 10 * DIA;
+        assert_eq!(dias_de_espera(desde, desde - 1), 0);
+        assert_eq!(dias_de_espera(desde, desde + 3 * DIA - HORA), 3, "el día que se adelanta el reloj dura 23 h");
+        assert_eq!(dias_de_espera(desde, desde + 3 * DIA + HORA), 3);
+        assert_eq!(dias_de_espera(desde, desde + 3 * DIA - 2 * HORA), 2);
+    }
+
+    #[test]
+    fn recitar_conserva_la_hora_y_salta_de_dia_si_queda_a_menos_de_una_hora() {
+        let viejo = 10 * DIA + 21 * HORA;
+        assert_eq!(recitar(viejo, HORA, 2 * HORA, 0), viejo - HORA);
+        assert_eq!(recitar(viejo, 0, 5 * HORA, viejo - HORA), viejo - 5 * HORA + DIA);
+        assert_eq!(recitar(viejo, 0, 3 * DIA + 5 * HORA, viejo - HORA), viejo - 5 * HORA + DIA, "parado días: la siguiente vez que dé esa hora");
+        assert_eq!(recitar(viejo, 0, 5 * HORA, viejo + 1), viejo - 5 * HORA, "lo ya pasado solo se mueve con el reloj");
+    }
+
+    #[test]
+    fn madrid_adelanta_el_ultimo_domingo_de_marzo_y_atrasa_el_de_octubre() {
+        for (cambio, antes, despues) in [(1_774_746_000_000, HORA, 2 * HORA), (1_792_890_000_000, 2 * HORA, HORA)] {
+            assert_eq!((horario_de_madrid(cambio - 1), horario_de_madrid(cambio)), (antes, despues));
+        }
+        assert_eq!(horario_de_madrid(1_767_225_600_000), HORA);
     }
 }

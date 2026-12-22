@@ -129,6 +129,7 @@ Solo el comandante ordena y despide (ningún cargo de la Facción ni la plaza): 
 2. **Separados.** Si no están en el mismo sitio ni en la misma columna, el mercenario sale a la calle, va hacia donde está su comandante (su columna, o la puerta de su sitio) y, al llegar, se suma o
    entra. Va al punto donde está ahora, no a interceptarlo.
 3. **Preparación del ejército.** Con el comandante en una convocatoria y el mercenario dentro de su lugar, entra en ella con la tropa que cabe; si el comandante se va de la convocatoria, él también.
+4. **Asalto de un cerco** ([`Cerco.md`](Cerco.md) §3.5). Los «Contigo» que están en el campamento de cerco entran en el asalto con su comandante: al cerrarse la convocatoria llenan los huecos libres de `BATALLA.capacidad.asedio` en el orden de `combate::seleccion::seleccionar`, sin quitar plaza a un humano. Si el comandante se une más tarde, entran con él mientras quepan; si no se une, no entran (`batallas.rs::sumar_sequitos_al_asalto`). No cuentan para «presentado» ni para «jugado de verdad».
 
 Si no puede ahora (una batalla, una puerta cerrada, sin ruta), reintenta con una cita `SucesoContrato::Seguir` cada `contigo.reintentoMinutos` (10); la única cita vigente de cada uno es la que guarda su
 `Contigo::cita` (una con otro instante es vieja y se ignora). Lo despierta, al cerrar cada versión, cualquier cambio que toque al mercenario, a su comandante, a la columna del comandante o a su convocatoria.

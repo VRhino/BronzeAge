@@ -40,6 +40,7 @@ impl Nucleo {
             (edificios, &eco.recintos, &eco.politicas, eco.ascenso, &eco.recetas_pausadas, &eco.consumo_pausado, (eco.politica_alimentaria, eco.politica_alimentaria_cambiada_en), eco.auto_pausada, eco.reserva_manual),
             (residentes, presentes, guarnicion, flota, aparcadas, pueblos, avanzadas, self.batalla_sobre(militar::presencia::Ubicacion::Asentamiento(a.id as u32)).map(|b| b.id)),
             e.participacion.get(&a.id),
+            e.cercos.plazas.get(&a.id).map(|p| (&p.brechas, p.descanso)),
             (e.recurrentes.tablones.get(&crate::misiones::Dueno::Asentamiento(a.id)), std::sync::Arc::as_ptr(&e.recurrentes.catalogo)),
         ))
     }
@@ -73,7 +74,7 @@ impl Nucleo {
         }
         m.extend(e.combate.huerfanas.iter().map(|(&id, v)| ((Clase::Avanzada, id), huella(&(v, e.combate.avanzadas.get(&id))))));
         m.extend(e.combate.bandidos.iter().map(|(&id, b)| ((Clase::Bandidos, id), huella(b))));
-        m.extend(e.cercos.cercos.iter().map(|(&id, c)| ((Clase::Cerco, id), huella(c))));
+        m.extend(e.cercos.cercos.iter().map(|(&id, c)| ((Clase::Cerco, id), huella(&(c, self.guarnicion_de_jugadores_de_cerco(id).iter().map(|e| e.id).collect::<Vec<_>>())))));
         m.extend(e.militar.convocatorias.iter().map(|(&id, c)| ((Clase::Convocatoria, id), huella(c))));
         m.extend(e.batallas.batallas.iter().map(|(&id, b)| ((Clase::Batalla, id), huella(b))));
         let n = self.geografia.as_ref().map_or(0, |g| g.mapa.campamentos.len() as u32);
@@ -82,7 +83,7 @@ impl Nucleo {
         m.extend(crate::proyeccion::audiencia::facciones(e).into_iter().map(|f| {
             let relaciones: Vec<_> = e.politica.relaciones.iter().filter(|r| r.incluye(f)).collect();
             let aedas: Vec<_> = e.residentes.aedas.iter().filter(|a| a.faccion == f).collect();
-            ((Clase::Faccion, f as u64), huella(&(e.politica.facciones.get(f), e.comercio.reputacion.get(&f), e.tecnologia.por_faccion.get(&f), relaciones, self.liga_de(f), aedas, e.residentes.cumplidas.get(&f), self.miembros_de(f), e.recurrentes.tablones.get(&crate::misiones::Dueno::Faccion(f)), std::sync::Arc::as_ptr(&e.recurrentes.catalogo), self.cupos_de_faccion(f))))
+            ((Clase::Faccion, f as u64), huella(&(e.politica.facciones.get(f), e.comercio.reputacion.get(&f), e.tecnologia.por_faccion.get(&f), relaciones, self.liga_de(f), aedas, e.residentes.cumplidas.get(&f), self.miembros_de(f), e.cercos.horas.get(&f), e.recurrentes.tablones.get(&crate::misiones::Dueno::Faccion(f)), std::sync::Arc::as_ptr(&e.recurrentes.catalogo), self.cupos_de_faccion(f))))
         }));
         m.extend(e.politica.relaciones.iter().map(|r| ((Clase::Relacion, r.id), huella(r))));
         m.extend(e.politica.titulos.iter().map(|x| ((Clase::Titulo, x.id.indice()), huella(x))));

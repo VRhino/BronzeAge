@@ -41,6 +41,7 @@ pub struct RelacionPolitica {
     pub rota_por: Option<FaccionId>,
     pub rota_en: Option<Instante>,
     pub paz_propuesta_por: Option<FaccionId>,
+    pub sin_rebelion_hasta: Option<Instante>,
 }
 
 impl RelacionPolitica {
@@ -256,8 +257,12 @@ impl Relaciones {
             return Err(ErrorDiplomacia::YaEsVasalla);
         }
         let tributo = (tipo == TipoRelacion::Vasallaje).then(|| tributo.unwrap_or(Tributo::POR_DEFECTO));
-        self.insertar(RelacionPolitica { id, tipo, a, b, tributo, creada_en: ahora, estado: EstadoRelacion::Activa, rota_por: None, rota_en: None, paz_propuesta_por: None });
+        self.insertar(RelacionPolitica { id, tipo, a, b, tributo, creada_en: ahora, estado: EstadoRelacion::Activa, rota_por: None, rota_en: None, paz_propuesta_por: None, sin_rebelion_hasta: None });
         Ok(id)
+    }
+
+    pub fn vetar_rebelion(&mut self, id: RelacionId, hasta: Instante) {
+        self.por_id.get_mut(&id).expect("existe").sin_rebelion_hasta = Some(hasta);
     }
 
     pub fn terminar(&mut self, id: RelacionId) -> bool {
@@ -301,6 +306,11 @@ impl Relaciones {
             .then_some((atacante, Suceso::GuerraTrasRomperAlianza))
     }
 
+    // shortcut: recorre toda la historia de relaciones por cada cerco, un índice por par del último lazo roto si la historia crece mucho.
+    pub fn lazo_roto_por(&self, atacante: FaccionId, defensor: FaccionId, desde: Instante) -> bool {
+        self.iter().any(|r| r.tipo != TipoRelacion::Guerra && !r.activa() && r.rota_por == Some(atacante) && par(r.a, r.b) == par(atacante, defensor) && r.rota_en.is_some_and(|t| t > desde))
+    }
+
     pub fn declarar_al_atacar(&mut self, rr: &ReglasReputacion, facciones: &Facciones, atacante: FaccionId, objetivo: FaccionId, ahora: Instante, ids: &mut impl FnMut() -> RelacionId) -> Result<Declaracion, ErrorDiplomacia> {
         let alianza = self.activa_entre(atacante, objetivo).filter(|r| r.tipo == TipoRelacion::Alianza).map(|r| r.id);
         let Some(alianza) = alianza else {
@@ -310,12 +320,12 @@ impl Relaciones {
         if !facciones.existe(atacante) || !facciones.existe(objetivo) {
             return Err(ErrorDiplomacia::FaccionNoExiste);
         }
-        self.romper_alianza(alianza, atacante, ahora);
+        self.romper_lazo(alianza, atacante, ahora);
         let guerra = self.declarar_guerra(facciones, atacante, objetivo, ahora, ids).expect("la alianza era la única relación del par");
         Ok(Declaracion { guerra, alianza_rota: Some(alianza), sucesos: vec![(atacante, Suceso::AtacarAliado)] })
     }
 
-    fn romper_alianza(&mut self, id: RelacionId, por: FaccionId, ahora: Instante) {
+    fn romper_lazo(&mut self, id: RelacionId, por: FaccionId, ahora: Instante) {
         self.terminar(id);
         let r = self.por_id.get_mut(&id).expect("existe");
         r.rota_por = Some(por);
@@ -361,11 +371,11 @@ impl Relaciones {
             TipoRelacion::Vasallaje if iniciador != r.a => Err(ErrorDiplomacia::SoloLaSenora),
             TipoRelacion::Vasallaje => {
                 let senora = r.a;
-                self.terminar(id);
+                self.romper_lazo(id, senora, ahora);
                 Ok(vec![(senora, Suceso::LiberarVasalloVoluntario)])
             }
             _ => {
-                self.romper_alianza(id, iniciador, ahora);
+                self.romper_lazo(id, iniciador, ahora);
                 Ok(vec![(iniciador, Suceso::RomperAlianza)])
             }
         }
@@ -377,7 +387,7 @@ impl Relaciones {
             return Err(ErrorDiplomacia::NoEsVasallaje);
         }
         let (senora, vasalla) = (r.a, r.b);
-        self.terminar(id);
+        self.romper_lazo(id, vasalla, ahora);
         let guerra = self.declarar_guerra(facciones, vasalla, senora, ahora, ids)?;
         Ok(Rebelion { senora, vasalla, guerra, sucesos: vec![(senora, Suceso::RebelionParaSenora)] })
     }
@@ -531,8 +541,25 @@ pub(crate) mod pruebas {
         assert_eq!((rs.get(1).unwrap().rota_por, rs.get(1).unwrap().rota_en), (Some(2), Some(7)));
         assert_eq!(rs.romper(2, 3, 0), Err(ErrorDiplomacia::SoloLaSenora));
         assert_eq!(rs.romper(2, 1, 0), Ok(vec![(1, Suceso::LiberarVasalloVoluntario)]));
-        assert_eq!(rs.get(2).unwrap().rota_por, None, "solo las alianzas anotan quién rompió");
+        assert_eq!(rs.get(2).unwrap().rota_por, Some(1), "la señora que suelta también rompe el lazo");
         assert_eq!(rs.romper(99, 1, 0), Err(ErrorDiplomacia::RelacionNoExiste));
+    }
+
+    #[test]
+    fn el_lazo_roto_lo_lleva_quien_rompe_suelta_o_se_rebela() {
+        let fs = facciones(4);
+        let mut rs = Relaciones::default();
+        rs.crear(&fs, 1, TipoRelacion::Alianza, 1, 2, None, 0).unwrap();
+        rs.crear(&fs, 2, TipoRelacion::Vasallaje, 3, 2, None, 0).unwrap();
+        rs.crear(&fs, 3, TipoRelacion::Vasallaje, 4, 3, None, 0).unwrap();
+        rs.romper(1, 1, 10).unwrap();
+        rs.rebelion(&fs, 2, 10, &mut contador()).unwrap();
+        rs.romper(3, 4, 10).unwrap();
+        for (atacante, defensor) in [(1, 2), (2, 3), (4, 3)] {
+            assert!(rs.lazo_roto_por(atacante, defensor, 9), "{atacante} rompió con {defensor}");
+            assert!(!rs.lazo_roto_por(defensor, atacante, 9), "quien lo sufre no lleva la marca");
+            assert!(!rs.lazo_roto_por(atacante, defensor, 10), "fuera de la ventana");
+        }
     }
 
     #[test]

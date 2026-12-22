@@ -373,32 +373,44 @@ async fn asedio_listo(m: &'static M) -> Asedio {
     let h = [ana.1, beto, carla, nora.1, fede.1].map(ids::heroe);
     let rey = e.n.faccion(1).unwrap().rey.unwrap();
     e.ok("fundador_a", Comando::AdmitirOtrasFacciones { heroe: rey, faccion: 1, admitir: true });
+    comun::cerco::con_mando(&mut e.n, ana.1);
+    let fin_de_la_convocatoria = e.n.ahora() + 11 * MIN;
     let w = arrancar_con(e.n).await;
     let (mut admin, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
     let conectar = |cuenta: &'static str| w.conectar(hola(&format!("ok:{cuenta}"), TipoCliente::ClienteUnity));
     let ((mut ana_c, ..), (mut beto_c, ..), (mut carla_c, ..), (mut nora_c, ..), (mut fede_c, ..)) = (conectar("ana").await, conectar("beto").await, conectar("carla").await, conectar("nora").await, conectar("fede").await);
     let (mut a, mut sb) = (Svc::entrar(&w, "srva").await, Svc::entrar(&w, "srvb").await);
 
-    let atacar = orden::Cuerpo::Atacar(pb::OrdenAtacar {
-        heroe_id: h[0].clone(),
-        objetivo: Some(pb::orden_atacar::Objetivo { tipo: Some(pb::orden_atacar::objetivo::Tipo::AsentamientoId(ids::asentamiento(b))) }),
-        declara_guerra: Some(true),
-    });
-    let (previos, r) = dar_todo(&mut ana_c, "asedio", atacar).await;
+    let campos = [("heroe_id", &h[0]), ("asentamiento_id", &ids::asentamiento(b))].map(|(k, v)| (k.to_owned(), prost_types::Value { kind: Some(prost_types::value::Kind::StringValue(v.clone())) }));
+    let asalto = orden::Cuerpo::Administracion(pb::OrdenDeAdministracion { codigo: "abrir_asalto".into(), parametros: Some(prost_types::Struct { fields: campos.into() }) });
+    let r = dar_todo(&mut admin, "asedio", asalto).await.1;
     aceptada(&r);
-    let uuid = previos.iter().find_map(|m| if let ms::Cuerpo::Foto(f) = m { Some(ambito(&f.ambito)).filter(|a| a.starts_with("BATALLA:")) } else { None }).expect("la foto de su batalla").trim_start_matches("BATALLA:").to_owned();
+    let cerco = r.creadas[0].id.clone();
+    let entrar = |heroe: &str| orden::Cuerpo::EntrarEnCerco(pb::OrdenEntrarEnCerco { cerco_id: cerco.clone(), heroe_id: heroe.into() });
+    let (mut de_nora, r) = dar_todo(&mut nora_c, "e-nora", entrar(&h[3])).await;
+    aceptada(&r);
+    let (de_fede, r) = dar_todo(&mut fede_c, "e-fede", entrar(&h[4])).await;
+    aceptada(&r);
+    let previos = pendiente(&mut ana_c).await;
+    let uuid = previos.iter().find_map(|m| match m {
+        ms::Cuerpo::Delta(d) => d.cambios.iter().filter_map(|c| c.datos.as_ref()).find_map(|e| if let Some(Cuerpo::Batalla(b)) = e.cuerpo.as_ref() { Some(b.id.clone()) } else { None }),
+        _ => None,
+    }).expect("la batalla de su Facción");
 
     let unirse = |heroe: &str| orden::Cuerpo::UnirseABatalla(pb::OrdenUnirseABatalla { heroe_id: heroe.into(), battle_id: uuid.clone(), lado: None, escuadron_ids: vec![] });
+    let (de_ana, r) = dar_todo(&mut ana_c, "u-ana", unirse(&h[0])).await;
+    aceptada(&r);
     let (de_beto, r) = dar_todo(&mut beto_c, "u-beto", unirse(&h[1])).await;
     aceptada(&r);
-    let (de_nora, r) = dar_todo(&mut nora_c, "u-nora", unirse(&h[3])).await;
+    let (al_unirse, r) = dar_todo(&mut nora_c, "u-nora", unirse(&h[3])).await;
     aceptada(&r);
+    de_nora.extend(al_unirse);
 
-    fijar_factor(&mut admin, "r1", 60_000).await;
+    let avanzar = orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "avanzar_hasta".into(), factor_milesimas: None, hasta_ms: Some(fin_de_la_convocatoria) });
+    aceptada(&dar_todo(&mut admin, "r1", avanzar).await.1);
     let (ticket, ticket_b) = (a.ticket().await, sb.ticket().await);
-    fijar_factor(&mut admin, "r2", 1_000).await;
     assert_eq!(ticket, ticket_b, "el ticket se publica a todos los servidores conectados, el mismo");
-    let mut vistas: Vec<Vec<ms::Cuerpo>> = vec![previos, de_beto, Vec::new(), de_nora, Vec::new()];
+    let mut vistas: Vec<Vec<ms::Cuerpo>> = vec![de_ana, de_beto, Vec::new(), de_nora, de_fede];
     for (i, c) in [&mut ana_c, &mut beto_c, &mut carla_c, &mut nora_c, &mut fede_c].into_iter().enumerate() {
         vistas[i].extend(pendiente(c).await);
     }
@@ -415,7 +427,8 @@ async fn el_ticket_del_asedio_es_completo_congelado_y_va_a_todos_los_servidores_
     assert_eq!((t.schema_version, t.battle_id.as_str(), t.ticket_revision), (1, x.uuid.as_str(), 0));
     assert!(t.game_id.contains(m.0.hash()), "el gameId sale del hash del mundo y la semilla");
     let Some(pb::contexto_estrategico::Tipo::Asedio(c)) = t.contexto_estrategico.as_ref().and_then(|c| c.tipo.clone()) else { panic!("un asedio") };
-    assert_eq!(c.asentamiento_id, ids::asentamiento(x.plaza));
+    assert_eq!((c.asentamiento_id.clone(), c.fase(), c.con_muralla, c.puerta_abierta), (ids::asentamiento(x.plaza), pb::FaseDeAsalto::Unica, true, false));
+    assert!(c.cerco_id.starts_with("cerco-"), "{}", c.cerco_id);
     let (atacante, defensor) = (t.atacante.as_ref().unwrap(), t.defensor.as_ref().unwrap());
     assert_eq!((atacante.faccion_id.as_deref(), atacante.capacidad_maxima, defensor.faccion_id.as_deref(), defensor.capacidad_maxima), (Some("f-1"), 15, Some("f-2"), 15));
     assert_eq!(atacante.participantes.iter().map(|p| p.heroe_id.clone()).collect::<Vec<_>>(), [h_ana.clone(), h_nora.clone()], "ana, que abrió, y nora, que se unió desde fuera en la convocatoria");
@@ -437,7 +450,7 @@ async fn el_ticket_del_asedio_es_completo_congelado_y_va_a_todos_los_servidores_
     assert_eq!(milicia.len(), 1);
     assert_eq!((milicia[0].tropa_id.as_str(), milicia[0].efectivos_autorizados as i64, milicia[0].nivel, milicia[0].experiencia, milicia[0].moral, milicia[0].heroe_id.as_deref()), ("milicia_lanceros", completa(Tropa::MiliciaLanceros), 1, 0, 100, Some(h_beto.as_str())));
     let reglas = t.reglas.as_ref().unwrap();
-    assert_eq!((reglas.duracion_maxima_segundos, reglas.version_catalogo_heroe.as_str(), reglas.version_catalogo_objetos.as_str()), (1_800, "bronzeage-clases-1", "bronzeage-objetos-2"), "las versiones de CLASES_HEROE y de OBJETOS");
+    assert_eq!((reglas.duracion_maxima_segundos, reglas.version_catalogo_heroe.as_str(), reglas.version_catalogo_objetos.as_str()), (2_700, "bronzeage-clases-1", "bronzeage-objetos-2"), "las versiones de CLASES_HEROE y de OBJETOS");
     assert_eq!(reglas.version_catalogo_tropas, 5, "VERSION_CATALOGO_TROPAS (Heroe_Y_Tropa §12), no el 1 fijo");
     assert_eq!((milicia[0].estandarte.as_str(), milicia[0].aspecto.as_str()), ("", ""), "el estandarte y el aspecto, vacíos (D20)");
 
@@ -464,8 +477,8 @@ async fn el_ticket_del_asedio_es_completo_congelado_y_va_a_todos_los_servidores_
     for (i, faccion, puede) in [(2, "f-2", pb::LadoId::Defensor), (4, "f-1", pb::LadoId::Atacante)] {
         assert!(batallas_de(&x.vistas[i], &ambito_b).is_empty(), "no combate: no tiene su ámbito");
         let resumen = batallas_de(&x.vistas[i], &format!("FACCION:{faccion}"));
-        let primera = resumen.first().expect("la batalla llega a la Facción de los dos bandos");
-        assert_eq!((primera.id.as_str(), primera.ticket.is_none(), primera.lado_propio, primera.lado_para_unirse), (x.uuid.as_str(), true, None, Some(puede as i32)), "jugador {i}");
+        let ultima = resumen.last().expect("la batalla llega a la Facción de los dos bandos");
+        assert_eq!((ultima.id.as_str(), ultima.ticket.is_none(), ultima.lado_propio, ultima.lado_para_unirse), (x.uuid.as_str(), true, None, Some(puede as i32)), "jugador {i}");
     }
     let ficha = |msgs: &[ms::Cuerpo], ambito_buscado: &str| {
         msgs.iter()

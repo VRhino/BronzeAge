@@ -43,6 +43,12 @@ pub struct Cerco {
     pub eleccion: Option<Eleccion>,
 }
 
+impl Cerco {
+    pub fn libre(&self) -> bool {
+        self.batalla.is_none() && self.eleccion.is_none()
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Cita {
     pub en: Instante,

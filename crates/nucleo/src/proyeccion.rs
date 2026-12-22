@@ -1,5 +1,6 @@
 use crate::comando::{Detalle, TipoCreado};
 use crate::estado::{Asentamiento, Ejercito};
+use crate::nucleo::Nucleo;
 use contrato::v1 as pb;
 use militar::columna::{Politica, TipoColumna};
 use asentamiento::edificio::Edificios;
@@ -85,6 +86,14 @@ pub fn ficha_de_asentamiento(a: &Asentamiento, zona: &[Vec<base::Punto>], batall
         armeria_activa: a.economia.edificios.activos(asentamiento::Tipo::Armeria) > 0,
         tomada: a.economia.tomada.map(|t| pb::PlazaTomada { desde_ms: t.desde, nivel: t.nivel_reservado, ..Default::default() }),
         ..Default::default()
+    }
+}
+
+fn con_brechas_y_descanso(n: &Nucleo, plaza: u64, ficha: pb::Asentamiento) -> pb::Asentamiento {
+    pb::Asentamiento {
+        brechas: n.brechas_abiertas(plaza).iter().map(|b| pb::Brecha { id: b.id, recinto_id: ids::recinto(plaza, b.recinto), desde: b.desde, celdas: b.celdas, abierta_en_ms: b.abierta_en, cierra_en_ms: b.cierra_en }).collect(),
+        descanso_de_asalto: n.estado().cercos.plazas.get(&plaza).and_then(|p| p.descanso).map(|d| pb::DescansoDeAsalto { hasta_ms: d.hasta, peso: d.peso }),
+        ..ficha
     }
 }
 

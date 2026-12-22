@@ -7,6 +7,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant as Pared, SystemTime, UNIX_EPOCH};
 
+pub(super) fn utc_ms() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| i64::try_from(d.as_millis()).unwrap_or(i64::MAX))
+}
+
 pub const CADA_MEDIDA: Duration = Duration::from_secs(10);
 
 pub const HISTORIAL_DE_CARGA: &str = "carga.jsonl";
@@ -186,7 +190,7 @@ impl Medidor {
         let media = if ordenes.is_empty() { 0.0 } else { redondear(ordenes.iter().map(|&x| f64::from(x)).sum::<f64>() / ordenes.len() as f64 / 1e3, 2) };
         let kb_s = |b: u64| redondear(b as f64 / 1024.0 / s, 1);
         let (crudos, enviados) = (red.crudos - antes.crudos, red.enviados - antes.enviados);
-        let hasta_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let hasta_ms = u64::try_from(utc_ms()).unwrap_or(0);
         let repartidores: Vec<f64> = partes.iter().map(|p| pct(p.ocupado)).collect();
         let mut ventana = json!({
             "hasta_ms": hasta_ms,

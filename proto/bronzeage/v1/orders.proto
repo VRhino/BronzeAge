@@ -220,11 +220,11 @@ message OrdenAsignarRey {
 
 message OrdenAtacar {
   message Objetivo {
+    reserved 4;
     oneof tipo {
     string ejercito_id = 1;
     string caravana_id = 2;
     string campamento_id = 3;
-    string asentamiento_id = 4;
     string pueblo_id = 5;
     string avanzada_id = 6;
     string cerco_id = 7;

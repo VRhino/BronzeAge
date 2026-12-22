@@ -362,10 +362,15 @@ fn plaza_escribir(w: &mut Escritor, p: &PlazaCongelada) {
         w.bool(*danado);
     }
     w.u64(recintos.len() as u64);
-    for RecintoCongelado { id, nivel, celdas } in recintos {
+    for RecintoCongelado { id, nivel, celdas, brechas } in recintos {
         w.u32(*id);
         w.u8(*nivel);
         escribir_celdas(w, celdas);
+        w.u64(brechas.len() as u64);
+        for &(desde, ancho) in brechas {
+            w.u32(desde);
+            w.u32(ancho);
+        }
     }
 }
 
@@ -383,7 +388,13 @@ fn plaza_leer(r: &mut Lector) -> Result<PlazaCongelada, ErrorFormato> {
             Ok(EdificioCongelado { id, tipo, centro, ancho, alto, nivel_interno, estado, danado: r.bool()? })
         })
         .collect::<Result<_, _>>()?;
-    let recintos = (0..r.cuenta()?).map(|_| Ok(RecintoCongelado { id: r.u32()?, nivel: r.u8()?, celdas: leer_celdas(r)? })).collect::<Result<_, ErrorFormato>>()?;
+    let recintos = (0..r.cuenta()?)
+        .map(|_| {
+            let (id, nivel, celdas) = (r.u32()?, r.u8()?, leer_celdas(r)?);
+            let brechas = (0..r.cuenta()?).map(|_| Ok((r.u32()?, r.u32()?))).collect::<Result<_, ErrorFormato>>()?;
+            Ok(RecintoCongelado { id, nivel, celdas, brechas })
+        })
+        .collect::<Result<_, ErrorFormato>>()?;
     Ok(PlazaCongelada { layout_version, unidades_por_celda, edificios, recintos })
 }
 

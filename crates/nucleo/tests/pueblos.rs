@@ -893,8 +893,7 @@ fn la_conquista_de_la_madre_deja_los_pueblos_con_la_plaza_y_el_carro_en_camino_s
     let heroe = e.n.ejercito(beto).unwrap().columna.lider;
     let arqueros = militar::catalogo::Tropa::ArquerosCompuesto;
     e.ok("admin", Comando::DarEscuadra { heroe, tropa: arqueros, cantidad: militar::Reglas::cargar().tropas.tropa(arqueros).unidades });
-    e.ok("beto", Comando::Atacar { heroe, objetivo: nucleo::ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    tras_la_convocatoria(&mut e.n);
+    comun::cerco::conquistar(&mut e.n, "beto", heroe, plaza);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2);
     let carro = e.pueblo(id).carro.unwrap();
     assert!(e.n.pueblo(id).is_some_and(|(madre, p)| madre == plaza && p.carro == Some(carro)));
@@ -1221,8 +1220,7 @@ fn si_la_madre_cae_en_ruinas_salen_todos_de_su_pueblo_y_si_es_conquistada_solo_l
     let arqueros = militar::catalogo::Tropa::ArquerosCompuesto;
     e.ok("admin", Comando::DarEscuadra { heroe, tropa: arqueros, cantidad: militar::Reglas::cargar().tropas.tropa(arqueros).unidades });
     sin_proteccion(&mut e.n, plaza);
-    e.ok("beto", Comando::Atacar { heroe, objetivo: nucleo::ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    tras_la_convocatoria(&mut e.n);
+    comun::cerco::conquistar(&mut e.n, "beto", heroe, plaza);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2);
     assert!(e.n.pueblo(pueblo).is_some_and(|(madre, _)| madre == plaza));
     let [(col_neu, neu), (col_alia, alia), (col_ene, ene)] = visitas[..] else { unreachable!() };
@@ -1230,7 +1228,8 @@ fn si_la_madre_cae_en_ruinas_salen_todos_de_su_pueblo_y_si_es_conquistada_solo_l
     assert!(!e.n.en_el_mapa(col_alia));
     assert_eq!((e.ubicacion(ene), e.n.en_el_mapa(col_ene)), (Ubicacion::Columna(col_ene), true), "el enemigo del conquistador sale al mapa con la columna con la que entró");
     assert_eq!((e.ubicacion(neu), e.n.en_el_mapa(col_neu)), (Ubicacion::Columna(col_neu), true), "y el neutral, con la puerta de por defecto");
-    let echados = hechos(&e.n, "heroe.expulsado");
+    let mut echados = hechos(&e.n, "heroe.expulsado");
+    echados.retain(|x| dato(x, "heroe") != heroe as i64);
     assert_eq!(echados.len(), 2);
     for x in &echados {
         assert_eq!((dato(x, "motivo"), dato(x, "lugar"), x.1.clone()), (2, 1, vec![plaza]), "cambia de dueño");
@@ -1254,8 +1253,7 @@ fn al_conquistar_la_madre_su_acceso_vuelve_al_de_por_defecto_y_el_pueblo_lo_here
     let arqueros = militar::catalogo::Tropa::ArquerosCompuesto;
     e.ok("admin", Comando::DarEscuadra { heroe, tropa: arqueros, cantidad: militar::Reglas::cargar().tropas.tropa(arqueros).unidades });
     sin_proteccion(&mut e.n, plaza);
-    e.ok("beto", Comando::Atacar { heroe, objetivo: nucleo::ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    tras_la_convocatoria(&mut e.n);
+    comun::cerco::conquistar(&mut e.n, "beto", heroe, plaza);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2);
     assert_eq!(e.n.estado().asentamientos[&plaza].puerta, Default::default(), "la puerta vuelve a la de por defecto");
     assert_eq!((e.ubicacion(h), e.n.en_el_mapa(col)), (Ubicacion::Columna(col), true), "con la puerta de por defecto el neutral (respecto al dueño nuevo) sale al mapa con lo suyo");
@@ -1281,8 +1279,7 @@ fn al_conquistar_la_madre_con_el_acceso_por_defecto_salen_del_pueblo_los_enemigo
     let arqueros = militar::catalogo::Tropa::ArquerosCompuesto;
     e.ok("admin", Comando::DarEscuadra { heroe, tropa: arqueros, cantidad: militar::Reglas::cargar().tropas.tropa(arqueros).unidades });
     sin_proteccion(&mut e.n, plaza);
-    e.ok("beto", Comando::Atacar { heroe, objetivo: nucleo::ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    tras_la_convocatoria(&mut e.n);
+    comun::cerco::conquistar(&mut e.n, "beto", heroe, plaza);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2);
     assert_eq!((e.ubicacion(h), e.n.en_el_mapa(col)), (Ubicacion::Columna(col), true), "el acceso por defecto no deja entrar a los enemigos del dueño nuevo: sale con lo suyo");
 }
@@ -1425,13 +1422,6 @@ fn el_pueblo_ajeno_se_recuerda_como_una_ciudad_y_se_olvida_cuando_se_vuelve_a_mi
     e.n.avanzar_hasta(fin + MIN);
     assert!(e.n.estado().memoria.fichas.get(&2).is_none_or(|f| !f.contains_key(&Sitio::Pueblo(pueblo))), "olvidado");
     assert!(recordado(&e.n).is_none());
-}
-
-fn tras_la_convocatoria(n: &mut Nucleo) {
-    let fin = n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max();
-    if let Some(h) = fin {
-        n.avanzar_hasta(h);
-    }
 }
 
 fn sin_proteccion(n: &mut Nucleo, plaza: u64) {
@@ -2228,4 +2218,25 @@ fn el_recuerdo_de_un_pueblo_destruido_no_lo_borra_la_mirada_de_un_aliado() {
     assert!(lo_recuerda(&e.n), "lo mira un aliado");
     e.columna("bea", 2, sitio);
     assert!(!lo_recuerda(&e.n), "lo mira uno de los suyos");
+}
+
+#[test]
+fn con_un_cerco_puesto_la_plaza_no_manda_carros() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let (plaza, id) = (e.plaza, e.pueblo_levantado());
+    let sitio = e.n.posicion_de_pueblo(id).unwrap();
+    e.columna("eva", 2, sitio);
+    e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(nucleo::Relacion::Guerra) });
+    let ahora = e.n.ahora();
+    let (mut cercada, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        let posicion = s.asentamientos[&plaza].posicion;
+        s.asentamientos.get_mut(&plaza).unwrap().economia.pueblos[0].almacen.poner(Cobre, 1_000_000);
+        let cerco = nucleo::Cerco { id: 9_000_001, plaza, atacante: 2, defensor: 1, lider: 0, posicion, plantado_en: ahora, desde: ahora, hora: 21, primera_hora: ahora + 48 * HORA, pagado: Default::default(), dotacion: (0, 0), almacen: Default::default(), sin_viveres_desde: None, ultima_salida_ganada: None, cita: None, batalla: None, eleccion: None };
+        s.cercos.cercos.insert(cerco.id, cerco);
+    });
+    let v = cercada.version();
+    cercada.avanzar_hasta(ahora + 2 * HORA);
+    assert!(!cercada.cambios_desde(v).unwrap().flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "acarreo.sale"), "cercada, no sale");
+    assert!(cercada.pueblo(id).unwrap().1.carro.is_some());
 }

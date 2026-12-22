@@ -232,6 +232,15 @@ impl Nucleo {
             self.tr.tocar(Clase::Caravana, id);
         }
         self.estado.comercio.red.trasladar_faccion(origen, destino);
+        let cercos: Vec<u64> = self.estado.cercos.cercos.values().filter(|c| c.atacante == origen).map(|c| c.id).collect();
+        for id in cercos {
+            let c = self.cerco_mut(id).expect("existe");
+            c.atacante = destino;
+            let defensor = c.defensor;
+            if !self.son_amigas(destino, defensor) && !self.estado.politica.relaciones.en_guerra(destino, defensor) {
+                self.declarar_guerra(t, destino, defensor);
+            }
+        }
 
         if self.estado.comercio.reputacion.remove(&origen).is_some() {
             self.estado.generaciones.subir(crate::estado_comercio::entidad_reputacion(origen));

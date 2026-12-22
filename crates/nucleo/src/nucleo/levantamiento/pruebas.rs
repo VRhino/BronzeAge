@@ -455,7 +455,7 @@ fn con_otra_batalla_en_la_plaza_se_aplaza_al_minuto_siguiente() {
     let t = e.n.ahora();
     let col = e.n.crear_ejercito(t, "dan", 2, p, 500, 100_000).unwrap();
     let heroe = e.n.ejercito(col).unwrap().columna.lider;
-    let ap = e.n.apertura_de_asedio(t, heroe, col, e.plaza);
+    let ap = e.n.apertura_de_retoma(t, heroe, col, e.plaza, 1, p);
     let ajena = e.n.abrir_batalla(t, ap);
     let de_levantamiento = |e: &Esc| e.n.batallas().filter(|b| matches!(b.ticket.contexto, Contexto::Levantamiento { .. })).count();
     e.n.avanzar_hasta(hora + 2 * MIN);

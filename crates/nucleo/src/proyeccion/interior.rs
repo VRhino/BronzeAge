@@ -1,5 +1,5 @@
 use super::propios::{batalla_sobre, cantidades, carro, celdas, constante, existencia, tipo_caravana, Espectador};
-use super::{ficha_de_asentamiento, ids, punto, sin_signo};
+use super::{con_brechas_y_descanso, ficha_de_asentamiento, ids, punto, sin_signo};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
 use asentamiento::edificio::{Estado as EstadoEdificio, Fuente};
@@ -134,7 +134,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     let a = e.asentamientos.get(&id)?;
     let (eco, datos) = (&a.economia, &e.reglas.economia.datos);
     let ciudad = n.vista_ciudad(id)?;
-    let mut p = ficha_de_asentamiento(a, &n.lazos_zona(id), batalla_sobre(n, Ubicacion::Asentamiento(id as u32)));
+    let mut p = con_brechas_y_descanso(n, id, ficha_de_asentamiento(a, &n.lazos_zona(id), batalla_sobre(n, Ubicacion::Asentamiento(id as u32))));
     p.version = n.version_de(Clase::Asentamiento, id);
     p.version_interior = n.version_interior(id)?;
 

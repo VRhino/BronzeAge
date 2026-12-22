@@ -147,8 +147,9 @@ fn normalizada(mut e: Cuerpo, vista: bool) -> Cuerpo {
         crate::parcial::sin_version(&mut e);
     }
     match &mut e {
-        Cuerpo::Asentamiento(x) => x.version_interior = 0,
+        Cuerpo::Asentamiento(x) => (x.version, x.version_interior) = (0, 0),
         Cuerpo::Pueblo(x) => x.version_interior = 0,
+        Cuerpo::CampamentoMercenarios(x) => x.version = 0,
         Cuerpo::Ejercito(x) if vista && x.lider_id.is_empty() => (x.plan, x.posicion) = (None, None),
         Cuerpo::Caravana(x) if vista && x.contenido.is_none() => (x.plan, x.posicion) = (None, None),
         _ => {}

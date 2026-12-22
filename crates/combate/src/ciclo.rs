@@ -150,6 +150,7 @@ pub struct RecintoCongelado {
     pub id: u32,
     pub nivel: u8,
     pub celdas: Vec<CeldaMuro>,
+    pub brechas: Vec<(u32, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -695,8 +696,9 @@ impl Batalla {
             self.ticket.atacante.participantes.retain(|p| p.heroe != heroe);
             self.ticket.defensor.participantes.retain(|p| p.heroe != heroe);
             self.incorporaciones.retain(|i| i.participante.heroe != heroe);
-            let sin_humanos = self.humanos() == 0 && !matches!(self.ticket.contexto, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::Levantamiento { .. });
-            if sin_humanos || (atacaba && self.en_el_lado(Lado::Atacante) == 0) {
+            let del_asalto = matches!(self.ticket.contexto, Contexto::Asedio { .. });
+            let sin_humanos = self.humanos() == 0 && !del_asalto && !matches!(self.ticket.contexto, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::Levantamiento { .. });
+            if sin_humanos || (!del_asalto && atacaba && self.en_el_lado(Lado::Atacante) == 0) {
                 aplicada.cancelada = true;
                 aplicada.liberar = self.escuadras_con_candado();
                 aplicada.liberar.extend(suyas.iter().map(|e| e.id));

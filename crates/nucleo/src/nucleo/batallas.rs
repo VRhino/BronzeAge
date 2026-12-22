@@ -5,6 +5,7 @@ use super::botin_de_objetos::Fuente;
 use super::rebeldes::Ocupada;
 use crate::comando::Implicados;
 use crate::estado::{Dato, SucesoBatalla, PRIO_BATALLA, PRIO_SALIDA, SIN_BANDERA};
+use crate::estado_cercos::Cerco;
 use crate::estado_batallas::entidad_batalla;
 use crate::estado_militar::Relacion;
 use ::mercenarios::Objetivo;
@@ -206,6 +207,7 @@ fn donde_esta(ubicacion: Ubicacion, contexto: &Contexto) -> Donde {
         (Ubicacion::Columna(_), _) => Donde::Fuera,
         (Ubicacion::Asentamiento(a), Contexto::Asedio { asentamiento, .. } | Contexto::Levantamiento { asentamiento, .. }) if a == *asentamiento => Donde::Dentro,
         (Ubicacion::Cerco(x), Contexto::Cerco { cerco, .. }) if x == *cerco => Donde::Dentro,
+        (Ubicacion::Cerco(x), Contexto::Asedio { cerco, .. }) if x == *cerco => Donde::Fuera,
         (Ubicacion::Pueblo(x), Contexto::SaqueoPueblo { pueblo, .. }) if x == *pueblo => Donde::Dentro,
         (Ubicacion::Avanzada(x), Contexto::Avanzada { avanzada, .. }) if x == *avanzada => Donde::Dentro,
         (Ubicacion::Pueblo(x), Contexto::IntentoOcupacion { estructura: EstructuraOcupable::Extractor(p) | EstructuraOcupable::Aldea(p), .. }) if x == *p => Donde::Dentro,
@@ -246,7 +248,16 @@ impl Nucleo {
     }
 
     pub fn bloqueos(&self) -> Bloqueos {
-        bloqueos_de(self.batallas(), self.estado.ahora)
+        let mut b = bloqueos_de(self.batallas(), self.estado.ahora);
+        self.bloquear_elecciones(&mut b);
+        b
+    }
+
+    fn bloquear_elecciones(&self, b: &mut Bloqueos) {
+        for c in self.estado.cercos.cercos.values().filter(|c| c.eleccion.is_some()) {
+            b.asentamientos.extend(u32::try_from(c.plaza));
+            b.cercos.insert(c.id);
+        }
     }
 
     pub fn batalla_sobre(&self, lugar: Ubicacion) -> Option<&Batalla> {
@@ -291,10 +302,18 @@ impl Nucleo {
     }
 
     pub(super) fn rechazo_por_batalla(&self, t: Instante, p: &Peticion) -> Option<Respuesta> {
-        if p.admin || !p.comando.lleva_candado() || self.batallas_activas().next().is_none() {
+        let eligiendo = self.estado.cercos.cercos.values().any(|c| c.eleccion.is_some());
+        if p.admin || !p.comando.lleva_candado() || matches!(p.comando, Comando::ElegirFinDeCerco { .. }) || self.batallas_activas().next().is_none() && !eligiendo {
             return None;
         }
-        let bloqueos = bloqueos_de(self.batallas(), t);
+        let mut bloqueos = bloqueos_de(self.batallas(), t);
+        self.bloquear_elecciones(&mut bloqueos);
+        if matches!(p.comando, Comando::EntrarEnAsentamiento { .. } | Comando::EntrarEnCerco { .. }) {
+            for x in self.batallas_activas().filter(|x| x.en_convocatoria(t) && matches!(x.ticket.contexto, Contexto::Asedio { .. })) {
+                x.bloqueo.asentamiento.iter().for_each(|a| _ = bloqueos.asentamientos.remove(a));
+                x.bloqueo.cerco.iter().for_each(|c| _ = bloqueos.cercos.remove(c));
+            }
+        }
         let Implicados { heroes, ejercitos, caravanas, mut asentamientos, mut pueblos, mut avanzadas, campamentos, mut cercos } = p.comando.implicados();
         let comercio = &self.estado.comercio;
         match &p.comando {
@@ -538,17 +557,24 @@ impl Nucleo {
         }
     }
 
-    pub(super) fn apertura_de_asedio(&self, t: Instante, heroe: u64, id: u64, plaza: u64) -> Apertura {
-        let a = &self.estado.asentamientos[&plaza];
-        let guarnicion = self.escuadras_de_guarnicion(plaza).into_iter().filter(|s| s.con_soldados());
+    pub(super) fn apertura_de_asalto(&self, c: &Cerco, t: Instante) -> Apertura {
+        let a = &self.estado.asentamientos[&c.plaza];
+        let plaza = c.plaza as u32;
+        let fase = match c.cita {
+            Some(x) if x.fases == 2 && x.fase == 0 => FaseDeAsalto::Murallas,
+            Some(x) if x.fases == 2 => FaseDeAsalto::Interior,
+            _ => FaseDeAsalto::Unica,
+        };
+        let con_muralla = !self.recintos_en_pie(c.plaza).is_empty();
+        let guarnicion = self.escuadras_de_guarnicion(c.plaza).into_iter().filter(|s| s.con_soldados() && !self.salio_despues(s.heroe, c.plantado_en));
         Apertura {
-            contexto: Contexto::Asedio { asentamiento: plaza as u32, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false },
+            contexto: Contexto::Asedio { asentamiento: plaza, cerco: c.id, fase, con_muralla, puerta_abierta: self.puerta_abierta(c.plaza) },
             punto: a.posicion,
-            iniciada_por: heroe,
-            atacante: self.bando_de_columna(id, t),
+            iniciada_por: SIN_HEROE,
+            atacante: BandoDeTicket::nuevo(Some(c.atacante), vec![], vec![]),
             defensor: BandoDeTicket::nuevo(Some(a.faccion), vec![], guarnicion.map(|s| escuadra_en_batalla(s, t)).collect()),
-            bloqueo: Bloqueo { ejercitos: vec![id], asentamiento: Some(plaza as u32), ..Default::default() },
-            plaza: Some(self.plaza_congelada(plaza)),
+            bloqueo: Bloqueo { asentamiento: Some(plaza), cerco: Some(c.id), ..Default::default() },
+            plaza: Some(self.plaza_congelada(c.plaza)),
         }
     }
 
@@ -559,7 +585,11 @@ impl Nucleo {
             let e = a.economia.edificio(p.id)?;
             Some(EdificioCongelado { id: p.id, tipo: p.tipo.nombre().to_owned(), centro: p.centro, ancho: (p.rect.ancho / celda) as u32, alto: (p.rect.alto / celda) as u32, nivel_interno: e.nivel_interno, estado: e.estado, danado: e.danado })
         });
-        let recintos = self.recintos_en_pie(plaza).into_iter().map(|r| RecintoCongelado { id: r.id, nivel: r.nivel, celdas: r.celdas });
+        let brechas = self.brechas_abiertas(plaza);
+        let recintos = self.recintos_en_pie(plaza).into_iter().map(|r| {
+            let suyas = brechas.iter().filter(|b| b.recinto == r.id && (b.desde as usize) < r.celdas.len()).map(|b| (b.desde, b.celdas.min(u32::try_from(r.celdas.len()).expect("las celdas de un recinto caben en u32") - b.desde))).collect();
+            RecintoCongelado { id: r.id, nivel: r.nivel, celdas: r.celdas, brechas: suyas }
+        });
         PlazaCongelada { layout_version: trazado::LAYOUT_VERSION, unidades_por_celda: celda as u32, edificios: edificios.collect(), recintos: recintos.collect() }
     }
 
@@ -601,7 +631,25 @@ impl Nucleo {
         }
     }
 
-    pub(super) fn abrir_batalla(&mut self, t: Instante, mut ap: Apertura) -> u64 {
+    pub(super) fn apertura_de_salida(&self, t: Instante, heroe: u64, id: u64, cerco: u64) -> Apertura {
+        let c = self.cerco(cerco).expect("existe");
+        let guarnicion = self.guarnicion_de_jugadores_de_cerco(cerco).into_iter().filter(|s| s.con_soldados()).map(|s| escuadra_en_batalla(s, t));
+        Apertura {
+            contexto: Contexto::Cerco { cerco, asentamiento: u32::try_from(c.plaza).expect("id de plaza"), punto: c.posicion },
+            punto: c.posicion,
+            iniciada_por: heroe,
+            atacante: self.bando_de_columna(id, t),
+            defensor: BandoDeTicket::nuevo(Some(c.atacante), vec![], guarnicion.collect()),
+            bloqueo: Bloqueo { ejercitos: vec![id], cerco: Some(cerco), ..Default::default() },
+            plaza: None,
+        }
+    }
+
+    pub(super) fn abrir_batalla(&mut self, t: Instante, ap: Apertura) -> u64 {
+        self.abrir_batalla_hasta(t, ap, None)
+    }
+
+    pub(super) fn abrir_batalla_hasta(&mut self, t: Instante, mut ap: Apertura, convocatoria: Option<Instante>) -> u64 {
         let cr = self.estado.reglas.economia.combate.clone();
         let id = self.nuevo_id();
         for e in ap.atacante.sin_heroe.iter_mut().chain(ap.defensor.sin_heroe.iter_mut()).filter(|e| e.id == SIN_ID) {
@@ -624,6 +672,9 @@ impl Nucleo {
         }
         let ticket = Ticket { plaza: ap.plaza, ..Ticket::nuevo(&cr, ap.contexto, ap.atacante, ap.defensor) };
         let mut b = Batalla::abrir(&cr, id, ap.iniciada_por, ap.punto, ticket, ap.bloqueo, t);
+        if let Some(h) = convocatoria {
+            (b.convocatoria_hasta, b.expira_en) = (Some(h), h + cr.batalla.plazo_asignacion);
+        }
         debug_assert!(b.escuadras_con_candado().iter().all(|&s| self.escuadra(s).is_none_or(|(_, x)| x.reserva_batalla.is_none())), "una escuadra del ticket ya está en otra batalla");
         debug_assert!(b.bloqueo.ejercitos.iter().all(|c| self.estado.ejercitos.get(c).is_none_or(|e| !e.en_batalla)), "una columna del ticket ya está en otra batalla");
         b.procedencias = self.procedencias_de(t, &b);
@@ -863,16 +914,12 @@ impl Nucleo {
     pub(super) fn suceso_de_batalla(&mut self, id: u64, suceso: SucesoBatalla, t: Instante) {
         match suceso {
             SucesoBatalla::FinConvocatoria if self.estado.batallas.batallas.get(&id).is_some_and(|b| es_de_ataque_fijo(&b.ticket.contexto)) => self.fin_de_la_convocatoria_de_ataque_fijo(t, id),
-            SucesoBatalla::FinConvocatoria if !self.estado.reglas.batallas_en_unity => self.asedio_con_numeros(t, id),
-            SucesoBatalla::FinConvocatoria => {
-                if self.estado.batallas.batallas.get(&id).is_some_and(|b| b.activa(t)) {
-                    self.hecho_de_batalla(t, id, Hecho::ConvocatoriaCerrada, None);
-                }
-            }
+            SucesoBatalla::FinConvocatoria => self.fin_de_la_convocatoria_del_asalto(t, id),
             SucesoBatalla::Vence if self.estado.batallas.batallas.get(&id).is_some_and(|b| es_de_ataque_fijo(&b.ticket.contexto)) => {
                 let Some(liberar) = self.estado.batallas.batallas.get_mut(&id).and_then(|b| b.agotar_el_tiempo(t)) else { return };
                 self.cerrar_ataque_fijo_sin_resultado(t, id, &liberar, false);
             }
+            SucesoBatalla::Vence if self.estado.batallas.batallas.get(&id).is_some_and(|b| matches!(b.ticket.contexto, Contexto::Asedio { .. })) => self.vence_el_asalto(t, id),
             SucesoBatalla::Vence => {
                 let Some(liberar) = self.estado.batallas.batallas.get_mut(&id).and_then(|b| b.vencer(t)) else { return };
                 self.tr.tocar(Clase::Batalla, id);
@@ -891,17 +938,47 @@ impl Nucleo {
         }
     }
 
-    fn asedio_con_numeros(&mut self, t: Instante, id: u64) {
+    fn fin_de_la_convocatoria_del_asalto(&mut self, t: Instante, id: u64) {
+        let Some(b) = self.estado.batallas.batallas.get(&id).filter(|b| b.activa(t)) else { return };
+        if self.estado.reglas.batallas_en_unity && !b.ticket.atacante.participantes.is_empty() {
+            self.sumar_sequitos_al_asalto(t, id);
+            self.hecho_de_batalla(t, id, Hecho::ConvocatoriaCerrada, None);
+            return;
+        }
+        let numeros = !self.estado.reglas.batallas_en_unity;
         let Some(liberar) = self.estado.batallas.batallas.get_mut(&id).and_then(|b| b.resolver_con_numeros(t)) else { return };
+        self.cerrar_asalto_sin_resultado(t, id, &liberar, numeros);
+    }
+
+    fn vence_el_asalto(&mut self, t: Instante, id: u64) {
+        let Some(sin_empezar) = self.estado.batallas.batallas.get(&id).map(|b| b.estado != combate::ciclo::EstadoBatalla::EnCurso) else { return };
+        let Some(liberar) = self.estado.batallas.batallas.get_mut(&id).and_then(|b| b.agotar_el_tiempo(t)) else { return };
+        self.cerrar_asalto_sin_resultado(t, id, &liberar, sin_empezar);
+    }
+
+    fn cerrar_asalto_sin_resultado(&mut self, t: Instante, id: u64, liberar: &[u64], numeros: bool) {
         self.tr.tocar(Clase::Batalla, id);
         let b = self.estado.batallas.batallas[&id].clone();
-        let Contexto::Asedio { asentamiento, .. } = b.ticket.contexto else { unreachable!("solo un asedio tiene convocatoria") };
-        let atacantes = self.columnas_del_bando(&b, Lado::Atacante);
-        self.reservar(&liberar, None);
+        let Contexto::Asedio { cerco, .. } = b.ticket.contexto else { unreachable!("solo un asalto") };
+        self.reservar(liberar, None);
         self.devolver_al_mundo(t, id);
         self.programar_batalla(id);
-        let cae = self.resolver_asedio_con_numeros(t, u64::from(asentamiento), &atacantes);
-        self.hecho_de_batalla(t, id, Hecho::Aplicada, Some(if cae { Lado::Atacante } else { Lado::Defensor }));
+        let gana = if numeros {
+            self.resolver_asalto_con_numeros(t, cerco)
+        } else {
+            let presentado = self.participantes_del_lado(&b, Lado::Atacante).iter().any(|p| !self.es_mercenario(p.heroe));
+            let jugado = self.jugado_de_verdad(t, &b, false);
+            self.fin_de_asalto(t, cerco, false, presentado, jugado, Default::default());
+            false
+        };
+        self.hecho_de_batalla(t, id, Hecho::Aplicada, Some(if gana { Lado::Atacante } else { Lado::Defensor }));
+    }
+
+    fn jugado_de_verdad(&self, t: Instante, b: &Batalla, gana: bool) -> bool {
+        let cr = &self.estado.reglas.economia.combate.cerco;
+        let en_el_ataque = b.ticket.atacante.participantes.iter().chain(b.incorporaciones.iter().filter(|i| i.lado == Lado::Atacante).map(|i| &i.participante));
+        let heroes: Vec<u64> = en_el_ataque.map(|p| p.heroe).collect();
+        self.sin_mercenarios(&heroes) >= cr.descanso_heroes && (gana || b.iniciada_en.is_some_and(|i| t - i >= cr.descanso_batalla))
     }
 
     fn fin_de_la_convocatoria_de_ataque_fijo(&mut self, t: Instante, id: u64) {
@@ -1066,6 +1143,15 @@ impl Nucleo {
                 entran
             }
         };
+        let secuencias = self.meter_en_batalla(t, id, lado, entran, columna)?;
+        if lado == Lado::Atacante && !b.en_convocatoria(t) {
+            self.sumar_sequitos_al_asalto(t, id);
+        }
+        Ok(secuencias.into_iter().map(u64::from).collect())
+    }
+
+    fn meter_en_batalla(&mut self, t: Instante, id: u64, lado: Lado, entran: Vec<Participante>, columna: Option<u64>) -> Result<Vec<u32>, Respuesta> {
+        let v = self.estado.version;
         let reservadas: Vec<u64> = entran.iter().flat_map(|p| p.escuadras.iter().map(|e| e.id)).collect();
         let secuencias = self.batalla_mut(id)?.unirse(t, lado, entran, columna).map_err(|e| rechazo_de_batalla(e, v))?;
         self.reservar(&reservadas, Some(id));
@@ -1073,7 +1159,28 @@ impl Nucleo {
             self.apartar_columna(t, c);
         }
         self.hecho_de_batalla(t, id, Hecho::Refuerzos, None);
-        Ok(secuencias.into_iter().map(u64::from).collect())
+        Ok(secuencias)
+    }
+
+    fn sumar_sequitos_al_asalto(&mut self, t: Instante, id: u64) {
+        let Some(b) = self.batalla(id).cloned() else { return };
+        let Contexto::Asedio { cerco, .. } = b.ticket.contexto else { return };
+        let cr = self.estado.reglas.economia.combate.clone();
+        let dentro: Vec<u64> = self.participantes_del_lado(&b, Lado::Atacante).iter().map(|p| p.heroe).collect();
+        let sequitos: Vec<u64> = dentro
+            .iter()
+            .flat_map(|&c| self.sequito_de(c))
+            .filter(|&m| self.comandante_contigo(m).is_some() && self.heroe(m).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Cerco(cerco)) && self.elegibilidad(t, m, &b, Some(Lado::Atacante)).is_ok())
+            .collect();
+        let candidatos: Vec<Candidato> = dentro.iter().chain(&sequitos).filter_map(|&h| self.heroe(h)).map(|h| Candidato::de(&cr, &h.heroe, &de_su_columna(h), self.puesto_en_sequito(h.heroe.id))).collect();
+        for m in orden_de_entrada(&candidatos).into_iter().filter(|h| sequitos.contains(h)) {
+            let h = self.heroe(m).expect("es candidato");
+            let entra = self.participante(h, de_su_columna(h).into_iter().map(|s| escuadra_en_batalla(s, t)).collect());
+            let columna = self.estado.ejercito_de_heroe(m);
+            if self.meter_en_batalla(t, id, Lado::Atacante, vec![entra], columna).is_err() {
+                break;
+            }
+        }
     }
 
     fn escuadras_elegidas<'a>(&self, hn: &'a HeroeNucleo, elegidas: &[u64], esta: Option<u64>) -> Result<Vec<&'a Escuadra>, Respuesta> {
@@ -1191,7 +1298,8 @@ impl Nucleo {
         }
         let donde = donde_esta(hn.heroe.presencia.ubicacion, &b.ticket.contexto);
         let columna = self.estado.ejercito_de_heroe(heroe);
-        if donde != Donde::Dentro {
+        let en_el_campamento = matches!(b.ticket.contexto, Contexto::Asedio { cerco, .. } if hn.heroe.presencia.ubicacion == Ubicacion::Cerco(cerco));
+        if donde != Donde::Dentro && !en_el_campamento {
             let Some(c) = columna else { return Err(rechazo(rechazos::BATALLA_SIN_COLUMNA, "hay que llegar con tu columna")) };
             let radio = self.estado.reglas.economia.militar.logistica.radio_encuentro;
             if Self::desde_el_borde(b.punto, self.radio_en(b.punto), self.estado.ejercitos[&c].posicion_en(t)) > radio {
@@ -1205,12 +1313,20 @@ impl Nucleo {
             let lado = self.lado_en_caravana(b, hn.faccion, columna, donde, pedido)?;
             return Ok((lado, donde, columna));
         }
+        if let Contexto::Asedio { cerco, .. } = b.ticket.contexto {
+            if self.cerco(cerco).is_some_and(|c| self.salio_despues(heroe, c.plantado_en)) {
+                return Err(rechazo(rechazos::CERCO_RECIEN_LLEGADO, "cambiaste de Facción después de plantarse el cerco: no entras en este asalto"));
+            }
+        }
         let aliadas = |a: u32, b: u32| matches!(self.estado.relacion(a, b), Some(Relacion::Alianza | Relacion::Vasallaje));
         let personal = columna.is_some_and(|c| self.estado.ejercitos[&c].columna.tipo == TipoColumna::Personal);
         let amigas = |a: u32, b: u32| self.son_amigas(a, b);
         let rey_admite_otras = b.ticket.atacante.faccion.and_then(|a| self.faccion(a)).is_some_and(|f| f.admite_otras_en_ataques);
         let reparto = Reparto { contexto: b.ticket.contexto.clone(), atacante: b.ticket.atacante.faccion, defensor: b.ticket.defensor.faccion, aliadas_en_batalla: &aliadas, amigas: &amigas, rey_admite_otras, donde };
         let lado = lado_para_unirse(&reparto, hn.faccion, personal, pedido).map_err(|e| rechazo_de_union(e, v))?;
+        if lado == Lado::Atacante && matches!(b.ticket.contexto, Contexto::Asedio { .. }) && !en_el_campamento {
+            return Err(rechazo(rechazos::CERCO_NO_ESTAS_DENTRO, "el asalto lo dan los que están en el campamento del cerco"));
+        }
         Ok((lado, donde, columna))
     }
 
@@ -1362,7 +1478,7 @@ impl Nucleo {
         let logros = self.contadores_de_batalla(&b, &res);
         let contexto = match b.ticket.contexto {
             Contexto::CampoAbierto { .. } => tecnologia::epicas::ContextoUnity::CampoAbierto,
-            Contexto::Asedio { asentamiento, .. } => tecnologia::epicas::ContextoUnity::Asedio(asentamiento),
+            Contexto::Asedio { asentamiento, fase, .. } if !(fase == FaseDeAsalto::Murallas && res.ganador == Lado::Atacante && !res.empate) => tecnologia::epicas::ContextoUnity::Asedio(asentamiento),
             _ => tecnologia::epicas::ContextoUnity::Otro,
         };
         if !res.empate {
@@ -1415,14 +1531,8 @@ impl Nucleo {
             }
             Contexto::Asedio { asentamiento, .. } => {
                 let plaza = asentamiento as u64;
-                match b.ticket.atacante.faccion {
-                    Some(f) if res.ganador == Lado::Atacante && self.estado.asentamientos.get(&plaza).is_some_and(|a| a.faccion == f) => {
-                        self.avance(t, Dueno::Faccion(f), "conquistas", 1);
-                        self.mirar_misiones(t, Dueno::Faccion(f));
-                        self.misiones_con_plaza_de_faccion(t, f);
-                    }
-                    _ if res.ganador == Lado::Defensor => self.avance(t, Dueno::Asentamiento(plaza), "asedios", 1),
-                    _ => {}
+                if res.ganador == Lado::Defensor {
+                    self.avance(t, Dueno::Asentamiento(plaza), "asedios", 1);
                 }
             }
             _ => {}
@@ -1567,21 +1677,19 @@ impl Nucleo {
         let avanzada_suya = matches!(b.ticket.contexto, Contexto::Avanzada { avanzada, .. } if ya_es_suya(self.avanzada(avanzada).and_then(|(m, _)| m)));
         let pueblo_suyo = matches!(b.ticket.contexto, Contexto::SaqueoPueblo { pueblo, .. } if ya_es_suya(self.pueblo(pueblo).map(|(m, _)| m)));
         match &b.ticket.contexto {
-            &Contexto::Asedio { asentamiento, .. } => {
+            &Contexto::Asedio { asentamiento, cerco, .. } => {
                 let plaza = asentamiento as u64;
-                let enemiga = b.ticket.atacante.faccion.filter(|&f| self.estado.asentamientos.get(&plaza).is_some_and(|a| a.faccion != f));
-                if enemiga.is_some() && (ganador == Lado::Atacante || res.bandera_del_tesoro()) {
+                let gana = ganador == Lado::Atacante && !res.empate;
+                let enemiga = b.ticket.atacante.faccion.is_some_and(|f| self.estado.asentamientos.get(&plaza).is_some_and(|a| a.faccion != f));
+                if enemiga && !gana && res.bandera_del_tesoro() {
                     let atacantes: Vec<u64> = self.participantes_del_lado(b, Lado::Atacante).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
                     self.saquear_oro(t, plaza, &atacantes);
                 }
-                if let Some(f) = b.ticket.atacante.faccion.filter(|_| ganador == Lado::Atacante) {
-                    if self.estado.asentamientos.get(&plaza).is_some_and(|a| a.faccion != f) {
-                        let lucharon: Vec<(u64, Vec<u64>)> = self.participantes_del_lado(b, Lado::Defensor).iter().map(|p| (p.heroe, p.escuadras.iter().map(|e| e.id).collect())).collect();
-                        let atacantes = self.columnas_del_bando(b, Lado::Atacante);
-                        let robado = self.conquistar_plaza(t, plaza, f, atacantes.first().copied().unwrap_or(0), &lucharon);
-                        self.repartir_en_columnas(&atacantes, &robado);
-                    }
-                }
+                let lucharon: Vec<(u64, Vec<u64>)> = self.participantes_del_lado(b, Lado::Defensor).iter().map(|p| (p.heroe, p.escuadras.iter().map(|e| e.id).collect())).collect();
+                let columnas = self.columnas_del_bando(b, Lado::Atacante);
+                let presentado = self.participantes_del_lado(b, Lado::Atacante).iter().any(|p| !self.es_mercenario(p.heroe));
+                let jugado = self.jugado_de_verdad(t, b, gana);
+                self.fin_de_asalto(t, cerco, gana, presentado, jugado, (columnas, lucharon));
             }
             &Contexto::Avanzada { avanzada, .. } if ganador == Lado::Atacante && !avanzada_suya => {
                 if matches!(self.avanzada(avanzada), Some((Some(_), _))) {
@@ -1590,7 +1698,13 @@ impl Nucleo {
                 let atacantes = self.columnas_del_bando(b, Lado::Atacante);
                 self.cae_avanzada(t, avanzada, &atacantes);
             }
-            Contexto::Avanzada { .. } | Contexto::Cerco { .. } => {}
+            Contexto::Avanzada { .. } => {}
+            &Contexto::Cerco { cerco, .. } => {
+                let columnas = self.columnas_del_bando(b, Lado::Atacante);
+                if let Some(yo) = b.ticket.atacante.faccion {
+                    self.cerrar_salida(t, cerco, yo, &columnas, ganador == Lado::Atacante, vec![]);
+                }
+            }
             Contexto::Caravana { .. } => self.consecuencias_de_caravana(t, b, res, carros),
             Contexto::CampoAbierto { .. } | Contexto::CampamentoBandidos { .. } => {
                 let campal = matches!(b.ticket.contexto, Contexto::CampoAbierto { .. });
@@ -1759,6 +1873,9 @@ impl Nucleo {
         chatarra.retain(|_, n| *n > 0);
         if chatarra.is_empty() {
             return;
+        }
+        if let (&Contexto::Cerco { cerco, .. }, Lado::Defensor) = (&b.ticket.contexto, res.ganador) {
+            return self.guardar_en_campamento(cerco, &chatarra);
         }
         let plaza = match (&b.ticket.contexto, res.ganador) {
             (&Contexto::Asedio { asentamiento, .. }, Lado::Defensor) => Some(asentamiento as u64),

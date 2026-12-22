@@ -6,7 +6,7 @@ use comercio::trueque::EstadoTrueque;
 use comun::{c, nucleo};
 use militar::presencia::Ubicacion;
 use nucleo::proyeccion::propios::{proyectar, Espectador};
-use nucleo::{rechazos, Clase, Comando, Estado, Nucleo, ObjetivoAtaque, Peticion, Reglas, Respuesta, Resultado, TipoCreado};
+use nucleo::{rechazos, Clase, Comando, Estado, Nucleo, Peticion, Reglas, Respuesta, Resultado, TipoCreado};
 use politica::titulos::TituloId;
 
 const MIN: Instante = MS_POR_MINUTO;
@@ -328,7 +328,7 @@ fn no_se_acepta_con_una_batalla_abierta_y_quien_ya_no_puede_estar_dentro_sale() 
     let (_, h4) = e.columna("hugo", 4, Punto::new(pb.x + 1_000, pb.y));
     let arqueros = militar::catalogo::Tropa::ArquerosCompuesto;
     e.ok("admin", Comando::DarEscuadra { heroe: h4, tropa: arqueros, cantidad: militar::Reglas::cargar().tropas.tropa(arqueros).unidades });
-    e.ok("hugo", Comando::Atacar { heroe: h4, objetivo: ObjetivoAtaque::Asentamiento(b), declara_guerra: true });
+    comun::cerco::asaltar(&mut e.n, "hugo", h4, b);
     assert!(e.n.batallas().any(|x| x.activa(e.n.ahora())), "el asedio es una batalla con convocatoria");
     assert_eq!(e.no("beto", Comando::ResponderAnexion { heroe: r2, propuesta: p, aceptar: true }), rechazos::DIPLOMACIA_BATALLA_ABIERTA);
     let (mut e, _a, b) = dos_plazas(m);
@@ -359,8 +359,7 @@ fn no_se_acepta_si_un_heroe_de_las_dos_combate_incorporado_en_una_batalla_ajena(
     let (_, h4) = e.columna("hugo", 4, Punto::new(pc.x + 1_000, pc.y));
     let arqueros = militar::catalogo::Tropa::ArquerosCompuesto;
     e.ok("admin", Comando::DarEscuadra { heroe: h4, tropa: arqueros, cantidad: militar::Reglas::cargar().tropas.tropa(arqueros).unidades });
-    e.ok("hugo", Comando::Atacar { heroe: h4, objetivo: ObjetivoAtaque::Asentamiento(c), declara_guerra: true });
-    let id = e.n.batallas().find(|x| x.activa(e.n.ahora())).expect("el asedio es una batalla con convocatoria").id;
+    let id = comun::cerco::asaltar(&mut e.n, "hugo", h4, c);
     let tk = &e.n.batalla(id).unwrap().ticket;
     assert_eq!((tk.atacante.faccion, tk.defensor.faccion), (Some(4), Some(3)), "ni F1 ni F2 son bando");
     e.ok("dora", Comando::UnirseABatalla { heroe: dora, batalla: id, lado: None, escuadras: vec![] });

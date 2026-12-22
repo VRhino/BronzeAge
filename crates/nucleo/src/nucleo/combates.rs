@@ -224,6 +224,9 @@ impl Nucleo {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
+        if matches!(objetivo, ObjetivoAtaque::Asentamiento(_)) {
+            return Err(rechazo(rechazos::CERCO_HACE_FALTA, "una ciudad solo se toma con un cerco"));
+        }
         let (id, e) = self.columna_a_bordo(heroe)?;
         if e.en_batalla {
             return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la columna está apartada por una batalla"));
@@ -238,7 +241,7 @@ impl Nucleo {
             ObjetivoAtaque::Ejercito(x) => self.atacar_columna(t, heroe, id, x, declara_guerra)?,
             ObjetivoAtaque::Caravana(x) => self.atacar_caravana(t, heroe, id, x, declara_guerra)?,
             ObjetivoAtaque::Campamento(x) => self.atacar_campamento(t, heroe, id, x)?,
-            ObjetivoAtaque::Asentamiento(x) => self.atacar_plaza(t, heroe, id, x, declara_guerra)?,
+            ObjetivoAtaque::Asentamiento(_) => unreachable!("rechazado arriba"),
             ObjetivoAtaque::Pueblo(x) => self.atacar_pueblo(t, heroe, id, x, declara_guerra)?,
             ObjetivoAtaque::Avanzada(x) => self.atacar_avanzada(t, heroe, id, x, declara_guerra)?,
             ObjetivoAtaque::Cerco(x) => return self.atacar_cerco(t, p, x),
@@ -623,48 +626,29 @@ impl Nucleo {
         DefensoresDeDentro { tropa: Tropa { escuadras, heroes }, lucharon }
     }
 
-    fn atacar_plaza(&mut self, t: Instante, heroe: u64, id: u64, x: u64, declara_guerra: bool) -> Result<(), Respuesta> {
-        let v = self.estado.version;
-        let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
-        let plaza = self.plaza_o_rechazo(x)?;
-        let e = &self.estado.ejercitos[&id];
-        if !Self::es_ejercito(e) {
-            return Err(rechazo(rechazos::COMBATE_SOLO_UN_EJERCITO, "solo un ejército abre un asedio: una columna personal no asedia"));
-        }
-        let Some(yo) = e.columna.faccion else {
-            return Err(rechazo(rechazos::COMBATE_SIN_FACCION, "una columna sin Facción no conquista: no tendría a quién dar la plaza"));
-        };
-        if plaza.faccion == yo {
-            return Err(rechazo(rechazos::COMBATE_PLAZA_PROPIA, "no se asedia una plaza de tu Facción"));
-        }
-        let (faccion_vieja, posicion, huella) = (plaza.faccion, plaza.posicion, self.radio_de_plaza(plaza));
-        let guerra = self.comprobar_agresion(e, t, posicion, huella, Some(faccion_vieja), declara_guerra)?;
-        if esta_protegida(plaza.protegida_hasta, t) {
-            return Err(rechazo(rechazos::COMBATE_PLAZA_PROTEGIDA, "esa plaza está protegida (recién fundada o conquistada): todavía no se la puede asediar"));
-        }
-        if self.bloqueos().asentamientos.contains(&(x as u32)) {
-            return Err(rechazo(rechazos::BATALLA_BLOQUEADO, "esa plaza ya está en una batalla"));
-        }
+    pub(super) fn resolver_asalto_con_numeros(&mut self, t: Instante, cerco: u64) -> bool {
+        let Some(c) = self.cerco(cerco).cloned() else { return false };
+        let (x, yo, desde) = (c.plaza, c.atacante, c.plantado_en);
+        let Some(faccion_vieja) = self.estado.asentamientos.get(&x).map(|a| a.faccion) else { return false };
         let cr = self.estado.reglas.economia.combate.clone();
-        let atac = self.tropa_de_columna(id, t, cr.batalla.capacidad_asedio);
+        let en_batalla = self.bloqueos().heroes;
+        let mut atacantes: Vec<u64> = self.dentro_de(Ubicacion::Cerco(cerco)).into_iter().filter(|&h| !en_batalla.contains(&h) && !self.salio_despues(h, desde)).filter_map(|h| self.estado.ejercito_de_heroe(h)).collect();
+        atacantes.sort_unstable();
+        atacantes.dedup();
+        let mut atac = self.tropa_de_columnas(&atacantes, t, cr.batalla.capacidad_asedio);
         if !atac.escuadras.iter().any(Escuadra::con_soldados) {
-            return Err(rechazo(rechazos::COMBATE_SIN_ATACANTES, "sin soldados no hay con quién combatir: un héroe solo no abre un asedio"));
+            self.fin_de_asalto(t, cerco, false, false, false, Default::default());
+            return false;
         }
-        let ap = self.apertura_de_asedio(t, heroe, id, x);
-        self.abrir_batalla_de_ataque(t, ap, guerra);
-        Ok(())
-    }
-
-    pub(super) fn resolver_asedio_con_numeros(&mut self, t: Instante, x: u64, atacantes: &[u64]) -> bool {
-        let (Some(&id), Some(plaza)) = (atacantes.first(), self.estado.asentamientos.get(&x)) else { return false };
-        let Some(yo) = self.estado.ejercitos[&id].columna.faccion.filter(|&f| f != plaza.faccion) else { return false };
-        let faccion_vieja = plaza.faccion;
-        let cr = self.estado.reglas.economia.combate.clone();
-        let mut atac = self.tropa_de_columnas(atacantes, t, cr.batalla.capacidad_asedio);
+        let propios = self.sin_mercenarios(&atac.heroes);
+        let (presentado, jugado) = (propios > 0, propios >= cr.cerco.descanso_heroes);
         let mut defensa = self.defensa_de_plaza(x, t);
+        defensa.tropa.escuadras.retain(|s| !self.salio_despues(s.heroe, desde));
+        defensa.tropa.heroes.retain(|&h| !self.salio_despues(h, desde));
+        defensa.lucharon.retain(|(h, _)| !self.salio_despues(*h, desde));
         let columnas = [self.columnas_de(&atac.escuadras), self.columnas_de(&defensa.tropa.escuadras)].concat();
         let participantes: Vec<u64> = atacantes.iter().flat_map(|c| Self::participantes_de(&self.estado.ejercitos[c])).collect();
-        let punto = self.estado.ejercitos[&id].posicion_en(t);
+        let punto = c.posicion;
         let multiplicador = self.multiplicador_de_plaza(x);
         let muralla_completa = recintos::muralla_completa(&self.estado.asentamientos[&x].economia.recintos);
         let tropa_defensora = duenos_en_pie(&defensa.tropa.escuadras);
@@ -689,7 +673,7 @@ impl Nucleo {
             datos.extend([("poderAtacante", i.atacante.poder), ("poderDefensor", i.defensor.poder), ("bajasAtacante", caidos(&i.atacante.bajas)), ("bajasDefensor", caidos(&i.defensor.bajas))]);
         }
         let llevada = if conquistada {
-            self.repartir_en_columnas(atacantes, &chatarra)
+            self.repartir_en_columnas(&atacantes, &chatarra)
         } else {
             let a = &mut self.estado.asentamientos.get_mut(&x).expect("existe").economia.almacen;
             chatarra.iter().for_each(|(&r, &n)| {
@@ -701,7 +685,7 @@ impl Nucleo {
         self.recomponer_tras_bajas(&columnas, t);
         datos.extend([("heridos", heridos as i64), ("chatarra", total(&chatarra)), ("botin", total(&llevada))]);
         datos.push(("columnas", atacantes.len() as i64));
-        self.hecho_de_combate(if conquistada { "combate.asedio_conquista" } else { "combate.asedio_resistido" }, t, atacantes.to_vec(), if conquistada { vec![] } else { vec![x] }, punto, datos);
+        self.hecho_de_combate(if conquistada { "combate.asedio_conquista" } else { "combate.asedio_resistido" }, t, atacantes.clone(), if conquistada { vec![] } else { vec![x] }, punto, datos);
         let en_combate = matches!(resultado, Asedio::Combate(_));
         self.contar(t, tecnologia::contador::asedio(conquistada, en_combate, en_combate && defensores_en_persona, muralla_completa));
         if en_combate {
@@ -710,19 +694,13 @@ impl Nucleo {
             self.participacion_de_batalla(t, &[x], &defensa.tropa.heroes, &ganadores);
         }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Plaza(x)], atacantes: &participantes, defensores: &defensa.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: conquistada, empate: false, jugada: false, nivel_bandidos: None });
-        if conquistada {
-            self.avance(t, Dueno::Faccion(yo), "conquistas", 1);
-            self.mirar_misiones(t, Dueno::Faccion(yo));
-            self.misiones_con_plaza_de_faccion(t, yo);
-        } else if en_combate {
+        if !conquistada && en_combate {
             self.avance(t, Dueno::Asentamiento(x), "asedios", 1);
         }
-        self.hecho_epico(if conquistada { tecnologia::epicas::Hecho::conquista(en_combate, x as u32, yo, t) } else { tecnologia::epicas::Hecho::defensa(en_combate, x as u32, faccion_vieja, t) });
-        if conquistada {
-            self.saquear_oro(t, x, &participantes);
-            let robado = self.conquistar_plaza(t, x, yo, id, &defensa.lucharon);
-            self.repartir_en_columnas(atacantes, &robado);
+        if !(conquistada && c.cita.is_some_and(|c| c.fases == 2 && c.fase == 0)) {
+            self.hecho_epico(if conquistada { tecnologia::epicas::Hecho::conquista(en_combate, x as u32, yo, t) } else { tecnologia::epicas::Hecho::defensa(en_combate, x as u32, faccion_vieja, t) });
         }
+        self.fin_de_asalto(t, cerco, conquistada, presentado, jugado, (atacantes, defensa.lucharon));
         conquistada
     }
 

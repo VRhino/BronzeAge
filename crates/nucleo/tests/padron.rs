@@ -339,8 +339,8 @@ fn asedio(m: &comun::real::M) -> (Nucleo, [u64; 2]) {
     for tropa in [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto] {
         mc::ok(&mut n, "admin", Comando::DarEscuadra { heroe: lider, tropa, cantidad: militar::Reglas::cargar().tropas.tropa(tropa).unidades });
     }
-    mc::ok(&mut n, "atacante", Comando::Atacar { heroe: lider, objetivo: nucleo::ObjetivoAtaque::Asentamiento(b), declara_guerra: true });
-    let batalla = n.batallas_activas().next().expect("el asedio abre una batalla").id;
+    comun::cerco::coronar(&mut n, lider);
+    let batalla = comun::cerco::asaltar(&mut n, "atacante", lider, b);
     for h in defensores {
         let cuenta = n.estado().militar.nombres[&h].to_lowercase();
         mc::ok(&mut n, &cuenta, Comando::UnirseABatalla { heroe: h, batalla, lado: None, escuadras: vec![] });

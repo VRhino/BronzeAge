@@ -609,7 +609,6 @@ impl Ctx<'_> {
                     Some(Tipo::EjercitoId(s)) => ObjetivoAtaque::Ejercito(self.ejercito(s)?),
                     Some(Tipo::CaravanaId(s)) => ObjetivoAtaque::Caravana(self.caravana(s)?),
                     Some(Tipo::CampamentoId(s)) => ObjetivoAtaque::Campamento(self.bandidos(s)?),
-                    Some(Tipo::AsentamientoId(s)) => ObjetivoAtaque::Asentamiento(self.plaza(s)?),
                     Some(Tipo::PuebloId(s)) => ObjetivoAtaque::Pueblo(self.pueblo(s)?),
                     Some(Tipo::AvanzadaId(s)) => ObjetivoAtaque::Avanzada(self.avanzada(s)?),
                     Some(Tipo::CercoId(s)) => ObjetivoAtaque::Cerco(self.cerco(s)?),

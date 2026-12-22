@@ -78,6 +78,10 @@ impl Nucleo {
         }
     }
 
+    pub(in crate::nucleo) fn sin_mercenarios(&self, heroes: &[u64]) -> usize {
+        heroes.iter().filter(|&&h| !self.es_mercenario(h)).count()
+    }
+
     pub(in crate::nucleo) fn es_mercenario_solo(&self, heroe: u64) -> bool {
         self.es_mercenario(heroe) && !self.es_marcado(heroe)
     }
