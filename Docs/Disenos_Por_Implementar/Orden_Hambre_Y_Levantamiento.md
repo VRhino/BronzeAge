@@ -161,3 +161,62 @@ Marcados en el cliente con `shortcut:`; cada uno se quita cuando el motor mande 
 
 - **Seguir a alguien en el mapa** se queda en el cliente (decidido el 2026-12-20).
 - **El alcance de asalto de los bandidos** ya llega en los datos (`radio_ataque_caravana`); es el cliente el que aún lo lleva a mano (`src/mundo3d/estado.ts`).
+
+## Anexo B. Cambios del motor que salen de las pruebas de juego (2026-12-22)
+
+Notas del autor de sus partidas, revisadas contra el código el 21 y 22 de diciembre. Como el anexo A, esperan aquí a que terminen los hilos de la auditoría. **Ninguno está implementado.** Los que ya estaban en el anexo A no se repiten (la mudanza y los mercenarios al fundar, A.2).
+
+### B.1 Fallos
+
+| Qué pasa hoy | Lo decidido |
+|---|---|
+| Quien crea una Facción yendo en ejército con su mercenario se queda con el mapa a oscuras: al cambiar de Facción (`ciudadania.rs`, `tras_cambiar_de_faccion`) la columna solo cambia con él si va solo | la columna cambia de Facción con su Líder aunque lleve a su mercenario |
+| «No hay sitio libre para este edificio» al crear una vivienda en una plaza que solo necesita subir de nivel (`nivelGateAnclas`: las anclas nuevas de vivienda piden nivel 2) | la regla se queda; el texto del rechazo dice que hay que subir de nivel la plaza |
+| Los campamentos de bandidos nacen sin mirar la distancia a los que ya hay: en 44 de 200 anillos de mercenarios nacieron dos montados, y al vencer a uno parece que sigue ahí | separación mínima de **5 u** entre campamentos de bandidos, sean del origen que sean. La reposición del anillo sigue siendo al instante |
+| Las columnas no van más rápido por los caminos (`poner_ruta` no usa `factorCamino`), aunque `Movimiento_Ejercitos.md` §4.2 dice que sí | la ruta de una columna cuenta los caminos, como dice Mechanics |
+| El premio de tropa al subir de rango un mercenario ofrece tropas que ya tiene, y aceptarlas falla (`tropas_de_premio_de`) | el premio no ofrece las que ya tiene |
+| Al desconectarse el héroe, su mercenario se queda en el mundo con el ejército y el héroe no puede volver a él (`sale_del_mundo`) | salen juntos y vuelven juntos, con el ejército como estaba. Los mercenarios que tiene prestados a otro se quedan donde están |
+
+### B.2 Datos
+
+| Dato | Hoy | Nuevo |
+|---|---|---|
+| Coste de equipo de los honderos, por soldado | 1 arma de madera | **1 cuero básico** |
+| Velocidad de los hacheros ligeros | 24 (media) | **30** (ligera) |
+
+Las demás velocidades se quedan como están.
+
+### B.3 Combinar ejércitos
+
+Un ejército puede unirse a otro **de la misma Facción**, no solo una columna personal. Manda el **Líder del ejército que acepta**. Va al `proto/`.
+
+### B.4 Comprar cabezas en la aldea ganadera
+
+Se compran con oro, a **12 de oro** cada una (lo que vale un buey), y solo **hasta el pie de cría** (20 por corral), para que no sea oro convertido en carne y piel. Va al `proto/`.
+
+### B.5 Protección de las avanzadas contra bandidos
+
+Dentro del radio no aparecen bandidos ni pueden asaltar a una caravana. Protege **solo de los bandidos**, no de otros jugadores.
+
+| Avanzada | Radio |
+|---|---|
+| Atalaya | **5 u** |
+| Fuerte | **7 u** |
+| Ciudadela | **10 u** |
+
+Por confirmar: que no proteja mientras la ocupan los rebeldes (propuesta: no protege).
+
+### B.6 Las rutas del reino en un solo sitio
+
+Una consulta de solo lectura con todas las rutas activas de la Facción, que se pide **al abrir la pestaña** y no se envía siempre. La ven **el Rey y los cargos**.
+
+### B.7 Traer de vuelta la escolta
+
+Una orden que saca las tropas propias de la escolta de una caravana, esté donde esté, y las deja en la base del héroe al instante. Hoy `quitar_escolta` solo vale en el taller o esperando en su origen. **Bloqueada** con la caravana en batalla o mientras la asaltan. Va al `proto/`.
+
+### B.8 Mirado y sin cambio en el motor
+
+- **Un carro asegurado por los bandidos está perdido** aunque la defensa gane la batalla jugada: es lo que significa asegurar. Con números, si la defensa gana no se pierde nada.
+- **El tiempo que le queda a la Era** ya lo manda el motor (`era_minimo_hasta_ms`, `era_plazo_hasta_ms`); falta pintarlo en el cliente.
+- **La moral 0 entra como 100** en las batallas del navegador: es del servidor de batallas (`BronzeAgeClient/servidor-batalla/batalla.ts`).
+- **El aviso de saqueo no dice el nivel del campamento**: el hecho ya lo lleva; es texto del cliente.
