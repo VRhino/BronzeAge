@@ -15,11 +15,11 @@ BASE-13;B;Cobertura insuficiente del determinismo;1590;;Sin asignar a F6;;;;
 BASE-14;B;Duplicación de la búsqueda de tramos;1591;D01;Resuelta;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;main 575a8b0f, posicion_en sobre tramo_en, prueba de tiempos iguales y extremos (base 0.2.1)
 CON-01;A;Serialización/reconstrucción excesivas;1599;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;Huella y máscara 4-34 µs
 CON-02;A;Comparación cuadrática;1600;;Sin asignar a F6;;;;
-CON-03;A;Máscara duplicada puede borrar información;1601;;Sin asignar a F6;;;;
+CON-03;A;Máscara duplicada puede borrar información;1601;;Resuelta;;;#147;main 6a0458ef
 CON-04;M;Sincronización depende de hashes;1602;;Sin asignar a F6;;;;
 CON-05;M;Dos sistemas de máscaras;1603;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;Dos entradas distintas en producción
 CON-06;M;Parser Protobuf manual;1604;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;campos.rs necesita rangos que prost no expone
-CON-07;M;Huellas sin identidad;1605;;Sin asignar a F6;;;;
+CON-07;M;Huellas sin identidad;1605;;Resuelta;;;#147;main 6a0458ef
 CON-08;M;Niebla sin validación;1606;;Resuelta;Validar base, dimensiones y tramos de ambas máscaras antes de aplicar la delta;Rechazo sin alterar el ámbito y parada del lote;#128;main 39a85811; pruebas del caso en verde (suite nube 3.131/0/18)
 CON-09;M;Compresión aproximada;1607;;Resuelta;Comparar encoded_len de parcial y completa;Reconstrucción exacta y coste no superior al de la completa;#128;main 39a85811; pruebas del caso en verde (suite nube 3.131/0/18)
 CON-10;M;Normalización oculta errores;1608;;Sin asignar a F6;;;;
@@ -65,7 +65,7 @@ PER-19;B;Copias innecesarias durante la lectura;1661;M01;Conservar;Medir bytes, 
 PER-20;B;Números mágicos distribuidos por el formato binario;1662;D06;Resuelta;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;#142;main 575a8b0f, diario::leer usa CABECERA y FIJO (persistencia 0.4.1)
 PER-21;B;Complejidad del método de paginación;1663;D06;Conservar;Revisar etiquetas, lector y escritor y aislar paginación sin cambiar el formato;Vectores CRC, lectura de foto, registro, corrupción y paginación idénticos;#142;pagina 0,2-0,8 ms con 100.000 y 1 M
 PER-22;B;Operaciones innecesariamente costosas sobre vectores;1664;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;remove(0) quita una sola entrada de guarda
-MUN-01;A;Parcelas cuya pertenencia geográfica al bosque no se valida;1672;;Sin asignar a F6;;;;
+MUN-01;A;Parcelas cuya pertenencia geográfica al bosque no se valida;1672;;Resuelta;;;#147;main 6a0458ef
 MUN-02;A;Coordenadas fuera del mundo consideradas válidas;1673;D02;Resuelta;Corregir primero los bordes en fase 5. Comparar después propietarios de rejilla y costes;Paridad entre mundo, ruta y orden. Incluir vados y última celda;#123;main cdcdc1e0; pruebas de auditoría del caso en verde (suite 3.112/0/18)
 MUN-03;A;Validación incompleta de relaciones entre entidades;1674;;Sin asignar a F6;;;;
 MUN-04;A;Relieve fino construible sin validar;1675;;Sin asignar a F6;;;;
@@ -135,40 +135,40 @@ ENC-11;M;Indexación mediante rectángulos delimitadores;1752;M02;Conservar;Medi
 ENC-12;M;Planes de un solo vértice sin representación;1753;;Resuelta;;;#135;main ddf4179c; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
 ENC-13;M;Duraciones y coordenadas limitadas únicamente por documentación;1754;;Sin asignar a F6;;;;
 ENC-14;M;Velocidad mínima artificial en el consumidor de persecuciones;1755;;Sin asignar a F6;;;;
-ENC-15;M;Pendiente de recuperar el texto original;1756;;Sin ficha;;;;
-ENC-16;B;Pendiente de recuperar el texto original;1757;;Sin ficha;;;;
-ENC-17;B;Pendiente de recuperar el texto original;1758;;Sin ficha;;;;
-ENC-18;B;Pendiente de recuperar el texto original;1759;;Sin ficha;;;;
-ENC-19;B;Pendiente de recuperar el texto original;1760;;Sin ficha;;;;
-ENC-20;B;Pendiente de recuperar el texto original;1761;;Sin ficha;;;;
-ENC-21;B;Pendiente de recuperar el texto original;1762;;Sin ficha;;;;
-ENC-22;B;Pendiente de recuperar el texto original;1763;;Sin ficha;;;;
+ENC-15;M;Pendiente de recuperar el texto original;1756;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+ENC-16;B;Pendiente de recuperar el texto original;1757;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+ENC-17;B;Pendiente de recuperar el texto original;1758;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+ENC-18;B;Pendiente de recuperar el texto original;1759;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+ENC-19;B;Pendiente de recuperar el texto original;1760;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+ENC-20;B;Pendiente de recuperar el texto original;1761;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+ENC-21;B;Pendiente de recuperar el texto original;1762;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+ENC-22;B;Pendiente de recuperar el texto original;1763;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
 VIS-01;A;Dos mecanismos de visibilidad;1771;;Resuelta;;;#135;main ddf4179c; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
 VIS-02;A;Pérdida de precisión en el último instante observado;1772;;Resuelta;;;#130;main d66b740a; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 VIS-03;A;Recorte impreciso de trayectorias enemigas;1773;;Resuelta;;;#130;main d66b740a; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
-VIS-04;M;Pendiente de recuperar el texto original;1774;;Sin ficha;;;;
-VIS-05;M;Pendiente de recuperar el texto original;1775;;Sin ficha;;;;
-VIS-06;M;Pendiente de recuperar el texto original;1776;;Sin ficha;;;;
-VIS-07;M;Pendiente de recuperar el texto original;1777;;Sin ficha;;;;
-VIS-08;M;Pendiente de recuperar el texto original;1778;;Sin ficha;;;;
-VIS-09;M;Pendiente de recuperar el texto original;1779;;Sin ficha;;;;
-VIS-10;M;Pendiente de recuperar el texto original;1780;;Sin ficha;;;;
-VIS-11;M;Pendiente de recuperar el texto original;1781;;Sin ficha;;;;
-VIS-12;M;Pendiente de recuperar el texto original;1782;;Sin ficha;;;;
-VIS-13;M;Pendiente de recuperar el texto original;1783;;Sin ficha;;;;
-VIS-14;M;Pendiente de recuperar el texto original;1784;;Sin ficha;;;;
-VIS-15;M;Pendiente de recuperar el texto original;1785;;Sin ficha;;;;
-VIS-16;M;Pendiente de recuperar el texto original;1786;;Sin ficha;;;;
-VIS-17;M;Pendiente de recuperar el texto original;1787;;Sin ficha;;;;
-VIS-18;B;Pendiente de recuperar el texto original;1788;;Sin ficha;;;;
-VIS-19;B;Pendiente de recuperar el texto original;1789;;Sin ficha;;;;
-VIS-20;B;Pendiente de recuperar el texto original;1790;;Sin ficha;;;;
-VIS-21;B;Pendiente de recuperar el texto original;1791;;Sin ficha;;;;
-VIS-22;B;Pendiente de recuperar el texto original;1792;;Sin ficha;;;;
-VIS-23;B;Pendiente de recuperar el texto original;1793;;Sin ficha;;;;
-VIS-24;B;Pendiente de recuperar el texto original;1794;;Sin ficha;;;;
-VIS-25;B;Pendiente de recuperar el texto original;1795;;Sin ficha;;;;
-VIS-26;B;Pendiente de recuperar el texto original;1796;;Sin ficha;;;;
+VIS-04;M;Pendiente de recuperar el texto original;1774;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-05;M;Pendiente de recuperar el texto original;1775;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-06;M;Pendiente de recuperar el texto original;1776;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-07;M;Pendiente de recuperar el texto original;1777;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-08;M;Pendiente de recuperar el texto original;1778;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-09;M;Pendiente de recuperar el texto original;1779;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-10;M;Pendiente de recuperar el texto original;1780;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-11;M;Pendiente de recuperar el texto original;1781;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-12;M;Pendiente de recuperar el texto original;1782;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-13;M;Pendiente de recuperar el texto original;1783;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-14;M;Pendiente de recuperar el texto original;1784;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-15;M;Pendiente de recuperar el texto original;1785;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-16;M;Pendiente de recuperar el texto original;1786;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-17;M;Pendiente de recuperar el texto original;1787;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-18;B;Pendiente de recuperar el texto original;1788;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-19;B;Pendiente de recuperar el texto original;1789;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-20;B;Pendiente de recuperar el texto original;1790;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-21;B;Pendiente de recuperar el texto original;1791;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-22;B;Pendiente de recuperar el texto original;1792;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-23;B;Pendiente de recuperar el texto original;1793;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-24;B;Pendiente de recuperar el texto original;1794;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-25;B;Pendiente de recuperar el texto original;1795;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+VIS-26;B;Pendiente de recuperar el texto original;1796;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
 TER-01;A;Frontera exacta compartida por dos facciones;1804;;Resuelta;;;#134;main 97f4f677; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
 TER-02;A;Recorte del disco que puede dejar huecos incluso fuera del alcance rival;1805;;Resuelta;;;#134;main 97f4f677; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
 TER-03;M;El ID del asentamiento desempata la pertenencia;1806;;Resuelta;;;#134;main 97f4f677; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
@@ -210,15 +210,15 @@ TRA-20;M;Pruebas de murallas filtran ciudades problemáticas;1848;D08;Resuelta;R
 TRA-21;M;Garantías contradictorias sobre puertas irregulares;1849;;Sin asignar a F6;;;;
 TRA-22;M;Documentación de LAYOUT_VERSION 3 frente a constante 7;1850;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#131;main b1778d29; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 TRA-23;M;Conversiones y operaciones numéricas sin protección;1851;;Sin asignar a F6;;;;
-TRA-24;B;Pendiente de recuperar el texto original;1852;;Sin ficha;;;;
-TRA-25;B;Pendiente de recuperar el texto original;1853;;Sin ficha;;;;
-TRA-26;B;Pendiente de recuperar el texto original;1854;;Sin ficha;;;;
-TRA-27;B;Pendiente de recuperar el texto original;1855;;Sin ficha;;;;
-TRA-28;B;Pendiente de recuperar el texto original;1856;;Sin ficha;;;;
-TRA-29;B;Pendiente de recuperar el texto original;1857;;Sin ficha;;;;
-TRA-30;B;Pendiente de recuperar el texto original;1858;;Sin ficha;;;;
-TRA-31;B;Pendiente de recuperar el texto original;1859;;Sin ficha;;;;
-TRA-32;B;Pendiente de recuperar el texto original;1860;;Sin ficha;;;;
+TRA-24;B;Pendiente de recuperar el texto original;1852;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+TRA-25;B;Pendiente de recuperar el texto original;1853;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+TRA-26;B;Pendiente de recuperar el texto original;1854;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+TRA-27;B;Pendiente de recuperar el texto original;1855;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+TRA-28;B;Pendiente de recuperar el texto original;1856;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+TRA-29;B;Pendiente de recuperar el texto original;1857;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+TRA-30;B;Pendiente de recuperar el texto original;1858;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+TRA-31;B;Pendiente de recuperar el texto original;1859;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
+TRA-32;B;Pendiente de recuperar el texto original;1860;;Cerrada sin ficha;;;;Crates revisados enteros en Resultados/fase7 (a1 y a2)
 OBJ-01;M;Desbordamiento potencial al calcular cobros de venta;1868;;Sin asignar a F6;;;;
 OBJ-02;M;Conversión de cantidades y tiers sin comprobar rangos;1869;;Sin asignar a F6;;;;
 OBJ-03;M;Una pieza forjada puede perder su identidad si figura como apilable;1870;;Sin asignar a F6;;;;
@@ -442,7 +442,7 @@ BCH-09;M;Población aísla logística mediante entregas instantáneas y fertilid
 BCH-10;M;Potencia ausente en saqueos ganados sesga las muestras;2186;;Sin asignar a F6;;;;
 BCH-11;M;Código de salida satisfactorio pese a anomalías;2187;;Resuelta;;;#139;main 1a7bc7df; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
 BCH-12;M;Redondeo anterior al semáforo;2188;;Resuelta;;;#132;main 7da7849e; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
-BCH-13;M;Validación de determinismo limitada a escenarios reducidos;2189;D08;Aplazada;Revisar consumidores en scripts, binarios, características, API y pruebas antes de retirar;Evidencia de consumidores o retirada aislada con cobertura equivalente;#142;Comparar dos corridas completas en la validación de la fase 7
+BCH-13;M;Validación de determinismo limitada a escenarios reducidos;2189;D08;Resuelta;Revisar consumidores en scripts, binarios, características, API y pruebas antes de retirar;Evidencia de consumidores o retirada aislada con cobertura equivalente;#142 y #147;Resultados/fase7: seis simulaciones largas iguales entre corridas y sistemas
 BCH-14;B;Etiquetas BAN42 en métricas del motor BAN90;2190;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#132;main 7da7849e; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 BCH-15;B;Reducción de u64 a u32 sin comprobar rango ni cero;2191;;Sin asignar a F6;;;;
 BCH-16;B;Escritura sucesiva de JSON, HTML y SVG sin publicación conjunta;2192;;Resuelta;;;#132;main 7da7849e; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)

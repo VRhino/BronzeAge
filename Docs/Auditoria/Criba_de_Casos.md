@@ -100,7 +100,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 | Caso | Marca | Justificación |
 |---|---|---|
 | MUN-02 | Partida | El ancho real (2667 u) no es múltiplo de la celda y queda una franja al este que se trata como válida. Es la causa de RUT-10. R43 · Fusionado en [PR #123](https://github.com/VRhino/BronzeAge/pull/123). |
-| MUN-01 | Regla | Decisión aprobada: validación exacta en el generador y básica en el servidor. |
+| MUN-01 | Regla | Decisión aprobada: validación exacta en el generador y básica en el servidor. Fusionado en [#147](https://github.com/VRhino/BronzeAge/pull/147). |
 | MUN-03, 07, 14, 15 | Extremo | Dato alterado: referencias inexistentes, nodo aislado, nombres o ID repetidos, valor 255. El plan confirma que el mundo acordado no tiene ninguno. |
 | MUN-04, 12, 13 | Extremo | Dato alterado y valor fuera del juego: lado cero, radio cero o negativo, ancho `i64::MAX`. |
 | MUN-06 | Extremo | Dato alterado: una tesela de 1 MiB donde van 18 bytes; ya se rechaza, solo se expande antes. |
@@ -136,7 +136,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 | ENC-02 | Extremo | Valor fuera del juego: presa a 0,001 u/s durante 60 000 s. |
 | ENC-04 | Extremo | Hay que superar en una milésima el margen admitido de 15 u; el plan anota que no ocurre con los parámetros de partida. |
 | ENC-05 a 11, 13, 14 | Sin fallo | Verdes, criterio matemático respetado o inspección. |
-| ENC-15 a 22 | Sin ficha | — |
+| ENC-15 a 22 | Cerrada sin ficha | Sin texto original. Su crate se revisó entero en la fase 7 ([#147](https://github.com/VRhino/BronzeAge/pull/147)). |
 
 ### visión
 
@@ -145,7 +145,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 | VIS-01 | Regla | Hoy el primer contacto solo lo da la columna propia. Decisión aprobada: toda la visión de facción (plazas, aliados, Miradas), sin la personal de grupo. Cambia cuándo sale el aviso. |
 | VIS-02, VIS-03 (tangencia y horizonte) | Partida | `ultima_vez` da 0 en vez de 101 ms cerca de la tangencia; el recorte manda 30 000 ms donde van 29 999 o 20 000. Pasa con marchas normales; efecto de milisegundos. Prioridad baja. |
 | VIS-02/03 (salto artificial de 40 u) | Extremo | El regreso real por VolverABase no barre terreno intermedio en la prueba del rodeo. Conservar la prueba sintética por separado. |
-| VIS-04 a 26 | Sin ficha | — |
+| VIS-04 a 26 | Cerrada sin ficha | Sin texto original. Su crate se revisó entero en la fase 7 ([#147](https://github.com/VRhino/BronzeAge/pull/147)). |
 
 ### territorio
 
@@ -170,7 +170,7 @@ El mundo que se carga es el acordado, generado por nosotros y comprobado por has
 | TRA-11, 18, 23 | Extremo | Valor fuera del juego: Centro de 201×4, columna `i32::MAX`. No ocurre con el catálogo. |
 | TRA-17 | Extremo | Puerta interior: presupuesto de puente cero; nadie lo pide así. |
 | TRA-01, 05 a 08, 13 a 16, 19 a 21 | Sin fallo | Verdes, comportamiento documentado o inspección. |
-| TRA-24 a 32 | Sin ficha | — |
+| TRA-24 a 32 | Cerrada sin ficha | Sin texto original. Su crate se revisó entero en la fase 7 ([#147](https://github.com/VRhino/BronzeAge/pull/147)). |
 
 ### objetos
 
@@ -270,8 +270,8 @@ El informe de batalla llega de fuera del motor (servidor de batallas, lanzador).
 |---|---|---|
 | CON-08 | Partida | Un cliente sin foto que recibe niebla parcial entra en pánico, y un tramo fuera de rango deja el destino a medias. Visto en el cliente de referencia. Fusionado en [#128](https://github.com/VRhino/BronzeAge/pull/128). |
 | CON-09 | Partida | A veces el parcial pesa más que la completa (318 frente a 312 bytes). Solo tráfico. Fusionado en [#128](https://github.com/VRhino/BronzeAge/pull/128). |
-| CON-03 | Extremo | Puerta interior: una delta con el campo repetido. El emisor ya deduplica; no se vio en tráfico real. Decisión aprobada de deduplicar al aplicar: barata. |
-| CON-07 | Extremo | Puerta interior: reutilizar a mano la huella de otra entidad; el servidor indexa por clave. |
+| CON-03 | Extremo | Puerta interior: una delta con el campo repetido. El emisor ya deduplica; no se vio en tráfico real. Decisión aprobada de deduplicar al aplicar: barata. Fusionado en [#147](https://github.com/VRhino/BronzeAge/pull/147). |
+| CON-07 | Extremo | Puerta interior: reutilizar a mano la huella de otra entidad; el servidor indexa por clave. Fusionado en [#147](https://github.com/VRhino/BronzeAge/pull/147). |
 | CON-01, 02, 04 a 06, 10 a 18 | Sin fallo | Verdes, coste sin umbral o inspección. |
 
 ### acceso
