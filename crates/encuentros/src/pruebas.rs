@@ -204,7 +204,7 @@ fn comprobar(rej: &Rejilla, mundo: &[(u64, Plan)], radio: Mil) {
         let mut esperado: Vec<(Instante, u64)> =
             mundo.iter().filter(|(o, _)| o != e).filter_map(|(o, q)| bruto_planes(plan, q, radio).map(|t| (t, *o))).collect();
         esperado.sort_unstable();
-        let obtenido: Vec<(Instante, u64)> = rej.encuentros_de(*e, plan, radio, Entradas::Todas).iter().map(|x| (x.instante, x.otra)).collect();
+        let obtenido: Vec<(Instante, u64)> = rej.encuentros_de(*e, plan, radio, Entradas::Todas, 0).iter().map(|x| (x.instante, x.otra)).collect();
         assert_eq!(obtenido, esperado, "entidad {e}");
         let cands = rej.candidatos(*e);
         assert!(esperado.iter().all(|(_, o)| cands.contains(o)), "un par con encuentro no es candidato");
@@ -222,7 +222,7 @@ fn rejilla_encuentra_los_mismos_encuentros_que_la_fuerza_bruta() {
     }
     assert_eq!(rej.len(), 70);
     comprobar(&rej, &mundo, radio);
-    let con_encuentro = mundo.iter().filter(|(e, p)| !rej.encuentros_de(*e, p, radio, Entradas::Todas).is_empty()).count();
+    let con_encuentro = mundo.iter().filter(|(e, p)| !rej.encuentros_de(*e, p, radio, Entradas::Todas, 0).is_empty()).count();
     assert!(con_encuentro > 10, "mundo sin encuentros: {con_encuentro}");
     let sin_candidatos = (0..70).filter(|&e| rej.candidatos(e).is_empty()).count();
     assert!(sin_candidatos > 0 || rej.candidatos(0).len() < 69, "la rejilla no filtra nada");
@@ -240,7 +240,7 @@ fn rejilla_encuentra_los_mismos_encuentros_que_la_fuerza_bruta() {
     assert!((0..70).all(|e| !rej.candidatos(e).contains(&5)));
     comprobar(&rej, &quedan, radio);
     let (e, p) = &mundo[3];
-    assert!(rej.encuentros_de(*e, p, radio, Entradas::Todas).iter().all(|x| x.otra_generacion == if [14, 21, 40, 41, 69].contains(&x.otra) { 2 } else { 1 }));
+    assert!(rej.encuentros_de(*e, p, radio, Entradas::Todas, 0).iter().all(|x| x.otra_generacion == if [14, 21, 40, 41, 69].contains(&x.otra) { 2 } else { 1 }));
 }
 
 #[test]
@@ -250,7 +250,7 @@ fn encuentro_simetrico_y_con_punto_medio() {
     let b = Plan::nuevo(1, vec![Vertice { p: Punto::new(10_000, 0), en: 0 }, Vertice { p: Punto::new(0, 0), en: 10_000 }]);
     rej.apuntar(1, 1, &a);
     rej.apuntar(2, 1, &b);
-    let (ea, eb) = (rej.encuentros_de(1, &a, 1_000, Entradas::Todas), rej.encuentros_de(2, &b, 1_000, Entradas::Todas));
+    let (ea, eb) = (rej.encuentros_de(1, &a, 1_000, Entradas::Todas, 0), rej.encuentros_de(2, &b, 1_000, Entradas::Todas, 0));
     assert_eq!((ea.len(), eb.len()), (1, 1));
     assert_eq!((ea[0].instante, ea[0].punto), (eb[0].instante, eb[0].punto));
     assert_eq!(ea[0].instante, 4_500, "se acercan a 1.000 mil cuando cada una ha hecho 4.500");
@@ -282,9 +282,16 @@ fn las_entradas_nuevas_ignoran_lo_que_ya_estaba_junto_y_encuentran_el_siguiente_
         let entrada = |t: Instante| juntas_en(&a, &b, radio, t) && (if t == t0 { !(existia && t0 == a.inicio().unwrap()) } else { !juntas_en(&a, &b, radio, t - 1) });
         let todas = (t0..=t1).find(|&t| juntas_en(&a, &b, radio, t));
         let nuevas = (t0..=t1).find(|&t| entrada(t));
-        let obtenido = |entradas| rej.encuentros_de(1, &a, radio, entradas).first().map(|e| e.instante);
+        let obtenido = |entradas| rej.encuentros_de(1, &a, radio, entradas, 0).first().map(|e| e.instante);
         assert_eq!(obtenido(Entradas::Todas), todas, "caso {caso}: todas");
         assert_eq!(obtenido(Entradas::Nuevas), nuevas, "caso {caso}: nuevas");
+        let desde = rango(&mut rng, t0, t1);
+        let inicio = a.inicio().unwrap().max(desde);
+        let ya_vista = b.inicio().unwrap() <= inicio && t0 <= inicio;
+        let entrada = |t: Instante| juntas_en(&a, &b, radio, t) && if t == t0 { !ya_vista } else { !juntas_en(&a, &b, radio, t - 1) };
+        let a_mitad = |entradas| rej.encuentros_de(1, &a, radio, entradas, desde).first().map(|e| e.instante);
+        assert_eq!(a_mitad(Entradas::Todas), (desde..=t1).find(|&t| juntas_en(&a, &b, radio, t)), "caso {caso}: todas desde {desde}");
+        assert_eq!(a_mitad(Entradas::Nuevas), (desde..=t1).find(|&t| entrada(t)), "caso {caso}: nuevas desde {desde}");
         con_dentro_inicial += (todas == Some(t0) && nuevas != todas) as u32;
         con_reentrada += (todas == Some(t0) && nuevas.is_some_and(|n| n > t0)) as u32;
     }
@@ -324,11 +331,11 @@ fn una_plaza_apuntada_como_quieta_es_un_candidato_fijo_de_una_columna_que_pasa()
     let mut rej = Rejilla::nueva(5_000, 10_000, 3_000);
     rej.apuntar(7, 0, &plan_quieto(Punto::new(5_000, 0), 0, 0));
     let pasa = Plan::nuevo(1, vec![Vertice { p: Punto::new(0, 0), en: 0 }, Vertice { p: Punto::new(10_000, 0), en: 10_000 }]);
-    let e = rej.encuentros_de(1, &pasa, 3_000, Entradas::Todas);
+    let e = rej.encuentros_de(1, &pasa, 3_000, Entradas::Todas, 0);
     assert_eq!(e.iter().map(|x| (x.otra, x.instante)).collect::<Vec<_>>(), [(7, 2_000)]);
     let acampada_junto = plan_quieto(Punto::new(6_000, 0), 5_000, 1);
-    assert!(rej.encuentros_de(2, &acampada_junto, 3_000, Entradas::Nuevas).is_empty());
-    assert_eq!(rej.encuentros_de(2, &acampada_junto, 3_000, Entradas::Todas).len(), 1);
+    assert!(rej.encuentros_de(2, &acampada_junto, 3_000, Entradas::Nuevas, 0).is_empty());
+    assert_eq!(rej.encuentros_de(2, &acampada_junto, 3_000, Entradas::Todas, 0).len(), 1);
 }
 
 #[test]
@@ -338,9 +345,9 @@ fn con_huella_el_encuentro_se_mide_desde_el_contorno() {
     let paso = Plan::nuevo(1, vec![Vertice { p: Punto::new(0, 5_500), en: 0 }, Vertice { p: Punto::new(40_000, 5_500), en: 40_000 }]);
     rej.apuntar(1, 0, &plaza);
     rej.apuntar(2, 1, &paso);
-    assert!(rej.encuentros_de(2, &paso, 1_000, Entradas::Todas).is_empty(), "como un punto, no se encuentran");
+    assert!(rej.encuentros_de(2, &paso, 1_000, Entradas::Todas, 0).is_empty(), "como un punto, no se encuentran");
     rej.apuntar_con_huella(1, 0, &plaza, 5_000);
-    let e = rej.encuentros_de(2, &paso, 1_000, Entradas::Todas);
+    let e = rej.encuentros_de(2, &paso, 1_000, Entradas::Todas, 0);
     assert_eq!(e.len(), 1);
     assert_eq!(e[0].otra, 1);
 }

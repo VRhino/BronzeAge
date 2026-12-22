@@ -108,6 +108,43 @@ fn una_columna_acampada_tambien_se_encuentra_y_una_sola_vez() {
 }
 
 #[test]
+fn cambiar_de_ritmo_no_repite_un_encuentro_pasado_y_el_restaurado_sigue_igual() {
+    let hasta_pasarla = |n: &mut Nucleo| {
+        let a = n.crear_ejercito(0, "ana", 1, c(0, 2), 500, 350_000).unwrap();
+        let quieta = n.crear_ejercito(0, "gus", 3, c(2, 2), 500, 350_000).unwrap();
+        assert!(n.aplicar_en(0, marchar("ana", "m1", a, c(39, 2))).aceptada());
+        n.avanzar_hasta(100_000);
+        assert!(distancia_en(n, a, quieta, n.ahora()) > 15_000, "ya la ha dejado atrás");
+        a
+    };
+    let forzar_y_seguir = |n: &mut Nucleo, a: u64| {
+        let v = n.version();
+        assert!(n.aplicar_en(100_000, Peticion::nueva("ana", "f1", Comando::MarchaForzada { ejercito: a, activa: true })).aceptada());
+        n.avanzar_hasta(5 * MIN);
+        let repetidos = n.cambios_desde(v).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == "ejercito.encuentro").count();
+        (repetidos, n.version(), n.hash_estado())
+    };
+    let mut n = nucleo(40, 5);
+    let a = hasta_pasarla(&mut n);
+    assert_eq!(hechos(&n, "ejercito.encuentro").len(), 1);
+    let vivo = forzar_y_seguir(&mut n, a);
+    assert_eq!(vivo.0, 0, "el encuentro ya había pasado");
+
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = persistencia::Config { max_segmento: 64 << 10, sincronia: persistencia::Sincronia::Nunca, fotos_conservadas: 3 };
+    let abrir = || Nucleo::con_persistencia(Arranque { ajustes: Ajustes { foto_cada: 1, latido_ms: 0, ..Ajustes::default() }, ..comun::arranque(comun::reticula(40, 5)) }, dir.path(), cfg).unwrap();
+    {
+        let mut n = abrir();
+        hasta_pasarla(&mut n);
+        n.esperar_fotos();
+    }
+    let mut n = abrir();
+    assert!(n.recuperado());
+    n.avanzar_hasta(100_000);
+    assert_eq!(forzar_y_seguir(&mut n, a), vivo);
+}
+
+#[test]
 fn solo_la_alianza_es_de_los_tuyos_y_la_relacion_la_fija_la_administracion() {
     let mut n = nucleo(40, 5);
     assert_eq!(n.relacion(1, 2), None);
