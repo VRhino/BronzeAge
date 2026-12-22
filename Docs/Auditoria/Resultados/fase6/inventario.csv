@@ -89,7 +89,7 @@ MUN-21;B;Repetición estructural capas agrícolas;1692;D03;Conservar;Contrastar 
 MUN-22;B;Búsqueda lineal nombres región;1693;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;5-9 ns
 MUN-23;B;Comparación cuadrática campamentos;1694;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;~2 µs
 MUN-24;B;Generación ineficiente SHA256 hexadecimal;1695;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;1-2 µs, 14 llamadas por carga
-MUN-25;B;Comentarios problemas codificación;1696;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+MUN-25;B;Comentarios problemas codificación;1696;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 RUT-01;A;Obstáculos saltados;1704;;Resuelta;;;#123;main cdcdc1e0; pruebas de auditoría del caso en verde (suite 3.112/0/18)
 RUT-02;A;Rutas directas ignoran coste;1705;;Resuelta;;;#133;main a6c961d1; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
 RUT-03;A;Enganches como terreno llano;1706;;Resuelta;;;#133;main a6c961d1; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
@@ -179,14 +179,14 @@ TER-07;M;División por cero en aristas degeneradas;1810;;Sin asignar a F6;;;;
 TER-08;M;Unión de zonas cuadrática;1811;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;contornos 0,15/0,55/2,9 ms con 16/64/256 zonas
 TER-09;M;Precisión al elegir parcelas;1812;;Resuelta;;;#131;main b1778d29; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 TER-10;M;Barrido de nodos durante fundación;1813;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;89 µs con 2.000 plazas y 10.000 nodos
-TER-11;M;Distancia de fundación comentada de 12 frente a 10;1814;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+TER-11;M;Distancia de fundación comentada de 12 frente a 10;1814;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 TER-12;B;Comprobación de pertenencia duplicada;1815;D01;Resuelta;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;main 575a8b0f, Disco::contiene en en_zona y validar (territorio 0.6.1)
 TER-13;B;Funciones geométricas con responsabilidades mezcladas;1816;D01;Conservar;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;Regla exacta y dibujo ya en funciones separadas
 TER-14;B;Conversión de usize a u32 sin comprobar;1817;;Sin asignar a F6;;;;
 TER-15;B;Estructuras públicas sin invariantes;1818;;Sin asignar a F6;;;;
 TER-16;B;Criterio geométrico duplicado;1819;D01;Resuelta;Comparar unidades y bordes, aislar búsqueda de tramos y predicados equivalentes;Mismos puntos, tiempos simultáneos, tangencias y fronteras;#142;main 575a8b0f, Mismo cambio que TER-12, la_zona_dibujada_es_la_de_la_regla
 TER-17;B;Nombres imprecisos en pruebas;1820;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
-TER-18;B;Historial de decisiones en comentarios;1821;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+TER-18;B;Historial de decisiones en comentarios;1821;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 TRA-01;A;Alta económica aunque falle la colocación física;1829;;Sin asignar a F6;;;;
 TRA-02;A;Reubicación pública sin validación geométrica local;1830;;Sin asignar a F6;;;;
 TRA-03;A;Reconstrucción con validación parcial;1831;;Sin asignar a F6;;;;
@@ -228,7 +228,7 @@ OBJ-06;M;Errores de botín convertidos en objetos perdidos;1873;;Sin asignar a F
 OBJ-07;B;Clonación completa de inventarios para operaciones pequeñas;1874;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;mide_pasar_entre_inventarios_llenos: 9 µs por paso
 OBJ-08;B;Selección de una mejora dependiente del orden del catálogo;1875;;Sin asignar a F6;;;;
 OBJ-09;B;Pérdida de precisión al comparar calidad relativa;1876;;Sin asignar a F6;;;;
-OBJ-10;B;Historial editorial en comentarios;1877;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+OBJ-10;B;Historial editorial en comentarios;1877;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 ASE-01;A;El pago admite costes duplicados que pueden dejar existencias negativas;1885;;Sin asignar a F6;;;;
 ASE-02;A;Reserva económica calculada con un redondeo diferente al pago;1886;;Sin asignar a F6;;;;
 ASE-03;A;Reembolsos que pueden devolver menos de lo cobrado;1887;;Sin asignar a F6;;;;
@@ -246,7 +246,7 @@ ASE-14;B;Costes representados como listas sin unicidad por recurso;1898;D04;Cons
 ASE-15;B;Archivos con demasiadas responsabilidades;1899;D04;Conservar;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;pueblos 903, orden 646, poblacion 444 líneas de producción: partir no quita copias
 ASE-16;B;Fallos expresados con `Result<(), ()>`;1900;D04;Conservar;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;Único Result<_, ()> es pausar_consumo, con una sola causa
 ASE-17;B;Nombres y referencias heredadas de TypeScript;1901;E01;Revisar texto;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;;
-ASE-18;B;Documentación histórica mezclada con las reglas vigentes;1902;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+ASE-18;B;Documentación histórica mezclada con las reglas vigentes;1902;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 COM-01;C;Reparto automático puede sobrescribir la carga residual;1910;;Sin asignar a F6;;;;
 COM-02;A;Reparto manual puede sustituir carga pendiente;1911;;Sin asignar a F6;;;;
 COM-03;A;El redondeo por oro puede exceder la capacidad estimada;1912;;Sin asignar a F6;;;;
@@ -263,7 +263,7 @@ COM-13;M;Dudas de conquista y caravanas en batalla todavía documentadas;1922;;S
 COM-14;B;`caravana.rs` concentra 2.113 líneas;1923;D04;Conservar;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;1.171 líneas de producción de una entidad y su máquina de estados
 COM-15;B;Redondeos económicos dispersos;1924;D04;Resuelta;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;main 575a8b0f, caravana.rs: cuatro copias pasan a porcion (comercio 0.23.1)
 COM-16;B;Clonaciones de almacenes y colecciones completas;1925;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;mide_clonar_caravana_y_almacen: caravana 1,7 µs, almacén 55 ns
-COM-17;B;Referencias históricas y comentarios narrativos;1926;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+COM-17;B;Referencias históricas y comentarios narrativos;1926;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 TEC-01;A;Los identificadores dependen de la indentación del documento;1934;;Resuelta;;;#131;main b1778d29; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 TEC-02;M;Límite físico de 64 tecnologías;1935;;Sin asignar a F6;;;;
 TEC-03;M;Identificadores públicos que permiten desplazamientos inválidos;1936;;Sin asignar a F6;;;;
@@ -285,7 +285,7 @@ POL-08;M;Caducidad de propuestas con limpieza dependiente de operaciones futuras
 POL-09;B;Agotamiento de sigilos resuelto con panic!;1959;;Sin asignar a F6;;;;
 POL-10;B;Búsquedas repetidas sobre colecciones de facciones;1960;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;nombre_libre 10 µs
 POL-11;B;Orden de ciudadanía con significado funcional implícito;1961;;Sin asignar a F6;;;;
-POL-12;B;Comentarios históricos;1962;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+POL-12;B;Comentarios históricos;1962;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 MIL-01;A;Separar puede truncar víveres en la columna de origen;1970;;Resuelta;;;#137;main 60d9054f; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
 MIL-02;A;Reanclaje temporal pierde fracciones;1971;;Resuelta;;;#130;main d66b740a; pruebas del caso en verde (suite nube con las cuatro PR de R46 3.172/0/18)
 MIL-03;A;Repostaje manual puede dar progreso sin transferencia;1972;;Resuelta;;;#123;main cdcdc1e0; pruebas de auditoría del caso en verde (suite 3.112/0/18)
@@ -298,7 +298,7 @@ MIL-09;M;Dependencia de colecciones externas para comprobar pertenencia de escua
 MIL-10;M;Diferencias entre sucesión militar pura y sucesión en el núcleo;1979;D04;Resuelta;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;main 575a8b0f, separarse usa Columna::sucesor (militar 0.25.1)
 MIL-11;B;Clonaciones completas de columnas;1980;M01;Conservar;Medir bytes, pico y frecuencia en el mismo escenario antes de optimizar;Comparación antes y después, mismo hash, aislamiento y resultados;#142;mide_clonar_una_columna: 0,5 µs (100 participantes, 800 escuadras)
 MIL-12;B;Cálculos repetidos de experiencia acumulada;1981;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;mide_experiencia_para_nivel: 0,15-4,4 µs, ~9 ms con 2.000 héroes
-MIL-13;B;Valores de balance en comentarios;1982;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+MIL-13;B;Valores de balance en comentarios;1982;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 MIL-14;B;Responsabilidades acumuladas en `columna.rs`;1983;D04;Conservar;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;columna.rs 502 líneas de producción sobre una entidad
 MER-01;M;Empate de rango resuelto de forma distinta al firmar y ordenar;1991;;Resuelta;;;#137;main 60d9054f; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
 MER-02;M;Ataque admitido localmente y restringido por el núcleo;1992;;Sin asignar a F6;;;;
@@ -311,7 +311,7 @@ MER-08;M;Lealtad presupone días ordenados;1998;;Sin asignar a F6;;;;
 MER-09;M;Limpieza diferida contratos;1999;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;mide_podar_las_esperas: 20.000 en 158 µs, solo al acabar contrato
 MER-10;B;Nombres sin límite explícito;2000;;Sin asignar a F6;;;;
 MER-11;B;Orden implícito cargos licencias;2001;D04;Conservar;Localizar autoridad de transición, coste, rango y redondeo antes de extraer;Conservación de recursos, permisos, orden y empates idénticos;#142;Licencia por rango y orden de cargos en Nucleo::puestos_de
-MER-12;B;Valores históricos en comentarios;2002;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+MER-12;B;Valores históricos en comentarios;2002;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 BAT-01;A;Se admiten 25 bajas con cero desplegados;2010;;Sin asignar a F6;;;;
 BAT-02;A;Objetivos de Tesoro contradictorios permiten saqueo pese a derrota;2011;;Sin asignar a F6;;;;
 BAT-03;A;Experiencia para escuadras sin desplegar;2012;;Resuelta;;;#138;main ea412f09; pruebas del caso en verde (suite nube con las siete PR de la tanda 2 3.207/0/20; catálogo y matriz corregidos en #137)
@@ -328,8 +328,8 @@ BAT-13;M;Reparto de botín favorece determinadas posiciones del listado;2022;;Si
 BAT-14;M;Diferencias de representación entre combate numérico y Unity;2023;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;Combate numérico y Unity difieren por diseño
 BAT-15;B;Responsabilidades acumuladas en `ciclo.rs`;2024;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;Una sola máquina de estados
 BAT-16;B;Comparaciones repetidas sobre participantes;2025;M02;Conservar;Medir búsquedas y tamaños reales antes de añadir índices o cachés;Mismos candidatos, orden, desempate y coste medido con la misma semilla;#142;10 µs-0,26 ms
-BAT-17;B;Valores de experiencia incrustados en comentarios;2026;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
-BAT-18;B;Historial editorial mezclado con contratos funcionales;2027;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+BAT-17;B;Valores de experiencia incrustados en comentarios;2026;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
+BAT-18;B;Historial editorial mezclado con contratos funcionales;2027;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 SRV-01;A;Las respuestas de crónica perdidas pueden consumir permanentemente huecos de órdenes;2035;;Sin asignar a F6;;;;
 SRV-02;A;Una reconexión fallida puede dejar un héroe fantasma;2036;;Sin asignar a F6;;;;
 SRV-03;A;Esperas al núcleo que pueden bloquear el ciclo de sesión;2037;;Sin asignar a F6;;;;
@@ -389,8 +389,8 @@ NUC-34;M;Cuentas de flujo caducadas retenidas hasta otro intercambio;2104;M01;Co
 NUC-35;M;Respuesta duplicada sin referencias a entidades creadas;2105;;Sin asignar a F6;;;;
 NUC-36;M;Versión esperada futura admitida;2106;;Sin asignar a F6;;;;
 NUC-37;B;Historial de formatos retirados junto a BAN90;2107;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#142;main 575a8b0f, Historial BAN12..BAN92 a Arquitectura 13 §6 (DT-16)
-NUC-38;B;Fases de desarrollo en documentación operativa;2108;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
-NUC-39;B;Fechas editoriales dispersas;2109;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+NUC-38;B;Fases de desarrollo en documentación operativa;2108;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
+NUC-39;B;Fechas editoriales dispersas;2109;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 NUC-40;B;Funciones de muchos argumentos con excepciones de Clippy;2110;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;too_many_arguments sin fallo
 NUC-41;B;Plazos internos y configurables mezclados;2111;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;Constantes con motivo
 NUC-42;B;Reserva común de nombres de pueblos y plazas agotable;2112;;Sin asignar a F6;;;;
@@ -398,8 +398,8 @@ NUC-43;B;Clases de mercenarios sorteadas sin equilibrar campamentos;2113;;Sin as
 NUC-44;B;Sectores sin campamento y sin reintento;2114;;Sin asignar a F6;;;;
 NUC-45;B;Búsqueda social exige nombre elegido;2115;;Sin asignar a F6;;;;
 NUC-46;B;Región omitida en la proyección del grupo;2116;;Sin asignar a F6;;;;
-NUC-47;B;Justificaciones históricas dispersas entre módulos;2117;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
-NUC-48;B;Documentación de respaldo asociada a carpeta();2118;E01;En curso;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;Los comentarios del caso salen del código en la ola 2
+NUC-47;B;Justificaciones históricas dispersas entre módulos;2117;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
+NUC-48;B;Documentación de respaldo asociada a carpeta();2118;E01;Resuelta;Contrastar con código y canon. Migrar decisiones y separar cambios editoriales de reglas;Destino documentado, ejemplos comprobados y excepciones acordadas;#144;main dc1c1c51: comentarios del caso fuera del código
 NUC-49;B;Huellas de auditoría dependientes de Debug;2119;D05;Conservar;Contrastar máscaras, listas y codificadores. Conservar separados los modos de batalla;Vectores del contrato, rechazos, determinismo y compatibilidad por modo;#142;Huella Debug solo de auditoría
 SVC-01;A;Respaldo sin partida.id ni configuración completa para restaurar en otra carpeta;2127;;Sin asignar a F6;;;;
 SVC-02;A;Error de apagado registrado sin llegar al código de salida;2128;;Sin asignar a F6;;;;
