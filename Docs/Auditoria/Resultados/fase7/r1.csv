@@ -1,0 +1,104 @@
+crate;binario;prueba;veredicto;evidencia
+base;auditoria;base_01_antes_del_ultimo_cuadrado;conservar;Extremo aplazado (BASE-01, Criba_de_Casos l.61, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_01_cuadrados_y_vecinos;cubierta;base lib tests::isqrt_exacta (exactos, no cuadrados y valor > i64)
+base;auditoria;base_01_despues_del_ultimo_cuadrado;conservar;Extremo aplazado (BASE-01, Criba_de_Casos l.61, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_01_raiz_del_maximo;conservar;Extremo aplazado (BASE-01, Criba_de_Casos l.61, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_01_ultimo_cuadrado;conservar;Extremo aplazado (BASE-01, Criba_de_Casos l.61, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_02_la_distancia_no_cambia_de_signo_al_superar_i64;conservar;Extremo aplazado (BASE-02, Criba_de_Casos l.62, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_03_interpolar_extremos_con_resultado_representable;conservar;Extremo aplazado (BASE-03, Criba_de_Casos l.62, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_03_intervalo_largo_entre_instantes;conservar;Extremo aplazado (BASE-03, Criba_de_Casos l.62, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_04_reanclar_a_mitad_de_minuto_conserva_el_consumo;cubierta;base tests/r46_consumo.rs, mismo nombre
+base;auditoria;base_05_la_pared_no_anticipa_el_vencimiento;cubierta;base tests/r46_consumo.rs, mismo nombre
+base;auditoria;base_05_pausar_y_reanudar_conserva_el_resto_del_reloj;FALLO;BASE-05 es «Partida», #130 solo arregló pared_de. Con factor 0,5 cada pausa pierde la fracción de ms: da 0 y se espera 1. Ver informe
+base;auditoria;base_06_el_constructor_comprueba_el_orden_temporal;descartar;Extremo BASE-06 (Criba l.63): plan descendente a mano, solo pasa por el debug_assert (en release fallaría)
+base;auditoria;base_07_la_posicion_coincide_con_el_tramo_al_partir;cubierta;base tests/r46_plan.rs, mismo nombre
+base;auditoria;base_08_el_techo_del_minimo_cabe_en_i64;conservar;Extremo aplazado (BASE-08, Criba_de_Casos l.62, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_09_reanudar_un_reloj_activo_no_retrocede;conservar;Extremo aplazado (BASE-09, Criba_de_Casos l.64, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_10_no_desborda_al_sumar_el_ancla;conservar;Extremo aplazado (BASE-10, Criba_de_Casos l.62, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_10_no_devuelve_una_pared_negativa_por_estrechamiento;conservar;Extremo aplazado (BASE-10, Criba_de_Casos l.62, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_10_no_inventa_un_vencimiento_fuera_del_rango;conservar;Extremo aplazado (BASE-10, Criba_de_Casos l.62, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+base;auditoria;base_11_el_cruce_es_el_primer_milisegundo_en_ambos_sentidos;cubierta;base lib tests::instante_de_valor_es_el_primer_milisegundo_en_los_dos_sentidos
+base;auditoria;base_12_el_limite_cero_no_consume_azar_silenciosamente;cubierta;base lib tests, mismo nombre
+base;auditoria;base_13_secuencia_conocida_y_reanudacion_desde_foto;traer;Copiada a base/src/lib.rs. Nada fijaba los valores del azar, cambiar un desplazamiento del generador solo la rompe a ella
+base;auditoria;base_14_tramo_y_posicion_con_tiempos_distintos;cubierta;base lib tests::tiempos_iguales_y_extremos_en_tramo_y_posicion y plan_interpola_y_se_ancla_en_los_extremos
+encuentros;auditoria;enc_01_dos_tramos_largos_empiezan_en_el_limite;conservar;ENC-01 «Extremo, a confirmar» (Criba l.135). Confirmado por cálculo: exige dos tramos rectos de unas 17 h y el tramo suavizado máximo (64 nodos de 4 u) se recorre en minutos. Sigue fallando
+encuentros;auditoria;enc_02_intercepcion_temprana_en_tramo_largo;conservar;Extremo aplazado (ENC-02, Criba_de_Casos l.136, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+encuentros;auditoria;enc_03_salto_de_una_milesima_en_el_umbral_de_dos_unidades;cubierta;encuentros tests/r46_encuentros.rs, mismo nombre
+encuentros;auditoria;enc_03_salto_final_solo_en_destino;cubierta;encuentros tests/r46_encuentros.rs, mismo nombre
+encuentros;auditoria;enc_03_salto_interior_sin_contacto_en_el_vertice_descartado;cubierta;encuentros tests/r46_encuentros.rs, mismo nombre
+encuentros;auditoria;enc_04_documenta_la_precondicion_al_superar_el_margen;descartar;Solo fija el mensaje de un assert con un radio que el juego no produce (ENC-04 extremo)
+encuentros;auditoria;enc_04_huellas_hasta_el_margen_incluido;cubierta;Margen incluido: pruebas::encuentro_simetrico_y_con_punto_medio (radio == margen, falla con «<»), huellas: con_huella_el_encuentro_se_mide_desde_el_contorno
+encuentros;auditoria;enc_05_14_prediccion_recta_y_perseguidor_inmovil;cubierta;pruebas::interceptar_casos_simples e interceptar_coincide_con_la_fuerza_bruta
+encuentros;auditoria;enc_06_la_distancia_exacta_decide_antes_del_redondeo;cubierta;pruebas::acercamiento_coincide_con_la_fuerza_bruta_en_escenarios_aleatorios (compara con posiciones racionales exactas)
+encuentros;auditoria;enc_07_13_tangencia_con_duraciones_coprimas;cubierta;pruebas::rozando_el_radio (tangencia exacta), las duraciones de 18 h o más no se dan en el juego
+encuentros;auditoria;enc_08_09_10_sin_duplicados_al_reapuntar_y_quitar;cubierta;pruebas::rejilla_encuentra_los_mismos_encuentros_que_la_fuerza_bruta (reapuntar, quitar dos veces, lista exacta)
+encuentros;auditoria;enc_11_candidata_del_rectangulo_sin_contacto;descartar;Detalle interno de la rejilla (indexa por rectángulo, ENC-11 Conservar)
+encuentros;lib-encuentros;rejilla::base_07_la_rejilla_y_el_plan_coinciden_en_un_salto_interior;traer;Reescrita con la API pública en tests/r46_encuentros.rs. El punto del encuentro en un salto interior no lo vigilaba nada (con «a.en < t» main seguía verde)
+mundo;carga;auditoria::mun_01_densidad_positiva_sin_exigir_el_circulo;FALLO;MUN-01 aprobado («Regla», Decisiones l.12): el servidor exige densidad positiva. No implementado
+mundo;carga;auditoria::mun_01_parcela_fuera_del_mapa;FALLO;MUN-01 aprobado: el servidor exige centro dentro del mapa. No implementado
+mundo;carga;auditoria::mun_03_bandidos_con_bosque_inexistente;conservar;Extremo aplazado (MUN-03, Criba_de_Casos l.104, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_03_bandidos_con_campamento_inexistente;conservar;Extremo aplazado (MUN-03, Criba_de_Casos l.104, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_03_bandidos_con_veta_inexistente;conservar;Extremo aplazado (MUN-03, Criba_de_Casos l.104, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_04_no_construir_relieve_sin_lado;conservar;Extremo aplazado (MUN-04, Criba_de_Casos l.105, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_05_mar_por_borde_o_por_dos_mil_celdas;traer;Copiada a mundo/tests/carga/auditoria.rs. mar_en no tenía prueba, con 1999 en vez de 2000 falla
+mundo;carga;auditoria::mun_06_altura_excesiva_se_rechaza;cubierta;relieve::pruebas::se_rechaza_si_es_de_otro_mundo_si_no_cuadra_su_hash_o_sus_dimensiones_o_una_tesela (longitud de tesela)
+mundo;carga;auditoria::mun_07_nodo_aislado_fuera_del_mapa;conservar;Extremo aplazado (MUN-07, Criba_de_Casos l.104, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_07_nodo_repetido_se_rechaza;cubierta;carga::id_repetido (navegacion.nodos)
+mundo;carga;auditoria::mun_08_09_catalogo_de_alijos_y_reparto_original;cubierta;carga::alijo_con_un_recurso_desconocido_o_vacio (los cuatro recursos) y el_mundo_valido_carga_y_responde_consultas
+mundo;carga;auditoria::mun_10_11_18_orilla_en_el_limite_y_un_paso_antes;traer;Copiada a mundo/tests/carga/auditoria.rs. Main probaba 2 u y 3 u, no el límite de 2,8 u (Generacion_Del_Mundo.md), con 2,9 solo falla esta
+mundo;carga;auditoria::mun_12_radio_cero_devuelve_error;conservar;Extremo aplazado (MUN-12, Criba_de_Casos l.105, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_12_radio_negativo_devuelve_error;conservar;Extremo aplazado (MUN-12, Criba_de_Casos l.105, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_13_ancho_extremo_devuelve_error;conservar;Extremo aplazado (MUN-13, Criba_de_Casos l.105, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_13_lado_extremo_no_convierte_la_tesela_en_vacia;conservar;Extremo aplazado (MUN-13, Criba_de_Casos l.105, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_14_22_dos_nombres_para_la_misma_region;conservar;Extremo aplazado (MUN-14, Criba_de_Casos l.104, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_14_region_no_representable_en_un_byte;conservar;Extremo aplazado (MUN-14, Criba_de_Casos l.104, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_15_anillo_desconocido_fuera_de_metales;conservar;Extremo aplazado (MUN-15, Criba_de_Casos l.104, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_15_terreno_desconocido;conservar;Extremo aplazado (MUN-15, Criba_de_Casos l.104, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+mundo;carga;auditoria::mun_16_21_cada_cultivo_conserva_su_capa;cubierta;carga::el_mundo_valido_carga_y_responde_consultas (vid, oliva, cebada y sésamo con valores distintos)
+mundo;carga;auditoria::mun_17_19_la_segunda_instalacion_conserva_el_primer_relieve;descartar;Detalle interno (OnceLock), el servidor instala el relieve una sola vez
+mundo;carga;auditoria::mun_23_separacion_exacta_y_una_milesima_menos;cubierta;carga::campamentos_de_mercenarios_demasiado_cerca (599 999) y el mundo base, a 600 000 justos, que carga
+mundo;carga;auditoria::mun_24_formato_hexadecimal_estandar;cubierta;rutas pruebas::mundo_real_las_rutas_cruzan_los_rios_por_el_punto_del_vado carga el mundo, cuyos sha256 los escribe el generador TS
+mundo;generado;mun_01_02_03_17_mundo_generado;descartar;Ignorada, pide MUNDO_BIN, solo afirma referencias de bosque de un mundo fijado por hash. Ejecutada: verde (sin_densidad=0)
+rutas;lib-rutas;pruebas::auditoria::rut_06_el_orden_de_dos_plazas_no_abre_la_primera;conservar;Extremo aplazado (RUT-06, Criba_de_Casos l.121, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+rutas;lib-rutas;pruebas::auditoria::rut_07_una_arista_gratuita_no_teletransporta;conservar;Extremo aplazado (RUT-07, Criba_de_Casos l.122, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+rutas;lib-rutas;pruebas::auditoria::rut_08_velocidad_no_positiva_se_trata_como_uno;cubierta;pruebas::plan_redondea_el_acumulado_y_es_monotono (velocidad 0), la negativa es extremo RUT-08
+rutas;lib-rutas;pruebas::auditoria::rut_09_16_control_sin_descuentos_con_costes_distintos;traer;Copiada a rutas/src/pruebas/auditoria.rs. Sin la cota por arista de la heurística solo falla ella
+rutas;lib-rutas;pruebas::auditoria::rut_10_11_30_borde_real;cubierta;mundo auditoria::mun_02_la_ultima_celda_no_alarga_el_mapa y pruebas::borde (última celda). Ejecutada con el mundo acordado: verde
+rutas;lib-rutas;pruebas::auditoria::rut_12_13_18_suavizar_conserva_el_vado_en_un_camino_largo;cubierta;pruebas::el_suavizado_conserva_los_vados
+rutas;lib-rutas;pruebas::auditoria::rut_14_15_dos_aristas_distintas_comparten_clave_redondeada;descartar;Fija una colisión de un detalle interno, el redondeo ya lo prueba base la_clave_de_arista_redondea_ordena_y_no_depende_del_sentido
+rutas;lib-rutas;pruebas::auditoria::rut_17_20_instantes_iguales_respetan_la_posicion_final;cubierta;base r46_plan::base_07_* y lib tiempos_iguales_y_extremos_en_tramo_y_posicion
+rutas;lib-rutas;pruebas::auditoria::rut_19_el_plan_no_termina_antes_de_salir;conservar;Extremo aplazado (RUT-19, Criba_de_Casos l.123, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+rutas;lib-rutas;pruebas::auditoria::rut_21_el_recorte_conserva_los_nodos_ya_recorridos;conservar;RUT-21 Conservar (Víctor 21-12, #131). Sigue fallando
+rutas;lib-rutas;pruebas::auditoria::rut_22_26_27_reutilizar_escritorio_no_arrastra_discos;descartar;No distingue nada: los discos son locales de cada búsqueda y con la marca «cerca» rota sigue verde. La reutilización ya la prueba determinista_y_el_lote_en_paralelo_coincide
+rutas;lib-rutas;pruebas::auditoria::rut_23_escritorio_pequeno_no_provoca_panico;conservar;Extremo aplazado (RUT-23, Criba_de_Casos l.124, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+territorio;auditoria;ter_04_extremos_del_mapa_no_desbordan;descartar;Coordenadas i64 máximas que no existen (TER-04 extremo)
+territorio;auditoria;ter_04_suma_de_radios_antes_de_convertir;conservar;Extremo aplazado (TER-04, Criba_de_Casos l.157, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+territorio;auditoria;ter_05_06_lazos_con_separacion_de_una_milesima;descartar;TER-05/07 extremo (Criba l.158): contornos de dibujo, dato alterado, hoy pasan
+territorio;auditoria;ter_05_07_control_sin_vertice_repetido;cubierta;contorno::pruebas::la_union_de_dos_que_se_solapan... y dos_que_no_se_tocan_son_dos_lazos...
+territorio;auditoria;ter_06_separacion_de_dos_milesimas;cubierta;contorno::pruebas::la_union_de_dos_que_se_solapan... y dos_que_no_se_tocan_son_dos_lazos...
+territorio;auditoria;ter_07_15_repetir_un_vertice_no_altera_la_union;descartar;TER-05/07 extremo (Criba l.158): contornos de dibujo, dato alterado, hoy pasan
+territorio;auditoria;ter_08_13_contornos_de_plazas_separadas;descartar;Medición, ya la hace tests/medicion.rs (ignorada)
+territorio;auditoria;ter_09_14_empate_exacto_y_ocupacion;cubierta;parcelas::pruebas::un_empate_exacto_lo_gana_el_menor_indice
+territorio;auditoria;ter_09_la_parcela_mas_cercana_antes_del_indice;cubierta;parcelas::pruebas::la_parcela_mas_cercana_gana_aunque_la_distancia_entera_coincida
+territorio;auditoria;ter_10_11_17_distancia_configurada_y_nodos_visitados;cubierta;fundacion::pruebas::ningun_nodo_a_menos_de_doce (distancia configurada, límite exacto), «nodos visitados» es medición
+territorio;auditoria;ter_12_16_fundar_y_zona_coinciden_lejos_de_centros;cubierta;fundacion::pruebas::zona_y_separacion y donde_el_rival_recorta_... (fundar mira el disco entero)
+territorio;lib-territorio;fundacion::pruebas::una_zona_recortada_deja_hueco;cubierta;Renombrada en #146 (07752277, TER-17) a fundacion::pruebas::donde_el_rival_recorta_sigue_siendo_dentro_de_zona, mismo cuerpo
+trazado;auditoria;tra_02_reubicar_sobre_el_centro_conserva_la_ciudad;conservar;Extremo aplazado (TRA-02, Criba_de_Casos l.168, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+trazado;auditoria;tra_03_no_restaurar_una_pieza_sin_superficie;conservar;Extremo aplazado (TRA-03, Criba_de_Casos l.169, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+trazado;auditoria;tra_04_vector_fijo_de_geometria;cubierta;azar::pruebas::hash_estable_y_dependiente_de_todo (mismo vector 0x3382_62d8_f096_398f)
+trazado;auditoria;tra_06_08_19_20_21_recintos_sin_filtrar_semillas;cubierta;muralla.rs: ciudades() (la 117 rechazada), ningun_anillo_pasa_de_cuatro_puertas..., el_trazo_es_determinista..., con_la_empalizada_temprana... (reconstruir con recinto)
+trazado;auditoria;tra_09_una_vivienda_de_una_celda_no_puede_ocupar_dos;conservar;Extremo aplazado (TRA-09, Criba_de_Casos l.168, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+trazado;auditoria;tra_10_id_repetido_no_altera_la_red;cubierta;trazado.rs un_id_repetido_se_rechaza_con_su_motivo_y_no_altera_la_ciudad
+trazado;auditoria;tra_11_fundar_con_centro_mayor_que_la_ventana_no_debe_abortar;conservar;Extremo aplazado (TRA-11, Criba_de_Casos l.170, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+trazado;auditoria;tra_12_rechazar_intervalo_de_filas_invertido_al_cargar;conservar;Extremo aplazado (TRA-12, Criba_de_Casos l.169, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+trazado;auditoria;tra_17_un_corredor_de_una_celda_requiere_presupuesto;conservar;Extremo aplazado (TRA-17, Criba_de_Casos l.171, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+trazado;auditoria;tra_18_23_coordenada_extrema_se_rechaza_sin_desbordar;conservar;Extremo aplazado (TRA-18/23, Criba_de_Casos l.170, Decisiones R36 «excluir las de extremos aplazados»). Sigue fallando en main
+vision;auditoria;vis_02_la_mascara_y_el_recuerdo_coinciden_al_saltar;cubierta;vision/tests/r46_vision.rs, mismo nombre
+vision;auditoria;vis_02_salto_instantaneo_no_observa_el_espacio_intermedio;cubierta;vision/tests/r46_vision.rs, mismo nombre
+vision;auditoria;vis_02_tangencia_y_una_milesima_fuera;cubierta;vision/tests/r46_vision.rs, mismo nombre
+vision;auditoria;vis_02_ultimo_milisegundo_sin_redondear_la_raiz_antes_de_tiempo;cubierta;vision/tests/r46_vision.rs, mismo nombre
+vision;auditoria;vis_03_dos_ojos_separados_no_revelan_el_segundo_tramo;cubierta;vision/tests/r46_vision.rs, mismo nombre
+vision;auditoria;vis_03_el_horizonte_no_alarga_el_tramo_visible;cubierta;vision/tests/r46_vision.rs, mismo nombre
+vision;auditoria;vis_03_marcha_de_media_unidad_por_segundo_en_el_borde;cubierta;vision/tests/r46_vision.rs, mismo nombre
+vision;auditoria;vis_03_no_inventa_movimiento_antes_de_un_salto;cubierta;vision/tests/r46_vision.rs, mismo nombre
+vision;auditoria;vis_03_recorte_conserva_el_ultimo_instante_dentro;cubierta;vision/tests/r46_vision.rs, mismo nombre

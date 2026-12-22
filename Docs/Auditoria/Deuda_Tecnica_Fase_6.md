@@ -82,8 +82,10 @@ LAN-R2 y D-233 mantienen su calendario de diseño. Tampoco se incorporan a limpi
 | DT-31 | **Prueba intermitente** en `nucleo/tests/ambitos.rs` (la plaza que cae en ruinas), vista dos veces en el PC con carga. Conectaba 3 segundos antes de la caída: si la conexión tardaba más, la plaza ya no existía. | **Aplicada** en #143: un minuto de margen. Cerrar si no vuelve a fallar en las suites de Windows de la ola 2. |
 | DT-32 | **Lectura del formato anterior** en #143 (NUC-28). `nucleo::FORMATO_ANTERIOR` y `Lector::ban92` leen BAN92, excepción a «solo se lee el vigente», para no pedir partida nueva. | Quitar la constante, el campo, su rama en `proyeccion::mercenarios::del_informe` y la prueba en la próxima subida de formato. |
 | DT-33 | **Crónica perdida sin aviso**, vista en [#144](https://github.com/VRhino/BronzeAge/pull/144) (ya pasaba antes). Si el hilo de fotos muere, `volcar_cronica` tira los apuntes pendientes sin decirlo; la foto siguiente sí devuelve error. | Avisar una vez por consola al fallar el envío, cuando se toque la persistencia. **Aplicada** en [#146](https://github.com/VRhino/BronzeAge/pull/146). |
-| DT-34 | **Restos de Clippy** tras [#144](https://github.com/VRhino/BronzeAge/pull/144): `pausar_consumo -> Result<bool, ()>`, `contrato::Envio::Parcial` (3.720 bytes), una variante grande en nucleo.rs, cuatro funciones con demasiados argumentos y `needless_update` en `orden!`. | Cambian firmas entre crates. Quitarlos al tocar cada función; el lint no deja que suban. |
+| DT-34 | **Restos de Clippy** tras [#144](https://github.com/VRhino/BronzeAge/pull/144): `pausar_consumo -> Result<bool, ()>`, `contrato::Envio::Parcial` (3.720 bytes), una variante grande en nucleo.rs, cuatro funciones con demasiados argumentos y `needless_update` en `orden!`. | Cambian firmas entre crates. Quitarlos al tocar cada función; el lint no deja que suban. **En curso** en [#147](https://github.com/VRhino/BronzeAge/pull/147): de 9 avisos quedan 2, los dos en `encargos.rs`. |
 | DT-35 | **Citas históricas** tras [#144](https://github.com/VRhino/BronzeAge/pull/144): siete notas fechadas de Mechanics nombran funciones que ya no existen (acoso de bandidos, `Bloqueo::FaltaAldea`, `Autoriza::CargoEnElSitio`...) y `Mecanicas a desarrollar.md` §78 repite el recorte del lugar, ya implementado. | Revisarlas con los casos de texto que quedan y dejar solo la regla vigente. **Aplicada** en [#146](https://github.com/VRhino/BronzeAge/pull/146). |
+| DT-36 | **Dos atajos caducados** en `nucleo/src/codec_batallas.rs` (el bando, la clase y la clase de fundación van en bits altos de otro campo). Su condición era «la próxima subida de formato» y ya han pasado varias. | Darles campo propio en la próxima subida de formato, junto con DT-32. |
+| DT-37 | `comercio::Caravana::de_campamento` no se pone a cierto en ningún código de producción (solo pruebas y códec). | Quitarlo en la próxima subida de formato, tras comprobar que ningún diseño aprobado lo espera. |
 
 ## Ola 1 · [#142](https://github.com/VRhino/BronzeAge/pull/142)
 
@@ -115,6 +117,17 @@ Fusionada en main 4b667d77 el 22-12.
 - **Casos de texto:** COL-12 y TER-17 corregidos, ASE-17 y TEC-10 ya resueltos en la ola 2, INF-04 se conserva.
 - **Quedan abiertas:** DT-32 (en la próxima subida de formato) y DT-34 (al tocar cada función).
 - **Aplazadas con condición:** RUT-22, NUC-24 y LAN-11. BCH-13 y SVC-07 se deciden en la fase 7.
+
+## Fase 7 · [#147](https://github.com/VRhino/BronzeAge/pull/147)
+
+Base main 4b667d77. Informes de cada línea en [Resultados/fase7](Resultados/fase7/). En curso.
+
+- **Pruebas que no estaban en main (292):** 117 ya cubiertas, 24 traídas (cada una falla al romper su regla), 87 se conservan como extremo, 59 descartadas con motivo y 5 eran fallos (MUN-01, CON-03 y CON-07).
+- **Casos sin ficha (ENC-15 a 22, VIS-04 a 26, TRA-24 a 32):** sin texto original no se les asigna requisito. Se revisaron enteros sus tres crates y quienes los usan; lo hallado lleva identificador propio (A1-F1 a F5 y A2-F1 y F2).
+- **Decisiones (53):** 40 cumplidas, 4 sin prueba, 4 sin documentar, 2 sin cumplir (MUN-01 y CON-03, arregladas en #147) y 3 pendientes a propósito.
+- **Caídas:** 20 apagones forzados y 41 arranques con daños; ninguna orden confirmada perdida ni repetida. P-F1 (un reenvío podía contestar «rechazada») arreglado en #147.
+- **BCH-13:** las seis simulaciones largas, dos veces en Windows y una en Linux. Idénticas en territorio, población y comercio; faltan militar, política y tecnología.
+- **SVC-07, RUT-22 y NUC-24:** se miden con 2.000 sesiones después de #147.
 
 ## Comentarios y atajos
 
