@@ -109,6 +109,8 @@ Sobre main a6eb2b97, sin cambio de reglas. Fusionada en main dc1c1c51 el 22-12.
 
 ## Cola · [#146](https://github.com/VRhino/BronzeAge/pull/146)
 
+Fusionada en main 4b667d77 el 22-12.
+
 - **Ficheros partidos:** NUC-11, RUT-25 y RUT-31. Comparados línea a línea con el original: solo se mueven.
 - **Casos de texto:** COL-12 y TER-17 corregidos, ASE-17 y TEC-10 ya resueltos en la ola 2, INF-04 se conserva.
 - **Quedan abiertas:** DT-32 (en la próxima subida de formato) y DT-34 (al tocar cada función).
