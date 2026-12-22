@@ -313,12 +313,7 @@
      "crates/vision/src/tests.rs": 3
     },
     "12-clippy": {
-     "crates/contrato/src/parcial.rs": 1,
-     "crates/asentamiento/src/obras.rs": 1,
-     "crates/nucleo/src/nucleo/batallas.rs": 3,
-     "crates/nucleo/src/nucleo/encargos.rs": 2,
-     "crates/nucleo/src/nucleo.rs": 1,
-     "crates/nucleo/src/sesiones/ordenes/pruebas.rs": 1
+     "crates/nucleo/src/nucleo/encargos.rs": 2
     },
     "15-determinismo": {
      "crates/trazado/src/ciudad.rs": 3,

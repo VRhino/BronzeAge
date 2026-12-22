@@ -760,9 +760,10 @@ impl Sim<'_> {
         if dentro.is_empty() {
             return;
         }
-        let ya = self.n.estado().fundacion.caravanas.values().find(|c| c.faccion == Some(f) && c.situacion == SituacionFundacion::Disponible).map(|c| (c.id, c.titular));
+        let ya = self.n.estado().fundacion.caravanas.values().find(|c| c.faccion == Some(f)).map(|c| (c.id, c.titular, c.situacion == SituacionFundacion::Disponible));
         let (caravana, titular) = match ya {
-            Some(c) => c,
+            Some((_, _, false)) => return,
+            Some((id, titular, true)) => (id, titular),
             None => {
                 let costo = self.n.costo_refundacion();
                 let cabe = self.n.estado().reglas.economia.comercio.mercenarios.capacidad_almacen_personal;

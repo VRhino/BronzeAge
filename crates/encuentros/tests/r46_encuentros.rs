@@ -55,6 +55,6 @@ fn base_07_la_rejilla_y_el_plan_coinciden_en_un_salto_interior() {
     let mut r = Rejilla::para_mundo_real();
     r.apuntar(2, 1, &plan_quieto(p(11000), 0, 1));
     let a = plan(&[(0, 0), (1000, 1000), (11000, 1000), (12000, 2000)]);
-    let v = r.encuentros_de(1, &a, 2000, Entradas::Todas);
+    let v = r.encuentros_de(1, &a, 2000, Entradas::Todas, 0);
     assert_eq!(v.first().map(|e| (e.instante, Some(e.punto))), Some((1000, a.posicion_en(1000))));
 }
