@@ -1,11 +1,6 @@
-//! La mochila del héroe y su almacén de objetos (D22): el mismo tipo, con `casillasMochila` (72) y `casillasAlmacen` (144) casillas de número fijo.
-//! Lo apilable va junto en una sola casilla, sin tope; cada pieza que no se apila ocupa la suya (Objetos_Del_Heroe §3.1, punto 3). Meter y sacar no
-//! cambian nada si fallan.
-
 use crate::datos::{Catalogo, Cifras};
 use std::collections::BTreeMap;
 
-/// Una pieza: el id del catálogo y, solo si es forjada, su id propio y sus cifras (D13). La de tienda o botín es la ficha al 100 %.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Pieza {
     pub objeto: String,
@@ -13,28 +8,23 @@ pub struct Pieza {
 }
 
 impl Pieza {
-    /// La pieza del catálogo, sin forjar.
     pub fn del_catalogo(objeto: &str) -> Pieza {
         Pieza { objeto: objeto.to_owned(), forjada: None }
     }
 }
 
-/// Lo propio de una pieza forjada: su número (`obj-{id}`, del contador del estado) y sus cifras ya multiplicadas por la calidad.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Forjada {
     pub id: u64,
     pub cifras: Cifras,
 }
 
-/// Una casilla ocupada: una pieza y cuántas (más de 1 solo si es apilable).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Casilla {
     pub pieza: Pieza,
     pub cantidad: u32,
 }
 
-/// La mochila o el almacén de objetos: las casillas ocupadas por su número fijo, de 0 a `capacidad − 1` (`ItemInstancia.casilla_inventario` del
-/// contrato), y cuántas hay. Una orden que nombra una casilla actúa siempre sobre la misma pieza: sacar no mueve las demás.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Inventario {
     pub capacidad: u32,
@@ -43,15 +33,10 @@ pub struct Inventario {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorInventario {
-    /// Una cantidad de 0, o más de una de una pieza forjada.
     Cantidad,
-    /// El objeto no está en el catálogo.
     Desconocido,
-    /// No quedan casillas libres para lo que llega (mochila o almacén llenos).
     NoCabe,
-    /// La casilla está vacía o pasa de la capacidad.
     SinCasilla,
-    /// La casilla tiene menos de lo que se pide.
     PocaCantidad,
 }
 
@@ -60,13 +45,10 @@ impl Inventario {
         Inventario { capacidad, casillas: BTreeMap::new() }
     }
 
-    /// La casilla de la pila de ese objeto, si la hay.
     pub(crate) fn pila(&self, objeto: &str) -> Option<u32> {
         self.casillas.iter().find(|(_, c)| c.pieza.objeto == objeto).map(|(n, _)| *n)
     }
 
-    /// Mete `cantidad` de la pieza: lo apilable se suma a su pila o, si no la hay, ocupa la casilla libre de número más bajo; lo que no se apila, una
-    /// casilla libre por pieza, de la más baja hacia arriba. Si no cabe todo, no mete nada.
     pub fn meter(&mut self, cat: &Catalogo, pieza: Pieza, cantidad: u32) -> Result<(), ErrorInventario> {
         if cantidad == 0 || (pieza.forjada.is_some() && cantidad > 1) {
             return Err(ErrorInventario::Cantidad);
@@ -90,7 +72,6 @@ impl Inventario {
         Ok(())
     }
 
-    /// Saca `cantidad` de la casilla `casilla` y devuelve la pieza. La casilla que se vacía queda libre; las demás no se mueven.
     pub fn sacar(&mut self, casilla: u32, cantidad: u32) -> Result<Pieza, ErrorInventario> {
         let c = self.casillas.get_mut(&casilla).ok_or(ErrorInventario::SinCasilla)?;
         if cantidad == 0 {
@@ -107,8 +88,6 @@ impl Inventario {
         Ok(pieza)
     }
 
-    /// Pasa `cantidad` de la casilla `casilla` a `destino`: de la mochila al almacén de objetos o al revés (D22). Sale como en [`Inventario::sacar`] y entra como
-    /// en [`Inventario::meter`]; si no cabe (`NoCabe`: el destino está lleno), no mueve nada.
     pub fn pasar(&mut self, destino: &mut Inventario, cat: &Catalogo, casilla: u32, cantidad: u32) -> Result<(), ErrorInventario> {
         let mut origen = self.clone();
         let pieza = origen.sacar(casilla, cantidad)?;
@@ -118,7 +97,6 @@ impl Inventario {
     }
 }
 
-/// Adónde fue a parar lo que llega sin pedirlo, con [`entregar`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Destino {
     Mochila,
@@ -126,9 +104,6 @@ pub enum Destino {
     Perdido,
 }
 
-/// Lo que llega sin pedirlo (el botín, una misión, la montura de un cofre; D17 y D22): a la mochila y, si no cabe, al almacén de objetos, aunque el
-/// héroe esté fuera; si tampoco cabe allí, se pierde. Cualquier otro error de [`Inventario::meter`] (un objeto desconocido o una cantidad rara) no
-/// mete nada y se devuelve.
 pub fn entregar(mochila: &mut Inventario, almacen: &mut Inventario, cat: &Catalogo, pieza: Pieza, cantidad: u32) -> Result<Destino, ErrorInventario> {
     match mochila.meter(cat, pieza.clone(), cantidad) {
         Err(ErrorInventario::NoCabe) => {}

@@ -1,5 +1,3 @@
-//! Monta el `Informe` del sistema «militar y combate» con lo medido en la simulación de héroes que reclutan, salen, persiguen y combaten con números.
-
 use crate::armar::{hex, hoy, max, metrica, parametro, r3, serie, INFO};
 use crate::armarpob::{mediana, pct, percentil};
 use crate::comida;
@@ -14,16 +12,13 @@ use std::time::Duration;
 
 const MIN: f64 = 60_000.0;
 const DIA: f64 = 1_440.0 * MIN;
-/// 1 unidad = 1.000 milésimas.
 const U: f64 = 1_000.0;
 
-/// Todo lo medido, listo para montar.
 pub struct Entrada<'a> {
     pub c: &'a Cargado,
     pub geo: &'a Geo,
     pub e: &'a EscenarioMilitar,
     pub corrida: &'a Corrida,
-    /// (misma semilla ⇒ mismo hash, foto a mitad ⇒ mismo hash que sin ella) en el escenario reducido.
     pub determinismo: Option<(bool, bool)>,
     pub pared_total: Duration,
 }
@@ -97,8 +92,6 @@ fn parametros(x: &Entrada) -> Vec<informe::Parametro> {
     ]
 }
 
-// ───────────────────────────── Ayudas ─────────────────────────────
-
 fn n_hecho(x: &Entrada, codigo: &str) -> f64 {
     x.corrida.medidas.hechos.get(codigo).copied().unwrap_or(0) as f64
 }
@@ -124,8 +117,6 @@ fn de_tipo<'a>(x: &'a Entrada, tipo: &'a str) -> impl Iterator<Item = &'a sm::Co
 fn dia_de(t: i64) -> usize {
     (t as f64 / DIA) as usize
 }
-
-// ───────────────────────────── Métricas ─────────────────────────────
 
 fn escenario(x: &Entrada) -> Vec<Metrica> {
     let c = x.corrida;
@@ -334,8 +325,6 @@ fn determinismo(x: &Entrada) -> Vec<Metrica> {
     ]
 }
 
-// ───────────────────────────── Gráficos y mapa ─────────────────────────────
-
 fn grafico_combates(x: &Entrada) -> Grafico {
     let por_dia = |tipo: &str| {
         let mut v = vec![0.0; x.e.dias as usize + 1];
@@ -407,7 +396,6 @@ fn mapa(x: &Entrada) -> Mapa {
     Mapa { ancho: u(x.geo.ancho), alto: u(x.geo.alto), fondo: fondo::fondo(&x.c.mundo), capas }
 }
 
-/// Anomalías automáticas: solo violaciones de invariante y de determinismo.
 pub(crate) fn anomalias(metricas: &[Metrica]) -> Vec<Anomalia> {
     metricas
         .iter()

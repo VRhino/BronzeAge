@@ -1,44 +1,26 @@
-//! La entrega de una caravana (Comercio_Caravanas §4.4, §3.3): lo que llega al almacén del destino, la comisión que se acuña (solo entre Facciones) en la capital de su Facción y el
-//! recargo por mala reputación que sale del almacén de origen. El abono al trueque lo hace [`crate::trueque::AcuerdoTrueque::abonar`]
-//! con el `contenido` que la caravana llevaba al llegar (tras los peajes), no con lo que entró.
-
 use crate::datos::Reglas;
 use crate::precio::{comision_de_entrega, recargo_por_reputacion, ContextoComision, TablaPrecios};
 use crate::tipos::Carga;
 use asentamiento::{Almacen, Recurso};
 use base::Mil;
 
-/// Lo que hace falta saber de la entrega.
 pub struct DatosEntrega<'a> {
     pub comision: ContextoComision,
-    /// Reputación de la Facción del **origen** (ppm de punto) en el instante de llegar.
     pub reputacion_origen: i64,
-    /// Oro del almacén de origen (el recargo no puede pasar de él; si el origen no existe, 0).
     pub oro_origen: Mil,
     pub precios: &'a TablaPrecios,
-    /// Lo de `contenido` que acuña: entre Facciones, lo que cabe en el almacén y no solo devuelve lo que la otra mandó (flujo neto, Comercio_Caravanas §3.3). El valor de la comisión sale de aquí.
     pub acunable: &'a Carga,
 }
 
-/// Resultado de entregar.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResultadoEntrega {
-    /// Lo que entró de verdad en el almacén del destino.
     pub ingresado: Carga,
-    /// Lo que no cupo y se pierde (`agregarRecurso` topa por capacidad).
     pub perdido: Carga,
-    /// Valor de lo que llevaba, en milésimas de oro (el oro vale 0).
     pub valor: Mil,
-    /// Comisión **acuñada** en la capital del destino (topada por su capacidad de oro).
     pub comision: Mil,
-    /// Recargo por reputación: sale del oro del almacén de origen y se suma al del destino (se conserva). El núcleo lo resta del origen.
     pub recargo: Mil,
 }
 
-/// Entrega `contenido` en el almacén del destino: cada recurso con `agregar` (lo que no cabe se pierde), luego la comisión (se acuña,
-/// topada) en el almacén de `capital` (la capital de la Facción del destino; `None` si el destino no tiene otra: se acuña en él) y, si procede, el recargo por
-/// reputación (conservado: no se acuña) en el destino, topado también por el hueco de oro que deja la comisión cuando es el mismo almacén: el origen
-/// solo paga lo que entró (Comercio_Caravanas §3.3).
 pub fn entregar(r: &Reglas, contenido: &Carga, destino: &mut Almacen, capital: Option<&mut Almacen>, d: &DatosEntrega) -> ResultadoEntrega {
     let mut ingresado = Carga::new();
     let mut perdido = Carga::new();
@@ -78,7 +60,6 @@ mod pruebas {
     }
 
     fn precios_a_uno(r: &Reglas) -> TablaPrecios {
-        // Stock global = objetivo → todos los precios en su base.
         let mut a = Almacen::nuevo(10_000_000);
         for rec in r.precio.cotizados() {
             a.poner(rec, 500_000);
@@ -86,7 +67,6 @@ mod pruebas {
         TablaPrecios::de(&r.precio, [&a])
     }
 
-    /// Todo lo que lleva acuña (`acunable` = `lleva`), salvo que la prueba diga otra cosa.
     fn datos<'a>(p: &'a TablaPrecios, lleva: &'a Carga, misma: bool, rep: i64, oro_origen: Mil) -> DatosEntrega<'a> {
         DatosEntrega {
             comision: ContextoComision { misma_faccion: misma, factor_comision_externa: UNO, distancia_recta: 120_000 },
@@ -102,7 +82,6 @@ mod pruebas {
         let r = Reglas::cargar();
         let p = precios_a_uno(&r);
         let lleva = carga(&[(Recurso::Madera, 100_000), (Recurso::Cobre, 50_000)]);
-        // 100 de madera (valor 100) + 50 de cobre (valor 150) = 250 de oro; entre Facciones, distancia máxima: 12 % = 30.
         let mut dest = alm(&[]);
         let e = entregar(&r, &lleva, &mut dest, None, &datos(&p, &lleva, false, 0, 0));
         assert_eq!(e.valor, 250_000);
@@ -110,7 +89,6 @@ mod pruebas {
         assert_eq!(dest.cantidad(Recurso::Oro), 30_000, "la comisión se acuña en el destino, en unidades enteras");
         assert_eq!((dest.cantidad(Recurso::Madera), dest.cantidad(Recurso::Cobre)), (100_000, 50_000));
         assert!(e.perdido.is_empty() && e.recargo == 0);
-        // Dentro de la misma Facción la carga llega igual y no se acuña nada.
         let mut dest = alm(&[]);
         let e = entregar(&r, &lleva, &mut dest, None, &datos(&p, &lleva, true, 0, 0));
         assert_eq!((e.valor, e.comision), (250_000, 0));
@@ -122,7 +100,6 @@ mod pruebas {
         let r = Reglas::cargar();
         let p = precios_a_uno(&r);
         let lleva = carga(&[(Recurso::Cobre, 100_000)]);
-        // Flujo neto: 100 de cobre (300 de valor) llegan enteros, pero solo 40 acuñan: 120 de valor × 12 % = 14,4 → 14.
         let acunable = carga(&[(Recurso::Cobre, 40_000)]);
         let mut dest = alm(&[]);
         let e = entregar(&r, &lleva, &mut dest, None, &datos(&p, &acunable, false, 0, 0));
@@ -134,8 +111,6 @@ mod pruebas {
     fn un_trueque_de_armas_por_ganado_ya_acuna_comision() {
         let r = Reglas::cargar();
         let p = precios_a_uno(&r);
-        // Antes las armas de madera no cotizaban y su mitad del trueque valía 0. 10 armas de madera (2 de oro cada una: 2 de madera de la
-        // receta) = 20; externa a distancia máxima: 12 % = 2,4 → 2. Y 10 de ganado (2 cada uno) = 20 → otros 2.
         let mut dest = alm(&[]);
         let armas = carga(&[(Recurso::ArmaMadera, 10_000)]);
         let armas = entregar(&r, &armas, &mut dest, None, &datos(&p, &armas, false, 0, 0));
@@ -151,13 +126,11 @@ mod pruebas {
         let r = Reglas::cargar();
         let p = precios_a_uno(&r);
         let lleva = carga(&[(Recurso::Cobre, 100_000)]);
-        // Externa: 300 de valor × 12 % = 36 de comisión, y un recargo de 18 (50 % de 36): la comisión a la capital, el recargo al destino.
         let (mut dest, mut capital) = (alm(&[]), alm(&[(Recurso::Oro, 5_000)]));
         let e = entregar(&r, &lleva, &mut dest, Some(&mut capital), &datos(&p, &lleva, false, -40 * PUNTO, 1_000_000));
         assert_eq!((e.comision, e.recargo), (36_000, 18_000));
         assert_eq!((dest.cantidad(Recurso::Cobre), dest.cantidad(Recurso::Oro)), (100_000, 18_000), "el destino recibe la carga y el recargo, no la comisión");
         assert_eq!(capital.cantidad(Recurso::Oro), 5_000 + 36_000);
-        // La comisión se topa por el hueco de oro de la capital, no por el del destino.
         let (mut dest, mut capital) = (alm(&[(Recurso::Oro, 1_000_000)]), alm(&[(Recurso::Oro, 990_000)]));
         let e = entregar(&r, &lleva, &mut dest, Some(&mut capital), &datos(&p, &lleva, false, 0, 0));
         assert_eq!(e.comision, 10_000, "300 × 12 % = 36, pero en la capital caben 10");
@@ -205,16 +178,13 @@ mod pruebas {
         let r = Reglas::cargar();
         let p = precios_a_uno(&r);
         let mut dest = alm(&[]);
-        // Externa: 300 de valor × 12 % = 36; recargo = 50 % de 36 = 18, del oro del origen.
         let lleva = carga(&[(Recurso::Cobre, 100_000)]);
         let e = entregar(&r, &lleva, &mut dest, None, &datos(&p, &lleva, false, -40 * PUNTO, 1_000_000));
         assert_eq!((e.comision, e.recargo), (36_000, 18_000));
         assert_eq!(dest.cantidad(Recurso::Oro), 36_000 + 18_000);
-        // Sin oro en el origen: se queda en lo que tenga, nunca negativo.
         let mut dest = alm(&[]);
         let e = entregar(&r, &lleva, &mut dest, None, &datos(&p, &lleva, false, -40 * PUNTO, 5_000));
         assert_eq!(e.recargo, 5_000);
-        // Misma Facción: nada. Reputación por encima del umbral: nada.
         let mut dest = alm(&[]);
         assert_eq!(entregar(&r, &lleva, &mut dest, None, &datos(&p, &lleva, true, -90 * PUNTO, 1_000_000)).recargo, 0);
         assert_eq!(entregar(&r, &lleva, &mut dest, None, &datos(&p, &lleva, false, -39 * PUNTO, 1_000_000)).recargo, 0);
@@ -228,7 +198,6 @@ mod pruebas {
         for oro_destino in [0, 990_000, 1_000_000] {
             let mut dest = alm(&[(Recurso::Oro, oro_destino)]);
             let e = entregar(&r, &lleva, &mut dest, None, &datos(&p, &lleva, false, -90 * PUNTO, 1_000_000));
-            // Lo que entró de oro en el destino es exactamente comisión + recargo: nada se pierde del recargo.
             assert_eq!(dest.cantidad(Recurso::Oro) - oro_destino, e.comision + e.recargo);
         }
     }

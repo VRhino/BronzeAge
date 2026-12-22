@@ -1,6 +1,3 @@
-//! La conducta del mercenario del motor con orden (diseño «mercenarios al motor», paso 7; Mercenarios_Por_Contrato §6): lo mueve el núcleo, sin bot, con las órdenes `guardar`,
-//! `atacar` y `unirse`, y el que no tiene orden vuelve a su plaza. Sobre el artefacto de mundo real; se omiten si no está.
-
 mod comun;
 
 use base::{Instante, MS_POR_MINUTO};
@@ -25,7 +22,6 @@ macro_rules! con_mundo {
 
 const MIN: Instante = MS_POR_MINUTO;
 
-/// El Rey de la Facción 1 con su plaza, la plaza de la Facción 2 y, del campamento 0, un mercenario del motor contratado un día para la plaza.
 fn con_defensor(m: &M) -> (Nucleo, u64, u64, u64) {
     mc::motor_libre();
     let mut n = mc::nucleo_con_aparicion(m, |_| {});
@@ -40,13 +36,12 @@ fn con_defensor(m: &M) -> (Nucleo, u64, u64, u64) {
     (n, rey, mercenario, plaza)
 }
 
-/// Avanza de a poco hasta que `listo` se cumpla (o falla a las 40 horas de mundo).
 fn hasta(n: &mut Nucleo, listo: impl Fn(&Nucleo) -> bool) {
     for _ in 0..2400 {
         if listo(n) {
             return;
         }
-        n.avanzar_hasta(n.ahora() + 1 * MIN);
+        n.avanzar_hasta(n.ahora() + MIN);
     }
     panic!("no llegó a cumplirse en 40 horas de mundo");
 }
@@ -57,7 +52,6 @@ fn guardar_una_plaza_es_salir_ir_entrar_y_quedarse_dentro() {
     let (mut n, _, mercenario, plaza) = con_defensor(m);
     assert!(matches!(n.heroe(mercenario).unwrap().heroe.presencia.ubicacion, Ubicacion::Mercenarios(0)), "empieza en su campamento");
     hasta(&mut n, |n| n.heroe(mercenario).unwrap().heroe.presencia.ubicacion == Ubicacion::Asentamiento(plaza as u32));
-    // Dentro se queda: pasa el tiempo y sigue ahí.
     n.avanzar_hasta(n.ahora() + 120 * MIN);
     assert_eq!(n.heroe(mercenario).unwrap().heroe.presencia.ubicacion, Ubicacion::Asentamiento(plaza as u32));
 }
@@ -69,7 +63,6 @@ fn un_disponible_fuera_de_su_plaza_vuelve_solo_y_dentro_se_queda() {
     assert_eq!(mc::contrato(&n, mercenario).unwrap().orden, None, "contratado de plaza, sin orden");
     let en_la_plaza = |n: &Nucleo| n.heroe(mercenario).unwrap().heroe.presencia.ubicacion == Ubicacion::Asentamiento(plaza as u32);
     hasta(&mut n, en_la_plaza);
-    // La administración lo saca de la plaza y lo lleva lejos: solo, sin que nadie le ordene nada, vuelve.
     mc::residir_en(&mut n, mercenario, plaza);
     mc::ok(&mut n, "admin", Comando::SalirAlMundo { asentamiento: plaza, heroe: mercenario, escuadras: vec![], carga: vec![] });
     let columna = n.estado().ejercito_de_heroe(mercenario).expect("sale en su columna");

@@ -1,5 +1,3 @@
-//! Tipos comunes del comercio: identificadores, el lado de un trueque y la carga (recurso → cantidad en milésimas).
-
 use asentamiento::Recurso;
 use base::Mil;
 use std::collections::BTreeMap;
@@ -14,10 +12,8 @@ pub type OrdenId = u64;
 pub type EscuadraId = u64;
 pub type HeroeId = u64;
 
-/// Lo que lleva una caravana o un carro: recurso → cantidad (milésimas). `BTreeMap`: el orden de iteración es determinista.
 pub type Carga = BTreeMap<Recurso, Mil>;
 
-/// Uno de los dos lados de un trueque. A propone y sale de A hacia B con `lineas_a`; B al revés.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Lado {
     A,
@@ -33,13 +29,10 @@ impl Lado {
     }
 }
 
-/// Total de unidades de una carga (suma sin ponderar por precio).
 pub fn total(carga: &Carga) -> Mil {
-    // Saturada: la carga de una orden la manda el cliente, y dos líneas enormes desbordaban la suma antes de mirar si cabe (revisión del motor, 2026-11-29).
     carga.values().fold(0, |s: Mil, &n| s.saturating_add(n))
 }
 
-/// Cantidad de un recurso en la carga (0 si no está).
 pub fn de(carga: &Carga, r: Recurso) -> Mil {
     carga.get(&r).copied().unwrap_or(0)
 }

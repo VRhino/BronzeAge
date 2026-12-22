@@ -1,6 +1,3 @@
-//! El catálogo de tropas (`TROPAS_RECLUTABLES`, Doc 5.8 y Heroe_Y_Tropa §12): las 37 tropas con su edificio, su coste, su poder, su
-//! velocidad, su escalón y el tamaño de su escuadra. Una **tropa** es el tipo; la escuadra (`escuadra`) es la instancia de un héroe.
-
 use asentamiento::datos::mil;
 use asentamiento::{Costo, Recurso, Tipo};
 use base::Mil;
@@ -8,10 +5,8 @@ use serde_json::Value;
 
 macro_rules! tropas {
     ($($v:ident = $n:literal),+ $(,)?) => {
-        /// El tipo de una tropa. Los nombres son los ids de los datos y del contrato (`"lanceros_mimbre"`).
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum Tropa { $($v),+ }
-        /// Todas las tropas, en el orden del enum (el índice de `Tropa as usize`).
         pub const TROPAS: &[Tropa] = &[$(Tropa::$v),+];
         impl Tropa {
             pub fn nombre(self) -> &'static str { match self { $(Tropa::$v => $n),+ } }
@@ -29,14 +24,11 @@ tropas! {
     GuerrerosFilisteos = "guerreros_filisteos", Shardana = "shardana", Hequetai = "hequetai", HonderosRodios = "honderos_rodios",
     Peltastas = "peltastas", JinetesEscitas = "jinetes_escitas", HoplitasCiudadanos = "hoplitas_ciudadanos", CaballeriaAsiria = "caballeria_asiria",
     ArquerosEscitas = "arqueros_escitas", Espartiatas = "espartiatas",
-    // Eras IV y V (2026-11-11).
     Epilektoi = "epilektoi", Inmortales = "inmortales", PeltastasIficrates = "peltastas_ificrates", CaballeriaTesalia = "caballeria_tesalia",
     CaballeriaNoblePersa = "caballeria_noble_persa", Prodromos = "prodromos", Falangitas = "falangitas", Hipaspistas = "hipaspistas",
     Companeros = "companeros", Agrianos = "agrianos",
 }
 
-/// De qué clase de población sale una tropa (Doc 5.8): los escalones 1 y 2, de pesants; el 3, de artesanos; el 4 y el 5, de nobleza; salvo la tropa que
-/// lleva `poblacion` en los datos (las falangitas, de escalón 4 y de artesanos: BA-006, Era V).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Origen {
     Pesants,
@@ -47,28 +39,17 @@ pub enum Origen {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DefTropa {
     pub tropa: Tropa,
-    /// La tecnología que la habilita (`leva_comunal`…): una puerta del sistema 6.
     pub tecnologia: String,
     pub nombre: String,
-    /// Dónde se recluta: Centro Urbano, Barracón, Galería de tiro o Caballerizas.
     pub edificio: Tipo,
-    /// Nivel interno mínimo del edificio.
     pub nivel_requerido: u8,
-    /// Equipo por soldado, en milésimas de unidad (ordenado por recurso).
     pub costo_equipo: Costo,
-    /// Caballos por soldado (se pagan en oro).
     pub caballos: i64,
-    /// Poder de un soldado (placeholder del autor, Doc 5.8).
     pub poder_base: i64,
-    /// Unidades de mapa por minuto, en milésimas.
     pub velocidad: Mil,
-    /// 1 (leva) a 5 (élite): fija el coste de Liderazgo y la clase de población.
     pub escalon: u8,
-    /// 1 a 5, según lo que cuesta reponerla (Heroe_Y_Tropa §12.1): fija el oro de reclutar y el sueldo de la guarnición.
     pub banda: u8,
-    /// Tope de soldados de la escuadra: el jugador nunca elige cuántos.
     pub unidades: i64,
-    /// La clase de población cuando no es la de su escalón (`poblacion` en los datos).
     pub poblacion: Option<Origen>,
 }
 
@@ -85,15 +66,12 @@ impl DefTropa {
     }
 }
 
-/// Las 37 tropas, indexadas por [`Tropa`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Catalogo {
     tropas: Vec<DefTropa>,
 }
 
 impl Catalogo {
-    /// Construye el catálogo del bloque `TROPAS_RECLUTABLES`. Un id desconocido, un dato que falta o una tropa sin definir es un error de
-    /// programación (los datos están compilados dentro).
     pub fn de(bloque: &Value) -> Self {
         let mut tropas: Vec<Option<DefTropa>> = vec![None; TROPAS.len()];
         for x in bloque.as_array().expect("TROPAS_RECLUTABLES es una lista") {
@@ -252,13 +230,11 @@ mod pruebas {
         assert_eq!(c.tropa(Tropa::Arqueros).origen(), Origen::Artesanos);
         assert_eq!(c.tropa(Tropa::CarrosGuerra).origen(), Origen::Nobleza);
         assert_eq!(c.tropa(Tropa::ArquerosEscitas).origen(), Origen::Nobleza);
-        // La excepción de BA-006 (Era V): las falangitas son de escalón 4 pero salen de los artesanos; las demás siguen a su escalón.
         assert_eq!((c.tropa(Tropa::Falangitas).escalon, c.tropa(Tropa::Falangitas).origen()), (4, Origen::Artesanos));
         assert_eq!(c.iter().filter(|d| d.poblacion.is_some()).map(|d| d.tropa).collect::<Vec<_>>(), vec![Tropa::Falangitas]);
         assert_eq!(c.tropa(Tropa::Hipaspistas).origen(), Origen::Nobleza);
     }
 
-    /// El tier y el bloque `combate` son para Conquest y el cliente (Heroe_Y_Tropa §12): el motor no los lee, así que se comprueban sobre el JSON.
     #[test]
     fn las_37_tropas_traen_su_tier_y_su_bloque_de_combate_completo() {
         let b = bloque(HEROE_Y_TROPA, "TROPAS_RECLUTABLES");
@@ -298,8 +274,6 @@ mod pruebas {
         assert_eq!(c.tropa(Tropa::Peltastas).costo_equipo, vec![(Recurso::ArmaHierro, 2_000), (Recurso::ArmaduraBronce, 1_000)]);
     }
 
-    /// Heroe_Y_Tropa §12.1: las 14 recetas que cambian (una por soldado), de a una por tipo de cambio: armadura que se añade o sube, arma que se duplica o se
-    /// cambia por una de calidad, y el arma de cobre sin armadura de los hacheros ligeros.
     #[test]
     fn las_14_recetas_nuevas_del_equilibrio_del_arranque() {
         use Recurso::*;
@@ -324,8 +298,6 @@ mod pruebas {
         }
     }
 
-    /// §3.6 y §7.2: los hacheros ligeros bajan a tier 2 y escalón 2 (campesinos, 14 de Liderazgo), con el hacha de cobre en el barracón de nivel 1 y la Metalurgia del cobre;
-    /// los lanceros de mimbre y los espadachines de cobre piden el barracón de nivel 2.
     #[test]
     fn los_hacheros_ligeros_son_de_tier_2_y_el_barracon_2_abre_la_tropa_basica_de_tier_3() {
         let c = catalogo();

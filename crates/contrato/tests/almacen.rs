@@ -1,5 +1,3 @@
-//! El almacén de referencia guarda todas las clases del `oneof` de `Entidad` (fase 7: faltaban `NodoRecurso` y `MemoriaFaccion`, y un cliente se caía al recibirlas).
-
 use contrato::almacen::{clave, Almacen};
 use contrato::v1::{self as pb, entidad::Cuerpo, mensaje_de_servidor as ms, AmbitoTipo, TipoEntidad};
 

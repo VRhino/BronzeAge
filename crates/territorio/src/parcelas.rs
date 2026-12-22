@@ -1,23 +1,12 @@
-//! Parcelas de explotación de los bosques (Doc 1.9c, cierra O2). La Leñera se construye dentro de la ciudad; lo que limita
-//! cuántas hay es el derecho a explotar una parte del bosque. Cada masa tiene una rejilla fija de parcelas; la Leñera
-//! recibe una libre cuyo centro cae en la zona del asentamiento. Sin cuota por masa (quitada el 2026-11-06, decisión del autor):
-//! la frontera entre zonas ya reparte el bosque. Este módulo es la elección; quién tiene qué parcela vive en el estado del núcleo.
-
 use base::Punto;
 
-/// Una parcela del artefacto (la posición en el vector es su índice estable).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Parcela {
     pub bosque: u32,
     pub centro: Punto,
-    /// Densidad media bajo la parcela, 0..=1000.
     pub densidad: u32,
 }
 
-/// Elige la parcela para una Leñera nueva: libre y con el centro en la zona. Entre las posibles, la de más densidad; a igualdad,
-/// la más cercana al centro de la ciudad y luego la de menor índice (determinista). `None`: ninguna parcela de la zona está libre.
-///
-/// - `libre(i)`: la parcela `i` no la tiene nadie.
 pub fn elegir(parcelas: &[Parcela], ciudad: Punto, libre: impl Fn(u32) -> bool, en_zona: impl Fn(Punto) -> bool) -> Option<u32> {
     let mut mejor: Option<(std::cmp::Reverse<u32>, i128, u32)> = None;
     for (i, p) in parcelas.iter().enumerate() {
@@ -25,7 +14,6 @@ pub fn elegir(parcelas: &[Parcela], ciudad: Punto, libre: impl Fn(u32) -> bool, 
         if !libre(i) || !en_zona(p.centro) {
             continue;
         }
-        // Más densidad, más cerca, menor índice.
         let clave = (std::cmp::Reverse(p.densidad), p.centro.dist2(ciudad), i);
         if mejor.is_none_or(|m| clave < m) {
             mejor = Some(clave);
@@ -80,7 +68,6 @@ mod pruebas {
 
     #[test]
     fn sin_cuota_un_asentamiento_toma_todas_las_de_su_zona() {
-        // Masa de 4 parcelas: quien ya tiene 3 toma la cuarta (hasta el 2026-11-06 la cuota del 50 % se lo impedía).
         let parcelas = [p(0, 1_000, 500), p(0, 2_000, 500), p(0, 3_000, 500), p(0, 4_000, 500)];
         assert_eq!(elegir(&parcelas, Punto::new(0, 0), |i| i == 3, todas), Some(3));
     }

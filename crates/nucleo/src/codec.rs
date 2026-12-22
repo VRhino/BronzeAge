@@ -1,6 +1,3 @@
-//! Codificación binaria canónica (little endian) de las entradas del registro y de las fotos. Escrita a mano: el formato
-//! tiene que ser estable y su orden de campos, fijo, porque `hash_estado` es el sha256 de estos bytes.
-
 use base::Punto;
 use std::fmt;
 
@@ -120,6 +117,9 @@ impl<'a> Lector<'a> {
         let (hay, v) = (self.bool()?, self.u64()?);
         Ok(hay.then_some(v))
     }
+    pub fn opt_corto<T: TryFrom<u64>>(&mut self) -> Result<Option<T>, ErrorFormato> {
+        self.opt_u64()?.map(|v| T::try_from(v).map_err(|_| ErrorFormato("número fuera de rango"))).transpose()
+    }
     pub fn bytes(&mut self) -> Result<&'a [u8], ErrorFormato> {
         let n = self.cuenta()?;
         self.tomar(n)
@@ -127,7 +127,6 @@ impl<'a> Lector<'a> {
     pub fn lista_u64(&mut self) -> Result<Vec<u64>, ErrorFormato> {
         (0..self.cuenta()?).map(|_| self.u64()).collect()
     }
-    /// Cuenta de elementos, acotada por los bytes que quedan (una cuenta absurda no reserva memoria).
     pub fn cuenta(&mut self) -> Result<usize, ErrorFormato> {
         let n = self.u64()? as usize;
         if n > self.bytes.len() - self.i {

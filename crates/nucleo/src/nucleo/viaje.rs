@@ -1,31 +1,3 @@
-//! El viaje de las caravanas comerciales dentro del núcleo (Comercio_Caravanas §4.3, §6, §7, §10): el trazado de la ruta sobre el mapa real,
-//! el plan con el coste del terreno y la red de caminos, los peajes, la llegada, el regreso, el reparto automático a los trueques y la red
-//! de caminos con su poda. Las reglas puras viven en el crate `comercio`; el A\* es de `crates/rutas`.
-//!
-//! # Una caravana es un plan
-//! Al salir se calcula su plan de una vez (vértices con su instante de paso). **Su generación** es la de su entidad en la tabla de la cola
-//! (`entidad_caravana`): cada plan nuevo la sube y los eventos programados con el plan anterior (llegada, peaje, fin de preparación) se
-//! descartan solos; el mismo número viaja en `Plan.generacion`, que es lo que ve la rejilla de encuentros. Eventos de prioridad 6
-//! ([`SucesoComercio`]): la llegada al último vértice, un peaje por cada ciudad ajena que cruza (el siguiente se programa al cobrar el
-//! anterior) y el pulso del reparto.
-//!
-//! # El trazado
-//! `trazarRutaComercial` (§7.2): un A\* de `origen` a `destino` con la atracción de la red; si el trazo pisa la zona de una plaza de otra
-//! Facción (que no sea ni el origen ni el destino) la ruta pasa antes por esa ciudad —un A\* hasta ella y otro desde ella— y deja un peaje
-//! pendiente. El plan reparte el tiempo por el coste de cada tramo y lo divide a la mitad sobre las aristas de la red de caminos.
-//! Los A\* se memorizan por `(extremos, versión de la red)`: la memoria no es estado (se rehace al recuperar) y su contenido es función pura
-//! del estado, así que no afecta al hash. Un par de plazas sin ruta por tierra se recuerda aparte (el terreno no cambia).
-//!
-//! # La red de caminos
-//! Cada lanzamiento registra su ruta (aunque luego se cancele). La poda es **perezosa**: al arrancar una ruta se quitan las que llevan más de
-//! `caducidadMinutos` sin lanzarse; las consultas ven la red ya podada sin tocarla. Las aristas que entran por primera vez en la red hacen
-//! que las caravanas en viaje por ellas rehagan su plan desde donde están (el tramo restante, más rápido); la caravana que acaba de
-//! registrar esa ruta no se rehace (su primer viaje la construye: «más rápido la segunda vez»).
-//!
-//! # Sin coste por plaza ociosa
-//! Nada recurre por plaza: el reparto se reevalúa al aceptar un trueque y al quedar libre una caravana, y solo si queda un lado sin cargar
-//! (hay caravana libre pero falta mercancía) se programa un pulso de un minuto en esa plaza, que se detiene cuando ya no hay nada pendiente.
-
 use crate::estado_comercio::CausaPerdida;
 use super::escolta_mercenaria::Sale;
 use super::*;
@@ -45,34 +17,26 @@ use comercio::viaje::{longitud_ruta, peajes_de_paradas, CobroPeaje, Escala};
 use comercio::{total, Lado};
 use militar::{sumar, Carga as Mercancia};
 use rutas::{a_plan_por_minuto, clave_arista, Atraccion, Camino};
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap};
 use territorio::Disco;
 
-/// Rutas memorizadas como máximo; al pasarse se vacía la memoria entera.
 const MAX_CAMINOS_EN_MEMORIA: usize = 4096;
 
 pub(super) use crate::estado_comercio::Trazado;
 
-/// ¿Sigue existiendo el extremo `id` de una ruta de la red? Una plaza, o un pueblo extractor con su ruta de acarreo guardada (la del carro, pueblo → madre).
 fn extremo_de_ruta(plazas: &BTreeMap<u64, crate::estado::Asentamiento>, acarreo: &BTreeMap<u64, crate::estado_comercio::RutaAcarreo>, id: u32) -> bool {
     plazas.contains_key(&u64::from(id)) || acarreo.contains_key(&u64::from(id))
 }
 
-/// Memoria del viaje (no es estado): rutas ya calculadas y la atracción de la red mientras sigue valiendo.
 #[derive(Default)]
 pub(super) struct CacheViaje {
-    /// Sube cada vez que cambian las rutas de la red (una ruta nueva, la poda): invalida la atracción memorizada.
     version_red: u64,
-    /// Sube cada vez que se recalcula la atracción (cambió la red o caducó una ruta con el tiempo): invalida las rutas memorizadas con la anterior.
     epoca: u64,
     atraccion: Option<AtraccionMemo>,
-    /// `(origen, destino, con atracción, época)` → ruta.
     caminos: HashMap<(Punto, Punto, bool, u64), Option<Camino>>,
-    /// Pares de plazas sin ruta por tierra.
-    inalcanzables: HashSet<(u64, u64)>,
+    inalcanzables: BTreeSet<(u64, u64)>,
 }
 
-/// La atracción de la red calculada para una versión, vigente hasta que caduca la primera de las rutas que la forman.
 struct AtraccionMemo {
     version: u64,
     valida_hasta: Instante,
@@ -80,9 +44,6 @@ struct AtraccionMemo {
 }
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// Dónde está una caravana en `t`: sobre su plan si viaja, con la columna si va adjunta, y donde quedó en los demás casos.
     pub fn posicion_de_caravana(&self, id: u64, t: Instante) -> Option<Punto> {
         let c = self.estado.comercio.caravana(id)?;
         Some(match c.estado {
@@ -92,65 +53,46 @@ impl Nucleo {
         })
     }
 
-    /// ¿Está la caravana en el mapa en `t`? Viajando, con su plan ya empezado y fuera de toda escala. La que tiene el plan por empezar está dentro de una plaza
-    /// (el carro de acarreo mientras descarga), y la que está en una escala, dentro de la plaza que atraviesa (bloque E, 2026-11-23): ni se ve ni se encuentra
-    /// con nadie.
     pub fn caravana_en_el_mapa(c: &Caravana, t: Instante) -> bool {
         matches!(c.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando) && c.plan.as_ref().and_then(|p| p.vertices.first()).is_none_or(|v| v.en <= t) && c.en_escala(t).is_none()
     }
 
-    /// La red de caminos tal como está guardada (puede conservar rutas caducadas hasta el próximo lanzamiento; véase [`Nucleo::pesos_de_red`]).
     pub fn red_de_caminos(&self) -> &RedCaminos {
         &self.estado.comercio.red
     }
 
-    /// Los pesos vigentes de la red (cuántas rutas pisan cada arista), sin las rutas caducadas.
     pub fn pesos_de_red(&self) -> std::collections::BTreeMap<Arista, u32> {
         comercio::red_caminos::pesos(self.rutas_vigentes())
     }
 
-    /// Las rutas comerciales vigentes (sin las caducadas ni las de una plaza que ya no existe), sin tocar el estado.
     pub fn rutas_vigentes(&self) -> impl Iterator<Item = &comercio::red_caminos::RutaComercial> {
         let (r, ahora, plazas, acarreo) = (&self.estado.reglas.economia.comercio.red, self.estado.ahora, &self.estado.asentamientos, &self.estado.comercio.rutas_acarreo);
         self.estado.comercio.red.rutas().filter(move |x| x.vigente(r, ahora, &|id| extremo_de_ruta(plazas, acarreo, id)))
     }
 
-    /// `caminoCompartidoAbierto` (§7.4): ¿hay una arista fuera de toda zona que pisen ≥ 10 rutas de ≥ 3 Facciones? (el récord `caminos.compartidos`, el logro de
-    /// `logistica_campana`, Era IV: `registrar_ruta_en_red`).
     pub fn camino_compartido_abierto(&self) -> bool {
         let discos: Vec<Disco> = self.discos().into_iter().map(|(_, d)| d).collect();
         comercio::red_caminos::camino_compartido_abierto(self.rutas_vigentes(), &self.estado.reglas.economia.comercio.red, &|p| discos.iter().any(|d| territorio::en_zona(p, d, discos.iter())))
     }
 
-    /// Las reglas militares que valen para la Facción `faccion` (sin Facción, las de todos): con su capacidad de víveres por héroe, ×1,5 con la Logística de campaña adoptada
-    /// (`LOGISTICA.bonusViveres`, Movimiento_Ejercitos §6.1). Las usa todo lo que llena o topa los víveres de un héroe o de una columna.
     pub(super) fn militar_de(&self, faccion: Option<u32>) -> militar::Reglas {
         self.estado.reglas.economia.militar.de_faccion(|x| faccion.is_some_and(|f| self.estado.tiene_tecnologia(f, x)))
     }
 
-    /// Lo que cabe en el carro de un héroe (`LOGISTICA.capacidadCarroPorJugador`): lo que admite el carro con que sale quien sale de un lugar sin columna.
     pub(super) fn capacidad_carro(&self) -> Mil {
         self.estado.reglas.economia.militar.logistica.capacidad_carro
     }
 
-    /// Capacidad de carga de una columna (Movimiento_Ejercitos §9): el carro de cada uno de sus participantes más el **hueco libre** de cada caravana adjunta: su capacidad
-    /// efectiva («Carga Ampliada» del origen) menos lo que ya lleva (decisión del autor del 2026-10-24, 5G-a-4: un carro nunca se llena por encima de su límite, así que una
-    /// adjunta llena no da espacio a la columna).
     pub fn capacidad_de_carga(&self, ejercito: u64) -> Option<Mil> {
         let e = self.estado.ejercitos.get(&ejercito)?;
         let adjuntas: Mil = e.caravanas_adjuntas.iter().filter_map(|&c| self.estado.comercio.caravana(c)).map(|c| (self.capacidad_de_caravana(c) - c.carga_total()).max(0)).sum();
         Some(e.columna.capacidad_de_carga(&self.estado.reglas.economia.militar, adjuntas))
     }
 
-    /// Lo que una caravana adjunta añade a la capacidad de carga de su columna: su capacidad efectiva, con la «Carga Ampliada» de su origen.
     pub fn capacidad_de_caravana(&self, c: &Caravana) -> Mil {
         c.capacidad_efectiva(&self.estado.reglas.economia.comercio.flota, self.estado.asentamientos.get(&(c.origen as u64)).map_or(UNO, |a| self.factores_de(a).capacidad))
     }
 
-    // ───────────────────────────── Red de caminos y rutas ─────────────────────────────
-
-    /// Poda perezosa de la red (§7.4): al registrar una ruta se quitan las que llevan más de `caducidadMinutos` sin lanzarse. Solo se llama
-    /// en una orden o un evento aceptados (una orden rechazada no deja rastro): las rutas para el trazado leen la red ya podada sin tocarla.
     fn podar_red(&mut self, t: Instante) {
         let Estado { comercio, asentamientos, reglas, .. } = &mut self.estado;
         let crate::estado_comercio::EstadoComercio { red, rutas_acarreo, .. } = comercio;
@@ -160,8 +102,6 @@ impl Nucleo {
         }
     }
 
-    /// La atracción de la red para las rutas que se calculen en `t`: la de las rutas vigentes (las caducadas no cuentan aunque aún no se hayan
-    /// podado). `None` si no queda ninguna. Memorizada hasta que caduque la primera ruta o cambie la red; no toca el estado.
     fn atraccion_de_red(&mut self, t: Instante) -> Option<Arc<Atraccion>> {
         if let Some(m) = &self.cache.atraccion {
             if m.version == self.cache.version_red && t < m.valida_hasta {
@@ -189,7 +129,6 @@ impl Nucleo {
         atraccion
     }
 
-    /// Un A\* memorizado entre dos puntos, con la atracción de la red si se da.
     fn camino(&mut self, origen: Punto, destino: Punto, atraccion: Option<&Arc<Atraccion>>) -> Option<Camino> {
         let clave = (origen, destino, atraccion.is_some(), if atraccion.is_some() { self.cache.epoca } else { 0 });
         if let Some(c) = self.cache.caminos.get(&clave) {
@@ -205,33 +144,26 @@ impl Nucleo {
         c
     }
 
-    /// Un A\* con la atracción de la red vigente en `t` (el viaje de un Aeda itinerante, 6D: va por la red de caminos, como `pesosDeRed` en el TypeScript).
     pub(super) fn camino_por_la_red(&mut self, origen: Punto, destino: Punto, t: Instante) -> Option<Camino> {
         let atraccion = self.atraccion_de_red(t);
         self.camino(origen, destino, atraccion.as_ref())
     }
 
-    /// Un A\* sin atracción de la red (el regreso de una aparcada con carga y el de una caravana cuya plaza cae).
     pub(super) fn camino_sin_red(&mut self, origen: Punto, destino: Punto) -> Option<Camino> {
         self.camino(origen, destino, None)
     }
 
-    /// `trazarRutaComercial` (§7.2) entre dos plazas. `None` si no hay ruta por tierra.
     pub(super) fn trazar_ruta_comercial(&mut self, origen: u64, destino: u64, t: Instante) -> Option<Trazado> {
         let (o, d) = (self.estado.asentamientos.get(&origen)?, self.estado.asentamientos.get(&destino)?);
         let (po, pd, faccion) = (o.posicion, d.posicion, o.faccion);
         self.trazar_ruta(origen, destino, po, pd, faccion, t)
     }
 
-    /// El trazado de §7.2 entre dos puntos de la Facción `faccion`. `origen` y `destino` son las claves de lo que une la ruta (dos plazas, o un
-    /// pueblo extractor y su madre: el carro de acarreo): ni una ni otra cuentan como zona ajena por la que pagar peaje, y el par sin ruta por
-    /// tierra se recuerda con ellas.
     pub(super) fn trazar_ruta(&mut self, origen: u64, destino: u64, po: Punto, pd: Punto, faccion: u32, t: Instante) -> Option<Trazado> {
         if self.cache.inalcanzables.contains(&(origen, destino)) {
             return None;
         }
         let atraccion = self.atraccion_de_red(t);
-        // Las zonas de las plazas de otra Facción que ni salen ni llegan: por ellas hay que pasar (peaje).
         let todos: Vec<(u64, Disco)> = self.discos();
         let mut pendientes: Vec<(u64, Disco)> = todos.iter().copied().filter(|&(id, d)| id != origen && id != destino && d.faccion != faccion).collect();
         let discos: Vec<Disco> = todos.iter().map(|&(_, d)| d).collect();
@@ -264,47 +196,38 @@ impl Nucleo {
             actual = disco.centro;
         }
         if puntos.len() < 2 {
-            // Origen y destino en el mismo punto: un viaje de duración cero.
             puntos.push(pd);
             costes.push(0);
         }
         Some(Trazado { puntos, costes, paradas })
     }
 
-    /// Los costes de un trazado con el camino más rápido: sobre una arista de la red el coste se multiplica por `factorCamino`.
     pub(super) fn costes_efectivos(&self, puntos: &[Punto], costes: &[i64]) -> Vec<i64> {
         let factor = self.estado.reglas.economia.comercio.navegacion.factor_camino;
         let red = &self.estado.comercio.red;
         puntos.windows(2).zip(costes).map(|(w, &c)| if red.contiene(&clave_arista(w[0], w[1])) { c * factor / UNO } else { c }).collect()
     }
 
-    /// El plan de una caravana sobre una polilínea con sus costes, saliendo en `salida` (`generacion` la pone [`Nucleo::instalar_plan`]). El carro de
-    /// acarreo no aprovecha la red de caminos (decisión del autor del 2026-10-29): va siempre a los costes del terreno.
     pub(super) fn plan_de(&self, c: &Caravana, puntos: &[Punto], costes: &[i64], salida: Instante) -> Plan {
         let velocidad = self.velocidad_de_viaje(c);
         let costes = if c.tipo == TipoCaravana::Acarreo { costes.to_vec() } else { self.costes_efectivos(puntos, costes) };
         a_plan_por_minuto(puntos, &costes, self.rutas.espaciado(), salida, velocidad, 0)
     }
 
-    /// La red de rutas cambió por fuera de un lanzamiento (una plaza desapareció): la atracción memorizada deja de valer.
     pub(super) fn invalidar_red(&mut self) {
         self.cache.version_red += 1;
     }
 
-    /// Registra la ruta de un lanzamiento en la red (§7.4) y rehace el plan de las caravanas en viaje por aristas que acaban de pasar a ser
-    /// camino. Las `excepto` (las que acaban de salir por esa ruta) no se rehacen.
     pub(super) fn registrar_ruta_en_red(&mut self, origen: u64, destino: u64, ruta: &[Punto], t: Instante, excepto: &[u64]) {
         let Some(faccion) = self.estado.asentamientos.get(&origen).map(|a| a.faccion) else { return };
         self.registrar_tramo_en_red(faccion, origen, destino, ruta, t, excepto);
     }
 
-    /// Como [`Self::registrar_ruta_en_red`], con la Facción dada: la del origen de la caravana, que no tiene por qué ser la de las plazas del tramo (un encargo).
     pub(super) fn registrar_tramo_en_red(&mut self, faccion: u32, origen: u64, destino: u64, ruta: &[Punto], t: Instante, excepto: &[u64]) {
         self.podar_red(t);
         let cambio = self.estado.comercio.red.registrar_ruta(id32(origen), id32(destino), faccion, ruta, t);
         if cambio.pesos_cambiados {
             self.cache.version_red += 1;
-            // `caminos.compartidos` (Tecnologia_Aedas §2.1): un récord que pasa a 1 con el primer camino compartido; después no se mira más.
             if self.estado.tecnologia.contador(tecnologia::Contador::CaminosCompartidos) == 0 && self.camino_compartido_abierto() {
                 self.subir_record(t, tecnologia::Contador::CaminosCompartidos, 1);
             }
@@ -314,9 +237,6 @@ impl Nucleo {
         }
     }
 
-    /// Las caravanas en viaje cuyo tramo restante pisa una arista recién abierta rehacen su plan desde su posición (más rápido sobre el camino);
-    /// el carro de acarreo no, porque no aprovecha el camino.
-    /// Se conservan el pasado del plan y los peajes pendientes (su avance es por distancia, que no cambia).
     fn rehacer_planes_por_camino(&mut self, nuevas: &BTreeSet<Arista>, t: Instante, excepto: &[u64]) {
         let factor = self.estado.reglas.economia.comercio.navegacion.factor_camino;
         let rehacer: Vec<(u64, Plan)> = self
@@ -332,11 +252,6 @@ impl Nucleo {
         }
     }
 
-    // ───────────────────────────── El plan de una caravana ─────────────────────────────
-
-    /// Pone `plan` a la caravana: sube su generación (descarta lo programado con el plan anterior), le pone sus escalas ([`Nucleo::con_escalas`]), lo guarda con
-    /// esa generación, programa su llegada, su próximo peaje y su próxima escala y avisa a los generadores (la rejilla de encuentros). Si está dentro de una
-    /// escala, solo programa la salida y la rejilla no la ve.
     pub(super) fn instalar_plan(&mut self, id: u64, plan: Plan) {
         let entidad = entidad_caravana(id);
         let g = self.estado.generaciones.subir(entidad);
@@ -356,7 +271,6 @@ impl Nucleo {
         self.avisar_plan_entidad(entidad, (!dentro).then_some(plan));
     }
 
-    /// Programa con la generación vigente lo que le toca a la caravana: dentro de una escala, la salida; fuera, la llegada, el próximo peaje y la próxima escala.
     fn programar_viaje(&mut self, id: u64) {
         let Some(c) = self.estado.comercio.caravana(id) else { return };
         let ahora = self.estado.ahora;
@@ -378,11 +292,6 @@ impl Nucleo {
         }
     }
 
-    /// Las escalas de una caravana comercial en `plan` (bloque E, 2026-11-23): cada plaza en cuyo disco (`radio_de_plaza`) se mete el camino sin ser donde
-    /// empieza ni donde acaba. Pone un vértice en el contorno por donde entra y otro por donde sale, y lo que va dentro dura la estancia
-    /// ([`Nucleo::estancia_en_plaza`]: la descarga de sus carros con animal, nunca menos de 2 min) en vez de lo que tardaba en cruzarla; lo que viene después se
-    /// corre lo mismo. Las que ya dejó atrás en `t` ni se tocan ni se devuelven. Sobre un plan que ya las tiene no añade vértices ni corre nada: se puede volver
-    /// a llamar al rehacer el plan. El carro de acarreo no hace escalas (su camino solo une su pueblo con su plaza).
     pub(super) fn con_escalas(&self, c: &Caravana, mut plan: Plan, t: Instante) -> (Plan, Vec<Escala>) {
         let (Some(ini), Some(fin)) = (plan.vertices.first().map(|v| v.p), plan.vertices.last().map(|v| v.p)) else { return (plan, Vec::new()) };
         if c.tipo != TipoCaravana::Comercial || plan.vertices.len() < 2 {
@@ -403,7 +312,6 @@ impl Nucleo {
         if discos.is_empty() {
             return (plan, Vec::new());
         }
-        // Primero los vértices de los contornos de todas, y después los tiempos por el orden del camino (insertar uno mueve los índices de los demás).
         for &(_, centro, r) in &discos {
             contornos_de_escala(&mut plan.vertices, centro, r);
         }
@@ -416,7 +324,7 @@ impl Nucleo {
             let (entra, antes) = (vs[i].en, vs[j].en);
             let sale = entra + estancia;
             if antes <= t && sale <= t {
-                continue; // ya la dejó atrás
+                continue;
             }
             let largo: i128 = vs[i..=j].windows(2).map(|w| w[0].p.dist(w[1].p) as i128).sum::<i128>().max(1);
             let mut acum: i128 = 0;
@@ -434,7 +342,6 @@ impl Nucleo {
         (plan, escalas)
     }
 
-    /// Cuenta al espacio y a los generadores que la entidad tiene plan nuevo (`Some`) o ya no se mueve (`None`).
     pub(super) fn avisar_plan_entidad(&mut self, entidad: u64, plan: Option<Plan>) {
         self.anunciar_caravana(entidad, plan.clone());
         if self.generadores.is_empty() {
@@ -451,15 +358,12 @@ impl Nucleo {
         self.generadores = gens;
     }
 
-    /// La caravana deja de moverse (se pierde, llega a casa o se aparta): sus eventos pendientes se descartan y la rejilla la olvida.
     pub(super) fn retirar_plan(&mut self, id: u64) {
         let entidad = entidad_caravana(id);
         self.estado.generaciones.subir(entidad);
         self.avisar_plan_entidad(entidad, None);
     }
 
-    /// Plan de regreso de `desde` a la plaza de origen por un A\* sin atracción de la red (el de una aparcada con carga y el de una caravana
-    /// cuyo destino cae). `None` si no hay ruta por tierra.
     pub(super) fn plan_de_regreso(&mut self, id: u64, desde: Punto, t: Instante) -> Option<(Plan, Camino)> {
         let c = self.estado.comercio.caravana(id)?;
         let hasta = self.estado.asentamientos.get(&(c.origen as u64))?.posicion;
@@ -469,9 +373,6 @@ impl Nucleo {
         Some((plan, camino))
     }
 
-    // ───────────────────────────── Salir ─────────────────────────────
-
-    /// El fin del tiempo de preparación (§5.6): la caravana sale con su plan, calculado desde este instante sobre la ruta que guardó.
     pub(super) fn salida_de_preparacion(&mut self, id: u64, t: Instante) {
         let Some(c) = self.estado.comercio.caravana(id) else { return };
         if c.estado != EstadoCaravana::Preparando || c.prepara_hasta.is_none_or(|h| h > t) {
@@ -488,11 +389,6 @@ impl Nucleo {
         self.emitir_comercio(t, EventoComercio::CaravanaSale { caravana: id }, [Some(origen), destino].into_iter().flatten().collect(), &[]);
     }
 
-    // ───────────────────────────── Peajes y llegada ─────────────────────────────
-
-    /// Cobra los peajes alcanzados (§7.3): a cada ciudad ajena que acaba de cruzar, el 2 % del valor de lo que lleva en ese momento, en oro que sale del almacén de la
-    /// capital de la Facción dueña de la caravana y entra en el de la capital de la Facción de la ciudad (topado: lo que no cabe se pierde), y en especie de la carga, que va a
-    /// la ciudad cruzada, lo que el oro no cubrió. Sin capital, paga la plaza de origen y cobra la ciudad cruzada. La ciudad que ya no existe no cobra (la caravana se queda con lo suyo).
     pub(super) fn cobrar_peajes(&mut self, id: u64, t: Instante) {
         let tasa = self.estado.reglas.economia.comercio.peaje;
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
@@ -501,13 +397,10 @@ impl Nucleo {
         let mut oro = self.estado.asentamientos.get(&pagadora).map_or(0, |p| p.economia.almacen.cantidad(Recurso::Oro));
         let precios = self.tabla_de_precios().into_owned();
         let cobros = self.estado.comercio.flota[i].cobrar_peajes(t, tasa, &precios, &mut oro);
-        // Los peajes alcanzados se descartan se cobre o no: la caravana cambia aunque no pague nada (con unidades enteras, C3b, una carga pequeña no paga).
         self.tr.tocar(Clase::Caravana, id);
         self.aplicar_peajes(i, id, pagadora, cobros, t);
     }
 
-    /// El peaje de la plaza ajena `ciudad` en la que la caravana entra de escala (bloque E, 2026-11-23): el mismo cobro que [`Nucleo::cobrar_peajes`], pero de esa
-    /// ciudad y en el contorno, no en el centro. En una plaza propia, o en una vuelta que no paga, no cobra nada.
     fn cobrar_peaje_al_entrar(&mut self, id: u64, ciudad: u32, t: Instante) {
         let tasa = self.estado.reglas.economia.comercio.peaje;
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
@@ -522,8 +415,6 @@ impl Nucleo {
         self.aplicar_peajes(i, id, pagadora, cobros, t);
     }
 
-    /// Lleva lo cobrado en peajes a los almacenes: el oro de la capital que paga `pagadora` a la de la ciudad y la especie a la ciudad. Una ciudad que ya no existe
-    /// no cobra: la caravana se queda con lo suyo.
     fn aplicar_peajes(&mut self, i: usize, id: u64, pagadora: u64, cobros: Vec<CobroPeaje>, t: Instante) {
         for CobroPeaje { ciudad, oro, cobrado } in cobros {
             let ciudad_id = ciudad as u64;
@@ -547,18 +438,14 @@ impl Nucleo {
         }
     }
 
-    /// El plan cruza una ciudad ajena: cobra el peaje y programa el siguiente.
     pub(super) fn peaje_de_caravana(&mut self, id: u64, t: Instante) {
         self.cobrar_peajes(id, t);
         let Some(c) = self.estado.comercio.caravana(id) else { return };
         if let Some(p) = c.proximo_peaje() {
-            // Defensa: un peaje que no se pudo cobrar en su instante (redondeo del avance) se reintenta en el siguiente milisegundo.
             self.programar_comercio(p.max(t + 1), entidad_caravana(id), SucesoComercio::PeajeCaravana);
         }
     }
 
-    /// La caravana llega al contorno de una plaza de paso y entra (bloque E, 2026-11-23): si es ajena paga ahí el peaje, sale del mapa (la rejilla la olvida y lo
-    /// programado con el plan se descarta) y se programa su salida por el otro lado.
     pub(super) fn entrada_en_plaza(&mut self, id: u64, t: Instante) {
         let Some(c) = self.estado.comercio.caravana(id) else { return };
         let Some(escala) = c.en_escala(t).copied() else { return };
@@ -576,8 +463,6 @@ impl Nucleo {
         self.emitir_propio(t, "comercio.caravana_entra_en_plaza", vec![origen, plaza], vec![("caravana", id as i64), ("plaza", plaza as i64), ("sale", escala.sale)]);
     }
 
-    /// Acaba la estancia de una caravana dentro de una plaza (el carro de acarreo que descarga en su madre, o la escala de una comercial en una plaza de paso):
-    /// vuelve al mapa con el plan que ya tenía.
     pub(super) fn salida_de_la_plaza(&mut self, id: u64, t: Instante) {
         let Some(c) = self.estado.comercio.caravana(id) else { return };
         let empieza = c.plan.as_ref().and_then(|p| p.vertices.first()).map(|v| v.en);
@@ -593,7 +478,6 @@ impl Nucleo {
         }
     }
 
-    /// El plan llegó a su último vértice (§6). Antes se cobran los peajes que aún queden (el último puede caer en el mismo instante).
     pub(super) fn llegada_de_caravana(&mut self, id: u64, t: Instante) {
         let Some(c) = self.estado.comercio.caravana(id) else { return };
         if c.llegada_en().is_none_or(|f| f > t) {
@@ -605,19 +489,16 @@ impl Nucleo {
         let origen = self.estado.comercio.flota[i].origen as u64;
         let Ok(llegada) = self.estado.comercio.flota[i].llegar(t) else { return };
         self.tr.tocar(Clase::Caravana, id);
-        // Llegar a su destino cuenta para quienes la escoltan (Mercenarios_Por_Contrato §8.2 y §9): la entrega, el acarreo o la parada del encargo en su destino. Volver a casa, no.
         if matches!(llegada, Llegada::Entrega { .. } | Llegada::Acarreo { .. } | Llegada::Parada { punta: Punta::Destino }) {
             self.escolta_llega(t, id);
         }
         match llegada {
             Llegada::Entrega { destino, contenido, origen_acuerdo } => {
-                // El regreso: la misma ruta invertida, con una generación nueva.
                 if let Some(plan) = self.estado.comercio.flota[i].plan.clone() {
                     self.instalar_plan(id, plan);
                 }
                 let destino = destino as u64;
                 let Some(entrega) = self.liquidar_entrega(t, origen, destino, &contenido) else {
-                    // Una de las dos plazas ya no existe: la caravana se pierde con su carga (la ruina la habría resuelto antes).
                     self.perder_caravana(t, id, Some(CausaPerdida::SinPlaza));
                     return;
                 };
@@ -627,12 +508,9 @@ impl Nucleo {
                 let ev = EventoComercio::CaravanaLlega { caravana: id, destino: id32(destino), comision: entrega.comision, recargo: entrega.recargo };
                 self.hecho_de_caravana(id, comercial, origen, total(&contenido));
                 self.emitir_comercio(t, ev, vec![origen, destino], &[("carga", total(&contenido)), ("perdido", total(&entrega.perdido)), ("valor", entrega.valor)]);
-                // El trueque pudo quedar a medias: otra caravana libre puede llevar lo que falta.
                 self.reparto_de_plaza(origen, t);
             }
             Llegada::Acarreo { destino, contenido } => {
-                // Entra en su plaza y sale del mapa mientras descarga (bloque E, 2026-11-23): la vuelta, la misma ruta invertida, empieza al acabar la estancia, y hasta entonces
-                // no está en la rejilla de encuentros ni se ve (su plan aún no ha empezado).
                 let estancia = self.estancia_en_plaza(self.estado.comercio.flota[i].carros_con_traccion().count());
                 if let Some(plan) = self.estado.comercio.flota[i].plan.as_mut() {
                     plan.vertices.iter_mut().for_each(|v| v.en += estancia);
@@ -642,14 +520,12 @@ impl Nucleo {
                 self.acarreo_llega(t, id, destino as u64, &contenido);
             }
             Llegada::Casa { escolta, .. } if acarreo => {
-                // La casa del carro es su pueblo: la escolta que le cedieron sigue con él al viaje siguiente, hasta que se la quiten (2026-10-27).
                 self.estado.comercio.flota[i].escolta = escolta;
                 self.retirar_plan(id);
                 self.acarreo_en_casa(t, origen, id);
             }
             Llegada::Casa { contenido, escolta } => {
                 self.devolver_escolta(&escolta);
-                // El viaje suelto acaba: sus mercenarios salen de la caravana dentro de la plaza (con encargo no llega aquí: se queda `Esperando` en el origen y siguen dentro).
                 self.sacar_mercenarios(t, id, Sale::EnLaPlaza);
                 self.retirar_plan(id);
                 let volcado = self.estado.asentamientos.get_mut(&origen).map_or(0, |a| contenido.iter().map(|(&r, &n)| a.economia.almacen.agregar(r, n)).sum::<Mil>());
@@ -665,10 +541,6 @@ impl Nucleo {
         }
     }
 
-    // ───────────────────────────── Reparto automático (§4.3) ─────────────────────────────
-
-    /// Los lados pendientes de los trueques cuyo origen es `origen` (solo `activo` vivo, con algo por entregar, sin cargamento ya en ruta y con
-    /// destino existente), con su puntuación.
     fn lados_pendientes_de(&self, origen: u64, t: Instante) -> Vec<LadoPendiente> {
         let asentamientos = &self.estado.asentamientos;
         let flota = &self.estado.comercio.flota;
@@ -677,15 +549,12 @@ impl Nucleo {
             _ => 0,
         };
         let existe = |id: u32| asentamientos.contains_key(&(id as u64));
-        // Los lados con cargamento en ruta, una pasada por la flota (revisión del 2026-11-29: antes se recorría la flota entera por cada lado de cada trueque del mundo).
         let con_cargamento: std::collections::BTreeSet<(u64, Lado)> = flota.iter().filter(|c| c.estado == EstadoCaravana::EnTransito).filter_map(|c| c.origen_acuerdo).collect();
         let en_ruta = |acuerdo: u64, lado: Lado| con_cargamento.contains(&(acuerdo, lado));
         let entorno = EntornoReparto { ahora: t, distancia: &distancia, existe: &existe, en_ruta: &en_ruta };
         lados_pendientes(&self.estado.reglas.economia.comercio.asignacion, &self.estado.comercio.acuerdos, &entorno).into_iter().filter(|p| p.origen as u64 == origen).collect()
     }
 
-    /// Reevalúa el reparto de las caravanas libres de `origen` a los lados pendientes de sus trueques (`asignarCaravanasATrueque`, §4.3). Sale con
-    /// cualquier carga positiva. Si queda un lado sin cargar y una caravana libre (falta mercancía), arma el pulso de un minuto; si no, nada.
     pub(super) fn reparto_de_plaza(&mut self, origen: u64, t: Instante) {
         let Some(plaza) = self.estado.asentamientos.get(&origen) else { return };
         let cr = self.estado.reglas.economia.comercio.clone();
@@ -719,7 +588,6 @@ impl Nucleo {
                 self.registrar_ruta_en_red(origen, destino, &tz.puntos, t, &lanzadas);
             }
         }
-        // ¿Queda un lado sin cargar con una caravana libre? Entonces falta mercancía (o el almacén cambia solo): se vuelve a mirar en un minuto.
         let quedan = candidatas_de_reparto(&self.estado.comercio.flota, &cr.flota, id32(origen), factores.capacidad);
         let sigue = !quedan.is_empty() && self.lados_pendientes_de(origen, t).iter().any(|p| !self.cache.inalcanzables.contains(&(origen, p.destino as u64)));
         if sigue {
@@ -727,7 +595,6 @@ impl Nucleo {
         }
     }
 
-    /// Programa el pulso del reparto de la plaza dentro de un minuto, si no tiene ya uno.
     fn armar_pulso_de_reparto(&mut self, plaza: u64, t: Instante) {
         if self.estado.comercio.reparto.contains_key(&plaza) {
             return;
@@ -737,17 +604,11 @@ impl Nucleo {
         self.programar_comercio(en, plaza, SucesoComercio::PulsoReparto);
     }
 
-    /// Vence el pulso del reparto de una plaza: reevalúa (y se vuelve a armar solo si sigue habiendo algo sin cargar).
     pub(super) fn pulso_de_reparto(&mut self, plaza: u64, t: Instante) {
         self.estado.comercio.reparto.remove(&plaza);
         self.reparto_de_plaza(plaza, t);
     }
 
-    // ───────────────────────────── Batalla (hook del sistema militar) ─────────────────────────────
-
-    /// La caravana entra en una batalla activa (Reloj_Y_Eventos §6, Doc 3.10): su plan queda en pausa, deja de ser perseguible y ya no cambia
-    /// mientras dura. `false` si no existe o no está en un estado que pueda entrar (en el mapa: en tránsito, retornando o adjunta). Procesa los
-    /// eventos hasta `t` y cierra la versión. La llama el sistema militar; no deja entrada en el registro de peticiones.
     pub fn caravana_entra_en_batalla(&mut self, t: Instante, id: u64) -> bool {
         let t = t.max(self.estado.ahora);
         self.procesar_hasta(t);
@@ -756,7 +617,6 @@ impl Nucleo {
         entra
     }
 
-    /// La batalla acabó: la caravana vuelve a lo que hacía con su plan desplazado lo que duró la pausa (ni un metro de más ni de menos).
     pub fn caravana_sale_de_batalla(&mut self, t: Instante, id: u64) -> bool {
         let t = t.max(self.estado.ahora);
         self.procesar_hasta(t);
@@ -765,7 +625,6 @@ impl Nucleo {
         sale
     }
 
-    /// `caravana_entra_en_batalla` dentro de una transición ya abierta (no procesa eventos ni cierra la versión).
     pub(super) fn apartar_caravana(&mut self, t: Instante, id: u64) -> bool {
         if self.estado.fundacion.caravanas.contains_key(&id) {
             return self.apartar_fundacion(t, id);
@@ -785,7 +644,6 @@ impl Nucleo {
         true
     }
 
-    /// `caravana_sale_de_batalla` dentro de una transición ya abierta.
     pub(super) fn reponer_caravana(&mut self, t: Instante, id: u64) -> bool {
         if self.estado.fundacion.caravanas.contains_key(&id) {
             return self.reponer_fundacion(t, id);
@@ -799,8 +657,6 @@ impl Nucleo {
         }
         c.pausada_desde = None;
         self.tr.tocar(Clase::Caravana, id);
-        // Si su destino cayó mientras combatía (ruina: ya no existe; conquista: su protección empezó después), la cascada de comercio no la vio (solo mira
-        // las que van `EnTransito`): vuelve a su origen como las demás, en vez de entregar al conquistador o perderse (revisión del motor, 2026-11-29, hallazgo 80).
         let proteccion = self.estado.reglas.economia.combate.ocupacion.proteccion;
         let destino = c.destino;
         let cayo = match (c.estado, destino) {
@@ -833,9 +689,6 @@ impl Nucleo {
         true
     }
 
-    /// El sistema militar declara los carros que se pierden en una batalla (`aplicar_perdida_de_carros`, Doc 3.10): se van con su animal y la
-    /// parte proporcional de la carga; sin carros, la caravana se destruye. `None` si la caravana no existe o algún índice no es válido. Si se
-    /// fue el animal más lento, el plan en pausa se reajusta a la velocidad nueva ([`Nucleo::reajustar_plan_en_pausa`]).
     pub fn aplicar_perdida_de_carros(&mut self, t: Instante, id: u64, perdidos: &[usize]) -> Option<PerdidaCarros> {
         let t = t.max(self.estado.ahora);
         self.procesar_hasta(t);
@@ -848,7 +701,6 @@ impl Nucleo {
             self.perder_caravana_con(t, id, Some(CausaPerdida::Batalla), Some((perdida.carros_perdidos as u32, perdida.carga_perdida.clone())));
         } else {
             self.reajustar_plan_en_pausa(id, antes);
-            // Con su nombre y dónde, y también lo oye el Líder de la columna a la que va adjunta (2026-12-12).
             let datos = vec![("caravana", id as i64), ("carros", perdida.carros_perdidos as i64), ("carga", total(&perdida.carga_perdida))];
             let nombre = self.estado.comercio.flota[i].nombre.clone();
             let lider = self.estado.ejercitos.values().find(|e| e.caravanas_adjuntas.contains(&id)).map(|e| e.columna.lider);
@@ -859,9 +711,6 @@ impl Nucleo {
         Some(perdida)
     }
 
-    /// La caravana perdió carros en una batalla y su velocidad era `antes`: si se fue el animal más lento, lo que le queda al plan en pausa desde el
-    /// instante de la pausa dura en proporción inversa a la velocidad nueva (decisión del autor, 2026-10-23; Comercio_Caravanas, nota de la 3B-2). Al salir de la
-    /// batalla, [`pausar_plan`] lo desplaza como siempre. Sin plan en pausa o sin cambio de velocidad, no toca nada.
     pub(super) fn reajustar_plan_en_pausa(&mut self, id: u64, antes: Mil) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
         let despues = self.velocidad_de_viaje(&self.estado.comercio.flota[i]);
@@ -874,11 +723,6 @@ impl Nucleo {
         self.tr.tocar(Clase::Caravana, id);
     }
 
-    // ───────────────────────────── Aparcada y adjunta (Movimiento_Ejercitos §9) ─────────────────────────────
-
-    /// Escala el plan de una columna en marcha cuando cambia su velocidad (se engancha o se suelta una caravana, cambia quién va): el tiempo que le
-    /// queda al plan es inversamente proporcional a la velocidad. Sube su generación y reprograma llegada, umbrales, hambre y encuentros. Devuelve si
-    /// lo hizo (si no marcha o la velocidad no cambió, no toca nada).
     pub(super) fn reescalar_marcha(&mut self, id: u64, t: Instante, antes: Mil, despues: Mil) -> bool {
         if antes == despues || antes <= 0 || despues <= 0 {
             return false;
@@ -900,10 +744,6 @@ impl Nucleo {
         true
     }
 
-    /// La administración salta la comprobación de la puerta (andamiaje de las pruebas y de la operación: coloca una caravana donde haga falta).
-    ///
-    /// `adjuntarCaravana` (§9): una caravana `disponible` (en su origen) o `aparcada` (en su anfitriona) se engancha a una columna de su Facción
-    /// que está a la puerta de esa plaza. La columna pasa a viajar a la velocidad del más lento.
     pub(super) fn adjuntar_caravana(&mut self, t: Instante, p: &Peticion, caravana: u64, ejercito: u64) -> Result<Option<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -956,10 +796,6 @@ impl Nucleo {
         Ok(None)
     }
 
-    /// La columna `ejercito` deja su caravana adjunta en `plaza`, sin comprobar quién lo pide (soltar o entrar ya lo hicieron). Queda aparcada allí salvo que `plaza`
-    /// sea su origen: entonces vuelve a la flota, `Disponible` (entrada 84 de 2026-12-02, Movimiento_Ejercitos §9 y §11), su carga va al
-    /// almacén y lo que no cabe se queda en ella. La carga sigue a los carros (M10): lo que la columna ya no puede llevar sin ella va al almacén de su origen o se queda en la
-    /// caravana, hasta lo que le quepa; lo demás se pierde.
     pub(super) fn dejar_caravana(&mut self, t: Instante, ejercito: u64, caravana: u64, plaza: u64, codigo: &'static str, extra: &[(&'static str, i64)]) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let i = self.estado.comercio.posicion_caravana(caravana).expect("la caravana existe");
@@ -1009,8 +845,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Saca la caravana de la lista de caravanas adjuntas de cualquier columna (cuando desaparece estando enganchada). La carga sigue a los carros (M10): lo que la columna ya no
-    /// puede llevar sin ellos se pierde con la caravana; se devuelve.
     pub(super) fn soltar_de_columnas(&mut self, caravana: u64) -> Mercancia {
         let afectadas: Vec<u64> = self.estado.ejercitos.iter().filter(|(_, e)| e.caravanas_adjuntas.contains(&caravana)).map(|(&id, _)| id).collect();
         let mut perdido = Mercancia::new();
@@ -1028,8 +862,6 @@ impl Nucleo {
         perdido
     }
 
-    /// La columna perdió capacidad de carga (una caravana adjunta que se aparca, desaparece o pierde carros): lo que ya no le cabe iba en esos carros y sale con ellos
-    /// (`militar::sacar_lo_que_sobra`). Devuelve lo que sale.
     pub(super) fn sacar_lo_que_no_cabe(&mut self, ejercito: u64) -> Mercancia {
         let Some(capacidad) = self.capacidad_de_carga(ejercito) else { return Mercancia::new() };
         let e = self.estado.ejercitos.get_mut(&ejercito).expect("existe");
@@ -1042,13 +874,8 @@ impl Nucleo {
 
 }
 
-/// Rehace un plan desde `t` si su tramo restante pisa alguna arista de `nuevas` (que acaban de pasar a ser camino): el pasado se conserva, se
-/// inserta la posición de `t` y a cada tramo restante que es camino se le divide el tiempo por el `factor` de camino (ppm del coste). `None`
-/// si el plan no cambia.
-/// Holgura (milésimas) con que un vértice cuenta como puesto en el contorno de una plaza: el corte se redondea a la milésima.
 const HOLGURA_CONTORNO: Mil = 4;
 
-/// El punto del tramo `a`→`b` más cercano a `c`: su fracción del tramo (millonésimas) y su distancia al cuadrado.
 fn mas_cercano(a: Punto, b: Punto, c: Punto) -> (i64, i128) {
     let (dx, dy) = ((b.x - a.x) as i128, (b.y - a.y) as i128);
     let l2 = dx * dx + dy * dy;
@@ -1060,12 +887,9 @@ fn punto_del_tramo(a: Punto, b: Punto, f: i64) -> Punto {
     Punto::new(a.x + ((b.x - a.x) as i128 * f as i128 / 1_000_000) as i64, a.y + ((b.y - a.y) as i128 * f as i128 / 1_000_000) as i64)
 }
 
-/// El vértice del contorno de `centro` y `radio` en el tramo `a`→`b`: por donde entra (`entrando`, la primera fracción dentro) o por donde sale (la última), con su
-/// instante en proporción. El punto más cercano del tramo tiene que estar dentro.
 fn corte_en_contorno(a: Vertice, b: Vertice, centro: Punto, radio: Mil, entrando: bool) -> Vertice {
     let dentro = |f: i64| punto_del_tramo(a.p, b.p, f).dist2(centro) <= (radio as i128).pow(2);
     let (medio, _) = mas_cercano(a.p, b.p, centro);
-    // Bisección: `fuera` fuera del disco y `hondo` dentro.
     let (mut fuera, mut hondo) = if entrando { (0, medio) } else { (1_000_000, medio) };
     while (fuera - hondo).abs() > 1 {
         let m = (fuera + hondo) / 2;
@@ -1074,8 +898,6 @@ fn corte_en_contorno(a: Vertice, b: Vertice, centro: Punto, radio: Mil, entrando
     Vertice { p: punto_del_tramo(a.p, b.p, hondo), en: a.en + ((b.en - a.en) as i128 * hondo as i128 / 1_000_000) as Instante }
 }
 
-/// Los vértices por donde el plan entra en el disco de `centro` y `radio` y por donde sale de él (el primero y el último que lo tocan), puestos en el contorno si
-/// hace falta. `None` si el camino no se mete en el disco (rozarlo no cuenta). Sobre un plan que ya los tiene no añade nada.
 fn contornos_de_escala(vs: &mut Vec<Vertice>, centro: Punto, radio: Mil) -> Option<(usize, usize)> {
     let limite = ((radio - HOLGURA_CONTORNO).max(0) as i128).pow(2);
     let fuera = |p: Punto| p.dist2(centro) > ((radio + HOLGURA_CONTORNO) as i128).pow(2);
@@ -1107,7 +929,7 @@ fn contornos_de_escala(vs: &mut Vec<Vertice>, centro: Punto, radio: Mil) -> Opti
 
 fn replanificar_con_camino(plan: &Plan, t: Instante, nuevas: &BTreeSet<Arista>, factor: i64) -> Option<Plan> {
     let v = &plan.vertices;
-    let k = v.partition_point(|x| x.en <= t); // primer vértice por llegar
+    let k = v.partition_point(|x| x.en <= t);
     if k == 0 || k >= v.len() {
         return None;
     }
@@ -1130,8 +952,6 @@ fn replanificar_con_camino(plan: &Plan, t: Instante, nuevas: &BTreeSet<Arista>, 
     Some(Plan::nuevo(0, nuevo))
 }
 
-/// El plan con lo que le queda desde `desde` (donde está en `aqui`) recorrido a la velocidad `despues` en vez de `antes`: cada vértice posterior tarda
-/// `antes / despues` veces lo que tardaba.
 pub(super) fn reescalar_plan(plan: &Plan, desde: Instante, aqui: Punto, antes: Mil, despues: Mil) -> Plan {
     let mut vertices: Vec<Vertice> = plan.vertices.iter().copied().filter(|v| v.en <= desde).collect();
     vertices.push(Vertice { p: aqui, en: desde });
@@ -1140,8 +960,6 @@ pub(super) fn reescalar_plan(plan: &Plan, desde: Instante, aqui: Punto, antes: M
     Plan::nuevo(plan.generacion, vertices)
 }
 
-/// El plan de una caravana que estuvo apartada de `desde` a `hasta` en `aqui`: lo vivido se conserva, se queda quieta lo que duró la pausa
-/// y lo que le faltaba se desplaza en esa misma cantidad.
 pub(super) fn pausar_plan(plan: &Plan, desde: Instante, hasta: Instante, aqui: Punto) -> Plan {
     let pausa = (hasta - desde).max(0);
     let mut vertices: Vec<Vertice> = plan.vertices.iter().copied().filter(|v| v.en <= desde).collect();

@@ -1,14 +1,9 @@
-//! Pruebas del trazado urbano (Docs/Mechanics/Trazado_Urbano.md): determinismo, invariantes de T §13, llenado de una ciudad,
-//! perfiles de T §8, afueras, recintos y rendimiento. El «catálogo» es una tabla de pruebas.
-
 mod comun;
 
 use comun::*;
 use std::collections::HashSet;
 use std::time::Instant;
 use trazado::*;
-
-// ---- pruebas ----
 
 #[test]
 fn fundacion_deja_centro_viviendas_y_granja() {
@@ -20,7 +15,6 @@ fn fundacion_deja_centro_viviendas_y_granja() {
     assert_eq!(p.iter().filter(|x| x.categoria == Categoria::Residencial && x.rol == Rol::Normal).count(), 3);
     assert_eq!(p.iter().filter(|x| x.categoria == Categoria::Afueras).count(), 1);
     verificar(&s.c, 30 + 100);
-    // el anillo del Centro Urbano es calle
     for cel in Rect::new(-2, -2, 4, 4).anillo(1) {
         assert!(s.c.es_calle(cel), "falta calle en el anillo {cel:?}");
     }
@@ -49,17 +43,12 @@ fn red_incremental_igual_a_reconstruida_desde_las_piezas() {
     }
 }
 
-// ---- versión 4: las reglas de colocación del TypeScript (decisiones del autor, 2026-10-23) ----
-
-/// Distancia al cuadrado entre dos centros, en milésimas.
 fn d2(a: base::Punto, b: base::Punto) -> i64 {
     (a.x - b.x).pow(2) + (a.y - b.y).pow(2)
 }
 
 #[test]
 fn las_anclas_y_sus_satelites_no_se_limitan_al_disco_urbano() {
-    // Viviendas pedidas con un `radioCiudad` de 15 u.l. en nivel 2: el núcleo del Centro llega más allá (hasta unas 21 u.l.) y, lleno, nace un
-    // ancla residencial por el árbol de anclas (a 18 u.l. o más), aunque se salga del disco (T §6.5, §7.2). La versión 3 lo limitaba todo a 15.
     let mut s = Sim::nueva(11, Perfil::Nucleos, 2);
     for _ in 0..80 {
         let ped = Pedido { radio_ul: 15, ..s.pedido(T_VIVIENDA, s.sig_id) };
@@ -78,7 +67,6 @@ fn las_anclas_y_sus_satelites_no_se_limitan_al_disco_urbano() {
 
 #[test]
 fn el_nucleo_de_un_ancla_se_barre_con_su_circulo_y_no_con_el_cuadrado() {
-    // Los candidatos de un satélite del Centro (4×4) caen a ≤ (2 + 4 + 1) celdas de su centro: las esquinas del cuadrado del núcleo, no.
     let s = Sim::nueva(5, Perfil::Nucleos, 1);
     let centro = s.c.piezas()[0].posicion();
     let margen = 7 * 3_000i64;
@@ -87,14 +75,12 @@ fn el_nucleo_de_un_ancla_se_barre_con_su_circulo_y_no_con_el_cuadrado() {
     for x in &sitios {
         assert!(d2(x.rect.centro(), centro) <= margen * margen, "{:?} fuera del círculo del núcleo", x.rect);
     }
-    // Las esquinas a dos celdas del anillo de calle (que sí entran en el cuadrado) se quedan fuera.
     let esquina = Rect::new(-2 - 1 - 3, -2 - 1 - 3, 1, 1);
     assert!(!sitios.iter().any(|x| x.rect == esquina));
 }
 
 #[test]
 fn un_ancla_queda_llena_en_cuanto_no_cabe_la_huella_que_se_pide() {
-    // Se llena el núcleo del Centro con piezas residenciales de 2×2 hasta que no cabe otra; entre ellas aún quedan huecos de 1×1.
     let mut s = Sim::nueva(9, Perfil::Nucleos, 1);
     let grande = |s: &Sim| Pedido { huella: Huella::new(2, 2), permitir_rotacion: false, ..s.pedido(T_VIVIENDA, s.sig_id) };
     while let Some(sitio) = s.c.siguiente_sitio(&grande(&s)) {
@@ -103,7 +89,6 @@ fn un_ancla_queda_llena_en_cuanto_no_cabe_la_huella_que_se_pide() {
     }
     assert!(s.c.siguiente_sitio(&s.pedido(T_VIVIENDA, s.sig_id)).is_some(), "una de 1×1 aún cabe");
     assert!(!s.c.piezas()[0].ancla_llena);
-    // Pedir otra de 2×2 (nivel 1: no se crea ancla nueva) marca el Centro lleno, como el TypeScript; la versión 3 esperaba a que no cupiera ni una celda.
     assert_eq!(s.c.asegurar_ancla_para(&grande(&s), s.sig_id, 1, opciones(Categoria::Residencial)), Ancla::Ninguna);
     assert!(s.c.piezas()[0].ancla_llena, "el latch es permanente: ya no recibe satélites");
 }
@@ -121,7 +106,6 @@ fn ciudad_de_150_edificios_se_llena_sin_solaparse_y_con_los_genericos_en_el_disc
         let s = ciudad_de(semilla, perfil, 150);
         assert!(s.c.piezas().len() >= 120, "{perfil:?}: solo {} piezas ({} fallos)", s.c.piezas().len(), s.fallos);
         verificar(&s.c, s.radio());
-        // hay anclas de saturación además del Centro y el Mercado
         assert!(s.c.piezas().iter().filter(|p| p.rol == Rol::AnclaSaturacion).count() >= 1, "{perfil:?}: sin anclas de saturación");
     }
 }
@@ -173,7 +157,6 @@ fn granjas_y_corrales_van_fuera_de_las_afueras_minimas_con_camino() {
 #[test]
 fn los_muros_bloquean_y_las_puertas_se_cruzan() {
     let mut s = Sim::nueva(9, Perfil::Nucleos, 3);
-    // recinto cuadrado de radio 10 con una puerta al norte y otra al sur
     let (puerta_n, puerta_s) = (Celda::new(0, -10), Celda::new(0, 10));
     let mut muros = Vec::new();
     for i in -10..=10 {
@@ -188,7 +171,6 @@ fn los_muros_bloquean_y_las_puertas_se_cruzan() {
     s.c.set_recintos(vec![Recinto { muros: muros.clone(), puertas: vec![puerta_n, puerta_s], completo: true, ..Default::default() }]);
     assert!(muros.iter().all(|&m| s.c.esta_ocupada(m)), "los muros ocupan suelo");
     for pu in [puerta_n, puerta_s] {
-        // una puerta no ocupa suelo: o está libre o ya es red (nunca la bloquea el recinto)
         assert!(!s.c.esta_ocupada(pu) || s.c.es_calle(pu) || s.c.es_camino(pu), "las puertas son transitables");
     }
     for _ in 0..14 {
@@ -198,7 +180,6 @@ fn los_muros_bloquean_y_las_puertas_se_cruzan() {
         s.construir(T_GRANJA);
     }
     verificar(&s.c, s.radio());
-    // lo urbano, entero dentro del recinto; las granjas, fuera, y su camino cruza una puerta
     for p in s.c.piezas().iter().filter(|p| p.categoria != Categoria::Afueras) {
         assert!(p.rect.col > -10 && p.rect.fin_col() <= 10 && p.rect.row > -10 && p.rect.fin_row() <= 10, "{:?} fuera del recinto", p.rect);
     }

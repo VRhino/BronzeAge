@@ -1,8 +1,3 @@
-//! Registro de entradas: ficheros de solo añadir, partidos en segmentos `registro-<primera secuencia>.log`.
-//!
-//! Formato de cada registro (little endian): `longitud: u32 | crc32: u32 | cuerpo`, con
-//! `cuerpo = secuencia: u64 | instante: i64 | tipo: u16 | datos`. El CRC cubre el cuerpo entero.
-
 use crate::{foto, Aviso, Foto};
 use base::Instante;
 use std::fs::{self, File, OpenOptions};
@@ -10,42 +5,31 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// Lo que entró al núcleo. Reproducidas en orden de `secuencia` reconstruyen el mismo mundo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entrada {
-    /// Empieza en 1 y crece de uno en uno, sin huecos.
     pub secuencia: u64,
     pub instante: Instante,
     pub tipo: u16,
     pub datos: Vec<u8>,
 }
 
-/// Dónde empieza una entrada en disco: el segmento (por su primera secuencia) y el desplazamiento dentro de él.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ubicacion {
     pub segmento: u64,
     pub desplazamiento: u64,
 }
 
-/// Cuándo se fuerza el `fsync` (`sync_data`) al disco.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sincronia {
-    /// Solo en la rotación de segmento y al llamar a `sincronizar()`. Sobrevive a un cierre del proceso, no a un
-    /// corte de corriente.
     Nunca,
-    /// Al final de cada `anadir` / `anadir_lote`: un lote entero cuesta un solo `fsync`.
     PorLote,
-    /// Al final de la llamada que cumpla el intervalo desde el último `fsync`. No hay hilo temporizador: si el
-    /// núcleo queda ocioso, la cola sin sincronizar espera a la siguiente llamada o a un `sincronizar()` externo.
     Intervalo(Duration),
 }
 
 pub(crate) const CABECERA: usize = 8;
-pub(crate) const FIJO: usize = 18; // secuencia + instante + tipo
-/// Tope de `datos` de una entrada; también protege la lectura de longitudes absurdas por corrupción.
+pub(crate) const FIJO: usize = 18;
 pub const MAX_DATOS: usize = 64 << 20;
 
-// --- CRC32 (IEEE 802.3, el de zlib) con tabla; sin dependencia externa ---
 const TABLA: [u32; 256] = {
     let mut t = [0u32; 256];
     let mut i = 0;
@@ -84,9 +68,7 @@ fn codificar(buf: &mut Vec<u8>, secuencia: u64, instante: Instante, tipo: u16, d
 }
 
 pub(crate) enum Fallo {
-    /// Faltan bytes: la escritura se cortó.
     Truncado,
-    /// Hay bytes pero no cuadran (longitud absurda o CRC distinto).
     Corrupto,
 }
 
@@ -116,8 +98,6 @@ pub(crate) fn decodificar(bytes: &[u8], off: usize) -> Result<(Entrada, usize), 
     Ok((e, off + CABECERA + len))
 }
 
-// --- Segmentos y escaneo ---
-
 pub(crate) struct Segmento {
     pub inicio: u64,
     pub ruta: PathBuf,
@@ -127,7 +107,6 @@ pub(crate) fn nombre_segmento(inicio: u64) -> String {
     format!("registro-{inicio:020}.log")
 }
 
-/// Segmentos del directorio, ordenados por primera secuencia.
 pub(crate) fn listar_segmentos(dir: &Path) -> io::Result<Vec<Segmento>> {
     let mut v = Vec::new();
     for e in fs::read_dir(dir)? {
@@ -146,19 +125,13 @@ pub(crate) fn listar_segmentos(dir: &Path) -> io::Result<Vec<Segmento>> {
 
 pub(crate) struct Escaneo {
     pub avisos: Vec<Aviso>,
-    /// Última secuencia válida y contigua leída (o `despues` si no había ninguna).
     pub ultima: u64,
-    /// Primer daño: índice del segmento y desplazamiento válido hasta el que se puede conservar.
     pub corte: Option<(usize, u64)>,
-    /// Si hay un hueco entre `despues` y lo que hay en disco, no se puede seguir leyendo.
     pub hueco: bool,
-    /// Última secuencia del último segmento leído (para decidir si se puede seguir añadiendo a él).
     pub fin_ultimo_segmento: Option<u64>,
     pub segmentos: Vec<Segmento>,
 }
 
-/// Lee en orden las entradas con `secuencia > despues`, exigiendo contigüidad. Tras un hueco solo valida la integridad.
-/// También comprueba los segmentos cubiertos por una foto.
 pub(crate) fn escanear(dir: &Path, despues: u64, sink: &mut dyn FnMut(Entrada)) -> io::Result<Escaneo> {
     let segmentos = listar_segmentos(dir)?;
     let mut esc = Escaneo { avisos: vec![], ultima: despues, corte: None, hueco: false, fin_ultimo_segmento: None, segmentos: vec![] };
@@ -211,9 +184,6 @@ pub(crate) fn escanear(dir: &Path, despues: u64, sink: &mut dyn FnMut(Entrada)) 
     Ok(esc)
 }
 
-// --- Escritor ---
-
-/// Escritor del registro. Tras un `Err` de escritura el estado interno queda dudoso: hay que volver a `abrir`.
 pub struct Registro {
     dir: PathBuf,
     max_segmento: u64,
@@ -221,9 +191,7 @@ pub struct Registro {
     pub(crate) solo_consulta: bool,
     fallido: bool,
     archivo: Option<File>,
-    /// Primera secuencia del segmento activo (su nombre).
     inicio_activo: u64,
-    /// Bytes ya volcados al segmento activo.
     tam: u64,
     siguiente: u64,
     buf: Vec<u8>,
@@ -251,7 +219,6 @@ pub(crate) fn leer_mundo(dir: &Path, sink: &mut dyn FnMut(Entrada)) -> io::Resul
         return Err(io::Error::new(io::ErrorKind::InvalidData,
             format!("registro dañado en {} (byte {off}). Revisar manualmente antes de continuar", ruta.display())));
     }
-    // El nombre de una foto dañada es indicio de historia perdida, nunca una base para escribir.
     if !esc.hueco && esc.ultima < anunciada {
         esc.hueco = true;
         esc.avisos.push(Aviso::FaltaHistorial { desde: esc.ultima + 1, hasta: anunciada });
@@ -262,14 +229,12 @@ pub(crate) fn leer_mundo(dir: &Path, sink: &mut dyn FnMut(Entrada)) -> io::Resul
 }
 
 impl Registro {
-    /// La foto que fija la siguiente secuencia debe ser la misma que se puede recuperar.
     pub fn abrir(dir: &Path, max_segmento: u64, sincronia: Sincronia) -> io::Result<(Registro, Vec<Aviso>)> {
         fs::create_dir_all(dir)?;
         let (_, esc) = leer_mundo(dir, &mut |_| {})?;
         Self::desde_escaneo(dir, max_segmento, sincronia, esc)
     }
 
-    // Solo la crónica derivada puede reparar su cola y regenerarla desde el registro de órdenes.
     pub(crate) fn abrir_diario(dir: &Path, max_segmento: u64) -> io::Result<(Registro, Vec<Aviso>)> {
         fs::create_dir_all(dir)?;
         let mut esc = escanear(dir, 0, &mut |_| {})?;
@@ -293,7 +258,7 @@ impl Registro {
         let siguiente = esc.ultima + 1;
         let activo = match (esc.segmentos.last(), esc.fin_ultimo_segmento) {
             (Some(s), Some(fin)) if fin + 1 == siguiente => Some((s.inicio, s.ruta.clone())),
-            _ => None, // sin segmentos, o el último termina antes de una foto: segmento nuevo
+            _ => None,
         };
         let mut r = Registro {
             dir: dir.to_path_buf(),
@@ -317,18 +282,14 @@ impl Registro {
         Ok((r, esc.avisos))
     }
 
-    /// Secuencia que recibirá la próxima entrada.
     pub fn siguiente_secuencia(&self) -> u64 {
         self.siguiente
     }
 
-    /// Añade una entrada y devuelve su secuencia.
     pub fn anadir(&mut self, instante: Instante, tipo: u16, datos: &[u8]) -> io::Result<u64> {
         self.anadir_lote([(instante, tipo, datos)])
     }
 
-    /// Añade varias entradas con un solo volcado (y un solo `fsync` según la política). Devuelve la secuencia de la
-    /// última (la anterior a la siguiente si el lote va vacío).
     pub fn anadir_lote<'a>(&mut self, entradas: impl IntoIterator<Item = (Instante, u16, &'a [u8])>) -> io::Result<u64> {
         for (instante, tipo, datos) in entradas {
             self.anadir_ubicado(instante, tipo, datos)?;
@@ -337,7 +298,6 @@ impl Registro {
         Ok(self.siguiente - 1)
     }
 
-    /// Prepara una entrada sin volcarla y dice dónde quedará en disco; [`Registro::confirmar`] la escribe (con las demás preparadas).
     pub fn anadir_ubicado(&mut self, instante: Instante, tipo: u16, datos: &[u8]) -> io::Result<Ubicacion> {
         self.escribir(|r| r.empujar(instante, tipo, datos))
     }
@@ -351,7 +311,6 @@ impl Registro {
         resultado
     }
 
-    /// Vuelca lo preparado con un solo `write` y hace el `fsync` si la política lo pide.
     pub fn confirmar(&mut self) -> io::Result<()> {
         self.escribir(Self::confirmar_lote)
     }
@@ -369,7 +328,6 @@ impl Registro {
         Ok(())
     }
 
-    /// Fuerza lo escrito a disco, sea cual sea la política.
     pub fn sincronizar(&mut self) -> io::Result<()> {
         self.escribir(|r| {
             r.volcar()?;
@@ -385,7 +343,7 @@ impl Registro {
         if self.archivo.is_some() && self.tam + self.buf.len() as u64 >= self.max_segmento {
             self.volcar()?;
             self.fsync()?;
-            self.archivo = None; // rotación
+            self.archivo = None;
         }
         if self.archivo.is_none() {
             let ruta = self.dir.join(nombre_segmento(self.siguiente));

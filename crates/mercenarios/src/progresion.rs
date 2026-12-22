@@ -1,15 +1,10 @@
-//! La progresión del mercenario sobre su [`Ficha`](crate::Ficha) (diseño §8.2, §8.3 y §9): renombre, rangos y premios, medallas, licencia y valoración.
-
 use crate::datos::Datos;
 use crate::tipos::{Ficha, Medalla};
 
 impl Ficha {
-    /// Suma renombre y devuelve, en orden, los rangos nuevos que alcanza (§8.3). Cada uno da una escuadra de premio: la ficha nace en el rango 1, así que todo rango nuevo
-    /// es desde el 2, y saltar varios de golpe da un premio por cada uno. El rango alcanzado no baja, así que perder renombre y recuperarlo no repite el premio.
     pub fn sumar_renombre(&mut self, d: &Datos, n: u32) -> Vec<u8> {
         self.renombre = self.renombre.saturating_add(n);
         let mut nuevos = Vec::new();
-        // El rango N es `rangos[N - 1]`: los que aún no tiene empiezan en el índice `rango`.
         for (rango, fila) in ((self.rango + 1)..).zip(d.rangos.iter().skip(usize::from(self.rango))) {
             if fila.renombre > self.renombre {
                 break;
@@ -21,13 +16,10 @@ impl Ficha {
         nuevos
     }
 
-    /// Resta renombre sin bajar de 0 (duda 2: una mala valoración quita lo apuntado). El rango alcanzado no baja.
     pub fn restar_renombre(&mut self, n: u32) {
         self.renombre = self.renombre.saturating_sub(n);
     }
 
-    /// Suma `n` al contador de la medalla y devuelve el grado nuevo (1 bronce, 2 plata, 3 oro) si cruza un umbral (§9). Si cruza varios de golpe, solo el más alto. El grado
-    /// nunca baja, aunque el contador baje, y no se repite: un grado ya ganado no vuelve a devolverse. Cada grado nuevo suma un premio de tropa, como cada rango (si cruza varios de golpe, uno por cada uno).
     pub fn contar(&mut self, d: &Datos, m: Medalla, n: u32) -> Option<u8> {
         let cuenta = self.contadores.entry(m).or_default();
         *cuenta = cuenta.saturating_add(n);
@@ -42,39 +34,29 @@ impl Ficha {
         Some(alcanzado)
     }
 
-    /// Escalón máximo de su licencia, que sigue al rango alcanzado (§8.3). 0: sin licencia.
     pub fn licencia(&self, d: &Datos) -> u8 {
         usize::from(self.rango).checked_sub(1).and_then(|i| d.rangos.get(i)).map_or(0, |fila| fila.escalon)
     }
 
-    /// Renombre que le falta para el siguiente rango al alcanzado (§8.3); `None` en el último.
     pub fn falta_para_subir(&self, d: &Datos) -> Option<u32> {
         d.rangos.get(usize::from(self.rango)).map(|siguiente| siguiente.renombre.saturating_sub(self.renombre))
     }
 }
 
-/// Renombre de cumplir una orden `atacar` a unos bandidos ganando el ataque (§8.2): por el nivel del campamento (`nivel_bandidos`; sin nivel no dan nada).
 pub fn renombre_de_ataque(d: &Datos, nivel_bandidos: Option<u8>) -> u32 {
     d.renombre.atacar_bandidos_por_nivel * u32::from(nivel_bandidos.unwrap_or(0))
 }
 
-/// Lo que suma una buena valoración sobre lo apuntado del contrato: `buenaPct` menos el 100 % que ya tiene, redondeado hacia abajo (§8.2, duda 2). Nunca resta.
 pub fn extra_por_buena(d: &Datos, apuntado: u32) -> u32 {
     apuntado * d.buena_pct.saturating_sub(100) / 100
 }
 
-/// Lo que quita una mala valoración del renombre de la ficha: lo apuntado del contrato menos lo que `malaPct` deja valer, redondeado hacia abajo (§8.2, duda 2). Con `malaPct` 0, todo lo
-/// apuntado. Nunca suma.
 pub fn quita_por_mala(d: &Datos, apuntado: u32) -> u32 {
     apuntado * 100u32.saturating_sub(d.mala_pct) / 100
 }
 
-/// A qué atributos va el siguiente punto de un mercenario que se reparte solo, del que más toca al que menos: el orden fuerza, destreza, armadura, vitalidad (0 a 3) por
-/// `pesos / (puntos ya repartidos + 1)` de mayor a menor, de modo que a la larga los puntos siguen la proporción de los pesos; a igual cociente, el primero del orden. Un atributo de peso 0 no entra.
-/// Quien llama prueba el primero y, si no cabe (el tope de un atributo), el siguiente.
 pub fn orden_de_reparto(pesos: [u32; 4], repartidos: [i64; 4]) -> Vec<usize> {
     let mut atributos: Vec<usize> = (0..4).filter(|&a| pesos[a] > 0).collect();
-    // Se compara `pesos[a] / (repartidos[a] + 1)` con el de `b` multiplicando en cruz: enteros, sin redondeos.
     atributos.sort_by(|&a, &b| (i64::from(pesos[b]) * (repartidos[a] + 1)).cmp(&(i64::from(pesos[a]) * (repartidos[b] + 1))));
     atributos
 }
@@ -84,7 +66,6 @@ mod pruebas {
     use super::*;
     use crate::datos::ReglasRenombre;
 
-    /// El renombre con el que se alcanza el rango `n` (el 2 en adelante).
     fn umbral_de_rango(d: &Datos, n: u8) -> u32 {
         d.rangos[usize::from(n) - 1].renombre
     }
@@ -188,7 +169,6 @@ mod pruebas {
         let mut f = Ficha::nueva();
         assert_eq!(f.contar(&d, Medalla::PalabraCumplida, plata), Some(2));
         assert_eq!(f.contar(&d, Medalla::PalabraCumplida, 1), None);
-        // Una mala valoración le quita cuenta a Palabra cumplida (T9): el grado ganado se queda.
         f.contadores.insert(Medalla::PalabraCumplida, 0);
         assert_eq!(f.contar(&d, Medalla::PalabraCumplida, bronce), None);
         assert_eq!(f.grados[&Medalla::PalabraCumplida], 2);
@@ -217,10 +197,8 @@ mod pruebas {
         assert_eq!(f.falta_para_subir(&d), Some(umbral_de_rango(&d, 2)));
         f.sumar_renombre(&d, 30);
         assert_eq!(f.falta_para_subir(&d), Some(umbral_de_rango(&d, 2) - 30));
-        // Con el rango 2 recién alcanzado, lo que falta es para el 3.
         f.sumar_renombre(&d, umbral_de_rango(&d, 2));
         assert_eq!(f.falta_para_subir(&d), Some(umbral_de_rango(&d, 3) - umbral_de_rango(&d, 2) - 30));
-        // Con el rango 2 ya alcanzado, perder renombre no cambia el rango que viene.
         f.restar_renombre(u32::MAX);
         assert_eq!(f.falta_para_subir(&d), Some(umbral_de_rango(&d, 3)));
         f.sumar_renombre(&d, u32::MAX);
@@ -241,7 +219,6 @@ mod pruebas {
         assert_eq!(extra_por_buena(&d, 100), 75);
         assert_eq!(extra_por_buena(&d, 25), 18);
         assert_eq!(extra_por_buena(&d, 0), 0);
-        // Una «buena» nunca resta, ni siquiera con un porcentaje por debajo del 100 %.
         let d = Datos { buena_pct: 80, ..Datos::cargar() };
         assert_eq!(extra_por_buena(&d, 100), 0);
     }
@@ -253,7 +230,6 @@ mod pruebas {
         assert_eq!(quita_por_mala(&con(40), 25), 15);
         assert_eq!(quita_por_mala(&con(30), 25), 17, "25 × 70 % = 17,5 hacia abajo");
         assert_eq!(quita_por_mala(&con(100), 25), 0);
-        // Una «mala» nunca suma, ni siquiera con un porcentaje por encima del 100 %.
         assert_eq!(quita_por_mala(&con(150), 25), 0);
         assert_eq!(quita_por_mala(&con(0), 0), 0);
     }

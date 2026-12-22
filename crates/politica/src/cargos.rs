@@ -1,25 +1,15 @@
-//! Cargos locales de una plaza (Diplomacia_Facciones §3.4, Doc 2.2). El designado es ciudadano de la Facción dueña y, por la decisión **Q4** del autor
-//! (2026-10-24), **reside en la plaza**; el cargo se vacía al dejar de residir (`Cargos::vaciar_de`). Al Gobernador lo designa el Rey; los otros cinco, el
-//! Gobernador vigente (lo exige la autorización), y solo si ya hay Gobernador.
-
 use crate::faccion::Faccion;
 use crate::tipos::{Cargo, Cargos, FaccionId, HeroeId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorCargo {
-    /// La plaza no es de esa Facción.
     PlazaAjena,
-    /// El designado no es ciudadano de la Facción dueña.
     NoCiudadano,
-    /// Q4: el designado no reside en la plaza.
     NoReside,
-    /// Para designar Tesorero, General, Maestro de Obras o Maestro de Caravanas hace falta Gobernador.
     SinGobernador,
-    /// El designado es un mercenario contratado (marcado): no tiene cargos (entrada 48).
     Marcado,
 }
 
-/// `asignarCargoLocal`. `dueña` es la Facción de la plaza (`faccion_de_la_plaza` la comprueba); `reside` dice si `h` reside en ella. Un marcado no tiene cargos.
 pub fn asignar_cargo_local(cargos: &mut Cargos, faccion_de_la_plaza: FaccionId, dueña: &Faccion, cargo: Cargo, h: HeroeId, reside: bool) -> Result<(), ErrorCargo> {
     if faccion_de_la_plaza != dueña.id {
         return Err(ErrorCargo::PlazaAjena);
@@ -42,7 +32,6 @@ pub fn asignar_cargo_local(cargos: &mut Cargos, faccion_de_la_plaza: FaccionId, 
 
 #[cfg(test)]
 mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/cargos.test.ts` (`asignarCargoLocal`), más Q4.
     use super::*;
     use crate::faccion::pruebas::con_faccion;
     use crate::faccion::Facciones;

@@ -1,19 +1,3 @@
-//! El almacén personal y las caravanas a mano (5G-a, 2026-10-24; Movimiento_Ejercitos §3.3 y §9, Heroe_Y_Tropa §4.4): `guardarEnAlmacenPersonal`, `sacarDelAlmacenPersonal`,
-//! `cargarCaravana`, `reclamarCaravana` y `soltarCaravana`. Todo en unidades enteras (C3b): lo que se mueve se redondea hacia abajo, y nada se crea ni se pierde (lo que sale de un sitio
-//! entra en el otro).
-//!
-//! - **El almacén personal vive donde se reside**: se llena y se vacía con el carro, dentro de la residencia (el carro que trajo, decisión del autor 5G-a-2) o con la columna a su
-//!   puerta, y entonces solo el Líder (el carro es común).
-//! - **`cargarCaravana`** carga en una caravana adjunta del almacén de una plaza de su Facción a cuya puerta está la columna, sin reserva (como el reparto automático), hasta el hueco
-//!   que le queda de verdad: ni la caravana ni la columna pasan de su límite (5G-a-4).
-//! - **`soltarCaravana`** es aparcar en la plaza dentro de la cual está la columna (entró con todo); fuera, a la puerta o en mundo abierto, se rechaza (5G-a-5).
-//! - **`cargarDePlaza`** y **`dejarEnPlaza`** (2026-10-29, pedido del autor) mueven entre el carro del héroe y el almacén de la plaza **dentro de la cual está**: sacar es de los ciudadanos
-//!   de su Facción, residan o no (sin bajar el trigo de su reserva), salvo que el Gobernador lo cierre (`cerrarAlmacenACiudadanos`; entonces solo él y el Tesorero, 2026-11-19); las dos valen también con la columna a la puerta, siendo su Líder
-//!   (sacar desde el 2026-11-19 y dejar desde el mismo día, más tarde); meter es de su Facción y de las
-//!   aliadas o vasallas, hasta lo que quepa. El carro es el de la columna con la que entró o, en su residencia, el que trajo (como el almacén personal).
-//! - **`reclamarCaravana`** vale solo para la Caravana de Fundación que vuelve sola (su caso de éxito está en `nucleo/fundacion.rs`, 5G-b); una comercial se rechaza con
-//!   `caravana.no_reclamable`.
-
 use super::*;
 use crate::estado::Dato;
 use crate::codec_economia::recurso_a_u8;
@@ -24,7 +8,6 @@ use militar::convocatoria::Lugar;
 use militar::heroe::Residencia;
 use militar::presencia::Ubicacion;
 
-/// Quita `n` de `r` de la carga, borrando la línea que queda a cero.
 pub(super) fn quitar(carga: &mut Mercancia, r: Recurso, n: Mil) {
     if let Some(x) = carga.get_mut(&r) {
         *x -= n;
@@ -109,9 +92,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `guardarEnAlmacenPersonal` (`guarda`) y `sacarDelAlmacenPersonal`: del carro al almacén personal hasta su capacidad, o del almacén al carro hasta lo que cabe en él. **Dentro de su
-    /// residencia** el carro es el que trajo (en la columna que conserva para sus caravanas, si la conserva; decisión del autor 5G-a-2); **fuera**, el de su columna, con la columna a la
-    /// puerta de su residencia y siendo su Líder (la administración salta la puerta).
     fn mover_almacen_personal(&mut self, t: Instante, p: &Peticion, heroe: u64, recurso: Recurso, cantidad: Mil, guarda: bool) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -122,7 +102,6 @@ impl Nucleo {
             (Some(Residencia::Campamento(c)), u) => (Lugar::Campamento(c), u == Ubicacion::Mercenarios(c)),
             (None, _) => return Err(rechazo(rechazos::HEROE_SIN_RESIDENCIA, "sin residencia no hay almacén personal".into())),
         };
-        // `columna`: dónde va el carro (`None` = con el héroe, dentro); `capacidad`: lo que admite.
         let (columna, capacidad) = if dentro {
             match hn.columna.filter(|c| self.estado.ejercitos.contains_key(c)) {
                 Some(c) => (Some(c), self.capacidad_de_carga(c).unwrap_or(0)),
@@ -183,8 +162,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// El carro del héroe dentro del lugar `aqui` (una plaza o un campamento): la columna con la que entró de visita o, en su residencia, la que conserva o el carro que trajo.
-    /// Devuelve dónde va (`None` = con el héroe) y lo que admite.
     pub(super) fn carro_dentro(&self, heroe: u64, aqui: Residencia) -> Result<(Option<u64>, Mil), Respuesta> {
         if let Some(c) = self.columna_que_lleva(heroe) {
             return Ok((Some(c), self.capacidad_de_carga(c).unwrap_or(0)));
@@ -199,23 +176,19 @@ impl Nucleo {
         })
     }
 
-    /// `cargarDePlaza` (`saca`) y `dejarEnPlaza`: del almacén de la plaza al carro, o del carro al almacén, con el héroe dentro (sacar, también con su columna a la puerta). Unidades enteras, hasta lo que quepa.
     #[allow(clippy::too_many_arguments)]
     fn mover_almacen_de_plaza(&mut self, t: Instante, p: &Peticion, heroe: u64, plaza: u64, recurso: Recurso, cantidad: Mil, saca: bool) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
         let a = self.plaza_o_rechazo(plaza)?;
-        // En una plaza tomada solo se deja comida: sacar y dejar lo demás se rechaza.
         if saca || !self.estado.reglas.economia.datos.poblacion.bienes.iter().any(|b| b.recurso == recurso) {
             self.rechazar_si_tomada(p, plaza)?;
         }
         let (duena, cerrado) = (a.faccion, a.almacen_cerrado_a_ciudadanos);
-        // Con el almacén cerrado sacan el Gobernador y el Tesorero (2026-11-19).
         let con_cargo = [asentamiento::Cargo::Gobernador, asentamiento::Cargo::Tesorero].iter().any(|&c| a.cargos.titular(c) == Some(heroe));
         let hn = self.heroe(heroe).expect("existe");
         if !p.admin {
-            // Sacar y dejar valen también con su columna a la puerta, siendo su Líder y abriéndole la plaza su puerta (2026-11-19: el almacén a la puerta, en los dos sentidos).
             let dentro = hn.heroe.presencia.ubicacion == Ubicacion::Asentamiento(plaza as u32);
             if !dentro && !self.a_la_puerta_de_plaza(heroe, plaza) {
                 return Err(rechazo(rechazos::HEROE_NO_ESTA_EN_LA_PLAZA, format!("el héroe no está dentro de {} ni con su columna a su puerta", ids::asentamiento(plaza))));
@@ -249,7 +222,6 @@ impl Nucleo {
         let carga = columna.map_or(&self.heroe(heroe).expect("existe").carro, |c| &self.estado.ejercitos[&c].columna.carga);
         let (lleva, libre_carro) = (de(carga, recurso), (capacidad - total(carga)).max(0));
         let movido = if saca {
-            // El trigo, sin bajar de la reserva de la plaza (la de la salida: lo que come su población y su campamento).
             let reserva = if recurso == Recurso::Trigo {
                 let mr = self.estado.reglas.economia.militar.clone();
                 militar::reclutamiento::reserva_de_trigo(&mr, self.trigo_que_come(plaza))
@@ -303,7 +275,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `cerrarAlmacenACiudadanos`: el Gobernador cierra (o abre) a los ciudadanos el sacar del almacén de la plaza al carro.
     fn cerrar_almacen_a_ciudadanos(&mut self, t: Instante, p: &Peticion, plaza: u64, cerrado: bool) -> Result<Vec<u64>, Respuesta> {
         self.plaza_o_rechazo(plaza)?;
         self.autorizar_en_plaza(p, plaza, None)?;
@@ -317,8 +288,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `cerrarReclutamientoACiudadanos` (2026-11-10, decisión del autor): el Gobernador o un General cierra (o abre) a los ciudadanos que no residen en la plaza el reclutar escuadras
-    /// nuevas en ella. Cerrado, solo reponen las que ya tienen allí, como antes del 2026-11-10.
     fn cerrar_reclutamiento_a_ciudadanos(&mut self, t: Instante, p: &Peticion, plaza: u64, cerrado: bool) -> Result<Vec<u64>, Respuesta> {
         self.plaza_o_rechazo(plaza)?;
         self.autorizar_en_plaza(p, plaza, None)?;
@@ -332,8 +301,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `cargarCaravana` (Movimiento_Ejercitos §9): `min(pedido, espacio, existencias de la plaza)`, sin reserva de trigo (es mercancía, como la del reparto automático). El espacio es
-    /// su capacidad efectiva (con «Carga Ampliada» de su origen) menos lo que ya lleva, sin pasar del hueco que le queda a la columna (5G-a-4).
     #[allow(clippy::too_many_arguments)]
     fn cargar_caravana(&mut self, t: Instante, p: &Peticion, ejercito: u64, caravana: u64, plaza: u64, recurso: Recurso, cantidad: Mil) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
@@ -354,12 +321,10 @@ impl Nucleo {
         if !p.admin && !self.en_la_puerta_de_plaza(a, aqui) {
             return Err(rechazo(rechazos::ASENTAMIENTO_FUERA_DE_LA_PUERTA, "la columna no está a la puerta de la plaza".into()));
         }
-        // «Donde pueda repostar» (duda 3 de 5G-a, cerrada en 5D): la plaza propia, o la de una aliada o vasalla que abre su almacén a los aliados (`permiteReabastecerAliados`), como `repostar`.
         if faccion != Some(a.faccion) && !self.abre_su_almacen_a(plaza, faccion) {
             return Err(rechazo(rechazos::CARAVANA_PLAZA_AJENA, "esa plaza no abre su almacén a esta columna".into()));
         }
         let existencias = a.economia.almacen.cantidad(recurso);
-        // El hueco de verdad (5G-a-4): el de la caravana, sin pasar del que le queda a la columna, cuyo carro común puede estar usando ya parte del de sus adjuntas.
         let libre_columna = self.capacidad_de_carga(ejercito).unwrap_or(0) - total(&self.estado.ejercitos[&ejercito].columna.carga);
         let c = &self.estado.comercio.flota[i];
         let espacio = (self.capacidad_de_caravana(c) - c.carga_total()).min(libre_columna);
@@ -379,8 +344,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `reclamarCaravana` (Movimiento_Ejercitos §9): solo la Caravana de Fundación que vuelve sola a su origen, en mundo abierto (`Nucleo::reclamar_fundacion`, 5G-b). Una caravana comercial nunca
-    /// se reclama (`caravana.no_reclamable`).
     fn reclamar_caravana(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: u64, politica: militar::columna::Politica) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         self.autorizar_heroe(p, heroe, false)?;
@@ -394,10 +357,6 @@ impl Nucleo {
         Err(Respuesta::rechazo(rechazos::CARAVANA_NO_RECLAMABLE, "solo se reclama la Caravana de Fundación que vuelve sola a su origen", v))
     }
 
-    /// `soltarCaravana` (Movimiento_Ejercitos §9, canon 3.13.7): solo **dentro** de una plaza, la plaza dentro de la cual está la columna (entró con todo y el héroe que la orden nombra está
-    /// dentro con ella). Fuera, a la puerta o en mundo abierto, se rechaza (decisión del autor 5G-a-5). La caravana queda aparcada allí (en una plaza de su Facción; la carga sigue a los
-    /// carros; en su origen vuelve a la flota, entrada 84 de 2026-12-02) y, si era la última y la columna es la que un residente conserva en su residencia para llevarla, la columna se deshace como al entrar sin
-    /// caravanas.
     fn soltar_caravana(&mut self, t: Instante, p: &Peticion, ejercito: u64, caravana: u64, heroe: u64) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -430,7 +389,6 @@ impl Nucleo {
         if self.estado.asentamientos.get(&origen).map(|o| o.faccion) != Some(self.plaza_o_rechazo(plaza)?.faccion) {
             return Err(rechazo(rechazos::CARAVANA_PLAZA_AJENA, "una caravana solo se suelta en una plaza de su Facción".into()));
         }
-        // Quién de la columna está dentro de la plaza con ella (la columna entra con su gente y ya no está en el mapa).
         let dentro: Vec<u64> = e
             .columna
             .participantes

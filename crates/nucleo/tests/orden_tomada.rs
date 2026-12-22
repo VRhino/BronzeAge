@@ -1,6 +1,3 @@
-//! Las órdenes sobre una plaza tomada por los rebeldes (Orden_Publico §10): lo que se rechaza con `orden.plaza_tomada`, lo que sigue valiendo, volver a la base, lo que corta el encargo
-//! recurrente y que la conquista borra el estado. Sobre el artefacto de mundo real; se omiten si no está. Las transiciones (quedar tomada, retomar) están en las pruebas de `nucleo/tomada.rs`.
-
 mod comun;
 
 use asentamiento::asentamiento::Tomada;
@@ -36,7 +33,6 @@ fn tomada() -> Option<Tomada> {
     Some(Tomada { desde: 0, suelo_poblacion: 10, nivel_reservado: 1 })
 }
 
-/// Dos plazas de la Facción 1: `a` (de «rey», Gobernador, Tesorero y Maestro de Obras, dentro de ella y con su carro cargado) y `b` (de «rey_b»); `eli`, de la Facción 1 sin residencia.
 struct E {
     n: Nucleo,
     a: u64,
@@ -87,14 +83,12 @@ impl E {
         assert!(r.aceptada(), "{r:?}");
         r
     }
-    /// El código con que se rechaza la orden, o `None` si se acepta.
     fn codigo(&mut self, actor: &str, c: Comando) -> Option<&'static str> {
         match self.orden(actor, c).resultado {
             Resultado::Rechazada { codigo, .. } => Some(codigo),
             _ => None,
         }
     }
-    /// Retoca el estado (el núcleo se recupera de su foto con el cambio).
     fn retocar(&mut self, m: &M, retocar: impl FnOnce(&mut Estado)) {
         let (n, dir) = retocado(m, &self.n, retocar);
         (self.n, self._dir) = (n, Some(dir));
@@ -104,7 +98,6 @@ impl E {
     }
 }
 
-/// La administración de la plaza `a` (con `b` por la otra punta de los trueques): lo que el Gobernador, el Tesorero o el Maestro de Obras ordenan sobre ella.
 fn administracion(a: u64, b: u64, rey: u64, car: u64) -> Vec<(&'static str, Comando)> {
     use asentamiento::catalogo::Tipo;
     use asentamiento::poblacion::PoliticaAlimentaria;
@@ -170,17 +163,14 @@ fn en_una_plaza_tomada_se_entra_y_se_sale_se_deja_comida_y_el_residente_se_muda_
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (a, b, rey, eli) = (e.a, e.b, e.rey, e.eli);
-    // El carro del Gobernador, con comida y con madera, antes de que la tomen.
     e.ok("rey", Comando::CargarDePlaza { heroe: rey, asentamiento: a, recurso: Trigo, cantidad: 50_000 });
     e.ok("rey", Comando::CargarDePlaza { heroe: rey, asentamiento: a, recurso: Madera, cantidad: 20_000 });
     e.tomar(m, a);
     assert_eq!(e.codigo("rey", Comando::DejarEnPlaza { heroe: rey, asentamiento: a, recurso: Madera, cantidad: 20_000 }), Some(rechazos::ORDEN_PLAZA_TOMADA), "la madera no");
     e.ok("rey", Comando::DejarEnPlaza { heroe: rey, asentamiento: a, recurso: Trigo, cantidad: 50_000 });
-    // Salir con lo propio vale; sacar algo del almacén al salir, no; y se vuelve a entrar.
     let con_carga = Comando::SalirAlMundo { asentamiento: a, heroe: rey, escuadras: vec![], carga: vec![(Madera, 10_000)] };
     assert_eq!(e.codigo("rey", con_carga), Some(rechazos::ORDEN_PLAZA_TOMADA));
     e.ok("rey", Comando::SalirAlMundo { asentamiento: a, heroe: rey, escuadras: vec![], carga: vec![] });
-    // Guarnecerla desde su puerta vale.
     let puerta = e.n.estado().asentamientos[&a].posicion;
     let t = e.n.ahora();
     let ejercito = e.n.crear_ejercito(t, "rey", 1, Punto::new(puerta.x + 1_000, puerta.y), 500, 100_000).unwrap();
@@ -188,7 +178,6 @@ fn en_una_plaza_tomada_se_entra_y_se_sale_se_deja_comida_y_el_residente_se_muda_
     e.ok("admin", Comando::DarEscuadra { heroe: lider, tropa: Tropa::EspadachinesBronce, cantidad: 10 });
     e.ok("rey", Comando::Guarnecer { asentamiento: a, heroe: lider });
     e.ok("rey", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: rey });
-    // Mudarse: a otra plaza de la Facción, sí; a la tomada, no.
     assert_eq!(e.codigo("eli", Comando::CambiarResidencia { heroe: eli, asentamiento: a }), Some(rechazos::ORDEN_PLAZA_TOMADA));
     e.ok("eli", Comando::CambiarResidencia { heroe: eli, asentamiento: b });
 }
@@ -218,7 +207,6 @@ fn volver_a_la_base_se_rechaza_a_una_plaza_tomada_o_con_levantamiento_convocado_
     }
 }
 
-/// A (Facción 1) asedia a B (Facción 2) con `retocar(estado, B)` aplicado, y sigue hasta el fin de la convocatoria. Devuelve el núcleo, la B y el héroe del ejército.
 fn asedio(m: &M, retocar: impl FnOnce(&mut Estado, u64)) -> (Nucleo, u64, u64, tempfile::TempDir) {
     let mut n = Nucleo::nuevo(arranque(m));
     let pa = sitio_rico(&n, &m.0, 0, 1);
@@ -273,7 +261,6 @@ fn un_encargo_recurrente_que_cargaba_en_una_plaza_tomada_termina_sin_sacar_nada_
     e.ok("admin", Comando::AnadirAnimal { caravana: car, carro: 0, animal: comercio::caravana::Animal::Buey });
     e.ok("admin", Comando::TerminarCaravana { caravana: car });
     let hay = e.n.economia(a).unwrap().almacen.cantidad(asentamiento::Recurso::Estano);
-    // Espera existencias que no hay: reintenta cada minuto.
     let pide = comercio::encargo::Parada { recoger: vec![comercio::encargo::LineaRecoger { recurso: asentamiento::Recurso::Estano, cantidad: hay + 30_000, precio_max: None }], esperar_existencias: true, ..Default::default() };
     e.ok("admin", Comando::EncargarCaravana { caravana: car, destino: e.b, modo: comercio::encargo::Modo::Ruta, salir_en: None, en_origen: pide, en_destino: Default::default(), mas: vec![] });
     assert_eq!(e.n.caravana(car).unwrap().estado, comercio::caravana::EstadoCaravana::Esperando);

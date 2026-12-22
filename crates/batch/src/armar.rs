@@ -1,5 +1,3 @@
-//! Monta el `Informe` del sistema «mundo y territorio» con las medidas de la simulación.
-
 use crate::fondo;
 use crate::geo::{Cargado, Geo, ANILLOS};
 use crate::medidas::{self as md, pct, Malla, Plaza, PLAZAS_POR_FOCO};
@@ -9,7 +7,6 @@ use informe::{Anomalia, Capa, Causa, Circulo, Grafico, Informe, Mapa, Metrica, P
 use std::collections::BTreeMap;
 use std::time::Duration;
 
-/// Redondeo a 3 decimales: el JSON queda estable y legible.
 pub(crate) fn r3(v: f64) -> f64 {
     (v * 1000.0).round() / 1000.0
 }
@@ -51,7 +48,6 @@ pub(crate) fn parametro(nombre: &str, valor: impl ToString) -> Parametro {
     Parametro { nombre: nombre.into(), valor: valor.to_string() }
 }
 
-/// Fecha de hoy (UTC) como `AAAA-MM-DD`.
 pub fn hoy() -> String {
     let dias = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() / 86_400) as i64;
     let z = dias + 719_468;
@@ -65,7 +61,6 @@ pub fn hoy() -> String {
     format!("{:04}-{m:02}-{d:02}", yoe + era * 400 + (m <= 2) as i64)
 }
 
-/// Todo lo medido, listo para montar.
 pub struct Entrada<'a> {
     pub c: &'a Cargado,
     pub geo: &'a Geo,
@@ -73,7 +68,6 @@ pub struct Entrada<'a> {
     pub corrida: &'a Corrida,
     pub malla: &'a Malla,
     pub determinismo: Option<bool>,
-    /// Tiempo de pared de todo el escenario, hasta antes de montar el informe.
     pub pared_total: Duration,
 }
 
@@ -151,14 +145,10 @@ fn parametros(x: &Entrada) -> Vec<Parametro> {
     ]
 }
 
-// ───────────────────────────── Métricas ─────────────────────────────
-
-/// 1, 2 y 3: lo que las reglas prohíben.
 fn invariantes(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     let (minima, ajenas) = md::separacion_y_zonas_ajenas(&x.corrida.nucleo, plazas);
     let excl = x.corrida.nucleo.estado().reglas.territorio.exclusion_campamento;
     let cerca = md::cerca_de_campamento(plazas, x.geo, excl);
-    // El umbral es el de las reglas (revisión del 2026-11-29, hallazgo 28: estaba escrito a mano en 30 u y la regla vale 60 desde el 2026-11-23).
     let separacion = x.corrida.nucleo.estado().reglas.territorio.separacion_plazas as f64 / 1000.0;
     vec![
         metrica("separacion_min", "Distancia mínima entre plazas", "u", min(separacion), minima, "Doc 1.0a (separación entre plazas)", &format!("Mínimo sobre todos los pares de plazas al final de la simulación. Invariante: el núcleo rechaza fundar a menos de {separacion} u de otra plaza.")),
@@ -175,7 +165,6 @@ fn invariantes(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     ]
 }
 
-/// 4, 5 y 6: cuántas fundaciones, cuánto tardan y cómo de buenos son los sitios.
 fn fundaciones(x: &Entrada) -> Vec<Metrica> {
     let reg = &x.corrida.reg;
     let facciones = x.corrida.facciones as usize;
@@ -204,7 +193,6 @@ fn fundaciones(x: &Entrada) -> Vec<Metrica> {
     v
 }
 
-/// 7: piedra y bosque al alcance de la zona máxima.
 fn recursos_en_la_zona(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     let (sin_piedra, sin_bosque) = md::sin_recursos_en_zona_maxima(&x.corrida.nucleo, plazas, x.geo);
     vec![
@@ -213,7 +201,6 @@ fn recursos_en_la_zona(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     ]
 }
 
-/// Lo que la economía real de las plazas deja al territorio: cuántas sobreviven y qué techo de zona alcanzan (informativas).
 fn vida_de_las_plazas(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     let reg = &x.corrida.reg;
     let fundadas = reg.fundaciones.len();
@@ -229,7 +216,6 @@ fn vida_de_las_plazas(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     ]
 }
 
-/// Ocupación del bosque.
 fn bosque(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     let n = &x.corrida.nucleo;
     let (mayor, llenas) = md::mayor_fraccion_y_masas_llenas(n, plazas, x.geo);
@@ -241,7 +227,6 @@ fn bosque(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     ]
 }
 
-/// 11: fronteras y área perdida.
 fn fronteras(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     let n = &x.corrida.nucleo;
     let (media, maximo) = md::contactos(n, plazas);
@@ -254,7 +239,6 @@ fn fronteras(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     ]
 }
 
-/// 12: plazas por campamento y saturación del foco.
 fn reparto(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     let campamentos = x.geo.campamentos.len();
     let mut total = vec![0usize; campamentos];
@@ -272,7 +256,6 @@ fn reparto(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     ]
 }
 
-/// 13: cobertura de los metales por anillo, y su gráfico.
 fn metales(x: &Entrada, plazas: &[Plaza]) -> (Vec<Metrica>, Grafico) {
     let (cob, por_anillo) = md::cobertura_de_metales(&x.corrida.nucleo, plazas, x.geo);
     let total: usize = por_anillo.iter().sum();
@@ -298,7 +281,6 @@ fn metales(x: &Entrada, plazas: &[Plaza]) -> (Vec<Metrica>, Grafico) {
     (v, g)
 }
 
-/// 14: rendimiento.
 fn rendimiento(x: &Entrada) -> Vec<Metrica> {
     let c = x.corrida;
     let dias = x.e.dias.max(1) as f64;
@@ -310,8 +292,6 @@ fn rendimiento(x: &Entrada) -> Vec<Metrica> {
         metrica("viabilidad_tiempo", "Tiempo en `viabilidad`", "s", INFO, Some(c.reg.viab_tiempo.as_secs_f64()), "Fase 6 (rendimiento)", "Suma de lo que tardaron esas llamadas (informativa)."),
     ]
 }
-
-// ───────────────────────────── Gráficos y mapa ─────────────────────────────
 
 fn fundadas_por_dia(x: &Entrada) -> Grafico {
     let fundaciones = &x.corrida.reg.fundaciones;
@@ -354,7 +334,6 @@ fn mapa(x: &Entrada, plazas: &[Plaza]) -> Mapa {
             capa("Campamentos de mercenarios", "#16a34a", vec![], x.geo.campamentos.iter().map(|&p| punto(p)).collect()),
             capa("Estaño", "#c026d3", vec![], x.geo.metales.iter().filter(|m| m.tipo == 0).map(|m| punto(m.p)).collect()),
             capa("Oro", "#facc15", vec![], x.geo.metales.iter().filter(|m| m.tipo == 1).map(|m| punto(m.p)).collect()),
-            // Capas sin geometría: solo explican los colores del fondo (los dibuja `fondo`, un píxel por celda).
             capa("Piedra (píxel)", &hex(fondo::PIEDRA), vec![], vec![]),
             capa("Parcela de bosque (píxel)", &hex(fondo::PARCELA), vec![], vec![]),
             capa("Bosque", &hex(fondo::BOSQUE), vec![], vec![]),
@@ -367,7 +346,6 @@ fn mapa(x: &Entrada, plazas: &[Plaza]) -> Mapa {
     }
 }
 
-/// Anomalías automáticas: las violaciones de invariante (métricas 1, 2 y 3) y el determinismo, como en los demás informes (revisión del motor, 2026-11-29, hallazgo 84).
 fn anomalias(metricas: &[Metrica]) -> Vec<Anomalia> {
     metricas
         .iter()

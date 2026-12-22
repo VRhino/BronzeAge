@@ -1,7 +1,3 @@
-//! Los 47 tipos de recurso de un almacén (`RECURSOS_TIPO`, Economia_Construccion §2): los 29 de siempre, los nueve de la comida de la tanda 69
-//! (harina, pan, carne, leche, queso, uva, aceituna, vino y aceite, 2026-11-08), los tres de las zonas húmedas (cebada, cerveza y sésamo,
-//! 2026-11-09), el aceite de sésamo (Economia_Construccion §2, 2026-11-12) y los cinco materiales raros (Economia_Construccion §5.2).
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Recurso {
     Madera,
@@ -33,7 +29,6 @@ pub enum Recurso {
     ChatarraCobre,
     ChatarraBronce,
     ChatarraHierro,
-    // Al final (la foto guarda el recurso por su posición): la comida de la tanda 69.
     Harina,
     Pan,
     Carne,
@@ -42,15 +37,11 @@ pub enum Recurso {
     Uva,
     Aceituna,
     Vino,
-    /// El aceite de oliva («Aceite de oliva»; el id sigue siendo `aceite`, Economia_Construccion §2).
     Aceite,
-    // Los cultivos de las zonas húmedas (2026-11-09).
     Cebada,
     Cerveza,
     Sesamo,
-    /// El aceite de sésamo, el recurso 42 (Economia_Construccion §2): el de la receta de sésamo de la Prensa.
     AceiteSesamo,
-    // Los materiales raros de los extractores (Economia_Construccion §5.2).
     Alumbre,
     CobreArsenical,
     CasiteritaPura,
@@ -60,10 +51,8 @@ pub enum Recurso {
 
 use Recurso::*;
 
-/// Cuántos recursos hay: el tamaño de todo lo que guarda una cantidad por recurso.
 pub const N: usize = 47;
 
-/// Todos los recursos, en el orden del enum (el índice de `Recurso as usize`).
 pub const TODOS: [Recurso; N] = [
     Madera, Piedra, Trigo, Cobre, Estano, Oro, Piel, Hierro, LingoteCobre, LingoteEstano, LingoteBronce, LingoteHierro, Cuero, CueroCurtido,
     CueroCalidad, ArmaMadera, ArmaCobre, ArmaBronce, ArmaBronceCalidad, ArmaHierro, ArmaHierroCalidad, ArmaduraBasica, ArmaduraIntermedia,
@@ -84,7 +73,6 @@ impl Recurso {
         self as usize
     }
 
-    /// Nombre de los datos de Mechanics (`"lingoteCobre"`).
     pub fn nombre(self) -> &'static str {
         NOMBRES[self.indice()]
     }
@@ -94,7 +82,6 @@ impl Recurso {
     }
 }
 
-/// Lo que cuesta algo: recurso y cantidad en milésimas.
 pub type Costo = Vec<(Recurso, base::Mil)>;
 
 pub fn sumar(carga: &mut std::collections::BTreeMap<Recurso, base::Mil>, r: Recurso, n: base::Mil) {

@@ -1,6 +1,3 @@
-//! El batch de «política y Facciones» sobre el artefacto real; se omite si no está generado. Un escenario corto (seis plazas, dos días) con los invariantes de la política
-//! y del combate, la reproducción del azar y la foto ida y vuelta.
-
 use batch::{artefacto_en, cargar, carpeta_por_defecto, politica, semaforo, Cargado, EscenarioPolitica, Informe, Semaforo};
 use std::sync::OnceLock;
 
@@ -29,7 +26,6 @@ fn medida(i: &Informe, id: &str) -> f64 {
     i.metricas.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("falta «{id}»")).medido.unwrap_or_else(|| panic!("«{id}» sin medir"))
 }
 
-/// El informe sin lo que depende del reloj de pared (fecha y tiempos), para comparar dos ejecuciones.
 fn sin_tiempos(mut i: Informe) -> String {
     i.fecha.clear();
     for m in i.metricas.iter_mut().filter(|m| ["pared_total", "pared_corrida", "cpu_por_dia"].contains(&m.id.as_str())) {
@@ -51,7 +47,6 @@ fn el_escenario_corto_cumple_los_invariantes_de_la_politica_reproduce_el_azar_y_
         assert_eq!(semaforo(m), Semaforo::Verde, "{}: {:?}", m.id, m.medido);
     }
     assert!(i.anomalias.is_empty(), "{:?}", i.anomalias);
-    // Las Facciones nacen con su orden, sus héroes piden el ingreso y se mudan, y el Gobernador reparte los cargos.
     for id in ["pol_facciones_creadas", "pol_ingresos", "pol_mudanzas", "pol_cargos", "reclutados"] {
         assert!(medida(&i, id) > 0.0, "«{id}» a 0");
     }

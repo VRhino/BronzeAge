@@ -1,10 +1,3 @@
-//! El paquete de relieve (`PaqueteRelieve`, contrato 06 §8): la altura fina de todo el mapa para los clientes 3D. El servidor no lo usa;
-//! lo valida al arrancar para no servir uno roto o de otro mundo, y lo sirve tal cual.
-//!
-//! Reglas (en este orden): se decodifica; hash de la serialización con `hash = ""`; es del artefacto vigente; `paso` y `lado_tesela`
-//! mayores que 0; `columnas` = ⌈ancho / paso⌉ + 1 y `filas` = ⌈alto / paso⌉ + 1; `teselas_x` = ⌈(columnas − 1) / lado⌉ y `teselas_y` igual;
-//! tantas teselas como `teselas_x · teselas_y`; cada altura descomprime a (lado + 1)² u16 y cada agua, si la hay, a ⌈(lado + 1)² / 8⌉ bytes.
-
 use contrato::v1::PaqueteRelieve;
 use prost::Message;
 
@@ -26,7 +19,6 @@ pub enum ErrorRelieve {
     Longitud { tesela: usize, capa: &'static str, esperado: usize, obtenido: usize },
 }
 
-/// Valida el paquete contra el artefacto (`hash_artefacto` y `tamano` en milésimas, los del manifiesto). Devuelve el hash del paquete.
 pub fn validar_relieve(bytes: &[u8], hash_artefacto: &str, tamano: (i64, i64)) -> Result<String, ErrorRelieve> {
     let mut p = PaqueteRelieve::decode(bytes).map_err(|e| ErrorRelieve::Decodificacion(e.to_string()))?;
     let hash = std::mem::take(&mut p.hash);
@@ -39,7 +31,7 @@ pub fn validar_relieve(bytes: &[u8], hash_artefacto: &str, tamano: (i64, i64)) -
     }
     let positivo = |campo, v: u32| if v == 0 { Err(ErrorRelieve::Dimension { campo, esperado: 1, obtenido: 0 }) } else { Ok(v as u64) };
     let (paso, lado) = (positivo("paso", p.paso)?, positivo("lado_tesela", p.lado_tesela)?);
-    let muestras = |m: i64| (m.max(0) as u64).div_ceil(paso) + 1;
+    let muestras = |m: i64| m.max(0).unsigned_abs().div_ceil(paso) + 1;
     let exacto = |campo, esperado: u64, obtenido: u64| if esperado == obtenido { Ok(()) } else { Err(ErrorRelieve::Dimension { campo, esperado, obtenido }) };
     exacto("columnas", muestras(tamano.0), p.columnas as u64)?;
     exacto("filas", muestras(tamano.1), p.filas as u64)?;
@@ -66,12 +58,11 @@ mod pruebas {
     use super::*;
     use contrato::v1::TeselaRelieve;
 
-    /// Un paquete de 10 × 6 u con paso de 0,5 u y teselas de 8 intervalos: 21 × 13 muestras, 3 × 2 teselas.
     fn paquete(hash_artefacto: &str) -> PaqueteRelieve {
         let n = 9 * 9;
         let tesela = |agua: bool| TeselaRelieve {
             altura: zstd::encode_all(vec![7u8; n * 2].as_slice(), 3).unwrap(),
-            agua: if agua { zstd::encode_all(vec![1u8; (n as usize).div_ceil(8)].as_slice(), 3).unwrap() } else { vec![] },
+            agua: if agua { zstd::encode_all(vec![1u8; n.div_ceil(8)].as_slice(), 3).unwrap() } else { vec![] },
         };
         PaqueteRelieve {
             hash: String::new(),

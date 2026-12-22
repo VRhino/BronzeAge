@@ -1,10 +1,3 @@
-//! Relaciones entre Facciones (Diplomacia_Facciones §2.3, §5; Doc 2.3-2.4.1). Una relación es de un **par**: entre dos Facciones hay como mucho **una activa**
-//! de cualquier clase (la guerra cuenta), y las rotas se conservan (la ventana de «guerra tras romper» y la proyección las miran). El almacén indexa la activa
-//! de cada par (decisión 5 del plan), así que las consultas de encuentros, defensa, puerta y visión son O(log n).
-//!
-//! En un vasallaje **A es la señora y B la vasalla**; en una guerra, **A declaró**; la alianza es simétrica. La reputación no vive aquí: las reglas devuelven
-//! los [`Suceso`]s de `comercio::reputacion` que la mueven y el núcleo los aplica. Los trueques que una rebelión expira también son del núcleo.
-
 use crate::faccion::{Derrota, Facciones};
 use crate::tipos::{FaccionId, RelacionId};
 use asentamiento::Recurso;
@@ -26,7 +19,6 @@ pub enum EstadoRelacion {
     Rota,
 }
 
-/// El tributo de un vasallaje: `cantidad_por_minuto` en milésimas de unidad (contrato `Tributo`), repartido entre las plazas de la vasalla (`tributo`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Tributo {
     pub recurso: Recurso,
@@ -34,7 +26,6 @@ pub struct Tributo {
 }
 
 impl Tributo {
-    /// Sin tributo pactado: trigo a 0 por minuto (`proponerRelacion` sin `tributo`).
     pub const POR_DEFECTO: Tributo = Tributo { recurso: Recurso::Trigo, cantidad_por_minuto: 0 };
 }
 
@@ -44,14 +35,11 @@ pub struct RelacionPolitica {
     pub tipo: TipoRelacion,
     pub a: FaccionId,
     pub b: FaccionId,
-    /// Solo en un vasallaje.
     pub tributo: Option<Tributo>,
     pub creada_en: Instante,
     pub estado: EstadoRelacion,
-    /// Solo en una alianza que alguien rompió con `romperRelacion` (o con la traición, Q2).
     pub rota_por: Option<FaccionId>,
     pub rota_en: Option<Instante>,
-    /// En una guerra, la primera Facción que ofreció la paz.
     pub paz_propuesta_por: Option<FaccionId>,
 }
 
@@ -64,7 +52,6 @@ impl RelacionPolitica {
         self.a == f || self.b == f
     }
 
-    /// La otra Facción del par.
     pub fn otra(&self, f: FaccionId) -> FaccionId {
         if self.a == f {
             self.b
@@ -76,57 +63,38 @@ impl RelacionPolitica {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorDiplomacia {
-    /// Una Facción no se relaciona consigo misma.
     MismaFaccion,
-    /// Alguna de las dos Facciones no existe.
     FaccionNoExiste,
-    /// Ya hay una relación activa entre ellas (para declarar la guerra a una aliada, una señora o una vasalla hay que romper antes).
     YaHayRelacion,
     RelacionNoExiste,
-    /// La relación ya está rota.
     NoActiva,
-    /// La paz es de una guerra.
     NoEsGuerra,
-    /// La rebelión es de un vasallaje.
     NoEsVasallaje,
-    /// Esa Facción no está en esa relación.
     NoEsParte,
-    /// Esa Facción ya ofreció la paz; falta la otra.
     YaOfrecioPaz,
-    /// Un vasallaje con una vasalla que ya lo es de otra (una Facción tiene como mucho una señora).
     YaEsVasalla,
-    /// Una guerra no se rompe: se acaba con la paz.
     GuerraNoSeRompe,
-    /// Un vasallaje lo libera la señora; la vasalla solo puede rebelarse.
     SoloLaSenora,
-    /// El acuerdo comercial no se firma ni se acepta con el par en guerra.
     EnGuerra,
-    /// Ya hay un acuerdo comercial firmado entre las dos.
     YaHayAcuerdo,
-    /// No hay acuerdo comercial entre las dos que romper.
     SinAcuerdo,
 }
 
-/// Una guerra recién declarada: una relación por Facción alcanzada (la primera, la del objetivo directo), y las arrastradas por vasallaje.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Guerra {
     pub atacante: FaccionId,
     pub objetivo: FaccionId,
     pub relaciones: Vec<RelacionId>,
-    /// Las Facciones del bando del objetivo que entran en guerra por vasallaje (`GuerraDeclarada.arrastradas_ids`), sin el objetivo.
     pub arrastradas: Vec<FaccionId>,
 }
 
-/// Lo que pasa al declarar la guerra al atacar (§5.4 y Q2): la guerra, la alianza que se rompió si era una traición, y la reputación.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Declaracion {
     pub guerra: Guerra,
-    /// Q2: la alianza con el objetivo que la traición rompió.
     pub alianza_rota: Option<RelacionId>,
     pub sucesos: Vec<(FaccionId, Suceso)>,
 }
 
-/// Lo que deja una rebelión (§5.5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rebelion {
     pub senora: FaccionId,
@@ -135,7 +103,6 @@ pub struct Rebelion {
     pub sucesos: Vec<(FaccionId, Suceso)>,
 }
 
-/// Lo que deja una vasalla que un tercero conquistó entera (§5.5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct VasallaConquistada {
     pub rota: RelacionId,
@@ -143,7 +110,6 @@ pub struct VasallaConquistada {
     pub senora_anterior: FaccionId,
     pub vasalla: FaccionId,
     pub conquistadora: FaccionId,
-    /// Las relaciones activas entre la vasalla y la conquistadora que se acaban (las guerras).
     pub acabadas: Vec<RelacionId>,
 }
 
@@ -155,14 +121,11 @@ fn par(a: FaccionId, b: FaccionId) -> (FaccionId, FaccionId) {
 pub struct Relaciones {
     por_id: BTreeMap<RelacionId, RelacionPolitica>,
     activa: BTreeMap<(FaccionId, FaccionId), RelacionId>,
-    /// Vasalla → su vasallaje activo: `senora_de` en O(log n) (lo pregunta el paso de minuto de cada plaza por el tributo, 5D).
     senora: BTreeMap<FaccionId, RelacionId>,
-    /// Los acuerdos comerciales firmados (Diseño de comercio y caravanas §4): por par, desde cuándo. Conviven con la relación activa del par (menos con la guerra) y no caducan.
     acuerdos: BTreeMap<(FaccionId, FaccionId), Instante>,
 }
 
 impl Relaciones {
-    /// Reconstruye el almacén y su índice desde una foto.
     pub fn desde(relaciones: impl IntoIterator<Item = RelacionPolitica>) -> Self {
         let mut r = Self::default();
         relaciones.into_iter().for_each(|x| r.insertar(x));
@@ -183,12 +146,10 @@ impl Relaciones {
         self.por_id.get(&id)
     }
 
-    /// Todas, en orden de id (las rotas también).
     pub fn iter(&self) -> impl Iterator<Item = &RelacionPolitica> {
         self.por_id.values()
     }
 
-    /// Las activas, en orden de par.
     pub fn activas(&self) -> impl Iterator<Item = &RelacionPolitica> {
         self.activa.values().map(|id| &self.por_id[id])
     }
@@ -201,69 +162,56 @@ impl Relaciones {
         self.activa_entre(a, b).map(|r| r.tipo)
     }
 
-    /// `estanAliadas`: alianza activa (repostar, «los aliados no se cruzan en combate»).
     pub fn estan_aliadas(&self, a: FaccionId, b: FaccionId) -> bool {
         self.tipo_entre(a, b) == Some(TipoRelacion::Alianza)
     }
 
-    /// `estanEnGuerra`.
     pub fn en_guerra(&self, a: FaccionId, b: FaccionId) -> bool {
         self.tipo_entre(a, b) == Some(TipoRelacion::Guerra)
     }
 
-    /// El acuerdo comercial firmado entre las dos, con su fecha.
     pub fn acuerdo_entre(&self, a: FaccionId, b: FaccionId) -> Option<Instante> {
         self.acuerdos.get(&par(a, b)).copied()
     }
 
-    /// Los acuerdos comerciales de una Facción: con quién y desde cuándo, en orden de par.
     pub fn acuerdos_de(&self, f: FaccionId) -> impl Iterator<Item = (FaccionId, Instante)> + '_ {
         self.acuerdos.iter().filter(move |((a, b), _)| *a == f || *b == f).map(move |(&(a, b), &desde)| (if a == f { b } else { a }, desde))
     }
 
-    /// Todos los acuerdos comerciales, por par, para la foto.
     pub fn acuerdos(&self) -> impl Iterator<Item = (FaccionId, FaccionId, Instante)> + '_ {
         self.acuerdos.iter().map(|(&(a, b), &desde)| (a, b, desde))
     }
 
-    /// `comercian`: misma Facción, acuerdo comercial firmado, alianza o vasallaje (lo que abre rutas, encargos y la vista de las órdenes de las plazas de la otra).
     pub fn comercian(&self, a: FaccionId, b: FaccionId) -> bool {
         a == b || self.acuerdos.contains_key(&par(a, b)) || self.comparten_vision(a, b)
     }
 
-    /// `compartenVision`: alianza **o** vasallaje, en cualquier sentido (también el grupo `aliados` de la puerta).
     pub fn comparten_vision(&self, a: FaccionId, b: FaccionId) -> bool {
         matches!(self.tipo_entre(a, b), Some(TipoRelacion::Alianza | TipoRelacion::Vasallaje))
     }
 
-    /// La señora de `v`, si es vasalla de alguien.
     pub fn senora_de(&self, v: FaccionId) -> Option<FaccionId> {
         self.vasallaje_de(v).map(|r| r.a)
     }
 
-    /// El vasallaje activo de la vasalla `v` (con su tributo).
     pub fn vasallaje_de(&self, v: FaccionId) -> Option<&RelacionPolitica> {
         self.senora.get(&v).map(|id| &self.por_id[id])
     }
 
-    /// Las vasallas de `s`, por id.
     pub fn vasallas_de(&self, s: FaccionId) -> Vec<FaccionId> {
         let mut v: Vec<_> = self.activas().filter(|r| r.tipo == TipoRelacion::Vasallaje && r.a == s).map(|r| r.b).collect();
         v.sort();
         v
     }
 
-    /// Alianzas activas de una Facción: lo que suma el ritmo de su reputación (`Reputacion::con_alianzas`).
     pub fn alianzas_de(&self, f: FaccionId) -> u32 {
         self.activas().filter(|r| r.tipo == TipoRelacion::Alianza && r.incluye(f)).count() as u32
     }
 
-    /// `senorAjeno`: la señora de `f` si es vasalla de alguien que no es `excepto` (su señora propia puede absorberla o fusionarse con ella).
     pub fn senora_ajena(&self, f: FaccionId, excepto: FaccionId) -> Option<FaccionId> {
         self.senora_de(f).filter(|&s| s != excepto)
     }
 
-    /// `validarPar` (§5.2): distintas, las dos existen y sin relación activa de ninguna clase entre ellas.
     pub fn validar_par(&self, facciones: &Facciones, a: FaccionId, b: FaccionId) -> Result<(), ErrorDiplomacia> {
         if a == b {
             return Err(ErrorDiplomacia::MismaFaccion);
@@ -277,7 +225,6 @@ impl Relaciones {
         Ok(())
     }
 
-    /// Que se puede firmar un acuerdo comercial: distintas, las dos existen, no están en guerra y no lo tienen ya. Convive con una alianza o un vasallaje.
     pub fn validar_acuerdo(&self, facciones: &Facciones, a: FaccionId, b: FaccionId) -> Result<(), ErrorDiplomacia> {
         if a == b {
             return Err(ErrorDiplomacia::MismaFaccion);
@@ -294,18 +241,14 @@ impl Relaciones {
         Ok(())
     }
 
-    /// Firma el acuerdo comercial del par, tras [`Relaciones::validar_acuerdo`] (y desde la foto).
     pub fn firmar_acuerdo(&mut self, a: FaccionId, b: FaccionId, ahora: Instante) {
         self.acuerdos.insert(par(a, b), ahora);
     }
 
-    /// Rompe el acuerdo comercial del par, sin reputación (romperlo no es una traición). Devuelve si lo había.
     pub fn romper_acuerdo(&mut self, a: FaccionId, b: FaccionId) -> bool {
         self.acuerdos.remove(&par(a, b)).is_some()
     }
 
-    /// Una relación activa nueva, tras [`Relaciones::validar_par`]. La usan aceptar una propuesta y la administración (`FijarRelacion`, decisión 9:
-    /// `a` es la señora o quien declara, sin propuesta ni reputación).
     #[allow(clippy::too_many_arguments)]
     pub fn crear(&mut self, facciones: &Facciones, id: RelacionId, tipo: TipoRelacion, a: FaccionId, b: FaccionId, tributo: Option<Tributo>, ahora: Instante) -> Result<RelacionId, ErrorDiplomacia> {
         self.validar_par(facciones, a, b)?;
@@ -317,7 +260,6 @@ impl Relaciones {
         Ok(id)
     }
 
-    /// Pasa una relación a `rota` sin reputación (la anexión, la fusión, el desarme, la administración). Devuelve si estaba activa.
     pub fn terminar(&mut self, id: RelacionId) -> bool {
         let Some(r) = self.por_id.get_mut(&id).filter(|r| r.activa()) else { return false };
         r.estado = EstadoRelacion::Rota;
@@ -328,8 +270,6 @@ impl Relaciones {
         true
     }
 
-    /// Las Facciones del bando del objetivo que una guerra de `atacante` arrastraría por vasallaje (§5.4), sin el objetivo y sin mirar si se puede declarar: la señora del objetivo
-    /// (o el objetivo, si no es vasalla) y sus demás vasallas, salvo el propio atacante y las que ya tienen una relación activa con él. Es lo que `guerra.confirmar` enseña.
     pub fn arrastre(&self, atacante: FaccionId, objetivo: FaccionId) -> Vec<FaccionId> {
         let senora = self.senora_de(objetivo).unwrap_or(objetivo);
         let mut bando = vec![senora];
@@ -339,12 +279,8 @@ impl Relaciones {
         bando
     }
 
-    /// `declararGuerra` con el **arrastre por vasallaje** (§5.4): `validarPar(atacante, objetivo)`; el bando es la señora del objetivo (o el objetivo si no es
-    /// vasalla), el objetivo y las demás vasallas de esa señora; nace una guerra `atacante → id` con cada uno salvo el propio atacante y los que ya tienen una
-    /// relación activa con él (el objetivo, si la tuviera, ya hizo fallar `validarPar`). Ids de `ids`, en el orden del bando.
     pub fn declarar_guerra(&mut self, facciones: &Facciones, atacante: FaccionId, objetivo: FaccionId, ahora: Instante, ids: &mut impl FnMut() -> RelacionId) -> Result<Guerra, ErrorDiplomacia> {
         self.validar_par(facciones, atacante, objetivo)?;
-        // El orden de siempre: la señora (si el objetivo es vasalla y se arrastra), el objetivo y las demás vasallas.
         let arrastradas = self.arrastre(atacante, objetivo);
         let senora = self.senora_de(objetivo).filter(|s| arrastradas.contains(s));
         let bando: Vec<FaccionId> = senora.into_iter().chain([objetivo]).chain(arrastradas.iter().copied().filter(|&f| Some(f) != senora)).collect();
@@ -352,8 +288,7 @@ impl Relaciones {
         Ok(Guerra { atacante, objetivo, relaciones, arrastradas })
     }
 
-    /// `ajustesPorGuerraTrasRomper`: declarar la guerra a una Facción con la que el atacante **rompió** una alianza hace menos de la ventana le cuesta reputación.
-    // shortcut: recorre toda la historia de relaciones en cada declaración de guerra (orden rara); un índice por par de la última alianza rota si la historia crece mucho.
+    // shortcut: recorre toda la historia de relaciones en cada declaración de guerra, un índice por par de la última alianza rota si la historia crece mucho.
     pub fn guerra_tras_romper(&self, rr: &ReglasReputacion, atacante: FaccionId, objetivo: FaccionId, ahora: Instante) -> Option<(FaccionId, Suceso)> {
         self.iter()
             .any(|r| {
@@ -366,12 +301,6 @@ impl Relaciones {
             .then_some((atacante, Suceso::GuerraTrasRomperAlianza))
     }
 
-    /// La guerra que declara **toda agresión** (`atacar` con `declaraGuerra`, §5.4) y la orden `declararGuerra`. Con una alianza activa con el objetivo es la
-    /// **traición** de la decisión **Q2** (2026-10-24): rompe la alianza en el acto (`rota_por` = el atacante), cuesta `penalizacionAtacarAliado` (−25) en vez de
-    /// la de romper (−12) y declara la guerra con su arrastre. Sin alianza, la guerra normal, con la penalización de la guerra tras romper si toca. Con un
-    /// vasallaje entre las dos, se rechaza como siempre (`YaHayRelacion`: la vasalla se rebela, la señora libera).
-    /// La traición cuesta **solo** −25 (5A-1, 2026-10-24): no suma además `penalizacionGuerraTrasRomperAlianza` (−15) por la alianza que rompe en ese instante.
-    /// Sí deja `rota_por`/`rota_en`, así que volver a declararle la guerra dentro de la ventana (tras una paz) la cobraría.
     pub fn declarar_al_atacar(&mut self, rr: &ReglasReputacion, facciones: &Facciones, atacante: FaccionId, objetivo: FaccionId, ahora: Instante, ids: &mut impl FnMut() -> RelacionId) -> Result<Declaracion, ErrorDiplomacia> {
         let alianza = self.activa_entre(atacante, objetivo).filter(|r| r.tipo == TipoRelacion::Alianza).map(|r| r.id);
         let Some(alianza) = alianza else {
@@ -402,8 +331,6 @@ impl Relaciones {
         }
     }
 
-    /// `proponerPaz` (§5.4): por cada guerra; la primera Facción que la ofrece queda en `paz_propuesta_por`; cuando la ofrece la otra, la guerra pasa a `rota`
-    /// (firmada). Devuelve si se firmó.
     pub fn proponer_paz(&mut self, id: RelacionId, faccion: FaccionId) -> Result<bool, ErrorDiplomacia> {
         let g = self.activa_mut(id)?;
         if g.tipo != TipoRelacion::Guerra {
@@ -422,9 +349,6 @@ impl Relaciones {
         }
     }
 
-    /// `romperRelacion` (§5.5): una guerra no; una alianza la rompe cualquiera de las dos (`penalizacionRomperAlianza` a quien rompe, y queda `rota_por`/`rota_en`);
-    /// un vasallaje, solo la señora (`bonusLiberarVasalloVoluntario` para ella).
-    /// Romper o rebelarse sobre una relación ya rota se rechaza con `NoActiva` (5A-6, 2026-10-24; el TypeScript no lo miraba y volvía a cobrar la reputación).
     pub fn romper(&mut self, id: RelacionId, iniciador: FaccionId, ahora: Instante) -> Result<Vec<(FaccionId, Suceso)>, ErrorDiplomacia> {
         let r = self.activa_mut(id)?;
         if r.tipo == TipoRelacion::Guerra {
@@ -447,8 +371,6 @@ impl Relaciones {
         }
     }
 
-    /// `rebelionVasallo` (§5.5): el vasallaje pasa a `rota`, `penalizacionRebelionParaSenora` a la señora y la vasalla **declara la guerra** a la señora, con el
-    /// arrastre (a sus demás vasallas también). Los trueques activos entre plazas de las dos pasan a expirados sin penalización: eso lo hace el núcleo.
     pub fn rebelion(&mut self, facciones: &Facciones, id: RelacionId, ahora: Instante, ids: &mut impl FnMut() -> RelacionId) -> Result<Rebelion, ErrorDiplomacia> {
         let r = self.activa_mut(id)?;
         if r.tipo != TipoRelacion::Vasallaje {
@@ -460,8 +382,6 @@ impl Relaciones {
         Ok(Rebelion { senora, vasalla, guerra, sucesos: vec![(senora, Suceso::RebelionParaSenora)] })
     }
 
-    /// **Señor desarmado** (`liberarVasallosDeSenoresDesarmados`): al perder `senora` su última plaza, todos sus vasallajes activos pasan a `rota`, sin
-    /// reputación ni guerra (evento `diplomacia.vasallo_liberado` por cada uno). Devuelve `(relación, vasalla)`.
     pub fn liberar_vasallas_de(&mut self, senora: FaccionId) -> Vec<(RelacionId, FaccionId)> {
         let liberadas: Vec<_> = self.activas().filter(|r| r.tipo == TipoRelacion::Vasallaje && r.a == senora).map(|r| (r.id, r.b)).collect();
         liberadas.iter().for_each(|&(id, _)| {
@@ -470,11 +390,6 @@ impl Relaciones {
         liberadas
     }
 
-    /// **Vasalla conquistada por un tercero** (`pasarVasallasConquistadas`, §5.5): si `vasalla` no tiene plazas (lo sabe el núcleo) y su derrota es de una
-    /// Facción que existe y no es su señora, su vasallaje pasa a `rota` y nace uno de la conquistadora con el **mismo tributo** (id `nueva`); las relaciones
-    /// activas entre la vasalla y la conquistadora se acaban. Sin reputación. Va justo después del desarme del señor, en el instante de la caída (C7); el
-    /// núcleo lo llama también cuando una vasalla sin plazas acepta otra señora (Diplomacia §12: `derrotadaPor` no caduca mientras no tenga plaza).
-    /// Se acaba **cualquier** relación activa del par, no solo las guerras como en el TypeScript (5A-3, 2026-10-24): nunca quedan dos activas en el mismo par.
     pub fn pasar_vasalla_conquistada(&mut self, facciones: &Facciones, vasalla: FaccionId, ahora: Instante, nueva: RelacionId) -> Option<VasallaConquistada> {
         let Some(Derrota::Por(conquistadora)) = facciones.get(vasalla)?.derrota else { return None };
         if conquistadora == vasalla {
@@ -493,10 +408,7 @@ impl Relaciones {
         Some(VasallaConquistada { rota: v.id, nueva, senora_anterior: v.a, vasalla, conquistadora, acabadas })
     }
 
-    /// **Defender al vasallo** (`ajustesPorDefensaDeVasallo`, §5.9): por cada señora de `vasalla`, `DefenderVasallo` si algún héroe suyo defendió (`presentes`)
-    /// y ganó el defensor; `NoDefenderVasallo` si no estuvo y ganó el atacante; nada en los otros casos.
     pub fn defensa_de_vasallo(&self, vasalla: FaccionId, presentes: &BTreeSet<FaccionId>, gano_el_defensor: bool) -> Vec<(FaccionId, Suceso)> {
-        // Una vasalla tiene como mucho una señora: la del índice (hallazgo 60).
         self.senora_de(vasalla)
             .into_iter()
             .filter_map(|s| match (presentes.contains(&s), gano_el_defensor) {
@@ -507,7 +419,6 @@ impl Relaciones {
             .collect()
     }
 
-    /// El vasallaje cuya señora es `origen` pasa a `destino` (el traslado). Mantiene el id y el tributo.
     pub(crate) fn cambiar_senora(&mut self, id: RelacionId, destino: FaccionId) {
         let r = self.por_id.get_mut(&id).expect("existe");
         self.activa.remove(&par(r.a, r.b));
@@ -518,14 +429,11 @@ impl Relaciones {
 
 #[cfg(test)]
 pub(crate) mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/{vasallaConquistada,reputacionVasallos}.test.ts` y de las reglas de `engine/diplomacia.ts` que prueban
-    //! `comandosDiplomacia.test.ts` y `eventosDominioDiplomacia.test.ts`; más Q2.
     use super::*;
     use crate::datos::DIA;
     use crate::faccion::pruebas::con_faccion;
     use comercio::datos::Reglas as ReglasComercio;
 
-    /// Facciones 1..=n, cada una con su Rey `10 × id`.
     pub(crate) fn facciones(n: FaccionId) -> Facciones {
         let mut fs = Facciones::default();
         for id in 1..=n {
@@ -577,7 +485,6 @@ pub(crate) mod pruebas {
 
     #[test]
     fn la_guerra_se_arrastra_por_vasallaje_salvo_a_quien_ya_tiene_relacion() {
-        // 1 señora de 2 y 3; 4 aliada de 3. 4 declara a 2: entra 1 (señora) y 2; 3 no porque ya es aliada de 4.
         let fs = facciones(4);
         let mut rs = Relaciones::default();
         rs.crear(&fs, 1, TipoRelacion::Vasallaje, 1, 2, None, 0).unwrap();
@@ -587,14 +494,12 @@ pub(crate) mod pruebas {
         assert_eq!(g, Guerra { atacante: 4, objetivo: 2, relaciones: vec![101, 102], arrastradas: vec![1] });
         assert!(rs.en_guerra(4, 1) && rs.en_guerra(4, 2) && !rs.en_guerra(4, 3));
         assert_eq!(rs.get(101).unwrap().a, 4, "A es quien declara");
-        // A la señora: todas sus vasallas.
         let fs = facciones(4);
         let mut rs = Relaciones::default();
         rs.crear(&fs, 1, TipoRelacion::Vasallaje, 1, 2, None, 0).unwrap();
         rs.crear(&fs, 2, TipoRelacion::Vasallaje, 1, 3, None, 0).unwrap();
         let g = rs.declarar_guerra(&fs, 4, 1, 5, &mut contador()).unwrap();
         assert_eq!(g.arrastradas, vec![2, 3]);
-        // Con relación activa con el objetivo directo, falla entero.
         assert_eq!(rs.declarar_guerra(&fs, 4, 2, 5, &mut contador()), Err(ErrorDiplomacia::YaHayRelacion));
         assert_eq!(rs.declarar_guerra(&fs, 1, 2, 5, &mut contador()), Err(ErrorDiplomacia::YaHayRelacion), "D4: un vasallaje no se sustituye por la guerra");
     }
@@ -645,7 +550,6 @@ pub(crate) mod pruebas {
 
     #[test]
     fn q2_atacar_a_un_aliado_es_una_traicion() {
-        // 1 aliada de 2; 2 señora de 3. 1 ataca a 2: rompe la alianza, −25 y guerra a 2 y a su vasalla 3.
         let (fs, rr) = (facciones(3), rr());
         let mut rs = Relaciones::default();
         rs.crear(&fs, 1, TipoRelacion::Alianza, 1, 2, None, 0).unwrap();
@@ -657,7 +561,6 @@ pub(crate) mod pruebas {
         assert_eq!(d.guerra.arrastradas, vec![3]);
         assert!(rs.en_guerra(1, 2) && rs.en_guerra(1, 3) && !rs.estan_aliadas(1, 2));
         assert_eq!((rs.get(1).unwrap().rota_por, rs.get(1).unwrap().rota_en), (Some(1), Some(9)));
-        // Atacar a la propia vasalla o a la señora sigue rechazado.
         assert_eq!(rs.declarar_al_atacar(&rr, &fs, 2, 3, 9, &mut contador()), Err(ErrorDiplomacia::YaHayRelacion));
     }
 
@@ -689,7 +592,6 @@ pub(crate) mod pruebas {
     }
 
     fn escenario_conquista(derrota: Option<FaccionId>) -> (Facciones, Relaciones) {
-        // senora 1, vasalla 2, tercero 3 en guerra con la vasalla.
         let mut fs = facciones(3);
         if let Some(d) = derrota {
             fs.registrar_derrota(2, Some(d));
@@ -738,7 +640,6 @@ pub(crate) mod pruebas {
 
     #[test]
     fn una_vasalla_tiene_una_sola_senora_y_el_arrastre_se_ve_sin_declarar() {
-        // 1 señora de 2 y 3; 4 aliada de 3.
         let fs = facciones(5);
         let mut rs = Relaciones::default();
         rs.crear(&fs, 1, TipoRelacion::Vasallaje, 1, 2, None, 0).unwrap();

@@ -1,15 +1,3 @@
-//! El asalto a una caravana con números (Combate §7.1, Doc 3.10): el servidor decide el **tipo** por la zona donde está la caravana en el
-//! instante del ataque, el atacante tira **una** vez contra una cifra de defensa, y las consecuencias para el dueño (carros y carga) salen del
-//! tipo. No hay captura del 50 % ni inmunidad: los carros no cambian de manos en el mundo, solo la carga.
-//!
-//! - **A, disputa de carros**: fuera de la zona del dueño y de sus aliados. Si gana el atacante, la caravana pierde la mitad de sus carros
-//!   (hacia arriba) con su animal y la carga que llevaban.
-//! - **B, aguante**: dentro de la zona del dueño o de un aliado. La defensa vale ×1,25. Si gana el atacante, el dueño pierde el 70 % de la carga,
-//!   recurso a recurso, y también la mitad de los carros; el 30 % se salva siempre.
-//!
-//! Con Unity (`Batalla_Unity_Ciclo`) la tirada no existe: el servidor manda la modalidad y Unity devuelve los carros perdidos, que entran en
-//! [`aplicar_al_dueno`] con las mismas consecuencias.
-
 use crate::datos::Reglas;
 use crate::resolucion::{aplicar_bajas, ganador_de, poder_de_bando, poder_total, tirada, Baja, Bando, CombateInvalido, Lado, SIN_DUENO};
 use asentamiento::datos::UNO;
@@ -21,20 +9,14 @@ use militar::{Carga, EscuadraId, HeroeId};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modalidad {
-    /// A: disputa de carros.
     Disputa,
-    /// B: aguante.
     Aguante,
 }
 
-/// Dónde está la caravana respecto a las zonas, en el instante del ataque. El polígono lo mira el núcleo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Zona {
-    /// Zona de influencia del dueño o de un aliado suyo (alianza o vasallaje).
     DelDuenoOAliado,
-    /// Zona de un enemigo, de un aliado de un enemigo o de un neutral.
     Ajena,
-    /// Fuera de toda zona.
     Ninguna,
 }
 
@@ -45,24 +27,17 @@ pub fn modalidad_de(zona: Zona) -> Modalidad {
     }
 }
 
-/// La defensa base de una caravana cuando juega Unity: una escuadra de carreteros sin dueño (`BATALLA.tropaCarreteros`: 13 de milicia de
-/// lanceros, poder 26 en el combate con números).
 pub fn carreteros(r: &Reglas, id: EscuadraId, ahora: Instante) -> Escuadra {
     let (tropa, unidades) = r.batalla.carreteros;
     Escuadra::nueva(&r.militar, id, SIN_DUENO, tropa, unidades, None, ahora)
 }
 
-/// Con qué se defiende una caravana, de más a menos protegida (Doc 3.10).
 pub enum Defensa<'a> {
-    /// Nada: los carreteros (`defensaBaseCaravana`, 26: un héroe solo no la vence).
     Base,
-    /// Escolta sin héroe: escuadras cedidas, manejadas por la IA. Sufren bajas.
     Escolta(&'a mut [Escuadra]),
-    /// Adjunta a un ejército: se defiende con su poder. En el acoso de los bandidos el ejército no sufre bajas (Generacion_Del_Mundo §13).
     Ejercito(&'a [Escuadra]),
 }
 
-/// La cifra de defensa (sin la ventaja del tipo): la base o el poder de las escuadras con cohesión.
 pub fn defensa_de(r: &Reglas, d: &Defensa) -> Mil {
     match d {
         Defensa::Base => r.poder.defensa_base_caravana,
@@ -74,19 +49,13 @@ pub fn defensa_de(r: &Reglas, d: &Defensa) -> Mil {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResultadoAsalto {
     pub gana_atacante: bool,
-    /// Poder del atacante con su tirada, y la defensa con la ventaja del tipo.
     pub poder_atacante: Mil,
     pub defensa: Mil,
     pub bajas_atacante: Vec<Baja>,
-    /// Las de la escolta sin héroe; vacío si no la hay.
     pub bajas_escolta: Vec<Baja>,
-    /// Si gana la caravana, los héroes del atacante quedan heridos.
     pub heridos: Vec<HeroeId>,
 }
 
-/// El combate numérico contra una caravana: **una** tirada del atacante contra `defensa × ventajaDeTipo` (×1,25 en B, ×1 en A). Gana el
-/// atacante solo si saca más. Bajas fijas: 5 % al que gana y 25 % al que pierde, escolta incluida; si cae la caravana, su escolta queda a 0 y
-/// vuelve al campamento de su héroe (Doc 5.15.4).
 pub fn resolver_asalto(r: &Reglas, atacante: Bando, defensa: Defensa, modalidad: Modalidad, rng: &mut Rng) -> Result<ResultadoAsalto, CombateInvalido> {
     if atacante.escuadras.iter().all(|e| !e.con_soldados()) && atacante.heroes.is_empty() {
         return Err(CombateInvalido::BandoVacio(Lado::Atacante));
@@ -96,7 +65,6 @@ pub fn resolver_asalto(r: &Reglas, atacante: Bando, defensa: Defensa, modalidad:
     let poder = (poder_de_bando(r, atacante.escuadras, atacante.heroes.len()) as i128 * tirada(r, rng) as i128 / UNO as i128) as Mil;
     let gana = ganador_de(poder, defensa_con_ventaja) == Lado::Atacante;
 
-    // Las bajas fijas no producen chatarra aquí: el botín del asalto es la carga (Combate §7.1).
     let mut sin_uso = Carga::new();
     let n = &r.numericas;
     let (f_atacante, f_escolta) = if gana { (n.bajas_fijas_ganador, n.bajas_fijas_perdedor) } else { (n.bajas_fijas_perdedor, n.bajas_fijas_ganador) };
@@ -114,25 +82,17 @@ pub fn resolver_asalto(r: &Reglas, atacante: Bando, defensa: Defensa, modalidad:
     Ok(ResultadoAsalto { gana_atacante: gana, poder_atacante: poder, defensa: defensa_con_ventaja, bajas_atacante, bajas_escolta, heridos: if gana { vec![] } else { atacante.heroes.to_vec() } })
 }
 
-/// Cuántos carros pierde una caravana de `n`: la mitad, hacia arriba.
 pub fn carros_a_perder(r: &Reglas, n: usize) -> usize {
     (n as i128 * r.numericas.carros_perdidos as i128 + UNO as i128 - 1).div_euclid(UNO as i128) as usize
 }
 
-/// Lo que perdió el dueño.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Perdida {
     pub carros_perdidos: usize,
-    /// La carga perdida: lo que el atacante puede llevarse, hasta lo que le quepa (el resto se destruye).
     pub carga_perdida: Carga,
-    /// No quedan carros: la caravana se elimina (y su escolta vuelve al campamento). Nunca en un aguante.
     pub destruida: bool,
 }
 
-/// Las consecuencias para el dueño cuando **gana el atacante**. `carros` son los índices de los carros perdidos si los dice Unity; sin ellos
-/// (combate con números) se pierden los últimos `carros_a_perder` de la lista, los añadidos más tarde (Combate §7.1). En un **aguante nunca se
-/// pierde el último carro con animal**: si se perderían todos los que tienen, se queda el primero de ellos (o, sin ninguno, el primero de la lista) y lleva el 30 % que
-/// se salva (desde el 2026-11-29; antes se quedaba el primero de la lista aunque no tuviera animal, y la caravana sin tracción no se movía).
 pub fn aplicar_al_dueno(r: &Reglas, flota: &ReglasFlota, caravana: &mut Caravana, modalidad: Modalidad, carros: Option<&[usize]>) -> Result<Perdida, ErrorCaravana> {
     let n = caravana.carros.len();
     let mut indices: Vec<usize> = match carros {
@@ -157,7 +117,6 @@ pub fn aplicar_al_dueno(r: &Reglas, flota: &ReglasFlota, caravana: &mut Caravana
             let carga_perdida = caravana.perder_fraccion_de_carga(r.numericas.carga_perdida_aguante);
             let salvada = caravana.contenido.clone();
             let p = caravana.aplicar_perdida_de_carros(flota, &indices)?;
-            // El 30 % se salva siempre: los carros que se van no se llevan nada más.
             caravana.contenido = salvada;
             Ok(Perdida { carros_perdidos: p.carros_perdidos, carga_perdida, destruida: false })
         }
@@ -236,7 +195,7 @@ mod pruebas {
     #[test]
     fn una_escuadra_de_verdad_gana_a_la_defensa_base_y_sufre_el_cinco_por_ciento() {
         let r = r();
-        let mut a = [escuadra(1, 1, Tropa::MiliciaLanceros)]; // 50,5 > 26 × 1,25 × 1,15 en el peor caso
+        let mut a = [escuadra(1, 1, Tropa::MiliciaLanceros)];
         let res = resolver_asalto(r, Bando { escuadras: &mut a, heroes: &[1] }, Defensa::Base, Modalidad::Aguante, &mut Rng::nuevo(3)).unwrap();
         assert!(res.gana_atacante);
         assert_eq!(res.bajas_atacante, vec![Baja { escuadra: 1, tropa: Tropa::MiliciaLanceros, antes: 25, despues: 24, experiencia: 1_000 }], "round(25 × 0,05) = 1");
@@ -265,7 +224,6 @@ mod pruebas {
         assert_eq!(res.bajas_escolta[0].despues, 20 - 1, "round(20 × 0,05) = 1");
         assert_eq!(res.heridos, vec![1, 2]);
         assert_eq!((res.bajas_escolta[0].experiencia, res.bajas_atacante[0].experiencia), (1_000, 500));
-        // La defensa de la escolta lleva cohesión: 2 escuadras ⇒ ×1,1.
         assert_eq!(res.defensa, poder_total(r, &[escuadra(10, 7, Tropa::ArquerosCompuesto), escuadra(11, 7, Tropa::ArquerosCompuesto)], true));
     }
 
@@ -290,7 +248,6 @@ mod pruebas {
             assert_eq!(c.carros.len(), quedan, "{n} carros");
             assert_eq!(p.carros_perdidos, n - quedan);
             assert_eq!(p.destruida, quedan == 0);
-            // La carga perdida es la de los carros perdidos (proporcional a su capacidad, y la restante se conserva).
             let restante: Mil = c.contenido.values().sum();
             assert_eq!(restante + p.carga_perdida.values().sum::<Mil>(), 1_207_000);
             assert!(c.contenido.values().chain(p.carga_perdida.values()).all(|n| n % 1_000 == 0), "en unidades enteras");
@@ -324,7 +281,6 @@ mod pruebas {
         let p = aplicar_al_dueno(r, &flota(), &mut c, Modalidad::Aguante, None).unwrap();
         assert!(!p.destruida && p.carros_perdidos == 0, "con un carro, la mitad hacia arriba sería el único");
         assert_eq!((p.carga_perdida.get(&Madera), c.carros.len(), c.contenido.get(&Madera)), (Some(&700_000), 1, Some(&300_000)));
-        // Unity tampoco puede quitarlos todos: se queda el primero de la lista.
         let mut c = caravana(3, &[(Madera, 1_000_000)]);
         c.carros[0].tipo = TipoCarro::Reforzado;
         let p = aplicar_al_dueno(r, &flota(), &mut c, Modalidad::Aguante, Some(&[2, 0, 1])).unwrap();
@@ -332,7 +288,6 @@ mod pruebas {
         assert_eq!((c.carros[0].tipo, c.contenido.get(&Madera)), (TipoCarro::Reforzado, Some(&300_000)));
     }
 
-    /// Hallazgo 32: en un aguante se queda el primer carro con animal, no el primero de la lista (que puede no tenerlo).
     #[test]
     fn en_un_aguante_se_queda_el_primer_carro_con_animal() {
         let r = r();

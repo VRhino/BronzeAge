@@ -1,15 +1,4 @@
-//! Las entidades de los ámbitos propios, `HEROE` y `FACCION` (contrato 05 §3, 4H T3b), y el campamento de mercenarios (`CAMPAMENTO`): el héroe con sus escuadras y loadouts, las columnas en que participa, las caravanas que le
-//! tocan, las convocatorias y las batallas en que combate; y de la Facción, sus plazas en resumen, su flota, sus relaciones y tecnologías, sus pueblos y avanzadas (con sus obras),
-//! sus trueques y sus órdenes de mercado; y los campamentos de bandidos. Cada función va del estado del núcleo a la entidad del contrato; [`proyectar`] reúne las de una clase del registro de cambios.
-//! `ADMIN` (T3e) usa estas mismas proyecciones para todo el mundo, con [`Espectador::Admin`].
-//!
-//! Qué ámbito recibe qué lo decide [`super::audiencia`]; aquí solo se dice **qué es** cada cosa en el contrato. Las entidades viajan completas (`reemplaza = true`, decisión 2).
-//!
-//! DUDA: el contrato trae más de lo que el núcleo guarda; hasta que existan sus sistemas, esos campos van a su valor por defecto: la
-//! exploración personal y el titular de una caravana. (El almacén de una avanzada va por recurso desde el 2026-10-27; la clase, la mochila, el almacén de objetos y el equipo
-//! del héroe son los reales desde el 2026-11-12, y su género y su avatar, desde el 2026-11-13.)
-
-use super::{audiencia, batalla, ids, mercenarios, plan, punto, ritmo};
+use super::{audiencia, batalla, ids, mercenarios, plan, punto, ritmo, sin_signo};
 use crate::estado::{Clase, Ejercito};
 use crate::estado_militar::{HeroeNucleo, PlazaRecordada};
 use politica::relaciones::{RelacionPolitica, TipoRelacion};
@@ -38,14 +27,10 @@ use militar::tipos::Carga;
 use pb::entidad::Cuerpo;
 use std::collections::BTreeMap;
 
-/// Una entidad del contrato lista para viajar: su clase, su id y su cuerpo.
 pub type Proyectada = (pb::TipoEntidad, String, Cuerpo);
 
-/// El id del estado de tecnología del mundo en el contrato (una sola entidad).
 pub const ID_ESTADO_TECNOLOGIA: &str = "tecnologia";
 
-/// Quién mira: el héroe de una sesión de jugador (`None` sin héroe) o la administración (`ADMIN`), que lo ve todo sin redactar menos lo que es secreto de cada jugador (los tokens de batalla).
-/// Decide lo que de una entidad depende de quién la mira: las peticiones de una convocatoria y lo que se ve de una batalla.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Espectador {
     Heroe(Option<u64>),
@@ -60,13 +45,10 @@ fn carga(c: &Carga) -> pb::Cantidades {
     cantidades(c.iter().map(|(&r, &n)| (r, n)))
 }
 
-/// El ritmo constante de una cifra que solo cambia a saltos: como no tiene pendiente, su `t0` no importa y vale 0, así que la proyección es una función del estado y no del instante en que se pide.
 pub(super) fn constante(valor: Mil) -> pb::Ritmo {
     ritmo(base::Ritmo::constante(valor, 0))
 }
 
-/// Lo que hay de un recurso, en escalones (la economía va por minuto): con la `tendencia` de una plaza, su neto del último paso de minuto («+N/min») y lo que entró y salió por separado
-/// (mecánica 60); un almacén sin tendencia (el de un pueblo o una avanzada) los lleva a 0.
 pub(super) fn existencia(a: &Almacen, r: Recurso, tendencia: Option<&asentamiento::asentamiento::Tendencia>) -> pb::Existencia {
     let i = r.indice();
     let (neto, producido, consumido, produccion) = tendencia.map_or((0, 0, 0, 0), |t| (t.almacen[i], t.producido[i], t.consumido[i], t.produccion[i]));
@@ -75,12 +57,10 @@ pub(super) fn existencia(a: &Almacen, r: Recurso, tendencia: Option<&asentamient
         capacidad: a.capacidad(r),
         producido_por_minuto: producido,
         consumido_por_minuto: consumido,
-        // Tras recuperar de una foto `produccion` llega a 0 hasta el siguiente paso: entonces vale lo que entró.
         produccion_por_minuto: produccion.max(producido),
     }
 }
 
-/// Las celdas de un anillo de muralla en el contrato (columna, fila y clase).
 pub(super) fn celdas(cs: &[trazado::CeldaMuro]) -> Vec<pb::CeldaMuro> {
     cs.iter()
         .map(|c| pb::CeldaMuro {
@@ -95,33 +75,24 @@ pub(super) fn celdas(cs: &[trazado::CeldaMuro]) -> Vec<pb::CeldaMuro> {
         .collect()
 }
 
-/// El id de la batalla que se juega ahora contra un lugar (la plaza, el pueblo o la avanzada), si la hay: el asedio visible.
 pub(super) fn batalla_sobre(n: &Nucleo, lugar: Ubicacion) -> Option<String> {
     n.batalla_sobre(lugar).map(|b| n.uuid_de_batalla(b.id))
 }
 
-// ───────────────────────────── Héroe, escuadras, loadouts ─────────────────────────────
-
-/// El nombre de un héroe: el que eligió el jugador al crearlo (2026-10-27) o, si no eligió ninguno, «Héroe N».
 pub(super) fn nombre_de_heroe(n: &Nucleo, id: u64) -> String {
     n.estado().militar.nombres.get(&id).cloned().unwrap_or_else(|| format!("Héroe {id}"))
 }
 
-/// El aspecto de un héroe en el contrato (2026-11-13): si es femenino y su avatar, los que eligió al crearlo (o los de por defecto: masculino y piezas vacías).
 pub(super) fn aspecto_de_heroe(n: &Nucleo, id: u64) -> (bool, pb::Avatar) {
     let a = n.estado().militar.aspectos.get(&id).cloned().unwrap_or_default();
     (a.femenino, pb::Avatar { cabeza_id: a.cabeza, pelo_id: a.pelo, barba_id: a.barba, cejas_id: a.cejas })
 }
 
-/// Los atributos de un héroe en el contrato (`atributos_base` del héroe y `atributos_efectivos` del ticket, D16): la base de la clase de su arma más los puntos repartidos.
-/// Lo que da el equipo lo suma Conquest.
 pub(super) fn atributos(r: &militar::Reglas, h: &militar::heroe::Heroe) -> pb::Atributos {
     let a = h.atributos(r);
-    pb::Atributos { fuerza: a.fuerza.max(0) as u32, destreza: a.destreza.max(0) as u32, armadura: a.armadura.max(0) as u32, vitalidad: a.vitalidad.max(0) as u32 }
+    pb::Atributos { fuerza: sin_signo(a.fuerza), destreza: sin_signo(a.destreza), armadura: sin_signo(a.armadura), vitalidad: sin_signo(a.vitalidad) }
 }
 
-/// Las cifras de una pieza forjada como `estadisticas` (D13): los cuatro atributos (`fuerza`, `destreza`, `armadura`, `vitalidad`) y, por tipo de daño, `dano…` y `penetracion…` en
-/// un arma o `defensa…` en una armadura (`danoPerforante`, `defensaContundente`…), más `salud` en una armadura: las cifras de `combate` de su ficha, por la calidad.
 fn estadisticas(c: &Cifras) -> Vec<pb::Estadistica> {
     let e = |nombre: String, valor: i64| pb::Estadistica { nombre, valor };
     let (atributos, por_dano, salud) = match c {
@@ -136,8 +107,6 @@ fn estadisticas(c: &Cifras) -> Vec<pb::Estadistica> {
     v
 }
 
-/// Una pieza en el contrato (`ItemInstancia`): el id del catálogo, el tipo y el precio de su ficha, cuántas y en qué casilla; solo una forjada lleva su id propio (`obj-N`) y sus
-/// cifras (D13). La puesta va con la casilla 0, que no significa nada.
 pub(super) fn pieza(cat: &objetos::Catalogo, p: &Pieza, cantidad: u32, casilla: u32) -> pb::ItemInstancia {
     let ficha = cat.objetos.get(&p.objeto).expect("toda pieza que se guarda es del catálogo (la comprueban meter y equipar)");
     let tipo = match ficha.tipo {
@@ -159,7 +128,6 @@ pub(super) fn pieza(cat: &objetos::Catalogo, p: &Pieza, cantidad: u32, casilla: 
     }
 }
 
-/// Lo que lleva puesto el héroe (`Equipamiento`): en `HEROE`, en el héroe público de la `VISTA` (canon 5.16) y en el ticket.
 pub(super) fn equipamiento(cat: &objetos::Catalogo, e: &Equipo) -> pb::Equipamiento {
     let puesta = |p: &Option<Pieza>| p.as_ref().map(|p| pieza(cat, p, 1, 0));
     pb::Equipamiento {
@@ -173,12 +141,10 @@ pub(super) fn equipamiento(cat: &objetos::Catalogo, e: &Equipo) -> pb::Equipamie
     }
 }
 
-/// Las piezas de la mochila o del almacén de objetos, cada una con su casilla.
 pub(super) fn inventario(cat: &objetos::Catalogo, i: &Inventario) -> Vec<pb::ItemInstancia> {
     i.casillas.iter().map(|(&n, c)| pieza(cat, &c.pieza, c.cantidad, n)).collect()
 }
 
-/// Dónde está un héroe (`UbicacionHeroe`).
 pub(super) fn ubicacion(u: Ubicacion) -> pb::UbicacionHeroe {
     let donde = match u {
         Ubicacion::Asentamiento(a) => pb::ubicacion_heroe::Donde::AsentamientoId(ids::asentamiento(u64::from(a))),
@@ -192,8 +158,6 @@ pub(super) fn ubicacion(u: Ubicacion) -> pb::UbicacionHeroe {
     pb::UbicacionHeroe { donde: Some(donde) }
 }
 
-/// El héroe propio, con su clase (la de su arma), sus atributos sumados, su mochila (`inventario`), su almacén de objetos y su equipo. DUDA: género y avatar por defecto hasta que
-/// Conquest publique su catálogo (decisión 4 del autor); la exploración personal, vacía.
 pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     let e = n.estado();
     let r = &e.reglas.economia.militar;
@@ -225,10 +189,10 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         femenino: aspecto_de_heroe(n, h.heroe.id).0,
         avatar: Some(aspecto_de_heroe(n, h.heroe.id).1),
         nivel: h.heroe.nivel,
-        experiencia_hacia_siguiente_nivel: h.heroe.falta_para_subir(r).max(0) as u64,
-        puntos_de_atributo_sin_gastar: h.heroe.puntos_de_atributo.max(0) as u32,
+        experiencia_hacia_siguiente_nivel: h.heroe.falta_para_subir(r).max(0).unsigned_abs(),
+        puntos_de_atributo_sin_gastar: sin_signo(h.heroe.puntos_de_atributo),
         atributos_base: Some(atributos(r, &h.heroe)),
-        liderazgo_base: h.heroe.liderazgo_base.max(0) as u32,
+        liderazgo_base: sin_signo(h.heroe.liderazgo_base),
         ubicacion: Some(ubicacion(h.heroe.presencia.ubicacion)),
         almacen_personal: Some(carga(&h.almacen_personal)),
         capacidad_almacen_personal: n.estado().reglas.economia.comercio.mercenarios.capacidad_almacen_personal,
@@ -237,9 +201,9 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
             comprado: h.cupo.comprado.iter().map(|(r, &n)| (r.nombre().to_owned(), u32::try_from(n).unwrap_or(u32::MAX))).collect(),
         }),
         racion_en_ms: h.heroe.racion_en,
-        viveres: Some(constante(base::entero_arriba(h.heroe.viveres))), // en unidades enteras: la que se está comiendo sigue hasta acabarse (EE-3)
+        viveres: Some(constante(base::entero_arriba(h.heroe.viveres))),
         bandidos_destruidos_en_ms: e.combate.destruidos.get(&h.heroe.id).cloned().unwrap_or_default(),
-        alijos_abiertos: h.alijos_abiertos.iter().filter_map(|&i| n.alijo(i).map(|a| a.id.clone())).collect(), // los ids del artefacto (6F)
+        alijos_abiertos: h.alijos_abiertos.iter().filter_map(|&i| n.alijo(i).map(|a| a.id.clone())).collect(),
         herido_hasta_ms: h.heroe.herido_hasta,
         volver_a_base_desde_ms: h.volver_a_base_en.map(|u| u + n.estado().reglas.economia.militar.movimiento.volver_a_base),
         desconecta_en_ms: h.heroe.presencia.desconecta_en,
@@ -254,7 +218,7 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         almacen_objetos: inventario(&r.objetos, &h.heroe.almacen_objetos),
         consigna: h.heroe.consigna.iter().zip(0..).map(|(p, n)| pieza(&r.objetos, p, 1, n)).collect(),
         equipamiento: Some(equipamiento(&r.objetos, &h.heroe.equipo)),
-        monedas: h.heroe.monedas.max(0) as u64,
+        monedas: h.heroe.monedas.max(0).unsigned_abs(),
         cupo_guarnicion: u32::try_from(cupo_guarnicion).unwrap_or(0),
         residencia_id: residencia,
         faccion_id: h.faccion.map(ids::faccion),
@@ -268,14 +232,11 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         solicitudes_amistad_recibidas: ids_de_heroes(n, h.heroe.id, |r| &r.recibidas),
         solicitudes_amistad_enviadas: ids_de_heroes(n, h.heroe.id, |r| &r.enviadas),
         bloqueados: ids_de_heroes(n, h.heroe.id, |r| &r.bloqueados),
-        // Su contrato, su ficha entera y su marca, si es mercenario (Mercenarios_Por_Contrato §10).
         ..mercenarios::del_heroe(n, h.heroe.id, true)
     }
 }
 
-/// El grupo para `quien`: las solicitudes pendientes solo las ve su jefe. Cada miembro dice dónde está: la plaza si está dentro, la batalla si combate, o el mapa (sin ninguno de los dos), y
-/// los mercenarios que manda.
-// shortcut: sin la región del mapa (cambiaría con cada paso de una columna y obligaría a re-proyectar el grupo), añadirla si el cliente la pide.
+// shortcut: sin la región del mapa, añadirla si el cliente la pide.
 fn grupo(n: &Nucleo, g: &crate::grupos::Grupo, quien: Espectador) -> pb::Grupo {
     let e = n.estado();
     let miembros = g.miembros.iter().filter_map(|&m| n.heroe(m)).map(|h| {
@@ -306,12 +267,10 @@ fn grupo(n: &Nucleo, g: &crate::grupos::Grupo, quien: Espectador) -> pb::Grupo {
     }
 }
 
-/// Una de las listas de relaciones de `heroe` (amigos, solicitudes o bloqueados) como ids de héroe; los nombres los añade la sesión.
 fn ids_de_heroes(n: &Nucleo, heroe: u64, lista: fn(&crate::social::Relaciones) -> &std::collections::BTreeSet<u64>) -> Vec<String> {
     n.estado().social.get(&heroe).map(|r| lista(r).iter().map(|&h| ids::heroe(h)).collect()).unwrap_or_default()
 }
 
-/// Las llamadas a casa que `heroe` ha de contestar como Líder de la columna a la que va adjunta la caravana, con la pregunta viva.
 fn llamadas_de_caravana(n: &Nucleo, heroe: u64) -> Vec<pb::LlamadaDeCaravana> {
     let e = n.estado();
     let suya = |c: u64| e.columna_de_llamada(c).is_some_and(|columna| e.ejercitos[&columna].columna.lider == heroe);
@@ -319,7 +278,6 @@ fn llamadas_de_caravana(n: &Nucleo, heroe: u64) -> Vec<pb::LlamadaDeCaravana> {
     viva.map(|(&c, l)| pb::LlamadaDeCaravana { caravana_id: ids::caravana(c), llamada_por_heroe_id: ids::heroe(l.por), vence_en_ms: l.vence }).collect()
 }
 
-/// El id de una residencia: la plaza (`as-N`) o el campamento (`camp-N`).
 fn residencia_id(r: Residencia) -> String {
     match r {
         Residencia::Asentamiento(a) => ids::asentamiento(u64::from(a)),
@@ -327,7 +285,6 @@ fn residencia_id(r: Residencia) -> String {
     }
 }
 
-/// Un elemento de la lista de recompensas de una misión en el contrato (Misiones §5): su `tipo`, su `clave` (el recurso, la tropa o el objeto) y su cantidad, en milésimas, en soldados o en piezas.
 fn recompensa_mision(e: &Elemento) -> pb::RecompensaMision {
     let (tipo, clave) = e.clave();
     let cantidad = match *e {
@@ -337,7 +294,6 @@ fn recompensa_mision(e: &Elemento) -> pb::RecompensaMision {
     pb::RecompensaMision { tipo: tipo.into(), clave: clave.into(), cantidad }
 }
 
-/// La recompensa fija de una misión en el contrato: su participación (una de plaza) y su experiencia (una de Facción); la que no toca va a 0.
 fn fija(r: &Recompensa) -> (u64, i64) {
     match r.fija {
         None => (0, 0),
@@ -346,7 +302,6 @@ fn fija(r: &Recompensa) -> (u64, i64) {
     }
 }
 
-/// Las misiones de un dueño (Misiones §5), en el orden del catálogo: las activas con su avance, las cumplidas y las reclamadas. Las que esperan a su previa y las deshabilitadas no viajan.
 pub fn misiones(n: &Nucleo, d: crate::misiones::Dueno) -> Vec<pb::Mision> {
     use crate::misiones::DeDueno;
     let r = &n.estado().misiones.catalogo;
@@ -380,7 +335,6 @@ pub fn misiones(n: &Nucleo, d: crate::misiones::Dueno) -> Vec<pb::Mision> {
         .collect()
 }
 
-/// Una misión recurrente del catálogo en el contrato.
 fn definicion_recurrente(m: &crate::recurrentes::Recurrente) -> pb::DefinicionMisionRecurrente {
     use crate::recurrentes::{Duracion, Tipo};
     let (tipo, limite_semanal) = match m.tipo {
@@ -404,7 +358,6 @@ fn definicion_recurrente(m: &crate::recurrentes::Recurrente) -> pb::DefinicionMi
     }
 }
 
-/// El tablón de misiones recurrentes de una plaza o una Facción (Misiones_Recurrentes §8).
 pub(crate) fn tablon(n: &Nucleo, d: crate::misiones::Dueno) -> Option<pb::Tablon> {
     use crate::recurrentes::{Ambito, EstadoRecurrentes, Progreso, Situacion};
     let t = n.tablon_de(d)?;
@@ -454,8 +407,6 @@ pub(crate) fn tablon(n: &Nucleo, d: crate::misiones::Dueno) -> Option<pb::Tablon
     })
 }
 
-/// La foto del interior de una plaza que el héroe dejó al salir al mundo (Niebla_De_Guerra §4.5): el almacén como cifras fijas (sin capacidad ni tendencia: es lo que había), la cola con su
-/// estado, su nivel y el fin de cada obra (sin sitio en la ciudad, que es de lo vivo) y la guarnición.
 fn interior_recordado(plaza: u64, x: &PlazaRecordada) -> pb::InteriorRecordado {
     pb::InteriorRecordado {
         visto_en_ms: x.visto_en,
@@ -477,7 +428,6 @@ fn interior_recordado(plaza: u64, x: &PlazaRecordada) -> pb::InteriorRecordado {
     }
 }
 
-/// Una escuadra. La que está en la guarnición de una avanzada sale con `avanzada_id` (paridad, 2026-10-27; antes, «en el campamento»).
 pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
     let contenedor = match e.contenedor {
         Contenedor::Campamento => pb::contenedor_escuadron::Donde::Campamento(true),
@@ -501,7 +451,7 @@ pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
         }
         .into(),
         tropa_id: e.tropa.nombre().into(),
-        cantidad: e.cantidad.max(0) as u32,
+        cantidad: sin_signo(e.cantidad),
         nivel: u32::from(e.nivel),
         experiencia: e.experiencia,
         moral: Some(ritmo(e.moral)),
@@ -509,19 +459,16 @@ pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
         contenedor: Some(pb::ContenedorEscuadron { donde: Some(contenedor) }),
         en_guarnicion: e.en_guarnicion,
         reserva_batalla: e.reserva_batalla.map(|b| pb::ReservaBatalla { battle_id: n.uuid_de_batalla(b) }),
-        // shortcut: el precio depende de la residencia (población, edificios, reclutas que crecen) pero solo se vuelve a mandar cuando cambia la escuadra; la orden decide. Tocar las cedidas del héroe al cambiar su residencia si el cliente lo pide.
+        // shortcut: el precio depende de la residencia y solo se vuelve a mandar cuando cambia la escuadra, tocar las cedidas del héroe al cambiar su residencia si el cliente lo pide.
         precio_reponer: Some(n.precio_de_reponer_cedida(e)).filter(|c| !c.is_empty()).map(|c| pb::Cantidades { por_id: c.into_iter().map(|(r, x)| (r.nombre().to_owned(), x)).collect() }),
         ..Default::default()
     }
 }
 
-// ───────────────────────────── Informes de inspección ─────────────────────────────
-
 pub(super) fn avistadas(a: &[Avistada]) -> Vec<pb::GuarnicionInforme> {
-    a.iter().map(|x| pb::GuarnicionInforme { tropa_id: x.tropa.nombre().to_owned(), cantidad: x.cantidad.max(0) as u32, heroe_id: ids::heroe(x.heroe) }).collect()
+    a.iter().map(|x| pb::GuarnicionInforme { tropa_id: x.tropa.nombre().to_owned(), cantidad: sin_signo(x.cantidad), heroe_id: ids::heroe(x.heroe) }).collect()
 }
 
-/// El id de objetivo de un informe de inspección.
 fn objetivo_de_informe(i: &Informe) -> String {
     match i.objetivo {
         Objetivo::Ejercito(x) => ids::ejercito(x),
@@ -530,13 +477,10 @@ fn objetivo_de_informe(i: &Informe) -> String {
     }
 }
 
-/// El id de un informe de inspección en el contrato (uno por héroe y objetivo).
 pub fn id_de_informe(heroe: u64, i: &Informe) -> String {
     ids::informe(heroe, &objetivo_de_informe(i))
 }
 
-/// Lo que un héroe sacó de mirar de cerca (`inspeccionar`): una columna, una caravana o la defensa de una plaza con sus recintos. Lo ve solo quien lo hizo y vale hasta `expira_en_ms`; al caducar,
-/// la sesión lo quita con `QUITA` en su reconciliación siguiente (`sesiones::ambitos`, paridad del 2026-10-27).
 pub fn informe_de_inspeccion(n: &Nucleo, heroe: u64, i: &Informe) -> pb::InformeInspeccion {
     use pb::informe_inspeccion::Contenido as C;
     let objetivo = objetivo_de_informe(i);
@@ -550,7 +494,7 @@ pub fn informe_de_inspeccion(n: &Nucleo, heroe: u64, i: &Informe) -> pb::Informe
                 .map(|h| {
                     let (contratado, ficha_mercenario) = mercenarios::del_informe(n, h.heroe, h.mercenario.as_ref());
                     let suyas = escuadras.iter().filter(|s| s.heroe == h.heroe);
-                    let escuadras = suyas.map(|s| pb::EscuadraQueLleva { tropa_id: s.tropa.nombre().to_owned(), cantidad: s.cantidad.max(0) as u32, nivel: u32::from(s.nivel) }).collect();
+                    let escuadras = suyas.map(|s| pb::EscuadraQueLleva { tropa_id: s.tropa.nombre().to_owned(), cantidad: sin_signo(s.cantidad), nivel: u32::from(s.nivel) }).collect();
                     pb::HeroeInspeccionado { heroe_id: ids::heroe(h.heroe), nivel: h.nivel, herido_hasta_ms: h.herido_hasta, contratado, ficha_mercenario, escuadras }
                 })
                 .collect(),
@@ -575,22 +519,16 @@ pub fn informe_de_inspeccion(n: &Nucleo, heroe: u64, i: &Informe) -> pb::Informe
     }
 }
 
-// ───────────────────────────── Columnas, caravanas, convocatorias, batallas ─────────────────────────────
-
-/// La columna, completa: con lo que persigue, si una batalla la tiene apartada y dentro de qué lugar está. `te_sigue` no va aquí: es de lo ajeno, y lo pone la vista del perseguido
-/// (`vista::Mirada`, en la columna ajena que persigue a una propia).
 pub fn ejercito(n: &Nucleo, e: &Ejercito) -> pb::Ejercito {
     let mut x = super::ejercito_base(e);
     x.version = e.version;
     x.persiguiendo = e.persiguiendo.map(|presa| {
         let es_caravana = crate::estado_comercio::es_entidad_caravana(presa);
         let id = if es_caravana { ids::caravana(crate::estado_comercio::id_de_entidad(presa)) } else { ids::ejercito(presa) };
-        // El destino es el punto de intercepción: el final del plan del perseguidor (sin plan, ya espera en él; paridad P7).
         let destino = e.plan.vertices.last().map_or_else(|| e.posicion_en(n.ahora()), |v| v.p);
         pb::Persecucion { presa_es_caravana: es_caravana, presa_id: id, destino: Some(punto(destino)) }
     });
     x.en_batalla = e.en_batalla;
-    // La marcha forzada solo la ve su dueño: `ejercito_base` (lo que también va a lo ajeno) la deja en false.
     x.marcha_forzada = e.columna.forzada;
     x.caravana_fundacion_id = n.estado().fundacion.de_columna(e.id).map(ids::caravana);
     x.fundacion_pendiente_hasta_ms = n.estado().fundacion.pendientes.get(&e.id).map(|p| p.vence);
@@ -606,8 +544,6 @@ pub fn ejercito(n: &Nucleo, e: &Ejercito) -> pb::Ejercito {
     x
 }
 
-/// La Caravana de Fundación (5G-b, Fundacion_Y_Refundacion §2): suelta en su origen, enganchada a una columna (donde está la columna) o volviendo sola con su plan; con su titular, su caducidad,
-/// lo que costó y, la de un campamento, lo que puso cada aportante. Su origen es la plaza (`as-N`) o el campamento (`camp-N`, también en `origen_campamento_id`); la de la administración no tiene.
 pub fn caravana_de_fundacion(n: &Nucleo, c: &crate::estado_fundacion::CaravanaFundacion) -> pb::Caravana {
     use crate::estado_fundacion::{Origen, Situacion};
     let (e, t) = (n.estado(), n.ahora());
@@ -640,8 +576,6 @@ pub fn caravana_de_fundacion(n: &Nucleo, c: &crate::estado_fundacion::CaravanaFu
     }
 }
 
-/// La caravana, con su estado en el contrato (una en batalla muestra el que tenía) y su carga entera: es de la Facción o la lleva una columna propia.
-/// Un carro tal como lo ve el contrato: la caravana lo lleva y la plaza lo guarda libre.
 pub(super) fn carro(k: &Carro) -> pb::CarroCaravana {
     pb::CarroCaravana {
         tipo_carro: if k.tipo == TipoCarro::Basico { "basico" } else { "reforzado" }.into(),
@@ -701,7 +635,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
             .escolta
             .iter()
             .map(|s| {
-                let (tropa, cantidad) = n.escuadra(s.id).map_or((String::new(), 0), |(_, x)| (x.tropa.nombre().to_owned(), x.cantidad.max(0) as u32));
+                let (tropa, cantidad) = n.escuadra(s.id).map_or((String::new(), 0), |(_, x)| (x.tropa.nombre().to_owned(), sin_signo(x.cantidad)));
                 pb::GuarnicionInforme { tropa_id: tropa, cantidad, heroe_id: ids::heroe(s.heroe) }
             })
             .collect(),
@@ -715,7 +649,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
                     .map(|h| h.heroe.escuadras.iter().filter(|s| matches!(s.contenedor, militar::escuadra::Contenedor::Ejercito(_)) && s.con_soldados()))
                     .into_iter()
                     .flatten()
-                    .map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: s.cantidad.max(0) as u32, heroe_id: ids::heroe(m) })
+                    .map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: sin_signo(s.cantidad), heroe_id: ids::heroe(m) })
                     .collect(),
             })
             .collect(),
@@ -727,8 +661,6 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
         encargo: c.encargo.as_ref().map(encargo),
         nombre: Some(c.nombre.clone()).filter(|x| !x.is_empty()),
         escoltada: c.estado == EstadoCaravana::Adjunta || !c.escolta.is_empty() || !c.escolta_mercenarios.is_empty(),
-        // Los peajes que le quedan a la ida, con el instante en que los paga (paridad P7): al entrar en la ciudad de escala (bloque E, 2026-11-23) o, si no
-        // entra en ella, cuando su plan cruza su zona. Se cobran solo en tránsito.
         peajes: match (&c.plan, c.estado) {
             (Some(p), EstadoCaravana::EnTransito) => c
                 .peajes
@@ -744,7 +676,6 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
     }
 }
 
-/// El encargo de la caravana propia (Comercio_Caravanas §5.8.9), campo a campo; los textos son los que lee `sesiones/ordenes.rs` (`modo`: `ruta | envio`) y los recursos van con su id de catálogo.
 fn encargo(e: &Encargo) -> pb::Encargo {
     let parada = |p: &Parada| pb::ParadaEncargo {
         recoger: p.recoger.iter().map(|l| pb::LineaRecoger { recurso: l.recurso.nombre().to_owned(), cantidad: l.cantidad, precio_max: l.precio_max }).collect(),
@@ -783,15 +714,12 @@ fn encargo(e: &Encargo) -> pb::Encargo {
     }
 }
 
-/// Lo que `heroe` elige llevar: sus escuadras y, en el mismo orden, la tropa de cada una (2026-10-29: con ella el cliente pinta la escuadra de otro héroe con el catálogo de `/v1/datos`; vacía si la
-/// escuadra ya no existe).
 fn seleccion(n: &Nucleo, heroe: u64, s: &Seleccion) -> pb::SeleccionDeSalida {
     let h = n.heroe(heroe);
     let tropa = |e: u64| h.and_then(|h| h.heroe.escuadra(e)).map(|x| x.tropa.nombre().to_owned()).unwrap_or_default();
     pb::SeleccionDeSalida { escuadron_ids: s.escuadras.iter().map(|&e| ids::escuadra(e)).collect(), carga: Some(carga(&s.carga)), tropa_ids: s.escuadras.iter().map(|&e| tropa(e)).collect() }
 }
 
-/// La convocatoria tal como la ve `quien`: su Líder y la administración ven todas las peticiones y cada solicitante la suya.
 pub fn convocatoria(n: &Nucleo, c: &Convocatoria, quien: Espectador, version: u64) -> pb::Convocatoria {
     let ve = |heroe: u64| match quien {
         Espectador::Admin => true,
@@ -820,11 +748,6 @@ pub fn convocatoria(n: &Nucleo, c: &Convocatoria, quien: Espectador, version: u6
     }
 }
 
-/// La batalla tal como la ve `quien`. Quien combate en ella la ve entera: el ticket congelado, las incorporaciones, el resultado, su bando y, si ya hay asignación y
-/// token para él, cómo conectar con el servidor de batalla (`asignacion_propia`, solo suyo). Quien no combate ve lo que hace falta para decidir si se une: el estado, lo que se bloquea y, si podría unirse, a
-/// qué bando (`lado_para_unirse`). La administración la ve entera como quien combate, más la asignación que ganó, y **nunca** un token (ni el propio de nadie ni los de la asignación).
-/// `lado_para_unirse` se calcula al proyectar (cuando la batalla cambia o la sesión pide la foto): si el espectador se acerca o se aleja después, no se actualiza hasta el siguiente cambio de la
-/// batalla, y la orden `unirse_a_batalla` vuelve a comprobarlo (Batalla_Unity_Ciclo §7.1).
 pub fn batalla(n: &Nucleo, b: &Batalla, quien: Espectador) -> pb::Batalla {
     let estado = match b.estado {
         EstadoBatalla::Convocando => pb::EstadoBatalla::BatallaConvocando,
@@ -834,7 +757,6 @@ pub fn batalla(n: &Nucleo, b: &Batalla, quien: Espectador) -> pb::Batalla {
         EstadoBatalla::Cancelada => pb::EstadoBatalla::BatallaCancelada,
         EstadoBatalla::Fallida => pb::EstadoBatalla::BatallaFallida,
     };
-    // El héroe del espectador que combate en ella: el suyo o, en una cuenta con columnas de campo, el de campo que combate por la cuenta.
     let e = n.estado();
     let (viewer, admin) = match quien {
         Espectador::Heroe(v) => (v, false),
@@ -842,7 +764,6 @@ pub fn batalla(n: &Nucleo, b: &Batalla, quien: Espectador) -> pb::Batalla {
     };
     let suyo = |h: u64| e.militar.heroes.get(&h).is_some_and(|x| viewer.is_some() && audiencia::principal(e, x) == viewer);
     let propio = b.heroes_que_combaten().find(|&h| suyo(h));
-    // Quien salió la sigue viendo entera hasta que se retira (2026-11-16): así sabe cómo acabó.
     let salida = b.salidas.iter().find(|s| suyo(s.heroe)).filter(|_| propio.is_none());
     let entera = admin || propio.is_some() || salida.is_some();
     let asignacion_propia = propio.filter(|_| b.activa(n.ahora())).and_then(|h| match n.token_de_jugador(h, b.id) {
@@ -876,11 +797,6 @@ pub fn batalla(n: &Nucleo, b: &Batalla, quien: Espectador) -> pb::Batalla {
     }
 }
 
-// ───────────────────────────── Facción ─────────────────────────────
-
-/// La Facción (5B): nombre, sigilo, Rey, Embajador, ciudadanos en orden de ingreso, solicitudes, experiencia, capital designada, derrota y admisión en los ataques, más su nivel y su reputación
-/// (en milésimas de punto: el núcleo la guarda en ppm). Una Facción que solo nombra la administración (una plaza o una relación de una Facción que nadie creó) va sin nada de lo de la entidad.
-/// Desde 5C, el nivel se deriva de la experiencia y `capital_id` es la capital efectiva (la designada vigente o la plaza viva más antigua).
 pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
     let e = n.estado();
     let rep = e.comercio.reputacion.get(&f).map_or_else(|| base::Ritmo::constante(0, 0), |r| r.ritmo());
@@ -907,7 +823,6 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         experiencia: x.experiencia,
         ciudadanos_ids: heroes(&x.ciudadanos),
         solicitudes_ids: heroes(&x.solicitudes),
-        // Ausente: no está derrotada; "": su última plaza colapsó sola.
         derrotada_por: x.derrota.map(|d| match d {
             politica::faccion::Derrota::Por(g) => ids::faccion(g),
             politica::faccion::Derrota::Colapso => String::new(),
@@ -933,8 +848,6 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
     }
 }
 
-/// Los informes de región que la Facción `f` compró en sus tabernas (tanda 69 §7), por región y tipo: cuándo los compró, cuándo caduca el de órdenes y cuándo se pueden volver a comprar. Los
-/// que ya pasaron su enfriamiento siguen hasta la próxima compra, que los quita.
 fn informes_de_region(n: &Nucleo, f: u32) -> Vec<pb::InformeRegion> {
     let e = n.estado();
     let intel = &e.reglas.economia.militar.intel;
@@ -947,7 +860,6 @@ fn informes_de_region(n: &Nucleo, f: u32) -> Vec<pb::InformeRegion> {
     .collect()
 }
 
-/// El sigilo de una Facción en el contrato.
 pub(super) fn sigilo(s: &politica::sigilo::Sigilo) -> pb::Sigilo {
     pb::Sigilo {
         forma_id: s.forma.clone(),
@@ -961,8 +873,6 @@ pub(super) fn sigilo(s: &politica::sigilo::Sigilo) -> pb::Sigilo {
     }
 }
 
-/// El directorio público de las Facciones (2026-10-29, `VISTA`, una entidad `FACCION_DEL_DIRECTORIO` por Facción desde el 2026-12-08): todas, por id ascendente, cada una con lo justo para
-/// listarla. Lo pidió el autor para que quien ya tiene Facción vea también las que no nombra lo que ve (las de sin contacto, solo así).
 pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
     n.estado()
         .politica
@@ -973,7 +883,6 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
             nombre: x.nombre.clone(),
             sigilo: Some(sigilo(&x.sigilo)),
             nivel: n.nivel_de_faccion(x.id),
-            // Los mercenarios con contrato no cuentan (Mercenarios_Por_Contrato §10).
             ciudadanos: x.sin_marca().count() as u32,
             ciudadanos_maximo: politica::nivel::maximo_miembros(&n.estado().reglas.economia.politica.nivel, n.nivel_de_faccion(x.id)),
             derrotada: x.derrota.is_some(),
@@ -982,14 +891,10 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
         .collect()
 }
 
-/// La forma pública de otra Facción (5H, `VISTA`; Proyecciones §6: «facciones: públicas en la ficción»): la Facción sin su experiencia, su capital ni cuándo la designó (dónde está su capital es
-/// de la niebla). Regla (decisión del autor del 2026-10-26): de una Facción ajena se ve **solo el nivel**, sin la experiencia exacta ni la capital (el TypeScript la mandaba entera).
 pub fn faccion_publica(n: &Nucleo, f: u32) -> pb::Faccion {
     pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], ..faccion(n, f) }
 }
 
-/// Las tecnologías de la Facción (6G, `Estado::tecnologia`; Proyecciones §6.3: las de un rival no viajan nunca): las aparecidas y las reveladas por su id, las adoptadas con las de arranque
-/// primero (como desde 6B); de cada revelada, su descubridora y qué condiciones de su hito cumple ya (en el orden de `reveladas`), y las épicas que podría empezar ahora un Aeda suyo.
 pub fn tecnologias(n: &Nucleo, f: u32) -> pb::TecnologiasFaccion {
     let e = n.estado();
     let r = &e.reglas.economia.tecnologia;
@@ -1018,15 +923,11 @@ pub fn tecnologias(n: &Nucleo, f: u32) -> pb::TecnologiasFaccion {
     }
 }
 
-/// El estado de tecnología del mundo (6G; la entidad `ESTADO_TECNOLOGIA`, id `tecnologia`). Para un jugador, su forma pública (decisión Q6 del autor; Proyecciones §6.3): la Era, desde cuándo, los
-/// logros cumplidos como hechos del mundo (`contador` llegó a `umbral`, por orden, sin decir qué tecnología abren), lo cantado, de las descubridoras solo las cantadas y, desde el 2026-11-06 (pedido
-/// del autor: la barra «x / y» del logro), los contadores en curso y, desde el 2026-11-07, las plazas vivas (N) y el umbral de ahora de cada parte pendiente. La administración lo ve entero: además, los logros y las descubridoras por tecnología.
 pub fn estado_tecnologia(n: &Nucleo, quien: Espectador) -> pb::EstadoTecnologia {
     let e = n.estado();
     let (r, t) = (&e.reglas.economia.tecnologia, &e.tecnologia);
     let admin = quien == Espectador::Admin;
     let id = |x: usize| r.def(x as tecnologia::TecId).id.clone();
-    // Una parte por entrada (la aleación del bronce son dos), con el umbral con que se cumplió.
     let mut logros_cumplidos: Vec<pb::LogroCumplido> = t
         .logros
         .iter()
@@ -1052,7 +953,6 @@ pub fn estado_tecnologia(n: &Nucleo, quien: Espectador) -> pb::EstadoTecnologia 
         primeros,
         cantadas,
         logros_cumplidos,
-        // Los dos bordes de la Era vigente (decisión del autor sobre 6B): no dicen si sus logros están cumplidos, así que son públicos.
         era_minimo_hasta_ms: t.fin_del_plazo(r).map(|_| t.era_desde + r.eras[t.era as usize].minimo),
         era_plazo_hasta_ms: t.fin_del_plazo(r),
         plazas: t.plazas,
@@ -1060,8 +960,6 @@ pub fn estado_tecnologia(n: &Nucleo, quien: Espectador) -> pb::EstadoTecnologia 
     }
 }
 
-/// Un Aeda residente (6G) con su épica: el capítulo en curso, los hechos que lleva y los que pide, cuántos capítulos tiene y cuándo contó el último hecho (el enfriamiento). La memoria de hechos ya
-/// contados (`claves`), solo para la administración.
 pub fn aeda_residente(n: &Nucleo, a: &tecnologia::residentes::AedaResidente, quien: Espectador) -> pb::AedaResidente {
     let r = &n.estado().reglas.economia.tecnologia;
     let epica = a.epica.as_ref().map(|x| {
@@ -1087,7 +985,6 @@ pub fn aeda_residente(n: &Nucleo, a: &tecnologia::residentes::AedaResidente, qui
     }
 }
 
-/// La clave de un hecho ya contado por una épica, como la del TypeScript con los ids del contrato (`defensa:as-3:<instante>`, `obra:ed-3-2:1`, `batalla:<battleId>`...).
 fn clave_de_epica(n: &Nucleo, r: &tecnologia::Reglas, c: &tecnologia::epicas::Clave) -> String {
     use tecnologia::epicas::Clave as K;
     match *c {
@@ -1102,8 +999,6 @@ fn clave_de_epica(n: &Nucleo, r: &tecnologia::Reglas, c: &tecnologia::epicas::Cl
     }
 }
 
-/// Un Aeda itinerante entero (6G, `ADMIN`): dónde se paró o de dónde salió, la plaza en que está y hasta cuándo, adónde va con su plan entero y las plazas que visitó hace poco. La `VISTA` lo
-/// redacta (`vista::Mirada::contenido`). Los Aedas no son una clase del registro de cambios (moverse no sube la versión): `version` va a 0 y `ADMIN` los compara en cada reparto.
 pub fn aeda_itinerante(a: &tecnologia::itinerantes::AedaItinerante) -> pb::AedaItinerante {
     pb::AedaItinerante {
         id: ids::aeda(a.id),
@@ -1117,13 +1012,10 @@ pub fn aeda_itinerante(a: &tecnologia::itinerantes::AedaItinerante) -> pb::AedaI
     }
 }
 
-/// Un alijo del artefacto (6G, los que el héroe tiene a la vista en `HEROE`): su id, dónde está y lo que trae (recurso y milésimas, las del artefacto).
 pub fn alijo(n: &Nucleo, i: u32) -> Option<pb::Alijo> {
     n.alijo(i).map(|a| pb::Alijo { id: a.id.clone(), posicion: Some(punto(a.posicion)), cantidad: a.cantidad, recurso: a.recurso_del_contrato().into(), monedas: a.monedas })
 }
 
-/// Una relación entre dos Facciones (5D): con su dirección (en un vasallaje `a` es la señora; en una guerra, quien la declaró), su tributo, cuándo nació, quién la rompió y quién ofreció la paz.
-/// Viaja mientras está activa: al romperse, sale del almacén del cliente (`QUITA`) y el hecho dice cómo acabó. Es pública: la ven también las demás Facciones (`VISTA`).
 pub fn relacion(n: &Nucleo, r: &RelacionPolitica) -> pb::RelacionPolitica {
     pb::RelacionPolitica {
         id: ids::relacion(r.id),
@@ -1144,9 +1036,6 @@ pub fn relacion(n: &Nucleo, r: &RelacionPolitica) -> pb::RelacionPolitica {
     }
 }
 
-/// Una propuesta entre dos Facciones (5H, Diplomacia §2.4): de relación (alianza, vasallaje con su tributo o acuerdo comercial), de anexión o de fusión (con el nombre y el Rey de la Facción nueva). `propuesta_por`
-/// es el héroe que la hizo (5A-7). Viaja mientras está en el almacén, también caducada: el cliente la descarta por `expira_en_ms` (caducar no es un hecho, decisión 4) y sale con `QUITA` al
-/// contestarla, retirarla o podarla.
 pub fn propuesta(n: &Nucleo, p: &politica::Propuesta) -> pb::Propuesta {
     use pb::propuesta::Clase as C;
     use politica::propuestas::{Clase as Cp, Pacto};
@@ -1171,16 +1060,10 @@ pub fn propuesta(n: &Nucleo, p: &politica::Propuesta) -> pb::Propuesta {
     }
 }
 
-// ───────────────────────────── Pueblos, avanzadas y sus obras ─────────────────────────────
-
-/// El pueblo extractor activo. Mientras es una obra (pendiente de materiales o levantándose) el cliente lo ve como [`obra_de_pueblo`].
-/// El paso de minuto refresca su almacén local sin avanzar la versión del mundo: `version_interior` es la secuencia de su plaza madre y dice de qué minuto es (en `ASENTAMIENTO` llega con cada
-/// cambio del interior; en `FACCION`, con el último cambio discreto del pueblo y, a quien está dentro y es de su Facción, también con cada paso: `Mesa::pueblos_al_dia`, 2026-10-29).
 pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
     let e = n.estado();
     let recurso = p.recurso(&e.reglas.economia.datos);
     let guarnicion = e.combate.guarniciones.get(&p.id);
-    // Lo que rinde por minuto, quepa o no en su almacén (2026-12-02, decisión del autor): hasta entonces iba a 0 en los pueblos.
     let rinde = produccion_de_pueblo(n, madre, p);
     let existencia_de = |r: Recurso| pb::Existencia { produccion_por_minuto: rinde.iter().filter(|&&(x, _)| x == r).map(|&(_, v)| v).sum(), ..existencia(&p.almacen, r, None) };
     pb::Pueblo {
@@ -1196,7 +1079,6 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
         guarnicion_repone_en_ms: guarnicion.and_then(|g| g.repone_en),
         batalla_id: batalla_sobre(n, Ubicacion::Pueblo(p.id)),
         version_interior: n.version_interior(madre).unwrap_or(0),
-        // El nivel del pueblo: de la aldea y, desde el 2026-11-10, también del extractor (Cantera y minas, 1 a 3).
         nivel_aldea: Some(p.nivel),
         fertilidad: match p.sitio {
             asentamiento::pueblos::Sitio::Punto { fertilidad, .. } => Some(fertilidad / 1000),
@@ -1215,7 +1097,6 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
         rebano_cabezas: p.rebano.as_ref().map(|r| r.cabezas),
         guarnicion_jugadores_ids: n.guarnicion_de_jugadores_de_pueblo(p.id).iter().map(|s| ids::escuadra(s.id)).collect(),
         cupo_guarnicion_por_heroe: e.reglas.economia.datos.pueblos.cupo_de_guarnicion(p.nivel),
-        // La planta solo va a quien está dentro, por su `VISTA` (`vista::pueblo_desde_dentro`).
         planta: Vec::new(),
         trazado: None,
         nivel_madre: None,
@@ -1225,7 +1106,6 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
     }
 }
 
-/// El incidente de un pueblo o una avanzada tal como lo ve todo el mundo (Orden_Publico §8.5); la gravedad y el nivel de la plaza van a 0 en la resistencia.
 pub fn incidente(i: Option<Incidente>) -> Option<pb::Incidente> {
     i.map(|i| match i {
         Incidente::Resistencia { desde } => pb::Incidente { tipo: pb::TipoIncidente::Resistencia as i32, gravedad: 0, desde, nivel_plaza: 0 },
@@ -1233,7 +1113,6 @@ pub fn incidente(i: Option<Incidente>) -> Option<pb::Incidente> {
     })
 }
 
-/// Lo que rinde ahora por minuto el pueblo `p` de la plaza `madre` ([`asentamiento::pueblos::Pueblo::produccion`]), con la mano de obra de la plaza y la tecnología de su Facción.
 fn produccion_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Vec<(Recurso, Mil)> {
     let e = n.estado();
     let Some(a) = e.asentamientos.get(&madre) else { return vec![] };
@@ -1246,8 +1125,6 @@ fn requerido(costo: &[(Recurso, Mil)]) -> pb::Cantidades {
     cantidades(costo.iter().copied())
 }
 
-/// La obra de un pueblo que aún no está activo, o la subida de nivel de un pueblo activo (aldea o, desde el 2026-11-10, extractor; las dos con `OBRA_MEJORA_ALDEA`) (`None`: activo y sin subida). Una vez que arranca
-/// (`EnObra`) el núcleo ya no guarda lo pedido y lo entregado: desde el 2026-12-02 lo pedido sale de las reglas y lo entregado es todo, con `termina_en_ms`.
 pub fn obra_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Option<pb::ObraDeMapa> {
     let (estado, tipo, destino) = match (&p.estado, &p.mejora) {
         (EstadoPueblo::Activo, Some(m)) => (m, pb::TipoObra::ObraMejoraAldea, Some(ids::pueblo(p.id))),
@@ -1274,7 +1151,6 @@ pub fn obra_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Option<pb::ObraDeMa
         requerido: Some(requerido(&req)),
         entregado: Some(requerido(&ent)),
         termina_en_ms: termina,
-        // El cultivo de la aldea que se levanta (2026-12-09): sin él, el cliente no distinguía la ganadera de la de trigo.
         cultivo: match (tipo, p.sitio) {
             (pb::TipoObra::ObraAldea, asentamiento::pueblos::Sitio::Punto { cultivo, .. }) => Some(cultivo.nombre().to_owned()),
             _ => None,
@@ -1283,8 +1159,6 @@ pub fn obra_de_pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> Option<pb::ObraDeMa
     })
 }
 
-/// La avanzada que ya es un puesto (operativa o en ruinas). La primera obra, la mejora y la reparación van aparte, en [`obra_de_avanzada`].
-/// El almacén va por recurso en `almacen_por_recurso` (`almacen`, de una sola `Existencia`, no se usa); `batalla_id` es el asedio visible.
 pub fn avanzada(n: &Nucleo, madre: Option<u64>, v: &Avanzada) -> pb::Avanzada {
     let e = n.estado();
     let g = e.combate.avanzadas.get(&v.id);
@@ -1306,20 +1180,17 @@ pub fn avanzada(n: &Nucleo, madre: Option<u64>, v: &Avanzada) -> pb::Avanzada {
         tropa_elegida_por_escalon: g.into_iter().flat_map(|g| &g.elegidas).map(|(&k, t)| (u32::from(k), t.nombre().to_owned())).collect::<BTreeMap<_, _>>().into_iter().collect(),
         guarnicion_jugadores_ids: n.guarnicion_de_jugadores_de_avanzada(v.id).iter().map(|s| ids::escuadra(s.id)).collect(),
         batalla_id: batalla_sobre(n, Ubicacion::Avanzada(v.id)),
-        // Lo que hay de cada recurso, con su tope de la etapa (paridad, 2026-10-27); la atalaya, sin almacén, no lleva ninguno.
         almacen_por_recurso: asentamiento::recurso::TODOS
             .iter()
             .filter(|&&r| v.almacen.capacidad(r) > 0)
             .map(|&r| (r.nombre().to_owned(), existencia(&v.almacen, r, None)))
             .collect(),
-        // El de su plaza madre, para la vista 3D de dentro (Tecnologia_Aedas §4.2); una ruina sin dueño no lleva.
         estilo_epoca_madre: madre.and_then(|m| e.asentamientos.get(&m)).map(|a| super::estilo_epoca(a.estilo)),
         incidente: incidente(v.incidente),
         ..Default::default()
     }
 }
 
-/// La obra de una avanzada: levantar la atalaya, pasar de etapa o reparar unas ruinas.
 pub fn obra_de_avanzada(n: &Nucleo, madre: Option<u64>, v: &Avanzada) -> Option<pb::ObraDeMapa> {
     let o = v.obra.as_ref()?;
     let tipo = match o.tipo {
@@ -1341,9 +1212,6 @@ pub fn obra_de_avanzada(n: &Nucleo, madre: Option<u64>, v: &Avanzada) -> Option<
     })
 }
 
-// ───────────────────────────── Bandidos ─────────────────────────────
-
-/// Un campamento de bandidos tal cual: dónde, su nivel y su poder, su bosque y de dónde salió (su plaza, el anillo de un campamento o una veta).
 pub fn campamento_bandidos(n: &Nucleo, b: &crate::estado_combate::CampamentoBandidos) -> pb::CampamentoBandidos {
     use crate::estado_combate::OrigenBandidos;
     let r = &n.estado().reglas.economia.combate;
@@ -1356,12 +1224,11 @@ pub fn campamento_bandidos(n: &Nucleo, b: &crate::estado_combate::CampamentoBand
         campamento_mercenarios_id: if let OrigenBandidos::Anillo(c) = b.origen { Some(ids::campamento(c)) } else { None },
         veta_id: if let OrigenBandidos::Veta(v) = b.origen { Some(format!("veta-{v}")) } else { None },
         nivel: u32::from(b.nivel),
-        poder: (combate::bandidos::nivel_de(r, b.nivel).poder / 1000).max(0) as u32,
+        poder: sin_signo(combate::bandidos::nivel_de(r, b.nivel).poder / 1000),
         origen: origen_de_campamento(b.origen) as i32,
     }
 }
 
-/// El origen de un campamento en el contrato: solo los interiores se distinguen.
 pub(super) fn origen_de_campamento(origen: crate::estado_combate::OrigenBandidos) -> pb::OrigenCampamento {
     use crate::estado_combate::OrigenBandidos;
     match origen {
@@ -1370,8 +1237,6 @@ pub(super) fn origen_de_campamento(origen: crate::estado_combate::OrigenBandidos
         _ => pb::OrigenCampamento::NoEspecificado,
     }
 }
-
-// ───────────────────────────── Comercio ─────────────────────────────
 
 fn lineas(ls: &[Linea]) -> Vec<pb::LineaTrueque> {
     ls.iter().map(|l| pb::LineaTrueque { recurso: l.recurso.nombre().into(), cantidad_total: l.cantidad_total, cantidad_entregada: l.cantidad_entregada }).collect()
@@ -1423,7 +1288,6 @@ pub fn orden_de_mercado(n: &Nucleo, o: &OrdenMercado) -> pb::OrdenMercado {
     }
 }
 
-/// Un título de prestigio (5F, Diplomacia_Facciones §7): público, con su poseedor y su valor (plazas, oro en unidades, soldados; 1 el Gran Rey). Su id es su clave estable (`faccionMasGrande`...).
 pub fn titulo(n: &Nucleo, x: &politica::titulos::Titulo) -> pb::Titulo {
     pb::Titulo {
         titulo_id: x.id.clave().into(),
@@ -1434,24 +1298,17 @@ pub fn titulo(n: &Nucleo, x: &politica::titulos::Titulo) -> pb::Titulo {
     }
 }
 
-// ───────────────────────────── Por clase del registro de cambios ─────────────────────────────
-
-/// Lo que una entidad del registro de cambios es en el contrato: las entidades que existen ahora y todos los ids en que puede aparecer (lo que no existe, si se quita, sale con `QUITA`).
-/// Una clase puede ser dos entidades: un pueblo es `Pueblo` o `ObraDeMapa` según haya terminado; una avanzada es `Avanzada` y, mientras la obra dure, `ObraDeMapa`.
 pub struct Proyeccion {
     pub existen: Vec<Proyectada>,
     pub posibles: Vec<(pb::TipoEntidad, String)>,
 }
 
-/// ¿Es `quien` un héroe de la Facción `f` (y no un mercenario con contrato marcado por ella)? A él le llega su plaza con lo de [`plaza_propia`].
 pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
     let Espectador::Heroe(Some(h)) = quien else { return false };
     let marcado = n.estado().politica.facciones.get(f).is_some_and(|x| x.marcas.contains_key(&h));
     !marcado && n.heroe(h).is_some_and(|x| x.faccion == Some(f))
 }
 
-/// Los campos de la plaza propia vista desde fuera que van más allá de la ficha (pedido del autor del 2026-11-04: «desde fuera se debería poder ver el contenido del almacén a quienes sean de
-/// la misma Facción» y más datos para la ventana de Facción). Son los que cambia el paso de minuto: [`crate::sesiones`] los renueva en `FACCION` con esta máscara cuando avanza la secuencia interior.
 pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 48] = [
     "version_interior",
     "racha_mantenimiento_sano",
@@ -1503,9 +1360,6 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 48] = [
     "fiesta_descanso_hasta_ms",
 ];
 
-/// De una plaza propia, solo su identidad, sus versiones y los campos de [`CAMPOS_DE_PLAZA_PROPIA`]: lo que la pone al día por `FACCION` (2026-12-07, recorte de tráfico: hasta entonces
-/// viajaba entera, con la zona y los demás campos de la ficha que el cliente no aplica).
-/// El levantamiento convocado contra la plaza (Orden_Publico §9): que lo hay lo ve todo el mundo; la hora de la batalla (`con_hora`), solo la Facción dueña.
 pub fn levantamiento(n: &Nucleo, plaza: u64, con_hora: bool) -> Option<pb::LevantamientoConvocado> {
     let batalla_en = n.estado().combate.levantamientos.get(&plaza)?.batalla_en?;
     Some(pb::LevantamientoConvocado { batalla_en_ms: con_hora.then_some(batalla_en) })
@@ -1517,9 +1371,6 @@ pub fn solo_lo_propio(x: &pb::Asentamiento) -> pb::Asentamiento {
     solo
 }
 
-/// La plaza propia vista desde fuera por un héroe de su Facción: la `ficha` (con cargos y fundadores) más su secuencia interior, la población, el almacén con su tendencia, el medidor de
-/// mantenimiento, la nutrición, los edificios (estado, nivel, obra y mejora), el ascenso, quiénes residen, la guarnición con el dueño de cada tropa y su cupo, si la auto-construcción
-/// está apagada, para el Mercado desde la puerta (2026-11-10), las políticas activas y cuándo se creó la última caravana, la advertencia de solvencia del nivel siguiente, los bienes de consumo pausados (2026-11-10) y lo que comen la población y la guarnición (2026-11-19), con su necesidad y la saciedad (2026-12-02): [`CAMPOS_DE_PLAZA_PROPIA`], tal como los da el interior. Sin el trazado, los recintos, quién está dentro, las aparcadas ni las misiones: eso sigue siendo de dentro.
 pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentamiento {
     let Some(i) = super::interior::asentamiento(n, id) else { return ficha };
     pb::Asentamiento {
@@ -1577,14 +1428,12 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
     }
 }
 
-/// Proyecta la entidad `(clase, id)` para `quien` (el héroe de la sesión, que decide qué peticiones y qué bando ve, o la administración). `Interior` no es una entidad: es la plaza (`interior`).
 pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyeccion {
     use pb::TipoEntidad as T;
     let e = n.estado();
     let un = |tipo: T, id: String, cuerpo: Option<Cuerpo>| Proyeccion { posibles: vec![(tipo, id.clone())], existen: cuerpo.into_iter().map(|c| (tipo, id.clone(), c)).collect() };
     match clase {
         Clase::Ejercito => un(T::Ejercito, ids::ejercito(id), e.ejercitos.get(&id).map(|x| Cuerpo::Ejercito(ejercito(n, x)))),
-        // Desde fuera, de una plaza propia viajan además sus cargos (Doc 1.10.1; 5E) y sus fundadores (5H); al héroe de su Facción, también lo de dentro de [`plaza_propia`] (2026-11-04).
         Clase::Asentamiento => un(
             T::Asentamiento,
             ids::asentamiento(id),
@@ -1594,7 +1443,6 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
             }),
         ),
         Clase::Heroe => {
-            // El héroe y sus informes de inspección vigentes (los vencidos los quita la sesión al reconciliar).
             let mut p = un(T::Heroe, ids::heroe(id), n.heroe(id).map(|h| Cuerpo::Heroe(heroe(n, h))));
             let informes = n.informes_de_inspeccion(id).into_iter().map(|i| informe_de_inspeccion(n, id, i));
             p.existen.extend(informes.map(|i| (T::InformeInspeccion, i.id.clone(), Cuerpo::InformeInspeccion(i))));
@@ -1617,9 +1465,7 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
         Clase::Propuesta => un(T::Propuesta, ids::propuesta(id), e.politica.propuestas.get(id).map(|p| Cuerpo::Propuesta(propuesta(n, p)))),
         Clase::Faccion => {
             let f = id as u32;
-            // Un mercenario con contrato no tiene su `FACCION`: su `HEROE` le lleva la Facción en su forma pública, sin sus tecnologías (Mercenarios_Por_Contrato §10, duda 3 del plan).
             let marcado = matches!(quien, Espectador::Heroe(Some(h)) if e.politica.facciones.get(f).is_some_and(|x| x.marcas.contains_key(&h)));
-            // La que desapareció en una anexión o una fusión (5F) ya no existe: sale con `QUITA`.
             let existen = if !audiencia::existe_faccion(e, f) {
                 Vec::new()
             } else if marcado {
@@ -1645,7 +1491,6 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
                 if p.activo() {
                     existen.push((T::Pueblo, pueblo_id.clone(), Cuerpo::Pueblo(pueblo(n, madre, p))));
                 }
-                // La obra del pueblo mientras no está activo; la de la subida de nivel de una aldea activa, junto al pueblo.
                 existen.extend(obra_de_pueblo(n, madre, p).map(|o| (T::ObraDeMapa, obra_id.clone(), Cuerpo::Obra(o))));
             }
             Proyeccion { posibles: vec![(T::Pueblo, pueblo_id), (T::ObraDeMapa, obra_id)], existen }
@@ -1667,12 +1512,6 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
     }
 }
 
-/// Todo lo que hay en el mundo menos las plazas (que `ADMIN` lleva con su interior, `interior::asentamiento`), por clase e id: lo que [`proyectar`] da a la administración. Los Aedas itinerantes
-/// no son una clase: la foto de `ADMIN` los añade aparte (`sesiones::ambitos::foto`).
-///
-/// Lo que no tiene clase en el registro de cambios (la memoria de la niebla de cada Facción, sus Miradas, las zonas fundidas y la red de caminos, desde la paridad del 2026-10-27) lo añade
-/// la foto de `ADMIN` aparte, como los Aedas (`vista::huellas_de_admin`). DUDA: no están los precios de referencia ni el historial de cada héroe, que el `admin/partida` del TypeScript sí llevaba
-/// (fila «Contrato (4H, T3e)»). Los títulos van desde 5F; los Aedas, sus épicas, el estado de tecnología del mundo y los alijos (en el artefacto), desde 6G.
 pub fn todo_menos_plazas(n: &Nucleo) -> Vec<(Clase, u64)> {
     let e = n.estado();
     let mut v: Vec<(Clase, u64)> = audiencia::CLASES.into_iter().filter(|c| !matches!(c, Clase::Asentamiento | Clase::Escuadra)).flat_map(|c| audiencia::todas(e, c).into_iter().map(move |id| (c, id))).collect();
@@ -1685,7 +1524,6 @@ pub fn todo_menos_plazas(n: &Nucleo) -> Vec<(Clase, u64)> {
     v
 }
 
-/// Los cambios de `(clase, id)` para `quien`: `ACTUALIZA` de lo que existe si `pertenece`, y `QUITA` de lo demás (todo, si la entidad ya no es del ámbito o ya no existe).
 pub fn cambios(n: &Nucleo, quien: Espectador, clase: Clase, id: u64, pertenece: bool) -> Vec<pb::Cambio> {
     let Proyeccion { existen, posibles } = proyectar(n, quien, clase, id);
     let existen = if pertenece { existen } else { Vec::new() };

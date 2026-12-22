@@ -1,5 +1,3 @@
-//! Con el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); se omite si no está.
-
 mod comun;
 
 use base::Punto;
@@ -8,7 +6,6 @@ use nucleo::{Arranque, Comando, Nucleo, Peticion, Reglas, Ajustes};
 use rutas::Rutas;
 use std::sync::Arc;
 
-/// Los bytes del mundo acordado (revisión del 2026-11-29, hallazgo 26: antes, el primer `mundo-*.bin` de la carpeta). `comun::real::mundo` se niega si hay otro.
 fn artefacto() -> Option<Vec<u8>> {
     comun::real::mundo()?;
     let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador/salida/mundo");

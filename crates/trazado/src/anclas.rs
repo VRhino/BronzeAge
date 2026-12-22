@@ -1,13 +1,9 @@
-//! Las anclas (T §7): edificios que dan frente de calle a sus satélites. Todas forman un único árbol que crece desde el
-//! Centro Urbano por cinco ranuras equidistantes.
-
 use crate::azar::{cos_sen_1000, sorteo};
 use crate::ciudad::{en_ventana, Ciudad};
 use crate::geom::{Huella, Rect};
 use crate::tipos::*;
 use base::isqrt;
 
-/// Número de ranuras de crecimiento de un ancla (T §7.2).
 const RANURAS: i32 = 5;
 
 impl Ciudad {
@@ -15,8 +11,6 @@ impl Ciudad {
         self.piezas().iter().filter(|a| a.rol.es_ancla()).map(|a| a.rect).collect()
     }
 
-    /// `ranuraOcupada`: hay un ancla entre `radioInicial − 2` y `radioMáximo + 2` celdas y a menos de `0,55 × media ranura`
-    /// (19,8°) de la dirección. El coseno se compara con 0,9409 en enteros: sin trigonometría.
     fn ranura_ocupada(&self, semilla: &Rect, dir: (i32, i32), otras: &[Rect]) -> bool {
         let prm = self.params();
         let (r0, r1) = ((prm.separacion_minima_anclas - 2) as i64, (3 * prm.separacion_minima_anclas + 2) as i64);
@@ -33,9 +27,6 @@ impl Ciudad {
         })
     }
 
-    /// `huecoEnDireccion`: prueba radios de `separacionMinimaAnclas` a `3×` en saltos de `fondoManzana` celdas; el rectángulo
-    /// centrado ahí debe estar libre y a `separacionSeguridadAnclas` (piso duro) de todas las anclas. Como T §7.2, sin disco urbano:
-    /// el árbol de anclas crece por sus ranuras, no por el `radioCiudad`.
     fn hueco_en_direccion(&self, s: &Rect, dir: (i32, i32), h: Huella, otras: &[Rect]) -> Option<Rect> {
         let prm = self.params();
         let (cx2, cy2) = ((2 * s.col + s.ancho) as i64, (2 * s.row + s.alto) as i64);
@@ -55,14 +46,11 @@ impl Ciudad {
         None
     }
 
-    /// `crearAnclaNueva` (T §7.2): el sitio de un ancla nueva (con la huella y el id del pedido) y las semillas que se agotaron
-    /// por el camino (para marcarlas `semilla_saturada` si el llamador la acepta).
     pub(crate) fn crear_ancla_nueva(&self, p: &Pedido) -> (Option<Colocacion>, Vec<u32>) {
         let prm = self.params();
         let otras = self.rects_de_anclas();
         let mut excluidas: Vec<u32> = Vec::new();
         loop {
-            // la ancla real no saturada y no excluida más cercana al origen
             let Some(semilla) = self
                 .piezas()
                 .iter()
@@ -71,7 +59,6 @@ impl Ciudad {
             else {
                 return (None, excluidas);
             };
-            // 5 ranuras a 72°, la primera hacia el norte (−y) más la rotación del asentamiento (0..71°), barajadas por semilla
             let rot = sorteo(self.semilla(), "rotacion-eje", &[], 72) as i32;
             let mut orden: [i32; RANURAS as usize] = [0, 1, 2, 3, 4];
             for i in (1..RANURAS).rev() {
@@ -101,8 +88,6 @@ impl Ciudad {
         }
     }
 
-    /// Primera ancla de la categoría con hueco para el pedido y las que se probaron antes y quedaron llenas. Como T §7.1, un ancla
-    /// queda **llena en cuanto no cabe la huella pedida** en su núcleo (el latch es permanente: no vuelve a recibir satélites).
     fn ancla_activa(&self, p: &Pedido, campo: &[u16], afines: &[bool]) -> (Option<u32>, Vec<u32>) {
         let mut llenas = Vec::new();
         for a in self.anclas_activas(p.categoria) {
@@ -114,9 +99,6 @@ impl Ciudad {
         (None, llenas)
     }
 
-    /// `asegurarAnclaPara` (T §7.1): corre **antes** de pedir sitio para un edificio con barrio. Marca las anclas llenas, y si
-    /// no queda ninguna con hueco (y el asentamiento está en `nivel_gate_anclas` o más) crea un ancla de saturación sorteada entre
-    /// `opciones`, siempre que su núcleo tenga sitio para el pedido (gate de utilidad). El Mercado no se sortea: es su propia ancla.
     pub fn asegurar_ancla_para(&mut self, p: &Pedido, id_ancla: u32, nivel_asentamiento: u8, opciones: &[OpcionAncla]) -> Ancla {
         if !p.categoria.tiene_barrio() || self.centro().is_none() {
             return Ancla::Ninguna;
@@ -133,7 +115,6 @@ impl Ciudad {
         if nivel_asentamiento < self.params().nivel_gate_anclas || p.categoria == Categoria::Mercado || opciones.is_empty() {
             return Ancla::Ninguna;
         }
-        // tipo de ancla de saturación: sorteo determinista por el id de la nueva
         let op = opciones[sorteo(self.semilla(), "tipo-ancla", &[id_ancla as i64], opciones.len() as u64) as usize];
         let nueva = Pedido {
             id: id_ancla,
@@ -148,9 +129,8 @@ impl Ciudad {
         let (sitio, saturadas) = self.crear_ancla_nueva(&nueva);
         let Some(sitio) = sitio else { return Ancla::Ninguna };
         for id in saturadas {
-            self.marcar(id, false, true); // se conservan aunque el ancla nueva no sirva
+            self.marcar(id, false, true);
         }
-        // GATE de utilidad: si el núcleo de la ancla nueva no tiene sitio para el pedido, no se añade y se reintenta luego
         let mut prueba = self.clone();
         if prueba.colocar(&nueva, sitio).is_err() {
             return Ancla::Ninguna;

@@ -1,22 +1,13 @@
-//! Los grupos (`Docs/Mechanics/Grupos_Y_Chat.md` §3): de 2 a 5 héroes con un jefe. Aquí está lo puro: las cifras del bloque `GRUPO`, el estado y su
-//! foto; las órdenes y sus reglas son de `nucleo::grupos` y la proyección, de `proyeccion::propios`.
-//!
-//! Formato en la foto: `grupos{n u64 · n × (id u64, jefe u64, miembros{n u64 · n × u64})} · invitaciones{n u64 · n × (grupo u64, de u64, para u64, vence i64)} · solicitudes{n u64 · n × (grupo u64, héroe u64, vence i64)}`.
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use base::Instante;
 use std::collections::BTreeMap;
 
 pub const DOC_GRUPOS: &str = include_str!("../../../Docs/Mechanics/Grupos_Y_Chat.md");
 
-/// Las cifras del bloque `GRUPO`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reglas {
-    /// Cuántos héroes caben en un grupo (`maximo`).
     pub maximo: usize,
-    /// Lo que viven una invitación y una solicitud, en ms (`invitacionSegundos`).
     pub invitacion: Instante,
-    /// Lo que suma la experiencia de combate a quien está en un grupo, sea cual sea su tamaño, en ppm (`bonoExperiencia`, en milésimas).
     pub bono_experiencia: i64,
 }
 
@@ -28,7 +19,6 @@ impl Reglas {
     }
 }
 
-/// Un grupo: su jefe y sus miembros en orden de entrada (el jefe es uno de ellos; si se va, el mando pasa al primero que quede).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Grupo {
     pub id: u64,
@@ -36,7 +26,6 @@ pub struct Grupo {
     pub miembros: Vec<u64>,
 }
 
-/// La invitación de `de` a `para` al grupo `grupo`, que vive hasta `vence`. Si `de` aún no tiene grupo, `grupo` es el id que tendrá cuando `para` acepte (no existe todavía).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Invitacion {
     pub grupo: u64,
@@ -45,7 +34,6 @@ pub struct Invitacion {
     pub vence: Instante,
 }
 
-/// Lo que `heroe` pide para entrar en `grupo`, hasta `vence`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Solicitud {
     pub grupo: u64,
@@ -53,7 +41,6 @@ pub struct Solicitud {
     pub vence: Instante,
 }
 
-/// Los grupos vivos con sus invitaciones y solicitudes. Las vencidas se quedan hasta la siguiente orden de grupo aceptada que las poda (`nucleo::grupos`): quien las lee mira `vence`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EstadoGrupos {
     pub grupos: BTreeMap<u64, Grupo>,
@@ -62,8 +49,7 @@ pub struct EstadoGrupos {
 }
 
 impl EstadoGrupos {
-    /// El grupo en que está el héroe, si está en alguno.
-    // shortcut: recorre todos los grupos (≤ la mitad de los héroes en línea); un índice héroe → grupo cuando haya miles de grupos.
+    // shortcut: recorre todos los grupos, un índice héroe → grupo cuando haya miles.
     pub fn de_heroe(&self, heroe: u64) -> Option<&Grupo> {
         self.grupos.values().find(|g| g.miembros.contains(&heroe))
     }

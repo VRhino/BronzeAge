@@ -1,10 +1,3 @@
-//! El héroe como personaje (Doc 5.16, Heroe_Y_Tropa §2-§4, §6, §8 y §9): con qué nace, cómo sube de nivel y reparte sus puntos, sus loadouts,
-//! el orden de sus escuadras y estar herido. Sus escuadras viven en él (`escuadras`), estén donde estén.
-//!
-//! La clase sale del arma puesta y los atributos son la base de esa clase más los puntos repartidos (Objetos_Del_Heroe §3.2, D16): el héroe guarda solo
-//! los puntos, su equipo, su mochila y su almacén de objetos (D22), y las reglas de los objetos son del crate `objetos`. El avatar y el género los elige el jugador en Conquest
-//! y los guarda el núcleo (`estado_militar::Aspecto`), no este crate. Las habilidades y los perks se abren solos con el nivel y los define Conquest (D15): el motor no los guarda.
-
 use crate::datos::Reglas;
 use crate::escuadra::Escuadra;
 use crate::liderazgo;
@@ -16,30 +9,24 @@ use objetos::{Equipo, Inventario, Pieza};
 
 pub type LoadoutId = u64;
 
-/// Quién lo controla: decide si una batalla lleva Unity (hay algún humano) o se resuelve con números.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Controlador {
     Humano,
     Bot,
 }
 
-/// Dónde reside (Doc 2.5, versión mínima del sistema 4): una plaza o un campamento de mercenarios. La ciudadanía, los cargos, las casas
-/// compradas y el cooldown son del sistema político.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Residencia {
     Asentamiento(AsentamientoId),
     Campamento(CampamentoId),
 }
 
-/// Lo que da por hecho quien lee la clase o los atributos de un héroe: su arma la puso el equipo inicial o `Equipo::equipar`, que solo ponen armas del catálogo.
 const ARMA_DEL_CATALOGO: &str = "el arma puesta es un arma del catálogo (la ponen el equipo inicial y equipar, que lo comprueban)";
 
 fn como_lista(a: Atributos) -> [i64; 4] {
     [a.fuerza, a.destreza, a.armadura, a.vitalidad]
 }
 
-/// Una selección de escuadras guardada para salir. El activo es el que defiende una plaza en persona. El Liderazgo que suma no se
-/// guarda: se deriva.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Loadout {
     pub id: LoadoutId,
@@ -48,35 +35,26 @@ pub struct Loadout {
     pub activo: bool,
 }
 
-/// Lo que pide guardar un loadout. `id` ausente = uno nuevo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DatosLoadout {
     pub id: Option<LoadoutId>,
     pub nombre: String,
     pub escuadras: Vec<EscuadraId>,
-    /// Ausente = el que tenía, o inactivo si es nuevo.
     pub activo: Option<bool>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorHeroe {
-    /// La clase pedida al crearlo no está en `CLASES_HEROE` (Heroe_Y_Tropa §3).
     ClaseDesconocida,
-    /// Una cantidad de puntos negativa.
     PuntosNegativos,
-    /// El reparto suma 0.
     NingunPunto,
-    /// Más puntos que los que tiene sin gastar.
     PuntosInsuficientes { pedidos: i64, sin_gastar: i64 },
-    /// Un atributo pasaría del tope.
     TopeDeAtributo,
     LoadoutSinNombre,
     LoadoutDesconocido,
     EscuadraRepetida,
     EscuadraAjena,
-    /// Las escuadras superan su Liderazgo.
     SuperaLiderazgo,
-    /// No reside en ningún asentamiento: no tiene guarnición.
     SinResidencia,
     EnBatalla,
     NoEnCampamento,
@@ -89,44 +67,26 @@ pub enum ErrorHeroe {
 pub struct Heroe {
     pub id: HeroeId,
     pub controlador: Controlador,
-    /// Puntos de Liderazgo: nace en `LIDERAZGO.base` y sube `porNivel` con cada nivel hasta el de tope, sin pasar de `LIDERAZGO.tope`. Va en su propio
-    /// campo para poder sumarle modificadores más adelante (D14); hoy nada más lo cambia.
     pub liderazgo_base: i64,
     pub presencia: Presencia,
     pub residencia: Option<Residencia>,
-    /// El nivel, guardado al lado de la experiencia como en la escuadra (D14): sale de ella al ganarla ([`Heroe::con_experiencia`]).
     pub nivel: u32,
-    /// Experiencia **acumulada**, en milésimas de punto (con números puede ganar 0,5). Lo que le falta para el siguiente nivel se calcula al proyectar.
     pub experiencia: Mil,
-    /// Puntos de atributo sin gastar: uno por nivel hasta el de tope.
     pub puntos_de_atributo: i64,
-    /// Los puntos que ha repartido (D16): sus atributos son estos más la base de la clase de su arma ([`Heroe::atributos`]).
     pub puntos_repartidos: Atributos,
-    /// Lo que lleva puesto (Objetos_Del_Heroe §3.2): el arma, que define su clase, las cinco piezas de armadura y la montura.
     pub equipo: Equipo,
-    /// Su mochila (`OBJETOS.casillasMochila`): va con él.
     pub mochila: Inventario,
-    /// Su almacén de objetos (`OBJETOS.casillasAlmacen`, D22): está en su residencia y se traslada con él.
     pub almacen_objetos: Inventario,
-    /// Las piezas que le son debidas y no cupieron en su mochila: las que un mercenario de su Séquito le devuelve al acabar un préstamo (Mercenarios_Por_Contrato §3.7). No tiene tope: nunca se pierden;
-    /// las recoge él cuando tiene sitio.
     pub consigna: Vec<Pieza>,
     pub loadouts: Vec<Loadout>,
-    /// Sus monedas (tanda 69, 2026-11-08): un solo saldo de monedas sueltas, aparte del oro de las plazas.
     pub monedas: i64,
     pub herido_hasta: Option<Instante>,
-    /// Los víveres que lleva consigo cuando no va en una columna (la columna lleva los suyos mientras marcha).
     pub viveres: Mil,
-    /// Cuándo recibió la última ración gratis del campamento de mercenarios donde reside (`MERCENARIOS.racion.cadaMinutos`).
     pub racion_en: Option<Instante>,
-    /// **Todas** sus escuadras, estén donde estén.
     pub escuadras: Vec<Escuadra>,
 }
 
 impl Heroe {
-    /// Un héroe recién creado (`crearHeroe`): nace dentro de un campamento de mercenarios y reside en él, sin columna, de nivel 1, sin puntos
-    /// ni escuadras, con sus monedas iniciales, un loadout «Default» vacío y activo, el equipo inicial de su `clase` puesto y la mochila y el almacén de
-    /// objetos vacíos (Heroe_Y_Tropa §3). Una clase que no está en `CLASES_HEROE` se rechaza.
     pub fn nuevo(r: &Reglas, id: HeroeId, controlador: Controlador, campamento: CampamentoId, loadout_inicial: LoadoutId, clase: &str) -> Result<Self, ErrorHeroe> {
         let equipo = Equipo::inicial(&r.objetos, clase).map_err(|_| ErrorHeroe::ClaseDesconocida)?;
         Ok(Self {
@@ -152,12 +112,10 @@ impl Heroe {
         })
     }
 
-    /// Su clase: la del arma puesta (Objetos_Del_Heroe §3.2).
     pub fn clase<'a>(&self, r: &'a Reglas) -> &'a str {
         self.equipo.clase(&r.objetos).expect(ARMA_DEL_CATALOGO)
     }
 
-    /// Sus atributos (Objetos_Del_Heroe §3.2, D16): la base de la clase de su arma más los puntos repartidos. Lo que da el equipo no cuenta aquí: lo suma Conquest.
     pub fn atributos(&self, r: &Reglas) -> Atributos {
         self.equipo.atributos(&r.objetos, self.puntos_repartidos).expect(ARMA_DEL_CATALOGO)
     }
@@ -170,19 +128,14 @@ impl Heroe {
         self.escuadras.iter_mut().find(|e| e.id == id)
     }
 
-    /// Su escuadra de esta tropa: como mucho una en toda la partida.
     pub fn escuadra_de(&self, tropa: crate::catalogo::Tropa) -> Option<&Escuadra> {
         self.escuadras.iter().find(|e| e.tropa == tropa)
     }
 
-    /// Lo que le falta para el siguiente nivel (milésimas).
     pub fn falta_para_subir(&self, r: &Reglas) -> Mil {
         experiencia_para_nivel(r, self.nivel + 1) - self.experiencia
     }
 
-    /// Suma experiencia de combate (milésimas) y sube los niveles que cruce (Heroe_Y_Tropa §4.3). Cada nivel hasta `nivelDeTope` da un punto de
-    /// atributo; el Liderazgo pasa al de su nivel nuevo ([`liderazgo_para_nivel`], 100 en el `LIDERAZGO.nivelDelTope`) si es mayor; desde el siguiente al de tope, el nivel
-    /// sube sin dar nada. Devuelve si subió.
     pub fn con_experiencia(&mut self, r: &Reglas, ganada: Mil) -> bool {
         let antes = self.nivel;
         self.experiencia += ganada.max(0);
@@ -196,13 +149,10 @@ impl Heroe {
         self.nivel != antes
     }
 
-    /// Reparte puntos de atributo (`fuerza, destreza, armadura, vitalidad`): cada punto suma 1. El tope de un atributo mira la suma con la base de la clase de su arma
-    /// (Objetos_Del_Heroe §3.2). Todo o nada.
     pub fn repartir_atributos(&mut self, r: &Reglas, reparto: Atributos) -> Result<(), ErrorHeroe> {
         if como_lista(reparto).iter().any(|&p| p < 0) {
             return Err(ErrorHeroe::PuntosNegativos);
         }
-        // Ningún reparto pasa del tope de un atributo: así la suma y `base + puntos` no desbordan (revisión del 2026-11-29, hallazgo 41: con `i64::MAX` la suma daba la vuelta).
         if como_lista(reparto).iter().any(|&p| p > r.heroe.tope_atributo) {
             return Err(ErrorHeroe::TopeDeAtributo);
         }
@@ -222,14 +172,10 @@ impl Heroe {
         Ok(())
     }
 
-    /// Liderazgo que suman las escuadras de un loadout: se deriva al servir, nunca se guarda.
     pub fn liderazgo_de_loadout(&self, r: &Reglas, loadout: &Loadout) -> i64 {
         liderazgo::comprometido(r, loadout.escuadras.iter().filter_map(|&id| self.escuadra(id)))
     }
 
-    /// Guarda o reescribe un loadout y devuelve su id y el Liderazgo que suma. No mira dónde están las escuadras (se comprueba al salir con
-    /// ellas). Marcarlo activo desactiva los demás; uno nuevo se añade al final. No hay tope de loadouts y la misma escuadra puede estar en
-    /// varios.
     pub fn guardar_loadout(&mut self, r: &Reglas, datos: DatosLoadout, nuevo_id: impl FnOnce() -> LoadoutId) -> Result<(LoadoutId, i64), ErrorHeroe> {
         let nombre = datos.nombre.trim().to_owned();
         if nombre.is_empty() {
@@ -265,21 +211,16 @@ impl Heroe {
         Ok((id, total))
     }
 
-    /// Borra un loadout. No garantiza que quede uno activo: sin loadout activo no se defiende en persona (la guarnición sí).
     pub fn borrar_loadout(&mut self, id: LoadoutId) -> Result<(), ErrorHeroe> {
         let i = self.loadouts.iter().position(|l| l.id == id).ok_or(ErrorHeroe::LoadoutDesconocido)?;
         self.loadouts.remove(i);
         Ok(())
     }
 
-    /// Las escuadras del loadout activo (las que defienden la plaza en persona), en su orden.
     pub fn escuadras_del_loadout_activo(&self) -> &[EscuadraId] {
         self.loadouts.iter().find(|l| l.activo).map_or(&[], |l| &l.escuadras)
     }
 
-    /// Pone las escuadras del héroe en el orden que elige: las de `ids` primero y el resto detrás como estaban. Es el orden en que entran
-    /// en combate. Si va en una columna (`columna`, sus ids de escuadra), las suyas ocupan **los mismos huecos que ya tenían**, en el orden
-    /// nuevo; las de otros héroes no se mueven.
     pub fn ordenar_escuadras(&mut self, ids: &[EscuadraId], columna: Option<&mut Vec<EscuadraId>>) -> Result<(), ErrorHeroe> {
         let mut vistas = std::collections::BTreeSet::new();
         if !ids.iter().all(|&id| vistas.insert(id)) {
@@ -301,13 +242,10 @@ impl Heroe {
         Ok(())
     }
 
-    /// ¿Está herido ahora? Se comprueba **al leer**: nada se dispara al vencer.
     pub fn esta_herido(&self, ahora: Instante) -> bool {
         self.herido_hasta.is_some_and(|h| ahora < h)
     }
 
-    /// Hiere al héroe `heridoMinutos`. A quien ya lo está no se le alarga: un herido no entra en batallas, así que no ha podido volver a
-    /// perder. Devuelve si se le hirió.
     pub fn herir(&mut self, r: &Reglas, ahora: Instante) -> bool {
         if self.esta_herido(ahora) {
             return false;
@@ -317,35 +255,27 @@ impl Heroe {
     }
 }
 
-/// Lo que pide pasar del nivel `nivel` (1 o más) al siguiente (2026-11-13): `experienciaBase` del 1 al 2 y, desde ahí, lo del anterior más la `suma` del último tramo de
-/// `incrementos` que ha empezado; desde el `nivelDeTope`, lo mismo que en él. Con la curva de hoy: 3, 6… 27 (al 10), 37… 127 (al 20), 147… 727 (al 50) y 747 desde ahí.
 pub fn experiencia_para_subir(r: &Reglas, nivel: u32) -> Mil {
     let p = &r.progresion;
     (2..=nivel.min(p.nivel_de_tope)).fold(p.experiencia_base, |pide, n| pide + p.incrementos.iter().rev().find(|t| t.0 <= n).map_or(0, |t| t.1))
 }
 
-/// La experiencia acumulada con la que se llega al nivel `nivel` (1 o más): la suma de lo que pide cada nivel por debajo ([`experiencia_para_subir`]). Con la curva de hoy,
-/// 135 en el 10, 955 en el 20, 3.325 en el 30 y 14.065 en el 50.
 pub fn experiencia_para_nivel(r: &Reglas, nivel: u32) -> Mil {
     let tope = r.progresion.nivel_de_tope;
     let curva: Mil = (1..nivel.min(tope).max(1)).map(|n| experiencia_para_subir(r, n)).sum();
     curva + i64::from(nivel.saturating_sub(tope)) * experiencia_para_subir(r, tope)
 }
 
-/// El Liderazgo del nivel `nivel` (2026-11-13): de `LIDERAZGO.base` en el 1 a `LIDERAZGO.tope` en el `nivelDelTope`, repartido a partes iguales y redondeado hacia abajo
-/// (14, 17, 21, 24… 100 en el 25 con los números de hoy).
 pub fn liderazgo_para_nivel(r: &Reglas, nivel: u32) -> i64 {
     let l = &r.liderazgo;
     let tramo = i64::from(l.nivel_del_tope.max(2) - 1);
     l.base + (l.tope - l.base) * i64::from(nivel.clamp(1, l.nivel_del_tope) - 1) / tramo
 }
 
-/// Los ids de los héroes heridos en `ahora` (lo que los resolutores de combate necesitan para apartarlos).
 pub fn heridos_en(heroes: &[Heroe], ahora: Instante) -> Vec<HeroeId> {
     heroes.iter().filter(|h| h.esta_herido(ahora)).map(|h| h.id).collect()
 }
 
-/// Hiere a los héroes `ids` (el bando que pierde). Devuelve a quiénes se hirió de verdad.
 pub fn herir(r: &Reglas, heroes: &mut [Heroe], ids: &[HeroeId], ahora: Instante) -> Vec<HeroeId> {
     heroes.iter_mut().filter(|h| ids.contains(&h.id)).filter_map(|h| h.herir(r, ahora).then_some(h.id)).collect()
 }
@@ -361,14 +291,12 @@ mod pruebas {
         Reglas::cargar()
     }
 
-    /// La clase de los héroes de estas pruebas: base 3/3/2/2 y armaduras media y pesada.
     const CLASE: &str = "espada_escudo_mediano";
 
     fn heroe() -> Heroe {
         Heroe::nuevo(&r(), 1, Controlador::Humano, 3, 100, CLASE).expect("una clase del catálogo")
     }
 
-    /// Un héroe con el Liderazgo del tope (100), como si hubiera llegado al nivel 25: el de los loadouts con varias escuadras.
     fn heroe_de_tope() -> Heroe {
         Heroe { liderazgo_base: r().liderazgo.tope, ..heroe() }
     }
@@ -430,7 +358,6 @@ mod pruebas {
         assert_eq!((h.nivel, h.falta_para_subir(&r)), (1, 1));
         assert!(h.con_experiencia(&r, 1));
         assert_eq!((h.nivel, h.puntos_de_atributo, h.liderazgo_base, h.falta_para_subir(&r)), (2, 1, 17, 6_000));
-        // Del 2 al 50 de una vez: cada nivel cruzado cuenta.
         assert!(h.con_experiencia(&r, experiencia_para_nivel(&r, 50) - h.experiencia));
         assert_eq!((h.nivel, h.puntos_de_atributo, h.liderazgo_base, h.falta_para_subir(&r)), (50, 49, 100, 747_000));
         assert!(h.con_experiencia(&r, 747_000 * 3));
@@ -466,7 +393,6 @@ mod pruebas {
         assert_eq!((h.puntos_repartidos.armadura, h.puntos_de_atributo), (0, 2), "un rechazo no deja rastro");
     }
 
-    /// Hallazgo 41: un reparto enorme no desborda la suma ni el atributo: se rechaza por el tope y no deja rastro.
     #[test]
     fn un_reparto_enorme_se_rechaza_sin_desbordar() {
         let r = r();
@@ -477,7 +403,6 @@ mod pruebas {
         assert_eq!((h.puntos_repartidos, h.puntos_de_atributo), (Atributos::default(), 1));
     }
 
-    /// Desde el 2026-11-12 el tope mira la suma con la base de la clase (Objetos_Del_Heroe §3.2): con la fuerza 3 de la espada, 96 puntos dan 99.
     #[test]
     fn un_atributo_no_pasa_del_tope_contando_la_base_y_el_comando_entero_se_aborta() {
         let r = r();
@@ -522,7 +447,7 @@ mod pruebas {
     fn rechazos_de_loadout_en_su_orden() {
         let r = r();
         let mut h = heroe_de_tope();
-        con_escuadras(&mut h, &[Tropa::Hequetai, Tropa::ArquerosEscitas, Tropa::ArquerosCompuesto]); // 10, 11, 12: tres élites, 45 cada una
+        con_escuadras(&mut h, &[Tropa::Hequetai, Tropa::ArquerosEscitas, Tropa::ArquerosCompuesto]);
         let nuevo = || 999;
         assert_eq!(h.guardar_loadout(&r, datos(None, "   ", &[]), nuevo), Err(ErrorHeroe::LoadoutSinNombre));
         assert_eq!(h.guardar_loadout(&r, datos(Some(55), "x", &[]), nuevo), Err(ErrorHeroe::LoadoutDesconocido));
@@ -546,7 +471,7 @@ mod pruebas {
     #[test]
     fn ordenar_pone_las_pedidas_primero_y_el_resto_como_estaba() {
         let mut h = heroe();
-        con_escuadras(&mut h, &[Tropa::Arqueros, Tropa::Honderos, Tropa::Granjeros, Tropa::Mineros]); // 10, 11, 12, 13
+        con_escuadras(&mut h, &[Tropa::Arqueros, Tropa::Honderos, Tropa::Granjeros, Tropa::Mineros]);
         h.ordenar_escuadras(&[12, 10], None).unwrap();
         assert_eq!(h.escuadras.iter().map(|e| e.id).collect::<Vec<_>>(), vec![12, 10, 11, 13]);
         assert_eq!(h.ordenar_escuadras(&[10, 10], None), Err(ErrorHeroe::EscuadraRepetida));
@@ -557,12 +482,10 @@ mod pruebas {
     #[test]
     fn en_una_columna_las_suyas_ocupan_los_mismos_huecos_y_las_ajenas_no_se_mueven() {
         let mut h = heroe();
-        con_escuadras(&mut h, &[Tropa::Arqueros, Tropa::Honderos, Tropa::Granjeros]); // 10, 11, 12
-        // La columna lleva, mezcladas, escuadras de otro héroe (90, 91) y tres suyas.
+        con_escuadras(&mut h, &[Tropa::Arqueros, Tropa::Honderos, Tropa::Granjeros]);
         let mut columna = vec![10, 90, 11, 91, 12];
         h.ordenar_escuadras(&[12, 11, 10], Some(&mut columna)).unwrap();
         assert_eq!(columna, vec![12, 90, 11, 91, 10], "sus huecos son los mismos, en el orden nuevo");
-        // Solo algunas pedidas: las demás siguen tras ellas, como estaban.
         let mut columna = vec![10, 90, 11, 12];
         h.ordenar_escuadras(&[11], Some(&mut columna)).unwrap();
         assert_eq!(columna, vec![11, 90, 12, 10], "11 primero; 12 y 10 en el orden que tenían en el héroe tras la orden anterior");

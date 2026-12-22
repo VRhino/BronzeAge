@@ -1,20 +1,3 @@
-//! Serialización canónica de los contratos de mercenarios (`mercenarios::EstadoContratos`, entrada 48) para el hash y las fotos (desde BAN54). Cada estructura se desestructura
-//! **entera** (sin `..`): si el crate `mercenarios` añade un campo, esto deja de compilar y obliga a decidir cómo se guarda.
-//!
-//! Formato (little endian, el de `codec`): `ofertas{n u64 · n × (héroe u64 · campamento u32 · desde i64)} · contratos{n u64 · n × contrato} · fichas{n u64 · n × (héroe u64 ·
-//! ficha)} · esperas{n u64 · n × (mercenario u64 · contratante · hasta i64)} · terminados{n u64 · n × (mercenario u64 · contratante · firmado_por u64 · renombre u32 ·
-//! palabra bool · valorable_hasta i64 · valorado bool)} · cesiones{n u64 · n × (mercenario u64 · a u64 · por u64 · hasta i64 · aceptada bool)} · mando{n u64 · n × (comandante u64 · xp u32)} · prioridad_sequito{n u64 · n × (comandante u64 · m u64 · m × mercenario u64)} · lealtad{n u64 · n × (comandante u64 · mercenario u64 · valor u8 · dia i64 · servicio bool · victorias u8 · renovaciones u8)} · renovacion_auto{n u64 · n × (mercenario u64 · días u8)} · fijado{n u64 · n × (mercenario u64 · prestadas{m u64 · m × (hueco u8 (el de `codec_militar::hueco_a_u8`) · propia{presente bool · pieza si lo está (la de `codec_militar`)})} · loadout opt_u64)} · contigo{n u64 · n × (mercenario u64 · anadido bool · previa{bool · orden} · cita opt_i64)} · elecciones{n u64 · n × (mercenario u64 · decide u64 · plaza opt_u64 · candidatas{m u64 · m × (hueco u8 · pieza de `codec_militar`)} · vence i64)}`.
-//!
-//! Un contratante: `u8 (0 Facción · u32; 1 héroe, el comandante de un Séquito · u64)`.
-//! Un contrato: `mercenario u64 · contratante · ámbito{u8: 0 personal, 1 plaza · u64} · trabajo u8 (su posición en Trabajo::TODOS: 0 temporal, 1 permanente, 2 servicio personal) · objetivo · plazo{bool · u8} ·
-//! firmado_por u64 · puesto{bool · puesto: sin él, el contrato personal} · firmado_en i64 · vence opt_i64 · campamento_base u32 · orden{bool · orden} · fin_aplazado{u8: 0 ninguno,
-//! 1 plazo, 2 despido, 3 plaza perdida, 4 sin ciudadanos, 5 Facción perdida} · renombre u32 · cedido_a opt_u64 · devolucion_aplazada bool · retenido_hasta opt_i64 · juramentado bool`.
-//! Una orden: `tipo u8 (0 guardar, 2 atacar, 3 unirse: el 1 fue `ir_a` hasta BAN80) · objetivo · dada_por u64 · puesto{bool · puesto: sin él, la orden inicial del contrato} · dada_en i64 · vence opt_i64 · unido bool`.
-//! Un objetivo: `u8 (0 plaza, 1 pueblo, 2 avanzada, 3 caravana, 4 bandidos, 5 ejército, 6 convocatoria: · u64; 7 Facción · u32; 9 héroe · u64: el 8 fue un punto hasta BAN80)`.
-//! Un puesto: `u8 (0 Rey, 1 Embajador; 2 General, 3 Gobernador, 4 Maestro de Caravanas: · plaza u64)`.
-//! Una ficha: `renombre u32 · rango u8 · premios u8 · contadores{n u64 · n × (medalla u8 · u32)} · grados{n u64 · n × (medalla u8 · u8)} · historial{firmados, terminados,
-//! despidos, buenas, malas: 5 × u32} · leva_recibida bool`, con la medalla por su posición en `Medalla::TODAS`.
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_militar::{hueco_a_u8, hueco_de_u8, pieza_escribir, pieza_leer};
 use mercenarios::lealtad::Lealtad;
@@ -292,7 +275,6 @@ fn orden_leer(r: &mut Lector) -> Result<Orden, ErrorFormato> {
     })
 }
 
-/// El trabajo por su posición en `Trabajo::TODOS` (también en el códec de los comandos).
 pub(crate) fn trabajo_a_u8(t: Trabajo) -> u8 {
     Trabajo::TODOS.iter().position(|&x| x == t).expect("TODOS lista cada trabajo") as u8
 }
@@ -466,13 +448,11 @@ mod pruebas {
             fin_aplazado: None,
             ..temporal.clone()
         };
-        // Una orden de cada clase: la de cada puesto y la inicial del contrato, sin puesto.
         let puestos = [Some(Puesto::Rey), Some(Puesto::Embajador), Some(Puesto::General(11)), Some(Puesto::Gobernador(12)), Some(Puesto::MaestroCaravanas(13)), None];
         for (i, puesto) in puestos.into_iter().enumerate() {
             let mercenario = 20 + i as u64;
             e.contratos.insert(mercenario, Contrato { mercenario, orden: Some(Orden { puesto, ..orden }), ..temporal.clone() });
         }
-        // El contrato personal de un Séquito: contratante héroe, sin cargo, con su orden `unirse` a la columna del comandante.
         let personal = Contrato {
             mercenario: 10,
             contratante: Contratante::Heroe(2),
@@ -485,7 +465,6 @@ mod pruebas {
             orden: Some(Orden { tipo: TipoOrden::Unirse, objetivo: Objetivo::Heroe(2), puesto: None, vence: None, unido: true, ..orden }),
             ..temporal.clone()
         };
-        // Un permanente cedido, con su devolución esperando a que acabe su batalla, y otro del pool con una propuesta abierta y otra aceptada.
         let cedido = Contrato { mercenario: 11, cedido_a: Some(2), devolucion_aplazada: true, ..permanente.clone() };
         e.contratos.insert(8, temporal);
         e.contratos.insert(9, permanente);
@@ -503,22 +482,17 @@ mod pruebas {
         e.fichas.insert(8, ficha);
         e.esperas.insert((8, Contratante::Faccion(2)), 7_000);
         e.esperas.insert((8, Contratante::Heroe(2)), 7_500);
-        // Con y sin Palabra cumplida: cada valor de `palabra` y de `valorado` da la vuelta.
         e.terminados.insert((8, Contratante::Faccion(2)), Terminado { firmado_por: 5, renombre: 10, palabra: true, valorable_hasta: 8_000, valorado: false });
         e.terminados.insert((9, Contratante::Heroe(2)), Terminado { firmado_por: 5, renombre: 0, palabra: false, valorable_hasta: 9_000, valorado: true });
         e.mando.insert(2, 1_620);
         e.mando.insert(5, 7);
-        // La lealtad con lo ganado hoy (cada contador y cada booleano) y la renovación automática de un contrato personal.
         e.lealtad.insert((2, 10), Lealtad { valor: 37, dia: 4, servicio: true, victorias: 2, renovaciones: 1 });
         e.lealtad.insert((2, 8), Lealtad::default());
         e.renovacion_auto.insert(10, 7);
-        // Lo que el comandante fijó: un hueco prestado vacío y un arma prestada con su propia apartada, con loadout, y solo un loadout.
         e.fijado.insert(10, Fijado { prestadas: [(Hueco::Casco, None), (Hueco::Arma, Some(Pieza::del_catalogo("dagas_cobre")))].into(), loadout: Some(77) });
         e.fijado.insert(11, Fijado { prestadas: BTreeMap::new(), loadout: Some(78) });
-        // Lo de «Contigo»: uno añadido al ejército con su orden de antes y su cita, y otro solo con la cita.
         e.contigo.insert(10, Contigo { anadido: true, previa: Some(Orden { tipo: TipoOrden::Guardar, objetivo: Objetivo::Plaza(12), ..orden }), cita: Some(9_500) });
         e.contigo.insert(11, Contigo { anadido: false, previa: None, cita: Some(9_600) });
-        // Una elección de pieza de un contrato de plaza (decide su firmante) y otra de un Séquito (decide su comandante), la una con dos candidatas y la otra con ninguna a medias.
         e.elecciones.insert(8, Eleccion { decide: 2, plaza: Some(11), candidatas: vec![(Hueco::Casco, Pieza::del_catalogo("casco_media_recluta")), (Hueco::Montura, Pieza::del_catalogo("montura_tesalia"))], vence: 77_000 });
         e.elecciones.insert(10, Eleccion { decide: 2, plaza: None, candidatas: vec![(Hueco::Arma, Pieza::del_catalogo("dagas_cobre"))], vence: 78_000 });
         let mut w = Escritor::default();

@@ -1,49 +1,3 @@
-//! Los hechos del núcleo como `EventoDominio` del contrato 05 §8 (4H T5): el `payload` genérico de todos y el mensaje **tipado** de los que mueven la interfaz (decisión 8 del autor: los quince de
-//! T5, desde 5H los ocho de la política y desde 6G los diez de la tecnología y los Aedas, que cubren sus quince códigos).
-//!
-//! - **A quién se atribuye**: `asentamiento_id` (la primera plaza), `heroes_ids` (los héroes nombrados) y `facciones_ids` (las Facciones que lo oyen enteras), lo que `EventoNucleo::completar` dejó al emitirlo.
-//! - **`payload`**: `ejercitoId` (la primera columna que nombra), `x`/`y` (dónde ocurrió), los datos enteros y los valores de texto y lista. Los datos que nombran una entidad viajan **con el id del
-//!   contrato** y la clave con `Id` (`heroe: 3` → `heroeId: "heroe-3"`, como en los tipados; decisión del autor, 2026-10-24, [`id_del_contrato`]); la batalla, como `battleId`.
-//! - **`tipado`**, con el mismo contenido que el payload ya traducido a ids del contrato:
-//!
-//! | Mensaje | Códigos |
-//! |---|---|
-//! | `BatallaAbierta` | `batalla.abierta`, `evento_pve.abierta` |
-//! | `BatallaAsignada` | `batalla.asignada`, `evento_pve.asignada` |
-//! | `BatallaCerrada` | `batalla.aplicada`, `.cancelada`, `.fallida` (y sus `evento_pve.`) |
-//! | `PlazaConquistada` | `asentamiento.conquistada` |
-//! | `PlazaEnRuinas` | `asentamiento.ruinas` |
-//! | `AsedioResistido` | `combate.asedio_resistido` |
-//! | `UnionPedida` | `columna.union_pedida`, `convocatoria.union_pedida` |
-//! | `ConvocatoriaConvocada`, `ConvocatoriaPartio` | `convocatoria.convocada`, `convocatoria.partio` |
-//! | `HeroeExpulsado` | `heroe.expulsado`, `heroe.desalojado` |
-//! | `ColumnaConHambre` | `ejercito.viveres_bajos`, `ejercito.sin_viveres` |
-//! | `DesercionPorHambre` | `tropas.desercion` |
-//! | `GuerraDeclarada` | `diplomacia.guerra_declarada` (con las arrastradas, 5D) |
-//! | `ObraTerminada` | `construccion.edificio_completado`, `construccion.mejora_completada`, `construccion.recinto_completado`, `pueblo.completado`, `avanzada.completada` |
-//! | `HeroeHerido` | `heroe.herido` |
-//! | `PropuestaDiplomatica` (5H) | `diplomacia.relacion_propuesta`, `.anexion_propuesta`, `.fusion_propuesta` |
-//! | `PropuestaResuelta` (5H) | `diplomacia.relacion_aceptada`, `.relacion_rechazada`, `.relacion_retirada`, `.anexion_rechazada`, `.anexion_retirada`, `.fusion_rechazada`, `.fusion_retirada` |
-//! | `RelacionTerminada` (5H) | `diplomacia.relacion_rota`, `.paz_firmada`, `.rebelion_vasallo`, `.vasallo_liberado` |
-//! | `FaccionesUnidas` (5H) | `diplomacia.anexion`, `diplomacia.fusion` |
-//! | `CargoAsignado` (5H) | `cargo.local_asignado`, `cargo.rey_asignado`, `cargo.embajador_asignado` |
-//! | `TituloCambiado` (5H) | `titulo.nace`, `titulo.cambia_manos` |
-//! | `SolicitudDeIngreso` (5H) | `faccion.solicitud_ingreso` |
-//! | `CiudadaniaCambiada` (5H) | `faccion.creada`, `faccion.ciudadania_union`, `faccion.solicitud_denegada`, `faccion.solicitud_cancelada` (2026-11-19), `faccion.abandonada` |
-//! | `LogroCumplido` (6G) | `tecnologia.logro` (público) |
-//! | `EraComenzada` (6G) | `era.comienza` (público) |
-//! | `TecnologiaAparecida`, `TecnologiaAdoptada` (6G) | `tecnologia.aparece`, `tecnologia.adoptada` |
-//! | `DescubrimientoCantado` (6G) | `aedas.canta_descubrimiento` (público) |
-//! | `RevelacionDeAeda`, `CompraAAeda` (6G) | `aedas.revela`, `aedas.venta` |
-//! | `ResidenteCambia` (6G) | `aedas.residente_llega`, `aedas.residente_se_va` |
-//! | `EpicaCambia` (6G) | `aedas.epica_empieza`, `.epica_capitulo`, `.epica_tecnologia`, `.epica_cumplida` (pública, sin la tecnología), `.epica_abandonada` |
-//! | `AlijoAbierto` (6G) | `alijo.abierto` |
-//!
-//! `BatallaAbierta` sale de los datos del propio hecho (contra qué se juega, quién la inició, los dos bandos, el plazo de la convocatoria), así que se tipa igual aunque la batalla ya se haya
-//! retirado del estado al proyectarlo (una reanudación tardía); de su contexto, lo que el ticket no congela (los carros de una caravana, lo protegido de un pueblo) se lee del estado de ahora, como
-//! en el ticket. `ObraTerminada.nivel`: el de la mejora o del recinto, el nivel interno de un edificio recién terminado y la etapa de una avanzada (1 Atalaya, 2 Fuerte, 3 Ciudadela); un pueblo no
-//! tiene nivel. `HeroeExpulsado.motivo`: `puerta_cerrada`, `conquista`, `destruido` (lo destruye su dueño o un ataque), `ocupado` (lo ocupan los rebeldes), `ruina` (queda en ruinas o cae su plaza madre) o `desalojo`.
-
 use super::{batalla, ids, punto};
 use crate::estado::{Dato, EventoNucleo, SIN_BANDERA};
 use crate::nucleo::Nucleo;
@@ -55,17 +9,14 @@ use contrato::v1 as pb;
 use pb::evento_dominio::Tipado;
 use prost_types::{value::Kind, ListValue, Struct, Value};
 
-/// ¿Es un hecho de una batalla (`batalla.*` o, contra un campamento de bandidos, `evento_pve.*`)?
 pub fn es_de_batalla(codigo: &str) -> bool {
     codigo.starts_with("batalla.") || codigo.starts_with("evento_pve.")
 }
 
-/// La batalla de un hecho de batalla (su dato `batalla`).
 pub fn batalla_de(ev: &EventoNucleo) -> Option<u64> {
     ev.dato("batalla").filter(|_| es_de_batalla(&ev.codigo)).map(|b| b as u64)
 }
 
-/// El hecho como `EventoDominio` del contrato, con la versión que lo produjo.
 pub fn evento_dominio(n: &Nucleo, ev: &EventoNucleo, version: u64) -> pb::EventoDominio {
     pb::EventoDominio {
         codigo: ev.codigo.to_string(),
@@ -95,8 +46,6 @@ fn valor(d: &Dato) -> Value {
     }
 }
 
-/// El id del contrato de un dato entero que nombra una entidad (`None`: es un número que no nombra nada, o una marca, y viaja tal cual). Las claves son las de los hechos del núcleo; un
-/// campamento es de bandidos en sus hechos ([`de_bandidos`]) y de mercenarios en los demás; un edificio y un recinto, de la plaza del hecho.
 fn id_del_contrato(n: &Nucleo, ev: &EventoNucleo, clave: &str, v: i64) -> Option<String> {
     let (u, plaza) = (v as u64, ev.asentamientos.first().copied());
     let faccion = || id_de_faccion(v).unwrap_or_default();
@@ -117,7 +66,6 @@ fn id_del_contrato(n: &Nucleo, ev: &EventoNucleo, clave: &str, v: i64) -> Option
         "avanzada" => ids::avanzada(u),
         "convocatoria" => ids::convocatoria(u),
         "acuerdo" => ids::acuerdo(u),
-        // El `orden` de una Era (`era.comienza` y su entrada de crónica) es un número, no una orden de mercado.
         "orden" if !matches!(ev.codigo.as_ref(), "era.comienza" | "cronica.entrada") => ids::orden_de_mercado(u),
         "escuadra" => ids::escuadra(u),
         "nodo" => ids::nodo(v as u32),
@@ -126,19 +74,16 @@ fn id_del_contrato(n: &Nucleo, ev: &EventoNucleo, clave: &str, v: i64) -> Option
         "edificio" => ids::edificio(plaza?, v as u32),
         "recinto" => ids::recinto(plaza?, v as u32),
         "parcela" => ids::parcela(v as u32),
-        // El lugar del que sale un héroe expulsado: su clase va en `lugar` (0 plaza, 1 pueblo, 2 avanzada).
         "sitio" if ev.codigo == "heroe.expulsado" => lugar_expulsado(ev, u)?,
         "batalla" => return Some(n.uuid_de_batalla(u)),
         _ => return None,
     })
 }
 
-/// El id del contrato de una Facción en un dato: ni 0 ni `SIN_BANDERA` (los bandidos) nombran una.
 fn id_de_faccion(v: i64) -> Option<String> {
     u32::try_from(v).ok().filter(|&f| f > 0 && f != SIN_BANDERA).map(ids::faccion)
 }
 
-/// El lugar de un `heroe.expulsado` (`sitio`, con su clase en `lugar`).
 fn lugar_expulsado(ev: &EventoNucleo, id: u64) -> Option<String> {
     Some(match ev.dato("lugar")? {
         0 => ids::asentamiento(id),
@@ -147,7 +92,6 @@ fn lugar_expulsado(ev: &EventoNucleo, id: u64) -> Option<String> {
     })
 }
 
-/// El contexto de una batalla tal como lo cuenta su hecho de apertura (`contexto` y lo que añade `objetivo_de_contexto` en el núcleo).
 fn contexto_del_hecho(n: &Nucleo, ev: &EventoNucleo) -> Option<Contexto> {
     let (punto, dato) = (ev.punto?, |k: &str| ev.dato(k));
     Some(match dato("contexto")? {
@@ -159,7 +103,6 @@ fn contexto_del_hecho(n: &Nucleo, ev: &EventoNucleo) -> Option<Contexto> {
                 Some(Dato::Lista(l)) => l.iter().filter_map(|d| if let Dato::Numero(n) = d { Some(*n) } else { None }).collect(),
                 _ => vec![],
             };
-            // Sin la clase en el hecho (hechos viejos) se mira el estado de hoy.
             let clases: Vec<i64> = match ev.valores.iter().find(|(k, _)| *k == "caravanasClases").map(|(_, d)| d) {
                 Some(Dato::Lista(l)) => l.iter().filter_map(|d| if let Dato::Numero(n) = d { Some(*n) } else { None }).collect(),
                 _ => vec![],
@@ -202,7 +145,6 @@ fn contexto_del_hecho(n: &Nucleo, ev: &EventoNucleo) -> Option<Contexto> {
     })
 }
 
-/// ¿Es un hecho de un campamento de bandidos (su aparición, su ataque, su batalla)?
 fn de_bandidos(codigo: &str) -> bool {
     codigo.starts_with("bandidos.") || codigo.starts_with("evento_pve.") || matches!(codigo, "combate.campamento_destruido" | "combate.ataque_campamento_fallido")
 }
@@ -227,7 +169,6 @@ fn payload(n: &Nucleo, ev: &EventoNucleo) -> Struct {
     Struct { fields: campos }
 }
 
-/// La clase de propuesta de un hecho de diplomacia (`diplomacia.<clase>_...`).
 fn clase_de_propuesta(codigo: &str) -> &'static str {
     if codigo.starts_with("diplomacia.anexion") {
         "anexion"
@@ -238,12 +179,10 @@ fn clase_de_propuesta(codigo: &str) -> &'static str {
     }
 }
 
-/// Un valor de texto del hecho.
 fn texto_de(ev: &EventoNucleo, k: &str) -> Option<String> {
     ev.valores.iter().find_map(|(c, d)| if let Dato::Texto(s) = d { (*c == k).then(|| s.clone()) } else { None })
 }
 
-/// El mensaje tipado de los hechos que mueven la interfaz (ver la tabla del módulo); `None` en el resto.
 fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
     let dato = |k: &str| ev.dato(k);
     let id = |k: &str| dato(k).map(|v| v as u64);
@@ -254,7 +193,6 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
     let columna = || ev.ejercitos.first().map(|&e| ids::ejercito(e)).unwrap_or_default();
     let battle_id = || batalla_de(ev).map(|b| n.uuid_de_batalla(b)).unwrap_or_default();
     let codigo = ev.codigo.as_ref();
-    // El nombre sin el prefijo de batalla: `batalla.abierta` y `evento_pve.abierta` se tipan igual.
     let de_batalla = es_de_batalla(codigo).then(|| codigo.split_once('.').map_or(codigo, |(_, nombre)| nombre));
     let obra = |clase: &str, objeto: String, nivel: Option<u32>| Tipado::ObraTerminada(pb::ObraTerminada { asentamiento_id: plaza_id(), clase: clase.into(), objeto_id: objeto, nivel });
     Some(match (codigo, de_batalla) {
@@ -296,7 +234,6 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
         }
         ("convocatoria.partio", _) => Tipado::ConvocatoriaPartio(pb::ConvocatoriaPartio { convocatoria_id: ids::convocatoria(id("convocatoria")?), ejercito_id: columna() }),
         ("heroe.expulsado", _) => {
-            // Los motivos de `nucleo::dentro`: 0 la puerta se cierra, 1 queda en ruinas o cae su plaza madre, 2 su plaza madre cambia de dueño, 3 se destruye, 4 lo ocupan los rebeldes.
             let motivo = match dato("motivo")? {
                 0 => "puerta_cerrada",
                 1 => "ruina",
@@ -310,7 +247,6 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
         ("ejercito.viveres_bajos" | "ejercito.sin_viveres", _) => Tipado::ColumnaConHambre(pb::ColumnaConHambre { ejercito_id: columna(), sin_viveres: codigo == "ejercito.sin_viveres" }),
         ("tropas.desercion", _) => Tipado::DesercionPorHambre(pb::DesercionPorHambre { heroe_id: heroe("heroe"), escuadra_id: ids::escuadra(id("escuadra")?), desertores: u32::try_from(dato("desertores")?).ok()? }),
         ("diplomacia.guerra_declarada", _) => {
-            // Las arrastradas por vasallaje viajan en `valores` como ids del contrato (5D).
             let arrastradas_ids = match ev.valores.iter().find(|(k, _)| *k == "arrastradas").map(|(_, d)| d) {
                 Some(Dato::Lista(l)) => l.iter().filter_map(|d| if let Dato::Texto(s) = d { Some(s.clone()) } else { None }).collect(),
                 _ => Vec::new(),
@@ -320,11 +256,9 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
         ("construccion.edificio_completado", _) => obra("edificio", ids::edificio(plaza?, u32::try_from(dato("edificio")?).ok()?), dato("nivel").and_then(|v| u32::try_from(v).ok())),
         ("construccion.mejora_completada", _) => obra("mejora", ids::edificio(plaza?, u32::try_from(dato("edificio")?).ok()?), dato("nivel").and_then(|v| u32::try_from(v).ok())),
         ("construccion.recinto_completado", _) => obra("recinto", ids::recinto(plaza?, u32::try_from(dato("recinto")?).ok()?), dato("nivel").and_then(|v| u32::try_from(v).ok())),
-        // Regla (decisión del autor del 2026-10-27): un pueblo no tiene nivel (Economia_Construccion §14): su `ObraTerminada.nivel` va ausente.
         ("pueblo.completado", _) => obra("pueblo", ids::pueblo(id("pueblo")?), None),
         ("avanzada.completada", _) => obra("avanzada", ids::avanzada(id("avanzada")?), dato("etapa").and_then(|v| u32::try_from(v + 1).ok())),
         ("heroe.herido", _) => Tipado::HeroeHerido(pb::HeroeHerido { heroe_id: heroe("heroe"), hasta_ms: dato("hasta")? }),
-        // La política (5H).
         ("diplomacia.relacion_propuesta" | "diplomacia.anexion_propuesta" | "diplomacia.fusion_propuesta", _) => Tipado::PropuestaDiplomatica(pb::PropuestaDiplomatica {
             propuesta_id: ids::propuesta(id("propuesta")?),
             clase: clase_de_propuesta(codigo).into(),
@@ -397,7 +331,6 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
             }
             .into(),
         }),
-        // La tecnología y los Aedas (6G).
         ("tecnologia.logro", _) => Tipado::LogroCumplido(pb::LogroCumplido { contador: texto_de(ev, "contador")?, umbral: dato("umbral")?, en_ms: ev.en }),
         ("era.comienza", _) => Tipado::EraComenzada(pb::EraComenzada { era_id: texto_de(ev, "era")?, orden: u32::try_from(dato("orden")?).ok()?, por_plazo: dato("porPlazo") == Some(1) }),
         ("tecnologia.aparece", _) => Tipado::TecnologiaAparecida(pb::TecnologiaAparecida { faccion_id: faccion("faccion")?, tecnologia_id: texto_de(ev, "tecnologia")?, primera: dato("primera") == Some(1) }),
@@ -421,7 +354,6 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
         ("aedas.epica_empieza" | "aedas.epica_capitulo" | "aedas.epica_tecnologia" | "aedas.epica_cumplida" | "aedas.epica_abandonada", _) => Tipado::EpicaCambia(pb::EpicaCambia {
             aeda_id: ids::aeda_residente(u32::try_from(dato("aedaResidente")?).ok()?),
             faccion_id: faccion("faccion")?,
-            // La de la plaza del hecho o, la perdida por conquista o por aparecer, la de su dato `plaza` (el hecho va a la Facción de antes, no a la plaza).
             asentamiento_id: plaza.or_else(|| id("plaza")).map(ids::asentamiento),
             tecnologia_id: texto_de(ev, "tecnologia"),
             como: codigo.rsplit('_').next().unwrap_or_default().into(),
@@ -434,8 +366,6 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
     })
 }
 
-/// El contexto de `batalla.abierta` sin la carga de los carros de una caravana (revisión del 2026-11-29, hallazgo 22): el hecho lo oye toda la Facción de los dos
-/// bandos y la carga solo la ven los que combaten, en el ticket; los carros, con su id, se quedan.
 fn sin_carga(mut c: pb::ContextoEstrategico) -> pb::ContextoEstrategico {
     use pb::contexto_estrategico::Tipo;
     match &mut c.tipo {
@@ -450,7 +380,6 @@ fn sin_carga(mut c: pb::ContextoEstrategico) -> pb::ContextoEstrategico {
 mod pruebas_sin_carga {
     use super::*;
 
-    /// Hallazgo 22: los carros de `batalla.abierta` llegan sin su carga, también los de cada caravana en juego.
     #[test]
     fn el_contexto_de_la_batalla_abierta_no_lleva_la_carga_de_los_carros() {
         let carro = |id: &str| pb::CarroEnBatalla { carro_id: id.into(), carga: Some(pb::Cantidades { por_id: [("cobre".to_owned(), 5_000)].into_iter().collect() }) };

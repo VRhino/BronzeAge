@@ -1,14 +1,3 @@
-//! El ataque a una avanzada (Combate §7.4, Doc 5.17): lo abre solo un ejército, dura 30 minutos como un asedio (capacidad de 15 héroes) y exige
-//! guerra o la declara. Aquí van la invulnerabilidad de las ruinas, qué queda de la avanzada según gane o no el atacante, la guarnición de serie
-//! de cada etapa y el saqueo de su almacén; las etapas, el estado y la obra de mapa (colocar, mejorar, reparar, destruir a mano) son del crate
-//! `asentamiento` (`avanzadas`), y el núcleo las une con la guarnición de jugadores.
-//!
-//! - **Atalaya**: si gana el atacante, destruida.
-//! - **Fuerte**: en ruinas, con un día de invulnerabilidad; si pasado ese día sigue en ruinas, lo atacan y gana el atacante, destruido.
-//! - **Ciudadela**: en ruinas, **nunca se destruye**.
-//!
-//! **En ruinas no funciona nada** (ni visión, ni guarnición, ni reabastecimiento): una avanzada en ruinas no tiene defensores.
-
 use crate::asedio::{resolver_asedio, Asedio, SIN_RECINTO};
 use crate::botin::{repartir_botin, CarroDeColumna};
 use crate::datos::Reglas;
@@ -21,7 +10,6 @@ use militar::escuadra::Escuadra;
 use militar::{total, Carga, EscuadraId, Tropa};
 use std::collections::BTreeMap;
 
-/// ¿Se puede abrir un ataque ahora? No contra una obra que aún no es un puesto, ni contra una destruida, ni contra unas ruinas invulnerables.
 pub fn atacable(estado: Estado, ahora: Instante) -> bool {
     match estado {
         Estado::Operativa => true,
@@ -30,8 +18,6 @@ pub fn atacable(estado: Estado, ahora: Instante) -> bool {
     }
 }
 
-/// Resuelve el ataque. Rebota (`Protegida`) si no es atacable; unas ruinas no tienen defensores y caen sin combate ni tirada; una operativa se
-/// resuelve como un asedio (`defensor`: su guarnición de serie y la de jugadores, y los héroes que la defienden).
 pub fn resolver_ataque(r: &Reglas, estado: Estado, ahora: Instante, atacante: Bando, defensor: Bando, rng: &mut Rng) -> Asedio {
     let rebota = !atacable(estado, ahora);
     match estado {
@@ -42,37 +28,28 @@ pub fn resolver_ataque(r: &Reglas, estado: Estado, ahora: Instante, atacante: Ba
                 Asedio::SinAtacantes
             }
         }
-        // Una avanzada no tiene recintos (su fortaleza son sus guarniciones de serie, Combate §7.4): multiplicador 1.
         _ => resolver_asedio(r, rebota, atacante, defensor, SIN_RECINTO, rng),
     }
 }
 
-/// Las tropas de la guarnición de serie de una etapa, una por escuadra y por orden de escalón: la que el Gobernador eligió para cada escalón o, si no
-/// eligió, `tropaPorDefecto`, la del escalón 2 del canon (milicia de lanceros) en los tres escalones.
 pub fn composicion(r: &Reglas, etapa: Etapa, elegidas: &BTreeMap<u8, Tropa>) -> Vec<Tropa> {
     let a = &r.avanzada;
     a.guarnicion_de_serie[etapa.indice()].iter().flat_map(|&(escalon, n)| std::iter::repeat_n(elegidas.get(&escalon).copied().unwrap_or(a.tropa_por_defecto), n)).collect()
 }
 
-/// La guarnición de serie de una etapa, completa y sin dueño (IA, fuera de cupo). `nuevo_id` da el id de cada escuadra nueva.
 pub fn guarnicion_de_serie(r: &Reglas, etapa: Etapa, elegidas: &BTreeMap<u8, Tropa>, mut nuevo_id: impl FnMut() -> EscuadraId, ahora: Instante) -> Vec<Escuadra> {
     composicion(r, etapa, elegidas).into_iter().map(|t| Escuadra::nueva(&r.militar, nuevo_id(), SIN_DUENO, t, r.militar.tropas.tropa(t).unidades, None, ahora)).collect()
 }
 
-/// Cuándo vuelve el siguiente soldado de una guarnición de serie mermada (desde la baja o desde el soldado anterior): de uno en uno, de modo que la
-/// guarnición entera vuelve en `reposicionMinutos` (6 h) desde 0, como los mineros de un pueblo. El paso se redondea hacia abajo al milisegundo.
 pub fn reposicion_en(r: &Reglas, guarnicion: &[Escuadra], desde: Instante) -> Instante {
     let soldados: i64 = guarnicion.iter().map(|e| r.militar.tropas.tropa(e.tropa).unidades).sum();
     desde + r.avanzada.reposicion / soldados.max(1)
 }
 
-/// ¿Le falta gente a la guarnición de serie respecto de su número de serie?
 pub fn incompleta(r: &Reglas, guarnicion: &[Escuadra]) -> bool {
     guarnicion.iter().any(|e| e.cantidad < r.militar.tropas.tropa(e.tropa).unidades)
 }
 
-/// Vuelve un soldado a la primera escuadra mermada de la guarnición de serie, con su identidad (la experiencia y el nivel que ganó se conservan).
-/// `true` si ya está completa.
 pub fn reponer(r: &Reglas, guarnicion: &mut [Escuadra]) -> bool {
     if let Some(e) = guarnicion.iter_mut().find(|e| e.cantidad < r.militar.tropas.tropa(e.tropa).unidades) {
         e.cantidad += 1;
@@ -80,20 +57,15 @@ pub fn reponer(r: &Reglas, guarnicion: &mut [Escuadra]) -> bool {
     !incompleta(r, guarnicion)
 }
 
-/// El tope de la guarnición de jugadores de un héroe en la etapa, en puntos de Liderazgo.
 pub fn cupo_de_guarnicion(r: &Reglas, etapa: Etapa) -> i64 {
     r.avanzada.cupo_guarnicion[etapa.indice()]
 }
 
-/// ¿Puede el Gobernador elegir esta tropa para la guarnición de serie? Solo los escalones que usa alguna etapa (el 2, el 3 y el 4); devuelve su escalón. Que la
-/// plaza madre pueda reclutarla (tecnología y edificio) lo mira el núcleo.
 pub fn escalon_elegible(r: &Reglas, tropa: Tropa) -> Option<u8> {
     let escalon = r.militar.tropas.tropa(tropa).escalon;
     r.avanzada.guarnicion_de_serie.iter().flatten().any(|&(e, _)| e == escalon).then_some(escalon)
 }
 
-/// El atacante que gana se lleva del almacén **lo que le quepa en los carros** (Doc 5.17), recurso a recurso y por rondas entre sus columnas; quita del
-/// almacén solo lo que se llevan. Devuelve lo llevado.
 pub fn saquear(almacen: &mut Almacen, carros: &mut [CarroDeColumna]) -> Carga {
     let botin: Carga = TODOS.iter().map(|&rec| (rec, almacen.cantidad(rec))).filter(|&(_, n)| n > 0).collect();
     let perdido = repartir_botin(carros, &botin);
@@ -109,7 +81,6 @@ pub fn saquear(almacen: &mut Almacen, carros: &mut [CarroDeColumna]) -> Carga {
     llevado
 }
 
-/// Qué queda de la avanzada tras el ataque. Si el atacante no gana, nada cambia.
 pub fn tras_ataque(r: &Reglas, etapa: Etapa, estado: Estado, ahora: Instante, gana_atacante: bool) -> Estado {
     if !gana_atacante || matches!(estado, Estado::Destruida | Estado::EnConstruccion) {
         return estado;

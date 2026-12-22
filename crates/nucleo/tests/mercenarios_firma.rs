@@ -1,8 +1,3 @@
-//! Contratar y prorrogar (BAN54, entrada 48; Mercenarios_Por_Contrato §3 a §6.2): un cargo de una Facción
-//! humana, en persona y con el oro de su carro, lo contrata (el Rey y el Embajador todo; el Gobernador y el General su plaza; quien no tiene cargo, nada) y lo prorroga. Lo que cada firma deja en el estado
-//! (la marca de ciudadanía, el contrato con su orden inicial, el pago en el almacén del mercenario, los hechos) y que cada rechazo no deja rastro. Sobre el artefacto de mundo real
-//! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 
 use asentamiento::{Cargo, Recurso};
@@ -27,15 +22,11 @@ macro_rules! con_mundo {
     };
 }
 
-/// Lo que vale por nivel un héroe sin tropa, en oro, más su equipo propio de tier I a precio de catálogo (14 de oro con unos céntimos), y la fracción del plazo, con la cuarta parte de
-/// `factorOroPct` (tanda 69): con el héroe de nivel 1 y rango «a sueldo», 1 día son ⌈(20 + 14,4) × 15 % × 25 %⌉ = 2 de oro, 3 días 3, 7 días 6 y el permanente (20 + 14,4) × 500 % × 25 % ≈ 43.
 const UN_DIA: Mil = 2_000;
 const TRES_DIAS: Mil = 3_000;
 const SIETE_DIAS: Mil = 6_000;
 const PERMANENTE: Mil = 43_000;
 
-/// La Facción 1 (humana) con su Rey «rey», que espera con 500 de oro en el carro de su columna a la puerta del campamento 0; su plaza, fundada por «fundador» (Gobernador de oficio, fuera,
-/// en su columna), y la plaza de la Facción 2 (de «gus»). Los mercenarios y los demás firmantes los pone cada prueba.
 struct E {
     n: Nucleo,
     rey: u64,
@@ -46,7 +37,6 @@ struct E {
 impl E {
     fn nuevo(m: &M) -> Self {
         let mut n = mc::nucleo(m);
-        // El primer ciudadano de la Facción 1 es su Rey.
         let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
         assert_eq!(n.faccion(1).and_then(|f| f.rey), Some(rey));
         let (sa, sb) = (sitio_rico(&n, &m.0, 3, 1), sitio_rico(&n, &m.0, 0, 2));
@@ -56,17 +46,14 @@ impl E {
         E { n, rey, plaza, ajena }
     }
 
-    /// Un bot en el tablón del campamento 0.
     fn bot(&mut self, cuenta: &str) -> u64 {
         mc::mercenario_ofrecido(&mut self.n, cuenta, 0)
     }
 
-    /// Un ciudadano de la Facción 1 con 500 de oro en el carro a la puerta del campamento 0, sin cargo.
     fn ciudadano(&mut self, cuenta: &str) -> u64 {
         mc::firmante(&mut self.n, cuenta, 1, 0, mc::ORO, Controlador::Humano)
     }
 
-    /// Un Gobernador de la plaza de la Facción 1, nombrado por el Rey, a la puerta del campamento 0 con 500 de oro.
     fn gobernador(&mut self, cuenta: &str) -> u64 {
         let g = self.ciudadano(cuenta);
         let (rey, plaza) = (self.rey, self.plaza);
@@ -74,17 +61,14 @@ impl E {
         g
     }
 
-    /// `firmante` contrata, con su cuenta, un trabajo temporal (sin plaza donde residir).
     fn contratar(&mut self, firmante: u64, mercenario: u64, trabajo: Trabajo, plazo: Option<u8>) -> nucleo::Respuesta {
         mc::contratar(&mut self.n, firmante, mercenario, trabajo, plazo, None)
     }
 
-    /// `comandante` contrata, con su cuenta, el servicio personal de `mercenario` (un Séquito: no cuelga de ninguna plaza).
     fn contratar_personal(&mut self, comandante: u64, mercenario: u64, plazo: Option<u8>) -> nucleo::Respuesta {
         mc::contratar(&mut self.n, comandante, mercenario, Trabajo::ServicioPersonal, plazo, None)
     }
 
-    /// Lo mismo, exigiendo un rechazo que no deje rastro: devuelve su código.
     fn rechazado(&mut self, firmante: u64, mercenario: u64, trabajo: Trabajo, plazo: Option<u8>) -> &'static str {
         mc::contratar_rechazado(&mut self.n, firmante, mercenario, trabajo, plazo, None)
     }
@@ -115,15 +99,12 @@ fn el_gobernador_contrata_un_temporal_para_su_plaza_y_paga_con_el_oro_de_su_carr
     let r = e.contratar(gob, bot, Trabajo::Temporal, Some(3));
     assert!(r.aceptada(), "{r:?}");
 
-    // Paga la tarifa del carro y lo pagado desaparece: no entra en el almacén del mercenario.
     assert_eq!(mc::oro_del_carro(&e.n, gob), carro - TRES_DIAS);
     assert_eq!(mc::oro_personal(&e.n, bot), 0);
-    // Entra en la Facción con su marca y sale del tablón; sigue residiendo en su campamento.
     let h = e.n.heroe(bot).unwrap();
     assert_eq!((h.faccion, h.heroe.residencia), (Some(1), Some(Residencia::Campamento(0))));
     assert_eq!(e.n.estado().politica.facciones.marca_de(bot), Some(Marca::Temporal));
     assert!(!mc::ofrecido(&e.n, bot));
-    // El contrato es de la Facción y de su plaza, y nace sin orden: mientras no se le da otra, el motor lo tiene en ella.
     let c = mc::contrato(&e.n, bot).expect("tiene contrato");
     assert_eq!((c.mercenario, c.faccion(), c.ambito), (bot, Some(1), Ambito::Plaza(plaza)));
     assert_eq!((c.trabajo, c.objetivo, c.plazo), (Trabajo::Temporal, Objetivo::Faccion(1), Some(3)));
@@ -132,7 +113,6 @@ fn el_gobernador_contrata_un_temporal_para_su_plaza_y_paga_con_el_oro_de_su_carr
     assert_eq!(c.orden, None);
     assert_eq!(c.disponible_en(), Some(plaza));
     assert_eq!(e.n.estado().contratos.fichas[&bot].historial.firmados, 1);
-    // El hecho llega al mercenario y a la Facción.
     let hechos = mc::hechos(&e.n, "mercenarios.contratado");
     assert_eq!(hechos.len(), 1);
     let h = &hechos[0];
@@ -160,7 +140,6 @@ fn el_rey_contrata_un_permanente_que_pasa_a_residir_en_la_plaza_y_nace_sin_orden
     assert_eq!((c.ambito, c.trabajo, c.objetivo, c.plazo, c.vence), (Ambito::Plaza(plaza), Trabajo::Permanente, Objetivo::Faccion(1), None, None));
     assert_eq!((c.firmado_por, c.puesto_firma, c.firmado_en, c.renombre), (rey, Some(Puesto::Rey), t, 0));
     assert_eq!(c.orden, None);
-    // Un permanente no se prorroga.
     assert_eq!(mc::rechazo(&mut e.n, "rey", Comando::ProrrogarContrato { heroe: rey, mercenario: bot, plazo: 3, pagar_con: None }), rechazos::MERCENARIO_TIPO_DE_CONTRATO);
 }
 
@@ -188,7 +167,6 @@ fn el_plazo_ha_de_ser_uno_de_la_tabla_y_el_permanente_no_lleva_plazo() {
     for plazo in [None, Some(0), Some(2), Some(30)] {
         assert_eq!(e.rechazado(rey, bot, Trabajo::Temporal, plazo), malo, "{plazo:?}");
     }
-    // Los tres de la tabla valen: 1, 3 y 7 días, cada uno con su tarifa.
     for (dias, tarifa) in [(1, UN_DIA), (3, TRES_DIAS), (7, SIETE_DIAS)] {
         let bot = e.bot(&format!("plazo-{dias}"));
         let carro = mc::oro_del_carro(&e.n, rey);
@@ -203,7 +181,6 @@ fn contratar_un_temporal_lo_deja_sin_orden_y_solo_el_servicio_personal_nace_con_
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (bot, rey, gob) = (e.bot("bot-1"), e.rey, e.gobernador("gob"));
-    // Ni el Rey ni un cargo firman con una orden: el contrato es de la Facción y de la plaza, y la orden la da quien manda cuando quiere.
     mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
     let t = e.n.ahora();
     assert!(e.contratar(rey, bot, Trabajo::Temporal, Some(1)).aceptada());
@@ -213,7 +190,6 @@ fn contratar_un_temporal_lo_deja_sin_orden_y_solo_el_servicio_personal_nace_con_
     let otro = e.bot("bot-2");
     assert!(e.contratar(gob, otro, Trabajo::Temporal, Some(1)).aceptada());
     assert_eq!(mc::contrato(&e.n, otro).unwrap().orden, None);
-    // El servicio personal de un jugador sí: acompañarle.
     let cmd = e.ciudadano("cmd");
     let personal = e.bot("bot-3");
     assert!(e.contratar_personal(cmd, personal, Some(1)).aceptada());
@@ -230,10 +206,8 @@ fn quien_no_tiene_cargo_o_lo_tiene_de_otra_plaza_o_de_otro_trabajo_no_firma() {
     let (bot, plaza) = (e.bot("bot-1"), e.plaza);
     let sin_cargo = e.ciudadano("ana");
     assert_eq!(e.rechazado(sin_cargo, bot, Trabajo::Temporal, Some(1)), rechazos::MERCENARIO_SIN_ALCANCE);
-    // El Gobernador firma un temporal de su plaza, pero no un permanente.
     let gob = e.gobernador("gob");
     assert_eq!(mc::contratar_rechazado(&mut e.n, gob, bot, Trabajo::Permanente, None, Some(plaza)), rechazos::MERCENARIO_SIN_ALCANCE);
-    // Un Gobernador que ya no reside en su plaza no ejerce.
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: gob, residencia: Some(Residencia::Campamento(0)) });
     assert_eq!(e.rechazado(gob, bot, Trabajo::Temporal, Some(1)), rechazos::MERCENARIO_SIN_ALCANCE);
     assert!(mc::ofrecido(&e.n, bot));
@@ -244,7 +218,6 @@ fn el_general_contrata_un_temporal_para_su_plaza_pero_no_firma_un_permanente() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (bot, otro, plaza) = (e.bot("bot-1"), e.bot("bot-2"), e.plaza);
-    // El Gobernador de oficio (quien fundó) ya está dentro de su plaza (entró al fundarla) y nombra General a un residente.
     let fundador = e.n.faccion(1).unwrap().ciudadanos.iter().copied().find(|&h| h != e.rey).expect("el fundador");
     let general = e.ciudadano("gen");
     mc::con_cargo(&mut e.n, "fundador", fundador, plaza, Cargo::General, general);
@@ -252,7 +225,6 @@ fn el_general_contrata_un_temporal_para_su_plaza_pero_no_firma_un_permanente() {
     assert!(e.contratar(general, bot, Trabajo::Temporal, Some(1)).aceptada());
     let c = mc::contrato(&e.n, bot).unwrap();
     assert_eq!((c.firmado_por, c.puesto_firma, c.ambito), (general, Some(Puesto::General(plaza)), Ambito::Plaza(plaza)));
-    // El permanente no es suyo.
     assert_eq!(mc::contratar_rechazado(&mut e.n, general, otro, Trabajo::Permanente, None, Some(plaza)), rechazos::MERCENARIO_SIN_ALCANCE);
     assert!(e.contratar(general, otro, Trabajo::Temporal, Some(1)).aceptada());
     let c = mc::contrato(&e.n, otro).unwrap();
@@ -270,10 +242,8 @@ fn no_se_contrata_a_quien_no_esta_en_el_tablon_ni_a_quien_ya_es_de_una_faccion()
 
     let bot = e.bot("bot-1");
     assert!(e.contratar(rey, bot, Trabajo::Temporal, Some(1)).aceptada());
-    // Ya contratado, deja el tablón: nadie más lo contrata.
     assert_eq!(e.rechazado(rey, bot, Trabajo::Temporal, Some(1)), rechazos::MERCENARIO_NO_OFRECIDO);
 
-    // Un ofrecido al que la administración dio Facción por otra vía sigue en el tablón, pero no se contrata.
     let otro = e.bot("bot-2");
     mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: otro, faccion: Some(2) });
     assert_eq!(e.rechazado(rey, otro, Trabajo::Temporal, Some(1)), rechazos::FACCION_YA_PERTENECE);
@@ -284,16 +254,12 @@ fn una_faccion_de_bots_no_contrata_y_quien_firma_dentro_paga_con_lo_que_tiene_al
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let bot = e.bot("bot-1");
-    // La Facción 3 tiene un Rey bot.
     let rey_bot = mc::firmante(&mut e.n, "bot-rey", 3, 0, mc::ORO, Controlador::Bot);
     assert_eq!(e.rechazado(rey_bot, bot, Trabajo::Permanente, None), rechazos::MERCENARIO_FACCION_DE_BOTS);
 
-    // Sin Facción no se firma.
     let sin = mc::heroe_en(&mut e.n, "sin", 0, Controlador::Humano);
     assert_eq!(e.rechazado(sin, bot, Trabajo::Temporal, Some(1)), rechazos::MERCENARIO_SIN_ALCANCE);
 
-    // Un comandante dentro del campamento donde reside, sin columna (2026-11-03): con el carro vacío no paga; sin decir con qué, paga con su almacén personal. El Rey, el Embajador y los
-    // cargos residen en una plaza: solo el comandante de un Séquito firma desde el campamento.
     let dentro = mc::heroe_en(&mut e.n, "dentro", 0, Controlador::Humano);
     mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: dentro, faccion: Some(1) });
     mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: dentro, recurso: Recurso::Oro, cantidad: mc::ORO });
@@ -309,18 +275,15 @@ fn hay_que_estar_en_el_campamento_del_mercenario_y_con_oro_bastante_en_el_carro(
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (bot, rey, plaza) = (e.bot("bot-1"), e.rey, e.plaza);
-    // Un firmante a la puerta de otro campamento.
     let lejos = mc::firmante(&mut e.n, "lejos", 1, 3, mc::ORO, Controlador::Humano);
     mc::ok(&mut e.n, "rey", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: lejos });
     mc::residir_en(&mut e.n, lejos, plaza);
     assert_eq!(e.rechazado(lejos, bot, Trabajo::Temporal, Some(1)), rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA);
-    // Uno sin oro bastante: 1 de oro no paga 2 (tres días).
     let pobre = mc::firmante(&mut e.n, "pobre", 1, 0, UN_DIA, Controlador::Humano);
     mc::ok(&mut e.n, "rey", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: pobre });
     mc::residir_en(&mut e.n, pobre, plaza);
     assert_eq!(e.rechazado(pobre, bot, Trabajo::Temporal, Some(3)), rechazos::MERCENARIOS_SIN_ORO);
     assert_eq!(mc::oro_del_carro(&e.n, pobre), UN_DIA);
-    // Con el oro justo, sí: una tarifa de 1 de oro.
     let justo = mc::firmante(&mut e.n, "justo", 1, 0, UN_DIA, Controlador::Humano);
     mc::ok(&mut e.n, "rey", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: justo });
     mc::residir_en(&mut e.n, justo, plaza);
@@ -336,14 +299,12 @@ fn la_tarifa_suma_lo_que_costaria_reclutar_su_tropa() {
     let tropa = militar::catalogo::Tropa::MiliciaLanceros;
     mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa, cantidad: 10 });
     let mr = &e.n.estado().reglas.economia.militar;
-    // La tarifa cuenta la escuadra completa (se repone al firmar), no los 10 soldados que tiene.
     let valor_tropa = militar::mercenarios::precio(mr, mr.tropas.tropa(tropa), mr.tropas.tropa(tropa).unidades, asentamiento::datos::UNO, false);
     assert!(valor_tropa > 0);
     let equipo = e.n.heroe(bot).unwrap().heroe.equipo.clone();
     let monedas_del_equipo: i64 = objetos::datos::Hueco::TODOS.iter().filter_map(|&h| equipo.pieza_en(h)).map(|p| mr.objetos.objetos[&p.objeto].precio).sum();
     assert!(monedas_del_equipo > 0);
     let valor_equipo = monedas_del_equipo * 1_000 / i64::from(e.n.estado().reglas.economia.contratos.monedas_por_oro);
-    // (20 de oro por nivel + la tropa completa + su equipo a precio de catálogo) × 35 % de tres días × 25 % de `factorOroPct`, redondeado hacia arriba a oro entero.
     let esperado = ((20_000 + valor_tropa + valor_equipo) * 35 * 25 + 9_999_999) / 10_000_000 * 1_000;
     let carro = mc::oro_del_carro(&e.n, rey);
     assert!(e.contratar(rey, bot, Trabajo::Temporal, Some(3)).aceptada());
@@ -356,7 +317,6 @@ fn lo_pagado_desaparece_y_el_mercenario_no_recibe_nada_ni_con_almacen_ni_con_mon
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let rey = e.rey;
-    // Un bot con 1 de oro en su almacén: la tarifa de 3 días (2 de oro) no le llega ni en parte.
     let bot = e.bot("bot-1");
     mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: bot, recurso: Recurso::Oro, cantidad: UN_DIA });
     let (carro, monedas) = (mc::oro_del_carro(&e.n, rey), e.n.heroe(bot).unwrap().heroe.monedas);
@@ -383,7 +343,6 @@ fn prorrogar_alarga_el_contrato_cobra_la_tarifa_del_plazo_y_suma_renombre() {
     let h = mc::hechos(&e.n, "mercenarios.prorrogado");
     assert_eq!((h.len(), h[0].heroes.clone(), h[0].facciones.clone()), (1, vec![bot], vec![1]));
     assert_eq!((h[0].dato("plazo"), h[0].dato("oro"), h[0].dato("firmante")), (Some(3), Some(TRES_DIAS), Some(gob as i64)));
-    // Se puede prorrogar otra vez.
     mc::ok(&mut e.n, "gob", Comando::ProrrogarContrato { heroe: gob, mercenario: bot, plazo: 7, pagar_con: None });
     assert_eq!(mc::contrato(&e.n, bot).unwrap().vence, Some(c0.vence.unwrap() + duracion(3) + duracion(7)));
 }
@@ -394,35 +353,27 @@ fn prorrogar_pide_un_contrato_de_su_faccion_un_plazo_de_la_tabla_estar_en_person
     let mut e = E::nuevo(m);
     let (bot, rey, gob, plaza) = (e.bot("bot-1"), e.rey, e.gobernador("gob"), e.plaza);
     let prorrogar = |heroe, mercenario, plazo| Comando::ProrrogarContrato { heroe, mercenario, plazo, pagar_con: None };
-    // Sin contrato.
     assert_eq!(mc::rechazo(&mut e.n, "rey", prorrogar(rey, bot, 1)), rechazos::MERCENARIO_SIN_CONTRATO);
     assert!(e.contratar(gob, bot, Trabajo::Temporal, Some(1)).aceptada());
-    // Un firmante de otra Facción no puede.
     let de_otra = mc::firmante(&mut e.n, "otro", 2, 0, mc::ORO, Controlador::Humano);
     assert_eq!(mc::rechazo(&mut e.n, "otro", prorrogar(de_otra, bot, 1)), rechazos::MERCENARIO_SIN_CONTRATO);
-    // Un ciudadano sin cargo, tampoco.
     let sin_cargo = e.ciudadano("ana");
     assert_eq!(mc::rechazo(&mut e.n, "ana", prorrogar(sin_cargo, bot, 1)), rechazos::MERCENARIO_SIN_ALCANCE);
-    // Un plazo que no es de la tabla.
     assert_eq!(mc::rechazo(&mut e.n, "gob", prorrogar(gob, bot, 2)), rechazos::MERCENARIO_PLAZO_INVALIDO);
-    // En persona: el Rey, que puede firmarlo, a la puerta de otro campamento, no.
     let c = mc::contrato(&e.n, bot).unwrap();
     let lejos = mc::firmante(&mut e.n, "lejos", 1, 3, mc::ORO, Controlador::Humano);
     mc::ok(&mut e.n, "rey", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: lejos });
     mc::residir_en(&mut e.n, lejos, plaza);
     assert_eq!(mc::rechazo(&mut e.n, "lejos", prorrogar(lejos, bot, 1)), rechazos::CAMPAMENTO_FUERA_DE_LA_PUERTA);
-    // Sin oro.
     let pobre = mc::firmante(&mut e.n, "pobre", 1, 0, UN_DIA, Controlador::Humano);
     mc::ok(&mut e.n, "rey", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: pobre });
     mc::residir_en(&mut e.n, pobre, plaza);
     assert_eq!(mc::rechazo(&mut e.n, "pobre", prorrogar(pobre, bot, 3)), rechazos::MERCENARIOS_SIN_ORO);
     assert_eq!(mc::contrato(&e.n, bot).unwrap(), c, "ningún rechazo toca el contrato");
-    // El Rey, a la puerta del campamento base, sí.
     mc::ok(&mut e.n, "rey", prorrogar(rey, bot, 1));
     assert_eq!(mc::contrato(&e.n, bot).unwrap().vence, Some(c.vence.unwrap() + duracion(1)));
 }
 
-/// El oro del carro que el héroe tiene consigo dentro del campamento donde reside, sin columna.
 fn oro_del_carro_propio(n: &Nucleo, heroe: u64) -> Mil {
     n.heroe(heroe).expect("el héroe existe").carro.get(&Recurso::Oro).copied().unwrap_or(0)
 }
@@ -432,7 +383,6 @@ fn dentro_del_campamento_donde_reside_se_paga_con_el_almacen_personal_o_con_el_c
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (uno, dos, tres, rey) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"), e.ciudadano("cmd"));
-    // Un comandante entra en el campamento 0, donde reside (el Rey, el Embajador y los cargos residen en una plaza): su columna se deshace y el oro del carro se queda con él. En el almacén personal, 1 de oro.
     mc::ok(&mut e.n, "cmd", Comando::EntrarEnCampamento { campamento: 0, heroe: rey });
     assert_eq!(e.n.estado().ejercito_de_heroe(rey), None, "dentro y sin columna");
     mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: rey, recurso: Recurso::Oro, cantidad: UN_DIA });
@@ -447,22 +397,17 @@ fn dentro_del_campamento_donde_reside_se_paga_con_el_almacen_personal_o_con_el_c
         pagar_con,
     };
 
-    // Sin decir con qué, paga con el almacén personal, y el pago no llega al del mercenario.
     mc::ok(&mut e.n, "cmd", contratar(uno, 1, None));
     assert_eq!((mc::oro_personal(&e.n, rey), oro_del_carro_propio(&e.n, rey)), (personal - UN_DIA, carro));
     assert_eq!(mc::oro_personal(&e.n, uno), 0);
     assert_eq!(mc::hechos(&e.n, "mercenarios.contratado")[0].dato("oro"), Some(UN_DIA));
-    // Su Séquito tiene una sola plaza: lo despide para firmar el siguiente.
     mc::ok(&mut e.n, "cmd", Comando::DespedirMercenario { heroe: rey, mercenario: uno });
-    // Se queda sin oro en el almacén: no paga otra tarifa de 1, ni por defecto ni pedido a propósito.
     assert_eq!(mc::rechazo(&mut e.n, "cmd", contratar(dos, 1, None)), rechazos::MERCENARIOS_SIN_ORO);
     assert_eq!(mc::rechazo(&mut e.n, "cmd", contratar(dos, 1, Some(PagarCon::AlmacenPersonal))), rechazos::MERCENARIOS_SIN_ORO);
-    // Con el carro que trajo al entrar, sí.
     mc::ok(&mut e.n, "cmd", contratar(dos, 1, Some(PagarCon::Carro)));
     assert_eq!((mc::oro_personal(&e.n, rey), oro_del_carro_propio(&e.n, rey)), (personal - UN_DIA, carro - UN_DIA));
     assert_eq!(mc::oro_personal(&e.n, dos), 0);
     mc::ok(&mut e.n, "cmd", Comando::DespedirMercenario { heroe: rey, mercenario: dos });
-    // Y el almacén personal pedido a propósito, en cuanto vuelve a tener oro bastante.
     mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: rey, recurso: Recurso::Oro, cantidad: TRES_DIAS });
     mc::ok(&mut e.n, "cmd", contratar(tres, 3, Some(PagarCon::AlmacenPersonal)));
     assert_eq!((mc::oro_personal(&e.n, rey), oro_del_carro_propio(&e.n, rey)), (personal - UN_DIA, carro - UN_DIA));
@@ -482,16 +427,13 @@ fn el_almacen_personal_solo_paga_en_el_campamento_donde_se_reside() {
         residencia: None,
         pagar_con,
     };
-    // Un comandante con su columna a la puerta del campamento 0 que reside en el 3: allí no tiene su almacén personal.
     let visita = e.ciudadano("visita");
     mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: visita, residencia: Some(Residencia::Campamento(3)) });
     mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: visita, recurso: Recurso::Oro, cantidad: mc::ORO });
     assert_eq!(mc::rechazo(&mut e.n, "visita", contratar(visita, uno, Some(PagarCon::AlmacenPersonal))), rechazos::ALMACEN_PERSONAL_FUERA_DE_TU_RESIDENCIA);
-    // Sin decir con qué, paga con el carro de su columna, como siempre.
     let carro = mc::oro_del_carro(&e.n, visita);
     mc::ok(&mut e.n, "visita", contratar(visita, uno, None));
     assert_eq!(mc::oro_del_carro(&e.n, visita), carro - UN_DIA);
-    // Quien reside en el campamento 0: con su columna a la puerta paga por defecto con el carro y, si lo pide, con el almacén personal.
     mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: rey, recurso: Recurso::Oro, cantidad: UN_DIA });
     let (personal, carro) = (mc::oro_personal(&e.n, rey), mc::oro_del_carro(&e.n, rey));
     mc::ok(&mut e.n, "cmd", contratar(rey, dos, Some(PagarCon::AlmacenPersonal)));
@@ -505,23 +447,19 @@ fn prorrogar_desde_dentro_del_campamento_base_paga_con_el_almacen_personal_o_con
     let (bot, rey) = (e.bot("bot-1"), e.ciudadano("cmd"));
     assert!(e.contratar_personal(rey, bot, Some(1)).aceptada());
     let c0 = mc::contrato(&e.n, bot).unwrap();
-    // El comandante entra en el campamento base del mercenario, donde reside, con 2 de oro (tres días) en el almacén personal.
     mc::ok(&mut e.n, "cmd", Comando::EntrarEnCampamento { campamento: 0, heroe: rey });
     mc::ok(&mut e.n, "admin", Comando::DarAlmacenPersonal { heroe: rey, recurso: Recurso::Oro, cantidad: TRES_DIAS });
     let (personal, carro) = (mc::oro_personal(&e.n, rey), oro_del_carro_propio(&e.n, rey));
     assert_eq!(personal, TRES_DIAS);
     let prorrogar = |plazo: u8, pagar_con: Option<PagarCon>| Comando::ProrrogarContrato { heroe: rey, mercenario: bot, plazo, pagar_con };
-    // Sin decir con qué, con el almacén personal; con el carro, si lo pide.
     mc::ok(&mut e.n, "cmd", prorrogar(3, None));
     assert_eq!((mc::oro_personal(&e.n, rey), oro_del_carro_propio(&e.n, rey)), (0, carro));
     mc::ok(&mut e.n, "cmd", prorrogar(1, Some(PagarCon::Carro)));
     assert_eq!((mc::oro_personal(&e.n, rey), oro_del_carro_propio(&e.n, rey)), (0, carro - UN_DIA));
     assert_eq!(mc::contrato(&e.n, bot).unwrap().vence, Some(c0.vence.unwrap() + duracion(3) + duracion(1)));
-    // Con el almacén personal ya vacío, no.
     assert_eq!(mc::rechazo(&mut e.n, "cmd", prorrogar(1, None)), rechazos::MERCENARIOS_SIN_ORO);
 }
 
-/// Las monedas del héroe.
 fn monedas(n: &Nucleo, heroe: u64) -> i64 {
     n.heroe(heroe).expect("el héroe existe").heroe.monedas
 }
@@ -532,7 +470,6 @@ fn el_contrato_pagado_en_monedas_las_saca_del_firmante_y_no_llegan_al_mercenario
     let mut e = E::nuevo(m);
     let (bot, rey) = (e.bot("bot-1"), e.rey);
     let por_oro = i64::from(e.n.estado().reglas.economia.contratos.monedas_por_oro);
-    // La tarifa en monedas es la de oro, ya a un cuarto, a `monedasPorOro` monedas por oro: 3 días son 2 de oro.
     let tarifa = TRES_DIAS / base::UNIDAD * por_oro;
     let (del_rey, del_bot, carro) = (monedas(&e.n, rey), monedas(&e.n, bot), mc::oro_del_carro(&e.n, rey));
     let c = Comando::ContratarMercenario { heroe: rey, mercenario: bot, trabajo: Trabajo::Temporal, plazo: Some(3), residencia: None, pagar_con: Some(PagarCon::Monedas) };
@@ -543,7 +480,6 @@ fn el_contrato_pagado_en_monedas_las_saca_del_firmante_y_no_llegan_al_mercenario
     let h = &mc::hechos(&e.n, "mercenarios.contratado")[0];
     assert_eq!((h.dato("oro"), h.dato("monedas")), (Some(0), Some(tarifa)));
 
-    // Prorrogar también admite las monedas, junto al mercenario o a la puerta, y cobra la tarifa del plazo.
     let (del_rey, del_bot) = (monedas(&e.n, rey), monedas(&e.n, bot));
     mc::ok(&mut e.n, "rey", Comando::ProrrogarContrato { heroe: rey, mercenario: bot, plazo: 7, pagar_con: Some(PagarCon::Monedas) });
     assert_eq!((monedas(&e.n, rey), monedas(&e.n, bot), mc::oro_del_carro(&e.n, rey)), (del_rey - SIETE_DIAS / base::UNIDAD * por_oro, del_bot, carro));
@@ -557,7 +493,6 @@ fn sin_monedas_bastantes_no_se_contrata_ni_se_prorroga_y_no_deja_rastro() {
     let (bots, ultimo) = ([e.bot("bot-1"), e.bot("bot-2")], e.bot("bot-3"));
     let por_oro = i64::from(e.n.estado().reglas.economia.contratos.monedas_por_oro);
     let (inicial, siete_dias) = (militar::Reglas::cargar().heroe.monedas_iniciales, SIETE_DIAS / base::UNIDAD * por_oro);
-    // Con las monedas de salida (`HEROE.monedasIniciales`) caben dos contratos de siete días y no un tercero; el permanente (43 de oro) no cabe ni uno, aunque el carro lleve oro de sobra.
     assert!(2 * siete_dias <= inicial && inicial < 3 * siete_dias && PERMANENTE / base::UNIDAD * por_oro > inicial && mc::oro_del_carro(&e.n, rey) > PERMANENTE);
     let con_monedas = |mercenario, trabajo, plazo, residencia| Comando::ContratarMercenario { heroe: rey, mercenario, trabajo, plazo, residencia, pagar_con: Some(PagarCon::Monedas) };
     assert_eq!(mc::rechazo(&mut e.n, "rey", con_monedas(ultimo, Trabajo::Permanente, None, Some(plaza))), rechazos::HEROE_SIN_MONEDAS);
@@ -565,7 +500,6 @@ fn sin_monedas_bastantes_no_se_contrata_ni_se_prorroga_y_no_deja_rastro() {
         mc::ok(&mut e.n, "rey", con_monedas(bot, Trabajo::Temporal, Some(7), None));
     }
     assert_eq!(monedas(&e.n, rey), inicial - 2 * siete_dias);
-    // Le quedan menos monedas que siete días: ni contratar a otro ni prorrogar uno por siete días, y el rechazo no deja rastro (`mc::rechazo` lo comprueba).
     assert_eq!(mc::rechazo(&mut e.n, "rey", con_monedas(ultimo, Trabajo::Temporal, Some(7), None)), rechazos::HEROE_SIN_MONEDAS);
     let prorroga = Comando::ProrrogarContrato { heroe: rey, mercenario: bots[0], plazo: 7, pagar_con: Some(PagarCon::Monedas) };
     assert_eq!(mc::rechazo(&mut e.n, "rey", prorroga), rechazos::HEROE_SIN_MONEDAS);
@@ -589,7 +523,6 @@ fn lo_que_deja_la_firma_y_la_prorroga_da_la_vuelta_por_la_foto() {
     assert_eq!(vuelta.serializar(), bytes);
 }
 
-/// Revisión del 2026-11-29 (hallazgo 99, la prueba que le faltaba al 77): junto a la columna del mercenario se prorroga con el carro de la propia, y ese carro solo lo usa su Líder.
 #[test]
 fn prorrogar_junto_al_mercenario_con_el_carro_de_una_columna_ajena_no_se_puede() {
     let m = con_mundo!();
@@ -597,9 +530,7 @@ fn prorrogar_junto_al_mercenario_con_el_carro_de_una_columna_ajena_no_se_puede()
     let mut e = E::nuevo(m);
     let (bot, gob) = (e.bot("bot-1"), e.gobernador("gob"));
     assert!(e.contratar(gob, bot, Trabajo::Temporal, Some(1)).aceptada());
-    // El mercenario sale de su campamento base (el motor lo lleva a su plaza) y su columna queda a la puerta.
     e.n.avanzar_hasta(e.n.ahora());
-    // El Gobernador se une a la columna de otro, que sale a la puerta junto a la del mercenario.
     let ciu = mc::heroe_en(&mut e.n, "ciu", 0, Controlador::Humano);
     mc::ok(&mut e.n, "admin", Comando::FijarFaccionDeHeroe { heroe: ciu, faccion: Some(1) });
     mc::ok(&mut e.n, "ciu", Comando::SalirDelCampamento { campamento: 0, heroe: ciu, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Aceptar, caravana_fundacion: None });

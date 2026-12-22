@@ -1,10 +1,3 @@
-//! Serialización canónica del estado de tecnología del mundo (`tecnologia::EstadoTecnologia`) para el hash y las fotos (desde BAN36, tanda 6B). La estructura se desestructura **entera**
-//! (sin `..`): si el crate `tecnologia` añade un campo, esto deja de compilar y obliga a decidir cómo se guarda.
-//!
-//! Formato (little endian, el de `codec`): `era u8 · era_desde i64 · contadores{36 × u64} · restos{36 × u64} · logros{n u64 · n × opt_i64} · plazas_al_cumplir{n u64 · n × u32} (desde BAN58) · primeros{n u64 · n × (opt: facción u32, en i64)} ·
-//! cantadas u64 · por_faccion{n u64 · n × (facción u32, aparecidas u64, adoptadas u64, reveladas u64)}`. Las tecnologías van por índice del catálogo (el orden del bloque `TECNOLOGIAS`, que
-//! fija la huella de las reglas) y los conjuntos, como mapas de bits. `plazas` (N de los umbrales por plaza) es derivado y no se guarda: lo rehace el núcleo con el espacio.
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use base::Instante;
 use std::collections::BTreeMap;
@@ -60,9 +53,6 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoTecnologia, ErrorFormato> {
     Ok(EstadoTecnologia { era, era_desde, contadores, restos, logros, plazas_al_cumplir, plazas: 0, primeros, cantadas, por_faccion })
 }
 
-/// Los Aedas residentes (desde BAN40, tanda 6E), desestructurados enteros como el estado de tecnología. Formato: `siguiente u32 · aedas{n · (id u32, plaza u32, facción u32, llegada i64,
-/// épica?: (tecnología u8, capítulo u8, hechos u32, último opt_i64, claves{n · clave}))} · espera{n · (plaza u32, i64)} · cumplidas{n · (facción u32, u32)} · citas{n · (plaza u64, i64)}`. Una
-/// clave es su etiqueta (`u8`, el orden de `Clave`) y sus campos en orden.
 pub(crate) fn escribir_residentes(w: &mut Escritor, r: &Residentes, citas: &BTreeMap<u64, Instante>) {
     let Residentes { aedas, siguiente, espera_desde, cumplidas } = r;
     w.u32(*siguiente);
@@ -188,8 +178,6 @@ pub(crate) fn leer_residentes(r: &mut Lector) -> Result<(Residentes, BTreeMap<u6
     Ok((Residentes { aedas, siguiente, espera_desde, cumplidas }, citas))
 }
 
-/// Los Aedas itinerantes (desde BAN39, tanda 6D), en el orden de su número, desestructurados enteros: `n u64 · n × (id u32, posición, en opt u64, hasta opt i64, destino opt u64,
-/// plan (opt: el de `codec_columna`), recientes{n u64 · n × u32})`.
 pub(crate) fn escribir_aedas(w: &mut Escritor, aedas: &[AedaItinerante]) {
     w.u64(aedas.len() as u64);
     for AedaItinerante { id, posicion, en, hasta, destino, plan, recientes } in aedas {
@@ -211,7 +199,7 @@ pub(crate) fn leer_aedas(r: &mut Lector) -> Result<Vec<AedaItinerante>, ErrorFor
     let mut aedas = Vec::new();
     for _ in 0..r.cuenta()? {
         let (id, posicion) = (r.u32()?, r.punto()?);
-        let (en, hasta, destino) = (r.opt_u64()?.map(|p| p as u32), r.opt_i64()?, r.opt_u64()?.map(|p| p as u32));
+        let (en, hasta, destino) = (r.opt_corto::<u32>()?, r.opt_i64()?, r.opt_corto::<u32>()?);
         let plan = if r.bool()? { Some(crate::codec_columna::plan_leer(r)?) } else { None };
         let recientes = (0..r.cuenta()?).map(|_| r.u32()).collect::<Result<Vec<_>, _>>()?;
         aedas.push(AedaItinerante { id, posicion, en, hasta, destino, plan, recientes });

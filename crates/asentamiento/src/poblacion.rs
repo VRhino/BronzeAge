@@ -1,16 +1,3 @@
-//! Población, comida y recaudación de un asentamiento (Doc 4.1, Economia_Construccion §9). Tres clases que crecen con la misma
-//! fórmula logística y difieren en la tasa; la nutrición mide el hambre; la recaudación es el espejo del consumo.
-//!
-//! **Siempre entera** (decidido el 2026-10-22): cada clase guarda habitantes enteros y un **resto oculto** en milésimas de habitante. El
-//! crecimiento de cada minuto se suma al resto y entra una persona cuando llega a 1; las muertes por hambre usan el mismo resto con el signo
-//! cambiado, así que con 10 habitantes y un 5 % por minuto muere una persona cada dos minutos. Cada paso es de **un minuto de mundo** y solo
-//! usa enteros, así que dos máquinas dan el mismo resultado sin tirada.
-//!
-//! **Hambre** (Economia_Construccion §9.2): la política alimentaria fija la ración, la cobertura media de los últimos minutos fija el estado
-//! alimentario y este mueve la nutrición. Con la nutrición en 0 no crece ninguna clase; solo hay mortalidad si además el estado medio es hambruna
-//! y la cobertura instantánea es baja. Al tocar 0 la plaza entra en **recuperación** y no vuelve a crecer hasta recuperar la nutrición que fija
-//! `hambre.umbralRecuperacion`.
-
 use crate::almacen::Almacen;
 use crate::datos::{por, razon, BandaNutricion, BienDeConsumo, Categoria, ReglasAlimentarias, ReglasPoblacion, UNO};
 use crate::recurso::Recurso;
@@ -18,26 +5,16 @@ use base::Mil;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Poblacion {
-    /// Habitantes enteros por clase.
     pub pesants: i64,
     pub artesanos: i64,
     pub nobleza: i64,
-    /// Resto oculto de cada clase (pesants, artesanos, nobleza) en milésimas de habitante, siempre en `(−1000, 1000)`: positivo es
-    /// crecimiento a medias, negativo son muertes a medias. Nunca lo leen los demás sistemas.
     pub restos: [Mil; 3],
-    /// 0..100 en milésimas.
     pub nutricion: Mil,
-    /// La plaza tocó nutrición 0 y no ha llegado a `hambre.umbralRecuperacion`: no crece.
     pub recuperando: bool,
-    /// Los últimos minutos de `(consumido exacto, necesidad)` en milésimas, del más viejo al más nuevo. Vacío es el historial neutro (cobertura 100 %): el de
-    /// una plaza recién fundada o repoblada, que se llena con su primera comida.
     pub historial: Vec<(Mil, Mil)>,
-    /// La cesta del último minuto (Economia_Construccion §9.2b y Orden_Publico §2.1): de cada bien que suma a la saciedad y que se comió, `(bien, comido, cobertura)` con la cobertura en ppm (de 0 a `UNO`).
-    /// Un bien que no está es que no se comió. Alimenta los impuestos, el castigo de orden y la subida de nivel.
     pub cesta: Vec<(Recurso, Mil, i64)>,
 }
 
-/// La política alimentaria de una plaza (Economia_Construccion §9.2). El orden es el de `POLITICAS_ALIMENTARIAS.politicas`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum PoliticaAlimentaria {
     Bonanza,
@@ -50,13 +27,11 @@ pub enum PoliticaAlimentaria {
 impl PoliticaAlimentaria {
     pub const TODAS: [Self; 4] = [Self::Bonanza, Self::Normal, Self::Austeridad, Self::Racionamiento];
 
-    /// El nombre que tiene en `POLITICAS_ALIMENTARIAS`.
     pub fn nombre(self) -> &'static str {
         ["bonanza", "normal", "austeridad", "racionamiento"][self as usize]
     }
 }
 
-/// El estado alimentario por cobertura media (Economia_Construccion §9.2). El orden es el de `ESTADO_ALIMENTARIO.estados`, del mejor al peor.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EstadoAlimentario {
     Bien,
@@ -69,52 +44,35 @@ pub enum EstadoAlimentario {
 impl EstadoAlimentario {
     pub const TODOS: [Self; 5] = [Self::Bien, Self::Leve, Self::Moderada, Self::Grave, Self::Hambruna];
 
-    /// El `id` que tiene en `ESTADO_ALIMENTARIO`.
     pub fn nombre(self) -> &'static str {
         ["bien", "leve", "moderada", "grave", "hambruna"][self as usize]
     }
 }
 
-/// La única comparación de coberturas (ppm) con tolerancia: 99,98 % llega al 100 %.
 fn llega(a: &ReglasAlimentarias, valor: i64, umbral: i64) -> bool {
     valor + a.tolerancia >= umbral
 }
 
-/// `a × b`, redondeado hacia arriba (ppm; `a`, `b` ≥ 0).
 fn por_arriba(a: i64, b: i64) -> i64 {
     ((a as i128 * b as i128 + UNO as i128 - 1) / UNO as i128) as i64
 }
 
-/// Lo que condiciona el paso de un minuto y que sale de otros sistemas (viviendas, edificios, políticas, nivel).
 #[derive(Clone, Debug)]
 pub struct Entorno {
-    /// Cupos en habitantes (milésimas): Viviendas activas × 15 y × 10, y los nobles del Palacio.
     pub capacidad_pesants: Mil,
     pub capacidad_artesanos: Mil,
     pub capacidad_nobles: Mil,
-    /// Techo de población total del nivel alcanzado (milésimas).
     pub techo: Mil,
-    /// Hay algún taller de transformación activo (aparecen los artesanos).
     pub hay_transformacion: bool,
-    /// Hay Palacio activo.
     pub hay_palacio: bool,
-    /// Ciudadanos (héroes con casa) en el asentamiento: la nobleza pide un mínimo.
     pub ciudadanos: u32,
-    /// La política alimentaria de la plaza.
     pub politica: PoliticaAlimentaria,
-    /// Felicidad (ppm): `factorCrecimientoPoblacion` × ocupación × Aedas. La estabilidad vale 1.
     pub felicidad: i64,
-    /// Factor demográfico del orden público de la plaza (ppm): multiplica la tasa de crecimiento de las tres clases, aparte del alimentario.
     pub orden: i64,
-    /// `1 +` el bono de Aedas a la nobleza (ppm).
     pub factor_nobleza: i64,
-    /// `factorRecaudacion` de las políticas × ocupación (ppm).
     pub factor_recaudacion: i64,
-    /// La cesta del último minuto (ppm, de 0 a `UNO`): [`Poblacion::cesta_de_impuestos`].
     pub cesta: i64,
-    /// La población por debajo de la cual ya no muere nadie de hambre (0 si no hay suelo: la plaza tomada fija el suyo).
     pub suelo: i64,
-    /// La plaza está en el empuje de fundación: sus pesants crecen a `tasa_pesants_empuje`.
     pub empuje: bool,
 }
 
@@ -122,12 +80,9 @@ pub struct Entorno {
 pub enum Suceso {
     PrimerosArtesanos,
     PrimerosNobles,
-    /// Personas que murieron de hambre este minuto, por clase.
     Hambruna { pesants: i64, artesanos: i64, nobleza: i64 },
 }
 
-/// Suma `delta` milésimas al resto y devuelve las personas enteras que entran (+) o salen (−); el resto queda con lo que sobra. Un resto
-/// del signo contrario (de antes de que cambiara el régimen: de la mortalidad al crecimiento o al revés) se descarta.
 fn acumular(resto: &mut Mil, delta: Mil) -> i64 {
     if *resto * delta < 0 {
         *resto = 0;
@@ -138,8 +93,6 @@ fn acumular(resto: &mut Mil, delta: Mil) -> i64 {
     personas
 }
 
-/// Las muertes de un minuto en una clase: la `fraccion` de sus habitantes enteros va al resto, y salen las personas que se completan, sin pasar de `margen`
-/// (lo que queda por encima del suelo de la población), que se gasta con ellas.
 fn mueren(clase: &mut i64, resto: &mut Mil, fraccion: i64, margen: &mut i64) -> i64 {
     let muertos = (-acumular(resto, -por(*clase * 1000, fraccion))).min(*margen);
     *margen -= muertos;
@@ -147,42 +100,32 @@ fn mueren(clase: &mut i64, resto: &mut Mil, fraccion: i64, margen: &mut i64) -> 
     muertos
 }
 
-/// Lo que dejó un minuto de [`Poblacion::nutrir`].
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Nutrido {
-    /// El modificador de crecimiento de cada clase (ppm) para [`Poblacion::crecer`].
     pub modificadores: [Mil; 3],
-    /// La saciedad con la que comió (ppm, `UNO` o más), que la guarnición de la plaza necesita.
     pub saciedad: i64,
-    /// Lo que necesitaba comer, ya dividido por la saciedad, y lo que comió de verdad de cada bien (solo los que tuvieron algo), 2026-12-02: el cliente enseña cifras reales.
     pub necesidad: Mil,
     pub comido: Vec<(Recurso, Mil)>,
 }
 
-/// Tope de iteraciones del punto fijo de la saciedad (la sucesión crece y está acotada: en la práctica converge en menos de cinco).
 const ITERACIONES_DE_SACIEDAD: usize = 8;
 
-/// Lo que se come de un bien en un minuto y cuánto de su parte nominal es (ppm, de 0 a `UNO`).
 struct Toma<'a> {
     bien: &'a BienDeConsumo,
     comido: Mil,
     cobertura: i64,
 }
 
-/// La comida de un minuto: su saciedad, la necesidad ya dividida por ella (`N`) y lo que se toma de cada bien con algo en el almacén.
 struct Comida<'a> {
     saciedad: i64,
     necesidad: Mil,
     tomas: Vec<Toma<'a>>,
 }
 
-/// `min(1, comido / parte)`; sin parte, nada cubierto.
 fn cobertura(comido: Mil, parte: Mil) -> i64 {
     if parte > 0 { razon(comido, parte).min(UNO) } else { 0 }
 }
 
-/// Reparte `cantidad` a partes iguales entre estos bienes básicos, tomándolos de `almacen`; lo que uno no tiene lo ponen los demás (relleno por agua: de menor a mayor
-/// disponible, cada uno toma `min(disponible, lo que queda / los que quedan)`). Devuelve lo que toma cada uno, en el orden dado.
 pub fn repartir_entre_basicos<'a>(basicos: impl Iterator<Item = &'a BienDeConsumo>, almacen: &Almacen, cantidad: Mil) -> Vec<(&'a BienDeConsumo, Mil)> {
     let mut tomas: Vec<(&BienDeConsumo, Mil)> = basicos.map(|b| (b, 0)).collect();
     let mut orden: Vec<usize> = (0..tomas.len()).collect();
@@ -200,14 +143,11 @@ impl Poblacion {
         Self { pesants: r.pesants_inicial / 1000, artesanos: 0, nobleza: 0, restos: [0; 3], nutricion: r.hambre.nutricion_inicial, recuperando: false, historial: vec![], cesta: vec![] }
     }
 
-    /// La cobertura (ppm) con la que comió `recurso` el último minuto; 0 si no lo comió.
     pub fn cobertura_de(&self, recurso: Recurso) -> i64 {
         self.cesta.iter().find(|c| c.0 == recurso).map_or(0, |c| c.2)
     }
 
-    /// La cesta de los impuestos (§8.1, ppm de 0 a `UNO`): Σ aporte × cobertura × rinde ÷ Σ aportes, con rinde 1 para la parte importada de otra Facción y `rinde_propio` para el resto.
-    /// La parte importada es `min(1, importado en 24 h ÷ lo que come en 24 h)`.
-    // shortcut: lo que come en 24 h se toma como lo del último minuto × los minutos de la ventana, y no la suma real; afinarlo si la comida cambia mucho dentro del día.
+    // shortcut: lo que come en 24 h es lo del último minuto × los minutos de la ventana, afinarlo si la comida cambia mucho dentro del día.
     pub fn cesta_de_impuestos(&self, r: &ReglasPoblacion, importado_24h: &dyn Fn(Recurso) -> Mil) -> i64 {
         let suma: i64 = self
             .cesta
@@ -221,29 +161,22 @@ impl Poblacion {
         razon(suma, r.bienes.iter().map(|b| b.aporte).sum())
     }
 
-    /// Total de habitantes.
     pub fn total(&self) -> i64 {
         self.pesants + self.artesanos + self.nobleza
     }
 
-    /// Habitantes por clase (pesants, artesanos, nobleza): lo que ven los demás sistemas.
     pub fn enteros(&self) -> (i64, i64, i64) {
         (self.pesants, self.artesanos, self.nobleza)
     }
 
-    /// Lo que la población comería en el próximo minuto (milésimas por recurso), con las reglas de [`Poblacion::nutrir`] y sin tocar nada: de cada bien de consumo que no esté en
-    /// `pausados`, lo que tomaría con lo que hay en `almacen` y la ración de su `politica`. Solo los recursos con algo.
     pub fn comida_prevista(&self, r: &ReglasPoblacion, politica: PoliticaAlimentaria, pausados: &[Recurso], almacen: &Almacen) -> Vec<(Recurso, Mil)> {
         self.comida(r, politica, pausados, almacen).tomas.iter().filter(|t| t.comido > 0).map(|t| (t.bien.recurso, t.comido)).collect()
     }
 
-    /// La saciedad (ppm, `UNO` o más) con la que comería la población el próximo minuto: la que [`Poblacion::nutrir`] usará con este almacén.
     pub fn saciedad(&self, r: &ReglasPoblacion, politica: PoliticaAlimentaria, pausados: &[Recurso], almacen: &Almacen) -> i64 {
         self.comida(r, politica, pausados, almacen).saciedad
     }
 
-    /// La comida de un minuto con el almacén tal cual está (Consumo_Y_Saciedad §3): la saciedad por punto fijo y lo que se come con ella. La necesidad `N` no
-    /// depende de la política; se come contra el objetivo `T = N × ración` (hacia arriba a la milésima) y las coberturas por bien son respecto a su cuota de `T`.
     fn comida<'a>(&self, r: &'a ReglasPoblacion, politica: PoliticaAlimentaria, pausados: &[Recurso], almacen: &Almacen) -> Comida<'a> {
         let racion = r.alimentaria.raciones[politica as usize];
         let base = por(self.total() * 1000, r.consumo_por_habitante);
@@ -280,13 +213,6 @@ impl Poblacion {
         Comida { saciedad, necesidad, tomas }
     }
 
-    /// Un minuto de comida y hambre (`avanzarNutricionPoblacion`). La población come del `almacen` con las reglas de [`Poblacion::comida`] (saciedad, acompañamiento y básicos a
-    /// partes iguales, contra el objetivo de su política), salvo los `pausados` (2026-11-10: no se comen, como si no quedaran); sin trigo no hay red: lo que no cubra el resto es hambre.
-    /// Anota en el historial lo consumido exacto y la necesidad `N`, y con la cobertura media mueve la nutrición según su estado. Sin población no come ni toca la nutrición,
-    /// y el historial vuelve a neutro.
-    /// Devuelve el modificador de crecimiento de cada clase (ppm) para [`Poblacion::crecer`]: de cada bien, `1 + (M − 1) × cobertura` para las clases que lo reciben, todos
-    /// multiplicados, por el multiplicador del estado y por el bonus de Bonanza; sin bienes, el del estado; la saciedad del minuto, que la guarnición de la plaza necesita; y la necesidad y lo comido
-    /// ([`Nutrido`]). Con la nutrición en 0 la plaza entra en recuperación (hasta `hambre.umbralRecuperacion`) y, si además hay hambruna, muere la fracción de cada clase.
     pub fn nutrir(&mut self, r: &ReglasPoblacion, e: &Entorno, pausados: &[Recurso], almacen: &mut Almacen, sucesos: &mut Vec<Suceso>) -> Nutrido {
         let (h, a) = (&r.hambre, &r.alimentaria);
         let comida = self.comida(r, e.politica, pausados, almacen);
@@ -334,13 +260,11 @@ impl Poblacion {
         Nutrido { modificadores, saciedad: comida.saciedad, necesidad: comida.necesidad, comido: por_bien }
     }
 
-    /// Cobertura media (ppm) de la ventana: lo consumido entre la necesidad de todos sus minutos. Con el historial neutro, 100 %.
     pub fn cobertura_media(&self) -> i64 {
         let (consumido, necesidad) = self.historial.iter().fold((0, 0), |(c, n), &(x, y)| (c + x, n + y));
         if necesidad > 0 { razon(consumido, necesidad) } else { UNO }
     }
 
-    /// Cobertura instantánea (ppm) del último minuto: lo consumido exacto entre `N`, acotada a `[0, coberturaInstantaneaMaxima]`. Con el historial neutro, 100 %.
     pub fn cobertura_instantanea(&self, a: &ReglasAlimentarias) -> i64 {
         match self.historial.last() {
             Some(&(consumido, necesidad)) if necesidad > 0 => razon(consumido, necesidad).clamp(0, a.cobertura_maxima),
@@ -348,47 +272,37 @@ impl Poblacion {
         }
     }
 
-    /// El estado alimentario por cobertura media.
     pub fn estado(&self, a: &ReglasAlimentarias) -> EstadoAlimentario {
         let media = self.cobertura_media();
         EstadoAlimentario::TODOS.into_iter().find(|&e| llega(a, media, a.estados[e as usize].cobertura_desde)).unwrap_or(EstadoAlimentario::Hambruna)
     }
 
-    /// ¿Muere gente este minuto? Nutrición 0, estado medio de hambruna y cobertura instantánea por debajo de `hambre.umbralCoberturaMortalidad`.
     pub fn mortalidad_activa(&self, r: &ReglasPoblacion) -> bool {
         let a = &r.alimentaria;
         self.nutricion <= r.hambre.umbral_muerte && self.estado(a) == EstadoAlimentario::Hambruna && !llega(a, self.cobertura_instantanea(a), r.hambre.umbral_cobertura_mortalidad)
     }
 
-    /// El multiplicador de crecimiento (ppm) del estado alimentario.
     pub fn factor_crecimiento_estado(&self, a: &ReglasAlimentarias) -> i64 {
         a.estados[self.estado(a) as usize].factor_crecimiento
     }
 
-    /// Bonanza cumplida: la política activa y las coberturas instantánea y media en su mínimo.
     pub fn bonanza_cumplida(&self, a: &ReglasAlimentarias, politica: PoliticaAlimentaria) -> bool {
         let minima = a.bonanza_cobertura_minima;
         politica == PoliticaAlimentaria::Bonanza && llega(a, self.cobertura_instantanea(a), minima) && llega(a, self.cobertura_media(), minima)
     }
 
-    /// El bonus de crecimiento de Bonanza (ppm): solo con Bonanza cumplida; si no, `UNO`.
     pub fn bonus_bonanza(&self, a: &ReglasAlimentarias, politica: PoliticaAlimentaria) -> i64 {
         if self.bonanza_cumplida(a, politica) { a.bonanza_factor } else { UNO }
     }
 
-    /// El tramo de nutrición de la plaza, con los factores de los talleres no alimentarios y de la recaudación.
     pub fn banda<'a>(&self, a: &'a ReglasAlimentarias) -> &'a BandaNutricion {
         a.bandas.iter().find(|b| self.nutricion >= b.nutricion_desde).expect("bandasNutricion cubre la nutrición desde 0")
     }
 
-    /// El factor de la recaudación (ppm): el del tramo de nutrición por el de la política (Austeridad). Se aplica una sola vez.
     pub fn factor_recaudacion(&self, a: &ReglasAlimentarias, politica: PoliticaAlimentaria) -> i64 {
         por(self.banda(a).factor_recaudacion, a.factores_recaudacion[politica as usize])
     }
 
-    /// Un minuto de crecimiento (`crecerPoblacion`): las tres clases a la vez, con el techo del nivel repartido en proporción. La tasa se
-    /// aplica a los habitantes **con su resto** (la población continua de siempre); solo entran personas enteras. En recuperación o con la
-    /// nutrición en 0 no crece nadie. `modificadores` son los de [`Poblacion::nutrir`] de este minuto (uno por clase, ppm): multiplican la tasa de su clase.
     pub fn crecer(&mut self, r: &ReglasPoblacion, e: &Entorno, modificadores: [Mil; 3], sucesos: &mut Vec<Suceso>) {
         let h = &r.hambre;
         if self.recuperando || self.nutricion <= h.umbral_muerte {
@@ -404,7 +318,6 @@ impl Poblacion {
         let mut inc_p = por(pes, tasa(if e.empuje { r.tasa_pesants_empuje } else { r.tasa_pesants }, esp_p, 0));
         let (mut inc_a, mut inc_n) = (0, 0);
 
-        // Un multiplicador de estado en 0 tampoco deja entrar al primer artesano ni al primer noble.
         if e.hay_transformacion && esp_a > 0 && modificadores[1] > 0 {
             if self.artesanos == 0 {
                 self.artesanos = 1;
@@ -422,7 +335,6 @@ impl Poblacion {
             }
         }
 
-        // El techo nunca purga población ya asentada: solo recorta lo que se iba a añadir.
         let bruto = inc_p + inc_a + inc_n;
         let total = con_resto(self.pesants, self.restos[0]) + con_resto(self.artesanos, self.restos[1]) + con_resto(self.nobleza, self.restos[2]);
         let libre = (e.techo - total).max(0);
@@ -433,7 +345,6 @@ impl Poblacion {
         self.nobleza += acumular(&mut self.restos[2], por(inc_n, factor));
     }
 
-    /// Oro que recauda en un minuto (`recaudacionOro`): Σ habitantes de la clase × tasa de la clase × factor × (`factorMinimo` + el resto × la cesta); en el empuje de fundación, sin el último.
     pub fn recaudacion_por_minuto(&self, r: &ReglasPoblacion, e: &Entorno) -> Mil {
         let base = por(self.pesants * 1000, r.impuesto_pesants) + por(self.artesanos * 1000, r.impuesto_artesanos) + por(self.nobleza * 1000, r.impuesto_nobleza);
         let impuestos = if e.empuje { UNO } else { r.impuesto_minimo + por(UNO - r.impuesto_minimo, e.cesta) };
@@ -446,15 +357,12 @@ mod pruebas {
     use super::*;
     use crate::datos::Reglas;
 
-    /// Los modificadores de una plaza que no come ningún bien: la que crece como siempre.
     const SIN_BIENES: [Mil; 3] = [UNO; 3];
 
-    /// Un almacén con `n` de trigo (milésimas) y sitio de sobra.
     fn trigo(n: Mil) -> Almacen {
         con_bienes(&[(Recurso::Trigo, n)])
     }
 
-    /// Un almacén con esas cantidades (milésimas) y sitio de sobra.
     fn con_bienes(cantidades: &[(Recurso, Mil)]) -> Almacen {
         let mut a = Almacen::nuevo(10_000_000);
         cantidades.iter().for_each(|&(recurso, n)| a.poner(recurso, n));
@@ -481,7 +389,6 @@ mod pruebas {
         }
     }
 
-    /// Pesants con su resto, en milésimas: la población continua de siempre.
     fn continua(p: &Poblacion) -> Mil {
         p.pesants * 1000 + p.restos[0]
     }
@@ -521,7 +428,6 @@ mod pruebas {
             assert_eq!(saciedad, s);
             assert!(pausados.iter().all(|x| prevista.iter().all(|(y, _)| y != x)), "lo pausado no se come");
         }
-        // Sin nada en el almacén no se come nada: ya no hay trigo que rellene lo que falta.
         assert!(p.comida_prevista(&r, PoliticaAlimentaria::Normal, &[], &con_bienes(&[])).is_empty());
     }
 
@@ -553,12 +459,10 @@ mod pruebas {
 
     #[test]
     fn el_primer_ritmo_es_el_de_siempre_y_el_resto_guarda_lo_que_no_llega_a_persona() {
-        // 20 pesants, tasa 0,024 × comida 1 × espacio (1 − 20/150) = 0,0208 → +0,416 por minuto: no entra nadie y queda 0,416 de resto.
         let r = Reglas::cargar().poblacion;
         let (mut p, e) = (con(20, 0, 0, 100_000), entorno());
         p.crecer(&r, &e, SIN_BIENES, &mut vec![]);
         assert_eq!((p.pesants, p.restos[0]), (20, 416));
-        // El segundo minuto crece sobre 20,416 (con su resto), no sobre 20: +0,423 y el resto pasa a 0,839.
         p.crecer(&r, &e, SIN_BIENES, &mut vec![]);
         assert_eq!((p.pesants, p.restos[0]), (20, 839));
     }
@@ -573,7 +477,6 @@ mod pruebas {
             minutos += 1;
             assert!(s.is_empty(), "con nutrición positiva no muere nadie (minuto {minutos})");
         }
-        // Del minuto 3 al 5 la media es moderada (−0,02) y del 6 al 9 grave (−0,06): 0,3 de los 100; el resto, a −0,14 desde el minuto 10: 713 minutos.
         assert_eq!(minutos, 9 + 713);
         assert!((715..730).contains(&minutos) && p.recuperando);
     }
@@ -589,7 +492,6 @@ mod pruebas {
             vivos.push((p.pesants, p.restos[0]));
         }
         assert_eq!(vivos, vec![(10, -500), (9, 0), (9, -450), (9, -900)], "la mitad cada minuto y, con 9, el 5 % de 9 es 0,45");
-        // El decaimiento sigue la fracción de lo que queda, sin redondear hacia arriba: 100 nobles al 1 % durante 10 minutos son 91.
         let mut q = en_hambruna(con(100, 0, 100, 0));
         for _ in 0..10 {
             q.nutrir(&r, &e, &[], &mut trigo(0), &mut vec![]);
@@ -607,13 +509,11 @@ mod pruebas {
         }
         assert!((486..=488).contains(&p.pesants) && (486..=488).contains(&p.artesanos), "0,9995^1440 = 48,67 %: {}", p.pesants);
         assert!((865..=867).contains(&p.nobleza), "0,9999^1440 = 86,6 %: {}", p.nobleza);
-        // Escasez grave con la nutrición en 0 (la mitad de lo que hace falta, de forma sostenida) no mata.
         let (mut q, mut s) = (con(1000, 0, 0, 0), vec![]);
         for _ in 0..40 {
             q.nutrir(&r, &e, &[], &mut trigo(5_000), &mut s);
         }
         assert_eq!((q.estado(&r.alimentaria), q.nutricion, q.pesants, s.is_empty()), (EstadoAlimentario::Grave, 0, 1000, true));
-        // Con la hambruna media pero un minuto de suministro suficiente, la cobertura instantánea lo detiene en el acto.
         let mut z = en_hambruna(con(1000, 0, 0, 0));
         z.nutrir(&r, &e, &[], &mut trigo(1_000_000), &mut s);
         assert_eq!((z.estado(&r.alimentaria), z.pesants, s.is_empty()), (EstadoAlimentario::Hambruna, 1000, true));
@@ -627,7 +527,6 @@ mod pruebas {
         e.hay_palacio = true;
         e.ciudadanos = 3;
         e.capacidad_nobles = 80_000;
-        // Aunque no haya pasado por `nutrir` (sin marca de recuperación), con nutrición 0 no crece ninguna clase ni aparece una nueva.
         let mut p = con(20, 5, 5, 0);
         p.crecer(&r, &e, SIN_BIENES, &mut vec![]);
         assert_eq!((p.enteros(), p.restos), ((20, 5, 5), [0; 3]));
@@ -646,7 +545,6 @@ mod pruebas {
         p.recuperando = true;
         let mut s = vec![];
         let mut antes = p.nutricion;
-        // Cobertura completa desde el primer minuto: +0,25 por minuto. Mientras la nutrición no llegue a 40 no entra ni el primer artesano.
         while p.nutricion < 40_000 {
             let modificadores = p.nutrir(&r, &e, &[], &mut trigo(1_000_000), &mut s).modificadores;
             assert!(p.nutricion > antes, "sube con el suministro completo");
@@ -665,7 +563,6 @@ mod pruebas {
         assert!((crecimiento(40_000) - por(crecimiento(100_000), 520_000)).abs() <= 1, "0,2 + 0,8 × 0,4 = 0,52");
         p.crecer(&r, &e, SIN_BIENES, &mut s);
         assert_eq!((p.artesanos, s.clone()), (1, vec![Suceso::PrimerosArtesanos]), "ya entra el primer artesano");
-        // Bajar de 40 sin tocar 0 no bloquea; volver a tocar 0, sí.
         p.nutricion = 39_000;
         p.nutrir(&r, &e, &[], &mut trigo(0), &mut s);
         assert!(!p.recuperando);
@@ -674,7 +571,6 @@ mod pruebas {
         assert!(p.recuperando);
     }
 
-    /// Un almacén con 10.000 unidades de cada uno de estos bienes: de sobra para cualquier ejemplo.
     fn con_de_sobra(bienes: &[Recurso]) -> Almacen {
         con_bienes(&bienes.iter().map(|&b| (b, 10_000_000)).collect::<Vec<_>>())
     }
@@ -683,7 +579,6 @@ mod pruebas {
 
     #[test]
     fn la_saciedad_de_los_ejemplos_del_diseno_con_cada_bien_a_su_parte_entera() {
-        // 10.000 pesants necesitan 100 por minuto sin saciedad (100_000 milésimas). Cada fila: lo que hay en el almacén, la saciedad y el % de la necesidad base que se come.
         let r = Reglas::cargar().poblacion;
         let p = con(10_000, 0, 0, 100_000);
         let filas: [(&[Recurso], i64); 5] = [
@@ -705,7 +600,6 @@ mod pruebas {
     #[test]
     fn el_acompanamiento_come_su_parte_y_el_grueso_se_reparte_a_partes_iguales_entre_los_basicos() {
         let r = Reglas::cargar().poblacion;
-        // Con vino (4 por cada 10.000 habitantes y minuto, entre la saciedad 1,6) y 3 básicos de sobra: S = 1 + 0,3 (vino) + 0,15 (carne) + 0,15 (pan).
         let p = con(10_000, 0, 0, 100_000);
         let mut a = con_de_sobra(&[Trigo, Carne, Pan, Vino]);
         let s = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]).saciedad;
@@ -718,8 +612,6 @@ mod pruebas {
 
     #[test]
     fn el_vino_la_cerveza_y_los_dos_aceites_se_comen_a_doble_en_plaza_llena() {
-        // Economia_Construccion §9.2, a plaza llena (techo de población del nivel). Nivel 5: 5,2 por minuto de cada uno, como dice el diseño. Nivel 4: 4,68 (24.000 × 0,0004 entre la
-        // saciedad 2,05); el diseño dice 1,6, que sale de la saciedad 3,05 del nivel 5 y del consumo de antes del ×2 (DUDA, en el informe).
         let r = Reglas::cargar().poblacion;
         for (habitantes, bienes, saciedad, por_minuto) in [(24_000, [Trigo, Carne, Pan, Queso, Vino, Cerveza].as_slice(), 2_050_000, 4_683), (40_000, &[Trigo, Carne, Pan, Queso, Vino, Cerveza, Aceite, AceiteSesamo], 3_050_000, 5_246)] {
             let mut a = con_de_sobra(bienes);
@@ -733,7 +625,6 @@ mod pruebas {
 
     #[test]
     fn la_tabla_de_impuestos_del_diseno_sale_de_la_cesta_importada_o_propia_y_el_empuje_cobra_entero() {
-        // Economia_Construccion §9.2b: % de la recaudación de hoy según lo que come la plaza, todo importado o todo propio.
         let r = Reglas::cargar().poblacion;
         let escalon = [&[][..], &[Carne, Pan, Queso], &[Vino, Cerveza], &[Aceite, AceiteSesamo]];
         let mut cesta = vec![];
@@ -746,7 +637,6 @@ mod pruebas {
                 let entera = p.recaudacion_por_minuto(&r, &Entorno { cesta: UNO, ..entorno() });
                 (p.recaudacion_por_minuto(&r, &e) * 200 + entera) / (2 * entera)
             };
-            // Lo que come en 24 h es 1.000 × 1.440 de cada bien: todo importado es lo mismo; nada, todo propio.
             importados.push(pct(1_000 * r.minutos_de_cesta, false));
             propios.push(pct(0, false));
             assert_eq!(pct(0, true), 100, "en el empuje de fundación se cobra entero");
@@ -758,7 +648,6 @@ mod pruebas {
     fn un_basico_que_no_llega_a_su_parte_lo_ponen_los_demas() {
         let r = Reglas::cargar().poblacion;
         let p = con(10_000, 0, 0, 100_000);
-        // El trigo tiene 10 de los 25,6 de su parte: carne y pan ponen cada uno la mitad de lo que falta. Con carne y pan, S = 1,3 y la necesidad, 76.923.
         let mut a = con_bienes(&[(Trigo, 10_000), (Carne, 10_000_000), (Pan, 10_000_000)]);
         let prevista = p.comida_prevista(&r, PoliticaAlimentaria::Normal, &[], &a);
         let s = p.clone().nutrir(&r, &entorno(), &[], &mut a, &mut vec![]).saciedad;
@@ -773,7 +662,6 @@ mod pruebas {
     #[test]
     fn una_cobertura_a_medias_da_medio_aporte_y_medio_salto_de_crecimiento() {
         let r = Reglas::cargar().poblacion;
-        // La nobleza pide vino a 4 por 10.000 habitantes y minuto entre la saciedad; hay solo 2 de vino en el almacén: cobertura = 2 / (4 / S), y S = 1 + 0,3 × cobertura (punto fijo).
         let mut p = con(0, 0, 10_000, 100_000);
         let mut a = con_bienes(&[(Trigo, 10_000_000), (Vino, 2_000)]);
         let Nutrido { modificadores: m, saciedad: s, .. } = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]);
@@ -791,7 +679,6 @@ mod pruebas {
         let mut a = con_de_sobra(&[Trigo, Carne, Pan, Queso, Vino, Cerveza, Aceite, AceiteSesamo]);
         let m = p.nutrir(&r, &entorno(), &[], &mut a, &mut vec![]).modificadores;
         assert_eq!(m, [2_400_000, 1_800_000, 4_218_750], "pesants pan ×2 y carne ×1,2; artesanos queso ×1,5 y carne; nobleza carne, vino, cerveza y los dos aceites");
-        // Pausado el sésamo, la nobleza no recibe su ×1,25 y el bien se queda entero.
         let mut b = con_de_sobra(&[Trigo, Carne, Aceite, AceiteSesamo]);
         let m = con(0, 0, 100, 100_000).nutrir(&r, &entorno(), &[AceiteSesamo], &mut b, &mut vec![]).modificadores;
         assert_eq!(m, [1_200_000, 1_200_000, 1_800_000], "carne ×1,2 para las tres clases; la nobleza, además, aceite ×1,5");
@@ -804,11 +691,9 @@ mod pruebas {
         let (mut p, mut a) = (con(4_000, 0, 0, 100_000), con_de_sobra(&[Trigo]));
         let Nutrido { saciedad: s, .. } = p.nutrir(&r, &entorno(), &[Trigo], &mut a, &mut vec![]);
         assert_eq!((s, a.disponible(Trigo), p.cobertura_instantanea(&r.alimentaria)), (UNO, 10_000_000, 0), "no se come el trigo pausado: sin red, cobertura 0");
-        // Con pan y carne el grueso se reparte entre los dos y no pasa hambre.
         let (mut q, mut b) = (con(4_000, 0, 0, 90_000), con_de_sobra(&[Trigo, Pan, Carne]));
         q.nutrir(&r, &entorno(), &[Trigo], &mut b, &mut vec![]);
         assert_eq!((q.nutricion, q.cobertura_instantanea(&r.alimentaria)), (90_000 + r.alimentaria.estados[0].nutricion_por_minuto, UNO));
-        // Con solo carne y a medias de lo que necesita: 20 de los 40 · 1/1,15 (S: la carne cubre toda su parte, 0,15).
         let (mut t, mut c) = (con(4_000, 0, 0, 100_000), con_bienes(&[(Carne, 20_000)]));
         let n = t.nutrir(&r, &entorno(), &[Trigo], &mut c, &mut vec![]);
         assert_eq!(c.disponible(Carne), 0);
@@ -864,7 +749,6 @@ mod pruebas {
 
     #[test]
     fn el_empuje_de_fundacion_crece_a_0_06_y_sin_el_a_0_024() {
-        // 20 pesants con 150 de cupo: 0,06 × (1 − 20/150) = 0,052 → +1,04 por minuto; sin empuje, 0,024 → +0,416.
         let r = Reglas::cargar().poblacion;
         let (mut con_empuje, mut sin_empuje) = (con(20, 0, 0, 100_000), con(20, 0, 0, 100_000));
         con_empuje.crecer(&r, &Entorno { empuje: true, ..entorno() }, SIN_BIENES, &mut vec![]);
@@ -892,13 +776,11 @@ mod pruebas {
         let r = Reglas::cargar().poblacion;
         let mut e = entorno();
         let p = con(100, 50, 10, 100_000);
-        // 100 × 0,004 + 50 × 0,015 + 10 × 0,06 = 0,4 + 0,75 + 0,6 = 1,75
         assert_eq!(p.recaudacion_por_minuto(&r, &e), 1_750);
         e.factor_recaudacion = 1_600_000;
         assert_eq!(p.recaudacion_por_minuto(&r, &e), 2_800);
     }
 
-    /// Las reglas con las cifras del diseño (consumo 0,01, acompañamiento 0,0002, mortalidad 0,0005 y 0,0001): las pruebas de las reglas nuevas no dependen de las que cambie otro bloque.
     fn reglas_de_diseno() -> ReglasPoblacion {
         let mut r = Reglas::cargar().poblacion;
         (r.consumo_por_habitante, r.acompanamiento_por_cabeza) = (10_000, 200);
@@ -934,7 +816,6 @@ mod pruebas {
         p
     }
 
-    /// Una plaza cuya ventana entera tiene esa cobertura (ppm): la instantánea y la media son esa.
     fn con_cobertura(ppm: i64) -> Poblacion {
         Poblacion { historial: vec![(ppm, UNO); 15], ..con(1000, 0, 0, 100_000) }
     }
@@ -994,7 +875,6 @@ mod pruebas {
         let bonus = |c: i64, politica| con_cobertura(c).bonus_bonanza(&a, politica);
         assert_eq!((bonus(1_100_000, PoliticaAlimentaria::Bonanza), bonus(1_099_000, PoliticaAlimentaria::Bonanza)), (1_250_000, 1_250_000));
         assert_eq!((bonus(1_098_999, PoliticaAlimentaria::Bonanza), bonus(UNO, PoliticaAlimentaria::Bonanza), bonus(1_100_000, PoliticaAlimentaria::Normal)), (UNO, UNO, UNO));
-        // La instantánea sola no basta: hace falta también la media.
         let mut p = con_cobertura(UNO);
         p.historial[14] = (2_000_000, UNO);
         assert_eq!((p.cobertura_instantanea(&a), p.bonus_bonanza(&a, PoliticaAlimentaria::Bonanza)), (1_100_000, UNO), "la instantánea se acota a 1,10 y la media es 1,07");
@@ -1004,11 +884,9 @@ mod pruebas {
     fn bonanza_da_su_bonus_solo_con_el_excedente_completo_y_lo_pierde_al_cambiar_de_politica() {
         let r = reglas_de_diseno();
         let (mut p, mut e) = (con(1600, 0, 0, 100_000), entorno_con(PoliticaAlimentaria::Bonanza));
-        // Sin excedente (solo lo justo para la ración normal): ni la instantánea llega a 1,10.
         for _ in 0..30 {
             assert_eq!(p.nutrir(&r, &e, &[], &mut trigo(16_000), &mut vec![]).modificadores, [UNO; 3]);
         }
-        // Con excedente: hasta que la media de la ventana llega a 1,10 (15 minutos) no hay bonus.
         let mut q = con(1600, 0, 0, 100_000);
         for minuto in 1..=15 {
             let m = q.nutrir(&r, &e, &[], &mut trigo(1_000_000), &mut vec![]).modificadores[0];
@@ -1062,7 +940,6 @@ mod pruebas {
                 cada_dia.push(p.nutricion);
             }
         }
-        // Nominal: −0,02 por minuto (28,8 por día); la transición de la ventana (6 minutos de leve a 0) suma 0,12.
         let esperado = [71_200, 42_400, 13_600, 0];
         assert!(cada_dia.iter().zip(esperado).all(|(&x, e)| (x - e).abs() <= 200), "{cada_dia:?}");
         assert!(!p.mortalidad_activa(&r), "moderada no mata aunque la nutrición llegue a 0");

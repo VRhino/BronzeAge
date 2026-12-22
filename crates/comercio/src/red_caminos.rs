@@ -1,19 +1,12 @@
-//! La red de caminos (Comercio_Caravanas §7.4): las aristas que pisan las rutas comerciales. Una arista entra cuando alguna ruta la pisa
-//! y **no sale nunca** (queda como sendero); las rutas vigentes dan el peso de cada arista, y el peso da el escalón (sendero, camino,
-//! calzada). Sobre cualquier arista de la red una caravana avanza más rápido (eso lo aplica el plan, en `crates/rutas`).
-
 use crate::datos::ReglasRed;
 use crate::tipos::{AsentamientoId, FaccionId};
 use base::{Instante, Punto};
 use std::collections::{BTreeMap, BTreeSet};
 
-/// Clave canónica de una arista: los dos extremos **redondeados a unidad entera** y ordenados.
 pub type Arista = ((i64, i64), (i64, i64));
 
 pub use base::clave_arista;
 
-/// Las aristas de una ruta, sin repetir (`aristasDeTrazado`), en el orden en que se pisan.
-// DUDA: un par de puntos consecutivos que redondean al mismo entero no es un tramo: se omite (en TypeScript daba una clave degenerada).
 pub fn aristas_de_trazado(ruta: &[Punto]) -> Vec<Arista> {
     let mut v: Vec<Arista> = Vec::new();
     for w in ruta.windows(2) {
@@ -25,17 +18,14 @@ pub fn aristas_de_trazado(ruta: &[Punto]) -> Vec<Arista> {
     v
 }
 
-/// Punto medio de una arista, en milésimas.
 pub fn punto_medio(a: &Arista) -> Punto {
     Punto::new((a.0 .0 + a.1 .0) * 500, (a.0 .1 + a.1 .1) * 500)
 }
 
-/// Una ruta comercial: una por par ordenado `origen > destino`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RutaComercial {
     pub origen: AsentamientoId,
     pub destino: AsentamientoId,
-    /// La Facción del origen al lanzar.
     pub faccion: FaccionId,
     pub aristas: Vec<Arista>,
     pub ultimo_lanzamiento: Instante,
@@ -47,8 +37,6 @@ pub struct RedCaminos {
     rutas: BTreeMap<(AsentamientoId, AsentamientoId), RutaComercial>,
 }
 
-/// Lo que cambió al registrar una ruta: las aristas que entran por primera vez en la red (ya son camino) y si cambiaron los pesos
-/// (una ruta nueva para el par, o con otras aristas que la anterior).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CambioRed {
     pub nuevas: Vec<Arista>,
@@ -56,7 +44,6 @@ pub struct CambioRed {
 }
 
 impl RedCaminos {
-    /// Reconstruye la red desde sus piezas (la recuperación de una foto).
     pub fn desde_partes(aristas: impl IntoIterator<Item = Arista>, rutas: impl IntoIterator<Item = RutaComercial>) -> Self {
         Self { aristas: aristas.into_iter().collect(), rutas: rutas.into_iter().map(|r| ((r.origen, r.destino), r)).collect() }
     }
@@ -65,17 +52,13 @@ impl RedCaminos {
         self.aristas.is_empty() && self.rutas.is_empty()
     }
 
-    /// El traslado de una Facción que desaparece en una anexión o una fusión (Diplomacia_Facciones §6.3): sus rutas pasan a ser de `a`, con las mismas aristas y el mismo último lanzamiento.
     pub fn trasladar_faccion(&mut self, de: FaccionId, a: FaccionId) {
         self.rutas.values_mut().filter(|r| r.faccion == de).for_each(|r| r.faccion = a);
     }
 
-    /// `registrarRuta` (en cada lanzamiento, a mano o por reparto): la ruta anterior del mismo par se **sustituye**; las aristas nuevas se
-    /// añaden y las que la ruta nueva ya no pisa **siguen** en la red. Una ruta sin tramos no se registra.
     pub fn registrar_ruta(&mut self, origen: AsentamientoId, destino: AsentamientoId, faccion: FaccionId, ruta: &[Punto], ahora: Instante) -> CambioRed {
         let aristas = aristas_de_trazado(ruta);
         let nuevas: Vec<Arista> = aristas.iter().filter(|a| !self.aristas.contains(a)).copied().collect();
-        // Los pesos son la cuenta de aristas: la misma ruta recorrida al revés no los cambia (revisión del 2026-11-29, hallazgo 93).
         let ordenadas = |v: &[Arista]| {
             let mut v = v.to_vec();
             v.sort_unstable();
@@ -87,14 +70,12 @@ impl RedCaminos {
         CambioRed { nuevas, pesos_cambiados }
     }
 
-    /// `podarRutas`: quita las rutas que ya no son vigentes ([`RutaComercial::vigente`]). Devuelve `true` si cambió algo (si no, la red queda idéntica). Las aristas no se retiran nunca.
     pub fn podar(&mut self, r: &ReglasRed, ahora: Instante, existe: &dyn Fn(AsentamientoId) -> bool) -> bool {
         let antes = self.rutas.len();
         self.rutas.retain(|_, x| x.vigente(r, ahora, existe));
         self.rutas.len() != antes
     }
 
-    /// Cuándo caduca la ruta más vieja (para agendar la poda como evento de baja frecuencia).
     pub fn proxima_caducidad(&self, r: &ReglasRed) -> Option<Instante> {
         self.rutas.values().map(|x| x.ultimo_lanzamiento + r.caducidad).min()
     }
@@ -107,7 +88,6 @@ impl RedCaminos {
         self.rutas.get(&(origen, destino))
     }
 
-    /// `aristasDeRed`: todas las aristas, con o sin peso; sobre cualquiera la caravana avanza más rápido.
     pub fn aristas(&self) -> impl Iterator<Item = &Arista> {
         self.aristas.iter()
     }
@@ -116,17 +96,12 @@ impl RedCaminos {
         self.aristas.contains(a)
     }
 
-    /// `pesosDeRed`: para cada arista, cuántas rutas vigentes la contienen (las de peso 0 no aparecen).
     pub fn pesos(&self) -> BTreeMap<Arista, u32> {
         pesos(self.rutas.values())
     }
 
 }
 
-/// `caminoCompartidoAbierto(red, zonas)`: ¿hay una arista, con su **punto medio fuera de toda zona**, que pisen `≥ logroRutas` rutas
-/// de `≥ logroFacciones` Facciones? Es la consulta del logro `logistica_campana` (Era IV; la hace `Nucleo::registrar_ruta_en_red`).
-/// Va sobre unas rutas cualesquiera (las vigentes, sin clonar la red): una sola pasada que cuenta, por arista, sus rutas y
-/// sus Facciones (revisión del 2026-11-29: antes recorría todas las rutas por cada arista con peso).
 pub fn camino_compartido_abierto<'a>(rutas: impl IntoIterator<Item = &'a RutaComercial>, r: &ReglasRed, dentro_de_alguna_zona: &dyn Fn(Punto) -> bool) -> bool {
     let mut por_arista: BTreeMap<Arista, (u32, BTreeSet<FaccionId>)> = BTreeMap::new();
     for x in rutas {
@@ -140,13 +115,11 @@ pub fn camino_compartido_abierto<'a>(rutas: impl IntoIterator<Item = &'a RutaCom
 }
 
 impl RutaComercial {
-    /// ¿Sigue vigente? Caduca a `caducidad` de su último lanzamiento o cuando uno de sus extremos deja de existir.
     pub fn vigente(&self, r: &ReglasRed, ahora: Instante, existe: &dyn Fn(AsentamientoId) -> bool) -> bool {
         ahora - self.ultimo_lanzamiento < r.caducidad && existe(self.origen) && existe(self.destino)
     }
 }
 
-/// Cuántas de `rutas` pisan cada arista (las de peso 0 no aparecen).
 pub fn pesos<'a>(rutas: impl IntoIterator<Item = &'a RutaComercial>) -> BTreeMap<Arista, u32> {
     let mut p: BTreeMap<Arista, u32> = BTreeMap::new();
     for a in rutas.into_iter().flat_map(|x| &x.aristas) {
@@ -155,7 +128,6 @@ pub fn pesos<'a>(rutas: impl IntoIterator<Item = &'a RutaComercial>) -> BTreeMap
     p
 }
 
-/// `escalonDePeso(p)`: `p ≥ escalonCalzada → 2` (calzada); `p ≥ escalonCamino → 1` (camino); si no `0` (sendero).
 pub fn escalon_de_peso(r: &ReglasRed, peso: u32) -> u8 {
     if peso >= r.escalon_calzada {
         2
@@ -166,16 +138,12 @@ pub fn escalon_de_peso(r: &ReglasRed, peso: u32) -> u8 {
     }
 }
 
-/// Un tramo de la red tal como se pinta: una cadena de aristas contiguas del mismo escalón, fundida en una polilínea (en unidades enteras).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tramo {
     pub escalon: u8,
     pub puntos: Vec<(i64, i64)>,
 }
 
-/// `tramosDeRed(red, visible)`: funde las aristas dadas (con su escalón, ya filtradas por lo visible) en polilíneas. Dos aristas se encadenan solo si son
-/// del mismo escalón y el nodo que comparten es de paso (exactamente dos aristas de ese escalón). Determinista: sigue el orden de `aristas`, y cada
-/// tramo va del extremo que alcanza el primero de la arista que lo empieza al que alcanza el segundo.
 pub fn tramos_de_red(aristas: &[(Arista, u8)]) -> Vec<Tramo> {
     let mut por_nodo: BTreeMap<((i64, i64), u8), Vec<Arista>> = BTreeMap::new();
     for &(a, e) in aristas {
@@ -184,7 +152,6 @@ pub fn tramos_de_red(aristas: &[(Arista, u8)]) -> Vec<Tramo> {
         }
     }
     let mut usadas: BTreeSet<Arista> = BTreeSet::new();
-    // Avanza desde `p` mientras el nodo sea de paso.
     let extender = |mut p: (i64, i64), e: u8, puntos: &mut Vec<(i64, i64)>, usadas: &mut BTreeSet<Arista>| loop {
         let vecinas = por_nodo.get(&(p, e)).map_or(&[][..], Vec::as_slice);
         let Some(&s) = (vecinas.len() == 2).then(|| vecinas.iter().find(|a| !usadas.contains(*a))).flatten() else { return };
@@ -215,13 +182,10 @@ mod pruebas {
     #[test]
     fn los_tramos_funden_las_aristas_contiguas_del_mismo_escalon() {
         let (a, b, c, d, x) = ((0, 0), (1, 0), (2, 0), (3, 0), (2, 5));
-        // a-b-c-d en sendero; c-x es calzada: c sigue siendo de paso para el sendero (dos aristas de su escalón).
         let tramos = tramos_de_red(&[((b, c), 0), ((a, b), 0), ((c, x), 2), ((c, d), 0)]);
         assert_eq!(tramos, vec![Tramo { escalon: 0, puntos: vec![a, b, c, d] }, Tramo { escalon: 2, puntos: vec![c, x] }]);
-        // Un cruce de tres del mismo escalón corta: tres tramos que salen de c.
         let tramos = tramos_de_red(&[((b, c), 0), ((c, d), 0), ((c, x), 0)]);
         assert_eq!(tramos.iter().map(|t| t.puntos.clone()).collect::<Vec<_>>(), vec![vec![b, c], vec![c, d], vec![c, x]]);
-        // Un ciclo sale entero, una vez.
         let tramos = tramos_de_red(&[((a, b), 1), ((b, x), 1), ((a, x), 1)]);
         assert_eq!(tramos, vec![Tramo { escalon: 1, puntos: vec![a, b, x, a] }]);
         assert!(tramos_de_red(&[]).is_empty());
@@ -312,7 +276,6 @@ mod pruebas {
         let montar = |facciones: &[u32], rutas: u32| {
             let mut red = RedCaminos::default();
             for i in 0..rutas {
-                // Todas pisan la arista (100,100)-(110,100); cada una tiene su propio origen.
                 red.registrar_ruta(i, 1000 + i, facciones[i as usize % facciones.len()], &[p(100, 100), p(110, 100)], 0);
             }
             red
@@ -334,13 +297,10 @@ mod pruebas {
         assert_eq!((c3.nuevas.len(), c3.pesos_cambiados), (0, true), "otro par por las mismas aristas: pesan más");
         let c4 = red.registrar_ruta(1, 2, 7, &[p(0, 0), p(0, 10)], 9);
         assert_eq!((c4.nuevas.len(), c4.pesos_cambiados), (1, true));
-        // Reconstruirla desde sus piezas la deja igual.
         let copia = RedCaminos::desde_partes(red.aristas().copied(), red.rutas().cloned());
         assert_eq!(copia, red);
     }
 
-    /// Revisión del 2026-11-29 (hallazgo 93): la vuelta por el mismo camino pisa las mismas aristas en el orden contrario y no cambia los pesos (antes los daba por cambiados y
-    /// vaciaba la memoria de rutas de todas las caravanas en cada tramo).
     #[test]
     fn la_misma_ruta_al_reves_no_cambia_los_pesos() {
         let mut red = RedCaminos::default();

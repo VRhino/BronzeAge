@@ -1,12 +1,3 @@
-//! El ámbito `ADMIN` (4H T3e) por el servidor WebSocket real y el actor del núcleo: la administración ve todo el mundo sin niebla ni redacción (las columnas y los héroes ajenos enteros, cada
-//! plaza con su interior, las Facciones, sus relaciones, los campamentos de mercenarios y de bandidos) y todo lo que cambia (la columna que marcha con su plan hasta el destino, la relación que
-//! se fija y se quita, el paso de minuto de cada plaza como cambio parcial con máscara, los hechos); solo una sesión de administración abre `ADMIN`; la reanudación por versión (con la secuencia
-//! interior de cada plaza) y la foto cuando el registro no alcanza; y la versión y el hash del mundo, iguales con una sesión de administración y sin ninguna. Que nunca le llegue un token de
-//! batalla lo prueba `batalla_unity.rs`. Cada prueba que acumula deltas acaba con «foto + deltas = foto nueva».
-//!
-//! El mundo se prepara en el núcleo con el reloj **parado**: el tiempo solo anda cuando la administración lo avanza (`controlar_reloj avanzar_hasta`). Sobre el artefacto de mundo real
-//! (`generador/salida/mundo/mundo-*.bin`); se omiten si no está.
-
 mod comun;
 
 use base::{Instante, Mil, Punto, MS_POR_MINUTO};
@@ -29,7 +20,6 @@ const U: Mil = 1_000;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
     comun::real::mundo()
 }
@@ -50,7 +40,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = m.campamentos()[i].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(Punto::new(c.x, c.y), r as i64, g as i32);
+            let p = comun::real::hacia(Punto::new(c.x, c.y), r as i64, g);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -59,20 +49,17 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     panic!("sin sitio rico cerca del campamento {i}");
 }
 
-/// Un punto en tierra junto a `centro + (dx, dy)`.
 fn en_tierra(m: &Mundo, centro: Punto, dx: Mil, dy: Mil) -> Punto {
     let p = Punto::new(centro.x + dx, centro.y + dy);
     (0..100i64)
         .flat_map(|r| (0..8i64).map(move |k| (r, k)))
         .map(|(r, k)| {
-            comun::real::hacia(p, r as i64 * 2_000, (k * 45) as i32)
+            comun::real::hacia(p, r * 2_000, (k * 45) as i32)
         })
         .find(|q| m.transitable_en(q.x, q.y))
         .expect("hay tierra cerca")
 }
 
-/// La plaza de F1 (nivel 3) con `ana` dentro; una columna de F2 (`gus`) a 12 u de su frontera y una de F3 (`nora`) lejos, en guerra entre ellas; `dora`, sin Facción, en el campamento 0; un
-/// campamento de bandidos lejos de todos. El reloj, parado.
 struct Esc {
     n: Nucleo,
     plaza: u64,
@@ -91,7 +78,6 @@ impl Esc {
         self.peticiones += 1;
         let p = Peticion::nueva(actor, &format!("prep{}", self.peticiones), c);
         let t = self.n.ahora();
-        // 5I (5E-10): sin el andamiaje de `comun::mandaba`; cada cuenta da sus órdenes de plaza con la matriz real.
         let r = self.n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p });
         assert!(r.aceptada() || r.resultado == Resultado::SinCambios, "{r:?}");
         r
@@ -120,7 +106,7 @@ fn escenario(m: &M, ajustes: Ajustes) -> Esc {
     x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(1) });
     x.ok("admin", Comando::FijarResidencia { heroe: ana, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
     x.ok("admin", Comando::ColocarHeroe { heroe: ana, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
-    comun::gobierna(&mut x.n, plaza, ana); // 5E: ana gobierna la plaza
+    comun::gobierna(&mut x.n, plaza, ana);
     x.ok("admin", Comando::DarEscuadra { heroe: ana, tropa: Tropa::MiliciaLanceros, cantidad: 10 });
     let (centro, radio) = (x.centro, x.radio);
     x.gus = x.n.crear_ejercito(x.n.ahora(), "gus", 2, en_tierra(&m.0, centro, -(radio + 12 * U), 0), 500, 100_000).unwrap();
@@ -133,8 +119,6 @@ fn escenario(m: &M, ajustes: Ajustes) -> Esc {
     x.ok("admin", Comando::Reloj(AccionReloj::Pausar));
     x
 }
-
-// ───────────────────────────── Lectura de lo que llega ─────────────────────────────
 
 fn ambito(a: &Option<pb::Ambito>) -> String {
     let a = a.as_ref().expect("un ámbito");
@@ -167,7 +151,6 @@ fn aceptada(r: &pb::ResultadoOrden) {
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
 }
 
-/// Lo que ya estaba en camino hacia la sesión (una orden rechazada por el núcleo sale después de todo lo anterior).
 async fn pendiente(c: &mut ClientePrueba) -> Vec<ms::Cuerpo> {
     let (previos, r) = dar_todo(c, "barrera", orden::Cuerpo::EstacionarEjercito(pb::OrdenEstacionarEjercito { ejercito_id: "ej-999999".into() })).await;
     assert_eq!(rechazo(&r), "ejercito.desconocido");
@@ -181,7 +164,6 @@ fn hola_con(cliente: &str, tipo: TipoCliente, conocidas: &[(&str, u64)], interio
     h
 }
 
-/// La clave del almacén del cliente de una entidad del contrato: su clase y su id.
 fn clave(c: &Cuerpo) -> (i32, String) {
     let (t, id) = match c {
         Cuerpo::Ejercito(x) => (TipoEntidad::Ejercito, &x.id),
@@ -215,7 +197,6 @@ fn clave(c: &Cuerpo) -> (i32, String) {
     (t as i32, id.clone())
 }
 
-/// El almacén del cliente de administración: lo que le dejan la `Foto` y las `Delta` de `ADMIN` (la plaza parcial se aplica con su máscara, como hace el cliente).
 #[derive(Default, PartialEq, Debug)]
 struct Almacen {
     entidades: BTreeMap<(i32, String), Cuerpo>,
@@ -223,7 +204,6 @@ struct Almacen {
 }
 
 impl Almacen {
-    /// Aplica lo que llegó de `ADMIN` (lo de otros ámbitos no debe llegar: falla). Devuelve las `Delta` aplicadas.
     fn aplicar<'a>(&mut self, mensajes: &'a [ms::Cuerpo]) -> Vec<&'a pb::Delta> {
         let mut deltas = Vec::new();
         for m in mensajes {
@@ -266,7 +246,6 @@ impl Almacen {
         self.entidades.keys().filter(|(t, _)| *t == tipo as i32).count()
     }
 
-    /// El id de la relación activa entre `f-a` y `f-b`, en cualquier sentido (desde 5D, `rel-N`).
     fn relacion_entre(&self, a: u32, b: u32) -> Option<String> {
         let (fa, fb) = (ids::faccion(a), ids::faccion(b));
         self.entidades.iter().find_map(|((_, id), c)| match c {
@@ -276,7 +255,6 @@ impl Almacen {
     }
 }
 
-/// La foto de `ADMIN` que recibe una sesión de administración nueva.
 async fn foto_nueva(w: &Servicio, cuenta: &str) -> Almacen {
     let (c, b, mensajes) = w.conectar(hola_con(cuenta, TipoCliente::ClienteAdminWeb, &[], &[])).await;
     assert_eq!(b.ambitos.iter().map(|a| ambito(&a.ambito)).collect::<Vec<_>>(), ["ADMIN:"]);
@@ -286,8 +264,6 @@ async fn foto_nueva(w: &Servicio, cuenta: &str) -> Almacen {
     a
 }
 
-// ───────────────────────────── 1. Todo, sin niebla ni redacción, y lo que cambia ─────────────────────────────
-
 #[tokio::test]
 async fn la_administracion_ve_todo_el_mundo_sin_niebla_ni_redaccion_y_todo_lo_que_cambia() {
     let m = con_mundo!();
@@ -295,7 +271,6 @@ async fn la_administracion_ve_todo_el_mundo_sin_niebla_ni_redaccion_y_todo_lo_qu
     let (plaza, as_, centro, radio, gus_col, dora, t0) = (x.plaza, ids::asentamiento(x.plaza), x.centro, x.radio, x.gus, x.dora, x.n.ahora());
     let gus = x.n.ejercito(gus_col).unwrap().columna.lider;
     let ej_gus = ids::ejercito(gus_col);
-    // Lo que el núcleo proyecta para la administración antes de arrancar (el reloj está parado: nada cambia hasta que se mueva).
     let plaza_entera = interior::asentamiento(&x.n, plaza).unwrap();
     let columnas = [gus_col, x.nora].map(|c| propios::ejercito(&x.n, x.n.ejercito(c).unwrap()));
     let heroes = [x.ana, x.dora, gus].map(|h| propios::heroe(&x.n, x.n.heroe(h).unwrap()));
@@ -309,7 +284,6 @@ async fn la_administracion_ve_todo_el_mundo_sin_niebla_ni_redaccion_y_todo_lo_qu
     let mut de_admin = Almacen::default();
     de_admin.aplicar(&mensajes);
 
-    // La plaza con su interior entero, las columnas ajenas con su composición, su Líder y su plan, y los héroes enteros (también el de quien no tiene Facción).
     assert_eq!(de_admin.get(TipoEntidad::Asentamiento, &as_), Some(&Cuerpo::Asentamiento(plaza_entera.clone())));
     assert!(!plaza_entera.almacen.is_empty() && plaza_entera.poblacion.is_some() && plaza_entera.version_interior > 0, "la plaza va con su interior");
     for c in &columnas {
@@ -322,7 +296,6 @@ async fn la_administracion_ve_todo_el_mundo_sin_niebla_ni_redaccion_y_todo_lo_qu
     }
     assert_eq!(heroes.map(|h| h.jugador_id), [Some("ana".into()), Some("dora".into()), None], "la cuenta de cada héroe de verdad (el de la columna de gus es de campo)");
     assert_eq!(de_admin.get(TipoEntidad::Escuadron, &escuadra.id), Some(&Cuerpo::Escuadron(escuadra.clone())), "las escuadras de todos");
-    // Las tres Facciones con sus tecnologías, la guerra entre F2 y F3, los campamentos de mercenarios (todos, explorados o no) y el de bandidos (aunque nadie lo vea).
     for f in ["f-1", "f-2", "f-3"] {
         assert!(de_admin.get(TipoEntidad::Faccion, f).is_some() && de_admin.get(TipoEntidad::TecnologiaFaccion, f).is_some(), "{f}");
     }
@@ -331,10 +304,8 @@ async fn la_administracion_ve_todo_el_mundo_sin_niebla_ni_redaccion_y_todo_lo_qu
     assert_eq!(de_admin.de(TipoEntidad::CampamentoMercenarios), campamentos);
     assert_eq!(de_admin.get(TipoEntidad::CampamentoBandidos, &bandidos.id), Some(&Cuerpo::CampamentoBandidos(bandidos)));
     assert_eq!(de_admin.de(TipoEntidad::FichaConocida), 0, "sin niebla no hay recuerdos: lo ve todo tal como es");
-    // Lo que no tiene clase en el registro (paridad, 2026-10-27): la zona fundida de cada Facción con plazas y la memoria de la niebla de las que han explorado algo.
     assert!(de_admin.de(TipoEntidad::ZonaFaccion) >= 1 && de_admin.de(TipoEntidad::MemoriaFaccion) >= 1, "zonas y memorias");
 
-    // Gus marcha: a la administración le llega su columna entera, con el plan hasta el destino (lo que a un ajeno nunca se le enseña).
     let (mut gus_c, _, _) = w.conectar(hola_con("gus", TipoCliente::ClienteUnity, &[], &[])).await;
     let destino = en_tierra(&m.0, centro, -(radio + 30 * U), 0);
     let (_, r) = dar_todo(&mut gus_c, "g1", marchar(gus, destino)).await;
@@ -345,7 +316,6 @@ async fn la_administracion_ve_todo_el_mundo_sin_niebla_ni_redaccion_y_todo_lo_qu
     let fin = col.plan.as_ref().expect("con su plan").vertices.last().copied().unwrap();
     assert_eq!(fin.p.as_ref().map(|p| (p.x, p.y)), Some((destino.x, destino.y)), "el plan entero, hasta el destino");
 
-    // Una relación que se fija y se quita: ACTUALIZA y QUITA.
     let (previos, r) = dar_todo(&mut admin_c, "a1", admin("fijar_relacion", &[("faccion_a_id", "f-1"), ("faccion_b_id", "f-3"), ("relacion", "alianza")])).await;
     aceptada(&r);
     de_admin.aplicar(&previos);
@@ -355,14 +325,12 @@ async fn la_administracion_ve_todo_el_mundo_sin_niebla_ni_redaccion_y_todo_lo_qu
     let deltas = de_admin.aplicar(&previos);
     assert!(deltas.iter().flat_map(|d| &d.cambios).any(|c| c.id == r13 && c.tipo == TipoCambio::CambioQuita as i32));
 
-    // Dora entra en la plaza: cambia quién está dentro (el interior, no la ficha) y la administración lo ve.
     let (previos, r) = dar_todo(&mut admin_c, "a3", admin("colocar_heroe", &[("heroe_id", &ids::heroe(dora)), ("ubicacion", &as_)])).await;
     aceptada(&r);
     de_admin.aplicar(&previos);
     let Some(Cuerpo::Asentamiento(p)) = de_admin.get(TipoEntidad::Asentamiento, &as_) else { panic!() };
     assert!(p.presentes_ids.contains(&ids::heroe(dora)), "{:?}", p.presentes_ids);
 
-    // Pasan tres minutos con la columna en marcha: la plaza llega en cada paso como cambio parcial con máscara (su almacén, no su ciudad) y la llegada de gus, con su hecho.
     let (mut parciales, mut llego, mut memoria) = (0, false, false);
     for (k, t) in [1, 2, 3, 4].map(|k| (k, if k < 4 { t0 + k * MS_POR_MINUTO } else { fin.en_ms.max(t0 + 3 * MS_POR_MINUTO) + 1_000 })) {
         let (previos, r) = dar_todo(&mut admin_c, &format!("t{k}"), reloj_hasta(t)).await;
@@ -381,14 +349,11 @@ async fn la_administracion_ve_todo_el_mundo_sin_niebla_ni_redaccion_y_todo_lo_qu
     assert!(memoria, "lo que explora la columna de gus llega a la memoria de su Facción");
     assert!(de_admin.get(TipoEntidad::Ejercito, &ej_gus).is_some_and(|c| matches!(c, Cuerpo::Ejercito(x) if x.plan.is_none())), "gus ha llegado");
 
-    // Foto + deltas = la foto que recibe una sesión de administración nueva.
     de_admin.aplicar(&pendiente(&mut admin_c).await);
     let nueva = foto_nueva(&w, "admin2").await;
     assert_eq!(de_admin.entidades, nueva.entidades, "foto + deltas = foto nueva");
     w.parar().await;
 }
-
-// ───────────────────────────── 2. Solo la administración abre `ADMIN` ─────────────────────────────
 
 #[tokio::test]
 async fn solo_una_sesion_de_administracion_abre_admin_y_las_ordenes_de_administracion_siguen_siendo_suyas() {
@@ -397,7 +362,6 @@ async fn solo_una_sesion_de_administracion_abre_admin_y_las_ordenes_de_administr
     let v = x.n.version();
     let w = arrancar_con(x.n).await;
     let pide_admin = [("ADMIN:", v)];
-    // Un jugador de Unity, un bot sin héroe y un servidor de batalla que dicen conocer `ADMIN`: no lo abren ni reciben nada de él.
     for (cuenta, tipo) in [("ok:ana", TipoCliente::ClienteUnity), ("ok:robot", TipoCliente::ClienteBot), ("svc:srv", TipoCliente::ClienteServidorBatalla)] {
         let mut h = hola(cuenta, tipo);
         h.versiones_conocidas.extend(pide_admin.map(|(k, v)| (k.to_owned(), v)));
@@ -413,10 +377,8 @@ async fn solo_una_sesion_de_administracion_abre_admin_y_las_ordenes_de_administr
         }
         c.cerrar().await;
     }
-    // La administración abre solo `ADMIN`, aunque diga conocer ámbitos de jugador.
     let (mut admin_c, b, _) = w.conectar(hola_con("admin", TipoCliente::ClienteAdminWeb, &[("HEROE:heroe-1", v), ("FACCION:f-1", v)], &[])).await;
     assert_eq!(b.ambitos.iter().map(|a| ambito(&a.ambito)).collect::<Vec<_>>(), ["ADMIN:"]);
-    // Las órdenes de administración (y el reloj) siguen siendo solo suyas.
     let (mut ana, _, _) = w.conectar(hola_con("ana", TipoCliente::ClienteUnity, &[], &[])).await;
     let (_, r) = dar_todo(&mut ana, "x1", admin("fijar_relacion", &[("faccion_a_id", "f-1"), ("faccion_b_id", "f-3"), ("relacion", "alianza")])).await;
     assert_eq!(rechazo(&r), "no_autorizado");
@@ -424,7 +386,6 @@ async fn solo_una_sesion_de_administracion_abre_admin_y_las_ordenes_de_administr
     assert_eq!(rechazo(&r), "no_autorizado");
     let (_, r) = dar_todo(&mut admin_c, "x3", admin("fijar_relacion", &[("faccion_a_id", "f-1"), ("faccion_b_id", "f-3"), ("relacion", "alianza")])).await;
     aceptada(&r);
-    // Roles técnicos por membresía (Proyecciones §2.2, 5E): el moderador ve `ADMIN` y no da ninguna orden, ni de administración ni el reloj.
     let (mut moderador, b, _) = w.conectar(hola("mod:mia", TipoCliente::ClienteAdminWeb)).await;
     assert_eq!(b.ambitos.iter().map(|a| ambito(&a.ambito)).collect::<Vec<_>>(), ["ADMIN:"]);
     let (_, r) = dar_todo(&mut moderador, "m1", admin("fijar_relacion", &[("faccion_a_id", "f-1"), ("faccion_b_id", "f-3"), ("relacion", "guerra")])).await;
@@ -432,7 +393,6 @@ async fn solo_una_sesion_de_administracion_abre_admin_y_las_ordenes_de_administr
     let (_, r) = dar_todo(&mut moderador, "m2", reloj_hasta(i64::MAX / 2)).await;
     assert_eq!(rechazo(&r), "no_autorizado");
     moderador.cerrar().await;
-    // Y la administración no tiene vista (ve todo sin pedirla).
     admin_c.enviar(mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: 0, y: 0 }), max: Some(pb::Punto { x: 1, y: 1 }) }), ..Default::default() })).await;
     loop {
         match admin_c.esperar().await.cuerpo {
@@ -443,8 +403,6 @@ async fn solo_una_sesion_de_administracion_abre_admin_y_las_ordenes_de_administr
     }
     w.parar().await;
 }
-
-// ───────────────────────────── 3. Reanudación ─────────────────────────────
 
 #[tokio::test]
 async fn admin_se_reanuda_sin_novedad_o_por_deltas_con_la_secuencia_interior_de_cada_plaza_y_con_foto_si_el_registro_no_alcanza() {
@@ -463,13 +421,11 @@ async fn admin_se_reanuda_sin_novedad_o_por_deltas_con_la_secuencia_interior_de_
     admin_c.cerrar().await;
     let decision = |b: &pb::Bienvenida| b.ambitos.iter().map(|a| (ambito(&a.ambito), a.decision)).collect::<Vec<_>>();
 
-    // Nada cambió: sin novedad y sin un solo mensaje.
     let (c, b, mensajes) = w.conectar(hola_con("admin", TipoCliente::ClienteAdminWeb, &[("ADMIN:", v0)], &[(&clave_plaza, ki)])).await;
     assert_eq!(decision(&b), [("ADMIN:".to_owned(), D::ReanudaSinNovedad as i32)]);
     assert!(mensajes.is_empty());
     c.cerrar().await;
 
-    // Mientras no está: madera para la plaza, una relación y dos pasos de minuto. Reanuda con una sola delta de v0 a hoy, con la plaza entera (su secuencia interior avanzó).
     aceptada(&dar(&mut otro, "o1", dar_madera(plaza, 1_000)).await.1);
     aceptada(&dar(&mut otro, "o2", admin("fijar_relacion", &[("faccion_a_id", "f-1"), ("faccion_b_id", "f-2"), ("relacion", "guerra")])).await.1);
     aceptada(&dar(&mut otro, "o3", reloj_hasta(t0 + 2 * MS_POR_MINUTO)).await.1);
@@ -489,7 +445,6 @@ async fn admin_se_reanuda_sin_novedad_o_por_deltas_con_la_secuencia_interior_de_
     assert!(ki1 >= ki + 2);
     c.cerrar().await;
 
-    // Al día pero con una secuencia interior que no es la de hoy (de una copia del servidor más nueva, o ninguna): solo esa plaza, entera.
     for ki_cliente in [ki1 + 5, 0] {
         let (c, b, mensajes) = w.conectar(hola_con("admin", TipoCliente::ClienteAdminWeb, &[("ADMIN:", v1)], &[(&clave_plaza, ki_cliente)])).await;
         assert_eq!(decision(&b), [("ADMIN:".to_owned(), D::ReanudaConDeltas as i32)], "secuencia {ki_cliente}");
@@ -498,14 +453,12 @@ async fn admin_se_reanuda_sin_novedad_o_por_deltas_con_la_secuencia_interior_de_
         c.cerrar().await;
     }
 
-    // Una versión del futuro: foto.
     let (c, b, mensajes) = w.conectar(hola_con("admin", TipoCliente::ClienteAdminWeb, &[("ADMIN:", 999_999)], &[])).await;
     assert_eq!(decision(&b), [("ADMIN:".to_owned(), D::ReanudaConFoto as i32)]);
     assert!(matches!(&mensajes[..], [ms::Cuerpo::Foto(_)]));
     c.cerrar().await;
     w.parar().await;
 
-    // Sin registro que alcance la versión del cliente (se conservan 2 versiones): foto.
     let x = escenario(m, Ajustes { retencion_cambios: 2, ..Ajustes::default() });
     let plaza = x.plaza;
     let w = arrancar_con(x.n).await;
@@ -522,10 +475,6 @@ async fn admin_se_reanuda_sin_novedad_o_por_deltas_con_la_secuencia_interior_de_
     w.parar().await;
 }
 
-// ───────────────────────────── 4. La versión y el hash no dependen de la administración ─────────────────────────────
-
-/// Las mismas órdenes, con una sesión de administración que lo mira todo detrás del servidor (y que da las órdenes de administración y mueve el reloj) y aplicadas al núcleo sin sesión
-/// ninguna (con las pertenencias que lleva el actor): la misma versión y el mismo hash del mundo.
 #[tokio::test]
 async fn la_version_y_el_hash_son_los_mismos_con_una_sesion_de_administracion_y_sin_ninguna() {
     let m = con_mundo!();
@@ -533,7 +482,6 @@ async fn la_version_y_el_hash_son_los_mismos_con_una_sesion_de_administracion_y_
     sin.n.seguir_pertenencias();
     assert_eq!((con.n.version(), con.n.hash_estado()), (sin.n.version(), sin.n.hash_estado()), "partida igual");
     let (plaza, t0) = (con.plaza, con.n.ahora());
-    // (peticion, cuenta, orden del contrato, comando del núcleo)
     let pasos: Vec<(String, &str, orden::Cuerpo, Comando)> = (1..=4i64)
         .flat_map(|k| {
             let t = t0 + k * MS_POR_MINUTO;
@@ -550,7 +498,6 @@ async fn la_version_y_el_hash_son_los_mismos_con_una_sesion_de_administracion_y_
         )])
         .collect();
 
-    // Con la administración delante: un observador más que lo mira todo.
     let w = arrancar_con(con.n).await;
     let (mut obs, _, _) = w.conectar(hola_con("observador", TipoCliente::ClienteAdminWeb, &[], &[])).await;
     let (mut admin_c, _, _) = w.conectar(hola_con("admin", TipoCliente::ClienteAdminWeb, &[], &[])).await;
@@ -563,7 +510,6 @@ async fn la_version_y_el_hash_son_los_mismos_con_una_sesion_de_administracion_y_
     assert!(vistos.iter().filter(|m| matches!(m, ms::Cuerpo::Delta(_))).count() >= pasos.len(), "el observador lo vio todo pasar");
     let con = w.parar().await;
 
-    // Sin nadie: el núcleo solo, con los mismos comandos y las mismas peticiones.
     for (peticion, cuenta, _, comando) in pasos {
         let p = Peticion { actor: cuenta.into(), admin: cuenta == "admin", peticion_id: peticion, version_esperada: None, comando };
         let t = sin.n.ahora();
@@ -573,10 +519,6 @@ async fn la_version_y_el_hash_son_los_mismos_con_una_sesion_de_administracion_y_
     assert_eq!(con.version_interior(plaza), sin.n.version_interior(plaza));
 }
 
-// ───────────────────────────── Coste ─────────────────────────────
-
-/// Cuánto cuesta proyectar `ADMIN` en el mundo de las mediciones de T3d (nueve plazas y 300 columnas de 30 Facciones que marchan): la foto entera (proyección y bytes) y lo que cuesta cada versión
-/// (proyectar lo que tocó, que es lo que hace la `Delta` de la administración): `cargo test --release -p nucleo --test admin coste -- --ignored --nocapture`.
 #[test]
 #[ignore = "medición"]
 fn coste_de_proyectar_admin_con_300_columnas_y_30_facciones() {
@@ -620,7 +562,6 @@ fn coste_de_proyectar_admin_con_300_columnas_y_30_facciones() {
         }
         i0.elapsed().as_secs_f64() * 1e6 / f64::from(veces)
     };
-    // La foto: cada plaza con su interior y todo lo demás con la proyección de la administración.
     let foto = || {
         let plazas = n.estado().asentamientos.keys().filter_map(|&p| interior::asentamiento(&n, p)).map(|p| pb::Entidad { cuerpo: Some(Cuerpo::Asentamiento(p)) });
         let resto = propios::todo_menos_plazas(&n).into_iter().flat_map(|(clase, id)| propios::proyectar(&n, Espectador::Admin, clase, id).existen).map(|(_, _, c)| pb::Entidad { cuerpo: Some(c) });
@@ -628,7 +569,6 @@ fn coste_de_proyectar_admin_con_300_columnas_y_30_facciones() {
     };
     let f = foto();
     let t_foto = medir(10, &|| drop(foto()));
-    // Cada versión: proyectar lo que tocó (lo que hace la `Delta` de `ADMIN`, sin la máscara de las plazas).
     let registros: Vec<_> = n.cambios_desde(v0).unwrap().collect();
     let tocadas: usize = registros.iter().map(|cv| Clase::TODAS.iter().map(|&c| cv.tocados.de(c).len()).sum::<usize>()).sum();
     let por_version = medir(3, &|| {

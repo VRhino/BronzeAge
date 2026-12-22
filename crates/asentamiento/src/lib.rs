@@ -1,10 +1,3 @@
-//! Población, economía y construcción de un asentamiento (fase 6, sistema 2). Ver `Docs/Game/4_*` y
-//! `Docs/Mechanics/Economia_Construccion.md`. Reglas puras en enteros: el núcleo guarda el estado y programa los eventos.
-//!
-//! Este crate crece por subsistemas, en el orden de dependencia: recursos y datos, almacén, políticas, población, producción,
-//! mantenimiento, obras y cola, auto-construcción, ascenso, los recintos de muralla (reglas y obra; su trazo es geometría de `trazado`) y, fuera de la ciudad,
-//! los pueblos extractores, las avanzadas y sus obras de mapa.
-
 pub mod almacen;
 pub mod ascenso;
 pub mod avanzadas;

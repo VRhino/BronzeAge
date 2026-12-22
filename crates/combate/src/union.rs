@@ -1,79 +1,37 @@
-//! A qué bando se une quien llega a una batalla (Batalla_Unity_Ciclo §7.1, Doc 5.15.1b). Es puro: las relaciones entre Facciones (aliadas para
-//! batalla, el Rey que admite otras en los ataques) y si quien llega está dentro de lo que se defiende son del mundo y entran como datos.
-//!
-//! **Solo defiende quien está dentro y solo ataca quien está fuera** (decisiones del autor, 2026-10-22): una columna en el mapa, a la puerta de una plaza, un pueblo o una
-//! avanzada, no se une a su defensa; hay que haber entrado en el elemento. Y al ataque solo se une quien está en el mapa: quien está dentro de lo que se ataca (entró como
-//! neutral, por ejemplo) o de cualquier otro lugar no puede atacar desde dentro. Una batalla en el mapa (persecución, bandidos, caravana) tampoco admite a quien está dentro de algo.
-//! Un asedio, un pueblo o una avanzada admiten en el ataque, desde fuera, a la Facción atacante y a sus amigas (la misma, aliadas, vasallas, su señora y las otras vasallas de su señora); y a cualquiera
-//! que no sea amiga del defensor solo si el Rey de la Facción atacante admite otras en los ataques (decisión del autor, 2026-12-11: la opción del Rey es esta regla).
-
 use crate::ciclo::Contexto;
 use crate::resolucion::Lado;
 use militar::FaccionId;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorUnion {
-    /// Una batalla campal entre ejércitos: nadie de fuera.
     NadieDeFuera,
-    /// Una persecución solo admite columnas personales.
     SoloColumnasPersonales,
-    /// Una persecución exige decir a qué bando.
     LadoObligatorio,
-    /// Nadie ayuda a los bandidos.
     NadieAyudaALosBandidos,
-    /// Un asedio, una caravana, un pueblo o una avanzada piden Facción.
     SinFaccion,
-    /// «Tu Facción no combate aquí.»
     NoCombateAqui,
-    /// Pidió un bando distinto del que le toca.
     LadoDistinto(Lado),
-    /// Le toca defender una plaza, un pueblo o una avanzada y no está dentro: a la puerta, en el mapa, no se defiende.
     HayQueEstarDentro,
-    /// Le toca atacar (o la batalla es en el mapa) y no está fuera: desde dentro de un lugar no se ataca ni se entra en una batalla del mapa.
     HayQueEstarFuera,
 }
 
-/// Dónde está quien se une respecto de lo que se disputa.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Donde {
-    /// En el mapa, con su columna.
     Fuera,
-    /// Dentro de lo que se disputa (ha entrado en la plaza, el pueblo o la avanzada).
     Dentro,
-    /// Dentro de otro lugar (otra plaza, un campamento de mercenarios…): fuera del mapa, pero no dentro de lo que se disputa.
     EnOtroLugar,
 }
 
-/// Quién combate en la batalla y qué relaciones cuentan.
 pub struct Reparto<'a> {
     pub contexto: Contexto,
     pub atacante: Option<FaccionId>,
     pub defensor: Option<FaccionId>,
-    /// `sonAliadasEnBatalla`: alianza **o** vasallaje activos, en cualquier sentido (distinto de `estanAliadas`: para unirse, señor y vasallo se
-    /// defienden entre sí y ninguno se une al ataque contra el otro).
     pub aliadas_en_batalla: &'a dyn Fn(FaccionId, FaccionId) -> bool,
-    /// Amigas entre sí: la misma Facción, aliadas, vasallas, la señora y las otras vasallas de la misma señora. Para el bando atacante, con `atacante`.
     pub amigas: &'a dyn Fn(FaccionId, FaccionId) -> bool,
-    /// El Rey de la Facción atacante admite otras Facciones en sus ataques (`Faccion.admite_otras_en_ataques`).
     pub rey_admite_otras: bool,
-    /// Dónde está quien se une. Defender un asedio, un pueblo o una avanzada exige [`Donde::Dentro`]; atacar, y cualquier lado de una batalla en el mapa
-    /// (persecución, caravana, bandidos), exige [`Donde::Fuera`].
     pub donde: Donde,
 }
 
-/// `ladoParaUnirse`. `columna_personal`: quien se une va en una columna personal (no en un ejército).
-///
-/// | Contexto | Regla |
-/// |---|---|
-/// | campal | nadie de fuera |
-/// | persecución | solo columnas personales, de cualquier Facción, y `lado` obligatorio |
-/// | saqueo de caravana | hace falta Facción: solo **defensor**, la del defensor o aliada para batalla, desde el mapa; nadie ayuda a los bandidos |
-/// | intento de ocupación, levantamiento | hace falta Facción: solo **defensor**, la del defensor o aliada para batalla, y desde **dentro**; nadie ayuda a los rebeldes |
-/// | contra rebeldes, retoma de una plaza tomada | hace falta Facción: solo **atacante**, la del atacante o aliada para batalla, desde el mapa; nadie ayuda a los rebeldes ni los defiende la dueña |
-/// | caravana | no pasa por aquí: lo reparte `lado_en_caravana` del núcleo (solo las facciones amigas de cada bando) |
-/// | asedio, pueblo, avanzada | hace falta Facción: **defensor** si es la del defensor o aliada para batalla; **atacante** la del atacante y sus amigas, y cualquier otra que no sea amiga del defensor solo si `rey_admite_otras` |
-///
-/// Defender un asedio, un pueblo o una avanzada exige además estar **dentro** (`Reparto::donde`): quien llega a la puerta solo puede atacar, y atacar exige estar **fuera**.
 pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_personal: bool, pedido: Option<Lado>) -> Result<Lado, ErrorUnion> {
     let fuera = rep.donde == Donde::Fuera;
     let lado = match rep.contexto {
@@ -91,7 +49,6 @@ pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_perso
             }
             return if fuera { Ok(Lado::Atacante) } else { Err(ErrorUnion::HayQueEstarFuera) };
         }
-        // Los bandidos de un saqueo no los ayuda nadie; a la caravana la defienden desde el mapa su Facción y las aliadas (como en una caravana).
         Contexto::SaqueoCaravana { .. } => {
             let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
             if !rep.defensor.is_some_and(|d| d == f || (rep.aliadas_en_batalla)(f, d)) || pedido == Some(Lado::Atacante) {
@@ -99,7 +56,6 @@ pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_perso
             }
             return if fuera { Ok(Lado::Defensor) } else { Err(ErrorUnion::HayQueEstarFuera) };
         }
-        // Los rebeldes no los ayuda nadie; la estructura la defienden desde dentro su Facción y las aliadas.
         Contexto::IntentoOcupacion { .. } | Contexto::Levantamiento { .. } => {
             let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
             if !rep.defensor.is_some_and(|d| d == f || (rep.aliadas_en_batalla)(f, d)) {
@@ -110,7 +66,6 @@ pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_perso
             }
             Lado::Defensor
         }
-        // Los rebeldes no los ayuda nadie; a quien los ataca, sea la dueña que recupera o un enemigo suyo, se unen desde el mapa su Facción y las aliadas.
         Contexto::ContraRebeldes { .. } | Contexto::Retoma { .. } => {
             let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
             if !rep.atacante.is_some_and(|a| a == f || (rep.aliadas_en_batalla)(f, a)) {
@@ -126,13 +81,11 @@ pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_perso
             let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
             let del_defensor = rep.defensor.is_some_and(|d| d == f || (rep.aliadas_en_batalla)(f, d));
             if del_defensor {
-                // Se defiende desde dentro.
                 if rep.donde != Donde::Dentro {
                     return Err(ErrorUnion::HayQueEstarDentro);
                 }
                 Lado::Defensor
             } else {
-                // Se une al ataque, desde fuera, la Facción atacante y sus amigas; las demás (no amigas del defensor) solo si el Rey atacante admite otras (2026-12-11).
                 if !fuera {
                     return Err(ErrorUnion::HayQueEstarFuera);
                 }
@@ -171,22 +124,18 @@ mod pruebas {
         matches!((a, b), (ALIADA_DEL_DEFENSOR, DEFENSOR) | (DEFENSOR, ALIADA_DEL_DEFENSOR) | (ALIADA_DEL_ATACANTE, ATACANTE) | (ATACANTE, ALIADA_DEL_ATACANTE))
     }
 
-    /// Quien se une está en el mapa si ataca y dentro de lo que se disputa si defiende (los tests que miran el sitio lo cambian a mano).
     fn rep(contexto: Contexto) -> Reparto<'static> {
         Reparto { contexto, atacante: Some(ATACANTE), defensor: Some(DEFENSOR), aliadas_en_batalla: &aliadas, amigas: &amigas, rey_admite_otras: false, donde: Donde::Fuera }
     }
 
-    /// Los amigos del atacante en las pruebas: él mismo y su aliada.
     fn amigas(a: FaccionId, b: FaccionId) -> bool {
         a == b || aliadas(a, b)
     }
 
-    /// Lo mismo, con el Rey atacante admitiendo otras Facciones.
     fn admite(contexto: Contexto) -> Reparto<'static> {
         Reparto { rey_admite_otras: true, ..rep(contexto) }
     }
 
-    /// Lo mismo, pero con quien se une dentro de lo que se disputa.
     fn dentro(contexto: Contexto) -> Reparto<'static> {
         Reparto { donde: Donde::Dentro, ..rep(contexto) }
     }
@@ -232,7 +181,6 @@ mod pruebas {
         assert_eq!(lado_para_unirse(&r, None, false, None), Err(ErrorUnion::SinFaccion));
     }
 
-    /// Una vasalla del señor del defensor es amiga del defensor sin ser aliada para batalla: con el Rey que admite otras, tampoco ataca.
     #[test]
     fn con_el_rey_una_amiga_del_defensor_que_no_es_su_aliada_no_ataca() {
         const CO_VASALLA: FaccionId = 6;
@@ -250,10 +198,8 @@ mod pruebas {
         assert_eq!(lado_para_unirse(&admite(ASEDIO), Some(OTRA), false, None), Ok(Lado::Atacante), "con el Rey, sí");
         assert_eq!(lado_para_unirse(&rep(ASEDIO), Some(ALIADA_DEL_ATACANTE), false, None), Ok(Lado::Atacante), "una amiga del atacante se une siempre");
         assert_eq!(lado_para_unirse(&admite(ASEDIO), Some(ALIADA_DEL_DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarDentro), "una amiga del defensor nunca ataca, ni con el Rey");
-        // Los amigos del defensor no atacan: desde fuera solo les queda esperar a entrar; los neutrales y enemigos de dentro tampoco atacan desde dentro.
         assert_eq!(lado_para_unirse(&rep(ASEDIO), Some(ALIADA_DEL_DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarDentro));
         assert_eq!(lado_para_unirse(&dentro(ASEDIO), Some(OTRA), false, None), Err(ErrorUnion::HayQueEstarFuera));
-        // Nunca un aliado del defensor.
         assert_eq!(lado_para_unirse(&dentro(ASEDIO), Some(ALIADA_DEL_DEFENSOR), false, Some(Lado::Atacante)), Err(ErrorUnion::LadoDistinto(Lado::Defensor)));
     }
 
@@ -305,7 +251,6 @@ mod pruebas {
             assert_eq!(lado_para_unirse(&dentro(c.clone()), Some(f), false, None), Err(ErrorUnion::NoCombateAqui), "ni desde dentro ni, con el Rey que admite otras, desde fuera");
             assert_eq!(lado_para_unirse(&admite(c.clone()), Some(f), false, None), Err(ErrorUnion::NoCombateAqui));
         }
-        // A la puerta o en otro lugar, ni la dueña defiende.
         assert_eq!(lado_para_unirse(&rep(c.clone()), Some(DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarDentro));
         assert_eq!(lado_para_unirse(&Reparto { donde: Donde::EnOtroLugar, ..rep(c.clone()) }, Some(DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarDentro));
         assert_eq!(lado_para_unirse(&dentro(c), None, false, None), Err(ErrorUnion::SinFaccion));
@@ -331,7 +276,6 @@ mod pruebas {
             assert_eq!(lado_para_unirse(&rep(c.clone()), Some(f), false, None), Ok(Lado::Atacante));
         }
         assert_eq!(lado_para_unirse(&rep(c.clone()), Some(ATACANTE), false, Some(Lado::Defensor)), Err(ErrorUnion::LadoDistinto(Lado::Atacante)));
-        // Ni el Rey que admite otras trae a quien no es de la Facción atacante ni de sus aliadas; la defensora de los rebeldes, tampoco.
         for f in [DEFENSOR, ALIADA_DEL_DEFENSOR, OTRA] {
             assert_eq!(lado_para_unirse(&admite(c.clone()), Some(f), false, None), Err(ErrorUnion::NoCombateAqui));
         }
@@ -357,12 +301,10 @@ mod pruebas {
         let punto = Punto::default();
         for c in [ASEDIO, Contexto::SaqueoPueblo { pueblo: 1, punto }, Contexto::Avanzada { avanzada: 1, etapa: Etapa::Fuerte, punto }] {
             let en_el_mapa = rep(c.clone());
-            // Ni la propia Facción ni una aliada defienden desde la puerta, aunque pidan el bando que les toca; ni desde otro lugar.
             assert_eq!(lado_para_unirse(&en_el_mapa, Some(DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarDentro));
             assert_eq!(lado_para_unirse(&en_el_mapa, Some(ALIADA_DEL_DEFENSOR), true, Some(Lado::Defensor)), Err(ErrorUnion::HayQueEstarDentro));
             let en_otro_lugar = Reparto { donde: Donde::EnOtroLugar, ..rep(c.clone()) };
             assert_eq!(lado_para_unirse(&en_otro_lugar, Some(DEFENSOR), false, None), Err(ErrorUnion::HayQueEstarDentro));
-            // Dentro sí; y el ataque solo desde el mapa: quien está dentro de lo que se ataca (entró como neutral, p. ej.) o de otro lugar no ataca.
             assert_eq!(lado_para_unirse(&dentro(c.clone()), Some(DEFENSOR), false, None), Ok(Lado::Defensor));
             assert_eq!(lado_para_unirse(&en_el_mapa, Some(ATACANTE), false, None), Ok(Lado::Atacante));
             assert_eq!(lado_para_unirse(&dentro(c.clone()), Some(ATACANTE), false, None), Err(ErrorUnion::HayQueEstarFuera), "un héroe de la Facción atacante que está dentro no se une al ataque desde dentro");

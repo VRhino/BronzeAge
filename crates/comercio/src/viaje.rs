@@ -1,23 +1,13 @@
-//! El viaje de una caravana (Comercio_Caravanas §6-§7.3): un **plan** (`base::Plan`, vértices con su instante de paso) más los peajes
-//! que aún no ha cruzado. Aquí está lo que no necesita mundo: peajes por progreso, progreso ↔ instante sobre un plan, el regreso por la
-//! ruta invertida y un plan de velocidad uniforme. El coste del terreno y la red de caminos (más rápido sobre camino) los pone
-//! `crates/rutas` al construir el plan real.
-
 use crate::tipos::{AsentamientoId, Carga};
 use asentamiento::datos::{razon, UNO};
 use base::{Instante, Mil, Plan, Punto, Vertice, MS_POR_MINUTO};
 
-/// Un paso forzado por la zona de una ciudad ajena que la caravana aún no ha cruzado.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Peaje {
     pub ciudad: AsentamientoId,
-    /// Avance sobre la longitud total de la ruta, en ppm (0..UNO), en el que se cruza.
     pub progreso: i64,
 }
 
-/// Una escala (Tamaños y distancias del mapa, bloque E, 2026-11-23): una plaza que el camino atraviesa sin ser donde empieza ni donde acaba. La caravana entra
-/// por su contorno en `entra`, sale del mapa (ni se ve ni se encuentra con nadie) y vuelve a él en `sale`, por el contorno del otro lado. En una plaza ajena
-/// paga el peaje al entrar; en una propia no paga nada.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Escala {
     pub plaza: AsentamientoId,
@@ -25,7 +15,6 @@ pub struct Escala {
     pub sale: Instante,
 }
 
-/// Lo que se cobró en un peaje: el oro que paga la capital del dueño y, de lo que no llegó, la especie de la carga.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CobroPeaje {
     pub ciudad: AsentamientoId,
@@ -33,18 +22,14 @@ pub struct CobroPeaje {
     pub cobrado: Carga,
 }
 
-/// Longitud de una polilínea (suma de tramos, cada uno redondeado hacia abajo, como `Plan::longitud`).
 pub fn longitud_ruta(ruta: &[Punto]) -> Mil {
     ruta.windows(2).map(|w| w[0].dist(w[1])).sum()
 }
 
-/// Los peajes de una ruta trazada: cada parada es `(ciudad, distancia acumulada hasta ella)`; el progreso es esa distancia entre la
-/// longitud **total** de la ruta final (§7.2).
 pub fn peajes_de_paradas(paradas: &[(AsentamientoId, Mil)], longitud_total: Mil) -> Vec<Peaje> {
     paradas.iter().map(|&(ciudad, d)| Peaje { ciudad, progreso: if longitud_total <= 0 { 0 } else { razon(d.clamp(0, longitud_total), longitud_total) } }).collect()
 }
 
-/// Plan de velocidad uniforme sobre una ruta: `velocidad` en milésimas de unidad por minuto. `None` si la velocidad es 0 o no hay ruta.
 pub fn plan_uniforme(ruta: &[Punto], salida: Instante, velocidad: Mil, generacion: u32) -> Option<Plan> {
     if velocidad <= 0 || ruta.len() < 2 {
         return None;
@@ -59,7 +44,6 @@ pub fn plan_uniforme(ruta: &[Punto], salida: Instante, velocidad: Mil, generacio
     Some(Plan::nuevo(generacion, vertices))
 }
 
-/// Avance (ppm, 0..UNO) del plan en `t`, medido por distancia recorrida sobre la longitud total.
 pub fn progreso_en(plan: &Plan, t: Instante) -> i64 {
     let total = plan.longitud();
     let (Some(p), Some(primero)) = (plan.posicion_en(t), plan.vertices.first()) else { return 0 };
@@ -72,13 +56,11 @@ pub fn progreso_en(plan: &Plan, t: Instante) -> i64 {
     if plan.fin().is_some_and(|f| t >= f) {
         return UNO;
     }
-    let i = plan.vertices.partition_point(|v| v.en <= t); // primer vértice con en > t
+    let i = plan.vertices.partition_point(|v| v.en <= t);
     let antes: Mil = plan.vertices[..i].windows(2).map(|w| w[0].p.dist(w[1].p)).sum();
     razon((antes + plan.vertices[i - 1].p.dist(p)).min(total), total)
 }
 
-/// Primer instante en que el plan alcanza el avance `progreso` (ppm): lo contrario de [`progreso_en`], redondeado hacia arriba para que
-/// en ese instante el avance sea `>= progreso`.
 pub fn instante_de_progreso(plan: &Plan, progreso: i64) -> Option<Instante> {
     let (primero, ultimo) = (plan.vertices.first()?, plan.vertices.last()?);
     let total = plan.longitud();
@@ -88,7 +70,7 @@ pub fn instante_de_progreso(plan: &Plan, progreso: i64) -> Option<Instante> {
     if progreso >= UNO {
         return Some(ultimo.en);
     }
-    let objetivo = (total as i128 * progreso as i128 + UNO as i128 - 1) / UNO as i128; // distancia a recorrer, hacia arriba
+    let objetivo = (total as i128 * progreso as i128 + UNO as i128 - 1) / UNO as i128;
     let mut acum: i128 = 0;
     for w in plan.vertices.windows(2) {
         let largo = w[0].p.dist(w[1].p) as i128;
@@ -105,15 +87,12 @@ pub fn instante_de_progreso(plan: &Plan, progreso: i64) -> Option<Instante> {
     Some(ultimo.en)
 }
 
-/// La misma ruta recorrida al revés, empezando en `desde` y con las mismas duraciones tramo a tramo: el regreso **desanda el camino de
-/// ida**, sin recalcular (§6.4).
 pub fn invertir_plan(plan: &Plan, desde: Instante, generacion: u32) -> Plan {
     let fin = plan.fin().unwrap_or(0);
     let vertices = plan.vertices.iter().rev().map(|v| Vertice { p: v.p, en: desde + (fin - v.en) }).collect();
     Plan::nuevo(generacion, vertices)
 }
 
-/// La polilínea al revés.
 pub fn invertir_ruta(ruta: &[Punto]) -> Vec<Punto> {
     ruta.iter().rev().copied().collect()
 }
@@ -127,14 +106,13 @@ mod pruebas {
     }
 
     fn ruta() -> Vec<Punto> {
-        vec![p(0, 0), p(30_000, 0), p(30_000, 40_000)] // 30 + 40 = 70 unidades
+        vec![p(0, 0), p(30_000, 0), p(30_000, 40_000)]
     }
 
     #[test]
     fn el_plan_uniforme_a_velocidad_24_tarda_lo_que_dice_la_cuenta() {
         let plan = plan_uniforme(&ruta(), 1_000, 24_000, 1).unwrap();
         assert_eq!(plan.vertices.len(), 3);
-        // 30 unidades a 24 por minuto = 1,25 min = 75.000 ms; 70 unidades = 175.000 ms.
         assert_eq!(plan.vertices[1].en, 1_000 + 75_000);
         assert_eq!(plan.fin(), Some(1_000 + 175_000));
         assert!(plan_uniforme(&ruta(), 0, 0, 1).is_none());

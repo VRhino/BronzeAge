@@ -1,18 +1,3 @@
-//! Cuando una plaza desaparece o cambia de dueño (Comercio_Caravanas §10, `cerrarDependientesDeRuina`). Funciones puras que, dada la plaza,
-//! los acuerdos y las caravanas, deciden qué pasa con cada uno; el núcleo las llama en el instante del evento de ruina o de conquista
-//! (prioridad 5, antes de cualquier evento de comercio del mismo instante) y aplica el resultado con los métodos de [`Caravana`].
-//!
-//! - **Ruina de `R`**: sus trueques `activo` o `propuesto` pasan a `expirado` **sin penalizar a nadie**; las caravanas que **salían de `R`**
-//!   se pierden; las que **iban hacia `R`** vuelven (la `preparando` a `disponible` con su carga; la `en_transito` regresa por un plan nuevo
-//!   o se pierde si no hay camino por tierra ni origen); la **aparcada en `R`** se destruye con todo, sin captura. Las `construccion` siguen su
-//!   propio camino; las `adjunta` también, salvo las que **salían de `R`**, que se pierden con su plaza y su carga (P7, 2026-10-25).
-//! - **Caravanas con encargo** (Comercio_Caravanas §10): la `esperando` en `R` como destino de su ruta se destruye con todo, como la aparcada; la
-//!   `en_transito` hacia `R` regresa como cualquier otra que iba hacia ella y su encargo termina al llegar a casa. La que sale de `R` sigue la
-//!   suerte de las demás de su origen (se pierde en la ruina; en la conquista pasa con la flota).
-//! - **Conquista de `R`** (decidida el 2026-10-18): la **flota** pasa al conquistador con su zona (no se pierde ninguna), los trueques con la
-//!   plaza se anulan igual que en la ruina y las caravanas que iban hacia ella **regresan con su carga**. La **aparcada en `R`** se destruye
-//!   igual que en la ruina (decidido el 2026-10-19: el tren de suministros es objetivo, Doc 3.13.7 y 5.13.2).
-
 use crate::caravana::{Caravana, EstadoCaravana, Escuadra, TipoCaravana};
 use crate::encargo::Punta;
 use crate::tipos::{AcuerdoId, AsentamientoId, CaravanaId};
@@ -20,25 +5,15 @@ use crate::trueque::AcuerdoTrueque;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Motivo {
-    /// La plaza desaparece.
     Ruina,
-    /// La plaza sigue pero cambia de dueño.
     Conquista,
 }
 
-/// Qué hay que hacer con una caravana.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Accion {
-    /// Se elimina (`comercio.caravana_perdida`); su escolta vuelve al campamento.
     Pierde,
-    /// Estaba `preparando` hacia la plaza: la carga vuelve al almacén del origen y queda `disponible` (`comercio.caravana_vuelve`):
-    /// [`Caravana::cancelar`].
     Vuelve,
-    /// En camino hacia la plaza: regresa con su carga por `calcularRuta(posición → origen)` sin atracción: el núcleo construye el plan y
-    /// llama a [`Caravana::regresar_a_origen`].
     Regresa,
-    /// Aparcada, o `Esperando` con encargo como destino, en la plaza que cae (en ruinas o conquistada): se destruye con carros, animales y
-    /// carga, sin captura.
     Destruye,
 }
 
@@ -46,14 +21,12 @@ pub enum Accion {
 pub struct AccionCaravana {
     pub caravana: CaravanaId,
     pub accion: Accion,
-    /// Su escolta (la que se libera si se pierde, vuelve o se destruye).
     pub escolta: Vec<Escuadra>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TruequeCancelado {
     pub acuerdo: AcuerdoId,
-    /// La plaza socia, a la que va `comercio.trueque_cancelado`.
     pub socia: AsentamientoId,
 }
 
@@ -61,11 +34,9 @@ pub struct TruequeCancelado {
 pub struct CierrePlaza {
     pub trueques: Vec<TruequeCancelado>,
     pub caravanas: Vec<AccionCaravana>,
-    /// Solo en una conquista: la flota de la plaza (caravanas con ese origen) que pasa al conquistador junto con su zona.
     pub flota_traspasada: Vec<CaravanaId>,
 }
 
-/// Anula los trueques de la plaza (vivos: `propuesto` o `activo`) **sin penalizar a nadie**.
 pub fn cancelar_trueques(plaza: AsentamientoId, acuerdos: &mut [AcuerdoTrueque]) -> Vec<TruequeCancelado> {
     let mut v = Vec::new();
     for a in acuerdos.iter_mut().filter(|a| a.a == plaza || a.b == plaza) {
@@ -76,11 +47,6 @@ pub fn cancelar_trueques(plaza: AsentamientoId, acuerdos: &mut [AcuerdoTrueque])
     v
 }
 
-/// Resuelve la cascada de comercio de la plaza `plaza` que desaparece o cambia de dueño. `origen_existe` dice si el origen de una
-/// caravana sigue existiendo (en la ruina, `plaza` ya no cuenta) y `hay_camino_a_origen` si desde su posición actual hay camino por tierra
-/// a su origen. Los trueques se cancelan en `acuerdos`; las caravanas **no se tocan**: se devuelven las acciones.
-// DUDA: la escolta de la flota traspasada por una conquista (escuadras de héroes desalojados) se deja al sistema militar.
-// DUDA: una caravana `EnBatalla` sigue como está; su resultado lo aplica el sistema militar.
 pub fn cerrar_dependientes(
     motivo: Motivo,
     plaza: AsentamientoId,
@@ -92,7 +58,6 @@ pub fn cerrar_dependientes(
     let mut cierre = CierrePlaza { trueques: cancelar_trueques(plaza, acuerdos), ..Default::default() };
     for c in caravanas.iter().filter(|c| c.tipo != TipoCaravana::Construccion) {
         let mut accion = |accion| cierre.caravanas.push(AccionCaravana { caravana: c.id, accion, escolta: c.escolta.clone() });
-        // La adjunta solo cae con la ruina de su origen: se pierde con su plaza (P7, decisión del autor del 2026-10-25); lo demás no la toca.
         if c.estado == EstadoCaravana::Adjunta {
             if c.origen == plaza && motivo == Motivo::Ruina {
                 accion(Accion::Pierde);
@@ -112,9 +77,8 @@ pub fn cerrar_dependientes(
                 accion(if origen_existe(c.origen) && hay_camino_a_origen(c) { Accion::Regresa } else { Accion::Pierde });
             }
             (EstadoCaravana::Aparcada, _) if c.anfitriona == Some(plaza) => accion(Accion::Destruye),
-            // Esperando en el destino de su encargo (Comercio_Caravanas §10): está dentro de la plaza que cae.
             (EstadoCaravana::Esperando, _) if c.encargo.as_ref().is_some_and(|e| e.punta == Punta::Destino && e.plaza_fuera() == plaza) => accion(Accion::Destruye),
-            _ => {} // las demás siguen como estaban
+            _ => {}
         }
     }
     cierre
@@ -174,12 +138,12 @@ mod pruebas {
         let mut escoltada = car(1, 5, EstadoCaravana::EnTransito, Some(9));
         escoltada.escolta = vec![Escuadra { id: 3, heroe: 4, liderazgo: 10 }];
         let cs = vec![
-            escoltada,                                                  // sale de R
-            car(2, 5, EstadoCaravana::Disponible, None),                // casco de R
-            car(3, 6, EstadoCaravana::Preparando, Some(5)),             // va a R, preparando
-            car(4, 6, EstadoCaravana::EnTransito, Some(5)),             // va a R, en camino
-            car(5, 6, EstadoCaravana::Retornando, Some(5)),             // ya entregó en R y vuelve a casa
-            car(6, 6, EstadoCaravana::EnTransito, Some(9)),             // no tiene que ver
+            escoltada,
+            car(2, 5, EstadoCaravana::Disponible, None),
+            car(3, 6, EstadoCaravana::Preparando, Some(5)),
+            car(4, 6, EstadoCaravana::EnTransito, Some(5)),
+            car(5, 6, EstadoCaravana::Retornando, Some(5)),
+            car(6, 6, EstadoCaravana::EnTransito, Some(9)),
             car(7, 6, EstadoCaravana::Disponible, None),
         ];
         let c = cerrar(Motivo::Ruina, 5, &mut [], &cs);
@@ -226,10 +190,10 @@ mod pruebas {
     #[test]
     fn la_esperando_en_el_destino_que_cae_se_destruye_en_la_ruina_y_en_la_conquista() {
         let cs = vec![
-            con_encargo(car(1, 6, EstadoCaravana::Esperando, Some(5)), 5, Punta::Destino),   // espera en R, el destino de su ruta
-            con_encargo(car(2, 6, EstadoCaravana::Esperando, Some(5)), 5, Punta::Origen),    // espera en su origen
-            con_encargo(car(3, 6, EstadoCaravana::Esperando, Some(9)), 9, Punta::Destino),   // espera en otro destino
-            con_encargo(car(4, 5, EstadoCaravana::Esperando, Some(9)), 9, Punta::Origen),    // espera en R, su origen
+            con_encargo(car(1, 6, EstadoCaravana::Esperando, Some(5)), 5, Punta::Destino),
+            con_encargo(car(2, 6, EstadoCaravana::Esperando, Some(5)), 5, Punta::Origen),
+            con_encargo(car(3, 6, EstadoCaravana::Esperando, Some(9)), 9, Punta::Destino),
+            con_encargo(car(4, 5, EstadoCaravana::Esperando, Some(9)), 9, Punta::Origen),
         ];
         let ruina = cerrar(Motivo::Ruina, 5, &mut [], &cs);
         assert_eq!((accion_de(&ruina, 1), accion_de(&ruina, 2), accion_de(&ruina, 3), accion_de(&ruina, 4)), (Some(Accion::Destruye), None, None, Some(Accion::Pierde)));
@@ -287,18 +251,15 @@ mod pruebas {
         use crate::viaje::plan_uniforme;
         let r = Reglas::cargar();
         let mut alm = asentamiento::Almacen::nuevo(1_000_000);
-        // Vuelve: la preparando cancela y devuelve su carga.
         let mut prep = car(3, 6, EstadoCaravana::Preparando, Some(5));
         prep.cancelar(&mut alm).unwrap();
         assert_eq!((prep.estado, alm.cantidad(Recurso::Madera)), (EstadoCaravana::Disponible, 1_000));
-        // Regresa: la en camino queda retornando con su carga y destino = la plaza.
         let mut camino = car(4, 6, EstadoCaravana::EnTransito, Some(5));
         camino.origen_acuerdo = Some((1, Lado::A));
         let plan = plan_uniforme(&[Punto::new(0, 0), Punto::new(10_000, 0)], 0, r.flota.buey.velocidad, 2).unwrap();
         camino.regresar_a_origen(5, plan).unwrap();
         assert_eq!((camino.estado, camino.destino, camino.origen_acuerdo), (EstadoCaravana::Retornando, Some(5), None));
         assert_eq!(camino.contenido[&Recurso::Madera], 1_000, "con su carga");
-        // Una disponible no puede regresar: no está en camino.
         assert!(car(1, 6, EstadoCaravana::Disponible, None).regresar_a_origen(5, Default::default()).is_err());
     }
 }

@@ -1,23 +1,3 @@
-//! Serialización canónica de la economía de una plaza (`asentamiento::Asentamiento`) para el hash y las fotos. Cada estructura se
-//! desestructura **entera** (sin `..`): si el crate añade un campo, esto deja de compilar y obliga a decidir cómo se guarda.
-//!
-//! Formato (BAN27: los almacenes guardan unidades enteras —cantidad múltiplo de 1000— y el resto oculto de sus flujos, en `(−1000, 1000)`; BAN20: BAN15 más los recintos de muralla de cada plaza, que ya no se guardan con su ciudad; BAN15 era BAN14, con la población entera, sus restos y la marca de recuperación del hambre, más las avanzadas de cada plaza; little endian, el de `codec`): `fundado_en i64 · nivel u32 · medidor{valor i64, racha u32, nivel_actual u32} ·
-//! población{pesants, artesanos, nobleza: i64 (habitantes enteros) · restos 3 × i64 (milésimas de habitante, uno por clase) · nutrición i64 · recuperando bool · historial{n u64 · n × (consumido i64, necesidad i64)} · cesta{n u64 · n × (recurso u8, comido i64, cobertura i64)}} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · políticas{n u64 ·
-//! n × (id texto, cargo u8, expira_en i64)} · edificios{n u64 · n × edificio} · pueblos{n u64 · n × pueblo} · avanzadas{n u64 · n × avanzada} · recintos{n u64 · n × recinto} · ingresos_acarreo{n u64 · n × (recurso u8, hora i64, cantidad i64)} · siguiente_edificio u32 · ascenso{opt: nivel_objetivo u32,
-//! iniciado_en i64, completa_en i64} · recetas_pausadas{n u64 · n × recurso u8} · consumo_pausado{n u64 · n × recurso u8} (BAN61) · política_alimentaria u8 (índice de `PoliticaAlimentaria`) · política_alimentaria_cambiada_en opt_i64 · auto_pausada bool · reserva_manual N × i64 · ocupado
-//! bool · tomada{opt: desde i64, suelo_poblacion i64, nivel_reservado u32} · retomada_hasta opt_i64 (BAN87) · ultima_fiesta{opt: fiesta u8, desde i64} · tesoro_sin_saqueo_hasta opt_i64 · completados_pendientes u32 · destruido bool · ultimo_minuto i64 · tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64 · comida_poblacion N × i64 · comida_guarnicion N × i64 · necesidad_poblacion i64 · necesidad_guarnicion i64 · saciedad i64} · orden{efectivo i64, minutos_bien u32, objetivo i64, estructural i64, sin_incidentes i64, factores{n u64 · n × (id texto, puntos i64)}, guarnicion i64, requerida i64}` (BAN22: la tendencia «+N/min» del último paso de minuto; lo producido y lo consumido, desde BAN48; lo comido, las necesidades y la saciedad, desde BAN72).
-//! Un edificio: `id u32 · tipo u8 · estado u8 · completa_en opt_i64 · prioridad i64 · nivel_interno u8 · mejora{bool, nivel u8,
-//! completa_en i64} · danado bool · fuente{u8: 0 ninguna, 1 nodo, 2 parcela; u32} · pausado_por_almacen bool · buey bool · receta{bool, recurso u8}` (BAN60: la receta activa de la bodega y la prensa).
-//! Un pueblo: `id u64 · tipo u8 · sitio{u8: 0 nodo → u32; 1 punto → punto, fertilidad i64, cultivo u8} · nivel u32 · estado{u8: 0 pendiente → requerido y entregado, cada uno
-//! n u64 · n × (recurso u8, i64); 1 en obra → completa_en i64; 2 activo} · mejora{opt: estado} · rebaño{opt: especie texto, cabezas i64} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · carro opt_u64 ·
-//! lleno bool · nombre texto · incidente` (BAN86, el incidente de orden público; BAN47, la aldea agrícola; antes `id · tipo · nodo u32 · estado · almacén · carro · lleno`, siempre sobre un nodo y de nivel 1).
-//! Una avanzada: `id u64 · posición punto · etapa u8 (0 atalaya, 1 fuerte, 2 ciudadela) · estado{u8: 0 en construcción, 1 operativa, 2 en ruinas → invulnerable_hasta opt_i64} ·
-//! obra{opt: tipo u8 (0 construir, 1 mejorar, 2 reparar) · requerido y entregado, cada uno n u64 · n × (recurso u8, i64) · completa_en opt_i64} · almacén{N × (cantidad i64, capacidad i64, resto i64)} · incidente` (BAN86).
-//! Un recinto: `id u32 · nivel u8 · celdas{n u64 · n × (col i32, row i32, clase u8: 0 muro, 1 puerta, 2 torre)} · red_de_puertas{n u64 · n × (col i32, fila i32, camino bool)} ·
-//! tras_pieza u32 (los dos desde BAN26) · avance i32 · mejora{opt: nivel u8, avance i32} ·
-//! siguiente_celda_en opt_i64 · comprometido_en i64 · completado_en opt_i64`. La ciudad de la plaza (`codec_ciudad`) no guarda recintos: se derivan de estos al leer.
-//! Los tipos y recursos van por su índice en el enum (`Tipo as u8`, `Recurso::indice`).
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use asentamiento::asentamiento::{Ascenso, Asentamiento, Tendencia, Tomada};
 use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, Etapa, Obra, TipoObra};
@@ -125,7 +105,6 @@ pub(crate) fn escribir_avanzada(w: &mut Escritor, a: &Avanzada) {
     escribir_incidente(w, incidente);
 }
 
-/// `incidente{u8: 0 ninguno; 1 resistencia → desde i64; 2 ocupación → desde i64, gravedad u8, nivel_plaza u32}` (BAN86).
 fn escribir_incidente(w: &mut Escritor, i: &Option<Incidente>) {
     match i {
         None => w.u8(0),
@@ -231,7 +210,6 @@ fn clase_de_u8(i: u8) -> Result<ClaseCelda, ErrorFormato> {
     })
 }
 
-/// Las celdas de un anillo: `n u64 · n × (col i32, fila i32, clase u8)`.
 pub(crate) fn escribir_celdas(w: &mut Escritor, celdas: &[CeldaMuro]) {
     w.u64(celdas.len() as u64);
     for CeldaMuro { celda: Celda { col, row }, clase } in celdas {
@@ -374,7 +352,6 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         w.bool(*danado);
         match fuente {
             None => w.u8(0),
-            // La etiqueta 1 fue la del nodo de un edificio (ya no existe): queda sin usar y se rechaza al leer.
             Some(Fuente::Parcela(p)) => {
                 w.u8(2);
                 w.u32(*p);
@@ -643,7 +620,6 @@ mod pruebas {
 
     #[test]
     fn el_aceite_de_sesamo_el_recurso_42_entra_en_la_foto_al_escribir_y_al_leer() {
-        // Economia_Construccion §2: el último recurso del almacén y de la lista de consumo pausado.
         let r = asentamiento::Reglas::cargar();
         let mut a = Asentamiento::fundar(&r, 0, &[(Recurso::AceiteSesamo, 300_000)], 3);
         a.consumo_pausado = vec![Recurso::AceiteSesamo];

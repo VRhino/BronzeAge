@@ -1,18 +1,5 @@
-//! El ticket de una batalla de Unity y sus incorporaciones en el contrato 05 (`BattleTicket`, `IncorporacionBatalla`; 4H T4): lo que BronzeAge le manda a un servidor de batalla y lo que ven los
-//! combatientes en `Batalla.ticket`. El ticket de `combate::ciclo` lleva lo que se congeló al abrir (los bandos, el nivel, la experiencia y la moral de cada escuadra, la plaza de un asedio); lo que no
-//! puede cambiar mientras dura la batalla —el héroe, sus atributos, su comandante si va en un Séquito (su contrato no acaba mientras combate) y la carga de una caravana apartada— se lee del estado al proyectar.
-//!
-//! El héroe sale con su clase (la de su arma), su equipo real (las piezas forjadas con sus cifras en `estadisticas`, D13) y en `atributos_efectivos` la base de su clase más sus puntos (D16:
-//! lo del equipo lo suma Conquest); las versiones de `CLASES_HEROE` y de `OBJETOS` van en `version_catalogo_heroe` y `version_catalogo_objetos`.
-//! El nombre, el género y el avatar son los que eligió al crearlo (el aspecto desde el 2026-11-13); una escuadra no trae
-//! habilidades (Unity las saca del nivel) y sí su formación y las que permite la tecnología de su Facción (Heroe_Y_Tropa §10.4, 2026-11-11); `experiencia` y `moral` de una escuadra viajan en puntos (como el contrato de TypeScript), no en milésimas;
-//! `version_balance` vale 1 mientras Rust no tenga su numeración y `version_catalogo_tropas` es `VERSION_CATALOGO_TROPAS` (Heroe_Y_Tropa §12); el estandarte y el aspecto de una escuadra
-//! viajan vacíos (D20); cada bando y cada participante llevan el sigilo de su estandarte (2026-11-15: el de su Facción, el reservado `bandidos` para los de un campamento y el
-//! `neutro` sin Facción); la carga de cada carro es la parte de la carga de la caravana proporcional a su capacidad
-//! (`Caravana::carga_por_carro`); el terreno de una batalla fuera de un asedio es el artefacto de mundo (`BattleMapReference`).
-
 use super::propios::{aspecto_de_heroe, atributos, celdas, equipamiento, nombre_de_heroe, sigilo};
-use super::{ids, punto};
+use super::{ids, punto, sin_signo};
 use crate::estado_combate::OrigenBandidos;
 use crate::nucleo::Nucleo;
 use combate::caravana::Modalidad;
@@ -22,13 +9,10 @@ use combate::resultado::{Razon, Resultado};
 use contrato::v1 as pb;
 use militar::heroe::Controlador;
 
-/// La versión del esquema del contrato de batalla que habla este servidor (`SCHEMA_VERSION`).
 pub const SCHEMA_VERSION: u32 = 1;
 
-/// Hasta que Rust numere su balance (el contrato de TypeScript lo tomaba de `BALANCE_VERSION`).
 const VERSION_POR_DEFECTO: u32 = 1;
 
-/// Milésimas de punto a puntos enteros (la experiencia y la moral de un `SquadSnapshot`).
 const MILESIMAS_POR_PUNTO: i64 = 1_000;
 
 pub fn lado(l: Lado) -> pb::LadoId {
@@ -45,7 +29,7 @@ fn escuadra(n: &Nucleo, e: &EscuadraEnBatalla) -> pb::SquadSnapshot {
         squad_id: ids::escuadra(e.id),
         heroe_id: e.dueno.map(ids::heroe),
         tropa_id: e.tropa.nombre().to_owned(),
-        efectivos_autorizados: e.efectivos.max(0) as u32,
+        efectivos_autorizados: sin_signo(e.efectivos),
         nivel: u32::from(e.nivel),
         experiencia: e.experiencia / MILESIMAS_POR_PUNTO,
         moral: e.moral / MILESIMAS_POR_PUNTO,
@@ -69,7 +53,6 @@ fn participante(n: &Nucleo, p: &Participante) -> pb::BattleParticipantSnapshot {
             avatar: Some(aspecto_de_heroe(n, p.heroe).1),
             equipamiento: h.map(|h| equipamiento(&r.objetos, &h.equipo)),
             atributos_efectivos: h.map(|h| atributos(r, h)),
-            ..Default::default()
         }),
         escuadras: p.escuadras.iter().map(|e| escuadra(n, e)).collect(),
         sigilo: Some(sigilo_de(n, p.faccion)),
@@ -77,14 +60,11 @@ fn participante(n: &Nucleo, p: &Participante) -> pb::BattleParticipantSnapshot {
     }
 }
 
-/// El sigilo de la Facción `faccion`; sin Facción (o si ya no existe), el reservado `neutro` del catálogo.
 fn sigilo_de(n: &Nucleo, faccion: Option<u32>) -> pb::Sigilo {
     let cat = &n.estado().reglas.economia.politica.sigilo;
     sigilo(faccion.and_then(|f| n.faccion(f)).map_or(&cat.neutro, |f| &f.sigilo))
 }
 
-/// `bandidos`: el bando son los bandidos de un campamento (sin Facción ni héroes en una batalla con campamento: el que se ataca o el que acosa). Llevan el sigilo
-/// reservado `bandidos`; cualquier otro bando sin Facción, el `neutro`.
 fn bando(n: &Nucleo, b: &BandoDeTicket, bandidos: bool) -> pb::BattleSide {
     pb::BattleSide {
         faccion_id: b.faccion.map(ids::faccion),
@@ -95,14 +75,11 @@ fn bando(n: &Nucleo, b: &BandoDeTicket, bandidos: bool) -> pb::BattleSide {
     }
 }
 
-/// ¿Son los bandidos de un campamento? Solo hay campamento en el bloqueo cuando se ataca uno o cuando uno acosa, y entonces el bando sin Facción ni héroes es el suyo.
 fn son_bandidos(b: &Batalla, bando: &BandoDeTicket) -> bool {
     b.bloqueo.campamento.is_some() && bando.faccion.is_none() && bando.participantes.is_empty()
 }
 
-/// Los carros de una caravana con su id (`"<caravana>:<posición>"`) y su carga. Una caravana que ya no existe no trae carros.
 fn carros(n: &Nucleo, caravana: u64) -> Vec<pb::CarroEnBatalla> {
-    // La Caravana de Fundación es un solo carro con lo que costó (2026-10-24).
     if let Some(k) = n.estado().fundacion.caravanas.get(&caravana) {
         let carga = pb::Cantidades { por_id: k.contenido.iter().map(|(r, &n)| (r.nombre().to_owned(), n)).collect() };
         return vec![pb::CarroEnBatalla { carro_id: format!("{}:0", ids::caravana(caravana)), carga: Some(carga) }];
@@ -116,7 +93,6 @@ fn carros(n: &Nucleo, caravana: u64) -> Vec<pb::CarroEnBatalla> {
         .collect()
 }
 
-/// El pueblo o la avanzada ocupables como los pide el contrato: su id y su tipo.
 fn ocupable(e: EstructuraOcupable) -> (Option<String>, Option<String>, pb::TipoEstructuraOcupable) {
     match e {
         EstructuraOcupable::Extractor(x) => (Some(ids::pueblo(x)), None, pb::TipoEstructuraOcupable::EstructuraExtractor),
@@ -125,7 +101,6 @@ fn ocupable(e: EstructuraOcupable) -> (Option<String>, Option<String>, pb::TipoE
     }
 }
 
-/// Cómo es el pueblo `id` para montarlo en el campo de su batalla; `None` si ya no existe.
 fn pueblo_en_batalla(n: &Nucleo, id: u64) -> Option<pb::PuebloEnBatalla> {
     let (_, p) = n.pueblo(id)?;
     let datos = &n.estado().reglas.economia.datos;
@@ -133,7 +108,6 @@ fn pueblo_en_batalla(n: &Nucleo, id: u64) -> Option<pb::PuebloEnBatalla> {
     Some(pb::PuebloEnBatalla { tipo: tipo as i32, nivel: p.nivel, recurso: p.recurso(datos).nombre().to_owned(), cultivo: p.cultivo().map(|c| c.nombre().to_owned()) })
 }
 
-/// El pueblo de una estructura ocupable; `None` en una atalaya.
 fn pueblo_ocupable(n: &Nucleo, e: EstructuraOcupable) -> Option<pb::PuebloEnBatalla> {
     match e {
         EstructuraOcupable::Extractor(x) | EstructuraOcupable::Aldea(x) => pueblo_en_batalla(n, x),
@@ -148,7 +122,6 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
         Contexto::CampoAbierto { punto: p, solitarios } => Tipo::CampoAbierto(pb::ContextoCampoAbierto { punto: Some(punto(*p)), solitarios: *solitarios }),
         Contexto::Caravana { caravanas, punto: p, modalidad } => {
             let en_juego = |k: &CaravanaEnBatalla| pb::CaravanaEnJuego { caravana_id: ids::caravana(k.id), carros: carros(n, k.id), lado: lado(k.lado) as i32, clase: if k.clase == ClaseCaravana::Fundacion { pb::ClaseCaravana::Fundacion } else { pb::ClaseCaravana::Comercial } as i32 };
-            // La «primera» (compat v1) es la primera caravana defensora.
             let primera = caravanas.iter().find(|k| k.lado == Lado::Defensor);
             Tipo::Caravana(pb::ContextoCaravana {
                 caravana_id: primera.map(|k| ids::caravana(k.id)).unwrap_or_default(),
@@ -158,13 +131,11 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
                 caravanas: caravanas.iter().map(en_juego).collect(),
             })
         }
-        // (el nivel, del campamento, que sigue en pie mientras dura la batalla)
         Contexto::CampamentoBandidos { campamento, punto: p } => Tipo::CampamentoBandidos(pb::ContextoCampamentoBandidos {
             campamento_id: ids::bandidos(u64::from(*campamento)),
             punto: Some(punto(*p)),
             nivel: n.campamento_de_bandidos(u64::from(*campamento)).map_or(0, |c| u32::from(c.nivel)),
         }),
-        // El origen sale del campamento, que sigue en pie mientras dura la batalla (sin él, el de un exterior).
         Contexto::SaqueoCaravana { campamento, nivel, caravanas, punto: p, modalidad } => {
             let origen = n.campamento_de_bandidos(u64::from(*campamento)).map(|c| c.origen);
             Tipo::SaqueoCaravana(pb::ContextoSaqueoCaravana {
@@ -178,7 +149,6 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
             })
         }
         Contexto::SaqueoPueblo { pueblo, punto: p } => {
-            // Lo que el pueblo no deja llevarse: la fracción protegida de la capacidad de su almacén, del recurso que extrae.
             let e = n.estado();
             let protegido = n.pueblo(*pueblo).map(|(_, v)| {
                 let r = v.recurso(&e.reglas.economia.datos);
@@ -234,7 +204,6 @@ fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada) -> pb::SettlementBattleSnapshot
     }
 }
 
-/// El `BattleTicket` de una batalla, tal como se congeló al abrir (con la revisión vigente).
 pub fn ticket(n: &Nucleo, b: &Batalla) -> pb::BattleTicket {
     let t = &b.ticket;
     let cat = &n.estado().reglas.economia.militar.objetos;
@@ -265,7 +234,6 @@ pub fn ticket(n: &Nucleo, b: &Batalla) -> pb::BattleTicket {
     }
 }
 
-/// La batalla resumida para quien no la ve entera (contrato 0.72.0): su contexto, con los carros sin carga, y cuántos héroes hay y caben en cada bando.
 pub fn resumen(n: &Nucleo, b: &Batalla) -> pb::ResumenBatalla {
     let mut contexto = contexto(n, &b.ticket.contexto);
     if let Some(pb::contexto_estrategico::Tipo::Caravana(c)) = &mut contexto.tipo {
@@ -282,12 +250,10 @@ pub fn resumen(n: &Nucleo, b: &Batalla) -> pb::ResumenBatalla {
     pb::ResumenBatalla { contexto: Some(contexto), atacante: Some(bando(Lado::Atacante)), defensor: Some(bando(Lado::Defensor)) }
 }
 
-/// Quien se unió después del ticket.
 pub fn incorporacion(n: &Nucleo, b: &Batalla, i: &Incorporacion) -> pb::IncorporacionBatalla {
     pb::IncorporacionBatalla { ticket_revision: b.ticket.revision, schema_version: SCHEMA_VERSION, battle_id: n.uuid_de_batalla(b.id), secuencia: i.secuencia, lado: lado(i.lado) as i32, participante: Some(participante(n, &i.participante)) }
 }
 
-/// La asignación que ganó, **sin los tokens** (`tokens_participante` vacío): lo que ve la administración (`ADMIN`). Los tokens son de cada combatiente (`Batalla.asignacion_propia`).
 pub fn asignacion_sin_tokens(n: &Nucleo, b: &Batalla, a: &Asignacion) -> pb::BattleServerAssignment {
     let i = &a.instancia;
     pb::BattleServerAssignment {
@@ -301,7 +267,6 @@ pub fn asignacion_sin_tokens(n: &Nucleo, b: &Batalla, a: &Asignacion) -> pb::Bat
     }
 }
 
-/// Por qué salió alguien de la batalla.
 pub fn motivo(m: MotivoSalida) -> pb::MotivoSalida {
     match m {
         MotivoSalida::NoConectado => pb::MotivoSalida::SalidaNoConectado,
@@ -312,7 +277,6 @@ pub fn motivo(m: MotivoSalida) -> pb::MotivoSalida {
     }
 }
 
-/// Por qué ganó el que ganó.
 pub(super) fn razon(r: Razon) -> pb::RazonVictoria {
     match r {
         Razon::ObjetivosCapturados => pb::RazonVictoria::ObjetivosCapturados,
@@ -323,7 +287,6 @@ pub(super) fn razon(r: Razon) -> pb::RazonVictoria {
     }
 }
 
-/// El resultado aplicado, tal como lo mandó Unity (se guarda entero en la batalla).
 pub fn resultado(n: &Nucleo, b: &Batalla, r: &Resultado) -> pb::BattleResult {
     pb::BattleResult {
         schema_version: SCHEMA_VERSION,
@@ -339,7 +302,7 @@ pub fn resultado(n: &Nucleo, b: &Batalla, r: &Resultado) -> pb::BattleResult {
         por_escuadra: r
             .por_escuadra
             .iter()
-            .map(|e| pb::ResultadoEscuadra { squad_id: ids::escuadra(e.escuadra), desplegados: e.desplegados.max(0) as u32, supervivientes_al_cierre: e.supervivientes_al_cierre.max(0) as u32, muertos: e.muertos.max(0) as u32 })
+            .map(|e| pb::ResultadoEscuadra { squad_id: ids::escuadra(e.escuadra), desplegados: sin_signo(e.desplegados), supervivientes_al_cierre: sin_signo(e.supervivientes_al_cierre), muertos: sin_signo(e.muertos) })
             .collect(),
         por_heroe: r
             .por_heroe

@@ -1,14 +1,3 @@
-//! Cuando cae una plaza (Combate §8-§10, Doc 5.15.5): el saqueo de la ciudad, el desalojo de quien estaba dentro y la derrota de la Facción. Lo
-//! comparten el combate con números y el resultado de Unity: las consecuencias son las mismas por los dos caminos.
-//!
-//! Es **puro y determinista** (no usa el generador). Lo que toca a otros sistemas se deja anotado, no se hace aquí:
-//! - cargos, fundadores y casas compradas quedan vacíos (sistema 5, política);
-//! - la flota, los trueques y las caravanas aparcadas se cierran con `comercio::ruina::cerrar_dependientes(Motivo::Conquista, …)` (la aparcada se
-//!   destruye, decidido el 2026-10-19);
-//! - los pueblos extractores y las avanzadas de la plaza pasan al conquistador con su zona (la ruina de la madre los hace desaparecer);
-//! - los recintos de muralla pierden `fraccionDanoMuralla` de avance (`asentamiento::recintos::danar_por_conquista`, lo aplica [`aplicar_conquista`]); la reparación es la obra
-//!   normal de la plaza, que programa el núcleo.
-
 use crate::datos::Reglas;
 use asentamiento::asentamiento::Asentamiento;
 use asentamiento::catalogo::Tipo;
@@ -22,39 +11,20 @@ use militar::escuadra::Contenedor;
 use militar::heroe::{Heroe, Residencia};
 use militar::{AsentamientoId, CampamentoId, ColumnaId, EscuadraId, HeroeId};
 
-/// ¿Sigue inatacable una plaza conquistada? (`ahora < protegidaHasta`.)
 pub fn esta_protegida(protegida_hasta: Option<Instante>, ahora: Instante) -> bool {
     protegida_hasta.is_some_and(|h| ahora < h)
 }
 
-/// Lo que el núcleo debe anotar de una plaza conquistada.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conquistada {
-    /// Inatacable hasta aquí (un día).
     pub protegida_hasta: Instante,
-    /// La ocupación dura hasta aquí: recaudación y crecimiento al `factorRecaudacion` y `factorCrecimiento`, mantenimiento congelado.
     pub ocupacion_hasta: Instante,
-    /// Los edificios que pasaron a `en_cola` dañados, por id.
     pub edificios_danados: Vec<u32>,
-    /// Población que se perdió: pesants, artesanos y nobleza (personas).
     pub poblacion_perdida: (i64, i64, i64),
-    /// ¿Tenía la plaza una muralla completa justo **antes** del daño? (el predicado de los contadores de logros, `recintos::muralla_completa`).
     pub muralla_completa: bool,
-    /// ¿Perdió algún recinto celdas? Si es así quedan por reparar (la obra normal, a costa del nuevo dueño) y la ciudad debe rehacerse.
     pub muralla_danada: bool,
 }
 
-/// `aplicarConquista`: el saqueo determinista de la ciudad.
-/// - **Población**: pesants, artesanos y nobleza pierden `fraccionSaqueoPoblacion`; lo que queda se redondea hacia abajo a personas y los
-///   restos ocultos de crecimiento y de muertes se borran.
-/// - **Edificios**: de los `activo`, por id, exentos el Centro Urbano y la **primera Granja y la primera Leñera** activas, los primeros
-///   `ceil(fraccionEdificiosDanados × n)` pasan a `en_cola` marcados `danado` (se reconstruyen por `fraccionCosteReconstruccion`). Un Almacén o
-///   Granero dañado deja de aportar capacidad y lo guardado que ya no cabe se pierde. Un molino dañado pierde su buey (tanda 69 §10).
-/// - La **obra de ascenso** en curso se pierde sin devolución y las **decisiones del gobierno derrotado** caen: políticas, reserva manual,
-///   pausa de la auto-construcción y recetas paradas.
-/// - Cada **recinto de muralla completo y sin mejora en curso** pierde `fraccionDanoMuralla` de sus celdas ([`asentamiento::recintos::danar_por_conquista`]); el predicado
-///   «muralla completa» se toma **antes** del daño. Un recinto en obra o en mejora no recibe daño.
-/// - `medidorMantenimiento` vuelve a su valor inicial (100) y la plaza queda `ocupada`.
 pub fn aplicar_conquista(r: &Reglas, economia: &asentamiento::Reglas, a: &mut Asentamiento, ahora: Instante) -> Conquistada {
     let queda = UNO - r.ocupacion.saqueo_poblacion;
     let tras = |n: i64| (n as i128 * queda as i128 / UNO as i128) as i64;
@@ -103,9 +73,6 @@ pub fn aplicar_conquista(r: &Reglas, economia: &asentamiento::Reglas, a: &mut As
     }
 }
 
-/// El saqueo del oro de una plaza (Combate §8.1): el atacante que conquista o toma la bandera del Tesoro se lleva `fraccionSaqueoOro` del oro robable
-/// (el que no protege el Tesoro), en unidades enteras hacia abajo, y el Tesoro no se vuelve a saquear hasta pasadas `tesoroSinSaqueoMinutos`. Devuelve lo que sale del almacén
-/// (0 si el Tesoro aún está a salvo del saqueo anterior). Se llama **antes** de [`aplicar_conquista`]: la conquista daña edificios y un Tesoro dañado ya no protege.
 pub fn saquear_oro(r: &Reglas, economia: &asentamiento::Reglas, a: &mut Asentamiento, ahora: Instante) -> Mil {
     if a.tesoro_sin_saqueo_hasta.is_some_and(|h| ahora < h) {
         return 0;
@@ -117,51 +84,36 @@ pub fn saquear_oro(r: &Reglas, economia: &asentamiento::Reglas, a: &mut Asentami
     robado
 }
 
-/// Un héroe al que afecta la caída: un residente (esté o no dentro) o un visitante que estaba dentro.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Afectado {
     pub heroe: HeroeId,
     pub residente: bool,
     pub dentro: bool,
-    /// La columna con la que entró (tropa, carro, víveres y caravanas), si es un visitante: sale con ella al mapa, sin perder nada.
     pub columna: Option<ColumnaId>,
-    /// Las escuadras con las que defendió y sobrevivieron (con soldados). Un residente herido no defendió: vacío.
     pub lucharon: Vec<EscuadraId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Salida {
-    /// Vuelve al mapa con la columna con la que entró. Un residente que conservaba su columna para llevar sus caravanas (Entrar con todo, 2026-10-22) suma a ella las escuadras con
-    /// las que defendió y sobrevivieron, que estaban en su campamento; en un visitante van vacías (las suyas ya van en la columna).
     ALaColumna { columna: ColumnaId, escuadras: Vec<EscuadraId> },
-    /// Nace una **columna personal** estacionada en la plaza, con el carro vacío y esas escuadras. Su Facción es la de la plaza si era residente,
-    /// ninguna si era visitante.
     ColumnaNueva { con_faccion_de_la_plaza: bool, escuadras: Vec<EscuadraId> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Desalojo {
     pub heroe: HeroeId,
-    /// Solo quien estaba dentro: nadie se queda dentro de una plaza enemiga.
     pub salida: Option<Salida>,
-    /// Solo los residentes: a dónde pasan a residir.
     pub residencia: Option<Residencia>,
 }
 
-/// El refugio de los residentes: el asentamiento **más cercano de su Facción** (empate por id), sin contar el conquistado. `candidatas` son
-/// `(id, distancia a la plaza perdida)` de esos asentamientos.
 pub fn refugio(candidatas: &[(AsentamientoId, Mil)]) -> Option<AsentamientoId> {
     candidatas.iter().min_by_key(|&&(id, d)| (d, id)).map(|&(id, _)| id)
 }
 
-/// Dónde pasan a residir: en el refugio, y si la Facción no tiene otro asentamiento, en el **campamento de mercenarios más cercano** a la plaza
-/// perdida (nadie queda sin casa, Doc 2.5).
 pub fn residencia_tras_desalojo(refugio: Option<AsentamientoId>, campamento_mas_cercano: CampamentoId) -> Residencia {
     refugio.map_or(Residencia::Campamento(campamento_mas_cercano), Residencia::Asentamiento)
 }
 
-/// `desalojarResidentes`: qué le pasa a cada afectado. Quien estaba dentro sale (con la columna con la que entró, o a una columna nueva con lo que le
-/// sobrevivió); todos los residentes pasan a residir en `residencia_nueva`.
 pub fn planear_desalojo(afectados: &[Afectado], residencia_nueva: Residencia) -> Vec<Desalojo> {
     afectados
         .iter()
@@ -176,8 +128,6 @@ pub fn planear_desalojo(afectados: &[Afectado], residencia_nueva: Residencia) ->
         .collect()
 }
 
-/// Aplica el desalojo a un héroe residente: pasa a residir donde dice el plan y **el resto de su campamento** (guarnición incluida, Doc 5.15.2b) queda a 0 y se va con él, suyo, con su nivel y su experiencia. Lo que llevaba fuera
-/// (en su columna o de escolta) no se toca, ni las escuadras con las que sale a la calle (`Salida::ColumnaNueva` o `Salida::ALaColumna`): esas las mueve el núcleo.
 pub fn aplicar_desalojo(heroe: &mut Heroe, d: &Desalojo) {
     let Some(residencia) = d.residencia else { return };
     let salen: &[EscuadraId] = match &d.salida {
@@ -191,7 +141,6 @@ pub fn aplicar_desalojo(heroe: &mut Heroe, d: &Desalojo) {
     }
 }
 
-/// `registrarDerrota`: la Facción que no conserva ningún asentamiento tras la caída queda derrotada.
 pub fn faccion_derrotada(asentamientos_que_le_quedan: usize) -> bool {
     asentamientos_que_le_quedan == 0
 }
@@ -223,14 +172,11 @@ mod pruebas {
         let dia = 1440 * MS_POR_MINUTO;
         let mut a = plaza(&[Tipo::CentroUrbano, Tipo::Tesoro]);
         a.aplicar_capacidad(economia(), Tipo::Tesoro, 1, 1);
-        // Tesoro de nivel 1: 2.000 protegidas de las 12.000 que hay; el 30 % de las 10.000 robables son 3.000.
         a.almacen.poner(Oro, 12_000_000);
         assert_eq!(saquear_oro(r, economia(), &mut a, 1_000), 3_000_000);
         assert_eq!((a.almacen.cantidad(Oro), a.tesoro_sin_saqueo_hasta), (9_000_000, Some(1_000 + dia)));
-        // Dentro de las 24 h no se vuelve a saquear: ni oro ni plazo nuevo.
         assert_eq!(saquear_oro(r, economia(), &mut a, 1_000 + dia - 1), 0);
         assert_eq!((a.almacen.cantidad(Oro), a.tesoro_sin_saqueo_hasta), (9_000_000, Some(1_000 + dia)));
-        // Pasadas, sí: el 30 % de las 7.000 robables son 2.100.
         assert_eq!(saquear_oro(r, economia(), &mut a, 1_000 + dia), 2_100_000);
         assert_eq!((a.almacen.cantidad(Oro), a.tesoro_sin_saqueo_hasta), (6_900_000, Some(1_000 + 2 * dia)));
     }
@@ -264,11 +210,9 @@ mod pruebas {
     fn se_danan_el_25_por_ciento_de_los_edificios_activos_salvo_el_centro_y_la_primera_granja_y_lenera() {
         let r = r();
         use Tipo::*;
-        // ids:        0            1         2        3       4       5        6        7        8       9         10        11
         let mut a = plaza(&[CentroUrbano, Vivienda, Granja, Granja, Lenera, Lenera, Vivienda, Cantera, Vivienda, Vivienda, Vivienda, Vivienda]);
-        a.edificios[8].estado = Estado::EnConstruccion; // un edificio sin terminar no se daña
+        a.edificios[8].estado = Estado::EnConstruccion;
         let c = aplicar_conquista(r, economia(), &mut a, 0);
-        // Activos: 11; exentos: 0 (Centro), 2 (1.ª Granja), 4 (1.ª Leñera) ⇒ 8 dañables; ceil(8 × 0,25) = 2: los de id menor.
         assert_eq!(c.edificios_danados, vec![1, 3]);
         for e in &a.edificios {
             let danado = c.edificios_danados.contains(&e.id);
@@ -284,7 +228,6 @@ mod pruebas {
         let mut a = plaza(&[CentroUrbano, Molino, Vivienda, Vivienda, Vivienda, Vivienda, Molino]);
         a.edificios[1].buey = true;
         a.edificios[6].buey = true;
-        // 6 dañables; ceil(6 × 0,25) = 2: los ids 1 (un molino) y 2.
         assert_eq!(aplicar_conquista(r, economia(), &mut a, 0).edificios_danados, vec![1, 2]);
         assert_eq!((a.edificios[1].buey, a.edificios[6].buey), (false, true));
     }
@@ -364,12 +307,10 @@ mod pruebas {
         a.recintos[1].mejora = Some(asentamiento::recintos::Mejora { nivel: 3, avance: 4 });
         let c = aplicar_conquista(r, economia(), &mut a, 0);
         assert!(c.muralla_completa && c.muralla_danada, "tenía muralla completa y perdió celdas");
-        // El completo pierde floor(0,3 × 40) = 12 celdas y queda sin cita; el que se mejora y el que está en obra no reciben daño.
         assert_eq!((a.recintos[0].avance, a.recintos[1].avance, a.recintos[2].avance), (27, 39, 10));
         assert_eq!((a.recintos[0].siguiente_celda_en, a.recintos[1].siguiente_celda_en), (None, Some(99)));
         assert!(a.recintos[0].danado() && !recintos::muralla_completa(&a.recintos[..1]), "dañado ya no es una muralla completa");
         assert!(recintos::muralla_completa(&a.recintos), "el que se mejoraba sigue entero");
-        // Una plaza sin murallas no tiene ni muralla completa ni daño; y un recinto que nunca se cerró tampoco cuenta como completa.
         let c = aplicar_conquista(r, economia(), &mut plaza(&[Tipo::CentroUrbano]), 0);
         assert!(!c.muralla_completa && !c.muralla_danada);
         let mut b = plaza(&[Tipo::CentroUrbano]);
@@ -477,7 +418,6 @@ mod pruebas {
         use base::Punto;
         use comercio::caravana::{Caravana, EstadoCaravana};
         use comercio::ruina::{cerrar_dependientes, Accion, Motivo};
-        // La aparcada de otra Facción en la plaza 9 se destruye (decidido el 2026-10-19); la flota de la plaza pasa al conquistador.
         let mut aparcada = Caravana::nueva(1, 5, Punto::default());
         aparcada.estado = EstadoCaravana::Aparcada;
         aparcada.anfitriona = Some(9);

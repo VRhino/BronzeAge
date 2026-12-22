@@ -1,9 +1,3 @@
-//! Determinismo (T §3): toda variación por asentamiento sale de su semilla, sin generador global y sin `sin`.
-//!
-//! `pseudoAleatorio` de la versión TypeScript dependía de `sin` en doble precisión; aquí se sustituye por FNV-1a de 64 bits
-//! sobre (semilla, sal, enteros) y la mezcla final de SplitMix64. El resultado es solo función de los enteros de entrada.
-
-/// Hash de (semilla, sal, contexto) → u64 bien mezclado.
 pub fn hash(semilla: u64, sal: &str, ctx: &[i64]) -> u64 {
     let mut h: u64 = 0xcbf29ce484222325 ^ semilla;
     let mut mezclar = |b: u8| h = (h ^ b as u64).wrapping_mul(0x100000001b3);
@@ -21,17 +15,14 @@ pub fn hash(semilla: u64, sal: &str, ctx: &[i64]) -> u64 {
     z ^ (z >> 31)
 }
 
-/// Entero en `[0, n)` a partir de un hash (el `floor(pa × n)` de T §3).
 pub fn por_debajo(h: u64, n: u64) -> u64 {
     ((h as u128 * n as u128) >> 64) as u64
 }
 
-/// `hash` reducido a `[0, n)` en un paso.
 pub fn sorteo(semilla: u64, sal: &str, ctx: &[i64], n: u64) -> u64 {
     por_debajo(hash(semilla, sal, ctx), n)
 }
 
-/// Seno ×1000 por grado entero (tabla fija: nada de `sin` de la biblioteca matemática).
 const SENO_1000: [i32; 91] = [
     0, 17, 35, 52, 70, 87, 105, 122, 139, 156, 174, 191, 208, 225, 242, 259, 276, 292, 309, 326, 342, 358, 375, 391, 407, 423, 438, 454,
     469, 485, 500, 515, 530, 545, 559, 574, 588, 602, 616, 629, 643, 656, 669, 682, 695, 707, 719, 731, 743, 755, 766, 777, 788, 799,
@@ -39,7 +30,6 @@ const SENO_1000: [i32; 91] = [
     985, 988, 990, 993, 995, 996, 998, 999, 999, 1000, 1000,
 ];
 
-/// `(cos, sin)` ×1000 del ángulo en grados enteros (el eje +y es el sur, como en la rejilla).
 pub fn cos_sen_1000(grados: i32) -> (i32, i32) {
     let g = grados.rem_euclid(360);
     let seno = |g: i32| match g {
@@ -61,7 +51,6 @@ mod pruebas {
         assert_ne!(hash(1, "a", &[1, 2]), hash(2, "a", &[1, 2]));
         assert_ne!(hash(1, "a", &[1, 2]), hash(1, "b", &[1, 2]));
         assert_ne!(hash(1, "a", &[1, 2]), hash(1, "a", &[2, 1]));
-        // valor fijo: si cambia, cambia todo trazado ya guardado (subir LAYOUT_VERSION)
         assert_eq!(hash(0, "x", &[]), 0x3382_62d8_f096_398f);
     }
 

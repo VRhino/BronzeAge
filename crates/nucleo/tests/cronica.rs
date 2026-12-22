@@ -1,6 +1,3 @@
-//! La crónica entera fuera de la foto (sistema 6, decisión Q2; plan §5.3): se guarda en su diario, sobrevive a un apagado y a un corte sin duplicadas ni perdidas, se lee por páginas y no
-//! cambia ni la versión ni el hash del mundo.
-
 mod comun;
 
 use comun::*;
@@ -22,7 +19,6 @@ fn persistente_con(dir: &Path, foto_cada: u64, max_segmento: u64) -> Nucleo {
     Nucleo::con_persistencia(ar, dir, Config { max_segmento, sincronia: Sincronia::Nunca, fotos_conservadas: 3 }).expect("abrir")
 }
 
-/// La orden `i` del guion: guerra (que se canta) o paz, por turnos, entre dos Facciones vecinas.
 fn orden(i: u32) -> Peticion {
     let a = 1 + (i / 2) % 4;
     let relacion = i.is_multiple_of(2).then_some(Relacion::Guerra);
@@ -38,7 +34,6 @@ fn jugar(n: &mut Nucleo, desde: u32, hasta: u32) {
     }
 }
 
-/// El mismo guion en memoria, sin parar: la crónica que salió en vivo (la de las `Delta`), la versión y el hash.
 fn referencia(hasta: u32) -> (Vec<pb::EventoDominio>, u64, [u8; 32]) {
     let mut n = nucleo(8, 8);
     jugar(&mut n, 0, hasta);
@@ -52,7 +47,6 @@ fn pedir(n: &mut Nucleo, desde: Option<u64>, hasta: Option<u64>, limite: u32) ->
     rx.recv().unwrap()
 }
 
-/// Todo lo guardado, de página en página hacia delante.
 fn leer_todo(n: &mut Nucleo, limite: u32) -> Vec<pb::EventoDominio> {
     let (mut todo, mut desde) = (Vec::new(), 0);
     loop {
@@ -87,14 +81,11 @@ fn se_guarda_entera_y_tras_apagar_y_recuperar_se_lee_igual_sin_cambiar_version_n
     assert_eq!(leer_todo(&mut n, 1_000), r120);
 }
 
-/// La versión de la última foto conservada.
 fn version_de_la_foto(dir: &Path) -> u64 {
     let foto = Almacen::abrir_y_recuperar(dir, Config::default()).unwrap().1.foto.expect("hay foto");
     Estado::deserializar(&foto.datos, &reglas(), "hash-de-prueba").unwrap().version
 }
 
-/// Tres cortes tras una foto: sin apagar (la crónica va por delante de la foto), con el lote siguiente perdido entero y con el lote a medias. En los tres, al recuperar queda exactamente
-/// la crónica de la referencia, también al seguir jugando.
 #[test]
 fn un_corte_entre_una_foto_y_el_siguiente_lote_no_duplica_ni_pierde() {
     let (r60, _, _) = referencia(60);
@@ -105,7 +96,7 @@ fn un_corte_entre_una_foto_y_el_siguiente_lote_no_duplica_ni_pierde() {
             let mut n = persistente(dir.path(), 50);
             jugar(&mut n, 0, 60);
             n.esperar_fotos();
-        } // se suelta sin `apagar`
+        }
         let foto = version_de_la_foto(dir.path());
         assert!(r60.iter().any(|e| e.version > foto) && r60.iter().any(|e| e.version <= foto), "hay crónica a los dos lados de la foto (v{foto})");
         let cronica = dir.path().join("cronica");
@@ -141,7 +132,6 @@ fn las_paginas_van_de_200_por_defecto_a_1000_como_mucho_y_se_encadenan() {
     assert_eq!(ultimas.peticion_id, "p");
     let todas = pedir(&mut n, None, None, 5_000);
     assert_eq!(todas.entradas.as_slice(), &r[r.len() - 1_000..], "como mucho 1.000");
-    // Hasta una versión, hacia atrás, encadenando con la versión de la primera − 1: todo, sin repetir ni saltar.
     let (mut atras, mut hasta) = (Vec::new(), None);
     loop {
         let p = pedir(&mut n, None, hasta, 0);
@@ -155,15 +145,12 @@ fn las_paginas_van_de_200_por_defecto_a_1000_como_mucho_y_se_encadenan() {
     let medio = r[600].version;
     let tramo = pedir(&mut n, Some(medio), Some(medio + 40), 3);
     assert_eq!((tramo.entradas.as_slice(), tramo.mas_antiguas, tramo.mas_recientes), (&r[600..603], true, true));
-    // Sin persistencia no hay crónica guardada: la página va vacía (con la versión).
     let mut m = nucleo(8, 8);
     jugar(&mut m, 0, 4);
     let vacia = pedir(&mut m, None, None, 0);
     assert_eq!((vacia.entradas.len(), vacia.version, vacia.mas_antiguas), (0, m.version(), false));
 }
 
-/// Por el WebSocket real: quien llega tarde lee todo el historial; una entrada nueva está en la página en cuanto su orden tiene resultado, igual que la que llega en la `Delta`; y tras parar
-/// y recuperar, la misma crónica.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn por_el_websocket_quien_llega_tarde_lee_todo_el_historial() {
     use comun::sesion::*;
@@ -195,7 +182,6 @@ async fn por_el_websocket_quien_llega_tarde_lee_todo_el_historial() {
     let p = pagina(&mut tarde, "c1", None).await;
     assert_eq!((p.entradas.clone(), p.mas_antiguas), (r40.clone(), false), "las 20 entradas, en una página");
 
-    // Una guerra nueva: la administración la oye en su `Delta` y, en cuanto tiene el resultado, ya está en la página de quien la pida.
     let (mut admin, _, _) = w.conectar(hola("ok:admin", TipoCliente::ClienteAdminWeb)).await;
     let guerra = orden::Cuerpo::Administracion(pb::OrdenDeAdministracion {
         codigo: "fijar_relacion".into(),
@@ -220,8 +206,6 @@ async fn por_el_websocket_quien_llega_tarde_lee_todo_el_historial() {
     assert_eq!(leer_todo(&mut n, 3), todo, "tras recuperar, la misma");
 }
 
-/// 6G por el WebSocket real: un público del sistema 6 (la Era que empieza por plazo) llega en vivo a quien no es de nadie en su `Delta` de `HEROE`, con su hecho tipado, su entrada de
-/// crónica y la forma pública del estado de tecnología ya en la Era nueva; y la página de la crónica trae la misma entrada que la `Delta`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn por_el_websocket_la_era_que_empieza_llega_en_vivo_a_heroe_y_a_la_cronica() {
     use comun::sesion::*;
@@ -230,7 +214,6 @@ async fn por_el_websocket_la_era_que_empieza_llega_en_vivo_a_heroe_y_a_la_cronic
 
     let dir = tempfile::tempdir().unwrap();
     let mut n = persistente(dir.path(), 1_000);
-    // Una columna de la Facción 1 (la hace existir) y la cita de la Era, que se arma con lo primero que pasa.
     n.crear_ejercito(0, "ana", 1, c(2, 1), 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "t", Comando::FijarTecnologias { faccion: 1, tecnologias: vec!["escudos_ligeros".into()] }).de_admin()).aceptada());
     let r = n.estado().reglas.economia.tecnologia.clone();
@@ -245,7 +228,7 @@ async fn por_el_websocket_la_era_que_empieza_llega_en_vivo_a_heroe_y_a_la_cronic
                 _ => Vec::new(),
             })
             .filter_map(|c| if let pb::entidad::Cuerpo::EstadoTecnologia(t) = c { Some(t.era) } else { None })
-            .last()
+            .next_back()
     };
     assert_eq!(era_de(&recibido), Some(r.eras[0].id.clone()), "la Era vigente, en su HEROE");
     let (mut admin, _, _) = w.conectar(hola("ok:admin", TipoCliente::ClienteAdminWeb)).await;
@@ -280,8 +263,6 @@ async fn por_el_websocket_la_era_que_empieza_llega_en_vivo_a_heroe_y_a_la_cronic
     drop(dir);
 }
 
-/// Un historial largo por el núcleo: 200.000 órdenes que dejan ≈ 100.000 entradas. Mide lo que cuesta escribirlo (el guion persistente; el mismo en memoria, que no guarda la crónica,
-/// como comparación), lo que ocupa, recuperar (con el diario) y leer una página. `cargo test --release -p nucleo --test cronica historial_largo -- --ignored --nocapture`.
 #[test]
 #[ignore]
 fn historial_largo_de_100000_entradas() {

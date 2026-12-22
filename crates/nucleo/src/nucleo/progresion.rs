@@ -1,14 +1,3 @@
-//! La experiencia de combate de las escuadras y de los héroes (Combate §4.3, Heroe_Y_Tropa §4.3 y §10.2; Tecnologia_Aedas §2.1 y §4.1): **un solo punto de entrada** para la escuadra
-//! ([`Nucleo::experiencia_de_escuadra`]) y otro para el héroe ([`Nucleo::experiencia_de_heroe`]), por los que pasan el combate con números y la batalla de Unity.
-//!
-//! - **Con números**, 1 si su bando gana y 0,5 si pierde (`MILITAR.experienciaGanadaPor…`): a cada escuadra que combatió, la que anota su [`Baja`], y a cada héroe sano que combatió con
-//!   ellas, una vez por combate ([`Nucleo::experiencia_de_bando`]).
-//! - **En Unity**, 4 o 2 según gane su bando (`experienciaUnityPor…`, D7: el motor no lee la de Unity): a cada escuadra que entró y a cada héroe que participó (`aplicar_resultado`). Una
-//!   salida anticipada no da nada.
-//! - **Ejército permanente** (`bonusExperiencia`): las escuadras de los héroes de una Facción que la tiene ganan un 10 % más. El héroe, no.
-//! - **`escuadras.veteranas`**: suma 1 cada vez que una escuadra cruza el nivel 5, también con una medalla de tropa ([`Nucleo::sumar_experiencia_de_escuadra`]).
-//! - El héroe que sube de nivel emite `heroe.nivel_subio` con su nivel nuevo; si es un mercenario, gana además una pieza de equipo propio por nivel.
-
 use super::*;
 use crate::estado::Dato;
 use asentamiento::datos::{por, UNO};
@@ -17,12 +6,9 @@ use militar::escuadra::{Contenedor, Escuadra};
 use militar::heroe::Residencia;
 use tecnologia::contador::{Contador, Delta};
 
-/// El nivel que cuenta para `escuadras.veteranas` (Tecnologia_Aedas §2.1: «una escuadra llega al nivel 5»): es la definición del contador, como los hoplitas de `batallas.conHoplitas`.
 const NIVEL_VETERANA: u8 = 5;
 
 impl Nucleo {
-    /// El punto de entrada de la experiencia de combate de una escuadra (milésimas), sobre la copia que se volcará al estado: con el bonus de Ejército permanente si su héroe es de una
-    /// Facción que lo tiene, y lo demás como [`Nucleo::sumar_experiencia_de_escuadra`].
     pub(super) fn experiencia_de_escuadra(&mut self, t: Instante, e: &mut Escuadra, ganada: Mil) {
         let mr = &self.estado.reglas.economia.militar;
         let con_bonus = self.heroe(e.heroe).and_then(|h| h.faccion).is_some_and(|f| self.estado.tiene_tecnologia(f, &mr.militar.tecnologia_bonus_experiencia));
@@ -30,7 +16,6 @@ impl Nucleo {
         self.sumar_experiencia_de_escuadra(t, e, ganada);
     }
 
-    /// La experiencia que gana una escuadra (milésimas), sin bonus: sube los niveles que cruce y cuenta `escuadras.veteranas` si cruza el nivel 5. La usan el combate y la medalla de tropa (Objetos_Del_Heroe §3.5), que no lleva el bonus de Ejército permanente.
     pub(super) fn sumar_experiencia_de_escuadra(&mut self, t: Instante, e: &mut Escuadra, ganada: Mil) {
         let mr = &self.estado.reglas.economia.militar;
         let antes = e.nivel;
@@ -40,8 +25,6 @@ impl Nucleo {
         }
     }
 
-    /// El punto de entrada de la experiencia de combate de un héroe (milésimas): sube los niveles que cruce, con sus puntos y su Liderazgo (`Heroe::con_experiencia`), y si sube emite
-    /// `heroe.nivel_subio`.
     pub(super) fn experiencia_de_heroe(&mut self, t: Instante, heroe: u64, ganada: Mil) {
         let Some(h) = self.estado.militar.heroes.get_mut(&heroe) else { return };
         self.tr.tocar(Clase::Heroe, heroe);
@@ -51,13 +34,10 @@ impl Nucleo {
             self.emitir_propio(t, "heroe.nivel_subio", vec![], vec![("heroe", heroe as i64), ("nivel", i64::from(nivel))]);
             self.equipo_propio_al_subir_de_nivel(t, heroe, nivel - antes);
             self.puntos_de_mercenario_al_subir_de_nivel(heroe);
-            // El tablón enseña su nivel (`OfertaMercenario.nivel`).
             self.tocar_tablon_de(heroe);
         }
     }
 
-    /// Un bando de un combate con números, antes de volcar sus escuadras: a cada una que combatió, la experiencia de su [`Baja`]; a cada héroe que combatió con ellas, la de su bando
-    /// según gane o pierda.
     pub(super) fn experiencia_de_bando(&mut self, t: Instante, escuadras: &mut [Escuadra], bajas: &[Baja], heroes: &[u64], victoria: bool) {
         for b in bajas {
             if let Some(e) = escuadras.iter_mut().find(|e| e.id == b.escuadra) {
@@ -73,8 +53,6 @@ impl Nucleo {
         }
     }
 
-    /// Un bando de una batalla con números que paga **solo experiencia** ([`super::batallas::paga_solo_experiencia`]): la de [`Nucleo::experiencia_de_bando`] más la de Facción de los héroes y la cuenta
-    /// de batallas de sus misiones. Ni monedas, ni botín, ni chatarra, ni prestigio.
     pub(super) fn solo_experiencia_de_bando(&mut self, t: Instante, escuadras: &mut [Escuadra], bajas: &[Baja], heroes: &[u64], victoria: bool) {
         self.experiencia_de_bando(t, escuadras, bajas, heroes, victoria);
         let mut por_faccion = std::collections::BTreeMap::new();
@@ -85,9 +63,6 @@ impl Nucleo {
         self.avance_de_heroes(t, heroes, "batallas", 1);
     }
 
-    /// El aviso al dueño de una escuadra cedida (guarnición de plaza, pueblo o avanzada, o escolta de caravana) que acaba de combatir, `escuadra.combatio`, **solo a su canal**: escuadra, tropa, dónde
-    /// (`lugar` 1 plaza, 2 pueblo, 3 avanzada, 4 caravana, y su id en `donde`), `batalla` (la de Unity, 0 con números), si ganó su bando, las bajas, la experiencia ganada (milésimas) y si quedó
-    /// aniquilada. El dueño oye además el informe del combate entero (`Transicion::duenos_de_cedidas`, que lee el hecho que lo resuelve). `s` es la escuadra con su estado de después.
     pub(super) fn avisar_cedida_que_combate(&mut self, t: Instante, s: &Escuadra, gana: bool, bajas: i64, experiencia: Mil, batalla: u64) {
         let residencia = || self.heroe(s.heroe).and_then(|h| h.heroe.residencia).and_then(|r| if let Residencia::Asentamiento(a) = r { Some(a as u64) } else { None });
         let (lugar, donde) = match s.contenedor {
@@ -97,8 +72,8 @@ impl Nucleo {
                 None => return,
             },
             Contenedor::Pueblo(x) => (2, x),
-            Contenedor::Avanzada(x) => (3, x as u64),
-            Contenedor::Escolta(x) => (4, x as u64),
+            Contenedor::Avanzada(x) => (3, x),
+            Contenedor::Escolta(x) => (4, x),
             Contenedor::Campamento | Contenedor::Ejercito(_) | Contenedor::Fuera => return,
         };
         if !self.estado.militar.heroes.contains_key(&s.heroe) {
@@ -106,13 +81,11 @@ impl Nucleo {
         }
         let datos = vec![("escuadra", s.id as i64), ("lugar", lugar), ("donde", donde as i64), ("batalla", batalla as i64), ("gana", gana as i64), ("bajas", bajas), ("experiencia", experiencia), ("aniquilada", (s.cantidad == 0) as i64)];
         self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![s.heroe], valores: vec![("tropa", Dato::Texto(s.tropa.nombre().into()))], ..EventoNucleo::nuevo("escuadra.combatio", t, datos) });
-        // Con Unity el informe ya nombra a los dueños (`hecho_de_batalla`); con números lo toma el hecho que resuelve el combate.
         if batalla == 0 {
             self.tr.duenos_de_cedidas.push(s.heroe);
         }
     }
 
-    /// Los dos bandos de un combate con números que acaba en un [`Informe`] (columna contra columna, asedio, saqueo de un pueblo y ataque a una avanzada).
     pub(super) fn experiencia_de_informe(&mut self, t: Instante, i: &Informe, atacante: &mut [Escuadra], defensor: &mut [Escuadra]) {
         self.experiencia_de_bando(t, atacante, &i.atacante.bajas, &i.atacante.heroes, i.ganador == Lado::Atacante);
         self.experiencia_de_bando(t, defensor, &i.defensor.bajas, &i.defensor.heroes, i.ganador == Lado::Defensor);
@@ -121,8 +94,6 @@ impl Nucleo {
 
 #[cfg(test)]
 mod pruebas {
-    //! Los dos puntos de entrada sobre un núcleo sin mundo: el combate que los llama lo prueban `tests/combate.rs` (con números) y `tests/batallas.rs` (Unity); aquí, lo que no cabe en
-    //! unos pocos combates (cruzar el nivel 5 o el 2 del héroe).
     use super::*;
     use crate::estado_militar::HeroeNucleo;
     use crate::{Ajustes, Arranque, Reglas};
@@ -186,7 +157,6 @@ mod pruebas {
         let grupo = |n: &mut Nucleo, miembros: &[u64]| {
             n.estado.grupos.grupos.insert(1, crate::grupos::Grupo { id: 1, jefe: miembros[0], miembros: miembros.to_vec() });
         };
-        // Gana el bando: lo que suma a cada héroe y a la escuadra del 11 (que gana 1 punto sin bono).
         let gana = |n: &mut Nucleo, bando: &[u64]| -> (Vec<i64>, i64) {
             let antes: Vec<i64> = bando.iter().map(|&h| n.heroe(h).unwrap().heroe.experiencia).collect();
             let mut e = Escuadra::nueva(&mr, 21, 11, Tropa::MiliciaLanceros, 10, None, 0);
@@ -207,7 +177,6 @@ mod pruebas {
     fn la_escuadra_que_cruza_el_nivel_5_cuenta_una_veterana_una_sola_vez() {
         let mut n = nucleo_con_heroe();
         let mut e = escuadra(&n);
-        // 10 + 25 + 50 + 100 = 185 para el nivel 5.
         n.experiencia_de_escuadra(0, &mut e, 184_000);
         assert_eq!((e.nivel, n.tecnologia().contador(Contador::EscuadrasVeteranas)), (4, 0));
         n.experiencia_de_escuadra(0, &mut e, 1_000);

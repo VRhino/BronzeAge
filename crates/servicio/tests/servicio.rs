@@ -1,6 +1,3 @@
-//! El proceso del servidor de punta a punta (7B): una cuenta de bot se da de alta y entra por HTTP, abre su sesión del contrato 05 con el token y, tras un reinicio con la misma
-//! carpeta de datos, la partida y el token siguen. Con el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`; se omite si no está) el bot además crea su héroe.
-
 use std::{net::SocketAddr, path::Path, sync::Arc};
 
 use contrato::almacen::Almacen;
@@ -18,7 +15,6 @@ fn libre() -> SocketAddr {
     "127.0.0.1:0".parse().unwrap()
 }
 
-/// Un mundo mínimo sin artefacto: cuatro nodos.
 fn arranque_sintetico() -> Arranque {
     let mut g = GrafoNavegacion { espaciado_min: 8_000, ..Default::default() };
     for (i, (x, y)) in [(4_000, 4_000), (12_000, 4_000), (4_000, 12_000), (12_000, 12_000)].into_iter().enumerate() {
@@ -49,7 +45,6 @@ async fn post(dir: SocketAddr, ruta: &str, v: Value) -> (u16, Value) {
     (cabecera.split(' ').nth(1).unwrap().parse().unwrap(), serde_json::from_str(cuerpo).unwrap_or(Value::Null))
 }
 
-/// Un `GET` a mano; devuelve el estado y los bytes del cuerpo.
 async fn get(dir: SocketAddr, ruta: &str) -> (u16, Vec<u8>) {
     let mut tcp = tokio::net::TcpStream::connect(dir).await.unwrap();
     tcp.write_all(format!("GET {ruta} HTTP/1.1\r\nHost: prueba\r\n\r\n").as_bytes()).await.unwrap();
@@ -60,7 +55,6 @@ async fn get(dir: SocketAddr, ruta: &str) -> (u16, Vec<u8>) {
     (cabecera.split(' ').nth(1).unwrap().parse().unwrap(), r[fin + 4..].to_vec())
 }
 
-/// Alta (si `alta`) y login de un bot; devuelve su token.
 async fn token_de_bot(dir: SocketAddr, nick: &str, alta: bool) -> String {
     let datos = json!({ "nick": nick, "clave": "clave de bot", "codigo": "bots" });
     if alta {
@@ -89,7 +83,6 @@ async fn un_bot_entra_por_el_acceso_real_y_sigue_tras_un_reinicio() {
     let token = token_de_bot(dir, "bot-1", true).await;
     let b = bienvenida(dir, &token).await;
     assert!(b.heroe_id.is_none(), "una cuenta nueva aún no tiene héroe");
-    // Los datos de juego: anunciados en la `Bienvenida` y servidos por versión (y el vigente, sin versión).
     let info = b.mundo.expect("InfoMundo");
     assert_eq!(info.url_datos_de_juego, format!("/v1/datos/{}", info.version_datos_de_juego));
     let (estado, cuerpo) = get(dir, &info.url_datos_de_juego).await;
@@ -102,7 +95,6 @@ async fn un_bot_entra_por_el_acceso_real_y_sigue_tras_un_reinicio() {
     assert!(v["documentos"]["Proyecciones_Y_Autorizacion"]["ACCESO"]["duracionSesionMs"].is_number());
     assert_eq!(v["reglas"]["territorio"]["separacion_plazas"], json!(60_000), "FUNDACION.separacionPlazas: 60 u desde el 2026-11-23");
     assert_eq!(v["huella_reglas"].as_str().map(str::len), Some(64));
-    // Los costes derivados, por recurso en milésimas: los mismos que cobra el núcleo.
     let r = Reglas::default();
     for (clave, coste) in [("costo_caravana_fundacion", r.costo_caravana_fundacion()), ("costo_refundacion", r.costo_refundacion())] {
         let esperado: serde_json::Map<String, Value> = coste.iter().map(|(x, &n)| (x.nombre().to_owned(), json!(n))).collect();
@@ -110,14 +102,12 @@ async fn un_bot_entra_por_el_acceso_real_y_sigue_tras_un_reinicio() {
     }
     assert_eq!(v["derivados"]["costo_caravana_fundacion"]["madera"], json!(290_000));
     assert_eq!(v["derivados"]["costo_refundacion"]["madera"], json!(116_000));
-    // Un token que no es de este servicio no entra.
     let mut c = ClientePrueba::conectar(dir).await;
     c.enviar(mc::Cuerpo::Hola(hola("ok:bot-1", TipoCliente::ClienteBot))).await;
     let Some(ms::Cuerpo::Error(e)) = c.esperar().await.cuerpo else { panic!("se esperaba el error") };
     assert_eq!(e.codigo, "token_invalido");
     let n = s.parar().await.unwrap();
     let version = n.version();
-    // La partida nueva tiene su propio id (el `gameId` del contrato de batalla, paridad P4), guardado en la carpeta de datos.
     let id = std::fs::read_to_string(datos.path().join(servicio::FICHERO_ID_PARTIDA)).unwrap();
     assert!(id.starts_with("p-"), "{id}");
     assert_eq!(n.id_de_partida(), id);
@@ -127,7 +117,6 @@ async fn un_bot_entra_por_el_acceso_real_y_sigue_tras_un_reinicio() {
     bienvenida(s.direccion, &token).await;
     assert_eq!(s.parar().await.unwrap().id_de_partida(), id, "el mismo id tras el reinicio");
 
-    // El historial conserva el id aunque falte el fichero externo.
     std::fs::remove_file(datos.path().join(servicio::FICHERO_ID_PARTIDA)).unwrap();
     let (s, _) = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await.unwrap();
     assert_eq!(s.parar().await.unwrap().id_de_partida(), id);
@@ -149,19 +138,16 @@ async fn con_el_mundo_real_el_bot_crea_su_heroe_y_lo_conserva() {
     let datos = tempfile::tempdir().unwrap();
     let a = servicio::arranque_de(&f, 42).unwrap();
     let bytes = a.bytes.clone();
-    // El paquete de relieve, si el generador lo dejó al lado (desde el 2026-10-30 lo escribe con el artefacto).
     let relieve = servicio::relieve_junto_a(&f, &a.arranque).expect("el paquete de relieve que hay al lado vale");
     let (s, _) = servicio::arrancar(a.arranque, Some(a.bytes.clone()), relieve.clone(), datos.path(), libre(), acceso()).await.unwrap();
     let token = token_de_bot(s.direccion, "bot-1", true).await;
     let mut bot = ClienteDeEjemplo::entrar(s.direccion, hola(&token, TipoCliente::ClienteBot), Almacen::default()).await;
-    // La `Bienvenida` dice dónde bajar el artefacto, y el mismo puerto lo sirve tal cual.
     let info = bot.bienvenida.mundo.clone().expect("InfoMundo");
     assert_eq!(info.url_artefacto, format!("/v1/mundo/{}", info.hash));
     let (estado, cuerpo) = get(s.direccion, &info.url_artefacto).await;
     assert_eq!((estado, cuerpo.len()), (200, bytes.len()));
     assert!(cuerpo == *bytes, "el artefacto servido es el del disco");
     assert_eq!(get(s.direccion, "/v1/mundo/otro-hash").await.0, 404);
-    // Y el paquete de relieve, por la ruta que anuncia la `Bienvenida`, con su hash: se baja una vez por mundo, como el artefacto.
     match &relieve {
         Some(r) => {
             assert_eq!((info.url_relieve.clone(), info.hash_relieve.clone()), (format!("/v1/mundo/{}/relieve", info.hash), r.hash().to_owned()));
@@ -190,7 +176,6 @@ async fn con_el_mundo_real_el_bot_crea_su_heroe_y_lo_conserva() {
     s.parar().await.unwrap();
 }
 
-/// El archivo de datos de juego lleva todos los documentos de Mechanics con bloques de parámetros (menos el README).
 #[test]
 fn los_datos_de_juego_llevan_todos_los_documentos_con_bloques() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../Docs/Mechanics");
@@ -214,7 +199,6 @@ fn los_datos_de_juego_llevan_todos_los_documentos_con_bloques() {
     assert_eq!(d.version, servicio::datos::datos_de_juego(&Reglas::default()).version, "la versión es estable");
 }
 
-/// Una petición con cuerpo y token de sesión; devuelve el estado y el JSON.
 async fn pedir(dir: SocketAddr, metodo: &str, ruta: &str, token: Option<&str>, cuerpo: Option<Value>) -> (u16, Value) {
     let mut tcp = tokio::net::TcpStream::connect(dir).await.unwrap();
     let cuerpo = cuerpo.map(|v| v.to_string()).unwrap_or_default();
@@ -227,19 +211,15 @@ async fn pedir(dir: SocketAddr, metodo: &str, ruta: &str, token: Option<&str>, c
     (cabecera.split(' ').nth(1).unwrap().parse().unwrap(), serde_json::from_str(cuerpo).unwrap_or(Value::Null))
 }
 
-/// Da (`true`) o quita (`false`) la marca de administrador por `PUT /v1/admin/administradores`.
 async fn marca(dir: SocketAddr, nick: &str, admin: bool, token: &str) -> (u16, Value) {
     pedir(dir, "PUT", "/v1/admin/administradores", Some(token), Some(json!({ "nick": nick, "admin": admin }))).await
 }
 
-/// Las rutas de administración: solo un administrador; el código de invitación cambia en caliente; un respaldo copia la partida y, copiado sobre la carpeta con el servidor parado,
-/// la devuelve a ese punto.
 #[tokio::test(flavor = "multi_thread")]
 async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     let datos = tempfile::tempdir().unwrap();
     let (s, i) = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await.unwrap();
     let dir = s.direccion;
-    // La partida nueva no tiene administradores: el arranque da el código de un solo uso y quien se registra con él lo es.
     let codigo = i.codigo_admin.expect("sin administradores hay código");
     assert_eq!(post(dir, "/v1/registro", json!({ "nick": "jefa", "clave": "clave larga", "codigo": codigo })).await.0, 201);
     assert_eq!(post(dir, "/v1/registro", json!({ "nick": "pepe", "clave": "clave larga", "codigo": codigo })).await.0, 201, "gastado: queda un humano normal");
@@ -247,7 +227,6 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     let (jefa, pepe) = (token("jefa").await, token("pepe").await);
     token_de_bot(dir, "bot-1", true).await;
 
-    // Sin token, 401; con el de un jugador, 403.
     assert_eq!(pedir(dir, "GET", "/v1/admin/partida", None, None).await.0, 401);
     assert_eq!(pedir(dir, "GET", "/v1/admin/partida", Some("otro"), None).await.0, 401);
     assert_eq!(pedir(dir, "GET", "/v1/admin/partida", Some(&pepe), None).await.0, 403);
@@ -257,14 +236,12 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     assert!(v["version"].is_u64() && v["instante"].is_i64() && v["codigo_registro"].is_null(), "{v}");
     assert_eq!(v["id"].as_str().map(|s| s.starts_with("p-")), Some(true), "{v}");
 
-    // El navegador pregunta antes de un PUT (CORS): se permite.
     let mut tcp = tokio::net::TcpStream::connect(dir).await.unwrap();
     tcp.write_all(b"OPTIONS /v1/admin/registro/codigo HTTP/1.1\r\nHost: prueba\r\nOrigin: http://localhost:5173\r\nAccess-Control-Request-Method: PUT\r\n\r\n").await.unwrap();
     let mut r = String::new();
     tcp.read_to_string(&mut r).await.unwrap();
     assert!(r.starts_with("HTTP/1.1 204") && r.contains("Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS"), "{r}");
 
-    // El código de invitación, en caliente.
     let (e, v) = pedir(dir, "PUT", "/v1/admin/registro/codigo", Some(&jefa), Some(json!({ "codigo": " amigos " }))).await;
     assert_eq!((e, v["codigo"].as_str()), (200, Some("amigos")));
     assert_eq!(pedir(dir, "GET", "/v1/admin/registro/codigo", Some(&jefa), None).await.1["codigo"], json!("amigos"));
@@ -274,7 +251,6 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     assert_eq!(pedir(dir, "PUT", "/v1/admin/registro/codigo", Some(&jefa), Some(json!({ "codigo": null }))).await.1["codigo"], Value::Null);
     assert_eq!(pedir(dir, "PUT", "/v1/admin/registro/codigo", Some(&pepe), Some(json!({ "codigo": null }))).await.0, 403);
 
-    // Dar y quitar la marca de administrador.
     assert_eq!(pedir(dir, "GET", "/v1/admin/administradores", Some(&jefa), None).await.1, json!({ "administradores": ["jefa"] }));
     assert_eq!(marca(dir, "pepe", true, &pepe).await.0, 403);
     assert_eq!(marca(dir, "pepe", true, &jefa).await, (200, json!({ "nick": "pepe", "admin": true })));
@@ -289,7 +265,6 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     assert_eq!(pedir(dir, "PUT", "/v1/admin/administradores", Some(&jefa), Some(json!({ "nick": "pepe" }))).await.0, 400);
     assert_eq!(pedir(dir, "GET", "/v1/admin/administradores", Some(&pepe), None).await.0, 403);
 
-    // Respaldo: la partida con ana y bot-1, en <datos>/respaldos/<id>.
     let (e, r) = pedir(dir, "POST", "/v1/admin/respaldos", Some(&jefa), None).await;
     assert_eq!(e, 201, "{r}");
     let id = r["id"].as_str().unwrap().to_owned();
@@ -302,21 +277,18 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     assert_eq!(pedir(dir, "DELETE", "/v1/admin/respaldos", Some(&jefa), None).await.0, 405);
     assert_eq!(pedir(dir, "GET", "/v1/admin/nada", Some(&jefa), None).await.0, 404);
 
-    // El catálogo vigente de las misiones recurrentes, en el JSON de `fijar_catalogo_misiones` (el inicial, mientras nadie lo cambie).
     let (e, c) = pedir(dir, "GET", "/v1/admin/misiones/catalogo", Some(&jefa), None).await;
     assert_eq!(e, 200, "{c}");
     assert_eq!(c, nucleo::recurrentes::Catalogo::default().a_json());
     assert_eq!(pedir(dir, "GET", "/v1/admin/misiones/catalogo", Some(&pepe), None).await.0, 403);
     assert_eq!(pedir(dir, "PUT", "/v1/admin/misiones/catalogo", Some(&jefa), None).await.0, 405);
 
-    // El catálogo vigente de las misiones únicas, en el JSON de `fijar_misiones_unicas` (el del bloque, mientras nadie lo cambie).
     let (e, c) = pedir(dir, "GET", "/v1/admin/misiones/unicas", Some(&jefa), None).await;
     assert_eq!(e, 200, "{c}");
     assert_eq!(c, nucleo::misiones::Reglas::default().a_json());
     assert_eq!(pedir(dir, "GET", "/v1/admin/misiones/unicas", Some(&pepe), None).await.0, 403);
     assert_eq!(pedir(dir, "PUT", "/v1/admin/misiones/unicas", Some(&jefa), None).await.0, 405);
 
-    // La medida de carga (2026-11-05): lo básico encendido, el detalle apagado; se enciende y se apaga en caliente, y la ventana se cierra cada `cada_s` segundos (aún ninguna).
     let (e, c) = pedir(dir, "GET", "/v1/admin/carga", Some(&jefa), None).await;
     assert_eq!(e, 200, "{c}");
     assert_eq!((c["activo"].clone(), c["detalle"].clone(), c["cada_s"].clone(), c["ultima"].clone()), (json!(true), json!(false), json!(10), Value::Null));
@@ -328,7 +300,6 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     assert_eq!(pedir(dir, "GET", "/v1/admin/carga", Some(&pepe), None).await.0, 403);
     assert_eq!(pedir(dir, "PUT", "/v1/admin/carga", Some(&jefa), None).await.0, 405);
 
-    // El modo tráfico (2026-12-07): apagado al arrancar; encenderlo fija desde cuándo se acumula.
     let (e, c) = pedir(dir, "GET", "/v1/admin/trafico", Some(&jefa), None).await;
     assert_eq!((e, c["activo"].clone(), c["desde_ms"].clone()), (200, json!(false), json!(0)), "{c}");
     let (e, c) = pedir(dir, "POST", "/v1/admin/trafico", Some(&jefa), Some(json!({ "activo": true }))).await;
@@ -338,7 +309,6 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     assert_eq!(pedir(dir, "GET", "/v1/admin/trafico", Some(&pepe), None).await.0, 403);
     assert_eq!(pedir(dir, "PUT", "/v1/admin/trafico", Some(&jefa), None).await.0, 405);
 
-    // Algo después del respaldo, y se restaura: la cuenta nueva desaparece y la partida vuelve a la versión del respaldo.
     assert_eq!(post(dir, "/v1/registro", json!({ "nick": "tardio", "clave": "clave larga" })).await.0, 201);
     s.parar().await.unwrap();
     for sub in ["mundo", "acceso"] {
@@ -574,7 +544,6 @@ async fn svc_01_09_restaurar_recupera_cuentas_y_conserva_la_identidad() {
 async fn svc_02_parar_falla_si_no_puede_compactar() {
     let datos = tempfile::tempdir().unwrap();
     let (s, _) = servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso()).await.unwrap();
-    // Un directorio con nombre de segmento impide su borrado como archivo.
     let obstaculo = datos.path().join("mundo/registro-00000000000000000000.log");
     std::fs::create_dir(&obstaculo).unwrap();
     assert!(s.parar().await.is_err());
@@ -613,8 +582,8 @@ fn svc_02_el_binario_falla_si_registra_error_de_apagado() {
     let mut enviado = false;
     while hijo.try_wait().unwrap().is_none() {
         if inicio.elapsed() > Duration::from_secs(180) {
-            let _ = hijo.kill();
-            let _ = hijo.wait();
+            hijo.kill().ok();
+            hijo.wait().ok();
             panic!("el proceso no termino a tiempo");
         }
         if !enviado && datos.path().join("partida.id").exists() {

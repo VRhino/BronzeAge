@@ -1,7 +1,3 @@
-//! El batch de «tecnología y Aedas» sobre el artefacto real; se omite si no está generado. Un escenario corto (nueve plazas, cuatro días) con los umbrales de los logros divididos por mil
-//! (para que en pocos días haya logros, apariciones, adopciones, compras y épicas), los invariantes del sistema 6 y los del político y el militar, la reproducción del azar, la foto ida y
-//! vuelta y la crónica guardada.
-
 use batch::{artefacto_en, cargar, carpeta_por_defecto, semaforo, tecnologia, Cargado, EscenarioTecnologia, Informe, Semaforo};
 use std::sync::OnceLock;
 
@@ -30,7 +26,6 @@ fn medida(i: &Informe, id: &str) -> f64 {
     i.metricas.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("falta «{id}»")).medido.unwrap_or_else(|| panic!("«{id}» sin medir"))
 }
 
-/// El informe sin lo que depende del reloj de pared (fecha y tiempos), para comparar dos ejecuciones.
 fn sin_tiempos(mut i: Informe) -> String {
     i.fecha.clear();
     for m in i.metricas.iter_mut().filter(|m| ["pared_total", "pared_corrida", "cpu_por_dia"].contains(&m.id.as_str())) {
@@ -52,7 +47,6 @@ fn el_escenario_corto_cumple_los_invariantes_de_la_tecnologia_reproduce_el_azar_
         assert_eq!(semaforo(m), Semaforo::Verde, "{}: {:?}", m.id, m.medido);
     }
     assert!(i.anomalias.is_empty(), "{:?}", i.anomalias);
-    // Hay logros, apariciones, adopciones por la orden, Aedas, alijos abiertos y reclutas de campamento.
     for id in ["tec_adopciones", "tec_aparecidas", "tec_itinerantes", "tec_alijos", "tec_reclutas_campamento"] {
         assert!(medida(&i, id) > 0.0, "«{id}» a 0");
     }

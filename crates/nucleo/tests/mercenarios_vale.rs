@@ -1,6 +1,3 @@
-//! El vale de contrato de 7 días (Objetos_Del_Heroe §3.5, Mercenarios_Por_Contrato §5.1): todo héroe humano nace con uno en la mochila, que paga entera la firma de un contrato
-//! de 7 días; la misión H19 (contratar a un mercenario) da otro. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 
 use comun::mercenarios as mc;
@@ -21,7 +18,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// El contrato temporal pagado con el vale.
 fn con_vale(heroe: u64, mercenario: u64, plazo: u8) -> Comando {
     Comando::ContratarMercenario { heroe, mercenario, trabajo: Trabajo::Temporal, plazo: Some(plazo), residencia: None, pagar_con: Some(PagarCon::Vale) }
 }
@@ -41,7 +37,6 @@ impl E {
         E { n, rey }
     }
 
-    /// Cuántos vales de contrato de 7 días lleva `heroe` en la mochila.
     fn vales(&self, heroe: u64) -> u32 {
         self.n.heroe(heroe).unwrap().heroe.mochila.casillas.values().filter(|c| c.pieza.objeto == "vale_contrato_7d").map(|c| c.cantidad).sum()
     }
@@ -73,7 +68,6 @@ fn el_vale_paga_la_firma_de_7_dias_sin_tocar_el_carro_y_cumple_la_mision() {
     assert_eq!((e.vales(rey), mc::oro_del_carro(&e.n, rey)), (0, carro), "el vale se gasta y el carro no se toca");
     assert!(mc::contrato(&e.n, bot).is_some());
     assert_eq!(mc::hechos(&e.n, "mercenarios.contratado")[0].dato("oro"), Some(0));
-    // H19 se cumple y su premio es otro vale, que se reclama como cualquier misión.
     assert!(e.h19_cumplida(rey));
     mc::ok(&mut e.n, "rey", Comando::ReclamarRecompensa { heroe: rey, dueno: nucleo::misiones::Dueno::Heroe(rey), mision: "H19".into() });
     assert_eq!(e.vales(rey), 1);

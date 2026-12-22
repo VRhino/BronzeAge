@@ -1,5 +1,3 @@
-//! Ciudad de pruebas compartida por los tests de integración: un «catálogo» en una tabla, un simulador de auto-construcción y las
-//! invariantes de T §13.
 #![allow(dead_code)]
 
 use std::collections::{HashSet, VecDeque};
@@ -49,7 +47,6 @@ pub fn opciones(c: Categoria) -> &'static [OpcionAncla] {
     }
 }
 
-/// Ciudad en construcción: lleva el contador de ids y el nivel de asentamiento.
 pub struct Sim {
     pub c: Ciudad,
     pub sig_id: u32,
@@ -83,7 +80,6 @@ impl Sim {
         }
     }
 
-    /// Lo que haría la auto-construcción: garantizar ancla, pedir sitio y colocar.
     pub fn construir(&mut self, t: Tipo) -> Option<u32> {
         let id = self.sig_id;
         let ped = self.pedido(t, id);
@@ -106,7 +102,6 @@ impl Sim {
     }
 }
 
-/// Una ciudad de ~`n` edificios con una mezcla de todas las ramas de colocación.
 pub fn ciudad_de(semilla: u64, perfil: Perfil, n: usize) -> Sim {
     let mut s = Sim::nueva(semilla, perfil, 5);
     let ciclo = [
@@ -121,8 +116,6 @@ pub fn ciudad_de(semilla: u64, perfil: Perfil, n: usize) -> Sim {
     }
     s
 }
-
-// ---- verificación de invariantes (T §13) ----
 
 pub fn conexa(c: &Ciudad) -> bool {
     let red: HashSet<Celda> = c.calles().into_iter().chain(c.caminos()).collect();
@@ -143,7 +136,6 @@ pub fn conexa(c: &Ciudad) -> bool {
 pub fn verificar(c: &Ciudad, radio_ul: i32) {
     let prm = *c.params();
     let piezas = c.piezas();
-    // nunca se pisan entre sí, ni pisan calles, caminos o muros
     for (k, a) in piezas.iter().enumerate() {
         for b in &piezas[k + 1..] {
             assert!(!a.rect.solapa(&b.rect), "{} y {} se solapan: {:?} {:?}", a.id, b.id, a.rect, b.rect);
@@ -155,21 +147,17 @@ pub fn verificar(c: &Ciudad, radio_ul: i32) {
             }
         }
     }
-    // la red es un único componente conexo
     assert!(conexa(c), "la red de calles tiene islas");
-    // todo sitio tiene salida a la red
     for p in piezas.iter().filter(|p| p.rol != Rol::Centro) {
         let frente = p.rect.adyacentes().into_iter().any(|cel| c.es_calle(cel) || c.es_camino(cel));
         assert!(frente, "la pieza {} ({:?}) no tiene frente de calle", p.id, p.rect);
     }
-    // separación mínima entre anclas reales
     let anclas: Vec<&Pieza> = piezas.iter().filter(|p| p.rol.es_ancla()).collect();
     for (k, a) in anclas.iter().enumerate() {
         for b in &anclas[k + 1..] {
             assert!(a.rect.hueco(&b.rect) >= prm.separacion_seguridad_anclas, "anclas {} y {} demasiado juntas", a.id, b.id);
         }
     }
-    // los genéricos, dentro del disco urbano; las afueras, fuera de las afueras mínimas (anclas y satélites no miran el disco: T §6.5, §7.2)
     let banda = prm.radio_afueras_min_ul.max(0) as i64 * 1000;
     for p in piezas {
         let c0 = p.rect.centro();

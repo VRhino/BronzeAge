@@ -1,8 +1,3 @@
-//! El reparto automático de caravanas a los lados pendientes de un trueque (Comercio_Caravanas §4.3). La lógica pura solo responde a
-//! «¿qué asigno ahora?»: el núcleo la invoca cuando se acepta un trueque, cuando queda libre una caravana y con un pulso configurable
-//! (el reparto ya no corre cada tick). El trazado de la ruta (A\*, red de caminos) es de `crates/rutas`: entra como una función
-//! inyectada que devuelve el trazado o `None` si no hay camino por tierra.
-
 use crate::datos::ReglasAsignacion;
 use crate::tipos::{AcuerdoId, AsentamientoId, Carga, CaravanaId, Lado};
 use crate::trueque::{AcuerdoTrueque, EstadoTrueque};
@@ -10,43 +5,29 @@ use asentamiento::datos::{por, razon, UNO};
 use asentamiento::{Almacen, Recurso};
 use base::{Instante, Mil};
 
-/// Un cargamento que todavía debe salir: lo que falta de un lado de un trueque `activo` vivo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LadoPendiente {
     pub acuerdo: AcuerdoId,
     pub lado: Lado,
     pub origen: AsentamientoId,
     pub destino: AsentamientoId,
-    /// Líneas con faltante, en el orden del acuerdo.
     pub lineas: Vec<(Recurso, Mil)>,
-    /// Puntuación 0..100 en ppm (100 puntos = 100 × `UNO`).
     pub score: i64,
 }
 
-/// Una caravana que podría salir: id y capacidad **efectiva** (`capacidadCaravana × factorCapacidadCaravana(origen)`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Candidata {
     pub caravana: CaravanaId,
     pub capacidad: Mil,
 }
 
-/// Lo que el reparto necesita saber del mundo, inyectado.
 pub struct EntornoReparto<'a> {
     pub ahora: Instante,
-    /// Distancia en línea recta entre dos asentamientos.
     pub distancia: &'a dyn Fn(AsentamientoId, AsentamientoId) -> Mil,
-    /// ¿Existe el asentamiento? (un lado hacia un destino que ya no existe no entra).
     pub existe: &'a dyn Fn(AsentamientoId) -> bool,
-    /// ¿Hay ya una caravana `en_transito` con `origenAcuerdoId == acuerdo` y ese `ladoAcuerdo`? (un solo cargamento en ruta por lado).
     pub en_ruta: &'a dyn Fn(AcuerdoId, Lado) -> bool,
 }
 
-/// `scoreAsignacion` (§4.3), en ppm de punto (0..100 × `UNO`): `0,5·urgenciaExpiración + 0,3·urgenciaVolumen + 0,2·cercanía`.
-///
-/// - `urgenciaExpiracion = 100 × (1 − max(0, expiraEn − ahora) / (expiraEn − aceptadoEn))`: la urgencia se cuenta **desde la
-///   aceptación** (decidido el 2026-10-18), no desde la propuesta; 100 si el plazo total es 0.
-/// - `urgenciaVolumen = 100 × min(1, faltante / total)`, sumando todo el lado.
-/// - `cercania = 100 × (1 − min(1, distancia / distanciaReferencia))`.
 pub fn score_asignacion(r: &ReglasAsignacion, a: &AcuerdoTrueque, lado: Lado, ahora: Instante, distancia: Mil) -> i64 {
     let inicio = a.aceptado_en.unwrap_or(a.creado_en);
     let plazo = a.expira_en - inicio;
@@ -57,8 +38,6 @@ pub fn score_asignacion(r: &ReglasAsignacion, a: &AcuerdoTrueque, lado: Lado, ah
     por(urg_exp, r.peso_urgencia_expiracion) + por(urg_vol, r.peso_urgencia_volumen) + por(cercania, r.peso_cercania)
 }
 
-/// Los lados pendientes de todos los acuerdos, en el orden del array: solo `activo` vivo (`ahora < expira_en`; el vencimiento lo cierra
-/// `AcuerdoTrueque::vencer` antes), con algo por entregar, sin cargamento ya en ruta y con destino existente.
 pub fn lados_pendientes(r: &ReglasAsignacion, acuerdos: &[AcuerdoTrueque], e: &EntornoReparto) -> Vec<LadoPendiente> {
     let mut v = Vec::new();
     for a in acuerdos.iter().filter(|a| a.estado == EstadoTrueque::Activo && e.ahora < a.expira_en) {
@@ -75,7 +54,6 @@ pub fn lados_pendientes(r: &ReglasAsignacion, acuerdos: &[AcuerdoTrueque], e: &E
     v
 }
 
-/// Los asentamientos de origen con algo pendiente, **en el orden en que aparecen** (sin repetir).
 pub fn origenes(pendientes: &[LadoPendiente]) -> Vec<AsentamientoId> {
     let mut o = Vec::new();
     for p in pendientes {
@@ -86,7 +64,6 @@ pub fn origenes(pendientes: &[LadoPendiente]) -> Vec<AsentamientoId> {
     o
 }
 
-/// Una caravana asignada a un cargamento. La carga ya salió del almacén de origen.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Asignacion<T> {
     pub caravana: CaravanaId,
@@ -95,19 +72,9 @@ pub struct Asignacion<T> {
     pub origen: AsentamientoId,
     pub destino: AsentamientoId,
     pub carga: Carga,
-    /// Lo que devolvió el trazador para esta ruta (el núcleo lo usa para crear el plan y registrar la ruta en la red).
     pub trazado: T,
 }
 
-/// Reparte las caravanas candidatas de **un** asentamiento de origen entre sus lados pendientes (§4.3), por score descendente (orden
-/// estable). Por cada lado, la caravana `idx` carga las líneas en el orden del acuerdo hasta llenarse o agotar el stock de cada una:
-///
-/// - sin carga ⇒ no gasta la caravana (se reintenta con el siguiente lado);
-/// - sin ruta por tierra (`trazar` da `None`) ⇒ no sale y **no gasta** la caravana;
-/// - con carga y ruta ⇒ la carga **sale ya del almacén** y la caravana se gasta.
-///
-/// `candidatas` va en el orden del array de caravanas del núcleo y ya filtrada (comercial, `disponible`, no reservada a mano, de este
-/// origen y con capacidad > 0: [`crate::caravana::Caravana::es_candidata_de_reparto`]).
 pub fn asignar_origen<T>(
     origen: AsentamientoId,
     pendientes: &[LadoPendiente],
@@ -116,7 +83,7 @@ pub fn asignar_origen<T>(
     trazar: &mut dyn FnMut(AsentamientoId, AsentamientoId) -> Option<T>,
 ) -> Vec<Asignacion<T>> {
     let mut lados: Vec<&LadoPendiente> = pendientes.iter().filter(|p| p.origen == origen).collect();
-    lados.sort_by_key(|p| std::cmp::Reverse(p.score)); // estable
+    lados.sort_by_key(|p| std::cmp::Reverse(p.score));
     let mut salidas = Vec::new();
     let mut idx = 0;
     for p in lados {
@@ -124,7 +91,7 @@ pub fn asignar_origen<T>(
         let mut libre = c.capacidad;
         let mut carga = Carga::new();
         for &(r, faltante) in &p.lineas {
-            let n = base::entero(almacen.cantidad(r).min(faltante).min(libre)); // unidades enteras (C3b): la capacidad libre puede no serlo
+            let n = base::entero(almacen.cantidad(r).min(faltante).min(libre));
             if n > 0 {
                 carga.insert(r, n);
                 libre -= n;
@@ -165,22 +132,17 @@ mod pruebas {
     fn el_score_pondera_expiracion_volumen_y_cercania() {
         let r = Reglas::cargar();
         let a = acuerdo(&r, 1, 1, 2, 0);
-        // Recién aceptado, nada entregado, a distancia 0: 0 de urgencia por plazo, 100 de volumen, 100 de cercanía → 0,3·100 + 0,2·100 = 50.
         assert_eq!(score_asignacion(&r.asignacion, &a, Lado::A, 0, 0), 50 * UNO);
-        // A mitad de plazo, a 60 unidades (la mitad de la referencia): 0,5·50 + 0,3·100 + 0,2·50 = 65.
         assert_eq!(score_asignacion(&r.asignacion, &a, Lado::A, 720 * MIN, 60_000), 65 * UNO);
-        // Con el plazo agotado y lejos: 0,5·100 + 0,3·100 + 0 = 80.
         assert_eq!(score_asignacion(&r.asignacion, &a, Lado::A, 2_000 * MIN, 999_000), 80 * UNO);
     }
 
     #[test]
     fn la_urgencia_se_cuenta_desde_la_aceptacion_no_desde_la_propuesta() {
         let r = Reglas::cargar();
-        // Propuesta en 0 y aceptada 1000 min después: el plazo corre desde el sí.
         let a = acuerdo(&r, 1, 1, 2, 1_000 * MIN);
         assert_eq!(a.creado_en, 0);
         assert_eq!(score_asignacion(&r.asignacion, &a, Lado::A, 1_000 * MIN, 120_000), 30 * UNO, "0 de urgencia por plazo: acaba de empezar");
-        // Si se contara desde la creación (plazo = 2440 min) la urgencia ya sería > 40: no lo es.
         assert_eq!(score_asignacion(&r.asignacion, &a, Lado::A, 1_000 * MIN + 720 * MIN, 120_000), 55 * UNO);
     }
 
@@ -191,7 +153,6 @@ mod pruebas {
         let mut c = Carga::new();
         c.insert(Madera, 100_000);
         a.abonar(Lado::A, &c, (1, 2));
-        // Falta 50 de 150 → 33,3 puntos de volumen.
         assert_eq!(score_asignacion(&r.asignacion, &a, Lado::A, 0, 120_000), por(100 * razon(50_000, 150_000), 300_000));
     }
 
@@ -216,7 +177,6 @@ mod pruebas {
         assert_eq!(claves, vec![(1, Lado::A), (1, Lado::B), (3, Lado::B), (4, Lado::B)], "el 2 no está activo, el 3-A va a la plaza inexistente 4 (el 3-B sale de ella hacia 1 y sí entra), el 4-A ya está en ruta");
         assert_eq!((p[1].origen, p[1].destino), (2, 1));
         assert_eq!(p[0].lineas, vec![(Madera, 100_000), (Piedra, 50_000)]);
-        // Vencido: no entra.
         let p = lados_pendientes(&r.asignacion, &v, &entorno(v[0].expira_en, &d, &ex, &er));
         assert!(p.is_empty());
     }

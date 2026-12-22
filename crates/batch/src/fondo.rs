@@ -1,6 +1,3 @@
-//! Fondo del mapa del informe: el terreno completo del mundo (relieve con sombreado, bosque, ríos) con la piedra y las
-//! parcelas de bosque pintadas como píxeles. Una celda del raster del artefacto = un píxel.
-
 use informe::bmp_uri;
 use mundo::Mundo;
 
@@ -15,7 +12,6 @@ pub const RIO: Rgb = [40, 105, 190];
 pub const PIEDRA: Rgb = [255, 255, 255];
 pub const PARCELA: Rgb = [255, 120, 0];
 
-/// Densidad de bosque (0..255) a partir de la cual se pinta bosque (≈ 0,15, la `densidadMinima` del generador).
 const BOSQUE_MIN: u8 = 38;
 
 fn mezcla(a: Rgb, b: Rgb, t: f64) -> Rgb {
@@ -26,7 +22,6 @@ fn sombrear(c: Rgb, k: f64) -> Rgb {
     std::array::from_fn(|i| (c[i] as f64 * k).clamp(0.0, 255.0) as u8)
 }
 
-/// URI de datos (BMP) con el terreno del mundo, o `None` si la rejilla es vacía.
 pub fn fondo(m: &Mundo) -> Option<String> {
     let (cols, filas) = m.rejilla();
     let lado = mundo::TAMANO_CELDA as i64;
@@ -43,7 +38,6 @@ pub fn fondo(m: &Mundo) -> Option<String> {
             let (ci, fi) = (c as i64, f as i64);
             let clase = m.terreno_en(x, y).map_or(0, |t| t as i32);
             let h = altura(ci, fi);
-            // Sombreado de ladera con luz del noroeste, más un poco de claridad con la altura.
             let sombra = (1.0 + (altura(ci - 1, fi - 1) - altura(ci + 1, fi + 1)) * 60.0).clamp(0.7, 1.3) * (0.92 + 0.16 * h);
             let mut color = match clase {
                 1 => AGUA,
@@ -61,7 +55,6 @@ pub fn fondo(m: &Mundo) -> Option<String> {
             px[f * cols + c] = color;
         }
     }
-    // Ríos: cada tramo por Bresenham sobre las celdas.
     for r in m.rios() {
         for par in r.puntos.windows(2) {
             let (a, b) = (((par[0].x / lado), (par[0].y / lado)), ((par[1].x / lado), (par[1].y / lado)));
@@ -91,7 +84,6 @@ pub fn fondo(m: &Mundo) -> Option<String> {
     bmp_uri(cols, filas, &px.concat())
 }
 
-/// Celdas de un segmento entre dos celdas (Bresenham), extremos incluidos.
 fn linea(a: (i64, i64), b: (i64, i64)) -> Vec<(i64, i64)> {
     let (mut x, mut y) = a;
     let (dx, dy) = ((b.0 - a.0).abs(), -(b.1 - a.1).abs());

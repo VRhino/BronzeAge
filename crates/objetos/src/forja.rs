@@ -1,26 +1,15 @@
-//! La forja de la Armería (D1 y la forja en cualquier plaza, Objetos_Del_Heroe §3.4): una pieza de los tiers II a V con su receta. El plano y los crisoles
-//! salen de la mochila; los materiales y el impuesto los cobra el núcleo. La calidad se tira con el generador que pasa quien llama y multiplica todas
-//! las cifras de la pieza, que nace con id propio (D13).
-
 use crate::datos::{Catalogo, ReglasForja, CRISOL};
 use crate::inventario::{ErrorInventario, Forjada, Inventario, Pieza};
 use base::Rng;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorForja {
-    /// Al meter la pieza en la mochila (`NoCabe`: mochila llena).
     Inventario(ErrorInventario),
-    /// El objeto no está en el catálogo.
     Desconocido,
-    /// No tiene receta: no es arma ni armadura, o es de tier I.
     SinReceta,
-    /// La Facción de la plaza no tiene adoptada la tecnología de su metal.
     MetalCerrado,
-    /// Su tier pide una Era (`OBJETOS.forja.eraPorTier`) que el mundo no ha alcanzado (Objetos_Del_Heroe §3.4).
     EraCerrada,
-    /// No hay en la mochila un plano de su tier.
     SinPlano,
-    /// No hay en la mochila los crisoles de su tier.
     SinCrisoles,
 }
 
@@ -30,8 +19,6 @@ impl From<ErrorInventario> for ErrorForja {
     }
 }
 
-/// La pieza forjada de `objeto` con el id propio `id`, sin gastar nada: tira la calidad en el rango de su receta (los dos extremos dentro) con `rng` y multiplica sus cifras. Devuelve la pieza y la
-/// calidad que salió (en %). Es lo que [`forjar`] hace tras comprobar y gastar, y lo que usa quien da una pieza forjada sin plano ni crisoles (el equipo propio de un mercenario).
 pub(crate) fn forjar_pieza(cat: &Catalogo, objeto: &str, id: u64, rng: &mut Rng) -> Result<(Pieza, i64), ErrorForja> {
     let ficha = cat.objetos.get(objeto).ok_or(ErrorForja::Desconocido)?;
     let (combate, receta) = ficha.de_combate().and_then(|c| Some((c, c.forja.as_ref()?))).ok_or(ErrorForja::SinReceta)?;
@@ -40,10 +27,6 @@ pub(crate) fn forjar_pieza(cat: &Catalogo, objeto: &str, id: u64, rng: &mut Rng)
     Ok((Pieza { objeto: objeto.to_owned(), forjada: Some(Forjada { id, cifras: combate.cifras.por_calidad(calidad) }) }, calidad))
 }
 
-/// `forjar` el objeto con el id propio `id`, con el mundo en la Era de orden `era`: gasta de la mochila el plano y los crisoles, tira la calidad en el
-/// rango de la receta (los dos extremos dentro) y mete la pieza con sus cifras multiplicadas. Devuelve los materiales que cobra el núcleo, por recurso y
-/// en unidades, y la calidad que salió (en %, para el hecho `heroe.objeto_forjado`). Si algo se rechaza, no gasta nada ni tira el generador; los
-/// materiales y el impuesto los comprueba quien llama.
 pub fn forjar(mochila: &mut Inventario, cat: &Catalogo, objeto: &str, id: u64, era: u32, rng: &mut Rng, adoptada: impl Fn(&str) -> bool) -> Result<(Vec<(String, i64)>, i64), ErrorForja> {
     let ficha = cat.objetos.get(objeto).ok_or(ErrorForja::Desconocido)?;
     let (combate, receta) = ficha.de_combate().and_then(|c| Some((c, c.forja.as_ref()?))).ok_or(ErrorForja::SinReceta)?;
@@ -65,8 +48,6 @@ pub fn forjar(mochila: &mut Inventario, cat: &Catalogo, objeto: &str, id: u64, e
     Ok((receta.materiales.clone(), calidad))
 }
 
-/// El impuesto de forjar una pieza de `tier` (Objetos_Del_Heroe §3.4), en monedas: la base del tier con el recargo del grupo de quien forja,
-/// `base × (100 + recargo) / 100` (la misma Facción, sin recargo). `tier` es el de una pieza con receta, que tiene su base (comprobado al cargar).
 pub fn impuesto(r: &ReglasForja, tier: u8, recargo_pct: u32) -> i64 {
     let base = r.impuesto_por_tier.get(&tier).expect("una pieza con receta tiene su impuesto (comprobado al cargar)");
     base * (100 + i64::from(recargo_pct)) / 100
@@ -85,7 +66,6 @@ mod pruebas {
         m
     }
 
-    /// El `orden` de la última Era: no cierra ningún tier.
     const QUINTA: u32 = 5;
 
     fn todo_abierto(_: &str) -> bool {

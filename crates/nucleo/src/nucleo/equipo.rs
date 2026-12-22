@@ -1,18 +1,9 @@
-//! El equipo, la mochila y el almacén de objetos del héroe dentro del núcleo (Heroe_Y_Tropa §4.5; entradas 70 y 71): `equipar_objeto`, `desequipar_objeto`,
-//! `guardar_objeto` y `sacar_objeto`. Las reglas son del crate `objetos` (`Equipo::equipar`, `Equipo::quitar` e `Inventario::pasar`, que no cambian nada si
-//! rechazan); aquí están dónde se puede (D2 y D22), los rechazos, el hecho y el registro de cambios.
-//!
-//! - **Equipar y quitar** (D2): dentro de una plaza, un pueblo o un campamento; nunca en una columna, en una avanzada ni fuera del mundo, ni con una escuadra del
-//!   héroe reservada para una batalla.
-//! - **Guardar y sacar** (D22): con las reglas de acceso del almacén personal, el almacén de objetos está en su residencia y solo se usa estando dentro de ella.
-
 use super::*;
 use militar::heroe::Residencia;
 use militar::presencia::Ubicacion;
 use objetos::equipo::ErrorEquipo;
 use objetos::inventario::ErrorInventario;
 
-/// El rechazo de una regla de la mochila o del almacén de objetos; `lleno` es el del inventario al que iba la pieza.
 pub(super) fn rechazo_de_inventario(e: ErrorInventario, lleno: &'static str) -> (&'static str, &'static str) {
     use rechazos::*;
     match e {
@@ -47,7 +38,6 @@ impl Nucleo {
                 self.exigir_lugar_de_equipar(p, *heroe)?;
                 let h = &mut self.heroe_mut(*heroe).heroe;
                 h.equipo.equipar(&mut h.mochila, &mr.objetos, *casilla).map_err(|e| rechazo(rechazo_de_equipo(e)))?;
-                // El tablón donde está ofrecido enseña lo que lleva puesto.
                 self.tocar_tablon_de(*heroe);
                 self.emitir_propio(t, "heroe.equipo_cambiado", vec![], vec![("heroe", *heroe as i64)]);
             }
@@ -73,13 +63,11 @@ impl Nucleo {
         Ok(())
     }
 
-    /// D2: dentro de una plaza, un pueblo o un campamento, y sin ninguna escuadra reservada para una batalla.
     pub(super) fn exigir_lugar_de_equipar(&self, p: &Peticion, heroe: u64) -> Result<(), Respuesta> {
         self.autorizar_heroe(p, heroe, false)?;
         self.lugar_de_equipar(heroe)
     }
 
-    /// Lo de [`Nucleo::exigir_lugar_de_equipar`] que no depende de quién da la orden: el lugar y las escuadras reservadas del héroe.
     pub(in crate::nucleo) fn lugar_de_equipar(&self, heroe: u64) -> Result<(), Respuesta> {
         let (v, h) = (self.estado.version, &self.heroe(heroe).expect("existe").heroe);
         match h.presencia.ubicacion {
@@ -94,7 +82,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// D22: el almacén de objetos está en su residencia, y solo se usa estando dentro de ella (la plaza o el campamento donde reside).
     fn exigir_dentro_de_su_residencia(&self, p: &Peticion, heroe: u64) -> Result<(), Respuesta> {
         self.autorizar_heroe(p, heroe, false)?;
         let (v, h) = (self.estado.version, &self.heroe(heroe).expect("existe").heroe);
@@ -112,8 +99,6 @@ impl Nucleo {
 
 #[cfg(test)]
 mod pruebas {
-    //! Dónde se puede (D2 y D22) y cada rechazo, sobre un núcleo sin mundo: las piezas que aún no da ninguna orden (tienda, forja, botín) se meten a mano en la mochila. Las reglas
-    //! de cada pieza las prueba el crate `objetos`; la orden de punta a punta, `tests/heroes.rs`.
     use super::*;
     use crate::estado_militar::HeroeNucleo;
     use crate::{Ajustes, Arranque, Reglas, Resultado};
@@ -128,7 +113,6 @@ mod pruebas {
 
     const HEROE: u64 = 7;
 
-    /// Un héroe de la espada (armaduras media y pesada) dentro del campamento 0, donde reside, con esas piezas en su mochila, de la casilla 0 en adelante.
     fn nucleo(piezas: &[&str]) -> Nucleo {
         let reglas = Reglas::default();
         let rutas = Arc::new(Rutas::desde_grafo(&GrafoNavegacion::default()));
@@ -146,7 +130,6 @@ mod pruebas {
         &mut n.estado.militar.heroes.get_mut(&HEROE).unwrap().heroe
     }
 
-    /// La orden de ana: `Ok` si se acepta, el código si se rechaza.
     fn orden(n: &mut Nucleo, c: Comando) -> Result<(), &'static str> {
         static ID: AtomicU64 = AtomicU64::new(0);
         let r = n.aplicar_en(0, Peticion::nueva("ana", &format!("o{}", ID.fetch_add(1, Ordering::Relaxed)), c));
@@ -176,7 +159,6 @@ mod pruebas {
         assert_eq!(orden(&mut n, equipar(9)), Err(rechazos::INVENTARIO_CASILLA_VACIA));
         assert_eq!(orden(&mut n, equipar(1)), Ok(()), "la pesada, sí");
         assert_eq!(heroe(&mut n).equipo.casco, Some(Pieza::del_catalogo("casco_pesada_cobre")));
-        // Cambiar de arma es cambiar de clase: las dagas solo admiten la ligera, y el casco pesado y las cuatro piezas medias van a la mochila con la espada.
         assert_eq!(orden(&mut n, equipar(0)), Ok(()));
         let h = heroe(&mut n);
         assert_eq!((h.clase(&mr), h.equipo.casco.is_none(), h.equipo.torso.is_none(), h.equipo.montura.is_some()), ("dagas", true, true, true));
@@ -184,7 +166,6 @@ mod pruebas {
         assert_eq!(h.atributos(&mr), mr.objetos.clases["dagas"].atributos_base, "los atributos, los de la base nueva");
         assert_eq!(orden(&mut n, equipar(2)), Ok(()), "ahora la ligera, sí");
         assert_eq!(n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == "heroe.equipo_cambiado").count(), 3, "un hecho por cada orden aceptada");
-        // Con la mochila llena, lo que se quitaría se queda puesto (D17).
         heroe(&mut n).mochila = Inventario::vacio(0);
         assert_eq!(orden(&mut n, quitar(Hueco::Montura)), Err(rechazos::MOCHILA_LLENA));
         assert!(heroe(&mut n).equipo.montura.is_some());
@@ -229,13 +210,11 @@ mod pruebas {
         assert_eq!(orden(&mut n, sacar(5, 1)), Err(rechazos::INVENTARIO_CASILLA_VACIA));
         assert_eq!(orden(&mut n, sacar(1, 1)), Ok(()));
         assert_eq!(heroe(&mut n).mochila.casillas[&1].pieza.objeto, "dagas_cobre", "vuelve a la casilla libre más baja");
-        // Llenos: lo que no cabe se rechaza sin mover nada.
         heroe(&mut n).almacen_objetos = Inventario::vacio(1);
         heroe(&mut n).almacen_objetos.meter(&mr.objetos, Pieza::del_catalogo("plano_2"), 1).unwrap();
         assert_eq!(orden(&mut n, guardar(1, 1)), Err(rechazos::ALMACEN_OBJETOS_LLENO));
         heroe(&mut n).mochila = Inventario::vacio(0);
         assert_eq!(orden(&mut n, sacar(0, 1)), Err(rechazos::MOCHILA_LLENA));
-        // Fuera de su residencia, o sin ella, no hay almacén de objetos.
         heroe(&mut n).presencia.ubicacion = Ubicacion::Asentamiento(5);
         assert_eq!(orden(&mut n, sacar(0, 1)), Err(rechazos::ALMACEN_OBJETOS_FUERA_DE_TU_RESIDENCIA), "en una plaza donde no reside");
         heroe(&mut n).residencia = Some(Residencia::Asentamiento(5));

@@ -1,5 +1,3 @@
-//! `informe <entrada.json> <salida.html>`
-
 use std::process::ExitCode;
 
 fn ejecutar(entrada: &str, salida: &str) -> Result<(), String> {

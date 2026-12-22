@@ -1,7 +1,3 @@
-//! El consumo de las plazas con saciedad en el núcleo (Consumo_Y_Saciedad §2-§6): la población y, después, la guarnición comen de los básicos a partes iguales, la ración de
-//! la guarnición dividida por la saciedad de la plaza, y lo que comen cuenta en la tendencia «+N/min» de cada recurso. Sobre el artefacto de mundo real
-//! (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 use asentamiento::Recurso::{self, *};
 use asentamiento::datos::{por, razon, UNO};
@@ -16,13 +12,10 @@ use nucleo::{Ajustes, Arranque, Comando, Nucleo, Peticion, Reglas};
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 
-/// Ración de trigo por soldado y minuto de la prueba (la de las pruebas de guarnición de `heroes.rs`): con la de serie la Granja llenaba el almacén.
 const RACION: Mil = 4_000;
 
-/// Una plaza de «ana» con 30 soldados en guarnición (los leñadores que reclutó su héroe y puso en la guarnición) y 25 de milicia en la base del héroe, que no comen.
 fn plaza_con_guarnicion(m: &M) -> (Nucleo, u64) {
     let mut reglas = Reglas::default();
-    // Sin acoso ni anillo de bandidos: esto mide otra cosa.
     let b = &mut std::sync::Arc::make_mut(&mut reglas.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
     std::sync::Arc::make_mut(&mut reglas.economia.militar).militar.racion_por_soldado = RACION;
@@ -43,7 +36,6 @@ fn plaza_con_guarnicion(m: &M) -> (Nucleo, u64) {
     orden(&mut n, Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
     orden(&mut n, Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Asentamiento(a as u32)) });
     orden(&mut n, Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(a as u32) });
-    // Solo come la guarnición (2026-12-02): con un Barracón (cupo de 7 por héroe) los leñadores pasan de la base del héroe a la guarnición; la milicia se queda en la base y no come.
     orden(&mut n, Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
     orden(&mut n, Comando::DarRecursos { asentamiento: a, recurso: Madera, cantidad: 1_000_000 });
     orden(&mut n, Comando::AnadirEdificio { asentamiento: a, tipo: asentamiento::catalogo::Tipo::Barracon });
@@ -69,7 +61,6 @@ fn la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basi
         eprintln!("sin artefacto de mundo real: se omite");
         return;
     };
-    // Dos mundos idénticos hasta que a uno se le da carne: con trigo y carne la saciedad es 1,15; solo con trigo, 1.
     let ((mut sin, a), (mut con, _)) = (plaza_con_guarnicion(m), plaza_con_guarnicion(m));
     dar(&mut con, a, Carne, 1_000_000);
     dar(&mut sin, a, Trigo, 7_000_000);
@@ -84,9 +75,7 @@ fn la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basi
     sin.avanzar_hasta(t + MIN);
     con.avanzar_hasta(t + MIN);
     let (ts, tc) = (sin.economia(a).unwrap().tendencia, con.economia(a).unwrap().tendencia);
-    // Sin saciedad: población y guarnición comen su necesidad entera, toda de trigo.
     assert_eq!(ts.consumido[Trigo.indice()], base + racion);
-    // Con la carne, la saciedad es 1,15: la población y la guarnición comen una parte menos, mitad trigo y mitad carne (los dos básicos de la plaza).
     let saciedad = UNO + 150_000;
     let (poblacion, guarnicion) = (razon(base, saciedad), razon(racion, saciedad));
     let comida_de_carne = tc.consumido[Carne.indice()];
@@ -94,7 +83,6 @@ fn la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basi
     assert!((tc.consumido[Trigo.indice()] + comida_de_carne - (poblacion + guarnicion)).abs() <= 2, "y la otra mitad, de trigo");
     assert_eq!(carne_antes - con.economia(a).unwrap().almacen.disponible(Carne), comida_de_carne, "y sale del almacén");
     assert_eq!(tc.almacen[Carne.indice()], -comida_de_carne, "la tendencia de la carne es lo que se come");
-    // 2026-12-02: la tendencia guarda lo que comió cada uno, su necesidad y la saciedad, y la plaza lo enseña tal cual.
     assert_eq!((tc.necesidad_poblacion, tc.necesidad_guarnicion, tc.saciedad), (poblacion, guarnicion, saciedad));
     assert_eq!(tc.comida_poblacion[Carne.indice()] + tc.comida_guarnicion[Carne.indice()], comida_de_carne, "lo comido, repartido entre población y guarnición");
     assert_eq!(tc.comida_poblacion[Trigo.indice()] + tc.comida_guarnicion[Trigo.indice()], tc.consumido[Trigo.indice()]);
@@ -103,7 +91,6 @@ fn la_guarnicion_come_su_racion_dividida_por_la_saciedad_de_la_plaza_de_los_basi
     assert_eq!(dentro.comida_guarnicion.unwrap().por_id.values().sum::<i64>(), tc.comida_guarnicion.iter().sum::<i64>(), "lo que comió de verdad, no la previsión");
 }
 
-/// Heroe_Y_Tropa §12.1: la guarnición cobra al día un cuarto de lo que costó reclutarla (por soldado y banda), del oro de la plaza, repartido por minuto.
 #[test]
 fn la_guarnicion_cobra_su_sueldo_del_oro_de_la_plaza_un_cuarto_del_precio_de_reclutar_por_dia() {
     let Some(m) = mundo() else {
@@ -111,13 +98,11 @@ fn la_guarnicion_cobra_su_sueldo_del_oro_de_la_plaza_un_cuarto_del_precio_de_rec
         return;
     };
     let (mut n, a) = plaza_con_guarnicion(m);
-    // Oro de sobra para el día: si el almacén ya está lleno, la orden no cambia nada.
     let t = n.ahora();
     n.aplicar_en(t, Peticion::nueva("admin", "oro", Comando::DarRecursos { asentamiento: a, recurso: Oro, cantidad: 1_000_000 }).de_admin());
     assert_eq!(n.soldados_de_guarnicion(a), 30);
     let mut pagado = 0;
     for minuto in 0..24 * 60 {
-        // Con trigo de sobra cada minuto, para que nadie deserte de hambre en el día.
         let t = n.ahora();
         n.aplicar_en(t, Peticion::nueva("admin", &format!("trigo-{minuto}"), Comando::DarRecursos { asentamiento: a, recurso: Trigo, cantidad: 7_000_000 }).de_admin());
         n.avanzar_hasta(t + MIN);
@@ -126,8 +111,6 @@ fn la_guarnicion_cobra_su_sueldo_del_oro_de_la_plaza_un_cuarto_del_precio_de_rec
     assert_eq!(pagado, 30 * 1_000, "30 leñadores (banda 1: 4 de oro al reclutar) cobran 1 de oro cada uno al día");
 }
 
-/// 2026-11-10 (decisión del autor): con la carne pausada (`pausarConsumo`, del Gobernador o el Tesorero) ni la población ni la guarnición la comen: se queda entera en el almacén y el
-/// trigo pone lo que falta, igual que en el mundo sin carne. Reanudarla la devuelve a la mesa. Lo que no es un bien de consumo no se pausa, y lo pausado se ve dentro y en la plaza propia.
 #[test]
 fn con_la_carne_pausada_ni_la_poblacion_ni_la_guarnicion_la_comen_y_el_trigo_pone_lo_que_falta() {
     let Some(m) = mundo() else {
@@ -151,7 +134,6 @@ fn con_la_carne_pausada_ni_la_poblacion_ni_la_guarnicion_la_comen_y_el_trigo_pon
     assert_eq!(dentro.consumo_pausado, vec!["carne".to_owned()], "se ve dentro");
     assert_eq!(nucleo::proyeccion::propios::plaza_propia(&pausada, a, Default::default()).consumo_pausado, vec!["carne".to_owned()], "y en la plaza propia");
 
-    // Un minuto: con la carne pausada se come lo mismo que en el mundo sin carne, todo de trigo, y la carne no se mueve.
     let t = pausada.ahora();
     sin.avanzar_hasta(t + MIN);
     pausada.avanzar_hasta(t + MIN);
@@ -160,7 +142,6 @@ fn con_la_carne_pausada_ni_la_poblacion_ni_la_guarnicion_la_comen_y_el_trigo_pon
     assert_eq!(pausada.economia(a).unwrap().almacen.disponible(Carne), 1_000_000, "se queda entera para venderla");
     assert_eq!(tp.consumido[Trigo.indice()], ts.consumido[Trigo.indice()], "el trigo pone lo que pone sin carne");
 
-    // Reanudada, vuelve a comerse.
     let r = orden(&mut pausada, "p5", pausar(Carne, false));
     assert!(r.aceptada(), "{r:?}");
     let t = pausada.ahora();
@@ -169,7 +150,6 @@ fn con_la_carne_pausada_ni_la_poblacion_ni_la_guarnicion_la_comen_y_el_trigo_pon
     assert!(pausada.economia(a).unwrap().consumo_pausado.is_empty());
 }
 
-/// Economia_Construccion §9.2: el aceite de sésamo es un bien de consumo más, y `pausarConsumo` lo admite; lo pausado se ve dentro con su id de catálogo.
 #[test]
 fn el_aceite_de_sesamo_se_pausa_y_se_reanuda_como_los_demas_bienes() {
     let Some(m) = mundo() else {
@@ -189,8 +169,6 @@ fn el_aceite_de_sesamo_se_pausa_y_se_reanuda_como_los_demas_bienes() {
     assert!(n.economia(a).unwrap().consumo_pausado.is_empty());
 }
 
-/// Consumo_Y_Saciedad §4: el trigo se pausa como los demás bienes y entonces ni la población ni la guarnición lo comen; con otro básico se alimentan de él y sin nada más
-/// la plaza pasa hambre (sin red).
 #[test]
 fn con_el_trigo_pausado_ni_la_poblacion_ni_la_guarnicion_lo_comen() {
     let Some(m) = mundo() else {
@@ -212,20 +190,16 @@ fn con_el_trigo_pausado_ni_la_poblacion_ni_la_guarnicion_lo_comen() {
     let t = con_carne.ahora();
     con_carne.avanzar_hasta(t + MIN);
     sin_nada.avanzar_hasta(t + MIN);
-    // Solo con carne: único básico, la saciedad es 1,15 y ella pone toda la comida.
     let tc = con_carne.economia(a).unwrap().tendencia;
     assert_eq!(tc.consumido[Trigo.indice()], 0, "el trigo pausado no se toca");
     let esperado = razon(base, UNO + 150_000) + razon(racion, UNO + 150_000);
     assert!((tc.consumido[Carne.indice()] - esperado).abs() <= 2, "la carne pone toda la comida: {} frente a {esperado}", tc.consumido[Carne.indice()]);
-    // Sin nada más que comer, la población pasa hambre aunque el almacén tenga trigo.
     let e = sin_nada.economia(a).unwrap();
     assert_eq!(e.tendencia.consumido[Trigo.indice()], 0);
     let cobertura = e.poblacion.cobertura_instantanea(&Reglas::default().economia.datos.poblacion.alimentaria);
     assert_eq!(cobertura, 0, "sin red: no come nada y su cobertura instantánea es 0");
 }
 
-/// Economia_Construccion §9.2: la plaza enseña, a quien ve la nutrición, su política y desde cuándo se puede cambiar, el estado alimentario, las coberturas, el tramo de nutrición, la mortalidad,
-/// el umbral de recuperación y los multiplicadores. Con Austeridad la recaudación es 0,9 por la del tramo de nutrición; la plaza propia (`FACCION`) lo lleva igual.
 #[test]
 fn la_plaza_enseña_su_politica_alimentaria_su_estado_y_sus_multiplicadores() {
     let Some(m) = mundo() else {
@@ -233,8 +207,6 @@ fn la_plaza_enseña_su_politica_alimentaria_su_estado_y_sus_multiplicadores() {
         return;
     };
     let (mut n, a) = plaza_con_guarnicion(m);
-    // Granero lleno: la Granja de la plaza da 2/3 desde el 2026-12-17 y esto mide la cobertura de la política, no la falta de trigo.
-    // Con su ventana de cobertura (15 min) ya llena de minutos bien comidos.
     dar(&mut n, a, Recurso::Trigo, 3_000_000);
     let t = n.ahora();
     n.avanzar_hasta(t + 15 * MIN);
@@ -256,8 +228,6 @@ fn la_plaza_enseña_su_politica_alimentaria_su_estado_y_sus_multiplicadores() {
     assert_eq!((propia.politica_alimentaria, propia.multiplicador_recaudacion, propia.estado_alimentario), (p.politica_alimentaria, p.multiplicador_recaudacion, p.estado_alimentario));
 }
 
-/// La ventana del Estado del cliente (2026-12-07): la plaza enseña lo que pide su mantenimiento por minuto (una plaza sola es su capital: distancia 0) y su mano de obra, pesants
-/// (con lo que piden sus pueblos) y artesanos, como los calcula el paso de minuto. La plaza propia (`FACCION`) lo lleva igual.
 #[test]
 fn la_plaza_enseña_su_mantenimiento_y_su_mano_de_obra() {
     let Some(m) = mundo() else {
@@ -274,15 +244,13 @@ fn la_plaza_enseña_su_mantenimiento_y_su_mano_de_obra() {
         assert_eq!(enviado.por_id.get(r).copied(), Some(*x), "{r}: {enviado:?}");
     }
     let (mano, pueblos) = eco.mano_de_obra(datos);
-    let o = p.mano_de_obra.clone().unwrap();
+    let o = p.mano_de_obra.unwrap();
     assert_eq!((o.ratio_pesants, o.ratio_artesanos, o.requeridos_pesants, o.requeridos_pueblos, o.requeridos_artesanos), (mano.pesants, mano.artesanos, mano.requeridos_pesants, pueblos, mano.requeridos_artesanos));
     assert!(o.requeridos_pesants > 0 && o.ratio_pesants > 0 && o.ratio_pesants <= UNO, "{o:?}");
     let propia = nucleo::proyeccion::propios::plaza_propia(&n, a, Default::default());
     assert_eq!((propia.mantenimiento, propia.mano_de_obra), (p.mantenimiento, p.mano_de_obra));
 }
 
-/// La Extracción del cliente (2026-12-07): lo que darían sus Granjas y Leñeras con todos los pesants, con la densidad de cada parcela y la fertilidad de la zona. Por el ratio de
-/// pesants es lo que entra de verdad cada minuto (con el almacén sin llenar y sin pueblos que den lo mismo); el catálogo a secas daría de más.
 #[test]
 fn la_plaza_enseña_lo_que_rinde_su_extraccion_con_todos() {
     let Some(m) = mundo() else {
@@ -293,7 +261,7 @@ fn la_plaza_enseña_lo_que_rinde_su_extraccion_con_todos() {
     let p = nucleo::proyeccion::interior::asentamiento(&n, a).unwrap();
     let eco = &n.estado().asentamientos[&a].economia;
     let con_todos = p.extraccion_con_todos.clone().unwrap();
-    let ratio = p.mano_de_obra.clone().unwrap().ratio_pesants;
+    let ratio = p.mano_de_obra.unwrap().ratio_pesants;
     let mut vistos = 0;
     for (tipo, r) in [(asentamiento::catalogo::Tipo::Lenera, Madera), (asentamiento::catalogo::Tipo::Granja, Trigo)] {
         let activos: Vec<_> = eco.edificios.iter().filter(|e| e.activo() && e.tipo == tipo).collect();

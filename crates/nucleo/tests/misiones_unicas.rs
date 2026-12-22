@@ -1,6 +1,3 @@
-//! Las misiones únicas editables desde el admin (`fijar_misiones_unicas`): el catálogo vive en la partida, se cambia entero sin quitar ni cambiar de dueño ninguna, lo cumplido y lo reclamado
-//! siguen por id, lo nuevo se activa, el catálogo viaja en la foto y los textos propios llegan al cliente. Sobre el artefacto de mundo real; se omiten si no está.
-
 mod comun;
 use base::UNIDAD;
 use comun::real::{self, sitio_rico, M};
@@ -64,7 +61,6 @@ impl X {
     fn oro_personal(&self, h: u64) -> i64 {
         self.n.heroe(h).unwrap().almacen_personal.get(&asentamiento::Recurso::Oro).copied().unwrap_or(0)
     }
-    /// Un héroe de «ana» que ha salido del campamento: H1 cumplida.
     fn heroe_que_salio(&mut self) -> u64 {
         let h = self.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
         let escuadras = vec![self.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Granjeros).expect("nace con sus levas").id];
@@ -85,29 +81,24 @@ fn fijar_cambia_la_recompensa_que_cobra_quien_reclama_despues_y_conserva_lo_cump
     let h = x.heroe_que_salio();
     let d = Dueno::Heroe(h);
     let mut v = x.vigente();
-    // H1 pasa a dar 77 de oro; y una nueva al principio de la lista (los índices del catálogo se mueven: lo cumplido va por id), con texto propio.
     v["heroe"][0]["recompensas"] = json!([{ "tipo": "oro", "cantidad": 77 }]);
     v["heroe"].as_array_mut().unwrap().insert(0, json!({ "id": "HN", "condiciones": { "alijos": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 5 }], "titulo": "Nueva", "texto": "Haz algo" }));
     assert_eq!(x.rechazo("ana", Comando::FijarMisionesUnicas { catalogo: v.to_string() }), rechazos::NO_AUTORIZADO);
     assert!(x.fijar("admin", &v).aceptada());
     assert_eq!(x.fijar("admin", &v).resultado, Resultado::SinCambios, "el mismo catálogo no cambia nada");
-    // El endpoint devuelve lo fijado (la forma de la orden).
     assert_eq!(Unicas::desde(&x.vigente(), &x.n.estado().reglas.economia.militar).unwrap(), *x.n.estado().misiones.catalogo);
     assert_eq!(x.vigente()["heroe"][0]["id"], "HN");
     assert_eq!(x.vigente()["heroe"][1]["recompensas"], json!([{ "tipo": "oro", "cantidad": 77 }]));
-    // Lo cumplido sigue cumplido y la reclama con la recompensa nueva.
     assert_eq!(x.cumplidas(d), ["H1"]);
     let antes = x.oro_personal(h);
     x.ok("ana", reclamar(h, d, "H1"));
     assert_eq!(x.oro_personal(h), antes + 77 * UNIDAD);
     assert_eq!(x.rechazo("ana", reclamar(h, d, "H1")), rechazos::MISION_YA_RECLAMADA);
-    // La nueva está activa desde ya (sin previa) y lleva el texto propio al cliente; H3 (previa H1 cumplida) también.
     let vistas = nucleo::proyeccion::propios::misiones(&x.n, d);
     let hn = vistas.iter().find(|v| v.id == "HN").expect("HN activa");
     assert_eq!((hn.estado, hn.titulo.as_deref(), hn.texto.as_deref()), (pb::EstadoMision::MisionActiva as i32, Some("Nueva"), Some("Haz algo")));
     assert!(vistas.iter().all(|v| v.id == "HN" || (v.titulo.is_none() && v.texto.is_none())), "las del bloque no llevan textos");
     assert_eq!(x.rechazo("ana", reclamar(h, d, "HN")), rechazos::MISION_NO_CUMPLIDA);
-    // La foto conserva el catálogo y lo cumplido y lo reclamado.
     let bytes = x.n.estado().serializar();
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &x.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.misiones, x.n.estado().misiones);
@@ -125,11 +116,9 @@ fn un_catalogo_al_que_falta_un_id_o_que_cambia_un_dueno_o_no_vale_se_rechaza() {
         v
     };
     rechaza(&mut x, &quita("heroe", "H13"), rechazos::MISION_UNICAS_FALTA);
-    // H13 (sin previa) pasa de héroe a plaza: cambia de dueño.
     let mut cambia = quita("heroe", "H13");
     cambia["asentamiento"].as_array_mut().unwrap().push(json!({ "id": "H13", "condiciones": { "pueblos": 1 }, "participacion": 1 }));
     rechaza(&mut x, &cambia, rechazos::MISION_UNICAS_CAMBIA_DE_DUENO);
-    // Una nueva con el id de una recurrente, sin recompensa en una de héroe, con una previa que no existe o mal formada.
     let mut choca = v.clone();
     choca["faccion"].as_array_mut().unwrap().push(json!({ "id": "FG1", "condiciones": { "escuadrones": 1 }, "xp": 1 }));
     let recurrente = x.n.recurrentes().catalogo.misiones[0].id.clone();

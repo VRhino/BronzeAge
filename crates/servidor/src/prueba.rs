@@ -1,6 +1,3 @@
-//! Piezas para probar el servidor: autenticador, núcleo falso, cliente WebSocket, el cliente de ejemplo que juega solo por el contrato ([`ClienteDeEjemplo`]) y medición de rendimiento.
-//! Se queda en la librería (no solo en `tests/`) para que el ejemplo `rendimiento` y los bots puedan reutilizarlo.
-
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     net::SocketAddr,
@@ -23,10 +20,6 @@ use crate::nucleo::{
     Autenticador, ComandoSesion, Difusion, ErrorAcceso, Identidad, RelojCompartido, RolTecnico, SesionId,
 };
 
-// ───────────────────────────── Autenticador ─────────────────────────────
-
-/// Tokens: `ok:<cliente>` (Unity, admin web y bot; administrador de la partida), `mod:<cliente>` (solo admin web, moderador), `bot:<cliente>` (solo bot), `svc:<cliente>` (solo servidor de
-/// batalla), `caido` (servicio de acceso caído); cualquier otro es inválido.
 pub struct AutenticadorDePrueba;
 
 impl Autenticador for AutenticadorDePrueba {
@@ -47,8 +40,6 @@ impl Autenticador for AutenticadorDePrueba {
     }
 }
 
-// ───────────────────────────── Núcleo falso ─────────────────────────────
-
 struct SesionFalsa {
     cliente: String,
     difusion: mpsc::Sender<Difusion>,
@@ -60,15 +51,9 @@ struct Estado {
     sesiones: HashMap<SesionId, SesionFalsa>,
     vistos: HashSet<String>,
     ordenes: u64,
-    /// Los rectángulos de los `ComandoSesion::Vista` que han llegado, en orden.
     vistas: Vec<contrato::v1::Rectangulo>,
 }
 
-/// Núcleo de mentira: un único ámbito `HEROE:<cliente>` y una versión de mundo global.
-/// - `Conecta` → `Bienvenida` + `Foto` (o `Delta`/nada si `versiones_conocidas` lo permite: hasta 8 versiones de retraso hay deltas).
-/// - `Orden` → `Delta` y luego `ResultadoOrden` aceptada (versión +1). Reglas por `peticion_id`: `rechaza…` se rechaza,
-///   `lenta…` nunca se contesta (para probar el límite de pendientes), una repetida es `ORDEN_DUPLICADA`.
-/// - `Vista` → una `Foto` del ámbito VISTA. `partida_id == "inexistente"` → `partida_no_disponible`.
 #[derive(Clone)]
 pub struct NucleoFalso {
     pub comandos: mpsc::Sender<ComandoSesion>,
@@ -100,17 +85,16 @@ fn delta(cliente: &str, desde: u64, hasta: u64) -> Delta {
     }
 }
 
-/// Decide la reanudación del ámbito del héroe y deposita lo que corresponda en `tx`.
 fn reanudar(version: u64, cliente: &str, conocidas: &BTreeMap<String, u64>, tx: &mpsc::Sender<Difusion>) -> AmbitoSuscrito {
     let decision = match conocidas.get(&format!("HEROE:{cliente}")) {
         Some(&k) if k == version => DecisionReanudacion::ReanudaSinNovedad,
         Some(&k) if k < version && version - k <= 8 => {
-            let _ = tx.try_send(Difusion::Delta(delta(cliente, k, version)));
+            tx.try_send(Difusion::Delta(delta(cliente, k, version))).ok();
             DecisionReanudacion::ReanudaConDeltas
         }
         _ => {
             let foto = Foto { ambito: Some(ambito_heroe(cliente)), version, entidades: vec![heroe(cliente, version)], niebla: None };
-            let _ = tx.try_send(Difusion::Foto(foto));
+            tx.try_send(Difusion::Foto(foto)).ok();
             DecisionReanudacion::ReanudaConFoto
         }
     };
@@ -118,7 +102,6 @@ fn reanudar(version: u64, cliente: &str, conocidas: &BTreeMap<String, u64>, tx: 
 }
 
 impl NucleoFalso {
-    /// Los rectángulos de las vistas que han llegado al núcleo, en orden (para contar cuántas pasan).
     pub fn vistas(&self) -> Vec<contrato::v1::Rectangulo> {
         self.estado.lock().unwrap().vistas.clone()
     }
@@ -134,7 +117,7 @@ impl NucleoFalso {
                     ComandoSesion::Conecta { sesion, identidad, hola, difusion, respuesta } => {
                         if hola.partida_id == "inexistente" {
                             let err = ErrorSesion { codigo: "partida_no_disponible".into(), mensaje: "no existe".into(), fatal: true };
-                            let _ = respuesta.send(Err(err));
+                            respuesta.send(Err(err)).ok();
                             continue;
                         }
                         let amb = reanudar(e.version, &identidad.cliente_id, &hola.versiones_conocidas, &difusion);
@@ -147,7 +130,7 @@ impl NucleoFalso {
                             ..Default::default()
                         };
                         e.sesiones.insert(sesion, SesionFalsa { cliente: identidad.cliente_id, difusion });
-                        let _ = respuesta.send(Ok(b));
+                        respuesta.send(Ok(b)).ok();
                     }
                     ComandoSesion::Orden { sesion, orden } => {
                         e.ordenes += 1;
@@ -174,7 +157,6 @@ impl NucleoFalso {
                             }
                         } else {
                             e.version += 1;
-                            // Causalidad: la Delta se deposita ANTES que el resultado que la produjo.
                             if tx.try_send(Difusion::Delta(delta(&cliente, e.version - 1, e.version))).is_err() {
                                 e.sesiones.remove(&sesion);
                                 continue;
@@ -195,29 +177,29 @@ impl NucleoFalso {
                         if let Some(s) = e.sesiones.get(&sesion) {
                             let ambito = Ambito { tipo: AmbitoTipo::AmbitoVista as i32, id: String::new() };
                             let foto = Foto { ambito: Some(ambito), version: e.version, ..Default::default() };
-                            let _ = s.difusion.try_send(Difusion::Foto(foto));
+                            s.difusion.try_send(Difusion::Foto(foto)).ok();
                         }
                     }
                     ComandoSesion::Batalla { .. } => {}
                     ComandoSesion::Admin(crate::PeticionAdmin::Estado { respuesta }) => {
-                        let _ = respuesta.send(crate::EstadoNucleo { version: e.version, instante: reloj.reloj().mundo_ms });
+                        respuesta.send(crate::EstadoNucleo { version: e.version, instante: reloj.reloj().mundo_ms }).ok();
                     }
                     ComandoSesion::Admin(crate::PeticionAdmin::Respaldo { respuesta, .. }) => {
-                        let _ = respuesta.send(Err(std::io::Error::other("el núcleo falso no respalda")));
+                        respuesta.send(Err(std::io::Error::other("el núcleo falso no respalda"))).ok();
                     }
                     ComandoSesion::Admin(crate::PeticionAdmin::CatalogoMisiones { respuesta }) => {
-                        let _ = respuesta.send(r#"{"asentamiento":[],"faccion":[]}"#.to_owned());
+                        respuesta.send(r#"{"asentamiento":[],"faccion":[]}"#.to_owned()).ok();
                     }
                     ComandoSesion::Admin(crate::PeticionAdmin::MisionesUnicas { respuesta }) => {
-                        let _ = respuesta.send(r#"{"heroe":[],"asentamiento":[],"faccion":[]}"#.to_owned());
+                        respuesta.send(r#"{"heroe":[],"asentamiento":[],"faccion":[]}"#.to_owned()).ok();
                     }
                     ComandoSesion::Admin(crate::PeticionAdmin::Carga { respuesta, .. }) => {
-                        let _ = respuesta.send(r#"{"activo":false,"detalle":false,"ultima":null}"#.to_owned());
+                        respuesta.send(r#"{"activo":false,"detalle":false,"ultima":null}"#.to_owned()).ok();
                     }
                     ComandoSesion::Cronica { sesion, pedir } => {
                         if let Some(s) = e.sesiones.get(&sesion) {
                             let c = contrato::v1::Cronica { peticion_id: pedir.peticion_id, version: e.version, ..Default::default() };
-                            let _ = s.difusion.try_send(Difusion::Cronica(c));
+                            s.difusion.try_send(Difusion::Cronica(c)).ok();
                         }
                     }
                     ComandoSesion::Desconecta { sesion, .. } => {
@@ -238,7 +220,6 @@ impl NucleoFalso {
     pub fn ordenes_recibidas(&self) -> u64 {
         self.estado.lock().unwrap().ordenes
     }
-    /// Sube la versión del mundo y manda la `Delta` correspondiente a todas las sesiones (haya o no alguien conectado).
     pub fn difundir_delta(&self) -> u64 {
         let mut e = self.estado.lock().unwrap();
         e.version += 1;
@@ -247,8 +228,6 @@ impl NucleoFalso {
         v
     }
 }
-
-// ───────────────────────────── Cliente de prueba ─────────────────────────────
 
 pub fn hola(token: &str, cliente: TipoCliente) -> Hola {
     Hola {
@@ -261,12 +240,10 @@ pub fn hola(token: &str, cliente: TipoCliente) -> Hola {
     }
 }
 
-/// Cliente WebSocket de pruebas. `recibir` comprueba que la `secuencia` crece de uno en uno desde 1 (el invariante sin huecos).
 pub struct ClientePrueba {
     ws: WebSocketStream<MaybeTlsStream<TcpStream>>,
     ultima: u64,
     comprimir: bool,
-    /// Cuántas tramas recibidas venían comprimidas con zstd.
     pub tramas_zstd: u32,
 }
 
@@ -276,7 +253,6 @@ impl ClientePrueba {
         Self { ws, ultima: 0, comprimir: false, tramas_zstd: 0 }
     }
 
-    /// Conecta, manda el `Hola` y devuelve la `Bienvenida` (los tests de error usan `conectar` + `enviar`).
     pub async fn entrar(dir: SocketAddr, hola: Hola) -> (Self, Bienvenida) {
         let mut c = Self::conectar(dir).await;
         c.comprimir = hola.compresiones.iter().any(|x| x == "zstd");
@@ -294,7 +270,6 @@ impl ClientePrueba {
         self.ws.send(Message::Binary(bytes.into())).await.expect("enviar");
     }
 
-    /// Una trama vacía: decodifica como `MensajeDeCliente` sin cuerpo (inválido).
     pub async fn enviar_vacio(&mut self) {
         self.ws.send(Message::Binary(Vec::new().into())).await.expect("enviar");
     }
@@ -307,7 +282,6 @@ impl ClientePrueba {
         self.enviar(mc::Cuerpo::Ping(Ping { cliente_envio_ms })).await;
     }
 
-    /// Siguiente mensaje del servidor, o `None` si cerró. Falla la prueba si pasan 5 s o si hay un hueco de secuencia.
     pub async fn recibir(&mut self) -> Option<MensajeDeServidor> {
         loop {
             let m = timeout(Duration::from_secs(5), self.ws.next()).await.expect("tiempo agotado esperando al servidor");
@@ -335,29 +309,20 @@ impl ClientePrueba {
     }
 
     pub async fn cerrar(mut self) {
-        let _ = self.ws.close(None).await;
+        self.ws.close(None).await.ok();
     }
 }
 
-// ───────────────────────────── Cliente de ejemplo ─────────────────────────────
-
-/// Un cliente que habla **solo el contrato** (Protobuf sobre el WebSocket real): la guía para quien escriba el cliente web o el de Unity (`contratos/README.md`, «Cómo se escribe un
-/// cliente»). Guarda lo que tiene de cada ámbito en un [`Almacen`] y le aplica cada mensaje en el orden en que llega: la `Foto` sustituye el ámbito, la `Delta` se aplica sobre él (y tiene
-/// que empezar donde acabó la anterior), el `Revocado` lo borra. Una orden se da con [`ClienteDeEjemplo::ordenar`], que aplica todo lo que llega antes de su `ResultadoOrden` (la respuesta
-/// causal: cuando llega el resultado, el almacén ya tiene lo que la orden cambió).
 pub struct ClienteDeEjemplo {
     pub sesion: ClientePrueba,
     pub bienvenida: Bienvenida,
     pub almacen: Almacen,
-    /// Los avisos que llegaron (`reloj.cambiado`, `vista.*`...).
     pub avisos: Vec<contrato::v1::Aviso>,
-    /// Lo que llegó del canal de batalla (solo un servidor de batalla).
     pub batalla: Vec<contrato::v1::MensajeParaServidorDeBatalla>,
     peticiones: u64,
 }
 
 impl ClienteDeEjemplo {
-    /// Conecta con su `Hola` y aplica lo que el servidor manda tras la `Bienvenida`: un mensaje por cada ámbito que no reanuda sin novedad.
     pub async fn entrar(dir: SocketAddr, hola: Hola, almacen: Almacen) -> Self {
         let (sesion, bienvenida) = ClientePrueba::entrar(dir, hola).await;
         let pendientes = bienvenida.ambitos.iter().filter(|a| a.decision != DecisionReanudacion::ReanudaSinNovedad as i32).count();
@@ -368,7 +333,6 @@ impl ClienteDeEjemplo {
         c
     }
 
-    /// Recibe un mensaje y lo aplica; devuelve el resultado si era el de una orden.
     async fn recibir(&mut self) -> Option<ResultadoOrden> {
         match self.sesion.esperar().await.cuerpo.expect("un mensaje con cuerpo") {
             ms::Cuerpo::Resultado(r) => return Some(r),
@@ -380,7 +344,6 @@ impl ClienteDeEjemplo {
         None
     }
 
-    /// Da una orden y aplica lo que llega hasta su resultado.
     pub async fn ordenar(&mut self, cuerpo: contrato::v1::orden::Cuerpo) -> ResultadoOrden {
         self.peticiones += 1;
         let peticion_id = format!("{}-{}", self.bienvenida.sesion_id, self.peticiones);
@@ -393,15 +356,12 @@ impl ClienteDeEjemplo {
         }
     }
 
-    /// Como [`ClienteDeEjemplo::ordenar`], y falla si la orden no se aceptó.
     pub async fn aceptada(&mut self, cuerpo: contrato::v1::orden::Cuerpo) -> ResultadoOrden {
         let r = self.ordenar(cuerpo).await;
         assert_eq!(r.resultado, Resultado::OrdenAceptada as i32, "{r:?}");
         r
     }
 
-    /// Se pone al día con lo que el servidor ya le tiene preparado (lo que causaron las órdenes de otras sesiones): una orden vacía se rechaza (`orden.no_soportada`) y sale detrás de todo lo
-    /// anterior.
     pub async fn al_dia(&mut self) {
         self.peticiones += 1;
         let peticion_id = format!("{}-{}", self.bienvenida.sesion_id, self.peticiones);
@@ -409,7 +369,6 @@ impl ClienteDeEjemplo {
         while self.recibir().await.is_none() {}
     }
 
-    /// Mira una zona del mapa (`CambiarVista`, en milésimas de unidad) y aplica la `Foto` de su `VISTA`.
     pub async fn mirar(&mut self, min: contrato::v1::Punto, max: contrato::v1::Punto) {
         self.sesion.enviar(mc::Cuerpo::Vista(contrato::v1::CambiarVista { rectangulo: Some(contrato::v1::Rectangulo { min: Some(min), max: Some(max) }), ..Default::default() })).await;
         loop {
@@ -426,13 +385,10 @@ impl ClienteDeEjemplo {
     }
 }
 
-// ───────────────────────────── Rendimiento ─────────────────────────────
-
 #[derive(Debug)]
 pub struct Medicion {
     pub sesiones: usize,
     pub ordenes: u64,
-    /// Mensajes del servidor recibidos por los clientes (Delta + Resultado por orden).
     pub mensajes: u64,
     pub segundos: f64,
 }
@@ -443,8 +399,6 @@ impl Medicion {
     }
 }
 
-/// `sesiones` clientes simultáneos, cada uno manda `ordenes` órdenes en ráfagas de 16 y lee Delta+Resultado de cada una
-/// (verificando el orden causal y la secuencia). Levanta su propio servidor y núcleo falso en `127.0.0.1`.
 pub async fn medir_rendimiento(sesiones: usize, ordenes: usize) -> Medicion {
     use crate::{servir, Config};
     let reloj = RelojCompartido::nuevo(0);
@@ -460,7 +414,7 @@ pub async fn medir_rendimiento(sesiones: usize, ordenes: usize) -> Medicion {
         let listos = listos.clone();
         tareas.push(tokio::spawn(async move {
             let (mut c, _) = ClientePrueba::entrar(dir, hola(&format!("ok:c{i}"), TipoCliente::ClienteBot)).await;
-            c.esperar().await; // Foto
+            c.esperar().await;
             listos.wait().await;
             let mut recibidos = 0u64;
             let mut enviadas = 0;

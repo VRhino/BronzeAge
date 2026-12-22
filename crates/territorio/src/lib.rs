@@ -1,6 +1,3 @@
-//! Reglas puras de mundo y territorio (fase 6, Doc 1): zonas de influencia y fronteras, dónde se puede fundar y a qué
-//! parcela de bosque tiene derecho una Leñera. Sin estado ni reloj: el núcleo guarda el estado y llama a estas funciones.
-
 mod contorno;
 mod fundacion;
 mod parcelas;

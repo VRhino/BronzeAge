@@ -1,26 +1,17 @@
-//! Dónde se puede fundar (Doc 1.2, 1.7, 1.8) y el aviso de viabilidad.
-
 use crate::zona::Disco;
 use base::{Mil, Punto};
 
-/// Lo que el mundo dice del terreno en el punto (lo calcula quien tiene el artefacto).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Terreno {
     FueraDelMapa,
     Agua,
-    /// Tierra firme con más pendiente de la que deja fundar (`FUNDACION.pendienteMaximaParaFundar`): se pisa, no se funda.
     Empinado,
-    /// Tierra firme que no se puede pisar (río sin vado, pendiente): la plaza quedaría incomunicada.
     NoTransitable,
-    /// Tierra firme y pisable, pero en bosque cerrado (`FUNDACION.densidadBosqueMaximaParaFundar` o más): se cruza, no se funda.
     BosqueDenso,
-    /// Tierra firme y pisable, pero tan cerca del trazo de un río que la ciudad acabaría dentro del cauce que se ve (`ORILLA_RIO`, decisión del
-    /// autor del 2026-11-18).
     JuntoAlRio,
     Firme,
 }
 
-/// Por qué no se puede fundar. El código es estable (`RechazoOrden.codigo`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Motivo {
     FueraDelMapa,
@@ -32,7 +23,6 @@ pub enum Motivo {
     DentroDeZona,
     CercaDePlaza,
     CercaDeCampamento,
-    /// A menos de `FUNDACION.distanciaMinimaANodo` (12 u) de un nodo de recurso de cualquier tipo: al crecer la plaza lo taparía (decisión del autor del 2026-11-23).
     CercaDeNodo,
 }
 
@@ -55,16 +45,11 @@ impl Motivo {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DistanciasDeFundacion {
-    /// Entre plazas, de centro a centro (`FUNDACION.separacionPlazas`: 60).
     pub separacion_plazas: Mil,
-    /// A un campamento de mercenarios (`MERCENARIOS.radioExclusionFundar`: 60; a la distancia exacta sí se funda).
     pub exclusion_campamento: Mil,
-    /// Del centro de la plaza a cualquier nodo de recurso (`FUNDACION.distanciaMinimaANodo`: 12; a la distancia exacta sí se funda).
     pub distancia_nodo: Mil,
 }
 
-/// Valida un punto de fundación, en este orden: mapa, agua, paso, pendiente, bosque cerrado, zonas, plazas, campamentos, nodos. `plazas` son los discos
-/// vigentes de todas las plazas, de cualquier Facción (también la propia); `nodos`, las posiciones de todos los nodos de recurso del mundo.
 pub fn validar(p: Punto, terreno: Terreno, plazas: &[Disco], campamentos: impl IntoIterator<Item = Punto>, nodos: impl IntoIterator<Item = Punto>, d: &DistanciasDeFundacion) -> Result<(), Motivo> {
     match terreno {
         Terreno::FueraDelMapa => return Err(Motivo::FueraDelMapa),
@@ -92,11 +77,8 @@ pub fn validar(p: Punto, terreno: Terreno, plazas: &[Disco], campamentos: impl I
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Viabilidad {
-    /// Fundable, con bosque libre y piedra en la zona con la que nacería.
     Verde,
-    /// Fundable, pero le falta el bosque libre o la piedra.
     Ambar,
-    /// No es fundable.
     Rojo,
 }
 
@@ -131,16 +113,12 @@ mod pruebas {
     fn zona_y_separacion() {
         let plazas = [plaza(0, 0, 10_000, 1)];
         assert_eq!(validar(Punto::new(10_000, 0), Terreno::Firme, &plazas, [], [], &D), Err(Motivo::DentroDeZona));
-        // Fuera de la zona pero a menos de 30: la separación entre plazas manda.
         assert_eq!(validar(Punto::new(20_000, 0), Terreno::Firme, &plazas, [], [], &D), Err(Motivo::CercaDePlaza));
-        // A 30 exactos se funda.
         assert_eq!(validar(Punto::new(30_000, 0), Terreno::Firme, &plazas, [], [], &D), Ok(()));
     }
 
     #[test]
     fn una_zona_recortada_deja_hueco() {
-        // La plaza de nivel 5 (r 30) de la Facción 1 tiene encima otra de la Facción 2 (r 30) a 40: la frontera queda a 20,
-        // así que (25, 0) ya no es de la Facción 1 pero sí de la 2 (está a 15 de ella).
         let plazas = [plaza(0, 0, 30_000, 1), plaza(40_000, 0, 30_000, 2)];
         assert_eq!(validar(Punto::new(25_000, 0), Terreno::Firme, &plazas, [], [], &D), Err(Motivo::DentroDeZona));
     }
@@ -157,7 +135,6 @@ mod pruebas {
         let n = [Punto::new(0, 0), Punto::new(500_000, 0)];
         assert_eq!(validar(Punto::new(0, 11_999), Terreno::Firme, &[], [], n, &D), Err(Motivo::CercaDeNodo));
         assert_eq!(validar(Punto::new(0, 12_000), Terreno::Firme, &[], [], n, &D), Ok(()));
-        // El nodo se mira el último: la plaza y el campamento mandan antes.
         assert_eq!(validar(Punto::new(0, 0), Terreno::Firme, &[], [Punto::new(0, 0)], n, &D), Err(Motivo::CercaDeCampamento));
     }
 

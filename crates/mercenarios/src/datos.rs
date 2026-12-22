@@ -1,7 +1,3 @@
-//! Las cifras de los contratos. Fuente única: los bloques `MERCENARIOS_CONTRATO`, `TRABAJOS_MERCENARIOS`, `MEDALLAS_MERCENARIOS`, `MANDO_SEQUITO` y `LEALTAD_SEQUITO` de
-//! `Docs/Mechanics/Mercenarios_Por_Contrato.md`, incrustados en el binario. El oro y las distancias pasan a milésimas; las horas, a milisegundos de mundo; los porcentajes
-//! se quedan en enteros. Un id que no casa con su enum, o rangos y plazos fuera de orden, hacen fallar la carga.
-
 use crate::tipos::{ClaseObjetivo, Medalla, TipoOrden, Trabajo};
 use asentamiento::datos::{bloque_de, mil, texto_de_parametros_de};
 use base::{Instante, Mil, MS_POR_MINUTO};
@@ -13,12 +9,10 @@ pub const DOC: &str = include_str!("../../../Docs/Mechanics/Mercenarios_Por_Cont
 
 const MS_POR_HORA: Instante = 60 * MS_POR_MINUTO;
 
-/// Los bloques de parámetros del documento, para la identidad de las reglas.
 pub fn texto_de_parametros() -> String {
     texto_de_parametros_de(DOC)
 }
 
-/// Un plazo de contrato temporal (§5): sus días, su tarifa sobre el valor del mercenario y el renombre de terminarlo sin despido (§8.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Plazo {
     pub dias: u8,
@@ -26,30 +20,22 @@ pub struct Plazo {
     pub renombre: u32,
 }
 
-/// Un rango (§8.3), en orden: el índice + 1 es su número.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rango {
-    /// Su id (`a_sueldo`, `lanza`...), el que lleva el contrato 05.
     pub id: String,
-    /// Renombre con el que se alcanza.
     pub renombre: u32,
-    /// Escalón máximo de su licencia, la que limita el premio de rango (0: sin licencia).
     pub escalon: u8,
-    /// Multiplicador de su tarifa.
     pub tarifa_pct: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReglasRenombre {
-    /// El renombre de cumplir un `atacar` a unos bandidos, por nivel de su campamento (§8.2).
     pub atacar_bandidos_por_nivel: u32,
     pub defensa_ganada: u32,
     pub escolta_llegada: u32,
-    /// Por grado nuevo de una medalla: bronce, plata y oro.
     pub grado_medalla: [u32; 3],
 }
 
-/// La XP de Mando de cada actividad (§8.4).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct XpMando {
     pub batalla: u32,
@@ -62,22 +48,16 @@ pub struct XpMando {
     pub victoria_bandidos: u32,
 }
 
-/// La carrera de Mando del comandante (§8.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasMando {
-    /// (nivel desde el que rige, plazas del Séquito), en orden creciente: el primero es el nivel 1 y el último, el tope.
     pub plazas: Vec<(u8, u8)>,
-    /// Lo que cuesta pasar del nivel 1 al 2.
     pub coste_base: u32,
-    /// Lo que sube ese coste por cada nivel más.
     pub coste_por_nivel: u32,
     pub xp: XpMando,
 }
 
-/// La lealtad de cada pareja de comandante y mercenario (§8.5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasLealtad {
-    /// Cuánto antes del vencimiento del contrato personal se avisa al comandante (ms), de más a menos.
     pub avisos: Vec<Instante>,
     pub tope: u8,
     pub dia_de_servicio: u8,
@@ -86,84 +66,54 @@ pub struct ReglasLealtad {
     pub renovacion: u8,
     pub renovaciones_por_dia: u8,
     pub despido_anticipado: u8,
-    /// Lo que se queda retenido un mercenario al vencer su contrato personal, de la lealtad mínima a la máxima (ms): `retencionHoras.minima` y `retencionHoras.maxima`.
     pub retencion: (Instante, Instante),
-    /// (lealtad desde la que rige, descuento en %), en orden creciente: el primero es la lealtad 0.
     pub tramos: Vec<(u8, u8)>,
 }
 
-/// Cuántos mercenarios del motor nacen y cómo se llaman (`aparicion`, diseño «mercenarios al motor» paso 4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasAparicion {
-    /// Ofrecidos que ha de tener cada campamento: si baja, nace uno hasta volver a él.
     pub minimo: u32,
-    /// Ofrecidos que admite un campamento: si pasa, se retira el menos apto.
     pub maximo: u32,
-    /// Los que nacen de más en el campamento donde nace cada jugador humano.
     pub por_humano: u32,
-    /// Cada cuánto reintenta volver a su campamento el mercenario cuyo viaje se frustró (ms).
     pub reintento_vuelta: Instante,
-    /// De donde salen los nombres de quien nace.
     pub nombres: Vec<String>,
 }
 
-/// Una fila de `TRABAJOS_MERCENARIOS` (§4, §6.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FilaTrabajo {
     pub trabajo: Trabajo,
     pub objetivos: Vec<ClaseObjetivo>,
-    /// La orden con que entra; `None`: el de plaza entra sin orden.
     pub inicial: Option<TipoOrden>,
-    /// Las órdenes que admite después.
     pub admite: Vec<TipoOrden>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Datos {
-    /// En orden de días creciente.
     pub plazos: Vec<Plazo>,
     pub permanente_pct: u32,
-    /// Los días del plazo cuya tarifa se paga una vez al juramentar (`juramento.dias`: no es un plazo de la tabla, no se contrata ni se prorroga) y su porcentaje del valor del mercenario (`juramento.tarifaPct`).
     pub juramento_dias: u8,
     pub juramento_pct: u32,
-    /// Las monedas que paga el comandante por cada soldado que repone a una escuadra propia de un mercenario de su Séquito, por escalón de la tropa, del 1 al 5 (`reposicion.monedasPorSoldado`, §3.6).
     pub reposicion_por_soldado: [u32; 5],
-    /// La parte de la tarifa que se cobra en oro (`factorOroPct`, tanda 69: un cuarto).
     pub factor_oro_pct: u32,
-    /// Cuántas monedas del héroe vale un oro, para la tarifa en monedas (`monedasPorOro`, tanda 69).
     pub monedas_por_oro: u32,
-    /// Oro por nivel del héroe en el valor del mercenario (milésimas).
     pub oro_por_nivel: Mil,
-    /// Plazo de `atacar` (ms).
     pub plazo_orden: Instante,
-    /// Cada cuánto reintenta cumplir su orden el mercenario del motor cuando un paso no se pudo dar o su objetivo se mueve (ms).
     pub reintento_conducta: Instante,
-    /// Tras un despido, hasta cuándo no se recontrata en la misma Facción (ms).
     pub espera_recontrato: Instante,
-    /// Cuánto tiempo se puede valorar un contrato acabado (ms).
     pub valoracion: Instante,
-    /// Cuánto dura una propuesta de cesión sin contestar (ms).
     pub plazo_cesion: Instante,
     pub renombre: ReglasRenombre,
     pub buena_pct: u32,
     pub mala_pct: u32,
-    /// En orden de renombre creciente, el primero con 0.
     pub rangos: Vec<Rango>,
     pub leva_propia: Vec<Tropa>,
-    /// El nivel del héroe desde el que su equipo propio puede ser del tier II, III, IV y V (`equipoPropio.nivelesDeTier`): por debajo del primero, tier I.
     pub niveles_de_tier: Vec<u32>,
-    /// Cuánto tarda en decidirse la pieza que se elige al completar un contrato: pasado el plazo se pone sola la del peor hueco (`equipoPropio.eleccionHoras`, ms).
     pub eleccion_pieza: Instante,
-    /// Cuántas piezas, de huecos distintos, se ofrecen al elegir (`equipoPropio.eleccionPiezas`).
     pub eleccion_piezas: usize,
-    /// Cómo se reparten solos los puntos de atributo de un mercenario, por id de la clase de su arma: el peso de cada atributo, en el orden fuerza, destreza, armadura, vitalidad (`repartoAtributos`).
     pub reparto_atributos: BTreeMap<String, [u32; 4]>,
     pub aparicion: ReglasAparicion,
-    /// Cada cuánto reintenta seguir a su comandante el mercenario «Contigo» que no pudo (`contigo.reintentoMinutos`, ms).
     pub reintento_contigo: Instante,
-    /// Una fila por trabajo, en el orden de [`Trabajo::TODOS`].
     pub trabajos: Vec<FilaTrabajo>,
-    /// Umbrales de bronce, plata y oro, en el orden de [`Medalla::TODAS`].
     pub medallas: Vec<[u32; 3]>,
     pub mando: ReglasMando,
     pub lealtad: ReglasLealtad,
@@ -196,7 +146,6 @@ fn creciente(n: &[u32]) -> bool {
 }
 
 impl Datos {
-    /// Las cifras del documento incrustado. Un documento mal formado es un fallo de compilación de las reglas: entra en pánico.
     pub fn cargar() -> Self {
         Self::desde(DOC).unwrap_or_else(|e| panic!("parámetros de mercenarios: {e}"))
     }
@@ -274,28 +223,23 @@ impl Datos {
         })
     }
 
-    /// La fila de un trabajo.
     pub fn trabajo(&self, t: Trabajo) -> &FilaTrabajo {
         &self.trabajos[t as usize]
     }
 
-    /// El plazo temporal de esos días, si existe.
     pub fn plazo(&self, dias: u8) -> Option<&Plazo> {
         self.plazos.iter().find(|p| p.dias == dias)
     }
 
-    /// El tier más alto que su equipo propio puede tener a ese nivel del héroe (Mercenarios_Por_Contrato §3.7): I por debajo del primer umbral de `equipoPropio.nivelesDeTier`, y uno más por cada umbral alcanzado.
     pub fn tier_de_nivel(&self, nivel: u32) -> u8 {
         1 + u8::try_from(self.niveles_de_tier.iter().filter(|&&n| nivel >= n).count()).expect("pocos umbrales")
     }
 
-    /// Los umbrales de bronce, plata y oro de una medalla.
     pub fn umbrales(&self, m: Medalla) -> [u32; 3] {
         self.medallas[m as usize]
     }
 }
 
-/// El reparto de atributos por clase: cada una pesa algún atributo (si no, no habría a dónde mandar un punto).
 fn reparto_atributos(c: &Value) -> Result<BTreeMap<String, [u32; 4]>, String> {
     let clases = campo(c, "repartoAtributos")?.as_object().ok_or("«repartoAtributos» no es un objeto")?;
     clases
@@ -311,7 +255,6 @@ fn reparto_atributos(c: &Value) -> Result<BTreeMap<String, [u32; 4]>, String> {
         .collect()
 }
 
-/// La aparición: el máximo no baja del mínimo ni es cero, y hay con qué nombrar a quien nace.
 fn aparicion(c: &Value) -> Result<ReglasAparicion, String> {
     let nombres = lista(c, "aparicion.nombres")?.iter().map(|n| n.as_str().map(str::to_owned).ok_or("aparicion.nombres: un nombre no es un texto")).collect::<Result<Vec<_>, _>>()?;
     let (minimo, maximo) = (entero(c, "aparicion.minimoPorCampamento")?, entero(c, "aparicion.maximoPorCampamento")?);
@@ -321,7 +264,6 @@ fn aparicion(c: &Value) -> Result<ReglasAparicion, String> {
     Ok(ReglasAparicion { minimo, maximo, por_humano: entero(c, "aparicion.porJugadorHumano")?, reintento_vuelta: Instante::from(entero(c, "aparicion.reintentoVueltaMinutos")?) * MS_POR_MINUTO, nombres })
 }
 
-/// Una fila por trabajo, en el orden del enum: un id desconocido, uno repetido o uno que falta hacen fallar la carga.
 fn trabajos(v: &Value) -> Result<Vec<FilaTrabajo>, String> {
     let filas = v.as_array().ok_or("TRABAJOS_MERCENARIOS no es una lista")?;
     Trabajo::TODOS
@@ -350,7 +292,6 @@ fn trabajos(v: &Value) -> Result<Vec<FilaTrabajo>, String> {
         })
 }
 
-/// El Mando: los niveles que abren plaza han de empezar en el 1 y crecer, y las plazas, crecer también.
 fn mando(v: &Value) -> Result<ReglasMando, String> {
     let plazas = lista(v, "plazas")?
         .iter()
@@ -377,7 +318,6 @@ fn mando(v: &Value) -> Result<ReglasMando, String> {
     })
 }
 
-/// La lealtad: los avisos de más a menos horas y los tramos desde la lealtad 0, crecientes y sin pasar del tope; un descuento nunca pasa del 100 %.
 fn lealtad(v: &Value) -> Result<ReglasLealtad, String> {
     let byte = |k: &str| u8::try_from(entero(v, k)?).map_err(|_| format!("«{k}» pasa de 255"));
     let avisos = lista(v, "avisosHoras")?
@@ -413,7 +353,6 @@ fn lealtad(v: &Value) -> Result<ReglasLealtad, String> {
     })
 }
 
-/// Los umbrales de cada medalla, en el orden del enum, crecientes; las mismas reglas de ids que los trabajos.
 fn medallas(v: &Value) -> Result<Vec<[u32; 3]>, String> {
     let filas = v.as_array().ok_or("MEDALLAS_MERCENARIOS no es una lista")?;
     if let Some(id) = filas.iter().filter_map(|f| f.get("id").and_then(Value::as_str)).find(|id| Medalla::TODAS.iter().all(|m| m.id() != *id)) {
@@ -474,7 +413,6 @@ mod pruebas {
         assert!(Trabajo::TODOS.iter().all(|&t| d.trabajo(t).trabajo == t));
     }
 
-    /// El documento con una línea cambiada.
     fn con(de: &str, a: &str) -> String {
         assert!(DOC.contains(de), "el documento contiene «{de}»");
         DOC.replacen(de, a, 1)

@@ -26,8 +26,6 @@ fn guardar(a: &Almacen, n: u64) {
         .unwrap();
 }
 
-// Una foto válida puede cubrir segmentos que ya no están. Simular la pérdida
-// del tramo posterior sólo en una copia temporal antes de reabrir el escritor.
 fn preparar(dir: &Path, completa: bool, posterior: bool) {
     let mut a = Almacen::abrir(
         dir,

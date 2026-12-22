@@ -1,7 +1,3 @@
-//! La comida que el jugador de los batch de población, comercio y militar encarga a mano (tanda 69): la auto-construcción no propone los talleres de la
-//! comida (Economia_Construccion §5.3) ni sube las aldeas (§14.2). Aquí se decide qué toca; cada batch da la orden a su manera (al instante en el de población,
-//! con la orden del contrato en los del núcleo). Y se mide lo que quedó al final.
-
 use crate::armar::{metrica, r3, INFO};
 use crate::medidas::pct;
 use asentamiento::asentamiento::Asentamiento;
@@ -11,12 +7,8 @@ use asentamiento::pueblos::Pueblo;
 use asentamiento::Reglas;
 use informe::Metrica;
 
-/// Los talleres de la comida que se encargan, por orden: harina y pan del trigo. La quesera no: desde el 2026-11-11 la leche solo sale de la aldea ganadera, que estos batch no
-/// marcan. La bodega y la prensa piden los niveles 3 y 4 de la plaza, a los que estos batch no llegan, y aldeas de vid y de olivo.
 const TALLERES: [Tipo; 2] = [Tipo::Molino, Tipo::Horno];
 
-/// El taller de la comida que toca encargar: con la aldea de trigo activa (de ella sale el trigo de más), el primero de [`TALLERES`] que la plaza no tiene y que su nivel ya
-/// permite.
 pub fn taller_que_falta(a: &Asentamiento, r: &Reglas) -> Option<Tipo> {
     if !a.pueblos.iter().any(|p| p.es_aldea() && p.activo()) {
         return None;
@@ -24,17 +16,14 @@ pub fn taller_que_falta(a: &Asentamiento, r: &Reglas) -> Option<Tipo> {
     TALLERES.into_iter().find(|&t| a.edificios.en_cualquier_estado(t) == 0 && r.catalogo.tipo(t).nivel_construccion <= a.nivel_actual())
 }
 
-/// El molino al que aún no se le ha comprado su buey (`AsignarBuey`).
 pub fn molino_sin_buey(a: &Asentamiento) -> Option<u32> {
     a.edificios.iter().find(|e| e.tipo == Tipo::Molino && !e.buey).map(|e| e.id)
 }
 
-/// La aldea que toca subir de nivel: la activa, sin otra subida en curso y por debajo del nivel máximo.
 pub fn aldea_que_sube<'a>(a: &'a Asentamiento, r: &Reglas) -> Option<&'a Pueblo> {
     a.pueblos.iter().find(|p| p.es_aldea() && p.activo() && p.mejora.is_none() && p.nivel < r.pueblos.aldea.nivel_maximo())
 }
 
-/// Las aldeas y los talleres de la comida de las plazas al final de la corrida.
 pub fn metricas<'a>(plazas: impl Iterator<Item = &'a Asentamiento>) -> Vec<Metrica> {
     let (mut total, mut por_nivel, mut con_pan, mut bueyes) = (0, [0usize; 3], 0, 0);
     for a in plazas {

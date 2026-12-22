@@ -1,9 +1,5 @@
-//! El Mando del comandante (Mercenarios_Por_Contrato §8.4): su nivel y las plazas del Séquito que abre, a partir de su XP, y la XP de cada actividad. Reglas puras sobre
-//! [`ReglasMando`](crate::datos::ReglasMando).
-
 use crate::datos::ReglasMando;
 
-/// De qué clase es una batalla para la XP de Mando (§8.4): contra otra Facción, un asedio (contra una plaza) o contra bandidos.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ClaseBatalla {
     Facciones,
@@ -12,28 +8,23 @@ pub enum ClaseBatalla {
 }
 
 impl ReglasMando {
-    /// El nivel más alto de Mando.
     pub fn tope(&self) -> u8 {
         self.plazas.last().map_or(1, |p| p.0)
     }
 
-    /// La XP acumulada con la que se llega al `nivel` (el 1 es la de partida): `n` pasos de `costeBase + costePorNivel × (k − 1)`.
     pub fn xp_para_llegar(&self, nivel: u8) -> u32 {
         let pasos = u32::from(nivel.clamp(1, self.tope())) - 1;
         pasos * self.coste_base + self.coste_por_nivel * (pasos * pasos.saturating_sub(1) / 2)
     }
 
-    /// El nivel de Mando con esa XP, sin pasar del tope. Nunca baja porque la XP no baja.
     pub fn nivel(&self, xp: u32) -> u8 {
         (1..=self.tope()).take_while(|&n| self.xp_para_llegar(n) <= xp).last().unwrap_or(1)
     }
 
-    /// Las plazas del Séquito que abre ese nivel de Mando.
     pub fn plazas_de(&self, nivel: u8) -> usize {
         self.plazas.iter().take_while(|p| p.0 <= nivel).last().map_or(0, |p| usize::from(p.1))
     }
 
-    /// La XP de una batalla de esa clase, con la de la victoria de su bando si la ganó. La derrota conserva la base.
     pub fn xp_de_batalla(&self, clase: ClaseBatalla, victoria: bool) -> u32 {
         let x = &self.xp;
         let (base, extra) = match clase {
@@ -67,7 +58,6 @@ mod pruebas {
     fn el_nivel_sale_de_la_xp_y_no_pasa_del_cincuenta() {
         let m = Datos::cargar().mando;
         assert_eq!(m.tope(), 50);
-        // Justo antes y justo en cada umbral que abre plaza, y los de en medio.
         for (xp, nivel) in [(0, 1), (99, 1), (100, 2), (1_619, 9), (1_620, 10), (7_919, 24), (7_920, 25), (28_419, 49), (28_420, 50), (1_000_000, 50)] {
             assert_eq!(m.nivel(xp), nivel, "con {xp} XP");
         }

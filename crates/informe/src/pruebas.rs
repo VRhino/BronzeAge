@@ -33,10 +33,8 @@ fn semaforo_limite_nulo_es_sin_limite() {
 
 #[test]
 fn semaforo_margen_por_defecto_es_el_20_por_ciento_del_limite() {
-    // límite 30 → margen 6: 25 queda a 5 (ámbar), 24 queda a 6 (rojo)
     assert_eq!(sem(Some(30.0), None, Some(25.0), None), Semaforo::Ambar);
     assert_eq!(sem(Some(30.0), None, Some(24.0), None), Semaforo::Rojo);
-    // por arriba, con el límite superior
     assert_eq!(sem(None, Some(10.0), Some(11.0), None), Semaforo::Ambar);
     assert_eq!(sem(None, Some(10.0), Some(12.5), None), Semaforo::Rojo);
 }
@@ -60,7 +58,6 @@ fn semaforo_sin_esperado_o_sin_medido() {
     assert_eq!(sem(None, None, None, None), Semaforo::SinDato);
 }
 
-/// El SVG no debe llevar números rotos (NaN o infinitos).
 fn sin_numeros_rotos(h: &str) -> bool {
     !["NaN", "inf\"", "inf,", "inf<", "inf "].iter().any(|p| h.contains(p))
 }

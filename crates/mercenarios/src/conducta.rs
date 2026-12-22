@@ -1,90 +1,60 @@
-//! La conducta del mercenario que crea el motor, sin cuenta ni jugador detrás (Mercenarios_Por_Contrato §3.1; diseño «mercenarios al motor», paso 4): funciones puras que deciden y
-//! que el núcleo aplica. Cuántos faltan en un tablón para llegar al mínimo, quién sobra cuando pasa del máximo, el nombre de quien nace qué paso toca para cumplir su orden (`paso`) y qué tropa lleva al salir con su comandante (`que_lleva`).
-
 use crate::tipos::{Objetivo, TipoOrden};
 
-/// Lo que mide qué tan apto es un ofrecido del tablón para quedarse cuando sobran.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Aptitud {
     pub heroe: u64,
     pub nivel: u32,
-    /// Soldados que lleva, de todas sus escuadras.
     pub tropa: i64,
     pub renombre: u32,
 }
 
-/// Cuántos han de nacer para que el tablón tenga `minimo` ofrecidos.
 pub fn faltan(ofrecidos: usize, minimo: usize) -> usize {
     minimo.saturating_sub(ofrecidos)
 }
 
-/// Quién sobra para que queden `maximo`: los menos aptos, el peor primero. El menos apto es el de menor nivel; a igual nivel, el de menos tropa; luego, el de menos renombre; y a lo demás igual, el
-/// más antiguo (el de id menor: los ids salen de un contador que solo crece).
 pub fn sobran(ofrecidos: &[Aptitud], maximo: usize) -> Vec<u64> {
     let mut de_peor_a_mejor = ofrecidos.to_vec();
     de_peor_a_mejor.sort_by_key(|a| (a.nivel, a.tropa, a.renombre, a.heroe));
     de_peor_a_mejor.iter().take(ofrecidos.len().saturating_sub(maximo)).map(|a| a.heroe).collect()
 }
 
-/// El nombre de quien nace: el de la lista que toca a `k` (un número bien mezclado que da el núcleo) y, si alguien lo lleva ya, el primero de «nombre 2», «nombre 3»... que esté libre.
 pub fn nombre(nombres: &[String], k: u64, en_uso: impl Fn(&str) -> bool) -> String {
     let base = &nombres[(k % nombres.len() as u64) as usize];
     std::iter::once(base.clone()).chain((2..).map(|n| format!("{base} {n}"))).find(|x| !en_uso(x)).expect("la cuenta no se acaba")
 }
 
-/// Dónde está el mercenario respecto de lo que le han mandado.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Sitio {
-    /// En el mapa, con su columna.
     Mapa,
-    /// Dentro del lugar donde ha de estar para cumplir la orden (la plaza o el pueblo que guarda, el lugar donde se reúne la convocatoria a la que se une).
     EnSuObjetivo,
-    /// Dentro de otro lugar (su campamento, una plaza, un pueblo...), de donde ha de salir antes de nada.
     EnOtroLugar,
 }
 
-/// Lo que el núcleo averigua del mundo para que [`paso`] decida: la orden vigente y dónde está él respecto de su objetivo.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Vista {
     pub tipo: TipoOrden,
     pub objetivo: Objetivo,
     pub sitio: Sitio,
-    /// Su columna está donde el paso siguiente se puede dar: a la puerta del lugar al que va a entrar o donde va a dejar su tropa, a tiro de lo que va a atacar, junto al ejército al que se une.
     pub al_alcance: bool,
-    /// Su columna marcha.
     pub en_marcha: bool,
-    /// Su objetivo se mueve (un ejército, una caravana en ruta): marchar a donde está ahora llega tarde.
     pub objetivo_en_marcha: bool,
-    /// Lleva tropa que dejar en una guarnición o ceder a una escolta.
     pub tropa_libre: bool,
-    /// La caravana que escolta está parada en su plaza de origen (`guardar` caravana: entra en ella desde dentro de la plaza; en ruta, la alcanza).
     pub caravana_parada: bool,
-    /// Ya va dentro de lo que acompaña (`unirse`, `guardar` una caravana).
     pub unido: bool,
 }
 
-/// Lo que toca hacer ahora para cumplir la orden (Mercenarios_Por_Contrato §6.1, diseño «mercenarios al motor» paso 7).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Paso {
-    /// Nada: ya está donde debe, o la orden no es suya (`unirse` a su comandante lo hace el Séquito).
     Nada,
-    /// Sale del lugar donde está al mapa.
     Salir,
-    /// Marcha hacia su objetivo.
     Marchar,
-    /// Entra en el lugar que guarda, o donde se reúne lo que acompaña.
     Entrar,
-    /// Deja su tropa en la guarnición del pueblo o de la avanzada que guarda.
     Guarnecer,
-    /// Entra en la caravana que escolta, con su columna entera: desde la plaza de su origen o, en ruta, a `radioEncuentro` de ella.
     Escoltar,
-    /// Se une a la convocatoria o al ejército.
     Unirse,
-    /// Ataca, una vez.
     Atacar,
 }
 
-/// El paso que toca a quien tiene esa orden, según dónde está. Sin estado del núcleo: cada aviso o cita lo vuelve a preguntar.
 pub fn paso(v: &Vista) -> Paso {
     use Objetivo::*;
     use TipoOrden::*;
@@ -94,14 +64,12 @@ pub fn paso(v: &Vista) -> Paso {
     if v.sitio == Sitio::EnOtroLugar {
         return Paso::Salir;
     }
-    // Ir hasta el lugar y entrar: de lo que ha de guardar dentro o de donde se reúne lo que acompaña.
     let hasta_dentro = |dentro: Paso| match (v.sitio, v.al_alcance, v.en_marcha) {
         (Sitio::EnSuObjetivo, ..) => dentro,
         (_, true, _) => Paso::Entrar,
         (_, false, true) => Paso::Nada,
         (_, false, false) => Paso::Marchar,
     };
-    // Ir hasta quedar al alcance, sin entrar, y hacer `alli`: lo que sigue a su objetivo lo vuelve a apuntar en cada aviso.
     let hasta_el_alcance = |alli: Paso| match (v.al_alcance, v.objetivo_en_marcha, v.en_marcha) {
         (true, ..) => alli,
         (false, true, _) => Paso::Marchar,
@@ -125,20 +93,15 @@ pub fn paso(v: &Vista) -> Paso {
     }
 }
 
-/// Una escuadra que un mercenario puede sacar de su campamento: lo que hace falta para elegir con cuáles sale.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Candidata {
     pub id: u64,
-    /// El escalón de su tropa: lo que más pesa al elegir.
     pub escalon: u8,
     pub cantidad: i64,
-    /// Lo que gasta de su Liderazgo.
     pub coste: i64,
 }
 
-/// Las escuadras con las que sale un mercenario del Séquito con su comandante («Contigo»): las de su loadout fijado (`fijado`: sus ids, en su orden) que puede sacar o, sin él, las que quepan en su
-/// `liderazgo`, de más escalón a menos, a igual escalón las de más soldados y luego las de id menor. Se llena sin pasarse: una que no cabe no corta a las de detrás.
-// shortcut: voraz, no la mejor combinación posible; basta mientras el coste va por escalón y el poder sube con él, y se mejora si un Liderazgo justo deja huecos que se noten.
+// shortcut: voraz y no la mejor combinación posible, mejorarlo si un Liderazgo justo deja huecos que se noten.
 pub fn que_lleva(candidatas: &[Candidata], liderazgo: i64, fijado: Option<&[u64]>) -> Vec<u64> {
     if let Some(ids) = fijado {
         return ids.iter().copied().filter(|id| candidatas.iter().any(|c| c.id == *id)).collect();
@@ -192,7 +155,6 @@ mod pruebas {
         assert_eq!(sobran(&[a(7, 2, 10, 5), a(3, 2, 10, 5), a(9, 2, 10, 5)], 2), [3], "el más antiguo, el de id menor");
     }
 
-    /// Una vista de quien guarda la plaza 7 desde el mapa, lejos, quieto y con tropa; cada prueba cambia lo que le importa.
     fn vista(tipo: TipoOrden, objetivo: Objetivo) -> Vista {
         Vista { tipo, objetivo, sitio: Sitio::Mapa, al_alcance: false, en_marcha: false, objetivo_en_marcha: false, tropa_libre: true, caravana_parada: false, unido: false }
     }
@@ -285,12 +247,10 @@ mod pruebas {
 
     #[test]
     fn lleva_lo_mejor_que_cabe_en_su_liderazgo_y_lo_que_no_cabe_no_corta_a_las_de_detras() {
-        // Costes 10, 6, 4 y 3; liderazgo 14: la de más escalón (10), no cabe la de 6 (16), sí la de 4 (14) y ya no la de 3.
         let c = [candidata(1, 1, 30, 3), candidata(2, 3, 20, 10), candidata(3, 2, 25, 6), candidata(4, 2, 10, 4)];
         assert_eq!(que_lleva(&c, 14, None), [2, 4]);
         assert_eq!(que_lleva(&c, 100, None), [2, 3, 4, 1], "con Liderazgo de sobra, todas, de más escalón a menos");
         assert_eq!(que_lleva(&c, 2, None), Vec::<u64>::new(), "ninguna cabe");
-        // A igual escalón, la de más soldados y, a igual, la de id menor.
         let iguales = [candidata(9, 2, 10, 4), candidata(5, 2, 10, 4), candidata(7, 2, 12, 4)];
         assert_eq!(que_lleva(&iguales, 8, None), [7, 5]);
     }

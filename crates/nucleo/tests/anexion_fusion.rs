@@ -1,9 +1,3 @@
-//! La anexión, la fusión, el traslado de una Facción y los títulos de prestigio en el núcleo (sistema 5, tanda 5F; Diplomacia_Facciones §5.7, §6 y §7): proponer, contestar y retirar con sus
-//! rechazos y su revalidación (quién puede, una sola pendiente, la caducidad, el Rey que ya no es el que propuso, la batalla abierta); el traslado de ciudadanos, columnas, plazas,
-//! relaciones, propuestas, memoria, reputación y tecnologías sin perder ni duplicar nada; los trueques que siguen y ya no mueven la reputación (Q5); quien ya no puede estar dentro y sale; los
-//! títulos con su cadencia, su Gran Rey y su crónica; la foto `BAN33` (hoy `BAN42`) y el determinismo. Casos de `typescript-final:src/session/__tests__/{comandosAnexion,comandosFusion}.test.ts` y
-//! `engine/__tests__/eventosDominioTitulos.test.ts`. Las pruebas con plazas usan el artefacto de mundo real y se omiten si no está.
-
 mod comun;
 
 use asentamiento::Recurso;
@@ -37,7 +31,6 @@ fn codigo(r: &Respuesta) -> &'static str {
     }
 }
 
-/// Un núcleo con su contador de peticiones.
 struct E {
     n: Nucleo,
     k: u64,
@@ -50,7 +43,6 @@ impl E {
     fn ord(&mut self, actor: &str, c: Comando) -> Respuesta {
         self.k += 1;
         let p = Peticion::nueva(actor, &format!("o{}", self.k), c);
-        // Las órdenes de plaza de quien mandaba antes del sistema 5 van como administración (andamiaje de 5E, `comun::mandaba`).
         let p = if actor == "admin" || comun::mandaba(&self.n, actor, &p.comando) { p.de_admin() } else { p };
         let t = self.n.ahora();
         self.n.aplicar_en(t, p)
@@ -60,7 +52,6 @@ impl E {
         assert!(r.aceptada(), "{r:?}");
         r
     }
-    /// Un rechazo que no deja rastro: ni versión, ni hash, ni ids gastados.
     fn no(&mut self, actor: &str, c: Comando) -> &'static str {
         let antes = (self.n.version(), self.n.hash_estado(), self.n.estado().siguiente_id);
         let r = self.ord(actor, c);
@@ -71,7 +62,6 @@ impl E {
         let t = self.n.ahora() + ms;
         self.n.avanzar_hasta(t);
     }
-    /// La columna de la cuenta (su héroe de campo es ciudadano de la Facción y, si es el primero, su Rey): (columna, héroe).
     fn columna(&mut self, cuenta: &str, faccion: u32, p: Punto) -> (u64, u64) {
         let t = self.n.ahora();
         let id = self.n.crear_ejercito(t, cuenta, faccion, p, 500, 350_000).unwrap();
@@ -104,7 +94,6 @@ fn dato(e: &nucleo::EventoNucleo, k: &str) -> i64 {
     e.dato(k).unwrap_or_else(|| panic!("{} no lleva «{k}»", e.codigo))
 }
 
-/// Facciones 1..=n con una columna cada una (cuentas `c1`...`cn`); sus héroes de campo son sus Reyes.
 fn facciones(n: u32) -> E {
     let mut e = E::de(nucleo(60, 5));
     for f in 1..=n {
@@ -113,14 +102,11 @@ fn facciones(n: u32) -> E {
     e
 }
 
-// ───────────────────────────── 1. La anexión ─────────────────────────────
-
 #[test]
 fn una_anexion_se_propone_se_rechaza_se_retira_y_caduca_con_sus_rechazos() {
     let mut e = facciones(3);
     let (r1, r2, r3) = (e.rey(1), e.rey(2), e.rey(3));
     let propone = |heroe: u64, absorbente: u32, absorbida: u32| Comando::ProponerAnexion { heroe, absorbente, absorbida };
-    // La propone la autoridad diplomática de la absorbente (Rey o Embajador), a otra que existe, con Rey y que no es vasalla de una tercera.
     assert_eq!(e.no("c2", propone(r2, 1, 2)), rechazos::NO_AUTORIZADO, "el Rey de F2 no habla por F1");
     assert_eq!(e.no("c1", propone(r1, 1, 1)), rechazos::RELACION_CONSIGO_MISMA);
     assert_eq!(e.no("c1", propone(r1, 1, 9)), rechazos::FACCION_NO_EXISTE);
@@ -133,20 +119,17 @@ fn una_anexion_se_propone_se_rechaza_se_retira_y_caduca_con_sus_rechazos() {
     let h = &e.hechos("diplomacia.anexion_propuesta")[0];
     assert_eq!((dato(h, "propuesta"), dato(h, "faccionA"), dato(h, "faccionB"), h.facciones.clone()), (propuesta as i64, 3, 2, vec![2, 3]));
     assert_eq!(e.no("c2", propone(r2, 2, 3)), rechazos::DIPLOMACIA_YA_PENDIENTE, "una sola pendiente por par, en cualquier sentido");
-    // Contesta el Rey de la absorbida, nadie más; una propuesta de otra clase no vale.
     assert_eq!(e.no("c3", Comando::ResponderAnexion { heroe: r3, propuesta, aceptar: true }), rechazos::NO_AUTORIZADO);
     assert_eq!(e.no("c2", Comando::ResponderFusion { heroe: r2, propuesta, aceptar: true }), rechazos::DIPLOMACIA_PROPUESTA_DESCONOCIDA, "no es de fusión");
     assert_eq!(e.no("c2", Comando::ResponderAnexion { heroe: r2, propuesta: 9_999, aceptar: true }), rechazos::DIPLOMACIA_PROPUESTA_DESCONOCIDA);
     e.ok("c2", Comando::ResponderAnexion { heroe: r2, propuesta, aceptar: false });
     assert!(e.n.propuesta(propuesta).is_none() && e.n.faccion(2).is_some(), "rechazar la quita y no pasa nada más");
     assert_eq!(e.hechos("diplomacia.anexion_rechazada").len(), 1);
-    // Retirar: la autoridad de la absorbente, mientras siga vigente.
     let p = e.ok("c3", propone(r3, 3, 2)).creadas[0];
     assert_eq!(e.no("c2", Comando::RetirarAnexion { heroe: r2, propuesta: p }), rechazos::NO_AUTORIZADO);
     e.ok("c3", Comando::RetirarAnexion { heroe: r3, propuesta: p });
     assert_eq!(e.hechos("diplomacia.anexion_retirada").len(), 1);
     assert_eq!(e.no("c3", Comando::RetirarAnexion { heroe: r3, propuesta: p }), rechazos::DIPLOMACIA_PROPUESTA_DESCONOCIDA);
-    // La caducada no se contesta y no deja nada en la cola.
     let p = e.ok("c3", propone(r3, 3, 2)).creadas[0];
     e.avanzar(3 * DIA);
     assert_eq!(e.no("c2", Comando::ResponderAnexion { heroe: r2, propuesta: p, aceptar: true }), rechazos::DIPLOMACIA_PROPUESTA_CADUCADA);
@@ -156,12 +139,10 @@ fn una_anexion_se_propone_se_rechaza_se_retira_y_caduca_con_sus_rechazos() {
 
 #[test]
 fn la_anexion_pasa_ciudadanos_columnas_vasallas_y_propuestas_y_rompe_lo_demas_sin_reputacion() {
-    // F2 (beto) absorbida por F1: F2 tiene otro ciudadano (dora), es señora de F4 con tributo, aliada de F3 y F5 le propone una alianza; F5 también se la propone a F1.
     let mut e = facciones(5);
     let (_, dora) = e.columna("dora", 2, c(25, 3));
     let vasallaje = e.relacion("c2", 2, "c4", 4, true);
     let (r5, r1, r2) = (e.rey(5), e.rey(1), e.rey(2));
-    // Las propuestas de F5 se abren antes de la alianza de F2 con F3: con una alianza activa F2 está en su tope de alianzas (tanda 69 §13) y no podría recibirlas.
     let a_f2 = e.ok("c5", Comando::ProponerRelacion { heroe: r5, a: 5, b: 2, vasallaje: false, tributo: None }).creadas[0];
     let a_f1 = e.ok("c5", Comando::ProponerRelacion { heroe: r5, a: 5, b: 1, vasallaje: false, tributo: None }).creadas[0];
     let alianza = e.relacion("c2", 2, "c3", 3, false);
@@ -172,13 +153,11 @@ fn la_anexion_pasa_ciudadanos_columnas_vasallas_y_propuestas_y_rompe_lo_demas_si
 
     e.anexion("c1", 1, "c2", 2);
     let t = e.n.ahora();
-    // F2 desaparece; sus ciudadanos, en su orden, al final de los de F1, que conserva su Rey, su experiencia y su nombre.
     assert!(e.n.faccion(2).is_none() && !e.existe_en_admin(Clase::Faccion, 2), "F2 ya no existe (sale con QUITA)");
     let f1 = e.n.faccion(1).unwrap();
     assert_eq!((f1.ciudadanos.clone(), f1.rey, f1.experiencia), (vec![r1, r2, dora], Some(r1), xp1));
     assert!([r2, dora].iter().all(|&h| e.n.heroe(h).unwrap().faccion == Some(1)));
     assert!(columnas_f2.iter().all(|&x| e.n.ejercito(x).unwrap().columna.faccion == Some(1)), "sus columnas son de F1");
-    // El vasallaje pasa a F1 (mismo id y tributo); la alianza con F3 se rompe sin reputación; la propuesta a F2 se descarta y la de F1 sigue.
     let v = e.n.relacion_activa(1, 4).unwrap();
     assert_eq!((v.id, v.a, v.b, v.tributo.map(|x| x.cantidad_por_minuto)), (vasallaje, 1, 4, Some(2_000)));
     assert!(!e.n.relacion_politica(alianza).unwrap().activa() && e.n.relacion(1, 3).is_none());
@@ -186,24 +165,18 @@ fn la_anexion_pasa_ciudadanos_columnas_vasallas_y_propuestas_y_rompe_lo_demas_si
     assert_eq!(e.n.estado().comercio.reputacion[&3].alianzas(), 0, "el ritmo de F3 ya no cuenta la alianza");
     assert!(e.n.propuesta(a_f2).is_none() && e.n.propuesta(a_f1).is_some());
     assert!(!e.n.estado().comercio.reputacion.contains_key(&2) && !e.n.estado().tecnologia.por_faccion.contains_key(&2), "la reputación y las tecnologías de F2 se pierden");
-    // F2 descubrió los escudos ligeros (por la administración): la descubridora pasa a F1, que la recoge (decisión técnica 13 del sistema 6).
     let escudos = e.n.estado().reglas.economia.tecnologia.buscar("escudos_ligeros").unwrap();
     assert_eq!(e.n.tecnologia().primeros[escudos as usize].map(|p| p.faccion), Some(1));
     assert!(!e.n.tiene_tecnologia(1, "escudos_ligeros"), "en la anexión, las de la absorbida se pierden");
-    // El hecho y la crónica.
     let h = &e.hechos("diplomacia.anexion")[0];
     assert_eq!((dato(h, "faccionA"), dato(h, "faccionB"), h.en), (1, 2, t));
     let cronica: Vec<_> = e.hechos("cronica.entrada").into_iter().filter(|x| x.valores.iter().any(|(k, v)| *k == "tipo" && *v == nucleo::Dato::Texto("diplomacia.anexion".into()))).collect();
     assert_eq!(cronica.len(), 1);
-    // La propuesta que se aceptó ya no está.
     assert_eq!(e.no("c2", Comando::ResponderAnexion { heroe: r2, propuesta: 1, aceptar: true }), rechazos::DIPLOMACIA_PROPUESTA_DESCONOCIDA);
 }
 
-// ───────────────────────────── 2. La fusión ─────────────────────────────
-
 #[test]
 fn la_anexion_rompe_los_acuerdos_comerciales_de_la_absorbida_y_avisa_a_la_otra() {
-    // F2 tiene acuerdo comercial con F3; F1 absorbe a F2: el acuerdo no pasa a F1, se rompe con su hecho y F3 deja de comerciar con ella.
     let mut e = facciones(3);
     let (r2, r3) = (e.rey(2), e.rey(3));
     let p = e.ok("c2", Comando::ProponerAcuerdoComercial { heroe: r2, a: 2, b: 3 }).creadas[0];
@@ -227,10 +200,8 @@ fn la_fusion_hace_nacer_una_faccion_con_su_nombre_su_rey_el_sigilo_de_a_y_lo_may
     assert_eq!(e.no("c1", propone(r1, "   ", r2)), rechazos::FACCION_NOMBRE_VACIO);
     let tercera = e.n.faccion(3).unwrap().nombre.to_uppercase();
     assert_eq!(e.no("c1", propone(r1, &tercera, r2)), rechazos::FACCION_NOMBRE_DUPLICADO, "sin mirar mayúsculas");
-    // El mismo tope que crear una Facción: 32 caracteres, recortado, sin caracteres de control.
     assert_eq!(e.no("c1", propone(r1, &"x".repeat(33), r2)), rechazos::FACCION_NOMBRE_LARGO);
     assert_eq!(e.no("c1", propone(r1, "Ar\tgos", r2)), rechazos::FACCION_NOMBRE_CONTROL);
-    // El Rey de A ya no es quien la propuso: su consentimiento no vale.
     let p = e.ok("c1", propone(r1, " Argos ", r2)).creadas[0];
     assert_eq!(e.no("c2", Comando::ProponerFusion { heroe: r2, a: 2, b: 1, nombre: "Otra".into(), rey: r1 }), rechazos::DIPLOMACIA_YA_PENDIENTE);
     e.ok("c1", Comando::AsignarRey { heroe: r1, faccion: 1, designado: ana2 });
@@ -238,7 +209,6 @@ fn la_fusion_hace_nacer_una_faccion_con_su_nombre_su_rey_el_sigilo_de_a_y_lo_may
     e.ok("ana2", Comando::AsignarRey { heroe: ana2, faccion: 1, designado: r1 });
     assert_eq!(e.no("ana2", Comando::RetirarFusion { heroe: ana2, propuesta: p }), rechazos::NO_AUTORIZADO, "retira el Rey de A");
 
-    // Lo de cada una: F2 con más experiencia (nivel 4), F1 con mejor reputación (+6 por liberar a su vasalla F4), y una tecnología cada una.
     e.ok("admin", Comando::FijarNivelFaccion { faccion: 2, nivel: 4 });
     let v = e.relacion("c1", 1, "c4", 4, true);
     e.ok("c1", Comando::RomperRelacion { heroe: r1, relacion: v, iniciador: 1 });
@@ -267,7 +237,6 @@ fn la_fusion_hace_nacer_una_faccion_con_su_nombre_su_rey_el_sigilo_de_a_y_lo_may
 
 #[test]
 fn el_id_de_una_faccion_que_desaparece_no_se_vuelve_a_dar() {
-    // F1 absorbe a F3, la de id mayor, que no deja nada que la nombre; la Facción que nace de la fusión de F1 y F2 no es la «3».
     let mut e = facciones(3);
     e.anexion("c1", 1, "c3", 3);
     let (r1, r2) = (e.rey(1), e.rey(2));
@@ -276,9 +245,6 @@ fn el_id_de_una_faccion_que_desaparece_no_se_vuelve_a_dar() {
     assert_eq!((c, e.n.estado().politica.mayor_desaparecida), (4, 3));
 }
 
-// ───────────────────────────── 3. Con plazas ─────────────────────────────
-
-/// Dos Facciones con una plaza cada una cerca del campamento 0 (F1 en A, F2 en B), sin bandidos que molesten y sin mantenimiento por distancia a la capital (se mide el traslado, no la distancia).
 fn dos_plazas(m: &comun::real::M) -> (E, u64, u64) {
     let mut reglas = Reglas::default();
     let b = &mut std::sync::Arc::make_mut(&mut reglas.economia.combate).bandidos;
@@ -293,8 +259,6 @@ fn dos_plazas(m: &comun::real::M) -> (E, u64, u64) {
     (e, a, b)
 }
 
-/// Todo lo que el traslado no puede perder ni duplicar, sin las Facciones ni las versiones: héroes con sus escuadras, almacén personal, carro, residencia y dónde están; columnas con sus
-/// participantes, escuadras, carro, víveres y plan; plazas con su economía; flota, trueques y Caravanas de Fundación.
 fn conservado(e: &Estado) -> String {
     let heroes: Vec<_> = e.militar.heroes.values().map(|h| (h.heroe.id, &h.heroe.escuadras, &h.almacen_personal, &h.carro, h.heroe.residencia, h.heroe.presencia.ubicacion, h.columna)).collect();
     let columnas: Vec<_> = e.ejercitos.values().map(|x| (x.id, &x.columna.participantes, &x.columna.escuadras, &x.columna.carga, x.columna.viveres, &x.plan, &x.caravanas_adjuntas)).collect();
@@ -307,10 +271,8 @@ fn conservado(e: &Estado) -> String {
 fn la_anexion_con_plazas_no_pierde_ni_duplica_nada_y_los_trueques_siguen_sin_mover_la_reputacion() {
     let m = con_mundo!();
     let (mut e, a, b) = dos_plazas(m);
-    // beto gobierna B: la plaza se va a F1 con sus cargos locales (5E).
     let beto = e.rey(2);
     comun::gobierna(&mut e.n, b, beto);
-    // Un trueque activo entre las dos (Q5) y una Caravana de Fundación de una columna de F2.
     let tr = e.ok("ana", Comando::ProponerTrueque { a, b, lineas_a: vec![(Recurso::Madera, 50_000)], lineas_b: vec![(Recurso::Piedra, 30_000)] }).creadas[0];
     e.ok("beto", Comando::AceptarTrueque { acuerdo: tr });
     let pb = e.n.estado().asentamientos[&b].posicion;
@@ -325,7 +287,6 @@ fn la_anexion_con_plazas_no_pierde_ni_duplica_nada_y_los_trueques_siguen_sin_mov
     let t = e.n.ahora();
     assert_eq!(conservado(e.n.estado()), antes, "el traslado no pierde ni duplica ninguna entidad, recurso, tropa ni héroe");
     assert_eq!(e.n.faccion(1).unwrap().ciudadanos, ciudadanos, "los mismos héroes, sin repetir");
-    // La plaza B es de F1 desde ahora (la capital de F1 sigue siendo A), con su residente y su zona; la Caravana de Fundación y la columna de dora son de F1.
     let pb = &e.n.estado().asentamientos[&b];
     assert_eq!((pb.faccion, pb.de_la_faccion_desde, pb.resto_tributo), (1, t, 0));
     assert_eq!(e.n.plazas_de(1).map(|x| x.id).collect::<Vec<_>>(), vec![a, b]);
@@ -333,7 +294,6 @@ fn la_anexion_con_plazas_no_pierde_ni_duplica_nada_y_los_trueques_siguen_sin_mov
     assert!(e.n.estado().asentamientos[&b].cargos.es_titular(asentamiento::Cargo::Gobernador, beto), "beto sigue de Gobernador de B: es ciudadano de F1 y reside en ella");
     assert!(e.n.estado().fundacion.caravanas.values().all(|k| k.faccion == Some(1)));
     assert_eq!(e.n.ejercito(col).unwrap().columna.faccion, Some(1));
-    // La memoria de F2 se funde en la de F1: lo explorado por F2 lo conoce F1; F2 ya no tiene memoria.
     let mem = &e.n.estado().memoria;
     assert!(!mem.exploracion.contains_key(&2) && !mem.fichas.contains_key(&2));
     if let Some(x) = explorado_f2 {
@@ -341,7 +301,6 @@ fn la_anexion_con_plazas_no_pierde_ni_duplica_nada_y_los_trueques_siguen_sin_mov
         assert!(x.bytes().iter().zip(f1.bytes()).all(|(o, d)| o & !d == 0), "lo explorado por F2 está en F1");
     }
     assert!(!mem.fichas.get(&1).is_some_and(|f| f.contains_key(&nucleo::memoria::Sitio::Plaza(b))), "F1 no recuerda como ajena una plaza suya");
-    // El trueque sigue entre las dos plazas, ahora de la misma Facción: al vencer sin entregas no penaliza a nadie (Q5).
     assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Activo);
     let n0 = e.hechos("reputacion.cambio").len();
     e.n.avanzar_hasta(vence);
@@ -354,9 +313,7 @@ fn la_anexion_con_plazas_no_pierde_ni_duplica_nada_y_los_trueques_siguen_sin_mov
 #[test]
 fn no_se_acepta_con_una_batalla_abierta_y_quien_ya_no_puede_estar_dentro_sale() {
     let m = con_mundo!();
-    // F3 (gus), aliada de F2 y en guerra con F1, está dentro de la plaza B. F2 se deja anexionar por F1: gus está dentro de una plaza de su enemiga y sale al mapa.
     let (mut e, _a, b) = dos_plazas(m);
-    // El Rey de F2 fundó B y entró al fundarla: fuera, para que el asedio no le encierre en la batalla.
     comun::fundador_sale(&mut e.n, b);
     let pb = e.n.estado().asentamientos[&b].posicion;
     let (_, gus) = e.columna("gus", 3, pb);
@@ -365,7 +322,6 @@ fn no_se_acepta_con_una_batalla_abierta_y_quien_ya_no_puede_estar_dentro_sale() 
     e.ok("gus", Comando::DeclararGuerra { heroe: r3, a: 3, b: 1 });
     e.ok("gus", Comando::Guarnecer { asentamiento: b, heroe: gus });
     assert_eq!(e.n.heroe(gus).unwrap().heroe.presencia.ubicacion, Ubicacion::Asentamiento(b as u32));
-    // Una batalla abierta de alguna de las dos: F4 asedia la plaza B.
     let (r1, r2) = (e.rey(1), e.rey(2));
     let p = e.ok("ana", Comando::ProponerAnexion { heroe: r1, absorbente: 1, absorbida: 2 }).creadas[0];
     e.avanzar_hasta_que_se_pueda(b);
@@ -375,7 +331,6 @@ fn no_se_acepta_con_una_batalla_abierta_y_quien_ya_no_puede_estar_dentro_sale() 
     e.ok("hugo", Comando::Atacar { heroe: h4, objetivo: ObjetivoAtaque::Asentamiento(b), declara_guerra: true });
     assert!(e.n.batallas().any(|x| x.activa(e.n.ahora())), "el asedio es una batalla con convocatoria");
     assert_eq!(e.no("beto", Comando::ResponderAnexion { heroe: r2, propuesta: p, aceptar: true }), rechazos::DIPLOMACIA_BATALLA_ABIERTA);
-    // Rechazar sí se puede; y sin batalla, aceptar.
     let (mut e, _a, b) = dos_plazas(m);
     let pb = e.n.estado().asentamientos[&b].posicion;
     let (_, gus) = e.columna("gus", 3, pb);
@@ -389,13 +344,10 @@ fn no_se_acepta_con_una_batalla_abierta_y_quien_ya_no_puede_estar_dentro_sale() 
     assert_eq!(dato(&h, "motivo"), 2, "sale con el motivo de la conquista, `cambia_de_dueno` (5F-9)");
 }
 
-/// 5F-3 (decisión del autor, 2026-10-25): tampoco se acepta si un héroe de alguna de las dos combate en una batalla abierta de otros, incorporado a ella (cambiaría de Facción a mitad de la
-/// batalla). Una vez acabada, sí.
 #[test]
 fn no_se_acepta_si_un_heroe_de_las_dos_combate_incorporado_en_una_batalla_ajena() {
     let m = con_mundo!();
     let (mut e, _a, _b) = dos_plazas(m);
-    // F3 (gus) tiene la plaza C y es aliada de F2; dora, de F2, está dentro de C. F4 (hugo) asedia C y dora se une a la defensa.
     let pc = comun::real::sitio_rico(&e.n, &m.0, 0, 3);
     let c = comun::real::fundar(&mut e.n, "gus", 3, pc);
     e.relacion("beto", 2, "gus", 3, false);
@@ -414,7 +366,6 @@ fn no_se_acepta_si_un_heroe_de_las_dos_combate_incorporado_en_una_batalla_ajena(
     e.ok("dora", Comando::UnirseABatalla { heroe: dora, batalla: id, lado: None, escuadras: vec![] });
     assert!(e.n.batalla(id).unwrap().heroes_que_combaten().any(|h| h == dora), "dora combate incorporada");
     assert_eq!(e.no("beto", Comando::ResponderAnexion { heroe: r2, propuesta: p, aceptar: true }), rechazos::DIPLOMACIA_BATALLA_ABIERTA);
-    // Con la batalla acabada, se acepta.
     let fin = e.n.batalla(id).unwrap().expira_en.max(e.n.batalla(id).unwrap().convocatoria_hasta.unwrap_or(0));
     e.n.avanzar_hasta(fin + MIN);
     assert!(!e.n.batallas().any(|x| x.activa(e.n.ahora())), "la batalla acabó");
@@ -429,13 +380,10 @@ impl E {
     }
 }
 
-// ───────────────────────────── 4. Los títulos ─────────────────────────────
-
 #[test]
 fn los_titulos_nacen_a_su_cadencia_cambian_de_manos_y_el_gran_rey_sale_de_la_liga() {
     let m = con_mundo!();
     let (mut e, a, b) = dos_plazas(m);
-    // Nadie los arma sin que pase algo; pasa algo y vencen a los diez minutos (TITULOS.cadenciaMinutos), con un solo plazo para todo el mundo.
     let armado = e.n.estado().titulos_en.expect("lo armó lo que pasó al fundar");
     e.n.avanzar_hasta(armado);
     let nacen: Vec<String> = e.hechos("titulo.nace").iter().map(|h| h.valores.iter().find(|(k, _)| *k == "titulo").map(|(_, v)| format!("{v:?}")).unwrap()).collect();
@@ -446,14 +394,12 @@ fn los_titulos_nacen_a_su_cadencia_cambian_de_manos_y_el_gran_rey_sale_de_la_lig
     assert!(e.existe_en_admin(Clase::Titulo, TituloId::FaccionMasGrande.indice()) && !e.existe_en_admin(Clase::Titulo, TituloId::GranRey.indice()));
     let titulos_en_cola = |e: &E| e.n.estado().cola.volcar().into_iter().filter(|ev| e.n.estado().generaciones.es_vigente(ev.clave)).filter(|ev| format!("{:?}", ev.carga) == "Titulos").count();
     assert!(titulos_en_cola(&e) <= 1);
-    // F2 vasalla de F1: una Liga con su Gran Rey.
     e.relacion("ana", 1, "beto", 2, true);
     let liga = &e.n.ligas()[0];
     assert_eq!((liga.miembros.clone(), liga.gran_rey), (vec![1, 2], Some(1)));
     e.avanzar(10 * MIN);
     assert_eq!(e.hechos("titulo.nace").len(), 4, "nace el Gran Rey");
     assert_eq!(e.n.titulos().iter().find(|x| x.id == TituloId::GranRey).map(|x| x.poseedor), Some(1));
-    // La señora absorbe a su vasalla: con dos plazas, F1 es la más grande; el vasallaje termina y el Gran Rey desaparece sin cantar nada.
     e.anexion("ana", 1, "beto", 2);
     e.avanzar(10 * MIN);
     let grande = e.n.titulos().iter().find(|x| x.id == TituloId::FaccionMasGrande).copied().unwrap();
@@ -462,15 +408,11 @@ fn los_titulos_nacen_a_su_cadencia_cambian_de_manos_y_el_gran_rey_sale_de_la_lig
     let cambios = e.hechos("titulo.cambia_manos");
     assert!(cambios.iter().all(|h| dato(h, "faccion") == 1 && dato(h, "faccionAnterior") == 2), "{cambios:?}");
     let _ = (a, b);
-    // La crónica canta cada título que nace o cambia de manos.
     let cantados = e.hechos("cronica.entrada").into_iter().filter(|x| x.valores.iter().any(|(k, v)| *k == "tipo" && matches!(v, nucleo::Dato::Texto(t) if t.starts_with("titulo.")))).count();
     assert_eq!(cantados, e.hechos("titulo.nace").len() + cambios.len());
-    // Sin nada que pase en el mundo no se rearma: un mundo sin Facciones no tiene plazo.
     let quieto = E::de(nucleo(5, 5));
     assert_eq!(quieto.n.estado().titulos_en, None);
 }
-
-// ───────────────────────────── 5. Foto y determinismo ─────────────────────────────
 
 fn guion(e: &mut E, paso: &dyn Fn(&mut E, Instante)) {
     let (r1, r2, r3, r4) = (e.rey(1), e.rey(2), e.rey(3), e.rey(4));
@@ -507,21 +449,16 @@ fn la_anexion_y_la_fusion_son_deterministas_y_los_titulos_viajan_en_la_foto_ban3
     assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap_or_else(|e| panic!("{e}"));
     assert_eq!((s.politica.clone(), s.titulos_en, s.hash()), (normal.n.estado().politica.clone(), normal.n.estado().titulos_en, normal.n.hash_estado()));
-    // Los títulos y su plazo mueven el hash.
     let mut otro = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     otro.politica.titulos[0].valor += 1;
     assert_ne!(otro.hash(), s.hash());
     let mut otro = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     otro.titulos_en = otro.titulos_en.map_or(Some(1), |t| Some(t + 1));
     assert_ne!(otro.hash(), s.hash());
-    // En la cola, a lo sumo un plazo de títulos; nada por Facción, propuesta o relación.
     let citas: Vec<String> = normal.n.estado().cola.volcar().into_iter().filter(|ev| normal.n.estado().generaciones.es_vigente(ev.clave)).map(|ev| format!("{:?}", ev.carga)).collect();
     assert!(citas.iter().filter(|c| *c == "Titulos").count() <= 1 && citas.iter().all(|c| !c.contains("Propuesta") && !c.contains("Relacion")), "{citas:?}");
 }
 
-// ───────────────────────────── 6. Coste ─────────────────────────────
-
-/// El coste de una fusión grande: dos Facciones con miles de columnas y ciudadanos (en release, `cargo test --release -p nucleo --test anexion_fusion coste -- --ignored --nocapture`).
 #[test]
 #[ignore]
 fn coste_de_una_fusion_grande() {
@@ -548,8 +485,6 @@ fn coste_de_una_fusion_grande() {
     eprintln!("fusión de {} columnas y {} ciudadanos: {:.2} ms", 2 * n + 2, c.ciudadanos.len(), dura.as_secs_f64() * 1e3);
 }
 
-/// Revisión del 2026-11-29 (hallazgo 25): los ciudadanos de una Facción sin plazas que otra con plazas se anexiona reciben por cumplidas las misiones «con plaza»
-/// (H16-H18, Misiones §2), como quien entra en ella con una solicitud; antes se quedaban en H16 (aportar al Fondo), que ya no podían hacer.
 #[test]
 fn quien_llega_por_anexion_a_una_faccion_con_plaza_recibe_las_misiones_con_plaza() {
     let m = con_mundo!();

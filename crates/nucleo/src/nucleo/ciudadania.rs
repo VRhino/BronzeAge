@@ -1,24 +1,3 @@
-//! La Facción como entidad, la ciudadanía y la residencia (sistema 5, tanda 5B; Diplomacia_Facciones §3.1-§3.4 y §4.1-§4.2, Doc 2.2 y 2.5): crear una Facción, pedir el ingreso y
-//! responderlo, dejarla, el Rey y el Embajador, y las tres órdenes de residencia con su cooldown. Las reglas puras son el crate `politica`; aquí están el estado (`Estado::politica`),
-//! lo que cada cambio arrastra en el resto del mundo y el traslado a hechos y versiones.
-//!
-//! # La ciudadanía tiene una sola fuente
-//! La Facción guarda sus ciudadanos en orden de ingreso (`politica::Facciones`, con su índice héroe → Facción); `HeroeNucleo::faccion` es su copia para quien la lee en caliente (encuentros,
-//! visión, autorización...) y solo la escribe [`Nucleo::tras_cambiar_de_faccion`], que además da la Facción a la columna de quien va solo (§3.1-§3.3) y rehace la demanda de bandidos del
-//! campamento donde resida (un residente sin plazas los pide). Lo que anduvo sin bandera se funde con la memoria de la Facción al cerrar la versión (`exploracion`, §4.3), porque el héroe queda tocado.
-//!
-//! # La administración opera sobre las mismas reglas (decisión 9 del plan del sistema 5)
-//! `FijarFaccionDeHeroe` quita o da la ciudadanía con la sucesión del trono, sin cooldown, sin Q7 y sin tocar la residencia; si la Facción que nombra no existe, nace vacía («Facción N», con su
-//! sigilo libre) y quien entra es su Rey (5A-8). `CrearEjercito` hace ciudadano a su héroe de campo por la misma vía. `FijarResidencia` es la reubicación forzosa (`mercenarios`): sin cooldown.
-//!
-//! # Quien deja su casa estando dentro (5B-1, decisión del autor del 2026-10-24)
-//! Su campamento (las escuadras) y su almacén personal van con la residencia, así que pasan sin viaje a la nueva (Doc 2.5 y 5.15.5): no hay nada que mover. El héroe **sigue dentro como
-//! visitante** si la puerta le admite (un campamento de mercenarios admite a todos), con su carro y sus víveres; si dejó la Facción y la puerta ya no le admite, sale expulsado al mapa
-//! **solo** (sin tropa: la tropa es de la residencia nueva), con su carro (`heroe.expulsado`, motivo `puerta_cerrada`).
-//!
-//! # No se muda nadie de una plaza en batalla (5B-10)
-//! Las tres órdenes de residencia y dejar la Facción se rechazan (`batalla.bloqueado`) si la plaza donde reside está en una batalla activa, como ya se rechazaba mudarse a una.
-
 use super::*;
 use crate::estado::Dato;
 use militar::columna::TipoColumna;
@@ -30,7 +9,6 @@ use politica::faccion::ErrorFaccion;
 use politica::residencia::{self, ErrorResidencia};
 use politica::Cargos;
 
-/// La autorización de la política mira las plazas a través del núcleo (los cargos locales, desde 5E).
 impl Vista for Nucleo {
     fn duena(&self, a: u32) -> Option<u32> {
         self.estado.asentamientos.get(&u64::from(a)).map(|p| p.faccion)
@@ -77,9 +55,6 @@ fn rechazo_de_residencia(e: ErrorResidencia) -> (&'static str, String) {
 }
 
 impl Nucleo {
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// Las Facciones como entidad, por id.
     pub fn facciones(&self) -> impl Iterator<Item = &politica::faccion::Faccion> {
         self.estado.politica.facciones.iter()
     }
@@ -88,19 +63,12 @@ impl Nucleo {
         self.estado.politica.facciones.get(id)
     }
 
-    // ───────────────────────────── Ayudas ─────────────────────────────
-
-    /// El id de una Facción nueva: el siguiente a la mayor que se nombra en el mundo (las que nombró la administración sin crearlas también cuentan) o que desapareció en una anexión o una
-    /// fusión (5F: un id no se vuelve a dar).
-    // shortcut: recorre héroes, plazas y relaciones en cada `CrearFaccion` y fusión (órdenes raras); un `mayor_faccion` en `Politica`, en la foto, si se vuelven frecuentes.
+    // shortcut: recorre héroes y plazas y relaciones en cada `CrearFaccion` y fusión, un `mayor_faccion` en la foto si se vuelven frecuentes.
     pub(super) fn siguiente_faccion(&self) -> u32 {
         let mayor = crate::proyeccion::audiencia::facciones(&self.estado).last().copied().unwrap_or(0);
         mayor.max(self.estado.politica.mayor_desaparecida) + 1
     }
 
-    /// La Facción que se quedó sin ciudadanos, sin plazas y sin relaciones se borra con su tablón, su reputación, sus tecnologías y su memoria (decisión del autor del
-    /// 2026-11-29): crear y dejar Facciones las acumulaba para siempre, cada una con su tablón renovándose cada día. Sus Caravanas de Fundación se devuelven (sin ciudadanos que cobren,
-    /// lo que costaron se pierde): atacar una la haría renacer al declararle la guerra.
     pub(super) fn disolver_si_vacia(&mut self, t: Instante, f: u32) {
         if self.plazas_de(f).next().is_some() || !politica::traslado::disolver(&mut self.estado.politica, f) {
             return;
@@ -131,13 +99,10 @@ impl Nucleo {
         self.emitir_propio(t, "faccion.disuelta", vec![], vec![("faccion", i64::from(f))]);
     }
 
-    /// Las Facciones a las que `heroe` ha pedido entrar: ganar una ciudadanía borra sus solicitudes en todas, y esas Facciones cambian.
     fn pedidas_por(&self, heroe: u64) -> Vec<u64> {
         self.facciones().filter(|f| f.solicitudes.contains(&heroe)).map(|f| u64::from(f.id)).collect()
     }
 
-    /// La administración da la ciudadanía de `faccion` a `heroe`, que no tiene ninguna (decisión 9): si la Facción no existe, nace vacía y él es su Rey. Solo la Facción: lo demás es de
-    /// [`Nucleo::tras_cambiar_de_faccion`].
     pub(super) fn otorgar_de_administracion(&mut self, heroe: u64, faccion: u32) {
         let r = self.estado.reglas.economia.politica.clone();
         let pidio = self.pedidas_por(heroe);
@@ -147,8 +112,6 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Faccion, pidio.into_iter().chain([u64::from(faccion)]));
     }
 
-    /// Lo que arrastra que `heroe` cambie de Facción (la Facción ya lo sabe; `antes` es la de antes): su copia en el héroe, su columna si va solo (§3.1-§3.3; la de un ejército no cambia), la
-    /// demanda de bandidos del campamento donde reside, las dos Facciones en el registro de cambios y su Séquito, que le sigue.
     pub(super) fn tras_cambiar_de_faccion(&mut self, t: Instante, heroe: u64, antes: Option<u32>) {
         let ahora = self.estado.politica.facciones.faccion_de(heroe);
         self.tr.tocar_todos(Clase::Faccion, antes.into_iter().chain(ahora).map(u64::from));
@@ -159,38 +122,27 @@ impl Nucleo {
             e.columna.faccion = ahora;
             self.tr.tocar(Clase::Ejercito, e.id);
         }
-        // Su guarnición en pueblos de plazas que ya no son de su Facción vuelve a su campamento (Economia_Construccion §14.0.1).
         self.guarnicion_de_pueblos_tras_cambiar_de_faccion(heroe);
-        // Y la que dejó de visita en plazas que ya no son de su Facción (2026-11-04).
         self.guarnicion_de_visita_tras_cambiar_de_faccion(heroe);
-        // Y la de avanzadas que ya no son de su Facción (2026-12-01).
         self.guarnicion_de_avanzadas_tras_cambiar_de_faccion(heroe);
-        // Y la escolta que cedió a caravanas que ya no son de su Facción.
         self.escolta_tras_cambiar_de_faccion(heroe);
         match residencia {
             Some(Residencia::Campamento(c)) => self.reprogramar_anillo(c, t),
-            // Quien deja de ser de la Facción dueña de la plaza donde reside (la administración no le muda) deja sus cargos en ella (5E).
             Some(Residencia::Asentamiento(a)) if self.estado.asentamientos.get(&u64::from(a)).is_some_and(|x| Some(x.faccion) != ahora) => self.vaciar_cargos_de(heroe, u64::from(a)),
             Some(Residencia::Asentamiento(_)) | None => {}
         }
         self.sequito_sigue_a_su_comandante(t, heroe);
     }
 
-    /// ¿Va en un ejército (aunque sea solo) o en uno en preparación? Q7 y 5A-4: no deja la Facción. Regla (decisiones del autor del 2026-10-24, 5A-4 y
-    /// 5B-2): se rechaza siempre, también en un ejército de un solo héroe o en una convocatoria en preparación sin otros (es de su Facción y, si se fuera, la convocaría un extranjero).
     fn en_ejercito(&self, heroe: u64) -> bool {
         let columna = self.estado.ejercito_de_heroe(heroe).and_then(|c| self.estado.ejercitos.get(&c));
-        // Una formación que aún no es de tres cuenta como un ejército en preparación (decisión del autor del 2026-11-29).
         columna.is_some_and(|e| e.columna.tipo == TipoColumna::Ejercito || e.columna.es_formacion()) || self.estado.militar.convocatoria_de(heroe).is_some()
     }
 
-    /// El campamento de mercenarios más cercano a `p` (empate: el de menor índice).
     fn campamento_mas_cercano(&self, p: Punto) -> Option<u32> {
         self.puertas_de_campamentos().min_by_key(|&(i, c)| (c.dist2(p), i)).map(|(i, _)| i)
     }
 
-    /// 5B-10 (2026-10-24): nadie se muda de una plaza en batalla (su campamento se iría con él), como nadie se muda a una. Y desde el 2026-11-29 (decisión del autor), nadie se muda con
-    /// tropa en una batalla (la guarnición de una avanzada atacada, la escolta de una caravana en batalla): saldría de ella sin perder nada.
     fn sin_batalla_en_su_plaza(&self, heroe: u64) -> Result<(), Respuesta> {
         if self.tropa_en_batalla(heroe) {
             return Err(Respuesta::rechazo(rechazos::ESCUADRA_EN_BATALLA, "tienes tropa en una batalla: no te mudas hasta que acabe", self.estado.version));
@@ -203,9 +155,6 @@ impl Nucleo {
         }
     }
 
-    /// El héroe pasa a residir en `nueva` por una orden suya: comprueba el cooldown, que no esté en un ejército en preparación y que su plaza no esté en batalla, se muda y lo estampa.
-    // El cooldown es de la regla; y nadie cambia de residencia yendo en una convocatoria en preparación, porque su tropa se iría con él a otra casa (regla por decisión del autor,
-    // 2026-10-24, 5B-3).
     fn mudarse_por_orden(&mut self, t: Instante, heroe: u64, nueva: Option<Residencia>) -> Result<(), Respuesta> {
         self.sin_convocatoria(heroe)?;
         self.sin_batalla_en_su_plaza(heroe)?;
@@ -214,19 +163,14 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Si la Facción es de bots (decisión del autor del 2026-11-01): la que tiene un Rey bot ([`Self::es_bot`]). Sin Rey (o si no existe), no lo es.
     pub fn es_faccion_de_bots(&self, f: u32) -> bool {
         self.estado.politica.facciones.get(f).and_then(|x| x.rey).is_some_and(|r| self.es_bot(r))
     }
 
-    /// Si el héroe es un bot para la ciudadanía: controlador bot y no sintético. El héroe de campo de `CrearEjercito` (andamiaje de administración, con controlador bot desde siempre)
-    /// no cuenta: no es de ninguna cuenta de bot.
     pub(super) fn es_bot(&self, heroe: u64) -> bool {
         self.heroe(heroe).is_some_and(|h| h.heroe.controlador == Controlador::Bot && !h.sintetico)
     }
 
-    /// Bots con bots y humanos con humanos (2026-11-01): un héroe humano no entra en una Facción de bots ni uno bot en una cuyo Rey no es bot. Lo miran pedir el ingreso y aceptarlo;
-    /// la administración (`FijarFaccionDeHeroe`) no.
     fn misma_clase_que_la_faccion(&self, heroe: u64, f: u32) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let bot = self.es_bot(heroe);
@@ -237,10 +181,6 @@ impl Nucleo {
         }
     }
 
-    // ───────────────────────────── Órdenes ─────────────────────────────
-
-    /// Las órdenes de la Facción, la ciudadanía y la residencia, y la ciudadanía de la administración. `Ok(ids)` = cambió algo y creó esos ids (la Facción nueva); los rechazos y «sin cambios»
-    /// salen como `Err` sin haber tocado el estado.
     pub(super) fn ejecutar_politica(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -266,7 +206,6 @@ impl Nucleo {
                 self.tras_cambiar_de_faccion(t, *heroe, None);
                 let nombre = self.estado.politica.facciones.get(id).expect("acaba de nacer").nombre.clone();
                 self.tr.emitir(&self.estado, EventoNucleo { valores: vec![("nombre", Dato::Texto(nombre))], ..EventoNucleo::nuevo("faccion.creada", t, vec![("faccion", i64::from(id)), ("heroe", *heroe as i64)]) });
-                // Quien la crea es su primer ciudadano.
                 self.avance(t, Dueno::Heroe(*heroe), "ciudadania", 1);
                 Ok(vec![u64::from(id)])
             }
@@ -282,7 +221,6 @@ impl Nucleo {
                 self.emitir_propio(t, "faccion.solicitud_ingreso", vec![], vec![("faccion", i64::from(*faccion)), ("heroe", *heroe as i64)]);
                 Ok(vec![])
             }
-            // Decisión del autor (2026-11-19): el solicitante retira su solicitud; sin más condiciones (también yendo en un ejército, como denegarla; combatiendo, el candado de la batalla la para como a todo).
             Comando::CancelarSolicitud { heroe, faccion } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 existe(self, *faccion)?;
@@ -312,8 +250,6 @@ impl Nucleo {
                 self.emitir_propio(t, codigo, vec![], vec![("faccion", i64::from(*faccion)), ("heroe", *solicitante as i64)]);
                 if *aceptar {
                     self.avance(t, Dueno::Heroe(*solicitante), "ciudadania", 1);
-                    // Entrar en una Facción que ya tiene plaza da por hecho lo que ya no puede hacer de «Tu primera plaza» (Misiones §2, 2026-11-22); un mercenario contratado no entra
-                    // como ciudadano y no cuenta.
                     self.misiones_con_plaza(t, *solicitante);
                 }
                 Ok(vec![])
@@ -321,15 +257,11 @@ impl Nucleo {
             Comando::DejarFaccion { heroe } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 let en_ejercito = self.en_ejercito(*heroe);
-                // Regla (decisión del autor, 2026-10-24, 5C-9): dejar la Facción también muda a quien reside en una plaza, así que una batalla en ella lo bloquea como 5B-10 (después
-                // de los rechazos de la regla).
                 if self.estado.politica.facciones.faccion_de(*heroe).is_some() && !en_ejercito {
                     self.sin_batalla_en_su_plaza(*heroe)?;
                 }
                 let dejada = self.estado.politica.facciones.dejar(*heroe, t, en_ejercito).map_err(de_faccion)?;
                 self.tras_cambiar_de_faccion(t, *heroe, Some(dejada));
-                // Sin ciudadanía no se reside en una plaza: al campamento de mercenarios más cercano a la que deja (§3.3, decisión 10 y 5B-4; en uno de mercenarios, sigue allí). No cuenta
-                // para el cooldown de residencia. Si estaba dentro, sigue de visita si la puerta le admite (5B-1).
                 let mut datos = vec![("faccion", i64::from(dejada)), ("heroe", *heroe as i64)];
                 if let Some(Residencia::Asentamiento(a)) = self.heroe(*heroe).expect("existe").heroe.residencia {
                     let campamento = self.puerta_de(Lugar::Asentamiento(a)).and_then(|p| self.campamento_mas_cercano(p));
@@ -337,7 +269,6 @@ impl Nucleo {
                     datos.push(("asentamiento", i64::from(a)));
                     datos.extend(campamento.map(|c| ("campamento", i64::from(c))));
                 }
-                // Quien está dentro de un lugar cuya puerta ya no le admite sin la Facción sale expulsado al mapa, solo y con su carro (5B-1).
                 datos.extend(self.echar_si_ya_no_entra(t, *heroe, super::dentro::MOTIVO_PUERTA_CERRADA).map(|c| ("ejercito", c as i64)));
                 self.emitir_propio(t, "faccion.abandonada", vec![], datos);
                 self.disolver_si_vacia(t, dejada);
@@ -378,7 +309,6 @@ impl Nucleo {
                 self.rechazar_si_tomada(p, *asentamiento)?;
                 let h = self.heroe(*heroe).expect("existe");
                 let (origen, destino) = (h.heroe.residencia, Residencia::Asentamiento(*asentamiento as u32));
-                // Un vetado de la plaza no se muda a ella (5E).
                 let vetado = self.estado.asentamientos[asentamiento].puerta.vetados.contains(heroe);
                 residencia::puede_mudarse(&r, h.residencia_cambiada_en, t, h.faccion, duena, origen == Some(destino), vetado).map_err(de_residencia)?;
                 self.mudarse_por_orden(t, *heroe, Some(destino))?;
@@ -409,7 +339,6 @@ impl Nucleo {
                     return Err(rechazo(rechazos::RESIDENCIA_SIN_PLAZA, "no reside en ninguna plaza".into()));
                 };
                 residencia::sin_cooldown(&r, h.residencia_cambiada_en, t).map_err(de_residencia)?;
-                // Al campamento de mercenarios más cercano a la plaza que deja (§4.2, 5B-4, 2026-10-24).
                 let campamento = self.puerta_de(Lugar::Asentamiento(a)).and_then(|p| self.campamento_mas_cercano(p));
                 self.mudarse_por_orden(t, *heroe, campamento.map(Residencia::Campamento))?;
                 let mut datos = vec![("heroe", *heroe as i64), ("asentamiento", i64::from(a))];

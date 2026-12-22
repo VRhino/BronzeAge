@@ -1,17 +1,3 @@
-//! La conducta del mercenario del motor con orden (diseño «mercenarios al motor», paso 7; Mercenarios_Por_Contrato §6): quien lo movía era un bot, y ahora lo mueve el núcleo. No hay bucle que lo
-//! recorra: lo despiertan una cita [`SucesoContrato::Conducta`] cuando nace o cambia su orden (la firma, `ordenar_mercenario`, el cierre de una orden y la vuelta de la inicial), llega su columna,
-//! acaba una batalla suya o se abre una donde puede defender lo que guarda, y la cita de reintento de cuando un paso no se pudo dar ahora o su objetivo se mueve (`reintentoConductaMinutos`).
-//!
-//! # Qué hace
-//! Al despertar mira dónde está respecto de su objetivo ([`Nucleo::vista_de_conducta`]), las reglas puras de `mercenarios::conducta` dicen el paso que toca y [`Nucleo::dar_paso`] lo da con las
-//! mismas órdenes que dan los jugadores (salir, marchar, entrar, guarnecer, atacar, unirse...), por el despacho de siempre y con sus mismas comprobaciones, la guarda de
-//! `guardas.rs` incluida: el mercenario no hace nada que su orden no le permita. Salir y entrar cambian dónde está, así que tras ellos vuelve a mirar. Si hay una batalla donde puede unirse
-//! defendiendo lo que guarda, se une antes que nada.
-//!
-//! # Lo que no hace
-//! `unirse` a su comandante (Contigo) es del Séquito. Sin orden, el de plaza (disponible) solo vuelve a su plaza y se queda: dentro defiende lo que el motor ya garantiza (el renombre, `renombre.rs`). Atacar es una sola vez (la orden se cumple en la primera batalla que libra,
-//! `cumplir_ataques`) y nunca declara la guerra. Al acabar el contrato vuelve a su campamento por `volver_a_casa`; una cita de conducta que queda vieja no encuentra contrato ni orden y no hace nada.
-
 use super::*;
 use crate::comando::ObjetivoAtaque;
 use combate::resolucion::Lado;
@@ -24,10 +10,8 @@ use militar::heroe::Residencia;
 use militar::liderazgo;
 use militar::presencia::Ubicacion;
 
-/// Los pasos seguidos que da como mucho un mismo aviso: salir y entrar cambian dónde está y piden volver a mirar.
 const PASOS_POR_AVISO: usize = 4;
 
-/// Lo que dio de sí una orden que el motor da a su mercenario.
 enum Salida {
     Hecho,
     SinCambios,
@@ -35,21 +19,16 @@ enum Salida {
 }
 
 impl Nucleo {
-    // ───────────────────────────── Despertar ─────────────────────────────
-
-    /// Despierta a `mercenario` para que cumpla su orden: una cita ya, que se cumple cuando acaba lo que está pasando.
     pub(super) fn despertar_mercenario(&mut self, mercenario: u64) {
         if self.estado.contratos.contratos.contains_key(&mercenario) {
             self.citar_contrato(mercenario, SucesoContrato::Conducta, self.estado.ahora);
         }
     }
 
-    /// Despierta a quienes de `heroes` son mercenarios con contrato: lo que los avisos de la puerta cuentan (llega una columna, acaba una batalla, se abre otra).
     pub(super) fn despertar_mercenarios(&mut self, heroes: &[u64]) {
         heroes.iter().for_each(|&h| self.despertar_mercenario(h));
     }
 
-    /// Se abre la batalla `batalla`: quienes guardan lo que se ataca en ella pueden unirse a defenderlo.
     pub(super) fn despertar_a_los_que_guardan(&mut self, batalla: u64) {
         let Some(b) = self.batalla(batalla) else { return };
         let guardan: Vec<u64> = self
@@ -66,14 +45,10 @@ impl Nucleo {
         self.despertar_mercenarios(&guardan);
     }
 
-    // ───────────────────────────── La cita ─────────────────────────────
-
-    /// Llega una cita de conducta: da el paso que toca a `mercenario` para cumplir su orden vigente o, si es un disponible, para volver a su plaza. Una cita vieja (sin contrato, sin orden ni plaza) no hace nada.
     pub(super) fn conducta_de(&mut self, t: Instante, mercenario: u64) {
         let vigente = self.orden_de(mercenario).copied();
         let Some(orden) = vigente.or_else(|| self.orden_de_vuelta(t, mercenario)) else { return };
         let reintento = t + self.estado.reglas.economia.contratos.reintento_conducta;
-        // Una batalla en curso lo aparta: al acabar lo despierta `tras_batalla`, y por si acaso reintenta.
         if self.heroe_en_batalla(mercenario) || self.tropa_en_batalla(mercenario) {
             return self.citar_contrato(mercenario, SucesoContrato::Conducta, reintento);
         }
@@ -88,25 +63,23 @@ impl Nucleo {
                 (Paso::Nada, _) => break,
                 (Paso::Salir | Paso::Entrar, Salida::Hecho) => continue,
                 (_, Salida::Fallo) => otra_vez = true,
-                // shortcut: lo que se mueve se persigue o se vuelve a apuntar en cada reintento, no a cada paso suyo; una caravana en ruta que ya alcanzó no se sigue más, mejorarlo si una escolta la pierde.
+                // shortcut: lo que se mueve se persigue en cada reintento y no a cada paso suyo, mejorarlo si una escolta pierde su caravana.
                 (Paso::Marchar, _) => otra_vez = v.objetivo_en_marcha,
                 _ => {}
             }
             break;
         }
-        // shortcut: una cita de reintento no se deduplica con otra pendiente; si varios avisos coinciden con una cadena de reintentos corren varias hasta que una acierta, mejorarlo si se nota en la cola.
+        // shortcut: una cita de reintento no se deduplica con otra pendiente, mejorarlo si se nota en la cola.
         if otra_vez {
             self.citar_contrato(mercenario, SucesoContrato::Conducta, reintento);
         }
     }
 
-    /// Lo que hace el disponible de la plaza `p` sin orden: ir y quedarse dentro, como quien la guarda. Ninguno si no está disponible.
     fn orden_de_vuelta(&self, t: Instante, mercenario: u64) -> Option<Orden> {
         let plaza = self.estado.contratos.contratos.get(&mercenario)?.disponible_en()?;
         Some(Orden { tipo: TipoOrden::Guardar, objetivo: Objetivo::Plaza(plaza), dada_por: mercenario, puesto: None, dada_en: t, vence: None, unido: false })
     }
 
-    /// Si hay una batalla donde `mercenario` puede unirse defendiendo lo que guarda, se une. `true` si se unió.
     fn defender(&mut self, t: Instante, mercenario: u64, orden: &Orden) -> bool {
         if orden.tipo != TipoOrden::Guardar {
             return false;
@@ -115,10 +88,6 @@ impl Nucleo {
         batalla.is_some_and(|batalla| matches!(self.mandar(t, Comando::UnirseABatalla { heroe: mercenario, batalla, lado: Some(Lado::Defensor), escuadras: vec![] }), Salida::Hecho))
     }
 
-    // ───────────────────────────── Mirar ─────────────────────────────
-
-    /// El centro y la huella de lo que nombra `objetivo`, y dónde está en `t`: para marchar hasta ahí y medir si ha llegado. La caravana parada en su origen es su plaza; la convocatoria, el lugar donde se
-    /// reúne. Un objetivo que no está en el mapa (una Facción, un héroe) o que ya no existe, ninguno.
     fn sitio_de_objetivo(&self, objetivo: &Objetivo, t: Instante) -> Option<(Punto, Mil)> {
         let en = |p: Punto| (p, self.radio_en(p));
         Some(match *objetivo {
@@ -136,7 +105,6 @@ impl Nucleo {
         })
     }
 
-    /// ¿Está `dentro`, donde está el mercenario, donde su orden quiere que esté?
     fn esta_en_su_sitio(&self, orden: &Orden, dentro: Ubicacion) -> bool {
         match (orden.tipo, orden.objetivo, dentro) {
             (TipoOrden::Guardar, Objetivo::Plaza(p), Ubicacion::Asentamiento(a)) => p == u64::from(a),
@@ -148,13 +116,11 @@ impl Nucleo {
         }
     }
 
-    /// Las escuadras de `mercenario` que se pueden llevar al salir de su campamento o que ceden a una escolta: las de su campamento con soldados, sin candado y fuera de la guarnición.
     fn escuadras_en_el_campamento(&self, mercenario: u64) -> Vec<u64> {
         let Some(hn) = self.heroe(mercenario) else { return vec![] };
         hn.heroe.escuadras.iter().filter(|e| e.contenedor == Contenedor::Campamento && e.cantidad > 0 && !e.en_guarnicion && e.reserva_batalla.is_none()).map(|e| e.id).collect()
     }
 
-    /// Con las que sale al mapa: las de su loadout fijado si su comandante le fijó uno o, si no, las que caben en su Liderazgo (`conducta::que_lleva`).
     pub(super) fn escuadras_de_salida(&self, mercenario: u64) -> Vec<u64> {
         let Some(hn) = self.heroe(mercenario) else { return vec![] };
         let mr = self.militar_de(hn.faccion);
@@ -170,13 +136,11 @@ impl Nucleo {
         que_lleva(&candidatas, hn.heroe.liderazgo_base, fijado.map(|l| l.escuadras.as_slice()))
     }
 
-    /// Las escuadras que lleva en su columna: las que deja en una guarnición.
     fn escuadras_en_la_columna(&self, mercenario: u64) -> Vec<u64> {
         let Some(hn) = self.heroe(mercenario) else { return vec![] };
         hn.heroe.escuadras.iter().filter(|e| matches!(e.contenedor, Contenedor::Ejercito(_)) && e.cantidad > 0 && e.reserva_batalla.is_none()).map(|e| e.id).collect()
     }
 
-    /// Dónde está `mercenario` respecto de su orden, para que decidan las reglas puras. `None` si no está en ningún sitio (fuera del mundo).
     fn vista_de_conducta(&self, t: Instante, mercenario: u64, orden: &Orden) -> Option<Vista> {
         let hn = self.heroe(mercenario)?;
         let dentro = hn.heroe.presencia.ubicacion;
@@ -198,13 +162,12 @@ impl Nucleo {
         let al_alcance = match (columna, destino) {
             (Some(e), Some((centro, huella))) => {
                 let aqui = e.posicion_en(t);
-                let alcance = match (orden.tipo, orden.objetivo) {
+                match (orden.tipo, orden.objetivo) {
                     (TipoOrden::Atacar, _) => Self::desde_el_borde(centro, huella, aqui) <= radio_encuentro,
                     (TipoOrden::Unirse, Objetivo::Ejercito(_)) => aqui.dist(centro) <= radio_encuentro,
                     (TipoOrden::Guardar, Objetivo::Caravana(_)) if !caravana_parada => aqui.dist(centro) <= radio_encuentro,
                     _ => self.a_la_puerta(centro, huella, aqui),
-                };
-                alcance
+                }
             }
             _ => false,
         };
@@ -225,10 +188,6 @@ impl Nucleo {
         })
     }
 
-    // ───────────────────────────── Dar el paso ─────────────────────────────
-
-    /// Da la orden `comando` al mercenario como la daría su dueño: por el despacho de siempre, con sus comprobaciones y sus hechos, y la autoridad del motor. Está dentro de un evento de la cola: no deja
-    /// rastro en el registro de peticiones (se deduce del estado), y lo que el evento no cambió lo cierra la versión de siempre.
     fn mandar(&mut self, t: Instante, comando: Comando) -> Salida {
         let p = Peticion::nueva("", "motor", comando);
         self.motor_manda = true;
@@ -241,7 +200,6 @@ impl Nucleo {
         }
     }
 
-    /// Da el paso `p` a `mercenario` para cumplir `orden`.
     fn dar_paso(&mut self, t: Instante, mercenario: u64, orden: &Orden, p: Paso) -> Salida {
         let heroe = mercenario;
         let comando = match (p, orden.objetivo) {
@@ -268,13 +226,11 @@ impl Nucleo {
             (Paso::Escoltar, Objetivo::Caravana(caravana)) => Comando::EntrarEnCaravana { heroe, caravana },
             (Paso::Unirse, Objetivo::Convocatoria(convocatoria)) => Comando::UnirseAConvocatoria { heroe, convocatoria, escuadras: self.escuadras_de_salida(mercenario), carga: vec![] },
             (Paso::Unirse, Objetivo::Ejercito(ejercito)) => Comando::UnirseEnCampo { heroe, ejercito },
-            // El resto de pasos no casa con el objetivo que las reglas puras dieron: no hay nada que mandar.
             _ => return Salida::SinCambios,
         };
         self.mandar(t, comando)
     }
 
-    /// La orden de salir del lugar donde está: de su campamento, de su plaza (al mundo, con su tropa) o de una ajena, de un pueblo o de una avanzada (de visita sale con todo lo que entró).
     fn comando_de_salir(&self, mercenario: u64) -> Option<Comando> {
         let hn = self.heroe(mercenario)?;
         let heroe = mercenario;
@@ -291,7 +247,6 @@ impl Nucleo {
         })
     }
 
-    /// La orden de entrar en el lugar que guarda o donde se reúne lo que acompaña, a cuya puerta está.
     fn comando_de_entrar(&self, mercenario: u64, objetivo: &Objetivo) -> Option<Comando> {
         let heroe = mercenario;
         Some(match *objetivo {

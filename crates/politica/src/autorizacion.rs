@@ -1,27 +1,13 @@
-//! Los predicados de la matriz de autorización (Proyecciones_Y_Autorizacion §4.3 y §5.2): ¿tiene el héroe del actor, por su relación de juego con la entidad,
-//! derecho a **intentarlo**? Lo demás (hay oro, está a la puerta…) lo rechaza la orden con su código. El núcleo da la [`Vista`] de las plazas (dueña, residencia,
-//! presencia y cargos); la Facción y sus cargos salen de [`Politica`]. Sustituyen a `manda_en` y a «cualquier ciudadano presente» en 5E.
-//!
-//! **Fail-open** (§4.2): casi todos devuelven `true` si la plaza o la Facción **no existe**, para que la orden la rechace con su código (`asentamiento.no_existe`…),
-//! que dice mucho más que un `no_autorizado`. Excepción: [`Actor::responde_solicitudes`] es fail-closed.
-//! «La ciudadanía habilita, la presencia ejerce» (Doc 2.5): `cargo(A, c)` exige residir **y** estar dentro, y ser el titular (Q4: el titular reside).
-
 use crate::tipos::{AsentamientoId, Cargo, Cargos, FaccionId, HeroeId};
 use crate::Politica;
 
-/// Lo que la autorización mira de las plazas; lo implementa el núcleo.
 pub trait Vista {
-    /// La Facción dueña de la plaza; `None` si la plaza no existe.
     fn duena(&self, a: AsentamientoId) -> Option<FaccionId>;
-    /// `residente(A)`: `h` reside en la plaza (fundador o mudado).
     fn residente(&self, h: HeroeId, a: AsentamientoId) -> bool;
-    /// `presente(A)`: `h` está **dentro** de esa plaza.
     fn presente(&self, h: HeroeId, a: AsentamientoId) -> bool;
-    /// Los cargos locales de la plaza.
     fn cargos(&self, a: AsentamientoId) -> Cargos;
 }
 
-/// El héroe del actor (`yo`) frente al estado.
 pub struct Actor<'a, V: Vista> {
     pub yo: HeroeId,
     pub politica: &'a Politica,
@@ -33,17 +19,14 @@ impl<V: Vista> Actor<'_, V> {
         self.politica.facciones.existe(f)
     }
 
-    /// `ciudadano(F)`.
     pub fn ciudadano(&self, f: FaccionId) -> bool {
         self.politica.facciones.faccion_de(self.yo) == Some(f)
     }
 
-    /// `rey(F)`.
     pub fn rey(&self, f: FaccionId) -> bool {
         self.politica.facciones.get(f).is_some_and(|x| x.rey == Some(self.yo))
     }
 
-    /// `reyOEmbajador(F)`.
     pub fn rey_o_embajador(&self, f: FaccionId) -> bool {
         self.politica.facciones.get(f).is_some_and(|x| x.rey == Some(self.yo) || x.embajador == Some(self.yo))
     }
@@ -56,7 +39,6 @@ impl<V: Vista> Actor<'_, V> {
         self.vista.presente(self.yo, a)
     }
 
-    /// `reside(A)` = residente ∧ presente; plaza inexistente: verdadero.
     pub fn reside(&self, a: AsentamientoId) -> bool {
         self.vista.duena(a).is_none() || (self.residente(a) && self.presente(a))
     }
@@ -65,45 +47,34 @@ impl<V: Vista> Actor<'_, V> {
         self.vista.cargos(a).es_titular(c, self.yo)
     }
 
-    /// `cargo(A, c)` = reside ∧ titular de **ese** cargo (no si el puesto está cubierto); plaza inexistente: verdadero.
     pub fn cargo(&self, a: AsentamientoId, c: Cargo) -> bool {
         self.vista.duena(a).is_none() || (self.reside(a) && self.titular(a, c))
     }
 
-    /// Titular de alguno de esos cargos y residente en la plaza, **sin** estar dentro: colocar una avanzada, que «la coloca el héroe en el sitio» (Doc 4.2.2; 5E-1, decisión del autor del
-    /// 2026-10-25). Que su columna esté en el sitio lo mira la orden. Plaza inexistente: verdadero.
     pub fn cargo_en_el_sitio(&self, a: AsentamientoId, cargos: &[Cargo]) -> bool {
         self.vista.duena(a).is_none() || (self.residente(a) && cargos.iter().any(|&c| self.titular(a, c)))
     }
 
-    /// `cargo(A, c1) ∨ cargo(A, c2) ∨ …` (comerciar: Tesorero o Gobernador; recetas: Gobernador o Maestro de Obras…).
     pub fn algun_cargo(&self, a: AsentamientoId, cargos: &[Cargo]) -> bool {
         cargos.iter().any(|&c| self.cargo(a, c))
     }
 
-    /// `autoridadDiplomatica(F)` = ciudadano ∧ (Rey ∨ Embajador); Facción inexistente: verdadero. `proponerRelacion`, `declararGuerra`, `proponerAnexion`,
-    /// `proponerPaz`, `romperRelacion`, `rebelionVasallo` (de la vasalla), `retirarRelacion`, `retirarAnexion`.
     pub fn autoridad_diplomatica(&self, f: FaccionId) -> bool {
         !self.existe(f) || (self.ciudadano(f) && self.rey_o_embajador(f))
     }
 
-    /// `reyDeFaccion(F)` = ciudadano ∧ Rey; Facción inexistente: verdadero. `designarCapital`, `admitirOtrasFacciones`, `asignarEmbajador`, `responderRelacion`,
-    /// `proponerFusion`, `retirarFusion`, `responderFusion`, `adoptarTecnologia`.
     pub fn rey_de_faccion(&self, f: FaccionId) -> bool {
         !self.existe(f) || (self.ciudadano(f) && self.rey(f))
     }
 
-    /// `reyDeLaPlaza(A)`: Rey de la Facción dueña, **sin** residir ni estar presente (designar Gobernador es un acto de nivel Facción); plaza inexistente: verdadero.
     pub fn rey_de_la_plaza(&self, a: AsentamientoId) -> bool {
         self.vista.duena(a).is_none_or(|f| self.rey_de_faccion(f))
     }
 
-    /// `responderSolicitud`: **fail-closed**, solo el Rey de esa Facción (una Facción inexistente deniega).
     pub fn responde_solicitudes(&self, f: FaccionId) -> bool {
         self.rey(f)
     }
 
-    /// `asignarRey`: ciudadano ∧ (sin Rey ∨ Rey): la primera asignación, cualquier ciudadano; con Rey, solo él traspasa. Facción inexistente: verdadero.
     pub fn asigna_rey(&self, f: FaccionId) -> bool {
         match self.politica.facciones.get(f) {
             None => true,
@@ -111,7 +82,6 @@ impl<V: Vista> Actor<'_, V> {
         }
     }
 
-    /// `asignarCargoLocal`: el Gobernador lo designa el Rey de la plaza (sin presencia); los otros cinco, el Gobernador residente y presente.
     pub fn asigna_cargo_local(&self, a: AsentamientoId, c: Cargo) -> bool {
         if c == Cargo::Gobernador {
             self.rey_de_la_plaza(a)
@@ -120,32 +90,26 @@ impl<V: Vista> Actor<'_, V> {
         }
     }
 
-    /// `fijarPuerta`: el Gobernador residente y presente, o el Rey de la plaza (no tiene que estar presente).
     pub fn fija_puerta(&self, a: AsentamientoId) -> bool {
         self.cargo(a, Cargo::Gobernador) || self.rey_de_la_plaza(a)
     }
 
-    /// `vetarJugador`: solo el Gobernador residente y presente; **el Rey no** (asimetría con `fijarPuerta`, Presencia §8).
     pub fn veta(&self, a: AsentamientoId) -> bool {
         self.cargo(a, Cargo::Gobernador)
     }
 
-    /// `puedeOperarAparcada(caravana, A)`: residente del **origen** de la caravana y presente **donde está aparcada**.
     pub fn opera_aparcada(&self, origen: AsentamientoId, aparcada_en: AsentamientoId) -> bool {
         self.residente(origen) && self.presente(aparcada_en)
     }
 
-    /// `dirigeAedas(A)` = presente ∧ (Rey de la dueña ∨ Gobernador); no exige residir. Plaza inexistente: verdadero.
     pub fn dirige_aedas(&self, a: AsentamientoId) -> bool {
         self.vista.duena(a).is_none_or(|f| self.presente(a) && (self.rey(f) || self.titular(a, Cargo::Gobernador)))
     }
 
-    /// `compraIntel` en una plaza = presente ∧ (Rey o Embajador de la dueña ∨ Gobernador titular). En un campamento, verdadero (lo mira la orden).
     pub fn compra_intel_en(&self, a: AsentamientoId) -> bool {
         self.vista.duena(a).is_none_or(|f| self.presente(a) && (self.rey_o_embajador(f) || self.titular(a, Cargo::Gobernador)))
     }
 
-    /// `comprarTecnologiaAeda`: plaza y Facción existen ⇒ presente ∧ (Rey ∨ Gobernador titular).
     pub fn compra_tecnologia_aeda(&self, a: AsentamientoId) -> bool {
         match self.vista.duena(a).filter(|&f| self.existe(f)) {
             None => true,
@@ -153,12 +117,10 @@ impl<V: Vista> Actor<'_, V> {
         }
     }
 
-    /// `cambiarResidencia`: el destino no existe ∨ ciudadano de su dueña.
     pub fn se_muda_a(&self, destino: AsentamientoId) -> bool {
         self.vista.duena(destino).is_none_or(|f| self.ciudadano(f))
     }
 
-    /// `desarmarCaravanaFundacion`: ciudadano de la Facción de la caravana (sin Facción derivable: pasa).
     pub fn ciudadano_o_sin_faccion(&self, f: Option<FaccionId>) -> bool {
         f.is_none_or(|f| self.ciudadano(f))
     }
@@ -166,13 +128,10 @@ impl<V: Vista> Actor<'_, V> {
 
 #[cfg(test)]
 mod pruebas {
-    //! Casos de `typescript-final:src/session/__tests__/autorizacionComandos.test.ts` que miran estos predicados (la Facción del actor, `responderSolicitud`, la
-    //! puerta, la capital, admitir a otras, `asignarCargoLocal`, el cargo por titular y la residencia en la plaza objetivo).
     use super::*;
     use crate::faccion::pruebas::con_faccion;
     use std::collections::{BTreeMap, BTreeSet};
 
-    /// Plaza 1 de la Facción 1 (Rey 10, ciudadanos 11 y 12; 11 Gobernador residente; 12 residente sin cargo). Plaza 2 de la Facción 2 (Rey 20).
     struct Mundo {
         duenas: BTreeMap<AsentamientoId, FaccionId>,
         residentes: BTreeSet<(HeroeId, AsentamientoId)>,

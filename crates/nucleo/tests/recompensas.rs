@@ -1,7 +1,3 @@
-//! El reparto de la recompensa al reclamar (mecánica 66, `Docs/Mechanics/Misiones.md` §4 y `Misiones_Recurrentes.md` §5): todo o nada, la tropa que nace en el campamento o se completa, el
-//! destino de cada misión (héroe, plaza, capital de la Facción), la experiencia a la Facción de quien cobra, la participación de las cadenas de plaza y lo que cuenta el hecho
-//! `mision.reclamada`. Sobre el artefacto de mundo real; las pruebas se omiten si no está.
-
 mod comun;
 use asentamiento::Recurso;
 use base::{MS_POR_MINUTO, UNIDAD};
@@ -32,12 +28,10 @@ macro_rules! con_mundo {
     };
 }
 
-/// Los soldados de una escuadra completa de `tropa`.
 fn completa(tropa: Tropa) -> i64 {
     militar::Reglas::cargar().tropas.tropa(tropa).unidades
 }
 
-/// Las cadenas de la prueba, todas sin previa: las del héroe se cumplen al salir del campamento y las de la plaza al subir a nivel 2. `HNUEVA` y `HTOPE` dan tropa; `HCOMPLETA` da de todo; `HOBJ`, objetos (entrada 67).
 fn misiones() -> String {
     let tope = completa(Tropa::Arqueros);
     format!(
@@ -60,7 +54,6 @@ fn misiones() -> String {
     )
 }
 
-/// Las recurrentes de la prueba: `IT` pide sitio para el oro y la madera juntos, `I1` es la individual de siempre, `FO` es una grupal de Facción con oro (se cumple con una salida).
 const RECURRENTES: &str = r#"{
   "asentamiento": [
     {"id":"I1","duracion":"dia","tipo":"individual","limiteSemanal":1,"condiciones":{"escuadrones":1},"participacion":10,"recompensas":[{"tipo":"xp","cantidad":2},{"tipo":"oro","cantidad":5}],"titulo":"t","texto":"t","explicacion":"e"},
@@ -71,7 +64,6 @@ const RECURRENTES: &str = r#"{
   ]
 }"#;
 
-/// Las reglas de siempre con las cadenas y las recurrentes de la prueba, almacenes grandes y sin bandidos que acosen o aparezcan solos.
 fn reglas() -> Reglas {
     let mut r = Reglas::default();
     r.economia.misiones = Arc::new(nucleo::misiones::Reglas::desde(&serde_json::from_str(&misiones()).unwrap(), &r.economia.militar).unwrap());
@@ -110,7 +102,6 @@ impl X {
             otro => panic!("se esperaba un rechazo: {otro:?}"),
         }
     }
-    /// Una plaza de la Facción 1 fundada por `cuenta` junto al campamento `i`, con la construcción parada y de todo para días.
     fn plaza(&mut self, m: &M, cuenta: &str, i: usize) -> u64 {
         let p = sitio_rico(&self.n, &m.0, i, 1);
         let a = real::fundar(&mut self.n, cuenta, 1, p);
@@ -118,7 +109,6 @@ impl X {
         self.llenar(a);
         a
     }
-    /// Un héroe de la cuenta, ciudadano de la Facción de la plaza, que reside en ella y está dentro.
     fn heroe_en(&mut self, cuenta: &str, plaza: u64) -> u64 {
         let h = self.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
         let f = self.n.estado().asentamientos[&plaza].faccion;
@@ -127,7 +117,6 @@ impl X {
         self.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
         h
     }
-    /// Un héroe de la cuenta (de esa Facción) que reside en el campamento 0 y sale de él con su leva de granjeros: va en una columna y ha cumplido las cadenas de héroe de la prueba. Devuelve (héroe, columna).
     fn saliendo(&mut self, cuenta: &str, faccion: Option<u32>) -> (u64, u64) {
         let h = self.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
         if faccion.is_some() {
@@ -137,7 +126,6 @@ impl X {
         let col = self.ok(cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras, carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
         (h, col)
     }
-    /// Deja que la plaza construya sola unos días para que tenga población que reclutar.
     fn con_poblacion(&mut self, plaza: u64) {
         self.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: false });
         for d in 1..=3 {
@@ -172,11 +160,9 @@ impl X {
     fn en_plaza(&self, a: u64, r: Recurso) -> i64 {
         self.n.economia(a).unwrap().almacen.cantidad(r)
     }
-    /// Los hechos `mision.reclamada`, en orden.
     fn reclamadas(&self) -> Vec<EventoNucleo> {
         self.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == "mision.reclamada").cloned().collect()
     }
-    /// ¿Sigue la cadena `id` de `d` cumplida y sin reclamar?
     fn por_reclamar(&self, d: Dueno, id: &str) -> bool {
         let i = self.n.estado().reglas.economia.misiones.buscar(d.clase(), id).unwrap();
         let x = self.n.misiones_de(d).unwrap();
@@ -210,10 +196,8 @@ fn texto(s: &str) -> Dato {
     Dato::Texto(s.into())
 }
 
-/// Los `datos` y los `valores` de un hecho.
 type LoDado = (Vec<(&'static str, i64)>, Vec<(&'static str, Dato)>);
 
-/// Lo que el hecho cuenta de la recompensa, sin `mision` ni `dueno`.
 fn lo_dado(e: &EventoNucleo) -> LoDado {
     (e.datos.clone(), e.valores.iter().filter(|(k, _)| *k != "mision" && *k != "dueno").cloned().collect())
 }
@@ -226,7 +210,6 @@ fn reclamar_es_todo_o_nada_si_no_caben_juntos_el_oro_y_el_recurso_no_se_da_nada_
     let pa = Dueno::Asentamiento(a);
     x.con_poblacion(a);
     let h = x.heroe_en("ana", a);
-    // El almacén personal admite 2000 (desde el 2026-11-05): con 1600 de piedra cabe el oro (300) o la madera (300), pero no los dos juntos.
     x.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso: Recurso::Piedra, cantidad: 1_600 * UNIDAD });
     x.ok("ana", aceptar(h, pa, "IT"));
     x.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros });
@@ -239,7 +222,6 @@ fn reclamar_es_todo_o_nada_si_no_caben_juntos_el_oro_y_el_recurso_no_se_da_nada_
     assert_eq!(x.situacion(pa, "IT", h), Situacion::Cumplida, "sigue por reclamar");
     assert!(x.reclamadas().is_empty());
 
-    // Con sitio para todo, se reclama: lo de siempre y ahora sí.
     x.ok("ana", Comando::SacarDelAlmacenPersonal { heroe: h, recurso: Recurso::Piedra, cantidad: 500 * UNIDAD });
     x.ok("ana", reclamar(h, pa, "IT"));
     assert_eq!((x.personal(h, Recurso::Oro), x.personal(h, Recurso::Madera)), (300 * UNIDAD, 300 * UNIDAD));
@@ -247,7 +229,6 @@ fn reclamar_es_todo_o_nada_si_no_caben_juntos_el_oro_y_el_recurso_no_se_da_nada_
     assert_eq!(x.situacion(pa, "IT", h), Situacion::Reclamada);
 }
 
-/// Un mercenario no tiene almacén personal (2026-12-03): de la recompensa solo le llega la tropa.
 #[test]
 fn un_mercenario_reclama_la_recompensa_pero_el_oro_y_los_recursos_no_le_llegan() {
     let m = con_mundo!();
@@ -283,14 +264,12 @@ fn la_tropa_que_ya_tiene_se_completa_hasta_el_tope_lo_que_sobra_se_pierde_y_la_c
     let mut x = X::nuevo(m);
     let (h, col) = x.saliendo("ana", None);
     let tope = completa(Tropa::Arqueros);
-    // Ya lleva una escuadra de arqueros en su columna, a dos soldados de estar completa.
     x.ok("admin", Comando::DarEscuadra { heroe: h, tropa: Tropa::Arqueros, cantidad: tope - 2 });
     let (id, contenedor) = (x.escuadra(h, Tropa::Arqueros).id, x.escuadra(h, Tropa::Arqueros).contenedor);
     assert_eq!(contenedor, Contenedor::Ejercito(col));
     let come = |x: &X| x.n.ejercito(col).unwrap().columna.viveres.por_minuto;
     let come_antes = come(&x);
 
-    // La recompensa pide el tope entero: se suman dos, el resto se pierde y no hay rechazo.
     x.ok("ana", reclamar(h, Dueno::Heroe(h), "HTOPE"));
     let e = x.escuadra(h, Tropa::Arqueros);
     assert_eq!((e.id, e.cantidad, e.contenedor), (id, tope, Contenedor::Ejercito(col)), "la misma escuadra, completa y donde estaba");
@@ -310,7 +289,6 @@ fn la_tropa_sin_residencia_se_rechaza_y_la_mision_sigue_por_reclamar() {
     assert_eq!(x.rechazo("ana", reclamar(h, d, "HNUEVA")), rechazos::HEROE_SIN_RESIDENCIA, "la tropa nace en el campamento donde reside");
     assert!(x.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Arqueros).is_none());
     assert!(x.por_reclamar(d, "HNUEVA"));
-    // Con residencia, se reclama.
     x.ok("admin", Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Campamento(0)) });
     x.ok("ana", reclamar(h, d, "HNUEVA"));
     assert_eq!(x.escuadra(h, Tropa::Arqueros).cantidad, 4);
@@ -320,13 +298,11 @@ fn la_tropa_sin_residencia_se_rechaza_y_la_mision_sigue_por_reclamar() {
 fn la_grupal_de_faccion_con_oro_va_a_la_capital_efectiva_y_sin_plazas_se_rechaza() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    // Dos plazas de la Facción 1 (con el nivel para tenerlas): la capital efectiva es la más antigua. Y una Facción 2 sin ninguna plaza.
     x.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 3 });
     let (capital, otra) = (x.plaza(m, "ana", 0), x.plaza(m, "beto", 1));
     let sin_plazas = 2;
     x.ok("admin", Comando::FijarNivelFaccion { faccion: sin_plazas, nivel: 2 });
     assert_eq!(x.n.capital_de(1), Some(capital));
-    // Cada uno sale del campamento siendo de su Facción: la grupal FO de cada Facción se cumple.
     x.saliendo("carla", Some(1));
     x.saliendo("dora", Some(sin_plazas));
     let (oro_capital, oro_otra, xp) = (x.en_plaza(capital, Recurso::Oro), x.en_plaza(otra, Recurso::Oro), x.experiencia(1));
@@ -364,7 +340,6 @@ fn la_xp_de_una_recurrente_individual_de_plaza_va_a_la_faccion_del_heroe_y_no_a_
     let h = x.heroe_en("ana", a);
     x.ok("ana", aceptar(h, pa, "I1"));
     x.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros });
-    // El héroe es ahora de otra Facción, aunque resida en la plaza de la 1.
     let otra = 2;
     x.ok("admin", Comando::FijarNivelFaccion { faccion: otra, nivel: 2 });
     x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(otra) });
@@ -385,7 +360,6 @@ fn la_cadena_de_plaza_da_10_de_participacion_a_quien_reclama_y_a_nadie_si_reclam
     let total = x.participacion_total(a);
     x.ok("ana", reclamar(g, pa, "AP"));
     assert_eq!((x.participacion(a, g), x.participacion_total(a) - total), (10, 10), "10 a quien reclama");
-    // La administración reclama con el héroe 0, que no existe: la participación no es de nadie.
     let total = x.participacion_total(a);
     x.ok("admin", reclamar(0, pa, "AQ"));
     assert_eq!(x.participacion_total(a), total);
@@ -394,8 +368,6 @@ fn la_cadena_de_plaza_da_10_de_participacion_a_quien_reclama_y_a_nadie_si_reclam
     assert!(lo_dado(&hechos[1]).0.is_empty(), "sin nadie con quien repartir, el hecho no cuenta participación");
 }
 
-/// Entrada 67: una misión personal da objetos, a la mochila del héroe que cobra (aunque no tenga residencia: no van al almacén personal ni al campamento), con su hecho `heroe.botin`
-/// de origen `mision`. Los de la lista no se cuentan en `mision.reclamada`.
 #[test]
 fn una_mision_personal_da_objetos_a_la_mochila_de_quien_la_cobra() {
     let m = con_mundo!();
@@ -418,7 +390,6 @@ fn el_hecho_cuenta_lo_que_se_dio_y_nada_de_lo_que_no() {
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 0);
     let (h, _) = x.saliendo("ana", Some(1));
-    // Cadena de héroe con de todo: oro, un recurso, xp y una tropa; sin participación (no es de plaza).
     x.ok("ana", reclamar(h, Dueno::Heroe(h), "HCOMPLETA"));
     let id = x.escuadra(h, Tropa::Honderos).id;
     assert_eq!(
@@ -428,12 +399,10 @@ fn el_hecho_cuenta_lo_que_se_dio_y_nada_de_lo_que_no() {
             vec![("recursos", lista(vec![lista(vec![texto("madera"), Dato::Numero(3 * UNIDAD)])])), ("escuadras", lista(vec![lista(vec![texto("honderos"), Dato::Numero(2), texto(&ids::escuadra(id))])]))]
         )
     );
-    // Cadena de plaza: participación (a quien reclama) y un recurso, sin xp, oro ni tropa.
     x.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
     let g = x.gobernador(a);
     x.ok("ana", reclamar(g, Dueno::Asentamiento(a), "AP"));
     assert_eq!(lo_dado(&x.reclamadas()[1]), (vec![("participacion", 10)], vec![("recursos", lista(vec![lista(vec![texto("madera"), Dato::Numero(3 * UNIDAD)])]))]));
-    // Cadena de Facción: solo la xp.
     x.ok("admin", reclamar(0, Dueno::Faccion(1), "FA"));
     assert_eq!(lo_dado(&x.reclamadas()[2]), (vec![("xp", 5 * UNIDAD)], vec![]));
     assert_eq!(x.reclamadas().iter().map(|e| e.valores[0].clone()).collect::<Vec<_>>(), [("mision", texto("HCOMPLETA")), ("mision", texto("AP")), ("mision", texto("FA"))]);

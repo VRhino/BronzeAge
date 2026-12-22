@@ -1,7 +1,3 @@
-//! El cambio parcial de un `CampamentoMercenarios` (2026-12-07, recorte de tráfico): el campamento visto desde dentro (`CAMPAMENTO`) viaja con **máscara de campos**, como la plaza
-//! ([`crate::plaza`]): solo lo que cambió. Antes viajaba entero (unos 27 KB, casi todo el tablón) en cada compra, recluta o cambio de precio. En la `VISTA` va
-//! con la máscara genérica de [`crate::parcial`].
-
 use crate::v1 as pb;
 
 cambio_parcial!(CampamentoMercenarios, siempre: [version], campos: [

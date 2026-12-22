@@ -24,7 +24,7 @@ fn coste_de_cargar_el_mundo() {
         &a.region, &a.humedad, &a.densidad_bosque, &a.anillos, &a.transitable, &a.coste];
     let comprimidas: usize = capas.iter().copied().flatten().map(|r| r.datos.len()).sum();
     let sueltas = 2 * m.altura.len() + m.terreno.len() + m.fertilidad.len() + m.fertilidad_vid.len() + m.fertilidad_oliva.len() + m.fertilidad_cebada.len()
-        + m.fertilidad_sesamo.len() + m.region.len() + m.humedad.len() + m.densidad_bosque.len() + m.anillos.len() + m.transitable.len() + 2 * m.coste.len();
+        + m.fertilidad_sesamo.len() + m.region.len() + m.humedad.len() + m.densidad_bosque.len() + m.anillos.len() + (m.rejilla().0 * m.rejilla().1).div_ceil(8) + 2 * m.rejilla_de_paso().costes().len();
     eprintln!("capas: {sueltas} bytes descomprimidas y {comprimidas} comprimidas retenidas en el artefacto");
 
     let t = Instant::now();

@@ -1,25 +1,17 @@
-//! Las formaciones de una escuadra en una batalla de Unity (Heroe_Y_Tropa §10.4, decisión del autor del 2026-11-11). El motor no sabe cómo es cada
-//! formación (la forma, lo apretada que va y dónde va cada soldado son de Conquest, por tropa): solo guarda **qué familias permite la tecnología de
-//! la Facción** y **cuál ha elegido el héroe** para cada escuadra, y las congela en el ticket.
-//!
-//! La primera familia del bloque `FORMACIONES` es la **de reposo**: la que adopta toda tropa al seguir a su héroe o al pararse, siempre disponible.
-//! Las familias se nombran en el contrato por su id de cadena y en el estado por su posición en el bloque (solo se añaden al final).
-
 use serde_json::Value;
 
-/// La familia de reposo: la primera del bloque, siempre permitida.
 pub const REPOSO: u8 = 0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FamiliaFormacion {
     pub id: String,
     pub nombre: String,
-    /// La tecnología que la permite; `None` = desde el principio.
     pub tecnologia: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasFormaciones {
+    // La foto guarda la posición: una familia nueva se añade siempre al final.
     pub familias: Vec<FamiliaFormacion>,
 }
 
@@ -40,32 +32,26 @@ impl ReglasFormaciones {
         Self { familias }
     }
 
-    /// La posición de una familia por su id.
     pub fn por_id(&self, id: &str) -> Option<u8> {
         self.familias.iter().position(|f| f.id == id).map(|i| i as u8)
     }
 
-    /// El id de una familia (el de reposo si la posición no existe).
     pub fn id(&self, i: u8) -> &str {
         &self.familias.get(i as usize).unwrap_or(&self.familias[REPOSO as usize]).id
     }
 
-    /// ¿La permite quien tiene esas tecnologías? La de reposo y las que no piden tecnología, siempre.
     pub fn permitida(&self, i: u8, tiene: impl Fn(&str) -> bool) -> bool {
         self.familias.get(i as usize).is_some_and(|f| f.tecnologia.as_deref().is_none_or(&tiene))
     }
 
-    /// Las familias que permite quien tiene esas tecnologías, en el orden del bloque (la de reposo, la primera).
     pub fn permitidas(&self, tiene: impl Fn(&str) -> bool) -> Vec<u8> {
         (0..self.familias.len() as u8).filter(|&i| self.permitida(i, &tiene)).collect()
     }
 
-    /// Las mismas como máscara de bits por posición (el bit 0, la de reposo).
     pub fn mascara(&self, tiene: impl Fn(&str) -> bool) -> u32 {
         self.permitidas(tiene).into_iter().fold(0, |m, i| m | 1 << i)
     }
 
-    /// Las posiciones de una máscara, en orden.
     pub fn de_mascara(&self, mascara: u32) -> Vec<u8> {
         (0..self.familias.len() as u8).filter(|&i| mascara & (1 << i) != 0).collect()
     }

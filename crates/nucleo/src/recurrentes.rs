@@ -1,10 +1,3 @@
-//! Las misiones recurrentes y el tablón (mecánica 55, `Docs/Mechanics/Misiones_Recurrentes.md`). Aquí está lo puro: el catálogo (que es dato y se cambia en caliente), los tablones
-//! de cada plaza y cada Facción, el periodo de cada misión, aceptar, contar y cumplir, y la foto. Renovar, reclamar, elegir y de dónde sale cada avance son de `nucleo::recurrentes`.
-//!
-//! Formato en la foto (desde BAN50, little endian de `codec`): `catálogo (texto JSON) · origen i64 · renovación opt_i64 · n u64 · n × (dueño · tablón)`; el tablón es
-//! `diarias · semanales · elegidas_diarias opt · elegidas_semanales opt · aceptadas_semana{n · (texto, u32)} · misiones{n · (definición (texto JSON), desde i64, hasta i64, progreso)}`
-//! y las listas de ids, `n u64 · n × texto`.
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::misiones::{escribir_dueno, leer_dueno, ClaseDueno, Dueno};
 use crate::recompensas::Recompensa;
@@ -15,20 +8,14 @@ use std::sync::Arc;
 
 pub const DOC_RECURRENTES: &str = include_str!("../../../Docs/Mechanics/Misiones_Recurrentes.md");
 
-/// Un día de mundo, en milisegundos.
 pub const DIA: Instante = 24 * 60 * 60 * 1_000;
-/// Una semana de mundo.
 pub const SEMANA: Instante = 7 * DIA;
-/// Lo que una misión vencida con algo cumplido sigue en el tablón para reclamarla (Misiones_Recurrentes §5): 7 días.
 pub const GRACIA_RECLAMAR: Instante = 7 * DIA;
-/// Los huecos de cada tablón: 7 diarias y 7 semanales (decisión del autor del 2026-10-28).
 pub const HUECOS: usize = 7;
 
-/// Los contadores que puede usar una recurrente (Misiones_Recurrentes §7): los del héroe y los dos de la participación.
 pub const CONTADORES: &[&str] = &[
     "salidas", "llegadas", "repostajes", "escuadrones", "infanteria", "tiro", "caballeria", "uniones", "batallas", "bandidos", "alijos", "entregas", "defensas", "victorias",
 ];
-/// Los cargos que puede pedir una recurrente de plaza (las claves de `asentamiento::Cargo`) y una de Facción.
 pub const CARGOS_DE_PLAZA: &[&str] = &["gobernador", "tesorero", "general", "maestroObras", "maestroCaravanas"];
 pub const CARGOS_DE_FACCION: &[&str] = &["rey", "embajador"];
 
@@ -52,7 +39,6 @@ impl Ambito {
             Ambito::Faccion => "faccion",
         }
     }
-    /// La clase de dueño de su tablón, que marca la recompensa fija.
     fn clase(self) -> ClaseDueno {
         match self {
             Ambito::Asentamiento => ClaseDueno::Asentamiento,
@@ -73,17 +59,14 @@ pub enum Tipo {
     Grupal,
 }
 
-/// Una misión recurrente del catálogo, con sus textos.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recurrente {
     pub id: String,
     pub ambito: Ambito,
     pub duracion: Duracion,
     pub tipo: Tipo,
-    /// El cargo que hace falta para aceptarla (clave), si pide uno.
     pub cargo: Option<String>,
     pub condiciones: Vec<(String, u64)>,
-    /// La fija de su ámbito (participación en la plaza: la del héroe en una individual, la que se reparte en una grupal; experiencia en la Facción) y la lista libre.
     pub recompensa: Recompensa,
     pub titulo: String,
     pub texto: String,
@@ -138,7 +121,6 @@ impl Recurrente {
         Ok(Recurrente { id: id.clone(), ambito, duracion, tipo, cargo, condiciones, recompensa, titulo: texto("titulo")?, texto: texto("texto")?, explicacion: texto("explicacion")? })
     }
 
-    /// La forma JSON del catálogo (la inversa de [`Recurrente::desde`]).
     pub fn a_json(&self) -> Value {
         let mut m = Map::new();
         m.insert("id".into(), json!(self.id));
@@ -164,20 +146,17 @@ impl Recurrente {
     }
 }
 
-/// El catálogo: las recurrentes de cada ámbito, en orden.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Catalogo {
     pub misiones: Vec<Arc<Recurrente>>,
 }
 
 impl Catalogo {
-    /// El catálogo inicial (`MISIONES_RECURRENTES` de Misiones_Recurrentes.md).
     pub fn cargar(militar: &militar::Reglas) -> Self {
         let v = asentamiento::datos::bloque_de(DOC_RECURRENTES, "MISIONES_RECURRENTES").unwrap_or_else(|e| panic!("{e}"));
         Self::desde(&v, &[], militar).unwrap_or_else(|e| panic!("bloque MISIONES_RECURRENTES: {e}"))
     }
 
-    /// Lee y valida un catálogo entero; `prohibidos` son ids que no puede usar (los de las misiones únicas) y `militar`, las tropas y los objetos que puede dar una recompensa.
     pub fn desde(v: &Value, prohibidos: &[&str], militar: &militar::Reglas) -> Result<Self, String> {
         let o = v.as_object().ok_or("el catálogo es un objeto con «asentamiento» y «faccion»")?;
         if let Some(k) = o.keys().find(|k| *k != "asentamiento" && *k != "faccion") {
@@ -193,7 +172,6 @@ impl Catalogo {
                 misiones.push(Arc::new(Recurrente::desde(ambito, m, militar)?));
             }
         }
-        // Un ámbito sin misiones dejaría su tablón vacío desde la siguiente renovación (decisión del autor del 2026-10-28: no se admite).
         for ambito in [Ambito::Asentamiento, Ambito::Faccion] {
             if !misiones.iter().any(|m| m.ambito == ambito) {
                 return Err(format!("«{}» no tiene ninguna misión: cada ámbito necesita al menos una", ambito.clave()));
@@ -211,7 +189,6 @@ impl Catalogo {
         Ok(Catalogo { misiones })
     }
 
-    /// Lee el JSON en texto.
     pub fn desde_texto(s: &str, prohibidos: &[&str], militar: &militar::Reglas) -> Result<Self, String> {
         let v: Value = serde_json::from_str(s).map_err(|e| format!("JSON mal formado: {e}"))?;
         Self::desde(&v, prohibidos, militar)
@@ -226,12 +203,10 @@ impl Catalogo {
         self.misiones.iter().find(|m| m.id == id)
     }
 
-    /// Las de un ámbito y una duración, en el orden del catálogo.
     pub fn de(&self, ambito: Ambito, duracion: Duracion) -> impl Iterator<Item = &Arc<Recurrente>> {
         self.misiones.iter().filter(move |m| m.ambito == ambito && m.duracion == duracion)
     }
 
-    /// Lo que sale de una lista elegida (o, sin elección, las primeras del catálogo): las que siguen en el catálogo con ese ámbito y esa duración, hasta [`HUECOS`].
     pub fn resolver(&self, ambito: Ambito, duracion: Duracion, elegidas: Option<&[String]>) -> Vec<String> {
         match elegidas {
             Some(l) => l.iter().filter(|id| self.buscar(id).is_some_and(|m| m.ambito == ambito && m.duracion == duracion)).take(HUECOS).cloned().collect(),
@@ -247,7 +222,6 @@ impl Default for Catalogo {
     }
 }
 
-/// El estado de una aceptación (o de una grupal).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Situacion {
     Aceptada,
@@ -256,7 +230,6 @@ pub enum Situacion {
     Caducada,
 }
 
-/// La misión de un héroe que la aceptó.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Aceptacion {
     pub contadores: BTreeMap<String, u64>,
@@ -265,13 +238,10 @@ pub struct Aceptacion {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Progreso {
-    /// Héroe → su aceptación, en el orden en que aceptaron (por id).
     Individual(BTreeMap<u64, Aceptacion>),
-    /// Lo de todos: el avance, lo que aportó cada héroe y su situación (`Aceptada` mientras corre).
     Grupal { contadores: BTreeMap<String, u64>, aportes: BTreeMap<u64, u64>, situacion: Situacion },
 }
 
-/// Una misión en el tablón: su definición tal como salió, su periodo y su avance.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EnTablon {
     pub def: Arc<Recurrente>,
@@ -290,7 +260,6 @@ impl EnTablon {
         self.desde <= t && t < self.hasta
     }
 
-    /// ¿Queda algo cumplido por reclamar?
     pub fn por_reclamar(&self) -> bool {
         match &self.progreso {
             Progreso::Individual(m) => m.values().any(|a| a.situacion == Situacion::Cumplida),
@@ -302,7 +271,6 @@ impl EnTablon {
         self.def.condiciones.iter().all(|(c, u)| contadores.get(c).copied().unwrap_or(0) >= *u)
     }
 
-    /// Suma lo que hizo `heroe` (si cuenta para ella); devuelve si se cumplió con ello.
     pub fn sumar(&mut self, heroe: u64, contador: &str, n: u64) -> bool {
         if n == 0 || !self.def.condiciones.iter().any(|(c, _)| c == contador) {
             return false;
@@ -339,7 +307,6 @@ impl EnTablon {
         }
     }
 
-    /// Acaba su periodo: lo que no se cumplió caduca.
     pub fn vencer(&mut self) {
         match &mut self.progreso {
             Progreso::Individual(m) => m.values_mut().filter(|a| a.situacion == Situacion::Aceptada).for_each(|a| a.situacion = Situacion::Caducada),
@@ -352,35 +319,26 @@ impl EnTablon {
     }
 }
 
-/// El tablón de una plaza o de una Facción.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Tablon {
-    /// Las ids que salen esta semana.
     pub diarias: Vec<String>,
     pub semanales: Vec<String>,
-    /// Lo elegido para la próxima renovación semanal (`None`: las primeras del catálogo).
     pub elegidas_diarias: Option<Vec<String>>,
     pub elegidas_semanales: Option<Vec<String>>,
-    /// Aceptaciones de cada misión individual esta semana.
     pub aceptadas_semana: BTreeMap<String, u32>,
-    /// Las del periodo en curso y las vencidas con algo por reclamar.
     pub misiones: Vec<EnTablon>,
 }
 
 impl Tablon {
-    /// La del periodo en curso con esa id.
     pub fn vigente(&self, id: &str, t: Instante) -> Option<usize> {
         self.misiones.iter().position(|m| m.def.id == id && m.vigente(t))
     }
 }
 
-/// El estado de las recurrentes del mundo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EstadoRecurrentes {
     pub catalogo: Arc<Catalogo>,
-    /// El primer instante del primer día de la partida: las semanas cuentan desde aquí.
     pub origen: Instante,
-    /// Cuándo es la renovación que está en la cola (`Carga::Tablon`), si hay una.
     pub renovacion_en: Option<Instante>,
     pub tablones: BTreeMap<Dueno, Tablon>,
 }
@@ -390,22 +348,18 @@ impl EstadoRecurrentes {
         EstadoRecurrentes { catalogo, origen: ahora.div_euclid(DIA) * DIA, renovacion_en: None, tablones: BTreeMap::new() }
     }
 
-    /// Las próximas 00:00 después de `t`.
     pub fn siguiente_dia(t: Instante) -> Instante {
         (t.div_euclid(DIA) + 1) * DIA
     }
 
-    /// La próxima renovación semanal después de `t`.
     pub fn siguiente_semana(&self, t: Instante) -> Instante {
         self.origen + ((t - self.origen).div_euclid(SEMANA) + 1) * SEMANA
     }
 
-    /// ¿Es `t` (unas 00:00) una renovación semanal?
     pub fn es_semanal(&self, t: Instante) -> bool {
         (t - self.origen).rem_euclid(SEMANA) == 0
     }
 
-    /// El fin del periodo de una misión que sale en `t`.
     pub fn fin_de(&self, duracion: Duracion, t: Instante) -> Instante {
         match duracion {
             Duracion::Dia => Self::siguiente_dia(t),
@@ -413,7 +367,6 @@ impl EstadoRecurrentes {
         }
     }
 
-    /// Un tablón nuevo para `d` en `t`: lo de por defecto, desde ya hasta el fin del día o de la semana en curso.
     pub fn tablon_nuevo(&self, d: Dueno, t: Instante) -> Option<Tablon> {
         let ambito = Ambito::de(d)?;
         let c = &self.catalogo;
@@ -426,8 +379,6 @@ impl EstadoRecurrentes {
         Some(tablon)
     }
 
-    /// La renovación de las 00:00 `t` en un tablón (Misiones_Recurrentes §2): vence lo que acaba (y se va si no queda nada por reclamar); en la semanal cambia lo que sale y vuelve a 0 el
-    /// tope; y saca lo que empieza ahora con la definición vigente del catálogo.
     pub fn renovar(&self, ambito: Ambito, tablon: &mut Tablon, t: Instante) {
         let semanal = self.es_semanal(t);
         for m in &mut tablon.misiones {
@@ -435,8 +386,6 @@ impl EstadoRecurrentes {
                 m.vencer();
             }
         }
-        // Una vencida con algo por reclamar se queda hasta `GRACIA_RECLAMAR` tras vencer; después se va aunque no se reclame (decisión del autor del 2026-11-29,
-        // hallazgo 35: había misiones que nadie podía reclamar y no se iban nunca).
         tablon.misiones.retain(|m| m.hasta > t || (m.por_reclamar() && t < m.hasta + GRACIA_RECLAMAR));
         let c = &self.catalogo;
         if semanal {
@@ -446,7 +395,6 @@ impl EstadoRecurrentes {
         }
         let salen: Vec<String> = if semanal { tablon.diarias.iter().chain(&tablon.semanales).cloned().collect() } else { tablon.diarias.clone() };
         for id in salen {
-            // Una que ya no está en el catálogo (lo cambió la administración) no sale hasta que se elija otra.
             let Some(def) = c.buscar(&id).filter(|d| d.ambito == ambito).cloned() else { continue };
             if tablon.vigente(&id, t).is_some() {
                 continue;
@@ -456,8 +404,6 @@ impl EstadoRecurrentes {
         }
     }
 }
-
-// ───────────────────────────── Foto ─────────────────────────────
 
 fn escribir_ids(w: &mut Escritor, l: &[String]) {
     w.u64(l.len() as u64);
@@ -613,7 +559,6 @@ mod pruebas {
         assert_eq!(c.de(Ambito::Asentamiento, Duracion::Semana).count(), 10);
         assert_eq!(c.misiones.iter().filter(|m| m.ambito == Ambito::Faccion).count(), 8);
         assert_eq!(Catalogo::desde(&c.a_json(), &[], &reglas()).unwrap(), c);
-        // No choca con las únicas.
         let unicas = crate::misiones::Reglas::cargar(&reglas());
         let ids: Vec<&str> = unicas.misiones.iter().map(|m| m.id.as_str()).collect();
         Catalogo::desde(&c.a_json(), &ids, &reglas()).unwrap();
@@ -629,12 +574,10 @@ mod pruebas {
         assert!(mal(&base(r#","limiteSemanal":0"#)).contains("limiteSemanal"));
         assert!(mal(&base(r#","id":"A1""#)).contains("única"));
         assert!(mal("{").contains("JSON"));
-        // Las recompensas se validan con el catálogo (Recompensas §2.3): la fija de su ámbito y nada de la forma de antes.
         assert!(mal(&base(r#","participacion":0"#)).contains("participacion"));
         assert!(mal(&base(r#","oro":5"#)).contains("«oro»"));
         let tropa_en_grupal = base("").replace(r#""xp":5,"#, r#""xp":5,"recompensas":[{"tipo":"tropa","tropa":"arqueros","cantidad":1}],"#);
         assert!(mal(&tropa_en_grupal).contains("tropa"));
-        // Un ámbito vacío o ausente no entra: dejaría su tablón sin misiones.
         assert!(mal("{}").contains("asentamiento"));
         assert!(mal(&base("").replace(r#""faccion":[{"#, r#""faccion":[],"otra":[{"#)).contains("otra"));
         let sin_faccion: serde_json::Value = serde_json::from_str(&base("")).unwrap();
@@ -651,7 +594,6 @@ mod pruebas {
         assert!(e.es_semanal(10 * DIA) && !e.es_semanal(9 * DIA));
     }
 
-    /// Hallazgo 35 (decisión del autor del 2026-11-29): una vencida con algo cumplido se puede reclamar hasta 7 días después de vencer; luego se va aunque nadie la reclame.
     #[test]
     fn una_vencida_por_reclamar_se_queda_7_dias_y_luego_se_va() {
         let e = EstadoRecurrentes::nuevo(Arc::new(Catalogo::cargar(&reglas())), 0);

@@ -1,27 +1,15 @@
-//! Los ámbitos de proyección del contrato 05 (§3): lo que el servidor suscribe a cada sesión. Cada uno se nombra por su clase y el id de la entidad que lo ancla, con los ids
-//! de [`ids`](super::ids): `HEROE:heroe-3`, `FACCION:f-1`, `ASENTAMIENTO:as-7`, `CAMPAMENTO:camp-2`, `VISTA:f-1` (el mundo visible a esa Facción; `VISTA:heroe-3` el de un héroe sin
-//! Facción, con su niebla personal) y `ADMIN:` (sin id). Esa misma
-//! cadena `TIPO:id` es la clave de `Hola.versiones_conocidas`. El id de `BATALLA` es el UUID de la batalla, que solo conoce el núcleo: quien pide el ámbito al contrato lo pasa.
-
 use super::ids;
 use super::vista::Perspectiva;
 use contrato::v1 as pb;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Ambito {
-    /// El héroe propio y lo suyo.
     Heroe(u64),
-    /// La Facción propia.
     Faccion(u32),
-    /// La plaza donde el héroe está dentro.
     Asentamiento(u64),
-    /// El campamento de mercenarios donde el héroe está dentro.
     Campamento(u32),
-    /// La batalla de Unity en la que combate el héroe (su id de la partida; en el contrato, su UUID).
     Batalla(u64),
-    /// El mundo visible a la Facción (o al héroe sin Facción, con su niebla personal), dentro del rectángulo que fija `CambiarVista`. DUDA: el contrato 05 no le daba id; lleva el de la perspectiva.
     Vista(Perspectiva),
-    /// Todo el estado, sin niebla (solo sesiones de administración).
     Admin,
 }
 
@@ -51,12 +39,10 @@ impl Ambito {
         }
     }
 
-    /// El ámbito en el contrato (`Foto.ambito`, `Delta.ambito`, `Revocado.ambito`).
     pub fn a_contrato(self, uuid_de_batalla: &dyn Fn(u64) -> String) -> pb::Ambito {
         pb::Ambito { tipo: self.tipo() as i32, id: self.id(uuid_de_batalla) }
     }
 
-    /// La clave de `Hola.versiones_conocidas`: `TIPO:id`.
     pub fn clave(self, uuid_de_batalla: &dyn Fn(u64) -> String) -> String {
         format!("{}:{}", self.tipo().as_str_name().trim_start_matches("AMBITO_"), self.id(uuid_de_batalla))
     }
@@ -83,7 +69,6 @@ mod pruebas {
             let c = ambito.a_contrato(&uuid);
             assert_eq!((c.tipo, c.id.as_str(), ambito.clave(&uuid).as_str()), (tipo as i32, id, clave));
         }
-        // La clave del dorado de `Hola` es la del ámbito del héroe 3.
         assert_eq!(Ambito::Heroe(3).clave(&uuid), "HEROE:heroe-3");
     }
 }

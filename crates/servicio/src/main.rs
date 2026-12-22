@@ -1,22 +1,3 @@
-//! `bronzeage-servidor`: el proceso del servidor (ver la cabecera de `lib.rs`). Se configura por entorno:
-//!
-//! | Variable | Qué | Por defecto |
-//! |---|---|---|
-//! | `BRONZEAGE_DIRECCION` | dónde escucha (WebSocket y HTTP en el mismo puerto) | `127.0.0.1:7878` |
-//! | `BRONZEAGE_MUNDO` | el artefacto de mundo, o una carpeta con un `mundo-*.bin`; su paquete de relieve (`relieve-<hash>.bin`), si está al lado, también se sirve | `generador/salida/mundo` |
-//! | `BRONZEAGE_DATOS` | la carpeta de datos (`mundo/` y `acceso/`) | `datos` |
-//! | `BRONZEAGE_SEMILLA` | la semilla de la partida (solo cuenta la primera vez) | `42` |
-//! | `BRONZEAGE_BATALLAS_EN_UNITY` | `1`: las batallas las juegan los servidores de batalla (`bronzeage-lanzador`), no se resuelven con números. Es una regla de la partida: arrancar una partida ya creada con el otro valor falla | — (con números) |
-//! | `CODIGO_REGISTRO` | código de invitación de las cuentas humanas; sin él, registro abierto | — |
-//! | `CODIGO_REGISTRO_BOTS` | código que marca la cuenta como bot; sin él, no hay bots | — |
-//! | `CODIGO_REGISTRO_SERVIDORES` | código que marca la cuenta como servidor de batalla (la del lanzador, `bronzeage-lanzador`); sin él, no hay ninguna | — |
-//! | `BRONZEAGE_IPS_ADMIN` | IPs, separadas por comas, desde las que se puede administrar (WebSocket de `CLIENTE_ADMIN_WEB` y `/v1/admin/`) además de esta máquina; siempre hace falta además la cuenta admin | solo esta máquina |
-//! | `BRONZEAGE_ORIGENES` | nombres de máquina, separados por comas, desde los que una página puede llamar al servidor (además de esta máquina y de la IP del servidor) | — |
-//!
-//! Sin ninguna cuenta administradora, al arrancar se imprime un código de administrador de un solo uso: quien se registra con él lo es. Ctrl+C, o la línea `parar` por la entrada
-//! estándar (la usa el panel de arranque, `scripts/panel.mjs`, porque en Windows no puede mandar Ctrl+C a un proceso hijo), para el proceso: cierra las sesiones y apaga el núcleo
-//! con su foto. Por la misma entrada, `admin dar <nick>` y `admin quitar <nick>` dan y quitan la marca de administrador.
-
 use std::{env, net::{IpAddr, SocketAddr}, path::PathBuf, process::ExitCode};
 
 use acceso::ErrorAdmin;
@@ -26,8 +7,6 @@ fn var(nombre: &str) -> Option<String> {
     env::var(nombre).ok().filter(|v| !v.trim().is_empty())
 }
 
-/// Atiende la entrada estándar: `admin dar|quitar <nick>` contesta una línea y vuelve a esperar; `parar` vuelve. Si la entrada se cierra (un proceso sin consola), espera para
-/// siempre: solo para Ctrl+C.
 async fn parar_por_la_entrada(acceso: &acceso::Acceso) {
     let mut lineas = BufReader::new(tokio::io::stdin()).lines();
     while let Ok(Some(l)) = lineas.next_line().await {
@@ -101,7 +80,6 @@ async fn correr() -> Result<(), String> {
     println!("mundo: {}", fichero.display());
     let mut a = servicio::arranque_de(&fichero, semilla).map_err(|e| format!("artefacto de mundo: {e}"))?;
     a.arranque.reglas.batallas_en_unity = en_unity;
-    // El paquete de relieve de los clientes 3D: solo es opcional si la partida nació sin él.
     let relieve = match servicio::relieve_junto_a(&fichero, &a.arranque) {
         Ok(Some(r)) => {
             println!("relieve: {} ({} bytes)", r.hash(), r.bytes().len());
@@ -142,8 +120,6 @@ async fn correr() -> Result<(), String> {
     Ok(())
 }
 
-/// SIGTERM, la que manda un despliegue (Render) para parar: también es una parada limpia, con su foto (revisión del 2026-11-29). En Windows no
-/// existe y no llega nunca.
 async fn sigterm() {
     #[cfg(unix)]
     if let Ok(mut s) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {

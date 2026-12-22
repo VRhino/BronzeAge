@@ -1,5 +1,3 @@
-//! Encuentros exactos y visión conectados al núcleo (los encuentros son del núcleo; la visión, el generador `GeneradorVision`).
-
 mod comun;
 
 use comun::{c, marchar, nucleo};
@@ -8,7 +6,6 @@ use nucleo::{Ajustes, Arranque, Nucleo, Reglas};
 
 fn escena() -> (Nucleo, u64, u64) {
     let mut n = nucleo(40, 5);
-    // Dos columnas en la misma fila, una hacia la otra, a 500 milésimas/s (30 unidades/min): se cruzan hacia la mitad.
     let a = n.crear_ejercito(0, "ana", 1, c(0, 2), 500, 350_000).unwrap();
     let b = n.crear_ejercito(0, "beto", 2, c(39, 2), 500, 350_000).unwrap();
     (n, a, b)
@@ -30,7 +27,6 @@ fn dos_columnas_que_se_cruzan_producen_un_solo_encuentro_exacto() {
     let e = encuentros(&n, 0);
     assert_eq!(e.len(), 1, "un único encuentro por par: {e:?}");
     assert_eq!(e[0].1, vec![a.min(b), a.max(b)]);
-    // Separadas 39·8000 = 312.000; se acercan a 1.000 milésimas/s entre las dos: llegan a 2.000 de distancia (`radioEncuentro`, desde el 2026-11-29) a los 310 s.
     assert_eq!(e[0].0, 310_000, "instante exacto, sin sondeo");
 }
 
@@ -39,7 +35,6 @@ fn cambiar_de_rumbo_antes_del_cruce_anula_el_encuentro() {
     let (mut n, a, b) = escena();
     n.aplicar_en(0, marchar("ana", "m1", a, c(39, 2)));
     n.aplicar_en(0, marchar("beto", "m2", b, c(0, 2)));
-    // A los 100 s, Ana se desvía a otra fila y nunca se cruzan a 3 unidades.
     n.avanzar_hasta(100_000);
     n.aplicar_en(100_000, marchar("ana", "m3", a, c(20, 0)));
     n.aplicar_en(100_000, marchar("beto", "m4", b, c(39, 4)));
@@ -69,12 +64,9 @@ fn mismo_resultado_al_repetir_y_la_visión_registra_el_primer_contacto() {
     assert_eq!(h1, h2, "determinista");
     assert_eq!(c1, c2);
     assert_eq!(c1.len(), 2, "cada facción ve a la otra por primera vez: {c1:?}");
-    // Radio de visión de 30 unidades: se ven a ≤ 30.000 de distancia, bastante antes del encuentro (309 s).
     assert!(c1.iter().all(|(t, _)| *t < 309_000 && *t > 0), "{c1:?}");
 }
 
-/// Revisión del 2026-11-29 (hallazgo 7): los primeros contactos viven en el estado (y en la foto) y el generador se registra antes de repetir el registro, así que un reinicio,
-/// tras una caída (repitiendo el registro) o tras una parada limpia (desde la foto), deja la misma versión y el mismo mundo y no repite ningún contacto.
 #[test]
 fn un_reinicio_no_repite_los_primeros_contactos_y_deja_la_misma_version() {
     use persistencia::{Config, Sincronia};
@@ -101,7 +93,7 @@ fn un_reinicio_no_repite_los_primeros_contactos_y_deja_la_misma_version() {
                 n.esperar_fotos();
             }
             (n.version(), n.hash_estado())
-        }; // sin `apagar`: como una caída
+        };
         let mut n = abrir(dir.path());
         assert_eq!((n.version(), n.hash_estado()), (version, hash), "el mismo mundo (parada limpia: {limpia})");
         let desde = n.version();

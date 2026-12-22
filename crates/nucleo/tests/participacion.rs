@@ -1,6 +1,3 @@
-//! La participación (mecánica 54, `Docs/Mechanics/Participacion.md`): quién suma en cada plaza al defenderla y al ganar una batalla, lo que se ve de ella en la plaza y en la Facción
-//! y que viaja en la foto. Con números, sobre el artefacto de mundo real (las pruebas se omiten si no está); el resultado de Unity lo mira `tests/batalla_unity.rs`.
-
 mod comun;
 use base::{Punto, MS_POR_MINUTO};
 use comun::real::{self, campamento, pisable, sitio_rico, M};
@@ -26,13 +23,11 @@ macro_rules! con_mundo {
     };
 }
 
-/// Las reglas de siempre, sin bandidos que acosen o aparezcan solos.
 fn reglas() -> Reglas {
     let mut r = Reglas::default();
     let b = &mut Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
     Arc::make_mut(&mut r.economia.datos).capacidad_inicial = 100_000_000;
-    // Los defensores llevan más tropa de la que cabe en los 14 con que nace un héroe.
     comun::con_liderazgo_de_tope(r)
 }
 
@@ -62,7 +57,6 @@ impl X {
         let t = self.n.ahora() + ms;
         self.n.avanzar_hasta(t);
     }
-    /// Una columna de administración de la cuenta en `p` con esas escuadras completas: (columna, héroe).
     fn columna(&mut self, cuenta: &str, faccion: u32, p: Punto, tropas: &[Tropa]) -> (u64, u64) {
         let t = self.n.ahora();
         let col = self.n.crear_ejercito(t, cuenta, faccion, p, 500, 350_000).unwrap();
@@ -72,7 +66,6 @@ impl X {
         }
         (col, h)
     }
-    /// El héroe pasa a ser ciudadano de la Facción de la plaza y a residir en ella (sin moverse de donde está).
     fn residir(&mut self, h: u64, plaza: u64) {
         let f = self.n.estado().asentamientos[&plaza].faccion;
         let _ = self.ord("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(f) });
@@ -90,17 +83,14 @@ fn unidades(t: Tropa) -> i64 {
     militar::Reglas::cargar().tropas.tropa(t).unidades
 }
 
-/// Dos plazas de Facciones distintas, con la construcción parada: la de «ana» (F1) junto al campamento 0 y la de «beto» (F2) junto al 3. A las 25 horas, sin protección.
 fn dos_plazas(x: &mut X, m: &M) -> (u64, u64) {
     let pa = sitio_rico(&x.n, &m.0, 0, 1);
     let a = real::fundar(&mut x.n, "ana", 1, pa);
     let pb = sitio_rico(&x.n, &m.0, 3, 2);
     let b = real::fundar(&mut x.n, "beto", 2, pb);
     for p in [a, b] {
-        // Los fundadores de andamiaje no defienden: fuera de la plaza (entraron al fundarla).
         comun::fundador_sale(&mut x.n, p);
         x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: p, pausada: true });
-        // De todo para días: sin auto-construcción la plaza no se sostiene sola.
         for r in asentamiento::recurso::TODOS {
             let _ = x.ord("admin", Comando::DarRecursos { asentamiento: p, recurso: r, cantidad: 20_000_000 });
         }
@@ -109,7 +99,6 @@ fn dos_plazas(x: &mut X, m: &M) -> (u64, u64) {
     (a, b)
 }
 
-/// Un defensor de «beto» que reside en B y está dentro con esas escuadras en su loadout activo.
 fn defensor(x: &mut X, b: u64, defensa: &[Tropa]) -> u64 {
     let h = x.ok("beto", Comando::CrearHeroe { cuenta: "beto".into(), campamento: 3, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     x.residir(h, b);
@@ -120,7 +109,6 @@ fn defensor(x: &mut X, b: u64, defensa: &[Tropa]) -> u64 {
     h
 }
 
-/// «ana» asedia B con números desde 2 u y se resuelve al acabar la convocatoria. Devuelve su héroe.
 fn asediar(x: &mut X, b: u64, ataque: &[Tropa], reside_en: Option<u64>) -> u64 {
     let pb = x.posicion(b);
     let (_, ana) = x.columna("ana", 1, Punto::new(pb.x + 1_000, pb.y), ataque);
@@ -140,19 +128,16 @@ fn quien_defiende_una_plaza_que_resiste_suma_la_defensa_y_la_batalla_ganada_y_se
     let mut x = X::nuevo(m);
     let (a, b) = dos_plazas(&mut x, m);
     let beto = defensor(&mut x, b, &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
-    // Ana reside en A pero pierde: no suma nada.
     let ana = asediar(&mut x, b, &[Tropa::MiliciaLanceros], Some(a));
     assert_eq!(x.n.estado().asentamientos[&b].faccion, 2, "la plaza resiste");
     assert_eq!(x.de(b), BTreeMap::from([(beto, 10)]), "defensa (5) y batalla ganada (5), las dos en B, donde reside");
     assert!(x.de(a).is_empty() && !x.n.estado().participacion.values().any(|p| p.contains_key(&ana)));
-    // De paso cuentan `defensas` y `victorias` para el tablón de su Facción (Misiones_Recurrentes §7): FS1 (victorias) y FS2 (defensas), grupales.
     let aportes = |x: &X, id: &str| match &x.n.tablon_de(nucleo::misiones::Dueno::Faccion(2)).unwrap().misiones.iter().find(|m| m.def.id == id).unwrap().progreso {
         nucleo::recurrentes::Progreso::Grupal { aportes, .. } => aportes.clone(),
         otro => panic!("{otro:?}"),
     };
     assert_eq!((aportes(&x, "FS1"), aportes(&x, "FS2")), (BTreeMap::from([(beto, 1)]), BTreeMap::from([(beto, 1)])));
 
-    // En el interior de la plaza, por id de héroe; en la Facción, cada ciudadano con su residencia, sus cargos y la suma.
     let p = interior::asentamiento(&x.n, b).unwrap();
     assert_eq!(p.participacion, BTreeMap::from([(ids::heroe(beto), 10)]));
     let f = propios::faccion(&x.n, 2);
@@ -162,7 +147,6 @@ fn quien_defiende_una_plaza_que_resiste_suma_la_defensa_y_la_batalla_ganada_y_se
     assert_eq!((rey.cargos.first().map(String::as_str), rey.participacion), (Some("rey"), 0), "{rey:?}");
     assert!(propios::faccion_publica(&x.n, 2).miembros.is_empty(), "la forma pública no lleva miembros");
 
-    // La foto la guarda.
     let bytes = x.n.estado().serializar();
     let e = Estado::deserializar(&bytes, &x.n.estado().reglas, &x.n.estado().mundo_hash).unwrap();
     assert_eq!(e.participacion, x.n.estado().participacion);
@@ -198,7 +182,6 @@ fn destruir_un_campamento_de_bandidos_suma_la_batalla_ganada_solo_a_quien_reside
     let mut x = X::nuevo(m);
     let (a, _) = dos_plazas(&mut x, m);
     let destruir = |x: &mut X, k: i64, reside: bool| {
-        // Los bandidos no se ponen en la zona de una plaza: si caen en una, se apartan hacia el este, de 12 en 12 u, y la columna con ellos.
         let (b, donde) = (0..12)
             .find_map(|j| {
                 let cerca = pisable(&m.0, campamento(&m.0, 0), 41_000 + k * 8_000 + j * 12_000, 30_000);

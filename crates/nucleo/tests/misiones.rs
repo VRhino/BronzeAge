@@ -1,6 +1,3 @@
-//! Las misiones en el núcleo (mecánica 49, `Docs/Mechanics/Misiones.md`): las cadenas del héroe con sus avances en origen, los contadores de estado de la plaza, reclamar con sus
-//! rechazos y la foto. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 
 use asentamiento::catalogo::Tipo;
@@ -19,7 +16,6 @@ const HORA: i64 = 60 * MS_POR_MINUTO;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
     comun::real::mundo()
 }
@@ -45,12 +41,11 @@ fn campamento(m: &Mundo, i: usize) -> Punto {
     Punto::new(p.x, p.y)
 }
 
-/// Un sitio verde cerca del campamento `i` donde fundar.
 fn sitio(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = campamento(m, i);
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(c, r as i64, g as i32);
+            let p = comun::real::hacia(c, r as i64, g);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -106,12 +101,10 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
     let mut x = X { n: nucleo(m), cuenta: 0 };
     let h = x.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     let d = Dueno::Heroe(h);
-    // Nace con sus levas (no hay préstamo ni H2): sale con la de granjeros.
     let escuadras = vec![x.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Granjeros).expect("nace con sus levas").id];
     assert!(x.cumplidas(d).is_empty());
     let col = x.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras, carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     assert_eq!(x.cumplidas(d), ["H1"], "salir cumple H1");
-    // Marchar y llegar cumple H3.
     let c0 = campamento(&m.0, 0);
     let llega = (1..40).flat_map(|k| (0..8).map(move |g| (k, g))).any(|(k, g)| {
         let destino = comun::real::hacia(c0, k * 5_000, g * 45);
@@ -122,7 +115,6 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
     x.n.avanzar_hasta(fin);
     assert_eq!(x.cumplidas(d), ["H1", "H3"]);
     assert_eq!(x.hechos("mision.cumplida").len(), 2);
-    // Reclamar: solo su cuenta, una vez y lo cumplido.
     assert_eq!(x.rechazo("beto", reclamar(h, d, "H1")), rechazos::NO_AUTORIZADO);
     assert_eq!(x.rechazo("ana", reclamar(h, d, "H4")), rechazos::MISION_NO_CUMPLIDA);
     assert_eq!(x.rechazo("ana", reclamar(h, d, "A2")), rechazos::MISION_DESCONOCIDA, "A2 es de una plaza, no de un héroe");
@@ -130,7 +122,6 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
     assert_eq!(x.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::MiliciaLanceros).map(|e| e.cantidad), Some(25), "una milicia de lanceros completa, suya");
     assert_eq!(x.rechazo("ana", reclamar(h, d, "H1")), rechazos::MISION_YA_RECLAMADA);
     assert_eq!(x.hechos("mision.reclamada").len(), 1);
-    // La proyección (Misiones §5): las activas con su avance, las cumplidas y las reclamadas, en el orden del catálogo; las que esperan a su previa no viajan.
     use contrato::v1 as pb;
     let vistas = nucleo::proyeccion::propios::misiones(&x.n, d);
     let estados: Vec<(&str, i32)> = vistas.iter().map(|v| (v.id.as_str(), v.estado)).collect();
@@ -140,7 +131,6 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
     assert_eq!((h3.condiciones[0].contador.as_str(), h3.condiciones[0].avance, h3.condiciones[0].umbral), ("llegadas", 1, 1));
     assert_eq!(h3.previa.as_deref(), Some("H1"));
     assert_eq!(h3.recompensas, [pb::RecompensaMision { tipo: "oro".into(), clave: String::new(), cantidad: 10 * UNIDAD }]);
-    // La foto lleva las misiones (desde BAN46) y se lee igual.
     let bytes = x.n.estado().serializar();
     assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &x.n.estado().mundo_hash).unwrap();
@@ -158,9 +148,7 @@ fn la_plaza_cumple_por_estado_al_completar_el_edificio_y_la_cadena_sigue_en_el_m
     let a = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e })).creadas[0];
     let mut x = X { n, cuenta: 0 };
     let d = Dueno::Asentamiento(a);
-    // Sin construcción automática, la cola queda libre para lo que pide la prueba.
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
-    // Nivel 2 antes de tener Mercado: A4 aún no está activa, así que no se cumple.
     x.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
     x.ok("admin", Comando::DarRecursos { asentamiento: a, recurso: Recurso::Madera, cantidad: 100_000 });
     assert!(x.cumplidas(d).is_empty());
@@ -175,10 +163,8 @@ fn la_plaza_cumple_por_estado_al_completar_el_edificio_y_la_cadena_sigue_en_el_m
     assert!(activo(&x), "el Mercado acaba por levantarse");
     let cumplidas = x.cumplidas(d);
     assert!(cumplidas.contains(&"A2".to_owned()) && cumplidas.contains(&"A4".to_owned()), "A2 por el Mercado y, al activarse, A4 por el nivel que ya tenía: {cumplidas:?}");
-    // Sin Gobernador ni residentes, solo la administración la reclama. Los recursos van al almacén de la plaza si caben enteros: con el almacén casi lleno, no caben y siguen por
-    // reclamar; con un Almacén más, sí.
     let almacen = |x: &X, r: Recurso| x.n.economia(a).unwrap().almacen.cantidad(r);
-    x.ok("admin", Comando::DarRecursos { asentamiento: a, recurso: Recurso::Piedra, cantidad: 600_000 }); // la base es 800 desde el 2026-11-05
+    x.ok("admin", Comando::DarRecursos { asentamiento: a, recurso: Recurso::Piedra, cantidad: 600_000 });
     assert!(x.n.economia(a).unwrap().almacen.espacio(Recurso::Piedra) < 300 * UNIDAD);
     assert_eq!(x.rechazo("admin", reclamar(0, d, "A4")), rechazos::MISION_ALMACEN_LLENO);
     x.ok("admin", Comando::DarRecursos { asentamiento: a, recurso: Recurso::Madera, cantidad: 50_000 });
@@ -194,7 +180,6 @@ fn la_plaza_cumple_por_estado_al_completar_el_edificio_y_la_cadena_sigue_en_el_m
     x.ok("admin", reclamar(0, d, "A4"));
     assert_eq!(almacen(&x, Recurso::Piedra), piedra + 300 * UNIDAD);
     assert_eq!(x.rechazo("admin", reclamar(0, d, "A4")), rechazos::MISION_YA_RECLAMADA);
-    // El interior de la plaza las lleva (Misiones §5) y la Facción pública no lleva las suyas.
     let interior = nucleo::proyeccion::interior::asentamiento(&x.n, a).unwrap();
     let a4 = interior.misiones.iter().find(|v| v.id == "A4").unwrap();
     assert_eq!(a4.estado, contrato::v1::EstadoMision::MisionReclamada as i32);
@@ -202,7 +187,6 @@ fn la_plaza_cumple_por_estado_al_completar_el_edificio_y_la_cadena_sigue_en_el_m
     let a1 = interior.misiones.iter().find(|v| v.id == "A1").expect("la A1 viaja");
     assert_eq!(a1.estado, contrato::v1::EstadoMision::MisionActiva as i32, "activa mientras la plaza no tenga aldea agrícola");
     assert!(nucleo::proyeccion::propios::faccion_publica(&x.n, x.n.estado().asentamientos[&a].faccion).misiones.is_empty());
-    // Las reglas traen la A1 de las plazas.
     let r = &x.n.estado().reglas.economia.misiones;
     assert!(r.buscar(ClaseDueno::Asentamiento, "A1").is_some());
 }
@@ -213,12 +197,10 @@ fn reclamar_lo_de_una_plaza_es_de_su_gobernador_y_lo_de_una_faccion_de_su_rey() 
     let mut x = X { n: nucleo(m), cuenta: 0 };
     let h = x.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     x.ok("ana", Comando::CrearFaccion { heroe: h, nombre: "Micenas".into(), sigilo: None });
-    // Crear la Facción hace a su creador ciudadano: avanza la cadena del héroe (H5 pide H1, que aún no está).
     assert!(!x.cumplidas(Dueno::Heroe(h)).contains(&"H5".to_owned()));
     let faccion = x.n.heroe(h).unwrap().faccion.expect("es ciudadano de la que crea");
     assert_eq!(x.rechazo("beto", reclamar(h, Dueno::Faccion(faccion), "F1")), rechazos::NO_AUTORIZADO, "beto no es la cuenta del héroe");
     assert_eq!(x.rechazo("ana", reclamar(h, Dueno::Faccion(faccion), "F1")), rechazos::MISION_NO_CUMPLIDA);
-    // La Facción propia las lleva: las primeras de cada cadena, activas y a 0.
     let ids: Vec<String> = nucleo::proyeccion::propios::faccion(&x.n, faccion).misiones.into_iter().map(|v| v.id).collect();
     assert_eq!(ids, ["F1", "F7", "F10"]);
 }

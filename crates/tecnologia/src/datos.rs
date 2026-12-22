@@ -1,11 +1,3 @@
-//! Las cifras del sistema 6. Fuente única: los bloques `<!-- parametros:NOMBRE -->` de `Docs/Mechanics/Tecnologia_Aedas.md` (`TECNOLOGIAS`, `ERAS`,
-//! `TARIFA_ADOPCION`, `AEDAS`, `EPICAS`, `TITULO_CAPITULO` y `MERCENARIOS.tecnologia`), incrustados en el binario. Los minutos, horas y semanas pasan a
-//! ms de mundo; los factores a ppm; los costes a `Costo` en unidades enteras (milésimas múltiplo de 1.000). Las cifras son las del TS (Q3 del autor:
-//! no se recalibran hasta la fase 7).
-//!
-//! El catálogo va **en el orden del documento** (el de `Object.keys(TECNOLOGIAS)` en el TS): serde_json ordena las claves, así que el orden se saca
-//! de la posición de cada clave en el bloque.
-
 use crate::contador::Contador;
 use crate::{Conjunto, TecId};
 use asentamiento::catalogo::entero;
@@ -20,7 +12,6 @@ pub const HORA: Instante = 60 * MS_POR_MINUTO;
 pub const DIA: Instante = 24 * HORA;
 pub const SEMANA: Instante = 7 * DIA;
 
-/// 1 punto de reputación en la escala de `comercio::reputacion` (`comercio::datos::PUNTO`; lo iguala una prueba).
 pub const PUNTO_REPUTACION: i64 = 1_000_000;
 
 fn bloque(nombre: &str) -> Value {
@@ -43,7 +34,6 @@ fn recurso(n: &str) -> Recurso {
     Recurso::desde_nombre(n).unwrap_or_else(|| panic!("recurso «{n}» desconocido"))
 }
 
-/// Una parte de un logro: `{ contador, umbral }` (fijo) o `{ contador, porPlaza }` (por plaza viva).
 fn parte(id: &str, l: &Value) -> Parte {
     let contador = Contador::desde_nombre(&texto(l, "contador")).unwrap_or_else(|| panic!("{id}: contador desconocido"));
     match (l.get("umbral"), l.get("porPlaza")) {
@@ -58,7 +48,6 @@ fn posicion_de(texto: &str, k: &str) -> Option<usize> {
     texto.match_indices(&clave).map(|(i, _)| i).find(|&i| texto[..i].rsplit('\n').next().is_some_and(|l| l.trim().is_empty()))
 }
 
-/// Las entradas de un bloque-objeto en el orden en que aparecen en el documento.
 fn en_orden_del_documento(nombre: &str) -> Vec<(String, Value)> {
     let desde = TECNOLOGIA_AEDAS.find(&format!("<!-- parametros:{nombre} -->")).expect("bloque");
     let texto = &TECNOLOGIA_AEDAS[desde..];
@@ -72,36 +61,22 @@ fn en_orden_del_documento(nombre: &str) -> Vec<(String, Value)> {
     v.into_iter().map(|(_, k, x)| (k, x)).collect()
 }
 
-/// Una condición del hito (`CondicionHito`, TA §3.1).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Condicion {
-    /// Algún asentamiento de la Facción con ese edificio activo y `nivelInterno ≥ nivel` (1 por defecto).
     Edificio { tipo: Tipo, nivel: u8 },
-    /// La tecnología está **adoptada**.
     Tecnologia(TecId),
-    /// El almacén de la capital tiene más de 0 de ese recurso.
     RecursoEnCapital(Recurso),
-    /// La capital tiene nivel actual ≥ `nivel` y ese edificio activo.
     CapitalEnNivel { nivel: u8, con: Tipo },
-    /// Alguna zona de una plaza de la Facción contiene un nodo de ese recurso (con o sin stock).
     YacimientoEnTerritorio(Recurso),
-    /// La Facción tiene al menos `cantidad` escuadras vivas.
     EscuadrasVivas(u32),
-    /// La Facción tiene al menos `cantidad` héroes.
     HeroesEnFaccion(u32),
-    /// Alguna plaza de la Facción tiene nivel actual ≥ `nivel`.
     PlazaEnNivel(u8),
-    /// La Facción tiene nivel ≥ `nivel`.
     NivelFaccion(u8),
-    /// La Facción tiene al menos `cantidad` columnas en marcha a la vez.
     ColumnasEnMarcha(u32),
-    /// Alguna plaza de la Facción con nivel actual ≥ `nivel_plaza` tiene ese edificio activo con `nivelInterno ≥ nivel_interno`.
     EdificioEnPlazaDeNivel { tipo: Tipo, nivel_interno: u8, nivel_plaza: u8 },
 }
 
 impl Condicion {
-    /// ¿La mira el paso de minuto de la capital? Las que cambian sin ningún disparador de la aparición: el recurso en la capital (TA §3), las escuadras vivas, los héroes, las columnas en
-    /// marcha y el nivel de la Facción (Tecnologia_Aedas §3.1). Las demás las miran los disparadores de siempre.
     pub fn del_paso_de_capital(&self) -> bool {
         match self {
             Condicion::RecursoEnCapital(_) | Condicion::EscuadrasVivas(_) | Condicion::HeroesEnFaccion(_) | Condicion::ColumnasEnMarcha(_) | Condicion::NivelFaccion(_) => true,
@@ -110,8 +85,6 @@ impl Condicion {
     }
 }
 
-/// Una parte del logro: un contador del servidor y su umbral. Con `por_plaza`, el umbral es `umbral × N`, con N las plazas vivas del mundo en ese momento (mínimo 1;
-/// decisión del autor, 2026-11-07: los logros se adaptan al tamaño del servidor). En los datos, `"umbral": X` es fijo y `"porPlaza": X` es por plaza.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Parte {
     pub contador: Contador,
@@ -120,7 +93,6 @@ pub struct Parte {
 }
 
 impl Parte {
-    /// El umbral con `plazas` plazas vivas en el mundo.
     pub fn umbral_con(self, plazas: u32) -> u64 {
         if self.por_plaza {
             self.umbral * u64::from(plazas.max(1))
@@ -130,7 +102,6 @@ impl Parte {
     }
 }
 
-/// El logro del servidor de una tecnología: una parte o dos (`"ademas"` en los datos: la aleación del bronce pide cobre y estaño); se cumple cuando se cumplen todas a la vez.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Logro {
     pub parte: Parte,
@@ -138,12 +109,10 @@ pub struct Logro {
 }
 
 impl Logro {
-    /// Un logro de una sola parte con umbral fijo.
     pub const fn fijo(contador: Contador, umbral: u64) -> Logro {
         Logro { parte: Parte { contador, umbral, por_plaza: false }, ademas: None }
     }
 
-    /// Un logro de una sola parte con umbral por plaza viva.
     pub const fn por_plaza(contador: Contador, umbral: u64) -> Logro {
         Logro { parte: Parte { contador, umbral, por_plaza: true }, ademas: None }
     }
@@ -152,20 +121,17 @@ impl Logro {
         std::iter::once(self.parte).chain(self.ademas)
     }
 
-    /// ¿Depende su umbral de las plazas vivas?
     pub fn por_plazas(self) -> bool {
         self.partes().any(|p| p.por_plaza)
     }
 }
 
-/// `bonusProduccion`: el factor (ppm) que multiplica lo que sacan los extractores de ese recurso a la Facción que la tiene adoptada.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Bonus {
     pub recurso: Recurso,
     pub factor: i64,
 }
 
-/// El tipo de hecho que pide un capítulo de épica (`HechoEpico`). El orden es el de `TITULO_CAPITULO`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum HechoEpico {
     Defensa,
@@ -189,7 +155,6 @@ impl HechoEpico {
     }
 }
 
-/// `cap(hecho, cantidad, edificio?)`: cada capítulo pide `cantidad` hechos de un tipo (y, para `obra`, de un edificio).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Capitulo {
     pub hecho: HechoEpico,
@@ -203,12 +168,10 @@ pub struct DefinicionEpica {
     pub capitulos: Vec<Capitulo>,
 }
 
-/// Una entrada del catálogo (`DefinicionTecnologia`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Definicion {
     pub id: String,
     pub nombre: String,
-    /// Índice de su Era en [`Reglas::eras`].
     pub era: u8,
     pub de_arranque: bool,
     pub logro: Option<Logro>,
@@ -222,73 +185,49 @@ pub struct Era {
     pub id: String,
     pub nombre: String,
     pub orden: u32,
-    /// `plazoSemanas` en ms: el techo de la Era (TA §3.2).
     pub plazo: Instante,
-    /// `minimoSemanas` en ms: el suelo (decisión del autor, 2026-10-25): con todos sus logros, la Era no pasa antes.
     pub minimo: Instante,
-    /// `TARIFA_ADOPCION[era]`: lo que paga la capital por adoptar una tecnología de esta Era.
     pub tarifa: Costo,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasAedas {
-    /// `retrasoConocimientoMinutos` (ms): la ventaja del primero (TA §6.1).
     pub retraso_conocimiento: Instante,
     pub facciones_por_aeda: u32,
     pub minimo_itinerantes: u32,
-    /// `estanciaMinutos` (ms).
     pub estancia: Instante,
-    /// `velocidad` (milésimas por minuto, la escala de las columnas; la del TS, Q3).
     pub velocidad: Mil,
     pub memoria_visitas: usize,
-    /// `cupoPorNivel`, por nivel actual (índice = nivel; 0 donde el bloque no da cupo).
     pub cupo_por_nivel: Vec<u32>,
-    /// `llegadaMinutos` (ms).
     pub llegada: Instante,
-    /// `umbralReputacionBaja` en la escala de `comercio::reputacion`.
     pub umbral_reputacion_baja: i64,
     pub factor_llegada_reputacion_baja: i64,
-    /// `bonoFelicidad` y `bonoNobleza` por residente (ppm).
     pub bono_felicidad: i64,
     pub bono_nobleza: i64,
-    /// `epica.enfriamientoMinutos` (ms).
     pub enfriamiento_epica: Instante,
-    /// `epica.cargaMinimaCaravana` (milésimas: la carga total de una caravana comercial que llega).
     pub carga_minima_caravana: Mil,
     pub claves_recordadas: usize,
-    /// `venta.factorOro`: el precio de venta es el oro de la tarifa de su Era por esto.
     pub factor_oro_venta: i64,
     pub orden_era_maximo_venta: u32,
 }
 
-/// `MERCENARIOS.tecnologia` (TA §5).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReglasCampamento {
-    /// `porcentajeFacciones` (ppm).
     pub porcentaje_facciones: i64,
-    /// `horasTrasLaPrimera` (ms).
     pub tras_la_primera: Instante,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reglas {
-    /// El catálogo en el orden del documento: el índice es el [`TecId`].
     pub catalogo: Vec<Definicion>,
-    /// Las Eras por su `orden` (el índice 0 es la I).
     pub eras: Vec<Era>,
     pub aedas: ReglasAedas,
     pub campamento: ReglasCampamento,
-    /// `TITULO_CAPITULO`, por [`HechoEpico`].
     pub titulos_capitulo: Vec<String>,
-    /// Las de arranque (`deArranque`): toda Facción las tiene aparecidas y adoptadas desde que nace.
     pub de_arranque: Conjunto,
-    /// Las tecnologías cuyo logro mira cada contador (en alguna de sus partes), en el orden del catálogo: a lo sumo un par por contador.
     pub por_contador: Vec<Vec<TecId>>,
-    /// Las que tienen alguna parte del logro por plaza viva: lo único que se mira cuando cambia el número de plazas del mundo.
     pub por_plazas: Conjunto,
-    /// Las que piden en su hito algo que solo mira el paso de minuto de la capital ([`Condicion::del_paso_de_capital`]): lo único que ese paso mira (plan §5.1), sin recorrer el catálogo.
     pub piden_capital: Conjunto,
-    /// Las que dan un `bonusProduccion`: el `factor_tecnologia` de una Facción que no ha adoptado ninguna es 1 sin mirar nada más.
     pub con_bonus: Conjunto,
 }
 
@@ -382,8 +321,6 @@ impl Reglas {
         r
     }
 
-    /// Rehace lo que se deriva del catálogo (las de arranque, las que piden la capital, las que dan bonus, los logros de cada contador y los que van por plaza): tras leerlo y en las
-    /// pruebas que lo cambian.
     pub fn indexar(&mut self) {
         let de = |f: &dyn Fn(&Definicion) -> bool| self.catalogo.iter().enumerate().filter(|(_, d)| f(d)).map(|(i, _)| i as TecId).collect::<Conjunto>();
         (self.de_arranque, self.piden_capital, self.con_bonus) =
@@ -398,12 +335,10 @@ impl Reglas {
         self.por_contador = por_contador;
     }
 
-    /// Todo el catálogo como conjunto.
     pub fn todas(&self) -> Conjunto {
         Conjunto(u64::MAX >> (64 - self.catalogo.len()))
     }
 
-    /// El índice de una tecnología por su id de cadena (el del contrato).
     pub fn buscar(&self, id: &str) -> Option<TecId> {
         self.catalogo.iter().position(|d| d.id == id).map(|i| i as TecId)
     }
@@ -412,7 +347,6 @@ impl Reglas {
         &self.catalogo[t as usize]
     }
 
-    /// El `orden` de la Era de la tecnología.
     pub fn orden_era(&self, t: TecId) -> u32 {
         self.eras[self.def(t).era as usize].orden
     }
@@ -430,7 +364,6 @@ impl Default for Reglas {
 }
 
 fn condicion(c: &Value, indice: &impl Fn(&str) -> TecId) -> Condicion {
-    // Un nivel que no es un entero no pasa como 1 (hallazgo 56). Solo el de «edificio» puede faltar (cualquier nivel); los demás son obligatorios.
     let leer = |k: &str| c.get(k).map(|x| x.as_u64().unwrap_or_else(|| panic!("«{k}» de la condición ha de ser entero: {x}")) as u8);
     let nivel = |k: &str| leer(k).unwrap_or_else(|| panic!("«{k}» de la condición: obligatorio"));
     let cantidad = || c.get("cantidad").and_then(Value::as_u64).expect("«cantidad» de la condición") as u32;
@@ -450,8 +383,6 @@ fn condicion(c: &Value, indice: &impl Fn(&str) -> TecId) -> Condicion {
     }
 }
 
-/// Las tecnologías del juego por su id, para quien solo mira «¿existe?» y «¿es de arranque?» (la economía, el militar y el núcleo). Vivía en
-/// `militar::datos` desde 4B-1; `militar` la reexporta. Mismo orden que entonces (alfabético) para no cambiar nada aguas abajo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasTecnologias {
     pub todas: Vec<String>,
@@ -468,8 +399,6 @@ impl ReglasTecnologias {
 
 #[cfg(test)]
 mod pruebas {
-    //! El catálogo contra los invariantes de TA §12 y los casos de catálogo de `typescript-final:src/engine/__tests__/tecnologia.test.ts` y
-    //! `aedasResidentes.test.ts` («catálogo de épicas»).
     use super::*;
 
     #[test]

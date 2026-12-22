@@ -1,18 +1,3 @@
-//! La intel de las tabernas (Niebla_De_Guerra §6, Doc 5.12.10; 4H T3d): comprar una **Mirada** (un ojo prestado sobre un punto del mapa durante un rato, que ve y no explora) o el **Informe** de una
-//! plaza ajena (la foto, fechada, de sus edificios, sus recintos y su defensa). Los dos son exactos en el instante de la compra y quedan en la memoria de la Facción (`memoria::Memoria`), que la `VISTA`
-//! enseña: la Mirada mientras dura suma a lo que se ve (de la Facción y de sus aliados); el Informe se recuerda con su fecha, como una ficha.
-//!
-//! Dónde se compra y con qué oro: en la taberna de una plaza de la Facción, con el oro de su almacén; en la de un campamento de mercenarios, con el del héroe (el de su almacén personal si reside
-//! allí; si no, el del carro de su columna). Quien compra tiene que estar dentro del lugar (o con su columna a la puerta).
-//!
-//! Desde la tanda 69 (§7) la taberna de una plaza vende también el **informe de una región** del relieve: las plazas de la región, que quedan en la memoria como fichas, o sus órdenes de mercado,
-//! que llegan en la `VISTA` mientras el informe vale, solo para ver (tomarlas a distancia pide acuerdo comercial, `encargos.rs`). Entran todas las plazas de la región menos las de la Facción y las de una Facción en guerra con ella.
-//!
-//! Desde el 2026-11-10 la taberna (de plaza o de campamento) vende también **rumores**: el de las vetas de estaño deja explorado, en la memoria de la Facción, el terreno alrededor de cada
-//! yacimiento de estaño de la región de la taberna que aún no tenía explorado.
-//!
-//! En una plaza compra el Rey, el Embajador o el Gobernador, **dentro** de ella (Niebla_De_Guerra §6.1, Proyecciones `compraIntel`; 5E): la columna a la puerta ya no basta.
-
 use super::*;
 use crate::estado::Asentamiento;
 use crate::estado_militar::Relacion;
@@ -24,14 +9,12 @@ use comercio::de;
 use militar::heroe::Residencia;
 use militar::presencia::Ubicacion;
 
-/// De dónde sale el oro de una compra.
 enum Bolsa {
     Plaza(u64),
     AlmacenPersonal(u64),
     Carro(u64),
 }
 
-/// Quién compra y dónde: la Facción, la taberna (su sitio y cuántas Miradas admite) y de dónde se paga.
 struct Compra {
     faccion: u32,
     origen: OrigenIntel,
@@ -40,29 +23,23 @@ struct Compra {
     bolsa: Bolsa,
 }
 
-/// Precio en oro (milésimas) redondeado hacia arriba a oro entero, como el `Math.ceil` del documento.
 fn oro_entero(mil: Mil) -> Mil {
     (mil.max(0) + 999) / 1_000 * 1_000
 }
 
 impl Nucleo {
-    /// Las Miradas que ve la Facción `f` en `t` (las suyas abiertas; las de sus aliados las suma quien proyecta).
     pub fn miradas_activas(&self, f: u32, t: Instante) -> impl Iterator<Item = &Mirada> {
         self.estado.memoria.miradas.iter().filter(move |m| m.faccion == f && m.activa(t))
     }
 
-    /// La región del relieve del artefacto en `p`; `None` sin mundo o fuera del mapa.
     pub(crate) fn region_en(&self, p: Punto) -> Option<u8> {
         self.geografia.as_ref()?.region_en(p)
     }
 
-    /// ¿Entra la plaza `a` en un informe de la `region` de la Facción `f`? Está en esa región y no es de `f` ni de una Facción en guerra con ella (sí las aliadas, las vasallas y las de bots).
-    /// La mira la compra y la `VISTA`.
     fn entra_en_la_region(&self, f: u32, a: &Asentamiento, region: u8) -> bool {
         a.faccion != f && self.estado.relacion(f, a.faccion) != Some(Relacion::Guerra) && self.region_en(a.posicion) == Some(region)
     }
 
-    /// Las plazas cuyas órdenes de mercado ve la Facción `f` en `t` por sus informes de órdenes vigentes (`caducidadMinutos` desde la compra).
     pub(crate) fn plazas_con_ordenes_informadas(&self, f: u32, t: Instante) -> std::collections::BTreeSet<u64> {
         let caducidad = self.estado.reglas.economia.militar.intel.caducidad_region;
         let vigentes: Vec<u8> = (self.estado.memoria.informes_region.iter())
@@ -72,18 +49,15 @@ impl Nucleo {
         self.estado.asentamientos.values().filter(|a| vigentes.iter().any(|&r| self.entra_en_la_region(f, a, r))).map(|a| a.id).collect()
     }
 
-    /// ¿Tiene la plaza `id` una Taberna activa?
     pub(crate) fn tiene_taberna_activa(&self, id: u64) -> bool {
         self.estado.asentamientos.get(&id).is_some_and(|a| a.economia.edificios.iter().any(|b| b.tipo == Tipo::Taberna && b.estado == EstadoEdificio::Activo))
     }
 
-    /// Los campamentos de mercenarios que caen en la misma región del relieve que la plaza `id` (§8): los de cuyo tablón enseña y desde cuya oferta contrata su taberna.
     pub(crate) fn campamentos_de_la_region(&self, id: u64) -> Vec<u32> {
         let Some(region) = self.estado.asentamientos.get(&id).and_then(|a| self.region_en(a.posicion)) else { return Vec::new() };
         self.puertas_de_campamentos().filter(|&(_, puerta)| self.region_en(puerta) == Some(region)).map(|(c, _)| c).collect()
     }
 
-    /// ¿Conoce la Facción `f` la plaza `id`? La tiene en su memoria, la vio una columna suya que aún no lo grabó, o cae en una Mirada suya abierta (§6.2).
     fn conoce_plaza(&self, f: u32, id: u64, t: Instante) -> bool {
         let Some(a) = self.estado.asentamientos.get(&id) else { return false };
         let s = Sitio::Plaza(id);
@@ -92,7 +66,6 @@ impl Nucleo {
             || self.estado.ejercitos.values().filter(|e| e.columna.faccion == Some(f)).filter_map(|e| self.recorrido_pendiente(e, t)).any(|(r, radio)| self.avistados_pendientes(&r, radio).iter().any(|(x, _, _)| *x == s))
     }
 
-    /// Quién compra en la taberna de `origen`: el héroe, ciudadano de una Facción, dentro del lugar (o con su columna a la puerta).
     fn resolver_compra(&self, t: Instante, p: &Peticion, heroe: u64, origen: OrigenIntel) -> Result<Compra, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -134,9 +107,8 @@ impl Nucleo {
         }
     }
 
-    /// Cobra `precio` (milésimas de oro) de la bolsa de la compra, o rechaza sin tocar nada si no llega.
     fn cobrar(&mut self, bolsa: &Bolsa, precio: Mil) -> Result<(), Respuesta> {
-        let precio = base::entero_arriba(precio); // el oro se cobra en unidades enteras, hacia arriba (C3b)
+        let precio = base::entero_arriba(precio);
         let v = self.estado.version;
         let falta = |hay: Mil| Respuesta::rechazo(rechazos::INTEL_SIN_ORO, format!("cuesta {} de oro y hay {}", precio / 1_000, hay / 1_000), v);
         match *bolsa {
@@ -168,7 +140,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// `ComprarMirada`, `ComprarInformePlaza`, `ComprarInformeRegion` y `ComprarRumor`. `Ok(Some(id))` = la Mirada comprada; `Ok(None)` = un Informe o un rumor; los rechazos no tocan nada.
     pub(super) fn ejecutar_taberna(&mut self, t: Instante, p: &Peticion) -> Result<Option<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
@@ -190,7 +161,6 @@ impl Nucleo {
                 if propias.iter().any(|m| m.centro.dist(centro) < ri.radio_mirada) {
                     return Err(rechazo(rechazos::INTEL_ZONA_RECIENTE, "esa zona se ha mirado hace poco: hay que esperar a que se enfríe"));
                 }
-                // Mirar lejos cuesta más: la distancia a los ojos propios más cercanos (la taberna, las plazas y las columnas de la Facción).
                 let mut ojos = vec![compra.posicion];
                 ojos.extend(self.plazas_de(compra.faccion).map(|a| a.posicion));
                 ojos.extend(self.estado.ejercitos.values().filter(|e| e.columna.faccion == Some(compra.faccion)).map(|e| e.posicion_en(t)));
@@ -202,7 +172,6 @@ impl Nucleo {
                 let mirada = Mirada { id, faccion: compra.faccion, origen: compra.origen, centro, radio: ri.radio_mirada, comprada_en: t, expira_en, libre_en: expira_en + ri.enfriamiento_mirada };
                 let miradas = &mut self.estado.memoria.miradas;
                 miradas.retain(|m| m.libre_en > t);
-                // No avisa a nadie (§6.1).
                 miradas.push(mirada);
                 Ok(Some(id))
             }
@@ -223,7 +192,6 @@ impl Nucleo {
                 let informe = self.levantar_informe(asentamiento, t);
                 self.cobrar(&compra.bolsa, precio)?;
                 self.estado.memoria.informes.entry(compra.faccion).or_default().insert(asentamiento, informe);
-                // A la plaza espiada: el aviso es para su Facción, sin decir quién.
                 self.emitir_propio(t, "asentamiento.informe_pedido", vec![asentamiento], vec![]);
                 Ok(None)
             }
@@ -244,13 +212,11 @@ impl Nucleo {
                 };
                 self.cobrar(&compra.bolsa, precio)?;
                 let memoria = &mut self.estado.memoria;
-                // Lo que ya pasó su enfriamiento sobra; no avisa a nadie (como la Mirada).
                 memoria.informes_region.retain(|_, comprado| *comprado + ri.enfriamiento_region > t);
                 memoria.informes_region.insert(clave, t);
                 for (sitio, datos) in fichas {
                     memoria.anotar(compra.faccion, sitio, datos, t);
                 }
-                // La Facción propia lleva sus informes de región (`Faccion.informes_region`).
                 self.tr.tocar(Clase::Faccion, u64::from(compra.faccion));
                 Ok(None)
             }
@@ -261,7 +227,6 @@ impl Nucleo {
                 let (precio, radio, nodo) = match tipo {
                     TipoRumor::VetasEstano => (ri.oro_rumor_estano, ri.radio_rumor_estano, Tipo::MinaEstano),
                 };
-                // Los yacimientos de ese tipo de la región de la taberna que la Facción aún no tiene explorados: sin ninguno, no hay nada que vender.
                 let geo = self.geografia.as_ref().expect("hay región, luego hay mundo");
                 let conocido = self.estado.memoria.exploracion.get(&compra.faccion);
                 let nuevos: Vec<Punto> = (geo.mapa.nodos.iter())
@@ -273,7 +238,6 @@ impl Nucleo {
                     return Err(rechazo(rechazos::RUMOR_SIN_NOVEDAD, "tu Facción ya conoce todo lo que cuenta ese rumor en esta región"));
                 }
                 self.cobrar(&compra.bolsa, precio)?;
-                // Lo que se cuenta queda explorado (no visto): como lo que anduvo una columna. No avisa a nadie.
                 let mascara = self.estado.memoria.exploracion.entry(compra.faccion).or_insert(vacia);
                 for x in nuevos {
                     mascara.marcar_vision(x, radio);
@@ -285,7 +249,6 @@ impl Nucleo {
         }
     }
 
-    /// La foto de una plaza ajena para un Informe: sus edificios levantados y en obra (con su sitio en la ciudad) y su defensa (la misma que ve `inspeccionar`).
     fn levantar_informe(&self, id: u64, t: Instante) -> InformeDePlaza {
         let a = &self.estado.asentamientos[&id];
         let ciudad = self.vista_ciudad(id);

@@ -1,29 +1,20 @@
-//! La participación en el núcleo (mecánica 54, `Docs/Mechanics/Participacion.md`): de dónde salen los puntos y la lista de miembros de una Facción. Lo puro (las cifras y la foto) es de
-//! `crate::participacion`.
-//!
-//! Los puntos se suman **en origen**, al resolverse cada combate con números o al aplicarse el resultado de Unity ([`Nucleo::participacion_de_batalla`]).
-
 use super::*;
 use militar::escuadra::Escuadra;
 use militar::heroe::Residencia;
 
-/// Un ciudadano de una Facción con su participación (Participacion §3): dónde reside, sus cargos y la suma de sus puntos en las plazas que son de la Facción hoy.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Miembro {
     pub heroe: u64,
     pub residencia: Option<Residencia>,
-    /// `rey`, `embajador` y los locales de su plaza de residencia, como `gobernador@as-3`.
     pub cargos: Vec<String>,
     pub participacion: u64,
 }
 
 impl Nucleo {
-    /// La participación de cada héroe en la plaza (vacía si no tiene ninguna).
     pub fn participacion_en(&self, plaza: u64) -> Option<&BTreeMap<u64, u64>> {
         self.estado.participacion.get(&plaza)
     }
 
-    /// Los ciudadanos de la Facción, en orden de ingreso, con su participación (Participacion §3). Un mercenario de Séquito lleva su marca pero no es miembro (Mercenarios_Por_Contrato §3.4).
     pub fn miembros_de(&self, f: u32) -> Vec<Miembro> {
         let e = &self.estado;
         let Some(x) = e.politica.facciones.get(f) else { return vec![] };
@@ -56,8 +47,6 @@ impl Nucleo {
             .collect()
     }
 
-    /// Suma `puntos` a cada héroe en la plaza (si sigue en pie) y toca la plaza y su Facción. Un mercenario contratado (marcado) no gana Participación, venga de donde venga: sus hechos
-    /// cuentan para las misiones, pero no para el reparto de la plaza (Mercenarios_Por_Contrato §11).
     pub(super) fn sumar_participacion(&mut self, plaza: u64, heroes: &[u64], puntos: u64) {
         let Some(f) = self.estado.asentamientos.get(&plaza).map(|a| a.faccion) else { return };
         let heroes: Vec<u64> = heroes.iter().copied().filter(|&h| !self.es_marcado(h)).collect();
@@ -72,8 +61,6 @@ impl Nucleo {
         self.tr.tocar(Clase::Faccion, u64::from(f));
     }
 
-    /// Lo que da una batalla con combate (Participacion §2): `defensa` en cada plaza de `defendidas` a cada uno de `defensores`, y `batallaGanada` a cada uno de `ganadores` en la plaza donde
-    /// reside (el que reside en un campamento no suma). De paso cuenta `defensas` y `victorias` para las misiones del tablón (Misiones_Recurrentes §7), también al que no tiene residencia.
     pub(super) fn participacion_de_batalla(&mut self, t: Instante, defendidas: &[u64], defensores: &[u64], ganadores: &[u64]) {
         let r = self.estado.reglas.economia.participacion.clone();
         let mut sin_repetir: Vec<u64> = defensores.to_vec();
@@ -106,7 +93,6 @@ impl Nucleo {
         }
     }
 
-    /// Los héroes de las escuadras con soldados de una escolta cedida: los que la defienden.
     pub(super) fn heroes_de_escolta(&self, escolta: &[Escuadra]) -> Vec<u64> {
         let mut v: Vec<u64> = escolta.iter().filter(|s| s.con_soldados()).filter_map(|s| self.escuadra(s.id).map(|(h, _)| h.heroe.id)).collect();
         v.sort_unstable();

@@ -1,9 +1,3 @@
-//! La Facción como entidad (Diplomacia_Facciones §2.1, §3.1-§3.4; Doc 2.2 y 2.5): crearla, pedir el ingreso y responderlo, dejarla con la
-//! **sucesión del trono por orden de ingreso**, designar Rey y Embajador, el ajuste de admitir a otras en los ataques, la experiencia y la derrota.
-//!
-//! «1 héroe, 1 Facción»: [`Facciones`] lleva un índice héroe → Facción que mantienen sus métodos (se reconstruye con [`Facciones::desde`] al leer una
-//! foto). Quién puede dar cada orden es la autorización (`autorizacion`); aquí solo qué transición es válida.
-
 use crate::datos::Reglas;
 use crate::nivel;
 use crate::sigilo::{MotivoSigilo, Sigilo};
@@ -11,21 +5,16 @@ use crate::tipos::{FaccionId, HeroeId};
 use base::{Instante, Mil};
 use std::collections::BTreeMap;
 
-/// Quién derrotó a una Facción que se quedó sin plazas (§8). Solo existe mientras no tiene ninguna.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Derrota {
     Por(FaccionId),
-    /// Su última plaza colapsó sola (ruina).
     Colapso,
 }
 
-/// La marca de un ciudadano que es un mercenario contratado (entrada 48, diseño de Mercenarios por contrato §2): es ciudadano de quien le paga, pero nunca Rey ni Embajador ni
-/// cargo local, no deja la Facción por su cuenta y la sucesión lo salta.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Marca {
     Temporal,
     Permanente,
-    /// Un mercenario del Séquito de un ciudadano (Mercenarios_Por_Contrato §3.4): sigue a su comandante de Facción, con su bando y sus puertas, sin ser miembro de ella. Cuando el comandante cambia de Facción, la marca va con él.
     Sequito,
 }
 
@@ -34,22 +23,15 @@ pub struct Faccion {
     pub id: FaccionId,
     pub nombre: String,
     pub sigilo: Sigilo,
-    /// `None` solo si no queda ningún ciudadano.
     pub rey: Option<HeroeId>,
     pub embajador: Option<HeroeId>,
-    /// Cuándo designó el Rey su capital (cooldown, §3.7).
     pub capital_designada_en: Option<Instante>,
-    /// Monótona, en milésimas.
     pub experiencia: Mil,
-    /// En **orden de ingreso** (el fundador primero): de aquí sale la sucesión del trono.
     pub ciudadanos: Vec<HeroeId>,
-    /// Héroes que han pedido entrar, en el orden en que lo pidieron. No caducan.
     pub solicitudes: Vec<HeroeId>,
     pub derrota: Option<Derrota>,
     pub admite_otras_en_ataques: bool,
-    /// Los ciudadanos marcados (mercenarios contratados); los demás no tienen entrada.
     pub marcas: BTreeMap<HeroeId, Marca>,
-    /// El prestigio (tanda 69 §13): se acumula y no se gasta ni se pierde.
     pub prestigio: i64,
 }
 
@@ -62,22 +44,18 @@ impl Faccion {
         self.ciudadanos.contains(&h)
     }
 
-    /// Los ciudadanos sin marca, en orden de ingreso.
     pub fn sin_marca(&self) -> impl Iterator<Item = HeroeId> + '_ {
         self.ciudadanos.iter().copied().filter(|h| !self.marcas.contains_key(h))
     }
 
-    /// Los contratos permanentes de la Facción (los temporales no cuentan).
     pub fn permanentes(&self) -> usize {
         self.marcas.values().filter(|&&m| m == Marca::Permanente).count()
     }
 
-    /// Sin plaza para otro miembro: los ciudadanos sin marca han llegado al máximo de su nivel (Diplomacia_Facciones §3.5). Por encima también lo está, y nadie sale por eso.
     pub fn llena(&self, r: &Reglas) -> bool {
         self.sin_marca().count() >= nivel::maximo_miembros(&r.nivel, self.nivel(r)) as usize
     }
 
-    /// Sin sitio para otro permanente: ya tiene los de su nivel o más (Diplomacia_Facciones §3.5).
     pub fn sin_sitio_de_permanente(&self, r: &Reglas) -> bool {
         self.permanentes() >= nivel::maximo_permanentes(&r.nivel, self.nivel(r)) as usize
     }
@@ -86,33 +64,21 @@ impl Faccion {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorFaccion {
     NoExiste,
-    /// El nombre queda vacío tras recortarlo.
     NombreVacio,
-    /// Otra Facción ya se llama así (sin mirar mayúsculas).
     NombreDuplicado,
     SigiloInvalido,
     SigiloDuplicado,
-    /// Ya es ciudadano de una Facción: 1 héroe, 1 Facción.
     YaPertenece,
-    /// Dejó una Facción hace menos de `cooldownIngresoFaccionHoras`: aún no pide el ingreso en ninguna (2026-11-19; antes bloqueaba crear).
     CooldownIngreso { libre_en: Instante },
-    /// No ha pedido entrar en esa Facción.
     NoHaPedido,
-    /// No es ciudadano de ninguna Facción (o no de esa).
     NoPertenece,
-    /// Q7 y 5B-6: va en un ejército (aunque sea solo) o en una convocatoria con otros héroes; primero se separa o lo deshace (y si es el Líder, cede antes el mando). Vale para dejarla, pedir el ingreso y que lo acepten.
     EnEjercito,
-    /// El designado no es ciudadano de la Facción.
     NoCiudadano,
-    /// La Facción no tiene Rey (para designar Embajador).
     SinRey,
-    /// La Facción no admite más miembros (pedir o aceptar el ingreso): tiene los que caben en su nivel (Diplomacia_Facciones §3.5).
     Llena,
-    /// Es un mercenario contratado (marcado): no deja la Facción por su cuenta ni puede ser Rey ni Embajador.
     Marcado,
 }
 
-/// Las Facciones de la partida, el índice de ciudadanía y cuándo dejó cada héroe su última Facción (`salidasFaccionPorHeroe`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Facciones {
     por_id: BTreeMap<FaccionId, Faccion>,
@@ -120,13 +86,11 @@ pub struct Facciones {
     salidas: BTreeMap<HeroeId, Instante>,
 }
 
-/// El nombre tal como se compara: recortado y sin mayúsculas.
 fn clave_de_nombre(n: &str) -> String {
     n.trim().to_lowercase()
 }
 
 impl Facciones {
-    /// Reconstruye el almacén (y su índice) desde lo guardado en una foto.
     pub fn desde(facciones: impl IntoIterator<Item = Faccion>, salidas: BTreeMap<HeroeId, Instante>) -> Self {
         let por_id: BTreeMap<_, _> = facciones.into_iter().map(|f| (f.id, f)).collect();
         let de_heroe = por_id.values().flat_map(|f| f.ciudadanos.iter().map(move |&h| (h, f.id))).collect();
@@ -145,7 +109,6 @@ impl Facciones {
         self.por_id.contains_key(&id)
     }
 
-    /// En orden de id.
     pub fn iter(&self) -> impl Iterator<Item = &Faccion> {
         self.por_id.values()
     }
@@ -154,21 +117,15 @@ impl Facciones {
         &self.salidas
     }
 
-    /// La Facción de la que `h` es ciudadano.
     pub fn faccion_de(&self, h: HeroeId) -> Option<FaccionId> {
         self.de_heroe.get(&h).copied()
     }
 
-    /// ¿Está libre ese nombre? `excepto` no cuentan (en la fusión, las dos que se disuelven).
     pub fn nombre_libre(&self, nombre: &str, excepto: &[FaccionId]) -> bool {
         let clave = clave_de_nombre(nombre);
         !self.por_id.values().any(|f| !excepto.contains(&f.id) && clave_de_nombre(&f.nombre) == clave)
     }
 
-    /// `crearFaccion` (§3.1). Validaciones en este orden: nombre no vacío y libre, sigilo del catálogo y no duplicado (si lo trae), el actor no es
-    /// ciudadano de ninguna. Haber dejado otra hace poco no lo impide (2026-11-19: el cooldown es del ingreso, no de crear). La Facción nace con el actor como primer ciudadano y Rey, nivel 1, sin Embajador, y sin
-    /// solicitar en ninguna otra; sin sigilo recibe [`crate::sigilo::Catalogo::sigilo_libre`] con la semilla `f-{id}` (el id del contrato).
-    /// La memoria del héroe sin bandera, su columna y su reputación (0) son del núcleo.
     pub fn crear(&mut self, r: &Reglas, id: FaccionId, actor: HeroeId, nombre: &str, sigilo: Option<Sigilo>) -> Result<&Faccion, ErrorFaccion> {
         let nombre = nombre.trim();
         if nombre.is_empty() {
@@ -211,8 +168,6 @@ impl Facciones {
         Ok(&self.por_id[&id])
     }
 
-    /// Una Facción sin ciudadanos que nace porque la administración la nombra (`FijarFaccionDeHeroe`, `CrearEjercito`; decisión 9 del plan del sistema 5): «Facción N», con el
-    /// sigilo libre de su id, nivel 1 y sin Rey. Quien reciba después la ciudadanía (`otorgar`) será su Rey (5A-8). No mira el nombre: la administración no compite por él.
     pub fn crear_vacia(&mut self, r: &Reglas, id: FaccionId) -> &Faccion {
         if self.por_id.contains_key(&id) {
             return &self.por_id[&id];
@@ -236,9 +191,6 @@ impl Facciones {
         self.por_id.entry(id).or_insert(f)
     }
 
-    /// `solicitarIngreso` (§3.2): entra en la lista de esa Facción; pedir dos veces es pedir lo mismo (`Ok(false)`). Se puede pedir a varias a la vez. 5B-6 (2026-10-24): se
-    /// rechaza yendo en un ejército (`en_ejercito`, como al dejarla): un ejército es siempre de una sola Facción. Decisión del autor (2026-11-19): quien dejó una Facción hace
-    /// menos de `cooldownIngresoFaccionHoras` no pide el ingreso en ninguna, tampoco en la que deja (`CooldownIngreso`).
     pub fn solicitar(&mut self, r: &Reglas, faccion: FaccionId, h: HeroeId, en_ejercito: bool, ahora: Instante) -> Result<bool, ErrorFaccion> {
         if self.de_heroe.contains_key(&h) {
             return Err(ErrorFaccion::YaPertenece);
@@ -262,8 +214,6 @@ impl Facciones {
         Ok(true)
     }
 
-    /// `cancelarSolicitud` (decisión del autor, 2026-11-19): el solicitante retira su solicitud de esa Facción; las que tenga en otras siguen. Sin más condiciones (también
-    /// yendo en un ejército, como denegarla). No haberla pedido es `NoHaPedido`.
     pub fn cancelar_solicitud(&mut self, faccion: FaccionId, h: HeroeId) -> Result<(), ErrorFaccion> {
         let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
         if !f.solicitudes.contains(&h) {
@@ -273,9 +223,6 @@ impl Facciones {
         Ok(())
     }
 
-    /// `responderSolicitud` (§3.2): aceptar lo hace ciudadano (al final de la lista) y lo quita de **todas** las listas; denegar solo lo quita de esta.
-    /// Aceptar no da residencia (el núcleo funde su memoria y su columna toma la Facción). 5B-6 (2026-10-24): aceptar a quien va en un ejército (`en_ejercito`) se rechaza;
-    /// denegarlo, no. Con la Facción llena (`Llena`) tampoco se acepta: la solicitud sigue en la lista.
     pub fn responder(&mut self, r: &Reglas, faccion: FaccionId, h: HeroeId, aceptar: bool, en_ejercito: bool) -> Result<(), ErrorFaccion> {
         let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
         if !f.solicitudes.contains(&h) {
@@ -294,8 +241,6 @@ impl Facciones {
         self.otorgar(faccion, h)
     }
 
-    /// La ciudadanía por cualquier vía (aceptar una solicitud, y la administración: `FijarFaccionDeHeroe`, decisión 9): al final de `ciudadanos` y sin
-    /// solicitudes en ninguna. Quien ya es ciudadano de otra no la recibe; de esta misma, no cambia nada.
     pub fn otorgar(&mut self, faccion: FaccionId, h: HeroeId) -> Result<(), ErrorFaccion> {
         match self.de_heroe.get(&h) {
             Some(&f) if f == faccion => return Ok(()),
@@ -308,13 +253,11 @@ impl Facciones {
         self.sin_solicitudes_de(h);
         let f = self.por_id.get_mut(&faccion).expect("existe");
         f.ciudadanos.push(h);
-        // 5A-8 (2026-10-24): quien recibe la ciudadanía de una Facción que se quedó sin nadie pasa a ser su Rey.
         f.rey.get_or_insert(h);
         self.de_heroe.insert(h, faccion);
         Ok(())
     }
 
-    /// La ciudadanía de un mercenario que firma un contrato (diseño §2): como [`Facciones::otorgar`], con su marca, y **nunca** le da el trono aunque la Facción no tenga Rey.
     pub fn otorgar_marcado(&mut self, faccion: FaccionId, h: HeroeId, marca: Marca) -> Result<(), ErrorFaccion> {
         if self.de_heroe.contains_key(&h) {
             return Err(ErrorFaccion::YaPertenece);
@@ -327,7 +270,6 @@ impl Facciones {
         Ok(())
     }
 
-    /// La marca de `h`, si es un ciudadano marcado.
     pub fn marca_de(&self, h: HeroeId) -> Option<Marca> {
         self.por_id.get(self.de_heroe.get(&h)?)?.marcas.get(&h).copied()
     }
@@ -336,14 +278,11 @@ impl Facciones {
         self.por_id.values_mut().for_each(|f| f.solicitudes.retain(|&x| x != h));
     }
 
-    /// `quitarCiudadania` (§3.3) con la **sucesión**: si se va el Rey, el trono pasa al primero sin marca de los que quedan (orden de ingreso); el Embajador se vacía si
-    /// era el que se iba o si es el nuevo Rey. No estampa el cooldown (la administración y el traslado lo usan así); la orden de jugador es [`Facciones::dejar`].
     pub fn quitar(&mut self, h: HeroeId) -> Option<FaccionId> {
         let id = self.de_heroe.remove(&h)?;
         let f = self.por_id.get_mut(&id).expect("índice coherente");
         f.ciudadanos.retain(|&x| x != h);
         f.marcas.remove(&h);
-        // Entrada 48: el trono pasa al primero **sin marca**; si solo quedan marcados, la Facción se queda sin Rey.
         let era_rey = f.rey == Some(h);
         if era_rey {
             let nuevo = f.sin_marca().next();
@@ -355,9 +294,6 @@ impl Facciones {
         Some(id)
     }
 
-    /// `dejarFaccion` (§3.3): solo la propia. Q7 (y 5A-4, 2026-10-24): se rechaza **siempre** que vaya en un ejército, aunque sea de un solo héroe, y en una
-    /// convocatoria con otros héroes (`en_ejercito`: lo sabe el núcleo). Un marcado no la deja: sale cuando acaba su contrato (entrada 48). Estampa `salidasFaccionPorHeroe` (el cooldown de ingreso). Dejar la residencia, los
-    /// cargos locales y la guarnición, y pasar al campamento más cercano (decisión 10), es del núcleo.
     pub fn dejar(&mut self, h: HeroeId, ahora: Instante, en_ejercito: bool) -> Result<FaccionId, ErrorFaccion> {
         if !self.de_heroe.contains_key(&h) {
             return Err(ErrorFaccion::NoPertenece);
@@ -373,8 +309,6 @@ impl Facciones {
         Ok(faccion)
     }
 
-    /// `asignarRey` (§3.4): el designado ha de ser ciudadano y sin marca. Con Rey, es un traspaso: el antiguo sigue de ciudadano y el Embajador no se toca. Quién puede
-    /// hacerlo (cualquier ciudadano sin Rey; con Rey, solo él) es de la autorización.
     pub fn asignar_rey(&mut self, faccion: FaccionId, h: HeroeId) -> Result<(), ErrorFaccion> {
         let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
         if !f.es_ciudadano(h) {
@@ -387,7 +321,6 @@ impl Facciones {
         Ok(())
     }
 
-    /// `asignarEmbajador` (§3.4): la Facción tiene Rey y el designado es ciudadano sin marca (puede ser el propio Rey).
     pub fn asignar_embajador(&mut self, faccion: FaccionId, h: HeroeId) -> Result<(), ErrorFaccion> {
         let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
         if f.rey.is_none() {
@@ -403,14 +336,11 @@ impl Facciones {
         Ok(())
     }
 
-    /// `admitirOtrasFacciones`: el ajuste permanente del Rey. Devuelve si cambió.
     pub fn admitir_otras(&mut self, faccion: FaccionId, admitir: bool) -> Result<bool, ErrorFaccion> {
         let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
         Ok(std::mem::replace(&mut f.admite_otras_en_ataques, admitir) != admitir)
     }
 
-    /// `aplicarExperiencia`: suma la experiencia (lo ≤ 0 se ignora: es monótona) y devuelve el nivel nuevo **si sube** (el núcleo emite `faccion.nivel_subio`
-    /// en el mismo instante).
     pub fn aplicar_experiencia(&mut self, r: &Reglas, faccion: FaccionId, delta: Mil) -> Option<u32> {
         let f = self.por_id.get_mut(&faccion).filter(|_| delta > 0)?;
         let antes = f.nivel(r);
@@ -419,33 +349,28 @@ impl Facciones {
         (despues > antes).then_some(despues)
     }
 
-    /// Suma `delta` al prestigio de la Facción (tanda 69 §13: solo sube; lo ≤ 0 se ignora) y devuelve el total, o `None` si no existe o no hubo nada que sumar.
     pub fn sumar_prestigio(&mut self, faccion: FaccionId, delta: i64) -> Option<i64> {
         let f = self.por_id.get_mut(&faccion).filter(|_| delta > 0)?;
         f.prestigio = f.prestigio.saturating_add(delta);
         Some(f.prestigio)
     }
 
-    /// La administración fija la experiencia (`FijarNivelFaccion`, decisión 9 del plan del sistema 5: al umbral del nivel que pide). No es monótona: es andamiaje. Devuelve si cambió.
     pub fn fijar_experiencia(&mut self, faccion: FaccionId, experiencia: Mil) -> bool {
         self.por_id.get_mut(&faccion).is_some_and(|f| std::mem::replace(&mut f.experiencia, experiencia) != experiencia)
     }
 
-    /// `registrarDerrota` (§8): se llama al caer la **última** plaza de `perdedora` (el núcleo sabe si le queda alguna). `ganadora = None`: colapsó sola.
     pub fn registrar_derrota(&mut self, perdedora: FaccionId, ganadora: Option<FaccionId>) {
         if let Some(f) = self.por_id.get_mut(&perdedora) {
             f.derrota = Some(ganadora.map_or(Derrota::Colapso, Derrota::Por));
         }
     }
 
-    /// Al fundar, la derrota se borra.
     pub fn anular_derrota(&mut self, faccion: FaccionId) {
         if let Some(f) = self.por_id.get_mut(&faccion) {
             f.derrota = None;
         }
     }
 
-    /// Una Facción que nace fuera de `crear` (la de una fusión); sus ciudadanos entran en el índice.
     pub fn insertar(&mut self, f: Faccion) {
         f.ciudadanos.iter().for_each(|&h| {
             self.de_heroe.insert(h, f.id);
@@ -453,7 +378,6 @@ impl Facciones {
         self.por_id.insert(f.id, f);
     }
 
-    /// Una Facción que desaparece (traslado); sus ciudadanos salen del índice.
     pub(crate) fn eliminar(&mut self, id: FaccionId) -> Option<Faccion> {
         let f = self.por_id.remove(&id)?;
         f.ciudadanos.iter().for_each(|h| {
@@ -462,7 +386,6 @@ impl Facciones {
         Some(f)
     }
 
-    /// Añade ciudadanos al final, sin repetir (el traslado); quien era ciudadano de otra se mueve a esta. Mira el índice (O(log n) por héroe), no la lista.
     pub(crate) fn unir_ciudadanos(&mut self, faccion: FaccionId, nuevos: &[HeroeId]) {
         for &h in nuevos {
             match self.de_heroe.insert(h, faccion) {
@@ -481,8 +404,6 @@ impl Facciones {
 
 #[cfg(test)]
 pub(crate) mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/{faccion,cargos,eventosDominioFaccion}.test.ts` y de las reglas de `session/comandos/crearFaccion.ts`
-    //! que prueba `comandosMembresiaFaccion.test.ts`.
     use super::*;
     use crate::datos::DIA;
 
@@ -490,7 +411,6 @@ pub(crate) mod pruebas {
         Reglas::default()
     }
 
-    /// Una Facción `id` creada por `rey` con estos ciudadanos más, en orden.
     pub(crate) fn con_faccion(fs: &mut Facciones, id: FaccionId, nombre: &str, rey: HeroeId, mas: &[HeroeId]) {
         fs.crear(&r(), id, rey, nombre, None).unwrap();
         for &h in mas {
@@ -509,7 +429,6 @@ pub(crate) mod pruebas {
         assert_eq!(fs.asignar_rey(1, 20), Err(ErrorFaccion::Marcado));
         assert_eq!(fs.asignar_embajador(1, 20), Err(ErrorFaccion::Marcado));
         assert_eq!(fs.dejar(20, 5, false), Err(ErrorFaccion::Marcado));
-        // `quitar` (lo que usa el fin del contrato) sí lo saca, y con él su marca.
         assert!(fs.quitar(20).is_some());
         assert_eq!((fs.faccion_de(20), fs.marca_de(20)), (None, None));
         assert!(fs.get(1).unwrap().marcas.is_empty());
@@ -560,7 +479,6 @@ pub(crate) mod pruebas {
         malo.forma = "inventada".into();
         assert_eq!(fs.crear(&r, 2, 11, "Troya", Some(malo)).unwrap_err(), ErrorFaccion::SigiloInvalido);
         assert_eq!(fs.crear(&r, 2, 10, "Troya", None).unwrap_err(), ErrorFaccion::YaPertenece, "1 héroe, 1 Facción");
-        // Dejarla no impide crear otra al instante (2026-11-19), y crear borra sus solicitudes en otras.
         fs.crear(&r, 2, 11, "Troya", None).unwrap();
         fs.dejar(10, 5 * DIA, false).unwrap();
         fs.dejar(11, 5 * DIA, false).unwrap();
@@ -596,7 +514,6 @@ pub(crate) mod pruebas {
         assert_eq!(fs.get(2).unwrap().solicitudes, vec![30]);
         assert_eq!(fs.cancelar_solicitud(1, 30), Err(ErrorFaccion::NoHaPedido), "ya no la tiene");
         assert_eq!(fs.cancelar_solicitud(9, 30), Err(ErrorFaccion::NoExiste));
-        // Con la solicitud abierta sigue pudiendo pedir otra vez.
         assert_eq!(fs.solicitar(&r, 1, 30, false, 0), Ok(true));
     }
 
@@ -609,7 +526,6 @@ pub(crate) mod pruebas {
         assert_eq!(fs.get(1).unwrap().solicitudes, vec![20]);
         assert_eq!(fs.solicitar(&r(), 1, 11, false, 0), Err(ErrorFaccion::YaPertenece));
         assert_eq!(fs.solicitar(&r(), 9, 21, false, 0), Err(ErrorFaccion::NoExiste));
-        // 5B-6: en un ejército ni se pide ni se acepta; denegar sí.
         assert_eq!(fs.solicitar(&r(), 1, 22, true, 0), Err(ErrorFaccion::EnEjercito));
         assert_eq!(fs.responder(&r(), 1, 20, true, true), Err(ErrorFaccion::EnEjercito));
         assert_eq!(fs.responder(&r(), 1, 20, false, true), Ok(()));
@@ -620,11 +536,9 @@ pub(crate) mod pruebas {
         let mut fs = Facciones::default();
         let ciudadanos: Vec<HeroeId> = (11..=38).collect();
         con_faccion(&mut fs, 1, "Micenas", 10, &ciudadanos);
-        // Piden con sitio (29 de 30) y entre tanto se llena.
         fs.solicitar(&r(), 1, 200, false, 0).unwrap();
         fs.solicitar(&r(), 1, 201, false, 0).unwrap();
         fs.otorgar(1, 39).unwrap();
-        // Treinta sin marca (el máximo del nivel 1) y tres mercenarios: la Facción está llena y los marcados no cuentan.
         (100..103).for_each(|m| fs.otorgar_marcado(1, m, if m == 100 { Marca::Permanente } else { Marca::Temporal }).unwrap());
         assert_eq!(fs.get(1).unwrap().sin_marca().count(), 30);
         assert_eq!(fs.solicitar(&r(), 1, 202, false, 0), Err(ErrorFaccion::Llena), "llena, ni se pide");
@@ -632,12 +546,10 @@ pub(crate) mod pruebas {
         assert_eq!(fs.responder(&r(), 1, 200, true, false), Err(ErrorFaccion::Llena));
         assert_eq!(fs.get(1).unwrap().solicitudes, vec![200, 201], "la solicitud sigue ahí");
         assert_eq!(fs.responder(&r(), 1, 200, false, false), Ok(()), "denegar sí");
-        // Con un hueco (sale un ciudadano sin marca), entra; el mercenario que sale no lo abre.
         assert!(fs.quitar(100).is_some());
         assert_eq!(fs.responder(&r(), 1, 201, true, false), Err(ErrorFaccion::Llena), "un marcado que se va no abre plaza");
         assert!(fs.quitar(39).is_some());
         assert_eq!(fs.responder(&r(), 1, 201, true, false), Ok(()));
-        // Por encima del máximo (la administración lo permite) nadie sale y no entra más.
         fs.otorgar(1, 202).unwrap();
         assert_eq!(fs.get(1).unwrap().sin_marca().count(), 31);
         assert!(fs.get(1).unwrap().llena(&r()));
@@ -680,14 +592,11 @@ pub(crate) mod pruebas {
         let mut fs = Facciones::default();
         con_faccion(&mut fs, 1, "Micenas", 10, &[11, 12]);
         fs.asignar_embajador(1, 11).unwrap();
-        // Se va el Rey: hereda el primero de los que quedan (11), que era el Embajador: la embajada queda vacante.
         assert_eq!(fs.dejar(10, 0, false), Ok(1));
         let f = fs.get(1).unwrap();
         assert_eq!((f.rey, f.embajador, f.ciudadanos.clone()), (Some(11), None, vec![11, 12]));
-        // Se va un ciudadano cualquiera: nada de trono.
         fs.dejar(12, 0, false).unwrap();
         assert_eq!(fs.get(1).unwrap().rey, Some(11));
-        // Se va el último: sin Rey.
         fs.dejar(11, 0, false).unwrap();
         assert_eq!(fs.get(1).unwrap().rey, None);
         assert_eq!(fs.dejar(11, 0, false), Err(ErrorFaccion::NoPertenece));
@@ -706,7 +615,6 @@ pub(crate) mod pruebas {
     fn q7_no_se_deja_la_faccion_dentro_de_un_ejercito_ni_siquiera_solo() {
         let mut fs = Facciones::default();
         con_faccion(&mut fs, 1, "Micenas", 10, &[11]);
-        // 5A-4: el núcleo pasa `true` por ir en cualquier ejército, también uno en el que solo va él.
         assert_eq!(fs.dejar(11, 0, true), Err(ErrorFaccion::EnEjercito));
         assert_eq!(fs.dejar(10, 0, true), Err(ErrorFaccion::EnEjercito), "el Rey, solo en su ejército, tampoco");
         assert_eq!(fs.faccion_de(11), Some(1), "sigue dentro");
@@ -724,7 +632,6 @@ pub(crate) mod pruebas {
         fs.asignar_rey(1, 11).unwrap();
         let f = fs.get(1).unwrap();
         assert_eq!((f.rey, f.embajador), (Some(11), Some(10)), "traspaso: el Embajador no se toca");
-        // Embajador sin Rey (no se llega por órdenes desde que una Facción nace con Rey; la guarda sigue).
         fs.dejar(11, 0, false).unwrap();
         fs.dejar(10, 0, false).unwrap();
         assert_eq!(fs.asignar_embajador(1, 10), Err(ErrorFaccion::SinRey));

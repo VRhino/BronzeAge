@@ -1,6 +1,3 @@
-//! «Contigo» (diseño «mercenarios al motor», paso 6; Mercenarios_Por_Contrato §3.4): el mercenario del motor con la orden `unirse` a su comandante sale y entra con él, va a buscarlo si están
-//! separados, reintenta con una cita y entra en el ejército que su comandante prepara; el comandante añade y quita a su Séquito de ese ejército. Sobre el artefacto de mundo real; se omiten si no está.
-
 mod comun;
 
 use base::{Instante, MS_POR_MINUTO};
@@ -28,7 +25,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// El Rey de la Facción 1 a la puerta del campamento 0 (en su columna) con el primer mercenario del motor del campamento contratado para su servicio personal: su orden inicial es «Contigo».
 fn con_rey_y_mercenario(m: &M) -> (Nucleo, u64, u64) {
     let mut n = mc::nucleo_con_aparicion(m, |_| {});
     let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
@@ -57,12 +53,10 @@ fn ordenar(n: &mut Nucleo, rey: u64, mercenario: u64, tipo: TipoOrden, objetivo:
     mc::ok(n, "rey", Comando::OrdenarMercenario { heroe: rey, mercenarios: vec![mercenario], tipo, objetivo });
 }
 
-/// Una orden que no es «Contigo»: guardar la plaza de la Facción del Rey.
 fn guardar_la_plaza(n: &Nucleo) -> Objetivo {
     Objetivo::Plaza(n.estado().asentamientos.values().find(|a| a.faccion == 1).expect("la plaza del Rey").id)
 }
 
-/// La administración saca al mercenario de la columna de su comandante y lo lleva lejos; con una orden que no es «Contigo» para que no vuelva solo a su columna. Llega allí.
 fn alejar(n: &mut Nucleo, rey: u64, mercenario: u64, m: &M) {
     let plaza = guardar_la_plaza(n);
     ordenar(n, rey, mercenario, TipoOrden::Guardar, plaza);
@@ -73,14 +67,12 @@ fn alejar(n: &mut Nucleo, rey: u64, mercenario: u64, m: &M) {
     n.avanzar_hasta(llegada);
 }
 
-/// El Rey, con su mercenario ya dentro con él, entra en el campamento 0.
 fn entrar_juntos(n: &mut Nucleo, rey: u64, mercenario: u64) {
     mc::ok(n, "rey", Comando::EntrarEnCampamento { campamento: 0, heroe: rey });
     n.avanzar_hasta(n.ahora() + MIN);
     assert_eq!((donde(n, rey), donde(n, mercenario)), (Ubicacion::Mercenarios(0), Ubicacion::Mercenarios(0)), "el mercenario entró con su comandante");
 }
 
-/// El Rey marcha con su mercenario (en su columna) hasta la plaza de su Facción y entran los dos. Devuelve la plaza.
 fn a_la_plaza(n: &mut Nucleo, rey: u64, mercenario: u64) -> u64 {
     let (plaza, destino) = n.estado().asentamientos.values().find(|a| a.faccion == 1).map(|a| (a.id, a.posicion)).expect("la plaza del Rey");
     let columna = n.estado().ejercito_de_heroe(rey).expect("va en su columna");
@@ -149,7 +141,6 @@ fn entra_solo_en_el_ejercito_que_su_comandante_prepara() {
     n.avanzar_hasta(n.ahora() + MIN);
     let convocatoria = n.estado().militar.convocatoria_de(mercenario).expect("entró solo");
     assert_eq!(convocatoria.id, id);
-    // Si su comandante cancela, él sale también.
     mc::ok(&mut n, "rey", Comando::CancelarConvocatoria { heroe: rey });
     assert!(n.estado().militar.convocatoria_de(mercenario).is_none());
 }
@@ -222,8 +213,6 @@ fn el_sequito_dice_quien_va_en_el_ejercito_y_a_quien_se_puede_anadir() {
     assert_eq!((su_sequito(&n, rey)[0].convocatoria_id.clone(), su_sequito(&n, rey)[0].disponible_para_ejercito), (Some(nucleo::proyeccion::ids::convocatoria(id)), false), "va en el ejército");
 }
 
-/// Playtest del 2026-12-07: al desarmarse el ejército, la parte del carro común del mercenario del Séquito no se queda con él (no tiene almacén donde dejarla): va a su comandante.
-/// Aquí entra de visita, como el Séquito hoy en la plaza de su comandante.
 #[test]
 fn al_desarmar_la_parte_del_carro_del_mercenario_del_sequito_va_a_su_comandante() {
     let m = con_mundo!();

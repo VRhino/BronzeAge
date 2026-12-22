@@ -1,12 +1,7 @@
-//! Juramentar un contrato personal (Mercenarios_Por_Contrato §3.5, diseño «mercenarios al motor» §6): con lealtad 100 y pagando una vez la tarifa de 30 días, el contrato deja de vencer. No tiene plazo,
-//! avisos, renovación ni retención; ocupa su plaza del Séquito para siempre y solo acaba por despido o por lo que le pasa al mundo. La lealtad puede bajar después sin romper el juramento.
-
 use super::*;
 use crate::comando::PagarCon;
 
 impl Nucleo {
-    /// `juramentar` (§3.5): el comandante juramenta a `mercenario`, de su contrato personal (un cedido sigue siendo un permanente de su Facción: no). Exige la lealtad al tope y paga la tarifa de
-    /// `juramentoDias` días como una prórroga (en persona, o a distancia con monedas), con el descuento de lealtad. Repetirlo sobre quien ya lo está no cambia nada.
     pub(super) fn juramentar(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, pagar_con: Option<PagarCon>) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
@@ -33,7 +28,6 @@ impl Nucleo {
         let guardado = self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer");
         (guardado.juramentado, guardado.vence, guardado.retenido_hasta) = (true, None, None);
         self.estado.contratos.renovacion_auto.remove(&mercenario);
-        // Como al firmar o renovar, llega con su tropa completa.
         self.reponer_tropa(t, mercenario);
         self.tocar_contratante(c.ambito, c.contratante, c.cedido_a);
         let (oro, monedas) = cobro;

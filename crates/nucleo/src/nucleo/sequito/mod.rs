@@ -1,10 +1,3 @@
-//! El Séquito del héroe dentro del núcleo (Mercenarios_Por_Contrato §3.4, §3.7, §6.7 y §8.4), el bloque de arriba: va encima de `contratos/`, que no sabe de él. Cada fichero es una parte: `cesion`
-//! (ceder un permanente del pool a un Séquito), `equipo` (el equipo y el loadout que elige el comandante) y `xp_mando`
-//! (la XP de Mando del comandante); aquí, el orden de prioridad del Séquito.
-//!
-//! Usa a `contratos/` solo por su `puerta`; del resto del núcleo, y de `contratos/` en dos atajos marcados con `shortcut:`, a este bloque solo se entra por [`puerta`]: es el único fichero con funciones
-//! visibles fuera de `sequito/` (`tests/frontera_mercenarios.rs`).
-
 use super::*;
 use crate::estado::SucesoContrato;
 use ::mercenarios::{Objetivo, TipoOrden, Trabajo};
@@ -17,8 +10,6 @@ mod reposicion;
 mod xp_mando;
 
 impl Nucleo {
-    /// `priorizar_sequito` (Mercenarios_Por_Contrato §3.4): el comandante fija el orden de su Séquito, que decide quién de los suyos entra primero en una batalla con más héroes que plazas. La lista
-    /// es el Séquito entero, sin repetidos; vale desde ya y no toca las batallas que ya empezaron.
     fn priorizar_sequito(&mut self, p: &Peticion, heroe: u64, mercenarios: &[u64]) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;

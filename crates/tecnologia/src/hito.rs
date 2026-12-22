@@ -1,44 +1,22 @@
-//! El hito propio de cada tecnología (TA §3.1) sobre una vista de la Facción que da el núcleo, la aparición por hito (TA §3 paso 3) y lo que revela un
-//! Aeda parado en una plaza (TA §6.3).
-//!
-//! Disparadores de la aparición (plan §5.1, sin muestreo): al fijarse un logro o empezar una Era, todas las Facciones vivas; al completarse o mejorarse
-//! un edificio o subir de nivel una plaza, su Facción; al adoptar, la Facción; al crecer la zona de una plaza, su Facción; al ganar una plaza o cambiar
-//! de capital, la Facción; y en el paso de minuto de la capital solo si [`EstadoTecnologia::pide_paso_de_capital`] (el recurso en la capital, y de las Eras IV y V las escuadras
-//! vivas, los héroes, las columnas en marcha y el nivel de la Facción, que cambian sin ningún disparador; Tecnologia_Aedas §3.1). Perder algo no se mira: aparecer es para siempre. «Viva»
-//! (con algún asentamiento) lo comprueba el núcleo antes de llamar.
-
 use crate::datos::{Condicion, Reglas};
 use crate::estado::{EstadoTecnologia, TecnologiasFaccion};
 use crate::{FaccionId, TecId};
 use asentamiento::{Recurso, Tipo};
 use base::Instante;
 
-/// Lo que el hito mira de una Facción: lo implementa el núcleo sobre sus plazas (≤ 7) y su capital efectiva. La condición `tecnologia` la mira este
-/// crate con las adoptadas.
 pub trait VistaFaccion {
-    /// Algún asentamiento de la Facción con ese edificio **activo** y `nivelInterno ≥ nivel`.
     fn edificio_activo(&self, tipo: Tipo, nivel: u8) -> bool;
-    /// El almacén de la capital tiene más de 0 de ese recurso.
     fn recurso_en_capital(&self, r: Recurso) -> bool;
-    /// Hay capital, con nivel **actual** ≥ `nivel` y ese edificio activo en ella.
     fn capital_en_nivel(&self, nivel: u8, con: Tipo) -> bool;
-    /// Alguna zona de influencia de una plaza de la Facción contiene un nodo de ese recurso (con o sin stock).
     fn yacimiento_en_territorio(&self, r: Recurso) -> bool;
-    /// Las escuadras con soldados que tienen ahora los héroes de la Facción.
     fn escuadras_vivas(&self) -> u32;
-    /// Los héroes de la Facción.
     fn heroes(&self) -> u32;
-    /// Alguna plaza de la Facción con nivel **actual** ≥ `nivel`.
     fn plaza_en_nivel(&self, nivel: u8) -> bool;
-    /// El nivel de la Facción.
     fn nivel(&self) -> u32;
-    /// Las columnas (personales o ejércitos) de la Facción que se mueven ahora por el mapa.
     fn columnas_en_marcha(&self) -> u32;
-    /// Alguna plaza de la Facción con nivel actual ≥ `nivel_plaza` y ese edificio **activo** con `nivelInterno ≥ nivel_interno`.
     fn edificio_en_plaza_de_nivel(&self, tipo: Tipo, nivel_interno: u8, nivel_plaza: u8) -> bool;
 }
 
-/// `cumpleCondicion`.
 pub fn cumple(c: &Condicion, propias: &TecnologiasFaccion, v: &impl VistaFaccion) -> bool {
     match *c {
         Condicion::Edificio { tipo, nivel } => v.edificio_activo(tipo, nivel),
@@ -46,7 +24,6 @@ pub fn cumple(c: &Condicion, propias: &TecnologiasFaccion, v: &impl VistaFaccion
         Condicion::RecursoEnCapital(r) => v.recurso_en_capital(r),
         Condicion::CapitalEnNivel { nivel, con } => v.capital_en_nivel(nivel, con),
         Condicion::YacimientoEnTerritorio(r) => v.yacimiento_en_territorio(r),
-        // Las de las Eras IV y V (Tecnologia_Aedas §3.1).
         Condicion::EscuadrasVivas(n) => v.escuadras_vivas() >= n,
         Condicion::HeroesEnFaccion(n) => v.heroes() >= n,
         Condicion::PlazaEnNivel(nivel) => v.plaza_en_nivel(nivel),
@@ -56,19 +33,16 @@ pub fn cumple(c: &Condicion, propias: &TecnologiasFaccion, v: &impl VistaFaccion
     }
 }
 
-/// Los índices de las condiciones del hito que la Facción **no** cumple (`faltan` de `aedas.revela`, decisión 12: índices, no texto).
 pub fn faltan(r: &Reglas, t: TecId, propias: &TecnologiasFaccion, v: &impl VistaFaccion) -> Vec<u8> {
     r.def(t).hito.iter().enumerate().filter(|(_, c)| !cumple(c, propias, v)).map(|(i, _)| i as u8).collect()
 }
 
-/// Le aparece una tecnología a una Facción (`tecnologia.aparece { faccion, tecnologia, primera }`, privado, atribuido a la capital).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Aparicion {
     pub tec: TecId,
     pub primera: bool,
 }
 
-/// Un Aeda revela una tecnología a la Facción dueña de la plaza (`aedas.revela`, privado de la plaza).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Revelacion {
     pub tec: TecId,
@@ -77,28 +51,21 @@ pub struct Revelacion {
 }
 
 impl EstadoTecnologia {
-    /// TA §3 paso 3, para una Facción viva: cada candidata (logro cumplido, Era abierta, no aparecida) cuyo hito se cumple entero aparece.
     pub fn aparecer_por_hito(&mut self, r: &Reglas, f: FaccionId, v: &impl VistaFaccion, ahora: Instante) -> Vec<Aparicion> {
         let listas = self.listas_por_hito(r, f, v, r.todas());
         listas.into_iter().filter_map(|t| self.hacer_aparecer(r, f, t, ahora).map(|primera| Aparicion { tec: t, primera })).collect()
     }
 
-    /// Las candidatas de la Facción de entre `entre` cuyo hito se cumple entero, en el orden del catálogo, sin hacerlas aparecer: el núcleo, cuya vista lee el mismo estado, las hace
-    /// aparecer después. Con `entre = Reglas::piden_capital` es lo que mira el paso de minuto de una capital (plan §5.1): O(candidatas), y la vista solo se mira con alguna candidata.
     pub fn listas_por_hito(&self, r: &Reglas, f: FaccionId, v: &impl VistaFaccion, entre: crate::Conjunto) -> Vec<TecId> {
         let propias = self.de(r, f);
         entre.iter().filter(|&t| self.es_candidata(r, &propias, t) && r.def(t).hito.iter().all(|c| cumple(c, &propias, v))).collect()
     }
 
-    /// ¿Alguna candidata de la Facción pide algo que mira el paso de minuto de la capital ([`Condicion::del_paso_de_capital`])? Solo entonces ese paso evalúa la aparición (plan §5.1).
-    /// Mira solo las que lo piden (`Reglas::piden_capital`).
     pub fn pide_paso_de_capital(&self, r: &Reglas, f: FaccionId) -> bool {
         let propias = self.de(r, f);
         r.piden_capital.iter().any(|t| self.es_candidata(r, &propias, t))
     }
 
-    /// `revelarTecnologias` (TA §6.3), con un Aeda parado en una plaza de la Facción `f`: cada tecnología que el Aeda conoce y la Facción no tiene
-    /// aparecida ni revelada pasa a revelada. La revelación es a la dueña de la plaza, sea amiga o enemiga.
     pub fn revelar(&mut self, r: &Reglas, f: FaccionId, v: &impl VistaFaccion, ahora: Instante) -> Vec<Revelacion> {
         let nuevas = self.por_revelar(r, f, v, ahora);
         if !nuevas.is_empty() {
@@ -108,7 +75,6 @@ impl EstadoTecnologia {
         nuevas
     }
 
-    /// Lo que [`EstadoTecnologia::revelar`] revelaría, sin marcarlo (el núcleo mira el hito con una vista que lee este mismo estado: primero lista, después marca).
     pub fn por_revelar(&self, r: &Reglas, f: FaccionId, v: &impl VistaFaccion, ahora: Instante) -> Vec<Revelacion> {
         let propias = self.de(r, f);
         (0..r.catalogo.len() as TecId)
@@ -120,15 +86,11 @@ impl EstadoTecnologia {
 
 #[cfg(test)]
 pub(crate) mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/tecnologia.test.ts` («avance de tecnología») y `aedas.test.ts` («revelar»).
     use super::*;
     use crate::contador::Contador;
     use crate::estado::pruebas::{r, t};
     use crate::estado::Primero;
 
-    /// Una vista de prueba: los edificios activos (tipo, nivel), lo que hay en la capital, el nivel de la capital con sus edificios y los yacimientos; y las cifras de las Eras IV y V:
-    /// las escuadras vivas, los héroes, el nivel de cada plaza con sus edificios activos (nivel de la plaza, tipo, nivel interno), el nivel de la Facción y las columnas en marcha.
-    /// `miradas` cuenta las veces que se miró una cifra del paso de minuto de la capital.
     #[derive(Default)]
     pub struct Vista {
         pub edificios: Vec<(Tipo, u8)>,
@@ -187,7 +149,6 @@ pub(crate) mod pruebas {
         Vista { edificios: vec![(Tipo::Fundicion, 1)], ..Vista::default() }
     }
 
-    /// Metalurgia del cobre desbloqueada por la Facción 1 en el instante 0 (su logro y su hito, a mano), como `conCobreDesbloqueado` del TS.
     pub fn con_cobre_desbloqueado() -> EstadoTecnologia {
         let r = r();
         let mut e = EstadoTecnologia::nuevo(&r, 0);
@@ -257,7 +218,6 @@ pub(crate) mod pruebas {
         let f1 = e.de_mut(&r, 1);
         f1.aparecidas.poner(cobre);
         f1.adoptadas.poner(cobre);
-        // El paso de minuto de la capital mira solo las que piden la capital (la aleación del bronce y, de la Era IV, tres más: §3.1 de Tecnologia_Aedas), y solo si su hito ya se cumple.
         let bronce = t(&r, "aleacion_bronce");
         let piden: Vec<_> = r.piden_capital.iter().collect();
         assert_eq!(piden, vec![bronce, t(&r, "ejercito_permanente"), t(&r, "cuerpo_oficiales"), t(&r, "logistica_campana")]);
@@ -268,7 +228,6 @@ pub(crate) mod pruebas {
         assert!(!e.pide_paso_de_capital(&r, 1));
     }
 
-    /// Una Facción en la Era V (todas abiertas) con el logro de `id` cumplido a mano.
     fn era_v_con_logro(r: &Reglas, id: &str) -> (EstadoTecnologia, TecId) {
         let mut e = EstadoTecnologia::nuevo(r, 0);
         e.era = 4;
@@ -316,13 +275,11 @@ pub(crate) mod pruebas {
     fn el_paso_de_minuto_de_la_capital_no_mira_las_cifras_si_ninguna_candidata_las_pide() {
         let r = r();
         let v = Vista { edificios: vec![(Tipo::Barracon, 3)], escuadras: 10, heroes: 5, plazas: vec![(4, Tipo::Mercado, 1)], nivel: 5, columnas: 3, ..Vista::default() };
-        // Sin ningún logro no hay candidata: ni se miran.
         let mut e = EstadoTecnologia::nuevo(&r, 0);
         e.era = 4;
         assert!(!e.pide_paso_de_capital(&r, 1));
         assert!(e.listas_por_hito(&r, 1, &v, r.piden_capital).is_empty());
         assert_eq!(v.miradas.get(), 0);
-        // Con el logro del cuerpo de oficiales, solo se miran los héroes; ya aparecida, nada.
         let (mut e, oficiales) = era_v_con_logro(&r, "cuerpo_oficiales");
         assert!(e.pide_paso_de_capital(&r, 1));
         assert_eq!(e.listas_por_hito(&r, 1, &v, r.piden_capital), vec![oficiales]);

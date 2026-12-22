@@ -1,11 +1,3 @@
-//! `batch territorio [--mundo <.bin>] [--facciones 400] [--dias 30] [--semilla 42] [--salida batch/salida/territorio] [--estres-fronteras 1]`
-//! `batch comercio   [--mundo <.bin>] [--plazas 160]    [--dias 30] [--semilla 42] [--salida batch/salida/comercio]`
-//! `batch poblacion  [--mundo <.bin>] [--plazas 300]    [--dias 30] [--semilla 42] [--salida batch/salida/poblacion] [--murallas 1]`
-//! `batch militar    [--mundo <.bin>] [--plazas 60]     [--dias 30] [--semilla 42] [--salida batch/salida/militar]`
-//! `batch politica   [--mundo <.bin>] [--plazas 60]     [--dias 30] [--semilla 42] [--salida batch/salida/politica] [--nobleza 1]`
-//! `batch tecnologia [--mundo <.bin>] [--plazas 60]     [--dias 42] [--semilla 42] [--salida batch/salida/tecnologia] [--escala-logros 1]`
-//! Todos admiten `--estricto 1`: con anomalías en el informe (que se escribe igual) la ejecución falla; sin él devuelve 0.
-
 use batch::{artefacto_en, cargar, carpeta_por_defecto, comercio, escribir, militar, poblacion_y_ciudad, politica, resumen_en_texto, tecnologia, territorio, Escenario, EscenarioComercio, EscenarioMilitar, EscenarioPoblacion, EscenarioPolitica, EscenarioTecnologia, Informe};
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -23,19 +15,14 @@ enum Sistema {
 
 struct Opciones {
     mundo: Option<PathBuf>,
-    /// Facciones (territorio) o plazas (población).
     cantidad: u32,
     dias: u32,
     semilla: u64,
     salida: PathBuf,
-    /// Solo población: 0 = el jugador no compromete murallas.
     murallas: bool,
-    /// Solo política: 0 = experimento sin nobleza (riesgo R1).
     nobleza: bool,
-    /// Solo tecnología: los umbrales de los logros divididos por esto (1 = los del TypeScript).
     escala_logros: u64,
     estricto: bool,
-    /// Solo territorio: 1 = modo de estrés de fronteras (nivel 3 al fundar).
     estres_fronteras: bool,
 }
 

@@ -1,8 +1,3 @@
-//! Los invariantes del combate que `batch militar` comprueba **orden a orden**: antes de cada `Atacar` se fotografía lo que el combate puede tocar (cada escuadra
-//! del mundo, los heridos, los recursos de todos los contenedores, la carga del atacante, la caravana atacada, los recintos de la plaza atacada y la guarnición de
-//! serie) y, con la orden aplicada, se compara con lo que dicen los hechos de esa versión. Una orden se aplica con los eventos hasta su instante ya procesados, así
-//! que todo lo que cambia entre las dos fotos es de la orden.
-
 use asentamiento::datos::UNO;
 use asentamiento::recintos::Recinto;
 use asentamiento::recurso::{N, TODOS};
@@ -16,7 +11,6 @@ use militar::presencia::Ubicacion;
 use nucleo::{Nucleo, ObjetivoAtaque};
 use std::collections::BTreeMap;
 
-/// Lo que importa de una escuadra (de un héroe o de una guarnición de serie).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Esc {
     pub tropa: Tropa,
@@ -26,7 +20,6 @@ pub struct Esc {
     pub contenedor: Contenedor,
 }
 
-/// Toda escuadra del mundo: las de los héroes y las guarniciones de serie de pueblos y avanzadas.
 pub fn escuadras(n: &Nucleo) -> BTreeMap<u64, Esc> {
     let de = |s: &militar::escuadra::Escuadra| (s.id, Esc { tropa: s.tropa, cantidad: s.cantidad, experiencia: s.experiencia, nivel: s.nivel, contenedor: s.contenedor });
     let c = &n.estado().combate;
@@ -37,8 +30,6 @@ pub fn escuadras(n: &Nucleo) -> BTreeMap<u64, Esc> {
         .collect()
 }
 
-/// Lo que hay de cada recurso en todos los contenedores del mundo: almacenes de plazas, pueblos y avanzadas (también las huérfanas), carros de columnas, caravanas, almacenes
-/// personales y carros de los héroes.
 pub fn recursos(n: &Nucleo) -> [i64; N] {
     let mut v = [0i64; N];
     let e = n.estado();
@@ -61,9 +52,9 @@ pub fn recursos(n: &Nucleo) -> [i64; N] {
 
 pub const CHATARRA: [Recurso; 3] = [Recurso::ChatarraCobre, Recurso::ChatarraBronce, Recurso::ChatarraHierro];
 
-/// La guarnición de serie del pueblo o de la avanzada: sus soldados y si está completa. `None` si aún no ha nacido (nace completa la primera vez que se la necesita) o si
-/// la avanzada la perdió al caer.
-pub fn serie(n: &Nucleo, objetivo: ObjetivoAtaque) -> Option<(i64, bool)> {
+type Serie = Option<(i64, bool)>;
+
+pub fn serie(n: &Nucleo, objetivo: ObjetivoAtaque) -> Serie {
     let e = n.estado();
     let (c, cr) = (&e.combate, &e.reglas.economia.combate);
     match objetivo {
@@ -73,7 +64,6 @@ pub fn serie(n: &Nucleo, objetivo: ObjetivoAtaque) -> Option<(i64, bool)> {
     }
 }
 
-/// Los soldados con los que nacería ahora la guarnición de serie del pueblo o de la avanzada, si aún no existe: los que la orden puede crear.
 fn nacen(n: &Nucleo, objetivo: ObjetivoAtaque) -> i64 {
     let e = n.estado();
     let cr = &e.reglas.economia.combate;
@@ -89,14 +79,11 @@ fn nacen(n: &Nucleo, objetivo: ObjetivoAtaque) -> i64 {
     }
 }
 
-/// La foto de antes de una orden de ataque.
 pub struct Antes {
     version: u64,
     escuadras: BTreeMap<u64, Esc>,
-    /// Héroe → hasta cuándo está herido.
     heridos: BTreeMap<u64, Option<Instante>>,
     recursos: [i64; N],
-    /// La caravana atacada: carros, carga total y lo que salvaría un aguante (de cada recurso, lo que queda tras perder el 70 % en unidades enteras hacia abajo).
     caravana: Option<(usize, i64, i64)>,
     recintos: Vec<Recinto>,
     serie: Option<(i64, bool)>,
@@ -133,7 +120,6 @@ impl Antes {
     }
 }
 
-/// Un hecho de la orden: su código y sus datos enteros.
 #[derive(Clone, Debug)]
 pub struct Hecho {
     pub codigo: String,
@@ -146,26 +132,16 @@ impl Hecho {
     }
 }
 
-/// Lo que una orden de ataque rompió (todo debe quedar a 0).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ViolacionesCombate {
-    /// Las bajas de un bando no son los soldados que perdieron sus escuadras.
     pub bajas: u64,
-    /// En un combate entre columnas cambió una escuadra que no era de ninguna de las dos.
     pub ajenas: u64,
-    /// Una escuadra que perdió experiencia o nivel.
     pub experiencia: u64,
-    /// Un herido cuyas escuadras de columna perdieron soldados, o una herida que no dura `heridoMinutos` o que se alargó.
     pub heridos: u64,
-    /// Algún recurso (salvo la chatarra y el oro de los bandidos) que creció, o chatarra u oro por encima de lo que dicen los hechos.
     pub conservacion: u64,
-    /// Los carros o la carga de la caravana atacada no siguen la regla de su modalidad.
     pub carros: u64,
-    /// El botín no es lo que entró en el carro, o el carro queda por encima de su capacidad.
     pub botin: u64,
-    /// Un héroe solo (sin soldados) que destruyó un campamento de bandidos.
     pub heroe_solo: u64,
-    /// La conquista no dejó la plaza como dicen las cascadas de comercio y de murallas.
     pub cascada: u64,
 }
 
@@ -183,28 +159,21 @@ impl ViolacionesCombate {
     }
 }
 
-/// Lo que se mide de una orden de ataque además de sus invariantes.
 #[derive(Debug, Default)]
 pub struct Efecto {
     pub v: ViolacionesCombate,
-    /// Los hechos de la orden.
     pub hechos: Vec<Hecho>,
-    /// Soldados perdidos por tropa (bajas y lo que queda a 0 por regla).
     pub bajas_por_tropa: BTreeMap<Tropa, i64>,
-    /// Héroes que quedaron heridos con esta orden.
     pub heridos: u64,
-    /// La guarnición de serie atacada antes y después (soldados y si está completa).
-    pub serie: (Option<(i64, bool)>, Option<(i64, bool)>),
+    pub serie: (Serie, Serie),
 }
 
 impl Efecto {
-    /// El hecho del combate.
     pub fn combate(&self) -> Option<&Hecho> {
         del_combate(&self.hechos)
     }
 }
 
-/// El hecho del combate entre los de una orden: el primero `combate.*` que no es el aviso del cruce.
 fn del_combate(hechos: &[Hecho]) -> Option<&Hecho> {
     hechos.iter().find(|h| h.codigo.starts_with("combate.") && h.codigo != "combate.encuentro")
 }
@@ -213,8 +182,6 @@ fn perdida(antes: &BTreeMap<u64, Esc>, despues: &BTreeMap<u64, Esc>, ids: &[u64]
     ids.iter().map(|id| antes[id].cantidad - despues.get(id).map_or(0, |e| e.cantidad)).sum()
 }
 
-/// Compara la foto de antes con el estado de después de la orden de ataque de la columna `columnas[0]` contra `objetivo`, en `t`. En un asedio con convocatoria atacan
-/// juntas todas las `columnas` (la primera, la que lo abrió).
 pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: ObjetivoAtaque) -> Efecto {
     let columna = columnas[0];
     let hechos: Vec<Hecho> = n.cambios_desde(a.version).map(|c| c.flat_map(|c| c.eventos.iter()).map(|e| Hecho { codigo: e.codigo.to_string(), datos: e.datos.clone() }).collect()).unwrap_or_default();
@@ -224,12 +191,8 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
     let adjuntas_perdidas = hechos.iter().any(|x| x.codigo == "ejercito.caravanas_perdidas");
     let (mut v, mut bajas_por_tropa, mut heridos) = (ViolacionesCombate::default(), BTreeMap::new(), 0);
 
-    // Las bajas, bando a bando. El atacante son las escuadras de su columna (las apartadas no pierden nada); el resto del mundo, el defensor y lo que las reglas dejan a 0:
-    // la escolta de una caravana que cae, el campamento de los residentes de una plaza conquistada, la guarnición de jugadores de una avanzada perdida y la escolta de las
-    // adjuntas de una columna derrotada.
     let atacantes: Vec<u64> = a.escuadras.iter().filter(|(_, x)| columnas.iter().any(|&c| x.contenedor == Contenedor::Ejercito(c))).map(|(&id, _)| id).collect();
     let resto: Vec<u64> = a.escuadras.keys().copied().filter(|id| !atacantes.contains(id)).collect();
-    // La guarnición de serie que nace en la orden cuenta con los soldados con que nació.
     let nacidas: i64 = despues.iter().filter(|(id, _)| !a.escuadras.contains_key(id)).map(|(_, x)| x.cantidad).sum();
     let (perdida_a, perdida_d) = (perdida(&a.escuadras, &despues, &atacantes), perdida(&a.escuadras, &despues, &resto) + a.nacen - nacidas);
     match combate {
@@ -254,7 +217,6 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
         }
     }
 
-    // Un herido no combate: sus escuadras de columna no pierden soldados. Quien queda herido lo está `heridoMinutos`; a quien ya lo estaba no se le alarga.
     let herido = e.reglas.economia.militar.heroe.herido;
     for h in n.heroes() {
         let antes = a.heridos.get(&h.heroe.id).copied().flatten();
@@ -268,8 +230,6 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
         }
     }
 
-    // Nada se crea: ningún recurso crece, salvo la chatarra de las bajas, la madera, la piedra y el trigo de los bandidos, y el ganado y la carne del rebaño de una aldea
-    // saqueada (sus cabezas entran sacrificadas en el carro, Combate §7.3), que no pasan de lo que dicen los hechos (el oro no crece nunca).
     let r = recursos(n);
     let suma = |c: &str| hechos.iter().map(|h| h.dato(c)).sum::<i64>();
     let crece = |rc: Recurso| r[rc.indice()] - a.recursos[rc.indice()];
@@ -283,11 +243,9 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
         _ => 0,
     };
     v.conservacion += TODOS.iter().filter(|&&rc| !CHATARRA.contains(&rc) && crece(rc) > permitido(rc)).count() as u64;
-    // `saqueado` es todo lo saqueado, no el rebaño: el ganado y la carne, juntos, no pasan de ahí (hallazgo 58).
     v.conservacion += (crece(Recurso::Piel).max(0) + crece(Recurso::Carne).max(0) > del_rebano) as u64;
     v.conservacion += (CHATARRA.iter().map(|&c| crece(c)).sum::<i64>() > suma("chatarra")) as u64;
 
-    // El botín es lo que entró en el carro del atacante cuando gana una columna, una caravana o un campamento, y el carro no pasa de su capacidad.
     if let Some(c) = e.ejercitos.get(&columna) {
         let carga: i64 = c.columna.carga.values().sum();
         v.botin += n.capacidad_de_carga(columna).is_some_and(|cap| carga > cap) as u64;
@@ -300,8 +258,6 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
         v.botin += cobrado.is_some_and(|b| carga - a.carga_atacante != b) as u64;
     }
 
-    // La caravana atacada: disputa, la mitad de los carros hacia arriba (sin carros, desaparece); aguante, los mismos pero nunca el último, y se salva el 30 % de la carga
-    // (recurso a recurso: se pierde el 70 % en unidades enteras hacia abajo, Combate §7.1, y lo demás se queda). Si resiste, no pierde nada.
     if let (ObjetivoAtaque::Caravana(k), Some((carros, carga, salva)), Some(h)) = (objetivo, a.caravana, combate) {
         let ahora = e.comercio.caravana(k).map(|c| (c.carros.len(), c.contenido.values().sum::<i64>()));
         let aguante = h.dato("aguante") == 1;
@@ -315,14 +271,11 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
         v.carros += (!ok) as u64;
     }
 
-    // Un héroe solo no destruye ningún campamento.
     if let (ObjetivoAtaque::Campamento(_), Some(h)) = (objetivo, combate) {
         let soldados: i64 = atacantes.iter().map(|id| a.escuadras[id].cantidad).sum();
         v.heroe_solo += (soldados == 0 && h.codigo == "combate.campamento_destruido") as u64;
     }
 
-    // La conquista: la plaza es del vencedor, protegida y ocupada, sin nadie dentro ni residiendo, sin caravanas aparcadas ni trueques vivos, y cada recinto completo y sin
-    // mejora pierde la fracción de sus celdas (la reparación puede haber levantado ya la primera, en el mismo instante).
     if let (ObjetivoAtaque::Asentamiento(p), Some(h)) = (objetivo, combate.filter(|h| h.codigo == "combate.asedio_conquista")) {
         let oc = &e.reglas.economia.combate.ocupacion;
         let (dentro, reside) = (Ubicacion::Asentamiento(p as u32), Some(Residencia::Asentamiento(p as u32)));

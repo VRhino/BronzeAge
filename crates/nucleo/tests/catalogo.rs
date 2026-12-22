@@ -1,18 +1,7 @@
-//! El catálogo de los hechos de dominio (4H T5; contrato 05 §8): cada documento de `Docs/Mechanics` lista en su bloque `<!-- eventos -->` los códigos que define, y
-//! - todo código que **emite** el núcleo tiene que estar en el bloque de algún documento;
-//! - todo código del catálogo que el núcleo **no** emite (su mecánica es de un sistema que aún no está: la política, la tecnología y los Aedas, la refundación...) tiene que figurar como paridad
-//!   pendiente en `Docs/Mecanicas a desarrollar.md`, y desaparecer de ahí cuando se emita.
-//!
-//! Lo que emite el núcleo se lee de su código fuente (y del de `comercio`, que nombra sus propios hechos): todo literal `"familia.nombre"` que no es la constante de un rechazo
-//! (`pub const X: &str = "…"`, que es como se escriben todos), ni la clave de un parámetro (los `datos.rs`, que leen los bloques de parámetros), ni el código de un aviso de sesión. Así, un hecho nuevo
-//! que no esté en el catálogo no pasa esta prueba, aunque ninguna otra lo ejercite.
-
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-/// Donde se escriben los códigos de los hechos.
 const FUENTES: [&str; 2] = ["src", "../comercio/src"];
-/// Los códigos de `Aviso` de la sesión (`reloj.cambiado`, `vista.*`): no son hechos.
 const AVISOS: [&str; 3] = ["reloj.cambiado", "vista.invalida", "vista.sin_derecho"];
 
 fn raiz() -> PathBuf {
@@ -34,7 +23,6 @@ fn ficheros(dir: &Path, salida: &mut Vec<PathBuf>) {
     }
 }
 
-/// Los códigos que emite el núcleo: los literales `"familia.nombre"` de su código que no son rechazos, parámetros ni avisos.
 fn emitidos() -> BTreeSet<String> {
     let mut rs = Vec::new();
     FUENTES.iter().for_each(|f| ficheros(&raiz().join(f), &mut rs));
@@ -51,7 +39,6 @@ fn emitidos() -> BTreeSet<String> {
     codigos
 }
 
-/// El catálogo: cada código con el documento de `Docs/Mechanics` cuyo bloque `<!-- eventos -->` lo lista.
 fn catalogo() -> BTreeMap<String, String> {
     let dir = raiz().join("../../Docs/Mechanics");
     let mut cat = BTreeMap::new();
@@ -94,47 +81,36 @@ fn lo_que_el_catalogo_tiene_y_el_nucleo_no_emite_es_paridad_pendiente() {
     eprintln!("{} códigos en el catálogo, {} emitidos, {} pendientes", cat.len(), emitidos.len(), pendientes.len());
 }
 
-// ───────────────────────────── El catálogo de rechazos ─────────────────────────────
-
-/// El catálogo estable de los rechazos del núcleo (decisión 7 de 4H, `Docs/Coordinacion/07_Catalogo_de_Rechazos.md`): la tabla de su bloque `<!-- rechazos -->`, escrita a partir del módulo
-/// `rechazos` de `comando.rs` con su agrupación (los comentarios `// …`) y lo que dice cada constante (`/// …`).
-fn tabla_de_rechazos() -> String {
+fn rechazos_del_codigo() -> Vec<(String, String)> {
     let fuente = std::fs::read_to_string(raiz().join("src/comando.rs")).unwrap().replace("\r\n", "\n");
     let modulo = fuente.split("pub mod rechazos {").nth(1).and_then(|m| m.split("\n}").next()).expect("el módulo de rechazos");
-    let cabecera = "| Código | Constante | Qué dice |\n|---|---|---|\n";
-    let mut salida = format!("### Generales\n\n{cabecera}");
-    let mut doc: Vec<String> = Vec::new();
-    for l in modulo.lines().map(str::trim) {
-        if let Some(d) = l.strip_prefix("///") {
-            doc.push(d.trim().to_owned());
-        } else if let Some(grupo) = l.strip_prefix("//") {
-            salida.push_str(&format!("\n### {}\n\n{cabecera}", grupo.trim().trim_end_matches('.')));
-        } else if let Some(c) = l.strip_prefix("pub const ") {
-            let (nombre, resto) = c.split_once(':').expect("una constante");
-            let codigo = resto.split('"').nth(1).expect("su código");
-            let que = if doc.is_empty() { "—".to_owned() } else { doc.join(" ").replace('|', r"\|") };
-            salida.push_str(&format!("| `{codigo}` | `{nombre}` | {que} |\n"));
-            doc.clear();
-        }
-    }
-    salida
+    modulo
+        .lines()
+        .filter_map(|l| l.trim().strip_prefix("pub const "))
+        .map(|c| {
+            let (constante, resto) = c.split_once(':').expect("una constante");
+            (resto.split('"').nth(1).expect("su código").to_owned(), constante.to_owned())
+        })
+        .collect()
 }
 
-/// Cada rechazo del núcleo está en el catálogo, con su código, su constante y lo que dice, y el catálogo no tiene ninguno que el núcleo no tenga: el bloque del documento es el que sale del código.
-/// `BRONZEAGE_REGENERAR=1` lo reescribe.
 #[test]
 fn cada_rechazo_del_nucleo_esta_en_el_catalogo_de_rechazos() {
-    let ruta = raiz().join("../../Docs/Coordinacion/07_Catalogo_de_Rechazos.md");
-    let doc = std::fs::read_to_string(&ruta).unwrap().replace("\r\n", "\n");
-    let (antes, resto) = doc.split_once("<!-- rechazos -->\n").expect("el documento tiene el bloque de rechazos");
-    let (bloque, despues) = resto.split_once("<!-- /rechazos -->").expect("el bloque se cierra");
-    let tabla = tabla_de_rechazos();
-    if std::env::var_os("BRONZEAGE_REGENERAR").is_some() {
-        std::fs::write(&ruta, format!("{antes}<!-- rechazos -->\n{tabla}<!-- /rechazos -->{despues}").replace('\n', "\r\n")).unwrap();
-        return;
-    }
-    assert_eq!(bloque, tabla, "el catálogo de rechazos no es el del código (BRONZEAGE_REGENERAR=1 cargo test -p nucleo --test catalogo lo reescribe)");
-    let codigos: BTreeSet<&str> = tabla.lines().filter(|l| l.starts_with("| `")).map(|l| l.split('`').nth(1).unwrap()).collect();
-    assert!(codigos.len() > 300 && codigos.contains("no_autorizado") && codigos.contains("guerra.confirmar"), "{} rechazos", codigos.len());
-    assert_eq!(codigos.len(), tabla.lines().filter(|l| l.starts_with("| `")).count(), "un código en dos constantes");
+    let doc = std::fs::read_to_string(raiz().join("../../Docs/Coordinacion/07_Catalogo_de_Rechazos.md")).unwrap();
+    let filas: Vec<(String, String)> = doc
+        .lines()
+        .filter(|l| l.starts_with("| `"))
+        .map(|l| {
+            let trozos: Vec<&str> = l.split('`').collect();
+            assert!(trozos.len() >= 5 && l.trim_end().split(" | ").count() >= 3, "una fila sin código, constante o descripción: {l}");
+            (trozos[1].to_owned(), trozos[3].to_owned())
+        })
+        .collect();
+    let codigo = rechazos_del_codigo();
+    let (en_doc, en_codigo): (BTreeSet<_>, BTreeSet<_>) = (filas.iter().collect(), codigo.iter().collect());
+    assert_eq!(en_codigo.difference(&en_doc).collect::<Vec<_>>(), Vec::<&&(String, String)>::new(), "rechazos sin fila en 07_Catalogo_de_Rechazos.md");
+    assert_eq!(en_doc.difference(&en_codigo).collect::<Vec<_>>(), Vec::<&&(String, String)>::new(), "filas de 07_Catalogo_de_Rechazos.md que no están en el código");
+    let unicos: BTreeSet<&str> = codigo.iter().map(|(c, _)| c.as_str()).collect();
+    assert!(unicos.len() > 300 && unicos.contains("no_autorizado") && unicos.contains("guerra.confirmar"), "{} rechazos", unicos.len());
+    assert_eq!((unicos.len(), unicos.len()), (codigo.len(), filas.len()), "un código en dos constantes o en dos filas");
 }

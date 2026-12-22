@@ -1,35 +1,27 @@
-//! El relieve fino del paquete de relieve (`PaqueteRelieve`, 06 §8) leído en el servidor, y qué agua es mar y cuál lago. Lo usa el recorte del lugar de
-//! las batallas de Unity (entrada 78; `Campo_De_Batalla_Del_Lugar.md` de Conquest §3). Las teselas se descomprimen al pedirlas: un recorte toca unas pocas.
-
 use contrato::v1::PaqueteRelieve;
 use prost::Message;
 
 use crate::{Mundo, TAMANO_CELDA};
 
-/// El paquete de relieve decodificado, con sus teselas aún comprimidas.
 #[derive(Debug)]
 pub struct RelieveFino {
     paquete: PaqueteRelieve,
 }
 
-/// Una tesela descomprimida: (lado + 1)² alturas y bits de agua.
 pub struct TeselaFina {
     alturas: Vec<u16>,
     agua: Vec<u8>,
 }
 
 impl RelieveFino {
-    /// Del paquete ya validado ([`crate::validar_relieve`]).
     pub fn desde(bytes: &[u8]) -> Result<Self, prost::DecodeError> {
         Ok(Self { paquete: PaqueteRelieve::decode(bytes)? })
     }
 
-    /// Milésimas entre muestras (500).
     pub fn paso(&self) -> i64 {
         i64::from(self.paquete.paso)
     }
 
-    /// Muestras del mapa: (columnas, filas).
     pub fn muestras(&self) -> (i64, i64) {
         (i64::from(self.paquete.columnas), i64::from(self.paquete.filas))
     }
@@ -38,9 +30,8 @@ impl RelieveFino {
         i64::from(self.paquete.lado_tesela)
     }
 
-    /// La tesela `(tx, ty)` descomprimida, con la predicción deshecha (izquierda + arriba − diagonal, módulo 2^16).
     pub fn tesela(&self, tx: i64, ty: i64) -> TeselaFina {
-        let n = (self.lado() + 1) as usize;
+        let n = self.paquete.lado_tesela as usize + 1;
         let t = &self.paquete.teselas[(ty * i64::from(self.paquete.teselas_x) + tx) as usize];
         let crudo = zstd::decode_all(t.altura.as_slice()).expect("validado");
         let mut alturas = vec![0u16; n * n];
@@ -61,7 +52,6 @@ impl RelieveFino {
         TeselaFina { alturas, agua }
     }
 
-    /// La tesela y la posición dentro de ella de la muestra `(i, j)` del mapa (recortada al mapa).
     pub fn donde(&self, i: i64, j: i64) -> ((i64, i64), usize) {
         let (c, f) = self.muestras();
         let (i, j, l) = (i.clamp(0, c - 1), j.clamp(0, f - 1), self.lado());
@@ -79,8 +69,6 @@ impl TeselaFina {
     }
 }
 
-/// Las celdas de agua del raster de terreno que son mar: las de una masa conexa (4 vecinos) que toca el borde del mapa o tiene 2000 celdas o más. Las demás son
-/// lagos. Es la regla de la mesa del campo (`marDelTerreno`, `pruebas/campo3d/banco.ts` de BronzeAgeClient).
 pub(crate) fn mar_del_terreno(m: &Mundo) -> Vec<bool> {
     const MASA_DE_MAR: usize = 2000;
     let (c, f) = m.rejilla();
@@ -116,16 +104,14 @@ pub(crate) fn mar_del_terreno(m: &Mundo) -> Vec<bool> {
 }
 
 impl Mundo {
-    /// Pone el relieve fino (una vez; después no cambia).
     pub fn poner_relieve(&self, r: RelieveFino) {
-        let _ = self.relieve.set(r);
+        self.relieve.set(r).ok();
     }
 
     pub fn relieve(&self) -> Option<&RelieveFino> {
         self.relieve.get()
     }
 
-    /// ¿Es mar el agua de `(x, y)`? Lo es si la celda o una de sus 8 vecinas es de una masa de mar del raster de terreno (como en la mesa del campo).
     pub fn mar_en(&self, x: i64, y: i64) -> bool {
         let mar = self.mar.get_or_init(|| mar_del_terreno(self));
         let (c, f) = self.rejilla();
@@ -140,11 +126,10 @@ mod pruebas {
     use super::*;
     use contrato::v1::TeselaRelieve;
 
-    /// Una tesela de 2 × 2 intervalos (3 × 3 muestras) con alturas 100, 101, …, 108 en orden de filas y el agua en la muestra central.
     #[test]
     fn la_tesela_deshace_la_prediccion_y_lee_el_agua() {
         let v: Vec<u16> = (100..109).collect();
-        let mut d = vec![0u16; 9];
+        let mut d = [0u16; 9];
         for j in 0..3 {
             for i in 0..3 {
                 let k = j * 3 + i;

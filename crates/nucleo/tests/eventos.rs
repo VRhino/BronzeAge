@@ -1,9 +1,3 @@
-//! Los hechos de dominio (4H T5; contrato 05 §8, Proyecciones_Y_Autorizacion §6.4): a quién se cuenta cada hecho, que nadie oiga lo que su niebla oculta, la crónica pública, los quince
-//! mensajes tipados y que todo eso no cambie la versión ni el hash del mundo.
-//!
-//! La primera mitad corre en el núcleo sobre la retícula sintética de `comun`; la segunda, por el servidor WebSocket real y el actor del núcleo sobre el artefacto de mundo real
-//! (`generador/salida/mundo/mundo-*.bin`, se omite si no está), con el reloj **parado**: el tiempo solo anda cuando la administración lo avanza.
-
 mod comun;
 
 use base::{Instante, Punto, MS_POR_MINUTO};
@@ -29,7 +23,6 @@ fn admin(id: &str, comando: Comando) -> Peticion {
     Peticion::nueva("admin", id, comando).de_admin()
 }
 
-/// Una columna de la cuenta en `p`: devuelve (columna, héroe).
 fn columna(n: &mut Nucleo, cuenta: &str, faccion: u32, p: Punto) -> (u64, u64) {
     let id = n.crear_ejercito(n.ahora(), cuenta, faccion, p, 500, 350_000).unwrap();
     (id, n.ejercito(id).unwrap().columna.lider)
@@ -40,7 +33,6 @@ fn dar(n: &mut Nucleo, id: &str, heroe: u64, tropa: Tropa) {
     assert!(n.aplicar_en(n.ahora(), admin(id, Comando::DarEscuadra { heroe, tropa, cantidad: unidades })).aceptada());
 }
 
-/// Los hechos del registro con el código dado.
 fn hechos<'a>(n: &'a Nucleo, codigo: &str) -> Vec<&'a EventoNucleo> {
     n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).collect()
 }
@@ -52,10 +44,6 @@ fn textos(v: &Value) -> Vec<String> {
     }
 }
 
-// ───────────────────────────── 1. En el núcleo: a quién se cuenta, la crónica y los tipados ─────────────────────────────
-
-/// Ana (F1) ataca la columna de beto (F2) declarando la guerra: la guerra la oyen las dos Facciones enteras; el combate y el encuentro, los héroes de las dos columnas y, el encuentro, los
-/// dos hogares; la crónica la oyen todos y no nombra a nadie ni dice dónde. Gus (F3) no está en nada de lo que no es público.
 #[test]
 fn al_declarar_la_guerra_atacando_la_oyen_los_dos_bandos_y_la_cronica_todos() {
     let mut n = comun::nucleo(40, 5);
@@ -86,14 +74,11 @@ fn al_declarar_la_guerra_atacando_la_oyen_los_dos_bandos_y_la_cronica_todos() {
     assert_eq!((&campos["tipo"].kind, textos(&campos["faccionIds"])), (&Some(Kind::StringValue("diplomacia.guerra_declarada".into())), vec!["f-1".to_owned(), "f-2".to_owned()]));
     assert!(d.asentamiento_id.is_none() && d.heroes_ids.is_empty() && d.facciones_ids.is_empty() && d.tipado.is_none());
 
-    // La guerra, tipada, dice lo mismo que su payload.
     let g = evento_dominio(&n, guerra[0], 2);
     assert_eq!(g.facciones_ids, ["f-1", "f-2"]);
     assert_eq!(g.tipado, Some(Tipado::GuerraDeclarada(pb::GuerraDeclarada { atacante_faccion_id: "f-1".into(), contra_faccion_id: "f-2".into(), arrastradas_ids: vec![] })));
 }
 
-/// Con servidores de batalla el mismo ataque abre una batalla: `batalla.abierta` lleva su `battleId` del contrato en el payload, y tipado el contexto del ticket, quién la inició y los dos bandos.
-/// Lo oyen las columnas bloqueadas y las dos Facciones.
 #[test]
 fn la_batalla_abierta_se_tipa_con_el_contexto_de_su_ticket_y_la_oyen_los_dos_bandos() {
     let mut a = comun::arranque(comun::reticula(40, 5));
@@ -116,12 +101,10 @@ fn la_batalla_abierta_se_tipa_con_el_contexto_de_su_ticket_y_la_oyen_los_dos_ban
     assert!(matches!(t.contexto.and_then(|c| c.tipo), Some(pb::contexto_estrategico::Tipo::CampoAbierto(_))));
 }
 
-/// Un hecho de prueba con sus datos enteros, a una plaza.
 fn hecho(codigo: &'static str, plaza: Option<u64>, columna: Option<u64>, datos: Vec<(&'static str, i64)>) -> EventoNucleo {
     EventoNucleo { asentamientos: plaza.into_iter().collect(), ejercitos: columna.into_iter().collect(), ..EventoNucleo::nuevo(codigo, 1_000, datos) }
 }
 
-/// El payload genérico lleva los ids del contrato, con la clave terminada en `Id`, como los tipados (decisión del autor, 2026-10-24); lo que no nombra una entidad, tal cual.
 #[test]
 fn el_payload_generico_lleva_los_ids_del_contrato() {
     let n = comun::nucleo(5, 5);
@@ -130,12 +113,10 @@ fn el_payload_generico_lleva_los_ids_del_contrato() {
     let ev = hecho("tropas.reclutadas", Some(3), Some(7), vec![("heroe", 5), ("escuadra", 9), ("reclutados", 12), ("faccion", 2)]);
     assert_eq!((campo(&ev, "heroeId"), campo(&ev, "escuadraId"), campo(&ev, "faccionId"), campo(&ev, "ejercitoId")), (texto("heroe-5"), texto("esc-9"), texto("f-2"), texto("ej-7")));
     assert_eq!((campo(&ev, "heroe"), campo(&ev, "reclutados")), (None, Some(Kind::NumberValue(12.0))), "sin el número suelto; lo que no es un id, tal cual");
-    // Un campamento es de bandidos en sus hechos y de mercenarios en los demás; un edificio, de la plaza del hecho.
     assert_eq!(campo(&hecho("bandidos.campamento_aparece", None, None, vec![("campamento", 4)]), "campamentoId"), texto("band-4"));
     assert_eq!(campo(&hecho("heroe.creado", None, None, vec![("campamento", 4)]), "campamentoId"), texto("camp-4"));
     assert_eq!(campo(&hecho("construccion.edificio_completado", Some(3), None, vec![("edificio", 8)]), "edificioId"), texto("ed-3-8"));
     assert_eq!(campo(&hecho("batalla.asignada", None, None, vec![("batalla", 4)]), "battleId"), Some(Kind::StringValue(n.uuid_de_batalla(4))));
-    // El lugar de quien sale expulsado, por su clase; la parcela de bosque; las dos Facciones de una guerra; los bandidos no son una Facción.
     let expulsado = hecho("heroe.expulsado", Some(3), None, vec![("lugar", 2), ("sitio", 6)]);
     assert_eq!((campo(&expulsado, "sitioId"), campo(&expulsado, "lugar")), (texto("av-6"), Some(Kind::NumberValue(2.0))));
     assert_eq!(campo(&hecho("parcela.reclamada", Some(3), None, vec![("parcela", 12)]), "parcelaId"), texto("parcela-12"));
@@ -143,8 +124,6 @@ fn el_payload_generico_lleva_los_ids_del_contrato() {
     assert_eq!(campo(&hecho("batalla.abierta", None, None, vec![("faccionAtacante", nucleo::SIN_BANDERA as i64)]), "faccionAtacanteId"), texto(""), "sin bandera, ninguna Facción");
 }
 
-/// Cada uno de los quince mensajes tipados sale de su código (los de batalla también con el prefijo `evento_pve.`) con lo que dicen sus datos traducido a ids del contrato, y el
-/// `EventoDominio` entero vuelve igual de sus bytes. Un hecho que no mueve la interfaz no lleva tipado.
 #[test]
 fn los_quince_mensajes_tipados_dicen_lo_que_su_payload_y_van_y_vuelven_en_bytes() {
     let n = comun::nucleo(5, 5);
@@ -192,7 +171,6 @@ fn los_quince_mensajes_tipados_dicen_lo_que_su_payload_y_van_y_vuelven_en_bytes(
         (hecho("construccion.recinto_completado", Some(3), None, vec![("recinto", 1), ("nivel", 3)]), Tipado::ObraTerminada(O { asentamiento_id: "as-3".into(), clase: "recinto".into(), objeto_id: "recinto-3-1".into(), nivel: Some(3) })),
         (hecho("pueblo.completado", Some(3), None, vec![("pueblo", 5)]), Tipado::ObraTerminada(O { asentamiento_id: "as-3".into(), clase: "pueblo".into(), objeto_id: "pueblo-5".into(), nivel: None })),
         (hecho("avanzada.completada", Some(3), None, vec![("avanzada", 6), ("etapa", 0)]), Tipado::ObraTerminada(O { asentamiento_id: "as-3".into(), clase: "avanzada".into(), objeto_id: "av-6".into(), nivel: Some(1) })),
-        // La batalla abierta se tipa con lo que dice su hecho, aunque la batalla (la 99) no esté en el estado: un asedio de la plaza 3.
         (
             EventoNucleo {
                 punto: Some(Punto::new(30_000, 40_000)),
@@ -221,13 +199,11 @@ fn los_quince_mensajes_tipados_dicen_lo_que_su_payload_y_van_y_vuelven_en_bytes(
     assert_eq!(mensajes.len(), 15);
     assert!(evento_dominio(&n, &hecho("ejercito.llega", None, Some(7), vec![]), 3).tipado.is_none());
     assert!(evento_dominio(&n, &hecho("batalla.abierta", None, None, vec![("batalla", 99)]), 3).tipado.is_none(), "un hecho de apertura sin su contexto no se tipa");
-    // Los valores que no son un entero viajan como texto y lista.
     let ev = EventoNucleo { valores: vec![("x", Dato::Lista(vec![Dato::Numero(2), Dato::Texto("f-1".into())]))], ..hecho("cronica.entrada", None, None, vec![]) };
     let Some(Kind::ListValue(l)) = &evento_dominio(&n, &ev, 3).payload.unwrap().fields["x"].kind else { panic!() };
     assert_eq!((l.values[0].kind.clone(), l.values[1].kind.clone()), (Some(Kind::NumberValue(2.0)), Some(Kind::StringValue("f-1".into()))));
 }
 
-/// Un hecho de prueba con sus datos enteros y sus valores de texto (y de lista).
 fn hecho_con(codigo: &'static str, plaza: Option<u64>, datos: Vec<(&'static str, i64)>, valores: Vec<(&'static str, Dato)>) -> EventoNucleo {
     EventoNucleo { valores, ..hecho(codigo, plaza, None, datos) }
 }
@@ -236,8 +212,6 @@ fn t(s: &str) -> Dato {
     Dato::Texto(s.into())
 }
 
-/// 6G: los quince hechos de la tecnología y los Aedas (bloque `<!-- eventos -->` de Tecnologia_Aedas) llevan sus diez mensajes tipados, con los ids del contrato, y vuelven igual de sus bytes;
-/// el público de la épica cumplida no dice la tecnología ni la plaza, y el motivo de la épica perdida viaja tal cual (también `unificada`).
 #[test]
 fn los_hechos_de_la_tecnologia_y_los_aedas_llevan_sus_diez_mensajes_tipados() {
     let n = comun::nucleo(5, 5);
@@ -292,7 +266,6 @@ fn los_hechos_de_la_tecnologia_y_los_aedas_llevan_sus_diez_mensajes_tipados() {
             hecho_con("aedas.epica_abandonada", Some(3), vec![("aedaResidente", 2), ("faccion", 1)], vec![("tecnologia", t("canteria")), ("motivo", t("orden"))]),
             epica("aeda-r2", "abandonada", Some("as-3"), Some("canteria"), 0, 0, Some("orden")),
         ),
-        // La perdida por conquista o al unificarse va a la Facción, con la plaza en sus datos.
         (
             hecho_con("aedas.epica_abandonada", None, vec![("aedaResidente", 2), ("faccion", 1), ("plaza", 3)], vec![("tecnologia", t("canteria")), ("motivo", t("unificada"))]),
             epica("aeda-r2", "abandonada", Some("as-3"), Some("canteria"), 0, 0, Some("unificada")),
@@ -312,18 +285,14 @@ fn los_hechos_de_la_tecnologia_y_los_aedas_llevan_sus_diez_mensajes_tipados() {
         assert_eq!(pb::EventoDominio::decode(d.encode_to_vec().as_slice()).unwrap(), d, "{} va y vuelve en bytes", ev.codigo);
     }
     assert_eq!((mensajes.len(), codigos.len()), (10, 15), "los diez mensajes cubren los quince códigos");
-    // El payload genérico también nombra al Aeda itinerante y a la descubridora con sus ids del contrato.
     let p = evento_dominio(&n, &hecho_con("aedas.venta", Some(3), vec![("aeda", 4), ("faccion", 1)], vec![]), 3).payload.unwrap();
     assert_eq!(p.fields["aedaId"].kind, Some(Kind::StringValue("aeda-4".into())));
     let p = evento_dominio(&n, &hecho_con("aedas.revela", Some(3), vec![("descubridora", 2)], vec![]), 3).payload.unwrap();
     assert_eq!(p.fields["descubridoraId"].kind, Some(Kind::StringValue("f-2".into())));
 }
 
-// ───────────────────────────── 2. Por la sesión: quién oye qué, la niebla y el mundo igual con sesiones y sin ellas ─────────────────────────────
-
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`comun::real::mundo`, que se niega con otro; revisión del 2026-11-29, hallazgo 26: esta copia tomaba el primer `mundo-*.bin` de la carpeta).
 fn mundo() -> Option<&'static M> {
     comun::real::mundo()
 }
@@ -340,12 +309,11 @@ macro_rules! con_mundo {
     };
 }
 
-/// Un sitio verde con mucho bosque cerca del campamento `i`: una plaza que no cae en ruinas por falta de madera.
 fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     let c = m.campamentos()[i].posicion.unwrap();
     for r in (0..8).map(|k| 50_000 + k * 10_000) {
         for g in 0..360 {
-            let p = comun::real::hacia(Punto::new(c.x, c.y), r as i64, g as i32);
+            let p = comun::real::hacia(Punto::new(c.x, c.y), r as i64, g);
             if n.viabilidad(p, faccion).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde && v.parcelas_en_techo >= 3) {
                 return p;
             }
@@ -354,8 +322,6 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
     panic!("sin sitio rico cerca del campamento {i}");
 }
 
-/// Dos plazas, A de F1 y B de F2; `ana` (F1) dentro de A, `beto` (F1) en el campamento 0, `gus` (F2) dentro de B y `hugo` (F3) con su columna y su Caravana de Fundación en un buen sitio, a punto de fundar.
-/// El reloj, parado.
 struct Esc {
     n: Nucleo,
     a: u64,
@@ -371,7 +337,6 @@ impl Esc {
         self.peticiones += 1;
         let p = Peticion::nueva(actor, &format!("prep{}", self.peticiones), c);
         let t = self.n.ahora();
-        // 5I (5E-10): sin el andamiaje de `comun::mandaba`; cada cuenta da sus órdenes de plaza con la matriz real.
         let r = self.n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p });
         assert!(r.aceptada() || r.resultado == Resultado::SinCambios, "{r:?}");
         r
@@ -383,7 +348,6 @@ impl Esc {
         if let Some(p) = plaza {
             self.ok("admin", Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Asentamiento(p as u32)) });
             self.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(p as u32) });
-            // 5E: el primer residente que está dentro gobierna la plaza (sus órdenes de plaza pasan la matriz real).
             if comun::sin_gobernador_dentro(&self.n, p) {
                 comun::gobierna(&mut self.n, p, h);
             }
@@ -412,7 +376,6 @@ fn escenario(m: &M) -> Esc {
     x.ana = x.heroe("ana", 1, Some(plazas[0]));
     x.beto = x.heroe("beto", 1, None);
     x.gus = x.heroe("gus", 2, Some(plazas[1]));
-    // Hugo nace en el campamento 1, sale con su columna, anda hasta un buen sitio y recibe su Caravana de Fundación.
     x.hugo = x.ok("hugo", Comando::CrearHeroe { cuenta: "hugo".into(), campamento: 1, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     let hugo = x.hugo;
     x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: hugo, faccion: Some(3) });
@@ -433,7 +396,6 @@ fn ambito(a: &Option<pb::Ambito>) -> String {
     format!("{}:{}", pb::AmbitoTipo::try_from(a.tipo).unwrap().as_str_name().trim_start_matches("AMBITO_"), a.id)
 }
 
-/// Los hechos que llegaron, con el ámbito de la `Delta` que los traía: `("FACCION:f-1", "construccion.auto_alternada")`.
 fn oidos(mensajes: &[ms::Cuerpo]) -> Vec<(String, String)> {
     mensajes.iter().filter_map(|m| if let ms::Cuerpo::Delta(d) = m { Some(d) } else { None }).flat_map(|d| d.eventos.iter().map(move |e| (ambito(&d.ambito), e.codigo.clone()))).collect()
 }
@@ -442,7 +404,6 @@ fn hechos_de(mensajes: &[ms::Cuerpo]) -> Vec<&pb::EventoDominio> {
     mensajes.iter().filter_map(|m| if let ms::Cuerpo::Delta(d) = m { Some(d) } else { None }).flat_map(|d| d.eventos.iter()).collect()
 }
 
-/// Lo que ya estaba en camino hacia la sesión (una orden rechazada por el núcleo sale después de todo lo anterior).
 async fn pendiente(c: &mut ClientePrueba) -> Vec<ms::Cuerpo> {
     let (previos, r) = dar_todo(c, "barrera", orden::Cuerpo::EstacionarEjercito(pb::OrdenEstacionarEjercito { ejercito_id: "ej-999999".into() })).await;
     assert_eq!(rechazo(&r), "ejercito.desconocido");
@@ -455,7 +416,6 @@ fn texto(x: &str) -> Value {
 
 type Paso = (&'static str, &'static str, orden::Cuerpo, Comando);
 
-/// Los pasos de las pruebas por la sesión: (petición, cuenta, orden del contrato, comando del núcleo).
 fn pasos(x: &Esc) -> Vec<Paso> {
     let relacion = [("faccion_a_id", "f-1"), ("faccion_b_id", "f-2"), ("relacion", "alianza")];
     let admin = pb::OrdenDeAdministracion { codigo: "fijar_relacion".into(), parametros: Some(Struct { fields: relacion.iter().map(|(k, v)| ((*k).to_owned(), texto(v))).collect() }) };
@@ -470,12 +430,8 @@ fn pasos(x: &Esc) -> Vec<Paso> {
     ]
 }
 
-/// Lo que oye cada sesión tras cada paso.
 type Oido = (&'static str, &'static str, Vec<ms::Cuerpo>);
 
-/// Cada hecho llega una sola vez a cada sesión que lo oye, por el ámbito que le toca: el de una plaza, a quien está dentro por su `ASENTAMIENTO` y al resto de su Facción por `FACCION`; el que
-/// nombra a un héroe, por su `HEROE`; el de una Facción entera (una relación, una convocatoria), por `FACCION`; el público (la crónica de la fundación), a todos por su `HEROE`; y la administración
-/// los oye todos por `ADMIN`. Nadie oye lo que no le toca.
 #[tokio::test]
 async fn cada_hecho_llega_una_sola_vez_a_quien_lo_oye_y_por_su_ambito() {
     let m = con_mundo!();
@@ -490,7 +446,6 @@ async fn cada_hecho_llega_una_sola_vez_a_quien_lo_oye_y_por_su_ambito() {
     }
     let mut todos: Vec<Oido> = Vec::new();
     for (peticion, cuenta, cuerpo, _) in pasos {
-        // Primero la orden; después, lo que le llegó a cada uno (también al que la dio).
         let (_, c) = clientes.iter_mut().find(|(q, _)| *q == cuenta).unwrap();
         let (previos, r) = dar_todo(c, peticion, cuerpo).await;
         assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{peticion}: {r:?}");
@@ -500,26 +455,21 @@ async fn cada_hecho_llega_una_sola_vez_a_quien_lo_oye_y_por_su_ambito() {
             todos.push((peticion, quien, mensajes));
         }
     }
-    // Por qué ámbitos oyó `quien` el hecho `codigo` en el paso `paso`.
     let de = |paso: &str, quien: &str, codigo: &str| -> Vec<String> {
         todos.iter().filter(|(p, q, _)| *p == paso && *q == quien).flat_map(|(_, _, m)| oidos(m)).filter(|(_, c)| c == codigo).map(|(a, _)| a).collect()
     };
-    // Un hecho de la plaza A: dentro, por `ASENTAMIENTO`; el resto de F1, por `FACCION`; F2 y F3, nada.
     let codigo = "construccion.auto_alternada";
     assert_eq!(de("p1", "ana", codigo), [format!("ASENTAMIENTO:{}", ids::asentamiento(a))]);
     assert_eq!(de("p1", "beto", codigo), ["FACCION:f-1"]);
     assert!(de("p1", "gus", codigo).is_empty() && de("p1", "hugo", codigo).is_empty());
     assert_eq!(de("p1", "admin", codigo), ["ADMIN:"]);
-    // El que nombra a un héroe sin plaza: solo él.
     let codigo = "heroe.se_desconecta";
     assert_eq!(de("p2", "beto", codigo), [format!("HEROE:{beto}")]);
     assert!(de("p2", "ana", codigo).is_empty() && de("p2", "gus", codigo).is_empty() && de("p2", "hugo", codigo).is_empty());
     assert_eq!(de("p2", "admin", codigo), ["ADMIN:"]);
-    // El de dos Facciones: las dos enteras, por `FACCION`, aunque ana esté dentro de su plaza; F3, nada.
     let codigo = "diplomacia.relacion_aceptada";
     assert_eq!((de("p3", "ana", codigo), de("p3", "beto", codigo), de("p3", "gus", codigo)), (vec!["FACCION:f-1".to_owned()], vec!["FACCION:f-1".to_owned()], vec!["FACCION:f-2".to_owned()]));
     assert!(de("p3", "hugo", codigo).is_empty());
-    // Una convocatoria en un campamento: su Facción entera (el Líder, por su `HEROE`), con el mensaje tipado.
     let codigo = "convocatoria.convocada";
     assert_eq!((de("p5", "beto", codigo), de("p5", "ana", codigo)), (vec![format!("HEROE:{beto}")], vec!["FACCION:f-1".to_owned()]));
     assert!(de("p5", "gus", codigo).is_empty() && de("p5", "hugo", codigo).is_empty());
@@ -527,15 +477,12 @@ async fn cada_hecho_llega_una_sola_vez_a_quien_lo_oye_y_por_su_ambito() {
     let Some(Tipado::ConvocatoriaConvocada(t)) = &e.tipado else { panic!("{e:?}") };
     assert_eq!((t.lugar_id.as_str(), t.lugar_es_campamento, t.lider_id.as_str()), ("camp-0", true, beto.as_str()));
     assert_eq!((e.facciones_ids.clone(), e.heroes_ids.clone(), e.asentamiento_id.clone()), (vec!["f-1".to_owned()], vec![beto.clone()], None));
-    // La fundación de hugo: la plaza nueva es de F3 y la oye él; la crónica, todos, cada uno por su `HEROE`.
     assert_eq!(de("p6", "hugo", "fundacion.asentamiento_fundado"), [format!("HEROE:{hugo}")]);
     for (quien, h) in [("ana", &ana), ("beto", &beto), ("gus", &gus), ("hugo", &hugo)] {
         assert_eq!(de("p6", quien, "cronica.entrada"), [format!("HEROE:{h}")], "{quien}");
         assert!(quien == "hugo" || de("p6", quien, "fundacion.asentamiento_fundado").is_empty(), "{quien}");
     }
     assert_eq!(de("p6", "admin", "cronica.entrada"), ["ADMIN:"]);
-    // Una sola vez cada hecho a cada sesión; la administración, todos; gus, solo lo de F2 y lo público. Un hecho es su versión, su código y lo que lleva (los diez campamentos de bandidos de
-    // una plaza nueva aparecen en la misma versión, 2026-11-02).
     let suyos = |quien: &str| todos.iter().filter(|(_, q, _)| *q == quien).flat_map(|(_, _, m)| hechos_de(m).into_iter().map(|e| (e.version, e.codigo.clone(), format!("{:?}", e.payload)))).collect::<Vec<_>>();
     for quien in ["ana", "beto", "gus", "hugo", "admin"] {
         let (todos_suyos, distintos) = (suyos(quien), suyos(quien).into_iter().collect::<std::collections::BTreeSet<_>>());
@@ -547,7 +494,6 @@ async fn cada_hecho_llega_una_sola_vez_a_quien_lo_oye_y_por_su_ambito() {
     w.parar().await;
 }
 
-/// Los hechos de una plaza los oye también quien está dentro sin ser de su Facción (un visitante, aliado o neutral), por su `HEROE` (decisión del autor, 2026-10-24).
 #[tokio::test]
 async fn el_visitante_que_esta_dentro_de_una_plaza_oye_sus_hechos() {
     let m = con_mundo!();
@@ -564,13 +510,10 @@ async fn el_visitante_que_esta_dentro_de_una_plaza_oye_sus_hechos() {
     w.parar().await;
 }
 
-/// La `CambiarVista` de todo el mapa.
 fn vista_de_todo() -> contrato::v1::mensaje_de_cliente::Cuerpo {
     contrato::v1::mensaje_de_cliente::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: 0, y: 0 }), max: Some(pb::Punto { x: 100_000_000, y: 100_000_000 }) }), ..Default::default() })
 }
 
-/// Lo que la niebla oculta no llega en un hecho: la marcha de ana (con su destino) la oye solo ella, aunque beto (su Facción) vea su columna en la `VISTA`; gus (F2), con la vista sobre todo el
-/// mapa, no oye nada de ana ni recibe el destino en ningún mensaje.
 #[tokio::test]
 async fn lo_que_la_niebla_oculta_no_llega_en_un_hecho() {
     let m = con_mundo!();
@@ -606,8 +549,6 @@ async fn lo_que_la_niebla_oculta_no_llega_en_un_hecho() {
     w.parar().await;
 }
 
-/// Las mismas órdenes con cinco sesiones detrás del servidor y aplicadas al núcleo sin sesión ninguna: la misma versión, el mismo hash y los mismos hechos, cada uno con los mismos héroes,
-/// Facciones y plazas (a quién se cuenta se decide al emitirlo, no al repartirlo).
 #[tokio::test]
 async fn la_version_el_hash_y_los_hechos_son_los_mismos_con_sesiones_y_sin_ellas() {
     let m = con_mundo!();

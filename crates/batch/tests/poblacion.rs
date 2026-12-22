@@ -1,5 +1,3 @@
-//! El batch de «población, construcción y mantenimiento» sobre el artefacto real; se omite si no está generado.
-
 use batch::{artefacto_en, cargar, carpeta_por_defecto, poblacion, poblacion_y_ciudad, semaforo, Cargado, EscenarioPoblacion, Informe, Semaforo};
 use std::sync::OnceLock;
 
@@ -28,7 +26,6 @@ fn medida(i: &Informe, id: &str) -> f64 {
     i.metricas.iter().find(|m| m.id == id).unwrap_or_else(|| panic!("falta «{id}»")).medido.unwrap_or_else(|| panic!("«{id}» sin medir"))
 }
 
-/// El informe sin lo que depende del reloj de pared (fecha y tiempos), para comparar dos ejecuciones.
 fn sin_tiempos(mut i: Informe) -> String {
     i.fecha.clear();
     for m in i.metricas.iter_mut().filter(|m| ["pared_total", "us_por_paso"].contains(&m.id.as_str())) {
@@ -52,7 +49,6 @@ fn el_escenario_pequeno_produce_todas_las_metricas() {
         assert!(i.metricas.iter().any(|m| m.id == id), "falta la métrica «{id}»");
     }
     assert_eq!(i.series.len(), 6);
-    // En 4 días nadie llega al nivel 2: solo el histograma de ese día puede estar vacío.
     assert!(i.series.iter().filter(|g| g.id != "dia_nivel2").all(|g| g.series.iter().any(|s| !s.puntos.is_empty())), "algún gráfico sin datos");
     let mapa = i.mapa.as_ref().unwrap();
     for nombre in ["Plazas de nivel 1", "Plazas de nivel 2", "Plazas de nivel 3 o más", "Campamentos de mercenarios"] {
@@ -62,11 +58,9 @@ fn el_escenario_pequeno_produce_todas_las_metricas() {
     let html = informe::renderizar(&i);
     assert!(html.contains("Población, construcción y mantenimiento") && html.contains("Plazas que llegan al nivel 2"));
     assert!(medida(&i, "pasos") > 0.0);
-    // El gráfico de pesants va en habitantes enteros, como la métrica (no en milésimas, como antes de la población entera).
     let pesants = i.series.iter().find(|g| g.id == "pesants_por_dia").unwrap();
     let mediana = &pesants.series.iter().find(|s| s.nombre == "Mediana").unwrap().puntos;
     assert_eq!(mediana.last().unwrap().1, medida(&i, "pesants_fin"));
-    // Cada plaza lleva su ciudad: al menos el Centro Urbano, las 3 Viviendas y la Granja iniciales.
     assert!(medida(&i, "piezas_a") >= 5.0 && medida(&i, "radio_ciudad_medio") >= 30.0);
 }
 
@@ -92,7 +86,6 @@ fn la_ciudad_de_ejemplo_sale_como_svg() {
 #[test]
 fn el_mismo_escenario_da_el_mismo_informe() {
     let c = con_mundo!();
-    // Sin la repetición interna del determinismo (cada corrida ya son tres simulaciones en debug): aquí se comparan las dos corridas.
     let e = EscenarioPoblacion { verificar_determinismo: false, ..pequeno() };
     let (a, b) = (poblacion(c, &e), poblacion(c, &e));
     assert_eq!(sin_tiempos(a), sin_tiempos(b));

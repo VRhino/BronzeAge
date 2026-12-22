@@ -1,15 +1,3 @@
-//! Lo poco de HTTP que comparte el puerto del WebSocket (7B): el servicio de acceso (`POST /v1/registro`, `POST /v1/sesiones`) y la salud. El contrato 05 no lo usa.
-//!
-//! Cada conexión empieza leyendo la cabecera de la petición. Si pide `Upgrade: websocket`, lo leído se devuelve al flujo ([`Rebobinado`]) y sigue el WebSocket de siempre; si no,
-//! se contesta una sola petición HTTP/1.1 y se cierra (`Connection: close`). `OPTIONS` se contesta aquí (el admin web y el cliente de jugador llaman desde el navegador).
-//!
-//! **Procedencia** (revisión de seguridad del 2026-11-03, hallazgo 1): un navegador manda `Origin` en toda petición de otra página y en el handshake del WebSocket. Si la trae, tiene
-//! que ser de un origen permitido ([`origen_permitido`]); si no, `403 origen_no_permitido` (y el WebSocket ni se abre). Sin `Origin` (bots, Unity, `curl`) no se mira. El CORS ya no
-//! es `*`: se devuelve el origen permitido que pidió, con `Vary: Origin`. Así una web ajena abierta en el navegador no puede registrar cuentas, entrar ni hablar el contrato 05.
-//!
-//! **Administración por IP**: cada petición lleva la IP del otro extremo ([`PeticionHttp::ip`]) y [`ip_de_administracion`] dice si desde ella se puede administrar (esta máquina o
-//! `BRONZEAGE_IPS_ADMIN`). Detrás de un proxy inverso en la misma máquina todas las conexiones parecen locales: entonces la protección es solo la cuenta.
-
 use std::{
     future::Future,
     io,
@@ -26,23 +14,16 @@ use tokio::{
     time::timeout,
 };
 
-/// Tamaño máximo de la cabecera de una petición.
 pub const MAX_CABECERA: usize = 16 << 10;
-/// Tamaño máximo del cuerpo de una petición HTTP.
 pub const MAX_CUERPO: usize = 64 << 10;
-/// Tamaño de cada trozo en que se escribe una respuesta: el tiempo máximo de escritura se aplica por trozo.
 const TROZO_ESCRITURA: usize = 64 << 10;
 
-/// Una petición HTTP ya leída.
 #[derive(Clone, Debug)]
 pub struct PeticionHttp {
     pub metodo: String,
-    /// La ruta sin la consulta (`/v1/registro`).
     pub ruta: String,
-    /// Las cabeceras con el nombre en minúsculas.
     pub cabeceras: Vec<(String, String)>,
     pub cuerpo: Vec<u8>,
-    /// La IP del otro extremo de la conexión; `None` si no se pudo leer.
     pub ip: Option<IpAddr>,
 }
 
@@ -56,7 +37,6 @@ impl PeticionHttp {
 pub struct RespuestaHttp {
     pub estado: u16,
     pub tipo: &'static str,
-    /// Compartido: un artefacto grande se sirve clonando el `Arc`, sin copiar los bytes en cada petición.
     pub cuerpo: Arc<Vec<u8>>,
 }
 
@@ -69,12 +49,10 @@ impl RespuestaHttp {
     }
 }
 
-/// Quien atiende las peticiones HTTP del puerto. Con la caja del futuro para poder guardarlo como `dyn`.
 pub trait Http: Send + Sync + 'static {
     fn atender(&self, p: PeticionHttp) -> Pin<Box<dyn Future<Output = RespuestaHttp> + Send + '_>>;
 }
 
-/// Sin servicio HTTP: solo `GET /salud`; el resto, 404.
 pub struct SinHttp;
 
 impl Http for SinHttp {
@@ -83,7 +61,6 @@ impl Http for SinHttp {
     }
 }
 
-/// El nombre de máquina de una autoridad (`host:puerto`, `[v6]:puerto` o `host`), en minúsculas y sin corchetes.
 fn nombre_de(autoridad: &str) -> String {
     let a = autoridad.trim();
     let nombre = match a.strip_prefix('[') {
@@ -93,22 +70,15 @@ fn nombre_de(autoridad: &str) -> String {
     nombre.to_ascii_lowercase()
 }
 
-/// Si se puede administrar desde `ip`: es de esta máquina (bucle local, también una IPv4 mapeada en IPv6 como `::ffff:127.0.0.1`) o está en `extra` (`BRONZEAGE_IPS_ADMIN`).
 pub fn ip_de_administracion(ip: IpAddr, extra: &[IpAddr]) -> bool {
     let ip = ip.to_canonical();
     ip.is_loopback() || extra.iter().any(|e| e.to_canonical() == ip)
 }
 
-/// `localhost` o una IP de bucle local.
 fn es_local(nombre: &str) -> bool {
     nombre == "localhost" || nombre.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
-/// Si un navegador puede llamar desde `origen` (la cabecera `Origin`, `esquema://host[:puerto]`) a este servidor, al que llegó como `host` (la cabecera `Host`).
-///
-/// Se permite: una página de esta misma máquina (`localhost`, `127.0.0.1`, `[::1]`, en cualquier puerto: el admin web y el cliente en desarrollo); una página servida desde la misma
-/// **IP** con la que se llega al servidor (el cliente abierto por la IP de la red local); y los nombres de `extra` (`BRONZEAGE_ORIGENES`, para un dominio propio). Un nombre de dominio
-/// que no está en la lista no vale aunque coincida con `Host`: así un DNS que cambia a `127.0.0.1` (*DNS rebinding*) tampoco cuela. `null` (un fichero local, un iframe aislado) no vale.
 pub fn origen_permitido(origen: &str, host: Option<&str>, extra: &[String]) -> bool {
     let Some((esquema, resto)) = origen.trim().split_once("://") else { return false };
     if !matches!(esquema.to_ascii_lowercase().as_str(), "http" | "https") {
@@ -124,7 +94,6 @@ pub fn origen_permitido(origen: &str, host: Option<&str>, extra: &[String]) -> b
     nombre.parse::<std::net::IpAddr>().is_ok() && host.is_some_and(|h| nombre_de(h) == nombre)
 }
 
-/// Mira la procedencia de una petición: `Ok(None)` sin `Origin`, `Ok(Some(origen))` si viene de un origen permitido (el que se devuelve en el CORS), `Err` si no.
 fn procedencia(cabeceras: &[(String, String)], extra: &[String]) -> Result<Option<String>, ()> {
     let cabecera = |n: &str| cabeceras.iter().find(|(k, _)| k == n).map(|(_, v)| v.as_str());
     match cabecera("origin") {
@@ -134,18 +103,13 @@ fn procedencia(cabeceras: &[(String, String)], extra: &[String]) -> Result<Optio
     }
 }
 
-/// Lo que empezó la conexión.
 pub(crate) enum Inicio {
-    /// El WebSocket y la IP del otro extremo.
     WebSocket(Rebobinado, Option<IpAddr>),
     Http(TcpStream, PeticionHttp),
-    /// Un navegador desde un origen que no está permitido: se contesta `403` y se cierra.
     Rechazada(TcpStream),
-    /// Mal formada, demasiado grande o cortada: se cierra sin más.
     Nada,
 }
 
-/// Lee la cabecera (y, si no es un WebSocket, el cuerpo) de la primera petición.
 pub(crate) async fn leer_inicio(mut tcp: TcpStream, origenes: &[String]) -> Inicio {
     let ip = tcp.peer_addr().ok().map(|a| a.ip());
     let mut buf = Vec::with_capacity(1024);
@@ -211,20 +175,14 @@ fn razon(estado: u16) -> &'static str {
     }
 }
 
-/// Contesta `403 origen_no_permitido` a un navegador de otro origen y cierra, sin CORS: el navegador ni deja leer la respuesta.
 pub(crate) async fn rechazar(mut tcp: TcpStream) {
     let cuerpo = br#"{"error":"origen_no_permitido","mensaje":"este servidor no atiende a paginas de ese origen"}"#;
     let cabecera = format!("HTTP/1.1 403 Forbidden\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n", cuerpo.len());
-    let _ = tcp.write_all(cabecera.as_bytes()).await;
-    let _ = tcp.write_all(cuerpo).await;
-    let _ = tcp.shutdown().await;
+    tcp.write_all(cabecera.as_bytes()).await.ok();
+    tcp.write_all(cuerpo).await.ok();
+    tcp.shutdown().await.ok();
 }
 
-/// Atiende la petición (`OPTIONS` y `GET /salud` aquí; el resto, `http`) y cierra. La procedencia ya se miró en [`leer_inicio`]: si trae `Origin`, es uno permitido y es el que
-/// se devuelve en el CORS.
-///
-/// La escritura tiene un tiempo máximo **por trozo** de 64 KiB (`escritura`, el `timeout_escritura` del servidor), no para el total: un artefacto de decenas de MB a una conexión
-/// lenta pero que avanza llega entero, y un cliente que deja de leer pierde la conexión a los `escritura` (sin él retendría el socket para siempre; revisión de seguridad, hallazgo 4).
 pub(crate) async fn contestar(mut tcp: TcpStream, p: PeticionHttp, http: &dyn Http, escritura: Duration) {
     let cors = match p.cabecera("origin") {
         Some(o) => format!(
@@ -240,11 +198,10 @@ pub(crate) async fn contestar(mut tcp: TcpStream, p: PeticionHttp, http: &dyn Ht
     };
     let cabecera = format!("HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n{cors}Connection: close\r\n\r\n", r.estado, razon(r.estado), r.tipo, r.cuerpo.len());
     if escribir_por_trozos(&mut tcp, cabecera.as_bytes(), escritura).await.is_ok() && escribir_por_trozos(&mut tcp, &r.cuerpo, escritura).await.is_ok() {
-        let _ = timeout(escritura, tcp.shutdown()).await;
+        timeout(escritura, tcp.shutdown()).await.ok();
     }
 }
 
-/// Escribe `datos` de `TROZO_ESCRITURA` en `TROZO_ESCRITURA` y vacía el búfer; cada trozo tiene `limite` para entrar. `Err` si el otro extremo falla o no avanza a tiempo.
 async fn escribir_por_trozos<W: AsyncWrite + Unpin>(w: &mut W, datos: &[u8], limite: Duration) -> io::Result<()> {
     for trozo in datos.chunks(TROZO_ESCRITURA) {
         timeout(limite, async { w.write_all(trozo).await?; w.flush().await }).await.map_err(|_| io::ErrorKind::TimedOut)??;
@@ -252,7 +209,6 @@ async fn escribir_por_trozos<W: AsyncWrite + Unpin>(w: &mut W, datos: &[u8], lim
     Ok(())
 }
 
-/// El flujo TCP con lo ya leído delante: el handshake del WebSocket vuelve a leer la cabecera.
 pub struct Rebobinado {
     previo: Vec<u8>,
     pos: usize,

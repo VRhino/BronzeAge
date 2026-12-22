@@ -1,11 +1,7 @@
-//! Las cifras del combate. Fuente única: los bloques `<!-- parametros:NOMBRE -->` de `Docs/Mechanics/{Combate, Batalla_Unity_Ciclo,
-//! Movimiento_Ejercitos, Murallas, Generacion_Del_Mundo}.md`, incrustados en el binario. Como en `militar`, **los bloques son lo vigente**
-//! (decisión del autor, 2026-10-19): ninguna cifra se corrige en el código. Decimales → **ppm** (tasas y factores) y **milésimas** (`Mil`).
-
 use asentamiento::datos::{bloque_de, mil, ppm, texto_de_parametros_de, UNO};
 use asentamiento::Recurso;
 use base::{Mil, MS_POR_MINUTO};
-use militar::datos::{bloque, entero, num};
+use militar::datos::{bloque, entero, entero_como, num};
 use asentamiento::Costo;
 use militar::Tropa;
 use serde_json::Value;
@@ -15,8 +11,6 @@ pub const BATALLA_UNITY: &str = include_str!("../../../Docs/Mechanics/Batalla_Un
 const MURALLAS: &str = include_str!("../../../Docs/Mechanics/Murallas.md");
 const MUNDO: &str = include_str!("../../../Docs/Mechanics/Generacion_Del_Mundo.md");
 
-/// Los bloques de parámetros que lee este crate, para la identidad de las reglas (hash del núcleo). De Murallas, Movimiento y el mundo solo
-/// entran los bloques que se usan (el resto del documento no es de este crate).
 pub fn texto_de_parametros() -> String {
     let suelto = |doc: &str, nombre: &str| format!("<!-- parametros:{nombre} -->\n{}\n<!-- /parametros -->\n", bloque(doc, nombre));
     texto_de_parametros_de(COMBATE)
@@ -27,32 +21,23 @@ pub fn texto_de_parametros() -> String {
         + &suelto(MUNDO, "ALIJOS_MONEDAS")
 }
 
-/// Poder, varianza y ventajas (`MILITAR`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasPoder {
-    /// Amplitud de la tirada de cada bando (ppm): ±15 %.
     pub varianza: i64,
-    /// Ventaja de todo defensor (ppm).
     pub ventaja_defensor: i64,
-    /// Bonus del defensor por cada escuadra de más (ppm).
     pub cohesion: i64,
-    /// Lo que suma un héroe sano que combate (milésimas de poder).
     pub poder_por_heroe: Mil,
-    /// Defensa de una caravana sin escolta ni ejército (milésimas de poder).
     pub defensa_base_caravana: Mil,
-    /// Experiencia de escuadra por combate ganado y perdido (milésimas de punto).
     pub xp_victoria: Mil,
     pub xp_derrota: Mil,
 }
 
-/// Fracciones de bajas y demás cifras que antes vivían en el código (`COMBATE_NUMERICO`), todas en ppm.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasNumericas {
     pub bajas_ganador_base: i64,
     pub bajas_ganador_por_ratio: i64,
     pub bajas_perdedor_base: i64,
     pub bajas_perdedor_por_ratio: i64,
-    /// Combate contra una cifra (caravana, campamento): bajas del que gana y del que pierde.
     pub bajas_fijas_ganador: i64,
     pub bajas_fijas_perdedor: i64,
     pub ventaja_aguante: i64,
@@ -61,29 +46,23 @@ pub struct ReglasNumericas {
     pub protegida_pueblo: i64,
 }
 
-/// Lo que ocurre con una plaza conquistada (`OCUPACION`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasOcupacion {
-    /// Cuánto es inatacable tras la conquista y cuánto dura la ocupación (ms).
     pub proteccion: i64,
     pub duracion: i64,
     pub saqueo_poblacion: i64,
     pub edificios_danados: i64,
-    /// Fracción de las celdas de cada recinto completo (y sin mejora en curso) que pierde la muralla al caer la plaza (ppm).
     pub dano_muralla: i64,
     pub factor_recaudacion: i64,
     pub factor_crecimiento: i64,
-    /// Fracción del oro robable de la plaza que se lleva el saqueo (ppm) y cuánto tarda el Tesoro en poder volver a saquearse (ms).
     pub saqueo_oro: i64,
     pub tesoro_sin_saqueo: i64,
 }
 
-/// El ciclo de una batalla de Unity (`BATALLA`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasBatalla {
     pub capacidad_asedio: usize,
     pub capacidad_resto: usize,
-    /// Duración máxima de la partida (ms).
     pub duracion_asedio: i64,
     pub duracion_resto: i64,
     pub convocatoria: i64,
@@ -91,31 +70,22 @@ pub struct ReglasBatalla {
     pub plazo_inicio: i64,
     pub margen: i64,
     pub conservar_cerradas: i64,
-    /// La defensa de una caravana sin escolta cuando juega Unity: tropa y soldados.
     pub carreteros: (Tropa, i64),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NivelBandidos {
     pub poder: Mil,
-    /// Madera y piedra (de cada uno, milésimas) para cada héroe que lo destruye (`botinPorHeroe`, tanda 69).
     pub botin_por_heroe: Mil,
-    /// Trigo (milésimas) para cada héroe que lo destruye (`trigoPorHeroe`, comida ÷10 del 2026-12-05).
     pub trigo_por_heroe: Mil,
-    /// Monedas para cada héroe que lo destruye (`monedasPorHeroe`, tanda 69).
     pub monedas_por_heroe: i64,
-    /// Probabilidad de que un campamento nuevo sea de este nivel (ppm).
     pub peso: i64,
 }
 
-/// Rendimientos decrecientes de algo que se cobra muchas veces (D22, D26, D27): en la `ventana`, completo las primeras `completas` veces, luego
-/// `caida_por_cada` menos por cada una más, y desde `solo_experiencia_desde`, nada. Los usan el botín de bandidos y las monedas de combate.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Rendimientos {
-    /// ms.
     pub ventana: i64,
     pub completas: i64,
-    /// ppm.
     pub caida_por_cada: i64,
     pub solo_experiencia_desde: i64,
 }
@@ -131,8 +101,6 @@ impl Rendimientos {
     }
 }
 
-/// Las monedas del héroe por combatir contra héroes de otra Facción (`MONEDAS`, tanda 69): al ganador y al perdedor de cada bando, con rendimientos
-/// decrecientes por par de Facciones.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasMonedas {
     pub ganador: i64,
@@ -142,55 +110,37 @@ pub struct ReglasMonedas {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasBandidos {
-    /// Niveles 1, 2 y 3 (índice 0, 1, 2).
     pub niveles: [NivelBandidos; 3],
-    /// Ventana (ms) de las destrucciones de cada héroe y cuántas son completas dentro de ella: desde la siguiente, solo monedas.
     pub ventana: i64,
     pub completas: i64,
-    /// Anillo de campamentos de mercenarios donde aparecen, y cuántos según la demanda.
     pub anillo_min: Mil,
     pub anillo_max: Mil,
     pub bandidos_por_residente: i64,
     pub anillo_minimo: i64,
     pub anillo_maximo: i64,
     pub reaparicion_anillo: i64,
-    /// A cuánto de su campamento acosan a una caravana.
     pub radio_ataque_caravana: Mil,
-    /// Cuántos campamentos tiene como mucho cada plaza (`porPlaza`, 2026-11-02).
     pub por_plaza: i64,
-    /// A cuánto del borde del disco de toda zona ha de quedar el centro del bosque de los bandidos de una plaza (`margenZonaPlaza`: 5 desde el 2026-11-05,
-    /// antes 10 escrito en el código).
     pub margen_zona_plaza: Mil,
-    /// Tras destruirse un campamento de una plaza sin oleada pendiente, cuánto tarda la oleada que repone los que falten (ms).
     pub respawn: i64,
 }
 
-/// Las avanzadas en combate (`AVANZADA`, Doc 5.17): lo que defiende cada etapa y cuánto cabe en su guarnición de jugadores.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasAvanzada {
-    /// Cuánto es invulnerable un fuerte en ruinas (ms).
     pub invulnerabilidad: i64,
-    /// Cupo de la guarnición de jugadores por héroe residente de la madre y por avanzada, en puntos de Liderazgo (atalaya, fuerte, ciudadela).
     pub cupo_guarnicion: [i64; 3],
-    /// Escuadras de serie de cada etapa por escalón, de menor a mayor escalón.
     pub guarnicion_de_serie: [Vec<(u8, usize)>; 3],
-    /// La tropa de cada escalón mientras el Gobernador no elija otra.
     pub tropa_por_defecto: Tropa,
-    /// Lo que tarda en reponerse gratis la guarnición de serie que cayó (ms).
     pub reposicion: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasPueblos {
-    /// Mineros de la guarnición de serie y lo que tarda en volver cada uno, gratis (ms).
     pub mineros: i64,
     pub cada_minero: i64,
-    /// Granjeros de la guarnición de serie de una aldea agrícola (se reponen al mismo ritmo).
     pub granjeros: i64,
 }
 
-/// El metal del equipo de cada tropa convertido en chatarra por soldado muerto (Doc 4.2.1): para cada tropa, `(recurso de chatarra,
-/// numerador)` con `chatarra = numerador × soldados / (1000 × UNO)` milésimas, para no redondear soldado a soldado.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Chatarra {
     por_tropa: Vec<Vec<(Recurso, i128)>>,
@@ -204,14 +154,12 @@ impl Chatarra {
             Recurso::LingoteHierro => Some(Recurso::ChatarraHierro),
             _ => None,
         };
-        // Los lingotes que gasta fabricar cada pieza: lo que piden sus recetas en Armería y Carpintería.
         let lingotes = |equipo: Recurso| -> Costo {
             use asentamiento::Tipo::{Armeria, Carpinteria};
             [Armeria, Carpinteria]
                 .iter()
                 .flat_map(|&t| recetas.tipo(t).niveles.iter().flat_map(|n| n.recetas.iter()))
-                .filter(|re| re.produce == equipo)
-                .last()
+                .rfind(|re| re.produce == equipo)
                 .map(|re| re.consume_por_unidad.clone())
                 .unwrap_or_default()
         };
@@ -236,7 +184,6 @@ impl Chatarra {
         Self { por_tropa }
     }
 
-    /// La chatarra de `muertos` soldados de una tropa.
     pub fn de_muertos(&self, tropa: Tropa, muertos: i64) -> Vec<(Recurso, Mil)> {
         if muertos <= 0 {
             return vec![];
@@ -255,13 +202,11 @@ pub struct Reglas {
     pub poder: ReglasPoder,
     pub numericas: ReglasNumericas,
     pub chatarra: Chatarra,
-    /// Fracción del carro del derrotado que se pierde (`MOVIMIENTO.fraccionRobada`, ppm).
     pub fraccion_robada: i64,
     pub ocupacion: ReglasOcupacion,
     pub batalla: ReglasBatalla,
     pub bandidos: ReglasBandidos,
     pub monedas: ReglasMonedas,
-    /// Monedas que da un alijo de 1 de trigo del mundo en lugar del trigo (`ALIJOS_MONEDAS.alijoDeUnTrigo`).
     pub alijo_de_un_trigo: i64,
     pub pueblos: ReglasPueblos,
     pub avanzada: ReglasAvanzada,
@@ -324,8 +269,8 @@ impl Reglas {
                 tesoro_sin_saqueo: minutos(&oc, "tesoroSinSaqueoMinutos"),
             },
             batalla: ReglasBatalla {
-                capacidad_asedio: entero(&ba, "capacidad.asedio") as usize,
-                capacidad_resto: entero(&ba, "capacidad.resto") as usize,
+                capacidad_asedio: entero_como(&ba, "capacidad.asedio"),
+                capacidad_resto: entero_como(&ba, "capacidad.resto"),
                 duracion_asedio: minutos(&ba, "duracionMinutos.asedio"),
                 duracion_resto: minutos(&ba, "duracionMinutos.resto"),
                 convocatoria: entero(&ba, "convocatoriaSegundos") * 1000,
@@ -436,9 +381,7 @@ mod pruebas {
     #[test]
     fn la_chatarra_sale_del_metal_del_equipo() {
         let r = r();
-        // Sin equipo de metal (madera, cuero) no deja nada.
         assert!(r.chatarra.de_muertos(Tropa::MiliciaLanceros, 100).is_empty());
-        // Los espadachines de bronce llevan arma de bronce y armadura de metal: dejan chatarra de bronce.
         let c = r.chatarra.de_muertos(Tropa::EspadachinesBronce, 10);
         assert!(c.iter().all(|&(rec, n)| n > 0 && matches!(rec, Recurso::ChatarraCobre | Recurso::ChatarraBronce | Recurso::ChatarraHierro)));
         assert!(!c.is_empty());

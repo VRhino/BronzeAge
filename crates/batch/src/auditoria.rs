@@ -1,7 +1,3 @@
-//! Los invariantes del comercio que el batch comprueba sobre el estado y la cola del núcleo (todos deben ser 0): contenedores dentro de su
-//! capacidad, trueques coherentes, ninguna caravana en camino sin plan ni sin su evento de llegada, ningún evento vigente de una entidad
-//! que ya no corresponde, ningún reparto programado en una plaza ociosa y ninguna obra, mejora, ascenso o política en curso sin su cita de fin.
-
 use asentamiento::datos::UNO;
 use asentamiento::edificio::Estado as EstadoEdificio;
 use asentamiento::recurso::TODOS;
@@ -10,32 +6,20 @@ use comercio::trueque::EstadoTrueque;
 use nucleo::{Carga, Nucleo, SucesoComercio};
 use std::collections::BTreeSet;
 
-/// Bits altos de las claves de entidad de comercio (`estado_comercio`): quedan las que son un id.
 const ID_DE_ENTIDAD: u64 = (1 << 56) - 1;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Violaciones {
-    /// Un recurso de una plaza o de un pueblo fuera de `[0, capacidad]`.
     pub almacen: u64,
-    /// Un carro de columna o una caravana por encima de su capacidad, o con una cantidad negativa.
     pub carga: u64,
-    /// Un trueque con más entregado que pactado, o activo con una de sus plazas ya inexistente.
     pub trueque: u64,
-    /// Una caravana en camino sin plan o sin su evento de llegada vigente.
     pub sin_plan: u64,
-    /// Un evento de comercio vigente de una entidad que no está en el estado que lo justifica.
     pub cola: u64,
-    /// Un reparto programado en una plaza sin ningún trueque activo (una plaza ociosa).
     pub ociosa: u64,
-    /// Una plaza sin su evento de minuto, o un evento de minuto sin plaza.
     pub minuto: u64,
-    /// Una obra, mejora, ascenso o política en curso que aún no vence y no tiene en la cola la cita que la cumplirá en su instante exacto.
     pub fines: u64,
-    /// Versiones del registro de cambios perdidas antes de leerse.
     pub registro: u64,
-    /// Un mineral cuyo total en el mundo no es lo comprado a los mercenarios.
     pub conservacion: u64,
-    /// Una cantidad almacenada que no es un número entero de unidades, o un resto oculto fuera de `(−1000, 1000)` (C3b, `Nucleo::fracciones_almacenadas`).
     pub fraccion: u64,
 }
 
@@ -55,7 +39,6 @@ impl Violaciones {
     }
 }
 
-/// Almacenes, carros, flota y trueques.
 pub fn auditar_contenedores(n: &Nucleo) -> Violaciones {
     let (e, mut v) = (n.estado(), Violaciones::default());
     v.fraccion = n.fracciones_almacenadas().len() as u64;
@@ -69,7 +52,6 @@ pub fn auditar_contenedores(n: &Nucleo) -> Violaciones {
         let total: i64 = c.columna.carga.values().sum();
         v.carga += (c.columna.carga.values().any(|&x| x < 0) || n.capacidad_de_carga(c.id).is_some_and(|cap| total > cap)) as u64;
     }
-    // El carro que un héroe trae a su residencia (su capacidad se comprueba al entrar y al salir).
     for h in n.heroes() {
         v.carga += h.carro.values().any(|&x| x < 0) as u64;
     }
@@ -86,13 +68,12 @@ pub fn auditar_contenedores(n: &Nucleo) -> Violaciones {
     v
 }
 
-/// La cola de eventos frente al estado: cada evento de comercio vigente tiene a su entidad en el estado que lo justifica, cada caravana en
-/// camino tiene el suyo, cada plaza tiene exactamente un minuto y todo lo que está en curso en ella tiene su cita de fin.
 pub fn auditar_cola(n: &Nucleo) -> Violaciones {
     let (e, mut v) = (n.estado(), Violaciones::default());
     let mut por_suceso: [BTreeSet<u64>; 9] = Default::default();
     let mut minutos: Vec<u64> = Vec::new();
-    let (mut fines, mut caducan): (BTreeSet<(u64, i64)>, BTreeSet<(u64, i64)>) = Default::default();
+    let mut fines: BTreeSet<(u64, i64)> = BTreeSet::new();
+    let mut caducan: BTreeSet<(u64, i64)> = BTreeSet::new();
     for ev in e.cola.volcar().iter().filter(|ev| e.generaciones.es_vigente(ev.clave)) {
         let id = ev.clave.entidad & ID_DE_ENTIDAD;
         match &ev.carga {
@@ -113,14 +94,12 @@ pub fn auditar_cola(n: &Nucleo) -> Violaciones {
     }
     let [llegadas, peajes, preparaciones, caducidades, pulsos, fines_de_paso, pulsos_de_encargo, salidas, entradas] = &por_suceso;
     let en_camino = |s: EstadoCaravana| matches!(s, EstadoCaravana::EnTransito | EstadoCaravana::Retornando);
-    // Dentro de una plaza con el plan por empezar (el carro de acarreo que descarga) o en una escala (bloque E, 2026-11-23): su cita es la salida, no la llegada.
     let dentro = |c: &comercio::caravana::Caravana| !Nucleo::caravana_en_el_mapa(c, e.ahora);
     for c in e.comercio.flota.iter().filter(|c| matches!(c.tipo, TipoCaravana::Comercial | TipoCaravana::Acarreo) && en_camino(c.estado)) {
         let cita = if dentro(c) { salidas.contains(&c.id) } else { llegadas.contains(&c.id) };
         v.sin_plan += (!c.plan.as_ref().is_some_and(|p| p.vertices.len() >= 2) || !cita) as u64;
     }
     v.cola += salidas.iter().filter(|&&id| !e.comercio.caravana(id).is_some_and(|c| en_camino(c.estado) && dentro(c))).count() as u64;
-    // Fuera de una escala, la próxima tiene su entrada; y no hay entrada de una caravana sin escala por delante.
     for c in e.comercio.flota.iter().filter(|c| en_camino(c.estado) && !dentro(c) && c.proxima_escala(e.ahora).is_some()) {
         v.sin_plan += (!entradas.contains(&c.id)) as u64;
     }

@@ -1,7 +1,3 @@
-//! Lo que decide quien manda a un mercenario (diseño «mercenarios al motor», paso 8, partes 1 y 3): la pieza de 1 entre 3 que se ofrece al completar un contrato (72 h; si no, la del peor hueco)
-//! y los puntos de atributo que gana a su servicio (los reparte quien manda; los que quedan al acabar el contrato se reparten solos según su clase). Manda el comandante o, en un contrato de plaza,
-//! quien lo firmó mientras tenga cargo. Sobre el artefacto de mundo real; se omiten si no está.
-
 mod comun;
 
 use base::{Instante, MS_POR_MINUTO};
@@ -29,7 +25,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// La Facción 1 con su Rey «rey» (reside en su plaza, con oro en el carro a la puerta del campamento 0) y su Gobernador de oficio «fundador».
 struct E {
     n: Nucleo,
     rey: u64,
@@ -49,13 +44,11 @@ impl E {
         E { n, rey, fundador, plaza, _dir: None }
     }
 
-    /// Cambia el estado por una foto retocada.
     fn retocar(&mut self, m: &M, retocar: impl FnOnce(&mut nucleo::Estado)) {
         let (n, dir) = mc::retocado(m, &self.n, retocar);
         (self.n, self._dir) = (n, Some(dir));
     }
 
-    /// Un mercenario de bot ofrecido, contratado por el Rey para su servicio personal a un día, y puesto en el nivel 10 (tier II) para que haya piezas que ofrecerle.
     fn personal_de_nivel_10(&mut self, m: &M) -> u64 {
         let bot = mc::mercenario_ofrecido(&mut self.n, "bot", 0);
         let r = mc::contratar(&mut self.n, self.rey, bot, Trabajo::ServicioPersonal, Some(1), None);
@@ -67,7 +60,6 @@ impl E {
     fn completar(&mut self, bot: u64) -> Instante {
         let vence = mc::contrato(&self.n, bot).unwrap().vence.unwrap();
         self.n.avanzar_hasta(vence);
-        // El personal queda retenido junto a su comandante antes de acabar (§3.5): el contrato se completa al acabar la retención.
         let acaba = mc::contrato(&self.n, bot).and_then(|c| c.retenido_hasta).unwrap_or(vence);
         assert!(acaba == vence || self.eleccion(bot).is_none(), "retenido, aún no ha completado el contrato: no se ofrece nada");
         self.n.avanzar_hasta(acaba);
@@ -98,7 +90,6 @@ fn al_completar_el_contrato_se_ofrecen_tres_piezas_de_huecos_distintos_a_su_coma
     assert!(huecos.iter().enumerate().all(|(i, h)| !huecos[..i].contains(h)), "huecos distintos: {huecos:?}");
     assert_eq!(e.forjadas(bot), vec![], "hasta que elija no se pone nada");
     assert_eq!(mc::hechos(&e.n, "mercenarios.eleccion_pieza").len(), 1);
-    // Su vista lleva las tres piezas con sus cifras; la de otro no lleva nada.
     let vista = propios::heroe(&e.n, e.n.heroe(e.rey).unwrap());
     assert_eq!((vista.elecciones_pieza.len(), vista.elecciones_pieza[0].candidatas.len()), (1, 3));
     assert!(vista.elecciones_pieza[0].candidatas.iter().all(|c| c.pieza.as_ref().is_some_and(|p| !p.estadisticas.is_empty()) || c.hueco == "montura"));
@@ -119,7 +110,6 @@ fn quien_manda_elige_una_se_la_pone_y_las_otras_se_descartan() {
     assert!(e.eleccion(bot).is_none());
     let hecho = &mc::hechos(&e.n, "mercenarios.pieza_elegida")[0];
     assert_eq!(hecho.dato("mercenario"), Some(bot as i64));
-    // Pasadas las 72 h no pasa nada más: la cita quedó vieja.
     e.n.avanzar_hasta(el.vence + 1);
     assert_eq!(e.forjadas(bot), vec![hueco]);
 }
@@ -166,11 +156,9 @@ fn en_un_contrato_de_plaza_decide_quien_lo_firmo_si_conserva_el_cargo_y_si_no_se
     e.completar(bot);
     let el = e.eleccion(bot).expect("decide el Rey, que lo firmó");
     assert_eq!((el.decide, el.plaza), (e.rey, Some(plaza)));
-    // Quien firmó sin cargo sobre la plaza no decide: la elección que le dejaron no la puede resolver.
     let ciudadano = mc::firmante(&mut e.n, "ciudadano", 1, 0, mc::ORO, Controlador::Humano);
     e.retocar(m, |s| s.contratos.elecciones.get_mut(&bot).unwrap().decide = ciudadano);
     assert_eq!(mc::rechazo(&mut e.n, "ciudadano", Comando::ElegirPiezaDeMercenario { heroe: ciudadano, mercenario: bot, hueco: Hueco::Casco }), rechazos::MERCENARIO_SIN_ELECCION);
-    // Y si el firmante ya no tiene cargo al acabar el contrato, se aplica la automática en el acto.
     let otro = mc::mercenario_ofrecido(&mut e.n, "bot2", 0);
     let r = mc::contratar(&mut e.n, e.rey, otro, Trabajo::Temporal, Some(1), None);
     assert!(r.aceptada(), "{r:?}");
@@ -200,7 +188,6 @@ fn si_vuelve_a_ser_contratado_antes_de_elegir_se_pone_la_automatica_en_ese_momen
     assert_eq!(e.n.heroe(bot).unwrap().heroe.equipo.casco, Some(pieza));
 }
 
-/// Los de un motor sin cuenta: la Facción 1 con Rey y plaza, y la aparición de las reglas.
 fn con_motor(m: &M) -> (E, u64) {
     let mut e = E::nuevo(m, mc::nucleo_con_aparicion(m, |_| {}));
     let mercenario = e.n.estado().contratos.ofertas.iter().find(|(_, o)| o.campamento == 0).map(|(&h, _)| h).expect("hay ofrecidos en el campamento 0");
@@ -252,7 +239,6 @@ fn al_acabar_el_contrato_los_puntos_sin_repartir_se_reparten_solos_segun_su_clas
     assert_eq!(h.puntos_de_atributo, 0, "{clase}");
     let r = repartidos(&e, merc);
     assert_eq!(r.iter().sum::<i64>(), 6);
-    // El reparto sigue la proporción de los pesos: el de más peso lleva, como mínimo, tanto como cualquier otro, y el de peso 0 nada.
     let mayor = (0..4).max_by_key(|&a| pesos[a]).unwrap();
     assert!((0..4).all(|a| r[mayor] >= r[a]), "{clase}: {r:?} con pesos {pesos:?}");
     assert!((0..4).all(|a| pesos[a] > 0 || r[a] == 0), "{clase}: {r:?} con pesos {pesos:?}");
@@ -284,7 +270,6 @@ fn si_el_mercenario_se_retira_del_mundo_con_una_eleccion_pendiente_esta_se_desca
         }
         s.contratos.elecciones.insert(peor, Eleccion { decide: rey, plaza: None, candidatas, vence: 10 * HORAS_72 });
     });
-    // Un humano que entra hace nacer uno de más en el campamento 0 y se va el menos apto: el de la elección.
     mc::heroe_en(&mut e.n, "ana", 0, Controlador::Humano);
     assert!(e.n.heroe(peor).is_none());
     assert!(e.eleccion(peor).is_none());

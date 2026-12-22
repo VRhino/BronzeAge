@@ -1,9 +1,3 @@
-//! Órdenes del mercado de una plaza (Comercio_Caravanas §8.1-§8.2): ofertas en pie en **una** plaza, sin emparejamiento automático, que
-//! caducan a su instante (evento) y dejan un historial de las últimas `MERCADO.historialPorPlaza` de cada plaza.
-//!
-//! Las órdenes **apartan** lo que prometen: la mercancía de una venta y el oro de una compra salen del almacén al colocarlas, ocupan el espacio de
-//! comercio del Mercado y solo sirven a su orden; al cerrarse, lo que quede vuelve al almacén. Como mucho hay una activa por plaza, recurso y sentido.
-
 use crate::datos::ReglasMercado;
 use crate::tipos::{AsentamientoId, OrdenId};
 use crate::mostrador::por_arriba;
@@ -12,9 +6,7 @@ use base::{entero_arriba, Instante, Mil};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TipoOrden {
-    /// La plaza quiere comprar.
     Compra,
-    /// La plaza vende.
     Venta,
 }
 
@@ -23,30 +15,20 @@ pub enum EstadoOrden {
     Activa,
     Cumplida,
     Expirada,
-    /// Retirada por su plaza antes de plazo (o cerrada con la plaza que cambia de dueño).
     Cancelada,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorOrden {
-    /// El actor no es Tesorero ni Gobernador de la plaza (residente y dentro).
     NoAutorizado,
-    /// La plaza no tiene Mercado activo.
     SinMercado,
     CantidadNoPositiva,
-    /// Más de [`crate::trueque::TOPE_CANTIDAD`].
     CantidadExcesiva,
-    /// Una venta exige tener hoy `≥ cantidad` de ese recurso en el almacén, que es lo que aparta.
     SinStock,
-    /// Una compra exige tener hoy en el almacén el oro que aparta (`cantidad × precio`).
     SinOro,
-    /// Una orden sobre el oro nunca se puede servir (el oro es a la vez lo que se paga y lo que se compra).
     RecursoOro,
-    /// Una orden sin precio positivo (dado o de referencia) nunca se puede servir.
     PrecioNoPositivo,
-    /// Lo que aparta no cabe en lo que le queda a la plaza del espacio de comercio de su sentido (mercancía u oro).
     SinEspacio,
-    /// Ya hay una orden activa de la plaza de ese recurso y sentido.
     Repetida,
 }
 
@@ -58,9 +40,7 @@ pub struct OrdenMercado {
     pub recurso: Recurso,
     pub cantidad: Mil,
     pub cantidad_cumplida: Mil,
-    /// ppm de oro por unidad, siempre > 0.
     pub precio_unitario: i64,
-    /// Lo que la orden tiene apartado del almacén de la plaza: mercancía en una venta, oro en una compra. Baja al servirla; lo que quede al cerrarse vuelve al almacén.
     pub apartado: Mil,
     pub creado_en: Instante,
     pub expira_en: Instante,
@@ -68,9 +48,6 @@ pub struct OrdenMercado {
 }
 
 impl OrdenMercado {
-    /// `colocarOrdenMercado` (§8.1). `precio` es el que fija el jugador; si no, el de referencia. `disponible` es lo que hay hoy en el almacén de lo que la orden
-    /// aparta (el recurso en una venta, el oro en una compra) y `espacio_libre` lo que le queda a la plaza del espacio de comercio de ese sentido (mercancía o oro). La orden no se anota en el
-    /// libro ni se saca nada del almacén aquí: lo hace quien llama con [`OrdenMercado::apartado`].
     #[allow(clippy::too_many_arguments)]
     pub fn colocar(
         r: &ReglasMercado,
@@ -93,7 +70,7 @@ impl OrdenMercado {
         if !tiene_mercado {
             return Err(ErrorOrden::SinMercado);
         }
-        let cantidad = base::entero(cantidad); // solo unidades enteras (C3b)
+        let cantidad = base::entero(cantidad);
         if cantidad <= 0 {
             return Err(ErrorOrden::CantidadNoPositiva);
         }
@@ -129,7 +106,6 @@ impl OrdenMercado {
         })
     }
 
-    /// Lo que aparta del almacén: el recurso en una venta, el oro en una compra.
     pub fn recurso_apartado(&self) -> Recurso {
         if self.tipo == TipoOrden::Venta {
             self.recurso
@@ -142,22 +118,18 @@ impl OrdenMercado {
         (self.cantidad - self.cantidad_cumplida).max(0)
     }
 
-    /// ¿Se puede tomar en `ahora`? (`activa` y sin caducar).
     pub fn vigente(&self, ahora: Instante) -> bool {
         self.estado == EstadoOrden::Activa && ahora < self.expira_en
     }
 }
 
-/// Las órdenes en pie y el historial de las cerradas.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct LibroOrdenes {
     pub ordenes: Vec<OrdenMercado>,
-    /// Del más viejo al más nuevo; solo las últimas `historialPorPlaza` de cada plaza.
     pub historial: Vec<OrdenMercado>,
 }
 
 impl LibroOrdenes {
-    /// Anota la orden; una segunda activa de la misma plaza, recurso y sentido se rechaza (no sustituye a la primera).
     pub fn colocar(&mut self, o: OrdenMercado) -> Result<(), ErrorOrden> {
         if self.ordenes.iter().any(|x| x.estado == EstadoOrden::Activa && x.asentamiento == o.asentamiento && x.tipo == o.tipo && x.recurso == o.recurso) {
             return Err(ErrorOrden::Repetida);
@@ -166,12 +138,10 @@ impl LibroOrdenes {
         Ok(())
     }
 
-    /// Lo que tienen apartado las órdenes activas de la plaza de ese sentido: el espacio de comercio que ocupan (las ventas, el de mercancía; las compras, el de oro).
     pub fn apartado_de(&self, plaza: AsentamientoId, tipo: TipoOrden) -> Mil {
         self.ordenes.iter().filter(|o| o.asentamiento == plaza && o.tipo == tipo && o.estado == EstadoOrden::Activa).map(|o| o.apartado).sum()
     }
 
-    /// Suelta lo que le quede apartado a una orden, en pie o del historial: devuelve su plaza, el recurso y la cantidad que vuelven al almacén.
     pub fn soltar_apartado(&mut self, id: OrdenId) -> Option<(AsentamientoId, Recurso, Mil)> {
         let o = self.ordenes.iter_mut().chain(&mut self.historial).find(|o| o.id == id)?;
         Some((o.asentamiento, o.recurso_apartado(), std::mem::take(&mut o.apartado)))
@@ -185,14 +155,10 @@ impl LibroOrdenes {
         self.ordenes.iter_mut().find(|o| o.id == id)
     }
 
-    /// El primer instante en que hay que mirar el libro (la caducidad de la orden activa más próxima).
     pub fn proxima_caducidad(&self) -> Option<Instante> {
         self.ordenes.iter().filter(|o| o.estado == EstadoOrden::Activa).map(|o| o.expira_en).min()
     }
 
-    /// El evento de caducidad (§8.2): las `activa` con `ahora >= expira_en` pasan a `expirada` (devuelve sus ids, para
-    /// `mercado.orden_expirada`) y, además, todas las que ya no están `activa` salen de las órdenes hacia el historial. Las cumplidas
-    /// salen sin evento.
     pub fn caducar(&mut self, r: &ReglasMercado, ahora: Instante) -> Vec<OrdenId> {
         let mut expiradas = Vec::new();
         for o in self.ordenes.iter_mut().filter(|o| o.estado == EstadoOrden::Activa && ahora >= o.expira_en) {
@@ -203,8 +169,6 @@ impl LibroOrdenes {
         expiradas
     }
 
-    /// Mueve las cerradas (`cumplida`, `expirada` o `cancelada`) al historial (`anexarAlHistorialDeOrdenes`): de cada plaza se recuerdan solo las
-    /// últimas `historialPorPlaza`.
     pub fn archivar_cerradas(&mut self, r: &ReglasMercado) {
         let (cerradas, vivas): (Vec<_>, Vec<_>) = std::mem::take(&mut self.ordenes).into_iter().partition(|o| o.estado != EstadoOrden::Activa);
         self.ordenes = vivas;
@@ -231,12 +195,10 @@ impl LibroOrdenes {
         }
     }
 
-    /// Busca una orden en pie o, si no, en el historial (para dar el error correcto en el mostrador).
     pub fn buscar(&self, id: OrdenId) -> Option<&OrdenMercado> {
         self.orden(id).or_else(|| self.historial.iter().find(|o| o.id == id))
     }
 
-    /// Las órdenes en pie de una plaza que se pueden tomar en `ahora` (el escaparate que ve quien está en su puerta).
     pub fn escaparate(&self, plaza: AsentamientoId, ahora: Instante) -> Vec<&OrdenMercado> {
         self.ordenes.iter().filter(|o| o.asentamiento == plaza && o.vigente(ahora)).collect()
     }
@@ -275,12 +237,10 @@ mod pruebas {
     #[test]
     fn la_compra_aparta_el_oro_redondeado_hacia_arriba() {
         let r = r();
-        // 3 unidades a 1,5 de oro: 4,5, que se apartan como 5.
         let o = OrdenMercado::colocar(&r, 1, 5, TipoOrden::Compra, Recurso::Madera, 3_000, Some(1_500_000), 0, 0, true, true, 5_000, 5_000).unwrap();
         assert_eq!(o.apartado, 5_000);
         let sin_oro = OrdenMercado::colocar(&r, 1, 5, TipoOrden::Compra, Recurso::Madera, 3_000, Some(1_500_000), 0, 0, true, true, 4_000, 5_000);
         assert_eq!(sin_oro.unwrap_err(), ErrorOrden::SinOro);
-        // Un precio desorbitado no desborda: simplemente no hay oro.
         let enorme = OrdenMercado::colocar(&r, 1, 5, TipoOrden::Compra, Recurso::Madera, 50_000_000, Some(i64::MAX), 0, 0, true, true, 1_000_000_000, i64::MAX);
         assert_eq!(enorme.unwrap_err(), ErrorOrden::SinOro);
     }

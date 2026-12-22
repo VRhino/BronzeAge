@@ -1,6 +1,3 @@
-//! Errores de carga: una variante por regla incumplida, con los datos para diagnosticar.
-//! Los puntos van en milésimas de unidad estratégica, `(x, y)`.
-
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum ErrorMundo {
     #[error("el artefacto no se puede decodificar: {0}")]

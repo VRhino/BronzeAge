@@ -1,6 +1,3 @@
-//! Juramentar un contrato personal (Mercenarios_Por_Contrato §3.5, diseño «mercenarios al motor» §6): lealtad 100 y la tarifa de 30 días pagada una vez; desde entonces el contrato no vence nunca (sin
-//! plazo, avisos, renovación ni retención) y solo acaba por despido. Un cedido no se juramenta. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las pruebas se omiten si no está.
-
 mod comun;
 
 use base::{Instante, MS_POR_MINUTO};
@@ -29,7 +26,6 @@ macro_rules! con_mundo {
 const HORA: Instante = 60 * MS_POR_MINUTO;
 const DIA: Instante = 24 * HORA;
 
-/// La Facción 1 con su Rey y su plaza, y un comandante «cmd» con 100 000 monedas y un Séquito de un día con un bot, de lealtad 100.
 struct E {
     n: Nucleo,
     rey: u64,
@@ -91,7 +87,6 @@ fn exige_lealtad_al_tope_y_paga_una_vez_la_tarifa_de_30_dias() {
     assert_eq!(mc::rechazo(&mut e.n, "cmd", Comando::Juramentar { heroe: cmd, mercenario: e.bot, pagar_con: None }), rechazos::MERCENARIO_SIN_LEALTAD);
     assert!(!e.contrato().unwrap().juramentado);
 
-    // Con lealtad 100: lo que cobra es la tarifa de 30 días con el descuento de la lealtad, más que una prórroga de 7 días y no más de lo que sube el porcentaje (200 % frente a 70 %).
     let mut e = E::nuevo(m, 100);
     let antes = e.monedas();
     mc::ok(&mut e.n, "cmd", Comando::ProrrogarContrato { heroe: e.cmd, mercenario: e.bot, plazo: 7, pagar_con: Some(PagarCon::Monedas) });
@@ -107,7 +102,6 @@ fn exige_lealtad_al_tope_y_paga_una_vez_la_tarifa_de_30_dias() {
     let hecho = &mc::hechos(&e.n, "mercenarios.juramentado")[0];
     assert_eq!((hecho.dato("mercenario"), hecho.dato("comandante"), hecho.dato("monedas")), (Some(e.bot as i64), Some(e.cmd as i64), Some(treinta)));
     assert!(hecho.heroes.contains(&e.bot) && hecho.heroes.contains(&e.cmd) && hecho.facciones.is_empty());
-    // Una vez: repetirlo no cobra ni cambia nada.
     let cmd = e.cmd;
     mc::sin_cambios(&mut e.n, "cmd", Comando::Juramentar { heroe: cmd, mercenario: e.bot, pagar_con: Some(PagarCon::Monedas) });
     assert_eq!(antes - e.monedas(), treinta);
@@ -132,14 +126,12 @@ fn el_juramentado_no_vence_ni_se_avisa_ni_se_retiene_ni_se_renueva() {
     assert!(e.juramentar().aceptada());
     assert!(e.n.estado().contratos.renovacion_auto.is_empty(), "la renovación automática se apaga");
     let monedas = e.monedas();
-    // Pasa el vencimiento de siempre, la retención más larga y una semana: sigue, sin cobrar nada y sin hechos de vencimiento.
     e.n.avanzar_hasta(vence + 3 * DIA + 7 * DIA);
     let c = e.contrato().expect("no vence nunca");
     assert!(c.juramentado && c.retenido_hasta.is_none() && c.vence.is_none());
     assert_eq!(e.monedas(), monedas);
     assert!(mc::hechos(&e.n, "mercenarios.aviso_vencimiento").is_empty() && mc::hechos(&e.n, "mercenarios.retenido").is_empty() && mc::hechos(&e.n, "mercenarios.terminado").is_empty());
     assert_eq!(e.n.sequito_de(e.cmd), vec![e.bot], "ocupa su plaza");
-    // Ni se prorroga ni se le enciende la renovación.
     let (cmd, bot) = (e.cmd, e.bot);
     assert_eq!(mc::rechazo(&mut e.n, "cmd", Comando::ProrrogarContrato { heroe: cmd, mercenario: bot, plazo: 1, pagar_con: Some(PagarCon::Monedas) }), rechazos::MERCENARIO_TIPO_DE_CONTRATO);
     assert_eq!(mc::rechazo(&mut e.n, "cmd", Comando::ConfigurarRenovacion { heroe: cmd, mercenario: bot, plazo: Some(1) }), rechazos::MERCENARIO_TIPO_DE_CONTRATO);
@@ -181,7 +173,6 @@ fn quien_no_es_su_comandante_ni_tiene_contrato_no_juramenta_y_un_cedido_tampoco(
     let libre = mc::mercenario_ofrecido(&mut e.n, "bot-libre", 0);
     assert_eq!(mc::rechazo(&mut e.n, "cmd", Comando::Juramentar { heroe: cmd, mercenario: libre, pagar_con: None }), rechazos::MERCENARIO_SIN_CONTRATO);
 
-    // Un permanente de la Facción cedido al comandante: es suyo para mandarlo, pero no para juramentarlo.
     let plaza = e.n.estado().asentamientos.keys().next().copied().expect("hay plaza");
     let perm = mc::mercenario_ofrecido(&mut e.n, "bot-perm", 0);
     mc::ok(&mut e.n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });

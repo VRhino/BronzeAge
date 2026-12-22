@@ -1,8 +1,3 @@
-//! El saqueo de un pueblo extractor (Combate §7.3, Doc 4.2.2): una batalla propia de saqueo, **nunca de conquista**. Defienden los 30 mineros de
-//! serie (IA, sin dueño, fuera de cupo) y quien lo defienda; el pueblo **protege el 50 % de su capacidad** y el atacante se lleva solo lo que
-//! esté por encima, recurso a recurso, hasta lo que le quepa en los carros. La guarnición de serie que pierde mineros se repone gratis, uno a
-//! uno (un minero cada 12 minutos: 30 en 6 horas), desde la primera baja.
-
 use crate::botin::{repartir_botin, CarroDeColumna};
 use crate::datos::Reglas;
 use crate::resolucion::{resolver_combate, Bando, CombateInvalido, Informe, SIN_DUENO};
@@ -13,42 +8,34 @@ use base::{Instante, Mil, Rng};
 use militar::escuadra::Escuadra;
 use militar::{total, Carga, EscuadraId, Tropa};
 
-/// La guarnición de serie de un pueblo: los mineros (o, en una aldea agrícola, los granjeros), sin dueño. Con 30 de poder base 1 (leva) vale 30
-/// y se reparten entre varias batallas con la misma identidad (la escuadra persiste a 0 y se repone).
 pub fn guarnicion_de_serie(r: &Reglas, id: EscuadraId, aldea: bool, ahora: Instante) -> Escuadra {
     let (tropa, n) = if aldea { (Tropa::Granjeros, r.pueblos.granjeros) } else { (Tropa::Mineros, r.pueblos.mineros) };
     Escuadra::nueva(&r.militar, id, SIN_DUENO, tropa, n, None, ahora)
 }
 
-/// Los soldados de la guarnición de serie completa a la que pertenece `guarnicion` (mineros o granjeros).
 pub fn completa(r: &Reglas, guarnicion: &Escuadra) -> i64 {
     if guarnicion.tropa == Tropa::Granjeros { r.pueblos.granjeros } else { r.pueblos.mineros }
 }
 
-/// Cuándo vuelve el siguiente minero de una guarnición mermada (desde la baja o desde el minero anterior).
 pub fn reposicion_en(r: &Reglas, desde: Instante) -> Instante {
     desde + r.pueblos.cada_minero
 }
 
-/// Vuelve un minero a la guarnición de serie, con su identidad (la experiencia y el nivel que ganó se conservan). `true` si ya está completa.
 pub fn reponer(r: &Reglas, guarnicion: &mut Escuadra) -> bool {
     let tope = completa(r, guarnicion);
     guarnicion.cantidad = (guarnicion.cantidad + 1).min(tope);
     guarnicion.cantidad >= tope
 }
 
-/// El combate de un saqueo: `resolverCombate` con la **ventaja del defensor del aguante** (×1,25) como multiplicador del defensor, que se suma a la
-/// ventaja de 1,05 de todo defensor: ×1,3125 (Combate §7.3).
 pub fn resolver_saqueo(r: &Reglas, atacante: Bando, defensor: Bando, rng: &mut Rng) -> Result<Informe, CombateInvalido> {
     resolver_combate(r, atacante, defensor, r.numericas.ventaja_aguante, rng)
 }
 
-/// Lo que el pueblo deja llevarse: por recurso, lo que su almacén guarda por encima de la mitad de su capacidad.
 pub fn saqueable(r: &Reglas, almacen: &Almacen) -> Carga {
     let mut c = Carga::new();
     for &rec in TODOS.iter() {
         let protegido = (almacen.capacidad(rec) as i128 * r.numericas.protegida_pueblo as i128 / UNO as i128) as Mil;
-        let libre = base::entero(almacen.cantidad(rec) - protegido); // lo saqueable va en unidades enteras
+        let libre = base::entero(almacen.cantidad(rec) - protegido);
         if libre > 0 {
             c.insert(rec, libre);
         }
@@ -56,8 +43,6 @@ pub fn saqueable(r: &Reglas, almacen: &Almacen) -> Carga {
     c
 }
 
-/// Si gana el atacante: reparte lo saqueable entre los carros de sus columnas (hasta lo que quepa) y quita del almacén **solo lo que se llevan**.
-/// Devuelve lo llevado. Si gana el defensor, no se llama.
 pub fn saquear(r: &Reglas, almacen: &mut Almacen, carros: &mut [CarroDeColumna]) -> Carga {
     let botin = saqueable(r, almacen);
     let perdido = repartir_botin(carros, &botin);

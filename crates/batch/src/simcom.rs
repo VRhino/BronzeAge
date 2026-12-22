@@ -1,21 +1,3 @@
-//! La población sintética del sistema «economía y comercio»: Facciones de varias plazas fundadas a la vez sobre el mundo real que viven
-//! `dias` días sobre el núcleo (economía real de cada plaza, trueques, flota que viaja por el mapa, peajes, red de caminos, mercenarios y
-//! pueblos extractores). Un planificador propio (cola de acciones por instante) avanza el núcleo con `avanzar_hasta` y aplica cada orden
-//! con `aplicar_en`; los hechos se leen del registro de cambios cada media hora de mundo (`Vigia`).
-//!
-//! # El «jugador» mínimo (hipótesis del batch, deterministas)
-//! Cada plaza tiene su columna parada en la puerta (fundó con ella) y su propia Facción-actor. Cada hora: pide la subida de nivel; con 150
-//! de madera sobrante construye el Mercado; con Mercado monta una caravana (2 carros con buey); con la flota lista propone un trueque a una
-//! plaza vecina (la mitad de las veces de otra Facción) de lo que le sobra por lo que le falta; marca su aldea de trigo y luego sus
-//! pueblos de cantera, después sube la aldea de nivel, y para cada obra manda a su columna a comprar los materiales al campamento de mercenarios
-//! más cercano y a entregarlos; y encarga los talleres de la comida con el buey del molino (`comida`). La otra parte de un trueque contesta a
-//! los diez minutos: acepta si puede cumplir su lado y rechaza si no.
-//!
-//! # Andamiaje de administración (provisional hasta el sistema de héroes)
-//! El oro que lleva el carro de una columna (`DarSuministro`), la residencia y el almacén personal de los sondeos de cupo (`FijarResidencia`,
-//! `DarAlmacenPersonal`, del héroe que va en la columna) y la Facción de nivel 8 (`FijarNivelFaccion`, nivel 8: cap de fundación 6 y cupo de 4 plazas de nivel 2) salen de la administración. Todo el oro
-//! inyectado se suma en `oro_inyectado` y se declara en el informe.
-
 use crate::auditoria::{auditar_cola, Violaciones};
 use crate::comida;
 use crate::geo::{Cargado, Geo};
@@ -42,46 +24,32 @@ const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
 const DIA: i64 = 24 * HORA;
 
-// ── Supuestos del batch (hipótesis sintéticas, se anotan en `parametros` del informe) ──
-/// Plazas de cada Facción (bajo el cap de fundación de una Facción de nivel 8, que es 6).
 pub const PLAZAS_POR_FACCION: u32 = 4;
 pub const NIVEL_FACCION: u32 = 8;
 pub const TURNO_MIN: i64 = 60;
 pub const OBSERVAR_MIN: i64 = 30;
-/// El «jugador» responde a una propuesta a los diez minutos.
 pub const RESPUESTA_MIN: i64 = 10;
-/// Madera que debe sobrar (por encima del coste del Mercado) para que se construya.
 pub const RESERVA_MADERA: i64 = 50_000;
 pub const COSTE_MERCADO: i64 = 100_000;
 pub const CARROS_POR_CARAVANA: usize = 2;
-/// Vecinas candidatas para un trueque y radio máximo (milésimas).
 pub const VECINAS: usize = 10;
 pub const RADIO_TRUEQUE: i64 = 300_000;
-/// Probabilidad (%) de proponer en una hora cualquiera con la flota lista.
 pub const PROPONE_PCT: u64 = 20;
-/// Probabilidad (%) de buscar la pareja en otra Facción.
 pub const OTRA_FACCION_PCT: u64 = 60;
-/// Cantidad máxima que se ofrece en un trueque (milésimas) y fracción mínima del almacén que debe quedar.
 pub const OFERTA_MAX: i64 = 80_000;
-/// Un mineral cuenta como excedente desde esta cantidad (milésimas) y como carencia por debajo.
 pub const MINERAL_MIN: i64 = 5_000;
-/// Un recurso «sobra» por encima de este porcentaje de su capacidad y «falta» por debajo de este otro.
 pub const SOBRA_PCT: i64 = 45;
 pub const FALTA_PCT: i64 = 25;
 pub const PUEBLOS_OBJETIVO: usize = 2;
-/// Los campamentos reponen sus pilas cada 3 h: una obra sin materiales espera esa reposición para volver a comprar.
 pub const REINTENTO_OBRA_H: i64 = 3;
-/// Plazas (por Facción, la primera) cuyas columnas hacen el sondeo del cupo diario y el viaje de los minerales.
 pub const FACCIONES_SONDEO: u32 = 6;
 pub const FACCIONES_MINERALES: u32 = 12;
 pub const DIA_SONDEO: i64 = 3;
 pub const DIA_MINERALES: i64 = 2;
 
-/// Lo que todas las plazas tienen lleno (no se trueca) y los minerales (escasos: solo los hay si se compran a los mercenarios).
 const BASICOS: [Recurso; 4] = [Recurso::Madera, Recurso::Piedra, Recurso::Trigo, Recurso::Oro];
 const MINERALES: [Recurso; 3] = [Recurso::Cobre, Recurso::Estano, Recurso::Hierro];
 
-/// Qué se anota de cada tipo de orden: aceptadas, sin cambios y rechazos por código.
 #[derive(Clone, Debug, Default)]
 pub struct Cuenta {
     pub aceptadas: u64,
@@ -89,33 +57,26 @@ pub struct Cuenta {
     pub rechazos: BTreeMap<&'static str, u64>,
 }
 
-/// Lo que se sabe de cada plaza fundada.
 #[derive(Clone, Debug)]
 pub struct Colocada {
     pub faccion: u32,
     pub pos: Punto,
     pub columna: u64,
-    /// El héroe que va en la columna (sin residencia: visitante en todos los campamentos salvo durante el sondeo del cupo) y su cuenta.
     pub heroe: u64,
     pub cuenta: String,
-    /// Campamento de mercenarios más cercano (índice del artefacto).
     pub campamento: u32,
 }
 
-/// Una foto diaria de lo que se vigila en el tiempo.
 #[derive(Clone, Debug, Default)]
 pub struct Muestra {
     pub dia: u32,
-    /// Reputación de cada Facción que alguna vez comerció (ppm de punto).
     pub reputacion: Vec<i64>,
     pub aristas: usize,
     pub rutas: usize,
-    /// Caravanas comerciales por estado, en el orden de `ESTADOS`.
     pub caravanas: [u32; ESTADOS.len()],
     pub plazas_vivas: usize,
     pub con_mercado: usize,
     pub con_flota: usize,
-    /// Ocupación media del almacén de las plazas (% de la capacidad) de madera, piedra, trigo, ganado y oro.
     pub llenado: [i64; 5],
 }
 
@@ -141,15 +102,10 @@ pub struct Corrida {
     pub muestras: Vec<Muestra>,
     pub oro_inyectado: i64,
     pub violaciones: Violaciones,
-    /// Mayor peso que tuvo cada arista de la red en las fotos diarias (cuántas rutas vigentes la pisaban).
     pub pico_red: BTreeMap<Arista, u32>,
-    /// Cobre, estaño y hierro: lo que debe haber (lo inicial más lo comprado a los mercenarios) y lo que hay en todos los contenedores al final.
     pub balance_minerales: Vec<(Recurso, i64, i64)>,
-    /// Viajes de compra que necesitó cada obra de pueblo que llegó a completarse.
     pub viajes_por_obra: Vec<u32>,
-    /// Misiones de columna (pueblo, cupo, minerales) lanzadas y terminadas.
     pub misiones: BTreeMap<&'static str, (u32, u32)>,
-    /// La vía de juego de la tecnología (6H): turnos de una capital con algo aparecido sin adoptar y el Rey fuera de ella.
     pub adopcion_rey_fuera: u64,
     pub pared: Duration,
 }
@@ -198,10 +154,8 @@ struct Pj {
     info: Colocada,
     vecinas: Vec<u64>,
     mision: Option<Mision>,
-    /// Trueque que esta plaza propuso y sigue abierto.
     propuesta: Option<u64>,
     obra_pendiente: Option<u64>,
-    /// Viajes de compra de la obra pendiente y no antes de cuándo se vuelve a intentar.
     viajes_obra: u32,
     proxima_obra: Instante,
 }
@@ -219,7 +173,6 @@ struct Sim<'a> {
     vigia: Vigia,
     faccion_de: BTreeMap<u64, u32>,
     pico_red: BTreeMap<Arista, u32>,
-    /// Cobre, estaño y hierro que hay en el mundo al empezar.
     minerales0: Vec<(Recurso, i64)>,
     ordenes: BTreeMap<&'static str, Cuenta>,
     muestras: Vec<Muestra>,
@@ -241,8 +194,6 @@ fn punto_en_anillo(rng: &mut Rng, c: Punto, (rmin, rmax): (i64, i64)) -> Punto {
     Punto::new(c.x + (r * a.cos()) as i64, c.y + (r * a.sin()) as i64)
 }
 
-/// Un sitio fundable para la Facción `f` en el anillo: el primer Verde, o el mejor Ámbar; nunca uno condenado a ruinas por falta de madera. Lo usan
-/// `batch comercio` y `batch militar`.
 pub(crate) fn sitio(n: &Nucleo, rng: &mut Rng, f: u32, centro: Punto, anillo: (i64, i64)) -> Option<Punto> {
     let mut ambar: Vec<((u8, usize), Punto)> = Vec::new();
     for _ in 0..CANDIDATOS {
@@ -259,8 +210,6 @@ pub(crate) fn sitio(n: &Nucleo, rng: &mut Rng, f: u32, centro: Punto, anillo: (i
     ambar.into_iter().max_by_key(|&(k, _)| k).map(|(_, p)| p)
 }
 
-/// Corre `plazas` plazas (en Facciones de `PLAZAS_POR_FACCION`) durante `dias` días de mundo. Con `control` solo funda y asciende: no comercia
-/// (sirve para medir lo que cuesta el comercio).
 pub fn simular(c: &Cargado, geo: &Geo, plazas: u32, dias: u32, semilla: u64, control: bool, paso_normal: bool) -> Corrida {
     let t0 = Instant::now();
     let mut s = Sim {
@@ -290,8 +239,6 @@ pub fn simular(c: &Cargado, geo: &Geo, plazas: u32, dias: u32, semilla: u64, con
     s.arrancar();
     s.correr(paso_normal);
     let balance_minerales = s.balance_minerales();
-    // El cobre se funde y los lingotes se gastan en mejoras (la de la Armería). El estaño también se funde (lingote de estaño, Fundición 2 con «aleación de bronce»): con los
-    // talleres de prueba a 5 min (2026-11-04) una Fundición llega a fundirlo en 12 días. Solo el hierro cuadra al milésimo; del cobre y del estaño, que no se cree (hallazgo 58).
     s.violaciones.conservacion += balance_minerales.iter().filter(|(r, debe, hay)| if matches!(r, Recurso::Cobre | Recurso::Estano) { hay > debe } else { debe != hay }).count() as u64;
     s.violaciones.registro += s.vigia.huecos;
     let f = s.facciones.len() as u32;
@@ -321,8 +268,6 @@ impl Sim<'_> {
         }
     }
 
-    // ───────────────────────────── Órdenes ─────────────────────────────
-
     fn peticion(&mut self, actor: &str, c: Comando) -> Peticion {
         self.contador += 1;
         let p = Peticion::nueva(actor, &format!("b{}", self.contador), c);
@@ -333,7 +278,6 @@ impl Sim<'_> {
         }
     }
 
-    /// Aplica una orden y la anota en las cuentas de su tipo.
     fn orden(&mut self, t: Instante, actor: &str, etiqueta: &'static str, c: Comando) -> nucleo::Respuesta {
         let p = self.peticion(actor, c);
         let r = self.n.aplicar_en(t, p);
@@ -355,14 +299,10 @@ impl Sim<'_> {
         self.n.estado().asentamientos.contains_key(&id)
     }
 
-    // ───────────────────────────── Fundación ─────────────────────────────
-
     fn campamento_mas_cercano(&self, p: Punto) -> u32 {
         self.geo.campamentos.iter().enumerate().min_by_key(|(_, c)| p.dist(**c)).map_or(0, |(i, _)| i as u32)
     }
 
-    /// Funda `plazas` plazas repartidas en Facciones de `PLAZAS_POR_FACCION`: la primera en el anillo de un campamento (en orden, uno por
-    /// Facción), las demás junto a las que ya tiene. Una columna por plaza, nacida en el sitio, que funda con su Caravana de Fundación.
     fn fundar_todas(&mut self, plazas: u32) {
         let facciones = plazas.div_ceil(PLAZAS_POR_FACCION);
         for f in 1..=facciones {
@@ -389,11 +329,8 @@ impl Sim<'_> {
             self.admin(t, "DarCaravanaFundacion", Comando::DarCaravanaFundacion { ejercito: columna });
             let r = self.orden(t, &jugador(f), "Fundar", Comando::Fundar { ejercito: columna });
             let Some(&id) = r.creadas.first().filter(|_| r.aceptada()) else { continue };
-            // 5E: las órdenes de la plaza las da su Gobernador de oficio, residente y dentro (`gobernador_de_oficio`, con su cuenta propia).
             gobernador_de_oficio(&mut self.n, t, id).expect("el Gobernador de oficio de la plaza");
-            // La columna que fundó entró en la plaza (Fundacion_Y_Refundacion §5.5): el jugador viaja en una columna nueva, a la puerta.
             let Ok(columna) = self.n.crear_ejercito(t, &jugador(f), f, p, VELOCIDAD, VIVERES) else { continue };
-            // Su héroe nace en el campamento más cercano y va en la columna; sin residencia, es un visitante de todos los campamentos.
             let (campamento, cuenta) = (self.campamento_mas_cercano(p), format!("{}-{k}", jugador(f)));
             let h = self.admin(t, "CrearHeroe", Comando::CrearHeroe { cuenta: cuenta.clone(), campamento, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() });
             let Some(&heroe) = h.creadas.first().filter(|_| h.aceptada()) else { continue };
@@ -404,7 +341,6 @@ impl Sim<'_> {
             let info = Colocada { faccion: f, pos: p, columna, heroe, cuenta, campamento };
             self.pjs.insert(id, Pj { info, vecinas: Vec::new(), mision: None, propuesta: None, obra_pendiente: None, viajes_obra: 0, proxima_obra: 0 });
         }
-        // Las vecinas de cada plaza: las más cercanas de las demás, hasta el radio del trueque.
         let todas: Vec<(u64, Punto)> = self.pjs.iter().map(|(&i, p)| (i, p.info.pos)).collect();
         for (id, pos) in &todas {
             let mut v: Vec<(i64, u64)> = todas.iter().filter(|(o, _)| o != id).map(|&(o, q)| (pos.dist(q), o)).filter(|&(d, _)| d <= RADIO_TRUEQUE).collect();
@@ -413,14 +349,11 @@ impl Sim<'_> {
         }
     }
 
-    // ───────────────────────────── Bucle ─────────────────────────────
-
     fn arrancar(&mut self) {
         self.minerales0 = MINERALES.iter().map(|&r| (r, self.mineral_en_el_mundo(r))).collect();
         let t0 = self.n.ahora();
         let ids: Vec<u64> = self.pjs.keys().copied().collect();
         for (k, id) in ids.iter().enumerate() {
-            // Los turnos se reparten por los minutos de la hora para no apilar toda la población en el mismo instante.
             self.programar(t0 + (k as i64 % TURNO_MIN + 1) * MIN, Accion::Turno(*id));
         }
         self.programar(t0 + OBSERVAR_MIN * MIN, Accion::Observar);
@@ -444,7 +377,6 @@ impl Sim<'_> {
     fn correr(&mut self, paso_normal: bool) {
         while let Some(Reverse((t, i))) = self.cola.pop() {
             if paso_normal {
-                // «Modo normal»: el núcleo avanza a ritmo de reloj (cada 7 min de mundo) y no de un salto hasta la orden.
                 let mut m = self.n.ahora();
                 while m + 7 * MIN < t {
                     m += 7 * MIN;
@@ -482,14 +414,11 @@ impl Sim<'_> {
         }
     }
 
-    // ───────────────────────────── Turno de una plaza ─────────────────────────────
-
     fn turno(&mut self, t: Instante, id: u64) {
         if !self.vive(id) {
             return;
         }
         self.programar(t + TURNO_MIN * MIN, Accion::Turno(id));
-        // Como en `batch territorio`: el «jugador» pide el ascenso cada hora; el núcleo exige los requisitos reales.
         if t % (ASCENSO_CADA_MIN * MIN) < TURNO_MIN * MIN {
             self.orden(t, &gobernador(id), "SolicitarAscenso", Comando::SolicitarAscenso { asentamiento: id });
         }
@@ -503,9 +432,6 @@ impl Sim<'_> {
         self.comida(t, id);
     }
 
-    /// La vía de juego de la tecnología (6H, como en `batch militar`): si la plaza es la capital efectiva de su Facción y le ha aparecido algo sin adoptar, su Rey lo adopta con la orden
-    /// real, dentro de la capital y con la tarifa de su almacén. Aquí el Rey (el héroe de la fundación) va en la columna de la plaza, a la puerta, y la necesita para sus misiones: la primera
-    /// vez le pasa la corona (`AsignarRey`) al Gobernador de oficio de la capital, que reside y está dentro. Si tampoco así hay Rey dentro, se cuenta y se espera.
     fn adoptar(&mut self, t: Instante, p: u64) {
         let f = self.n.estado().asentamientos[&p].faccion;
         if self.n.capital_de(f) != Some(p) {
@@ -535,7 +461,6 @@ impl Sim<'_> {
         }
     }
 
-    /// Construye el Mercado cuando sobra madera y monta la caravana de la plaza (2 carros con buey) cuando el Mercado está activo.
     fn flota(&mut self, t: Instante, id: u64) {
         let (madera, mercado, activo) = {
             let a = &self.n.estado().asentamientos[&id];
@@ -563,37 +488,28 @@ impl Sim<'_> {
         for k in con_animal..carros {
             self.orden(t, &actor, "AnadirAnimal", Comando::AnadirAnimal { caravana, carro: k as u32, animal: Animal::Buey });
         }
-        // Montada (los carros de la caravana, cada uno con su buey), sale del taller y entra en el reparto.
         if self.n.caravana(caravana).is_some_and(|k| k.estado == EstadoCaravana::EnTaller && k.carros.len() >= CARROS_POR_CARAVANA && k.carros.iter().all(|x| x.animal.is_some())) {
             self.orden(t, &actor, "TerminarCaravana", Comando::TerminarCaravana { caravana });
         }
     }
 
-    /// ¿Tiene la plaza una caravana con al menos un buey, libre para el reparto?
     fn flota_lista(&self, id: u64) -> bool {
         self.n.flota_de(id).iter().any(|c| c.estado == EstadoCaravana::Disponible && c.carros.iter().any(|k| k.animal.is_some()))
     }
-
-    // ───────────────────────────── Trueques ─────────────────────────────
 
     fn precio(&self, r: Recurso) -> i64 {
         self.n.estado().reglas.economia.comercio.precio.base_de(r).unwrap_or(0)
     }
 
-    /// Cantidades y capacidades de un almacén.
     fn almacen_de(&self, id: u64) -> ([i64; N], [i64; N]) {
         let (c, k, _) = self.n.estado().asentamientos[&id].economia.almacen.partes();
         (*c, *k)
     }
 
-    /// Lo que la plaza `a` daría a `b` y lo que le pediría a cambio, si hay un par de recursos que a una le sobra y a la otra le falta
-    /// (y viceversa): la doble coincidencia de deseos del trueque. Los recursos básicos y el oro no entran (todas las plazas los tienen
-    /// llenos). Nada que no quepa en el almacén que lo recibe.
     fn pareja(&self, a: u64, b: u64) -> Option<(Recurso, i64, Recurso, i64)> {
         let ((ca, ka), (cb, kb)) = (self.almacen_de(a), self.almacen_de(b));
         let ofrece = |c: &[i64; N], k: &[i64; N], r: Recurso| !BASICOS.contains(&r) && if MINERALES.contains(&r) { c[r.indice()] >= MINERAL_MIN } else { 100 * c[r.indice()] >= SOBRA_PCT * k[r.indice()] && k[r.indice()] > 0 };
         let quiere = |c: &[i64; N], k: &[i64; N], r: Recurso| !BASICOS.contains(&r) && if MINERALES.contains(&r) { c[r.indice()] < MINERAL_MIN } else { 100 * c[r.indice()] <= FALTA_PCT * k[r.indice()] && k[r.indice()] > 0 };
-        // Lo que sobra por encima de la reserva (un mineral deja 5 u).
         let libre = |c: &[i64; N], k: &[i64; N], r: Recurso| c[r.indice()] - if MINERALES.contains(&r) { MINERAL_MIN } else { k[r.indice()] * SOBRA_PCT / 100 };
         for ro in TODOS.iter().copied().filter(|&r| ofrece(&ca, &ka, r) && quiere(&cb, &kb, r)) {
             let q_ro = libre(&ca, &ka, ro).clamp(0, OFERTA_MAX);
@@ -620,7 +536,6 @@ impl Sim<'_> {
         if !self.flota_lista(id) || self.rng.por_debajo(100) >= PROPONE_PCT {
             return;
         }
-        // La pareja: la más cercana de las vecinas (de otra Facción las más de las veces) con la que haya doble coincidencia.
         let mi_faccion = self.pjs[&id].info.faccion;
         let otra = self.rng.por_debajo(100) < OTRA_FACCION_PCT;
         let hallada = self.pjs[&id].vecinas.iter().copied().find_map(|v| {
@@ -635,7 +550,6 @@ impl Sim<'_> {
         }
     }
 
-    /// La parte B contesta: acepta si tiene flota y puede cumplir su lado; si no, rechaza.
     fn responder(&mut self, t: Instante, acuerdo: u64) {
         let Some(a) = self.n.acuerdo(acuerdo).filter(|a| a.estado == EstadoTrueque::Propuesto) else { return };
         let b = a.b as u64;
@@ -650,9 +564,6 @@ impl Sim<'_> {
         self.orden(t, &gobernador(b), etiqueta, c);
     }
 
-    // ───────────────────────────── Pueblos y misiones de columna ─────────────────────────────
-
-    /// Marca la aldea agrícola y luego sus canteras (desde el nivel 1, en lo que deje el cupo de su nivel: la piedra del nivel 2 ya no sale de la ciudad), y manda a la columna a comprar los materiales al campamento más cercano.
     fn pueblo(&mut self, t: Instante, id: u64) {
         let Some(p) = self.pjs.get(&id) else { return };
         if p.mision.is_some() {
@@ -661,13 +572,11 @@ impl Sim<'_> {
         let a = &self.n.estado().asentamientos[&id];
         let cupo = a.economia.cupo_de_pueblos(&self.n.estado().reglas.economia.datos);
         if let Some(pueblo) = p.obra_pendiente {
-            // Una obra a medias (el campamento no tenía todos los materiales): otro viaje cuando se reponga.
             if t >= p.proxima_obra {
                 self.empezar(t, id, Mision { tipo: Clase::Pueblo, pueblo: Some(pueblo) });
             }
             return;
         }
-        // Primero la aldea agrícola (desde el nivel 1; la pide el nivel 2), en el sitio que propone el panel; sin sitio, se reintenta otro día.
         let obra = if !self.n.pueblos_de(id).iter().any(|p| p.es_aldea()) {
             if t < p.proxima_obra {
                 return;
@@ -682,7 +591,6 @@ impl Sim<'_> {
             let r = self.orden(t, &gobernador(id), "MarcarPueblo", Comando::MarcarPueblo { asentamiento: id, nodo });
             r.creadas.first().copied().filter(|_| r.aceptada())
         } else {
-            // Con los pueblos hechos, sube la aldea de nivel (tanda 69: no sube sola): otra obra que espera materiales.
             let e = self.n.estado();
             let Some(aldea) = comida::aldea_que_sube(&e.asentamientos[&id].economia, &e.reglas.economia.datos).map(|x| x.id) else { return };
             Some(aldea).filter(|&pueblo| self.orden(t, &gobernador(id), "MejorarAldea", Comando::MejorarAldea { pueblo }).aceptada())
@@ -692,7 +600,6 @@ impl Sim<'_> {
         self.empezar(t, id, Mision { tipo: Clase::Pueblo, pueblo: Some(pueblo) });
     }
 
-    /// El nodo de la siguiente cantera, mientras la plaza tenga menos pueblos que la aldea y [`PUEBLOS_OBJETIVO`] canteras y le quede cupo.
     fn cantera_que_falta(&self, id: u64, cupo: u32) -> Option<u32> {
         if self.n.pueblos_de(id).len() >= (PUEBLOS_OBJETIVO + 1).min(cupo as usize) {
             return None;
@@ -700,8 +607,6 @@ impl Sim<'_> {
         self.n.candidatos_de_pueblo(id).iter().find(|(_, tipo)| *tipo == Tipo::Cantera).map(|&(nodo, _)| nodo)
     }
 
-    /// Los talleres de la comida y el buey del molino (tanda 69), con las órdenes del Gobernador: el núcleo las rechaza mientras no haya con qué, y se reintentan
-    /// en el turno siguiente.
     fn comida(&mut self, t: Instante, id: u64) {
         let (taller, molino) = {
             let e = self.n.estado();
@@ -716,18 +621,17 @@ impl Sim<'_> {
         }
     }
 
-    /// Lo que falta entregar a la obra de un pueblo (vacío si ya no está pendiente).
     fn falta_del_pueblo(&self, id: u64, pueblo: u64) -> Vec<(Recurso, i64)> {
         self.n.pueblo(pueblo).filter(|&(plaza, _)| plaza == id).map(|(_, p)| p.falta()).unwrap_or_default()
     }
 
-    /// Da a la columna el oro del viaje y la manda al campamento. El oro es andamiaje de administración (`DarSuministro`).
     fn empezar(&mut self, t: Instante, id: u64, m: Mision) {
         let (columna, heroe, camp) = (self.pjs[&id].info.columna, self.pjs[&id].info.heroe, self.pjs[&id].info.campamento);
         let oro = match m.tipo {
             Clase::Pueblo => {
                 let falta = self.falta_del_pueblo(id, m.pueblo.expect("lleva pueblo"));
-                let (de_oro, resto): (Vec<(Recurso, i64)>, Vec<(Recurso, i64)>) = falta.iter().partition(|(r, _)| *r == Recurso::Oro);
+                type Faltas = Vec<(Recurso, i64)>;
+                let (de_oro, resto): (Faltas, Faltas) = falta.iter().partition(|(r, _)| *r == Recurso::Oro);
                 let lleva = self.n.suministro(columna).get(&Recurso::Oro).copied().unwrap_or(0);
                 (de_oro.iter().map(|x| x.1).sum::<i64>() + resto.iter().map(|x| x.1).sum::<i64>() * 3 / 2 + 10_000 - lleva).max(0)
             }
@@ -753,7 +657,6 @@ impl Sim<'_> {
         self.ir(t, id, puerta, Paso::Comprar);
     }
 
-    /// Manda a la columna a un punto y programa el siguiente paso para su llegada. Si no hay ruta, la misión se abandona.
     fn ir(&mut self, t: Instante, id: u64, destino: Punto, luego: Paso) {
         let (columna, faccion) = (self.pjs[&id].info.columna, self.pjs[&id].info.faccion);
         let r = self.orden(t, &jugador(faccion), "MarcharA", Comando::MarcharA { ejercito: columna, destino });
@@ -837,8 +740,6 @@ impl Sim<'_> {
         }
     }
 
-    /// Lo que compra a los mercenarios la columna de una plaza: la primera de su Facción cobre y la segunda estaño, de modo que una plaza con uno de los dos pide el otro a su vecina. Con las
-    /// plazas ya llenas de pan, harina y alumbre desde el primer día (desde el 2026-12-16), ya no hay ningún otro bien que a una plaza le falte y a su vecina le sobre.
     fn minerales_de(&self, id: u64, faccion: u32) -> (Recurso, i64) {
         if self.facciones[faccion as usize - 1].get(1) == Some(&id) { (Recurso::Estano, 10_000) } else { (Recurso::Cobre, 15_000) }
     }
@@ -852,8 +753,6 @@ impl Sim<'_> {
         }
         self.empezar(t, id, Mision { tipo, pueblo: None });
     }
-
-    // ───────────────────────────── Medidas y comprobaciones ─────────────────────────────
 
     fn muestrear(&mut self, dia: i64) {
         let e = self.n.estado();
@@ -895,15 +794,10 @@ impl Sim<'_> {
         self.comprobar_periodico();
     }
 
-    /// Lo que hay de un recurso en todos los contenedores del mundo: almacenes (también de pueblos y avanzadas), carros de las columnas, caravanas, almacenes personales y el carro que un héroe lleva
-    /// sin columna (el de su residencia, Entrar con todo).
     fn en_el_mundo(&self, r: Recurso) -> i64 {
-        // Los de la auditoría militar, que cuentan también los almacenes de pueblos y avanzadas (hallazgo 58).
         crate::auditmil::recursos(&self.n)[r.indice()]
     }
 
-    /// Lo que hay de un mineral en el mundo contando lo ya fundido: la Fundición convierte el mineral en lingote sin tecnología (el cobre), y un
-    /// lingote vale lo que consumió su receta.
     fn mineral_en_el_mundo(&self, mineral: Recurso) -> i64 {
         let lingote = match mineral {
             Recurso::Cobre => Recurso::LingoteCobre,
@@ -915,14 +809,11 @@ impl Sim<'_> {
         self.en_el_mundo(mineral) + self.en_el_mundo(lingote) * por_unidad / 1000
     }
 
-    /// Por cada mineral: (recurso, lo que debe haber, lo que hay). Debe haber lo inicial más lo comprado a los mercenarios; ninguna otra
-    /// economía de plaza lo produce ni, sin tecnologías, lo gasta más que fundiéndolo.
     fn balance_minerales(&self) -> Vec<(Recurso, i64, i64)> {
         self.minerales0.iter().map(|&(r, inicial)| (r, inicial + self.vigia.compras.get(&r.indice()).map_or(0, |c| c.unidades), self.mineral_en_el_mundo(r))).collect()
     }
 }
 
-/// Huella del estado final del núcleo.
 pub fn huella(c: &Corrida) -> [u8; 32] {
     c.nucleo.hash_estado()
 }

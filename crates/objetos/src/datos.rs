@@ -1,7 +1,3 @@
-//! El catálogo de los objetos del héroe. Fuente única: los bloques `<!-- parametros:NOMBRE -->` de `Docs/Mechanics/Objetos_Del_Heroe.md` (`OBJETOS`,
-//! `CLASES_HEROE` y `BOTIN_OBJETOS`), incrustados en el binario. Las cifras de combate y los precios son enteros en los datos; las probabilidades,
-//! decimales, pasan una sola vez a millonésimas (`Mil`, las probabilidades). Al cargar se comprueba lo que las reglas dan por hecho (`Catalogo::cargar`), con pánico y mensaje.
-
 use crate::equipo::Equipo;
 use crate::inventario::Pieza;
 use base::Mil;
@@ -10,7 +6,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub const OBJETOS_DEL_HEROE: &str = include_str!("../../../Docs/Mechanics/Objetos_Del_Heroe.md");
 
-/// El id del crisol (Objetos_Del_Heroe §3.4): cada forja gasta tantos como su tier.
 pub(crate) const CRISOL: &str = "crisol";
 
 fn bloque(nombre: &str) -> Value {
@@ -30,6 +25,10 @@ fn entero(v: &Value, k: &str) -> i64 {
     campo(v, k).as_i64().unwrap_or_else(|| panic!("«{k}» no es un entero en {v}"))
 }
 
+fn entero_corto<T: TryFrom<i64>>(v: &Value, k: &str) -> T {
+    T::try_from(entero(v, k)).unwrap_or_else(|_| panic!("«{k}» no cabe en su tipo en {v}"))
+}
+
 fn texto(v: &Value, k: &str) -> String {
     campo(v, k).as_str().unwrap_or_else(|| panic!("«{k}» no es un texto en {v}")).to_owned()
 }
@@ -38,7 +37,6 @@ fn lista<'a>(v: &'a Value, k: &str) -> &'a Vec<Value> {
     campo(v, k).as_array().unwrap_or_else(|| panic!("«{k}» no es una lista en {v}"))
 }
 
-/// Una probabilidad decimal (0,000001 como mínimo) a millonésimas, que tiene que ser exacta y estar en (0, 1].
 fn probabilidad(v: &Value) -> Mil {
     let p = campo(v, "probabilidad").as_f64().unwrap_or_else(|| panic!("«probabilidad» no es un número en {v}"));
     let m = (p * 1e6).round();
@@ -46,7 +44,6 @@ fn probabilidad(v: &Value) -> Mil {
     m as Mil
 }
 
-/// Los cuatro atributos del héroe (Objetos_Del_Heroe §3.2): los de una clase, los que da una pieza o los repartidos.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Atributos {
     pub fuerza: i64,
@@ -56,7 +53,6 @@ pub struct Atributos {
 }
 
 impl Atributos {
-    /// Los que faltan en los datos valen 0 (un arma solo nombra los que da).
     fn de(v: &Value) -> Atributos {
         let a = |k: &str| v.get(k).map_or(0, |_| entero(v, k));
         Atributos { fuerza: a("fuerza"), destreza: a("destreza"), armadura: a("armadura"), vitalidad: a("vitalidad") }
@@ -71,7 +67,6 @@ impl Atributos {
     }
 }
 
-/// Una cifra por tipo de daño: el daño y la penetración de un arma, la defensa de una armadura.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PorDano {
     pub perforante: i64,
@@ -89,12 +84,10 @@ impl PorDano {
     }
 }
 
-/// Una cifra por la calidad de la forja (en %), redondeada al entero más cercano (las mitades hacia arriba; Objetos_Del_Heroe §3.4).
 fn por_calidad(x: i64, pct: i64) -> i64 {
     (x * pct + 50).div_euclid(100)
 }
 
-/// Lo que da una pieza en combate (`combate` de la ficha, Objetos_Del_Heroe §2.1): el motor lo publica y Conquest lo aplica.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Cifras {
     Arma { atributos: Atributos, dano: PorDano, penetracion: PorDano },
@@ -102,7 +95,6 @@ pub enum Cifras {
 }
 
 impl Cifras {
-    /// La suma de todas sus cifras: con qué se compara una pieza con otra del mismo hueco y la misma clase (la calidad la multiplica entera).
     pub fn total(&self) -> i64 {
         let atributos = |a: &Atributos| a.fuerza + a.destreza + a.armadura + a.vitalidad;
         let por_dano = |d: &PorDano| d.perforante + d.cortante + d.contundente;
@@ -112,7 +104,6 @@ impl Cifras {
         }
     }
 
-    /// Todas las cifras multiplicadas por la calidad (%) y redondeadas: las de una pieza forjada.
     pub(crate) fn por_calidad(self, pct: i64) -> Cifras {
         match self {
             Cifras::Arma { atributos, dano, penetracion } => Cifras::Arma { atributos: atributos.por_calidad(pct), dano: dano.por_calidad(pct), penetracion: penetracion.por_calidad(pct) },
@@ -121,32 +112,22 @@ impl Cifras {
     }
 }
 
-/// La receta de forja de una pieza (`forja`, Objetos_Del_Heroe §3.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Receta {
-    /// El id del plano de su tier (`plano_2` … `plano_5`); se gasta uno.
     pub plano: String,
-    /// Los crisoles que gasta: tantos como su tier.
     pub crisoles: u32,
-    /// Los recursos del almacén personal que cobra el núcleo, en unidades enteras, por nombre (`lingoteCobre`, `cueroCurtido`…).
     pub materiales: Vec<(String, i64)>,
-    /// El rango de la calidad, en %, con los dos extremos.
     pub calidad: (i64, i64),
 }
 
-/// Lo que tienen en común un arma y una armadura: la tecnología que abre su metal (ninguna, el de inicio), sus cifras y su receta.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DeCombate {
-    /// El metal (`metal`, uno de `metales`): `inicio` es el equipo con el que nace el héroe.
     pub metal: String,
-    /// La tecnología de `metales` que abre comprarla y forjarla (Objetos_Del_Heroe §2.1: llevarla se puede siempre).
     pub tecnologia: Option<String>,
     pub cifras: Cifras,
-    /// Solo en los tiers II a V.
     pub forja: Option<Receta>,
 }
 
-/// El peso de una armadura (`tipoArmadura`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Peso {
     Ligera,
@@ -165,7 +146,6 @@ impl Peso {
     }
 }
 
-/// Los siete huecos del equipo del héroe (Objetos_Del_Heroe §3.2).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hueco {
     Arma,
@@ -178,13 +158,10 @@ pub enum Hueco {
 }
 
 impl Hueco {
-    /// Los siete, en el orden del equipo.
     pub const TODOS: [Hueco; 7] = [Hueco::Arma, Hueco::Casco, Hueco::Torso, Hueco::Guantes, Hueco::Pantalones, Hueco::Botas, Hueco::Montura];
 
-    /// Los cinco de la armadura, en el orden del equipo.
     pub const ARMADURA: [Hueco; 5] = [Hueco::Casco, Hueco::Torso, Hueco::Guantes, Hueco::Pantalones, Hueco::Botas];
 
-    /// Su nombre en las órdenes y en los hechos.
     pub fn id(self) -> &'static str {
         match self {
             Hueco::Arma => "arma",
@@ -209,44 +186,29 @@ impl Hueco {
     }
 }
 
-/// Lo que hace un consumible al usarlo (`efecto`, Objetos_Del_Heroe §3.5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Consumo {
-    /// Experiencia para una escuadra del héroe (`experienciaTropa`).
     ExperienciaTropa(i64),
-    /// Un porcentaje de la experiencia que pide el nivel del héroe (`experienciaHeroePct`).
     ExperienciaHeroePct(i64),
-    /// Una montura al azar (`monturaDe`, el cofre de monturas): una de la lista, con su probabilidad en millonésimas, que suman 1.000.000.
     MonturaDe(Vec<(String, Mil)>),
 }
 
-/// Qué es un objeto (`tipo`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Tipo {
-    /// Va en el hueco del arma y define la clase.
     Arma { clase: String, combate: DeCombate },
     Armadura { hueco: Hueco, peso: Peso, combate: DeCombate },
-    /// Va en el hueco de la montura. No se forja.
     Montura,
-    /// Planos y crisoles, para la forja.
     Material,
     Consumible(Consumo),
-    /// Un vale de contrato (`vale`, `dias`): se entrega al nacer o como premio y paga la firma de un contrato de mercenario de esos días (`pagar_con: vale`); no se usa, no se vende ni se equipa.
     Vale(u8),
 }
 
-/// La ficha de un objeto del catálogo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ficha {
     pub tipo: Tipo,
-    /// Del 1 al 5; los materiales y consumibles sin tier no lo llevan (el plano lleva el suyo).
     pub tier: Option<u8>,
-    /// Lo apilable va junto en una sola casilla.
     pub apilable: bool,
-    /// En monedas: lo que cuesta en la tienda (si lo vende) y, por `ventaPct`, lo que da al venderlo.
     pub precio: i64,
-    /// `enTienda` (2026-11-19; sin él, sí): `false` en lo que la tienda deja de vender aunque su tier entre, las armaduras de inicio (las sustituye el juego de recluta).
-    /// Se le puede seguir vendiendo.
     pub en_tienda: bool,
 }
 
@@ -259,53 +221,35 @@ impl Ficha {
     }
 }
 
-/// Una clase del héroe (`CLASES_HEROE`, Objetos_Del_Heroe §2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Clase {
-    /// Los pesos de armadura que admite (Objetos_Del_Heroe §3.2).
     pub armaduras: BTreeSet<Peso>,
     pub atributos_base: Atributos,
-    /// El peso de su juego de armadura de inicio (`armaduraInicial`): el de las piezas que se le forjan sin que las elija.
     pub armadura_inicial: Peso,
-    /// El equipo con el que nace un héroe de esta clase: su arma de inicio, el juego de inicio de `armaduraInicial` sin casco y la montura de tier I
-    /// (Objetos_Del_Heroe §3.2).
     pub inicial: Equipo,
 }
 
-/// Una entrada de una tabla de `BOTIN_OBJETOS`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Entrada {
-    /// `cantidad` de ese objeto con esa probabilidad (millonésimas); con `solo_si_gana`, solo al que gana.
     Fija { objeto: String, cantidad: u32, probabilidad: Mil, solo_si_gana: bool },
 }
 
-/// Una tabla de botín: cada entrada se tira por su lado (Objetos_Del_Heroe §3.7).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Tabla(pub Vec<Entrada>);
 
-/// Las tablas de `BOTIN_OBJETOS`, por fuente.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Botin {
-    /// Por nivel del campamento de bandidos (1 a 3).
     pub bandidos: BTreeMap<u8, Tabla>,
-    /// El de cada héroe en una batalla de Unity.
     pub unity: Tabla,
-    /// El premio de una diaria individual del tablón (D5).
     pub mision_diaria: Tabla,
-    /// Un alijo abierto.
     pub alijo: Tabla,
 }
 
-/// La forja en las plazas (`OBJETOS.forja`; Objetos_Del_Heroe §2 y §3.4).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasForja {
-    /// El impuesto base de forjar una pieza, en monedas, por su tier (II a V).
     pub impuesto_por_tier: BTreeMap<u8, i64>,
-    /// Los recargos que una plaza puede poner a un grupo de fuera, en % sobre la base, de menor a mayor y empezando en 0 (sin recargo).
     pub recargos_pct: Vec<u32>,
-    /// El recargo de partida de cada grupo de fuera (uno de `recargos_pct`).
     pub recargo_inicial_pct: u32,
-    /// La Era mínima del mundo para forjar cada tier, por su `orden` en `ERAS`; un tier que no está no pide Era.
     pub era_por_tier: BTreeMap<u8, u8>,
 }
 
@@ -319,7 +263,6 @@ fn por_tier(v: &Value, k: &str) -> BTreeMap<u8, i64> {
 }
 
 impl ReglasForja {
-    /// El tier más alto que se forja con el mundo en la Era de orden `era` (`eraPorTier`; Objetos_Del_Heroe §3.4): el de más arriba entre los de la tabla de impuestos, sin saltarse ninguno cerrado.
     pub fn tier_maximo(&self, era: u32) -> u8 {
         self.impuesto_por_tier.keys().copied().take_while(|t| self.era_por_tier.get(t).is_none_or(|&pide| u32::from(pide) <= era)).last().unwrap_or(1)
     }
@@ -327,7 +270,7 @@ impl ReglasForja {
     fn leer(v: &Value, objetos: &BTreeMap<String, Ficha>) -> Self {
         let recargos_pct: Vec<u32> = lista(v, "recargosPct").iter().map(|x| x.as_u64().and_then(|x| u32::try_from(x).ok()).expect("un recargo es un entero")).collect();
         assert!(recargos_pct.first() == Some(&0) && recargos_pct.windows(2).all(|w| w[0] < w[1]), "«recargosPct» empieza en 0 y crece: {recargos_pct:?}");
-        let recargo_inicial_pct = entero(v, "recargoInicialPct") as u32;
+        let recargo_inicial_pct = entero_corto(v, "recargoInicialPct");
         assert!(recargos_pct.contains(&recargo_inicial_pct), "«recargoInicialPct» es uno de «recargosPct»");
         let impuesto_por_tier = por_tier(v, "impuestoPorTier");
         for (id, f) in objetos {
@@ -340,25 +283,16 @@ impl ReglasForja {
     }
 }
 
-/// El catálogo entero: los objetos, las clases y el botín.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Catalogo {
-    /// Las versiones de `OBJETOS` y de `CLASES_HEROE` (cada bloque lleva la suya): las declara el ticket de una batalla de Unity (`version_catalogo_objetos` y
-    /// `version_catalogo_heroe`).
     pub version_objetos: String,
     pub version_clases: String,
-    /// Lo que paga la tienda por lo que le vende el héroe, en % del precio de la ficha (D18).
     pub venta_pct: i64,
-    /// La tienda vende hasta este tier.
     pub tienda_hasta_tier: u8,
-    /// Las casillas de la mochila y del almacén de objetos (D22).
     pub casillas_mochila: u32,
     pub casillas_almacen: u32,
-    /// La tecnología que abre cada metal (`metales`; el de inicio, ninguna): con ella el cliente sabe qué metales hay en la Armería de una plaza.
     pub metales: BTreeMap<String, Option<String>>,
-    /// Las fichas, por id.
     pub objetos: BTreeMap<String, Ficha>,
-    /// Las clases, por id.
     pub clases: BTreeMap<String, Clase>,
     pub botin: Botin,
     pub forja: ReglasForja,
@@ -382,7 +316,7 @@ fn tabla(v: &Value, objetos: &BTreeMap<String, Ficha>) -> Tabla {
                 let objeto = texto(e, "objeto");
                 assert!(objetos.contains_key(&objeto), "el botín nombra el objeto «{objeto}», que no existe");
                 let solo_si_gana = campo(e, "soloSiGana").as_bool().unwrap_or_else(|| panic!("«soloSiGana» no es un sí o no en {e}"));
-                Entrada::Fija { objeto, cantidad: entero(e, "cantidad") as u32, probabilidad: probabilidad(e), solo_si_gana }
+                Entrada::Fija { objeto, cantidad: entero_corto(e, "cantidad"), probabilidad: probabilidad(e), solo_si_gana }
             })
             .collect(),
     )
@@ -403,7 +337,7 @@ fn de_combate(o: &Value, tier: Option<u8>, metales: &BTreeMap<String, Option<Str
         let materiales = campo(f, "materiales").as_object().unwrap_or_else(|| panic!("{id}: los materiales son un objeto")).iter().map(|(r, c)| (r.clone(), c.as_i64().unwrap_or_else(|| panic!("{id}: «{r}» no es un entero")))).collect();
         Receta {
             plano: format!("plano_{}", entero(f, "plano")),
-            crisoles: entero(f, "crisoles") as u32,
+            crisoles: entero_corto(f, "crisoles"),
             materiales,
             calidad: (calidad[0].as_i64().expect("calidad mínima"), calidad[1].as_i64().expect("calidad máxima")),
         }
@@ -432,14 +366,13 @@ fn ficha(o: &Value, metales: &BTreeMap<String, Option<String>>) -> Ficha {
             Tipo::Consumible(match (e.get("experienciaTropa"), e.get("experienciaHeroePct"), e.get("monturaDe")) {
                 (Some(_), None, None) => Consumo::ExperienciaTropa(entero(e, "experienciaTropa")),
                 (None, Some(_), None) => Consumo::ExperienciaHeroePct(entero(e, "experienciaHeroePct")),
-                // Se resuelve con el catálogo entero, más abajo.
                 (None, None, Some(_)) => Consumo::MonturaDe(Vec::new()),
                 _ => panic!("{}: el efecto lleva una sola cosa", texto(o, "id")),
             })
         }
         t => panic!("tipo de objeto «{t}» desconocido"),
     };
-    let en_tienda = o.get("enTienda").map_or(true, |v| v.as_bool().unwrap_or_else(|| panic!("{}: «enTienda» es un sí o no", texto(o, "id"))));
+    let en_tienda = o.get("enTienda").is_none_or(|v| v.as_bool().unwrap_or_else(|| panic!("{}: «enTienda» es un sí o no", texto(o, "id"))));
     Ficha { tipo, tier, apilable: campo(o, "apilable").as_bool().expect("«apilable» es un sí o no"), precio: entero(o, "precio"), en_tienda }
 }
 
@@ -453,7 +386,6 @@ impl Catalogo {
             let id = texto(o, "id");
             assert!(objetos.insert(id.clone(), ficha(o, &metales)).is_none(), "el objeto «{id}» está dos veces");
         }
-        // El efecto del cofre nombra monturas: se lee con todas las fichas ya cargadas.
         for o in lista(&ob, "objetos") {
             if let Some(e) = o.get("efecto").filter(|e| e.get("monturaDe").is_some()) {
                 let monturas = uno_de(e, "monturaDe", &objetos);
@@ -468,7 +400,6 @@ impl Catalogo {
             }
         }
         let de_tier_1 = |pred: &dyn Fn(&Tipo) -> bool| -> Vec<&String> { objetos.iter().filter(|(_, f)| f.tier == Some(1) && pred(&f.tipo)).map(|(id, _)| id).collect() };
-        // El equipo de inicio es el del metal `inicio` (el tier I tiene también el juego de recluta, 2026-11-19).
         let de_inicio = |pred: &dyn Fn(&Tipo) -> bool| -> Vec<&String> {
             objetos.iter().filter(|(_, f)| f.tier == Some(1) && f.de_combate().is_some_and(|c| c.metal == "inicio") && pred(&f.tipo)).map(|(id, _)| id).collect()
         };
@@ -507,9 +438,9 @@ impl Catalogo {
             version_objetos: texto(&ob, "version"),
             version_clases: texto(&cl, "version"),
             venta_pct: entero(&ob, "ventaPct"),
-            tienda_hasta_tier: entero(&ob, "tiendaHastaTier") as u8,
-            casillas_mochila: entero(&ob, "casillasMochila") as u32,
-            casillas_almacen: entero(&ob, "casillasAlmacen") as u32,
+            tienda_hasta_tier: entero_corto(&ob, "tiendaHastaTier"),
+            casillas_mochila: entero_corto(&ob, "casillasMochila"),
+            casillas_almacen: entero_corto(&ob, "casillasAlmacen"),
             metales,
             objetos,
             clases,
@@ -530,7 +461,6 @@ impl Default for Catalogo {
 mod pruebas {
     use super::*;
 
-    /// Las cifras de una armadura como una lista: los cuatro atributos, las tres defensas y la salud.
     fn cifras(c: &Catalogo, id: &str) -> Vec<i64> {
         match &c.objetos[id].de_combate().unwrap_or_else(|| panic!("{id}")).cifras {
             Cifras::Armadura { atributos: a, defensa: d, salud } => vec![a.fuerza, a.destreza, a.armadura, a.vitalidad, d.perforante, d.cortante, d.contundente, *salud],
@@ -542,8 +472,8 @@ mod pruebas {
     fn el_juego_de_recluta_es_mejor_que_el_de_inicio_pieza_a_pieza_y_peor_que_el_de_cobre() {
         let c = Catalogo::cargar();
         for peso in ["ligera", "media", "pesada"] {
-            let mut juego = vec![0; 8];
-            let mut cobre = vec![0; 8];
+            let mut juego = [0; 8];
+            let mut cobre = [0; 8];
             for h in ["torso", "casco", "pantalones", "guantes", "botas"] {
                 let r = cifras(&c, &format!("{h}_{peso}_recluta"));
                 assert!(c.objetos[&format!("{h}_{peso}_recluta")].en_tienda && c.objetos[&format!("{h}_{peso}_recluta")].tier == Some(1));

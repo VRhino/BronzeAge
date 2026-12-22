@@ -1,19 +1,3 @@
-//! Los encargos de caravana en el núcleo (Comercio_Caravanas §5.8): rutas y envíos automáticos entre una plaza propia y otra plaza.
-//!
-//! # Las órdenes
-//! `EncargarCaravana`, `CambiarEncargo`, `CancelarEncargo` y `DetenerEncargo` (y `TomarOrdenADistancia`, que monta un envío y lo da por el mismo camino que `EncargarCaravana`) validan todo sobre una copia antes de tocar nada. Un encargo no guarda su ruta: se traza al salir de cada punta.
-//!
-//! # El ciclo
-//! En cada punta la caravana llega, deja, recoge y sale. Cada paso con espera (la hora de salida de un envío, la descarga y la carga) es un
-//! [`SucesoComercio::FinPasoEncargo`] de la caravana; la espera de existencias es un [`SucesoComercio::PulsoEncargo`] cada minuto, solo mientras falte algo. Todos van ligados a la
-//! generación de la entidad de la caravana: salir, terminar o reprogramar los descarta. Las reglas de cuánto deja, cuánto recoge y cuántos carros cuentan son puras y viven en
-//! `comercio::encargo`; aquí se leen, se aplican, se programan y se emiten.
-//!
-//! # El comercio en plaza ajena
-//! Una parada en una plaza de otra Facción solo se da con acuerdo comercial (o alianza o vasallaje), Mercado activo y, para cada línea, una orden real que la sirva; comercia con las órdenes de esa plaza
-//! (Comercio_Caravanas §5.8.8): la descarga es vender y la carga, comprar, con los mismos pasos y tiempos que en una plaza propia. Al llegar se vuelve a comprobar todo y, si algo falla, el encargo entero se
-//! cancela, la caravana vuelve a su origen y su dueño recibe `comercio.encargo_cancelado`. Si es propia o ajena se mira al empezar cada paso y no se guarda.
-
 use crate::estado_comercio::CausaPerdida;
 use super::*;
 use super::escolta_mercenaria::Sale;
@@ -33,7 +17,6 @@ use comercio::orden_mercado::{EstadoOrden, TipoOrden};
 use comercio::viaje::{longitud_ruta, peajes_de_paradas};
 use comercio::{total, Carga as Mercancia};
 
-/// El código y el mensaje de rechazo de un [`ErrorEncargo`] (Comercio_Caravanas §5.8.3): la hora de salida inválida es la misma de lanzar a mano.
 fn rechazo_de_encargo(e: ErrorEncargo) -> (&'static str, &'static str) {
     use rechazos::*;
     match e {
@@ -48,39 +31,32 @@ fn rechazo_de_encargo(e: ErrorEncargo) -> (&'static str, &'static str) {
     }
 }
 
-/// Por qué una parada en plaza ajena no se puede comerciar hoy (Comercio_Caravanas §5.8.8).
 enum FalloAjeno {
     SinAcuerdo,
     SinMercado,
     SinOrden(Recurso),
 }
 
-/// La plaza de la parada en que está la caravana: su origen o la parada de fuera en que está.
 fn plaza_de_parada(c: &Caravana) -> Option<u64> {
     let e = c.encargo.as_ref()?;
     Some(u64::from(if e.punta == Punta::Origen { c.origen } else { e.plaza_fuera() }))
 }
 
-/// Las paradas de una orden de encargo después del destino, con sus plazas en el formato del encargo.
 fn paradas_en(mas: &[(u64, Parada)]) -> Vec<ParadaEn> {
     mas.iter().map(|(plaza, parada)| ParadaEn { plaza: id32(*plaza), parada: parada.clone() }).collect()
 }
 
-/// Quién oye un paso del encargo en `plaza` (Comercio_Caravanas §12): la plaza de la parada y, si es otra, el origen de la caravana, que así sabe lo que hace fuera.
 fn oyentes_de_parada(c: &Caravana, plaza: u64) -> Vec<u64> {
     let origen = u64::from(c.origen);
     if plaza == origen { vec![plaza] } else { vec![plaza, origen] }
 }
 
-/// El rechazo de un [`ErrorCaravana`] sobre una copia de la caravana.
 fn rechazo_en_caravana(e: ErrorCaravana, version: u64) -> Respuesta {
     let (codigo, mensaje) = rechazo_de_caravana(e);
     Respuesta::rechazo(codigo, mensaje, version)
 }
 
 impl Nucleo {
-    /// Las órdenes de encargo (`EncargarCaravana`, `CambiarEncargo`, `CancelarEncargo`). `Ok(())` = cambió algo; rechazos y «sin cambios»
-    /// salen como `Err` sin haber tocado el estado.
     pub(super) fn ejecutar_encargos(&mut self, t: Instante, p: &Peticion) -> Result<(), Respuesta> {
         match &p.comando {
             Comando::EncargarCaravana { caravana, destino, modo, salir_en, en_origen, en_destino, mas } => {
@@ -96,7 +72,6 @@ impl Nucleo {
         }
     }
 
-    /// Comercio_Caravanas §5.8.2 y §5.8.3: valida `nuevo` como encargo de la caravana `i` (de la plaza `origen`) y lo compara con sus plazas, que existen.
     fn validar_encargo(&self, nuevo: &Encargo, i: usize, origen: u64, t: Instante) -> Result<(), Respuesta> {
         let faccion = self.estado.asentamientos[&origen].faccion;
         let propia = |p: u32| self.estado.asentamientos.get(&u64::from(p)).is_some_and(|a| a.faccion == faccion);
@@ -126,8 +101,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// Comercio_Caravanas §5.8.8: la parada en la plaza ajena `plaza` se puede comerciar hoy si la Facción del origen comercia con la suya, la plaza tiene Mercado activo y cada línea de `dejar` (vender)
-    /// tiene una orden de compra vigente de su recurso con precio ≥ `precio_min`, y cada una de `recoger` (comprar) una de venta con precio ≤ `precio_max`.
     fn parada_ajena_vale(&self, faccion: u32, plaza: u64, parada: &Parada, t: Instante) -> Result<(), FalloAjeno> {
         let a = &self.estado.asentamientos[&plaza];
         if !self.estado.comercian(faccion, a.faccion) {
@@ -142,14 +115,12 @@ impl Nucleo {
         dejar.or(recoger).map_or(Ok(()), |r| Err(FalloAjeno::SinOrden(r)))
     }
 
-    /// Lo que impide comerciar en la parada de fuera en que está la caravana `c`, si es de una plaza ajena y ya no vale.
     fn fallo_de_parada_ajena(&self, c: &Caravana, t: Instante) -> Option<FalloAjeno> {
         let e = c.encargo.as_ref()?;
         let faccion = self.estado.asentamientos.get(&u64::from(c.origen))?.faccion;
         (self.destino_propio(c) == Some(false)).then(|| self.parada_ajena_vale(faccion, u64::from(e.plaza_fuera()), e.parada_fuera(), t).err()).flatten()
     }
 
-    /// Una parada ajena que ya no vale al llegar (Comercio_Caravanas §5.8.8): avisa al dueño, cancela el encargo entero y la caravana vuelve a su origen sin estancia, donde `terminar` la deja `disponible`.
     fn cancelar_por_parada_ajena(&mut self, t: Instante, id: u64, fallo: FalloAjeno) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
         let c = &mut self.estado.comercio.flota[i];
@@ -169,8 +140,6 @@ impl Nucleo {
         self.salir(t, id);
     }
 
-    /// `EncargarCaravana` (Comercio_Caravanas §5.8.3 y §5.8.4): la caravana comercial `disponible` queda `Esperando` en su origen con el encargo; con hora de salida espera a ella, y sin
-    /// hora empieza ya a cargar.
     fn encargar(&mut self, t: Instante, p: &Peticion, caravana: u64, nuevo: Encargo) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let (i, origen) = self.caravana_de_orden(p, caravana)?;
@@ -200,8 +169,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// `CambiarEncargo` (Comercio_Caravanas §5.8.7): sustituye el destino y las paradas y conserva `vueltas`, `punta`, `fase`, `fin_paso` y `cancelado`, así que el paso en curso sigue
-    /// y lo nuevo vale desde el siguiente. El destino solo cambia con la caravana `Esperando` en el origen; la hora de salida solo cuenta mientras el envío espera a ella.
     fn cambiar_encargo(&mut self, t: Instante, p: &Peticion, caravana: u64, destino: u64, salir_en: Option<Instante>, paradas: [Parada; 2], mas: Vec<ParadaEn>) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let [en_origen, en_destino] = paradas;
@@ -215,7 +182,6 @@ impl Nucleo {
             return Err(Respuesta::rechazo(rechazos::ENCARGO_NO_TIENE, "la caravana no tiene encargo", v));
         };
         let en_origen_esperando = c.estado == EstadoCaravana::Esperando && actual.punta == Punta::Origen;
-        // Las plazas del circuito solo cambian con la caravana esperando en su origen; las líneas, siempre (Comercio_Caravanas §5.8.11).
         let otras_plazas = id32(destino) != actual.destino || mas.iter().map(|p| p.plaza).ne(actual.mas.iter().map(|p| p.plaza));
         if otras_plazas && !en_origen_esperando {
             return Err(rechazo_en_caravana(ErrorCaravana::NoDisponible, v));
@@ -246,8 +212,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// `CancelarEncargo` (Comercio_Caravanas §5.8.7): esperando en el origen termina ya; esperando en el destino sale ya de vuelta sin dejar ni recoger más; en ruta marca
-    /// el encargo como cancelado y la caravana acaba el tramo, no comercia en el destino y termina al llegar al origen.
     fn cancelar_encargo(&mut self, t: Instante, p: &Peticion, caravana: u64) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let (i, _) = self.caravana_de_orden(p, caravana)?;
@@ -272,9 +236,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// `DetenerEncargo` (pedido del autor del 2026-11-04, «detener ruta»): esperando en el origen termina ya, como al cancelar; si no, marca la ruta como detenida y la caravana acaba la ida y
-    /// vuelta en curso comerciando como siempre y termina al descargar en el origen ([`Nucleo::acabar_descarga`]). Un envío ya acaba solo al volver, y una ruta cancelada o ya detenida no
-    /// cambia: «sin cambios».
     fn detener_encargo(&mut self, t: Instante, p: &Peticion, caravana: u64) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let (i, _) = self.caravana_de_orden(p, caravana)?;
@@ -294,9 +255,6 @@ impl Nucleo {
         Ok(())
     }
 
-    /// `TomarOrdenADistancia` (tanda 69 §7): desde el Mercado de la plaza `plaza`, toma `cantidad` (como mucho lo que le quede) de la orden de mercado `orden` de otra plaza, con acuerdo comercial (o alianza o vasallaje) con su Facción: no hace falta informe. Lanza
-    /// un envío en la primera caravana libre de la plaza cuya capacidad llega, con una línea hecha con la orden y su precio como tope; la mercancía viaja y el oro no (el encargo en un mercado ajeno
-    /// lo mueve la capital). La orden no se reserva: al llegar, la caravana comercia con lo que quede.
     fn tomar_orden_a_distancia(&mut self, t: Instante, p: &Peticion, plaza: u64, orden: u64, cantidad: Mil) -> Result<(), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -315,7 +273,6 @@ impl Nucleo {
             return Err(rechazo(rechazos::ORDEN_CANTIDAD_NO_POSITIVA, "la cantidad debe ser mayor que cero".into()));
         }
         let (destino, recurso, precio, vende_la_otra) = (u64::from(o.asentamiento), o.recurso, o.precio_unitario, o.tipo == TipoOrden::Venta);
-        // No se pide más de lo que le queda a la orden.
         let cantidad = cantidad.min(o.pendiente());
         if !self.estado.comercian(faccion, self.plaza_o_rechazo(destino)?.faccion) {
             return Err(rechazo(rechazos::ENCARGO_SIN_ACUERDO, ids::asentamiento(destino)));
@@ -323,7 +280,6 @@ impl Nucleo {
         let libres = self.estado.comercio.flota.iter().filter(|c| u64::from(c.origen) == plaza && c.tipo == TipoCaravana::Comercial && c.estado == EstadoCaravana::Disponible);
         let caravana = libres.filter(|c| self.capacidad_de_caravana(c) >= cantidad).map(|c| c.id).min();
         let caravana = caravana.ok_or_else(|| rechazo_en_caravana(ErrorCaravana::NoDisponible, v))?;
-        // Si la otra plaza vende, la caravana le compra allí; si compra, lleva de su almacén lo que le vende.
         let (en_origen, en_destino) = if vende_la_otra {
             (Parada::default(), Parada { recoger: vec![LineaRecoger { recurso, cantidad, precio_max: Some(precio) }], ..Parada::default() })
         } else {
@@ -332,43 +288,31 @@ impl Nucleo {
         self.encargar(t, p, caravana, Encargo::nuevo(Modo::Envio, id32(destino), None, en_origen, en_destino))
     }
 
-    // ───────────────────────────── El ciclo ─────────────────────────────
-
-    /// Hay rutas por tierra entre cada par de paradas seguidas del circuito, contando el cierre (Comercio_Caravanas §5.8.11).
     fn circuito_por_tierra(&mut self, plazas: &[u32], t: Instante) -> bool {
         (0..plazas.len()).all(|i| self.trazar_ruta_comercial(u64::from(plazas[i]), u64::from(plazas[(i + 1) % plazas.len()]), t).is_some())
     }
 
-    /// «La parada sigue vigente» (Comercio_Caravanas §5.8.4 y §5.8.11): la parada de fuera `k` existe y, en una ruta, es de la Facción del origen o ya
-    /// era una parada de plaza ajena (tiene líneas y todas llevan precio). En un envío basta con que exista.
     fn parada_vigente(&self, c: &Caravana, k: usize) -> bool {
         let Some(e) = c.encargo.as_ref() else { return false };
         let Some((plaza, parada)) = e.fuera_en(k) else { return false };
-        // Una parada propia no lleva precios (`encargo.linea_invalida`), así que una con líneas y todas con precio se dio como parada de plaza ajena.
-        // Sin líneas no se sabe: cuenta como propia, y si la plaza ya no lo es, se salta (no tenía nada que hacer allí).
         let lineas = parada.recoger.len() + parada.dejar.len();
         let con_precios = lineas > 0 && parada.recoger.iter().all(|l| l.precio_max.is_some()) && parada.dejar.iter().all(|l| l.precio_min.is_some());
         self.es_propia(c, plaza).is_some_and(|propia| propia || e.modo == Modo::Envio || con_precios)
     }
 
-    /// «El destino sigue vigente»: la parada de fuera en que está o hacia la que va.
     fn destino_vigente(&self, c: &Caravana) -> bool {
         c.encargo.as_ref().is_some_and(|e| self.parada_vigente(c, e.tramo as usize))
     }
 
-    /// Si la plaza existe, si es de la Facción del origen de la caravana.
     fn es_propia(&self, c: &Caravana, plaza: u32) -> Option<bool> {
         let p = self.estado.asentamientos.get(&u64::from(plaza))?;
         Some(self.estado.asentamientos.get(&u64::from(c.origen)).is_some_and(|o| o.faccion == p.faccion))
     }
 
-    /// Si la parada de fuera en que está existe, si es de la Facción del origen.
     fn destino_propio(&self, c: &Caravana) -> Option<bool> {
         self.es_propia(c, c.encargo.as_ref()?.plaza_fuera())
     }
 
-    /// La parada a la que sale la caravana desde donde está ([`Encargo::siguiente`]), saltando las de fuera que ya no valen; cada salto emite
-    /// `comercio.parada_saltada` (Comercio_Caravanas §5.8.11). Desde el origen, `None` si no queda ninguna parada válida: el encargo termina `destino_perdido`.
     fn siguiente_parada(&mut self, t: Instante, id: u64) -> Option<(Punta, u8)> {
         let c = self.estado.comercio.caravana(id)?;
         let e = c.encargo.as_ref()?;
@@ -385,7 +329,6 @@ impl Nucleo {
         (!(desde_origen && hacia.0 == Punta::Origen)).then_some(hacia)
     }
 
-    /// Paso 1 · Llegada (Comercio_Caravanas §5.8.4): la caravana acaba de quedar `Esperando` en una punta, con los peajes ya cobrados.
     pub(super) fn llegada_a_parada(&mut self, t: Instante, id: u64, punta: Punta) {
         self.retirar_plan(id);
         if let Some(e) = self.estado.comercio.posicion_caravana(id).and_then(|i| self.estado.comercio.flota[i].encargo.as_mut()) {
@@ -395,7 +338,6 @@ impl Nucleo {
         let Some(e) = c.encargo.as_ref() else { return };
         let cancelado = e.cancelado;
         if punta == Punta::Origen {
-            // Un destino perdido gana a un encargo cancelado (Comercio_Caravanas §5.8.7, «Fin del encargo»): no queda ninguna parada de fuera que valga.
             let vigente = (0..=e.mas.len()).any(|k| self.parada_vigente(c, k));
             if !vigente {
                 self.terminar(t, id, MotivoEncargo::DestinoPerdido);
@@ -407,7 +349,6 @@ impl Nucleo {
         } else if cancelado {
             self.salir(t, id);
         } else if !self.destino_vigente(c) {
-            // Una parada que ya no vale no tiene estancia: sigue a la siguiente en el acto.
             let plaza = e.plaza_fuera();
             if let Some(e) = self.estado.comercio.posicion_caravana(id).and_then(|i| self.estado.comercio.flota[i].encargo.as_mut()) {
                 e.llego_en = None;
@@ -422,8 +363,6 @@ impl Nucleo {
         }
     }
 
-    /// Paso 2 · Descarga: en una plaza propia deja lo que dice la parada y tira o conserva el sobrante. Una ruta, y toda descarga en el origen, deja directo en el almacén; un envío en
-    /// su destino la liquida como una entrega. En una plaza ajena vende a sus órdenes de compra ([`Nucleo::comerciar_caravana`]). Tarda `tiempoDescarga` por carro que mueve algo.
     fn descargar(&mut self, t: Instante, id: u64) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
         let c = &self.estado.comercio.flota[i];
@@ -454,7 +393,6 @@ impl Nucleo {
         self.cerrar_descarga(t, id, reparto.entra, total(&reparto.tirado), carros);
     }
 
-    /// Comercio_Caravanas §5.8.8 · Descarga en una plaza ajena: sin Mercado activo la caravana sale ya con lo que lleva; con él, vende y tarda `tiempoDescarga` por carro de lo vendido. No tira nada.
     fn vender_en_ajena(&mut self, t: Instante, id: u64, i: usize, plaza: u64) {
         let Some(vendido) = self.comerciar_caravana(t, i, plaza, true) else { return self.salir(t, id) };
         let c = &self.estado.comercio.flota[i];
@@ -462,7 +400,6 @@ impl Nucleo {
         self.cerrar_descarga(t, id, vendido, 0, carros);
     }
 
-    /// Cierra el paso de descarga ya aplicado a la caravana: lo anota en su encargo, emite el hecho y espera lo que tarden sus `carros` o sigue ya.
     fn cerrar_descarga(&mut self, t: Instante, id: u64, entra: Mercancia, tirado: Mil, carros: u32) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
         let Some(plaza) = plaza_de_parada(&self.estado.comercio.flota[i]) else { return };
@@ -481,7 +418,6 @@ impl Nucleo {
         }
     }
 
-    /// Acaba la descarga: en el origen de un envío el encargo está cumplido, y en el de una ruta detenida termina (2026-11-04); en los demás casos sigue la carga.
     fn acabar_descarga(&mut self, t: Instante, id: u64) {
         let Some(e) = self.estado.comercio.caravana(id).and_then(|c| c.encargo.as_ref()) else { return };
         if e.modo == Modo::Envio && e.punta == Punta::Origen {
@@ -493,8 +429,6 @@ impl Nucleo {
         }
     }
 
-    /// Paso 3 · Carga: en una plaza ajena compra a sus órdenes de venta (sin esperar existencias: lleva lo que haya). En una plaza propia toma del almacén lo que dice la parada. Con `esperar_existencias` y algo que falta espera con un pulso por minuto (el hecho sale al empezar la
-    /// espera, `en_pulso` es que ya estaba esperando); si no, sube lo tomado y tarda `tiempoCarga` por carro que mueve algo. Antes de cargar en el origen, el destino debe seguir vigente.
     fn cargar(&mut self, t: Instante, id: u64, en_pulso: bool) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
         let c = &self.estado.comercio.flota[i];
@@ -504,7 +438,6 @@ impl Nucleo {
             return self.terminar(t, id, MotivoEncargo::DestinoPerdido);
         }
         let plaza = if en_origen { u64::from(c.origen) } else { u64::from(e.plaza_fuera()) };
-        // Una plaza tomada no entrega nada de su almacén: el encargo que cargaba en ella termina, o sale la caravana si cargaba fuera de su origen.
         if self.es_tomada(plaza) {
             return if en_origen { self.terminar(t, id, MotivoEncargo::Cancelado) } else { self.salir(t, id) };
         }
@@ -513,7 +446,6 @@ impl Nucleo {
             return self.comprar_en_ajena(t, id, i, plaza);
         }
         if e.llego_en.is_none() {
-            // La primera carga en el origen, al darse el encargo o a su hora: aquí empieza la estancia.
             self.estado.comercio.flota[i].encargo.as_mut().expect("comprobado arriba").llego_en = Some(t);
         }
         let c = &self.estado.comercio.flota[i];
@@ -544,8 +476,6 @@ impl Nucleo {
         self.cerrar_carga(t, id, toma, carros);
     }
 
-    /// Comercio_Caravanas §5.8.8 · Carga en una plaza ajena: sin Mercado activo la caravana sale sin comprar; con él, compra lo que haya y tarda
-    /// `tiempoCarga` por carro de lo comprado.
     fn comprar_en_ajena(&mut self, t: Instante, id: u64, i: usize, plaza: u64) {
         let Some(comprado) = self.comerciar_caravana(t, i, plaza, false) else { return self.salir(t, id) };
         let c = &self.estado.comercio.flota[i];
@@ -553,7 +483,6 @@ impl Nucleo {
         self.cerrar_carga(t, id, comprado, carros);
     }
 
-    /// Cierra el paso de carga ya aplicado a la caravana: sin carros que muevan algo sale ya; si no, lo anota en su encargo, emite el hecho y espera lo que tarden sus `carros`.
     fn cerrar_carga(&mut self, t: Instante, id: u64, tomado: Mercancia, carros: u32) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
         let Some(plaza) = plaza_de_parada(&self.estado.comercio.flota[i]) else { return };
@@ -570,8 +499,6 @@ impl Nucleo {
         self.programar_comercio(fin_paso, entidad_caravana(id), SucesoComercio::FinPasoEncargo);
     }
 
-    /// Comercio_Caravanas §5.8.8 · La caravana `i` comercia en la plaza ajena `plaza` con las órdenes de su mercado: vende con las líneas de `dejar` de la parada de destino o compra con las de
-    /// `recoger` ([`vender`], [`comprar`]). `None` si la plaza no tiene Mercado activo o ya no existe ella o el origen: no se comercia. Si no, lo servido por recurso (vacío si nada casó).
     fn comerciar_caravana(&mut self, t: Instante, i: usize, plaza: u64, vende: bool) -> Option<Mercancia> {
         let c = &self.estado.comercio.flota[i];
         let parada = c.encargo.as_ref()?.parada_fuera().clone();
@@ -582,7 +509,6 @@ impl Nucleo {
         let contexto = ContextoParada { plaza_id: id32(plaza), ahora: t, factor_comision_externa: self.factores_de(pd).comision_externa, capacidad };
         let cr = self.estado.reglas.economia.comercio.clone();
         let antes = self.ordenes_del_libro();
-        // El oro de la compra sale de la capital de la Facción del origen y el de la venta entra en ella: la bolsa es lo que tiene, y al volver se guarda lo que quede, topado por su capacidad.
         let capital = self.plaza_de_oro(u64::from(self.estado.comercio.flota[i].origen));
         let mut bolsa = self.estado.asentamientos.get(&capital)?.economia.almacen.cantidad(Recurso::Oro);
         let oro_antes = bolsa;
@@ -606,12 +532,9 @@ impl Nucleo {
         Some(servido)
     }
 
-    /// Paso 4 · Salida hacia la otra punta con ruta nueva. Del origen, si el destino ya no sigue vigente o no hay ruta, el encargo termina; del destino la vuelta usa siempre la Facción
-    /// del origen y, sin ruta (no debería pasar: la ida existía), la caravana se pierde.
     fn salir(&mut self, t: Instante, id: u64) {
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
         let minimo = self.estado.reglas.economia.comercio.encargo.parada_minima;
-        // Ninguna estancia en una plaza dura menos de `ENCARGO.paradaMinimaMinutos` (2026-11-23): si la descarga y la carga acabaron antes, espera ahí.
         if let Some(e) = self.estado.comercio.flota[i].encargo.as_mut() {
             if let Some(hasta) = e.llego_en.map(|l| l + minimo).filter(|&h| t < h) {
                 (e.fase, e.fin_paso, e.inicio_paso) = (Fase::Carga, Some(hasta), Some(e.inicio_paso.unwrap_or(t)));
@@ -638,7 +561,6 @@ impl Nucleo {
             let pos = self.estado.asentamientos.get(&hasta).map(|a| a.posicion);
             pos.zip(faccion).and_then(|(pos, faccion)| self.trazar_ruta(desde, hasta, aqui, pos, faccion, t))
         };
-        // De una parada de fuera a otra sin camino por tierra (no debería pasar: se comprobó al darlo), vuelve al origen.
         if trazado.is_none() && !de_ida && hacia.0 == Punta::Destino {
             (hacia, hasta) = ((Punta::Origen, 0), origen);
             let pos = self.estado.asentamientos.get(&origen).map(|a| a.posicion);
@@ -661,10 +583,7 @@ impl Nucleo {
             e.llego_en = None;
         }
         self.instalar_plan(id, plan);
-        // La red de caminos guarda cada tramo como una ruta por el par de plazas sin orden, con la Facción del origen de la caravana (decisión del autor del 2026-11-29: antes, del
-        // origen a la otra plaza, y en un circuito A → B → C → A el tramo B → C y el C → A se pisaban). El que toca el origen va del origen a la otra plaza, como las que se lanzan
-        // a mano: la ida y la vuelta son la misma ruta.
-        // shortcut: la ruta de un tramo entre dos paradas de fuera comparte clave con la que lance a mano la Facción de una de ellas a la otra y la sustituye; con la clave por Facción si llega a pesar.
+        // shortcut: la ruta entre dos paradas de fuera comparte clave con la que lance a mano la Facción de una de ellas, poner la Facción en la clave si llega a pesar.
         let otra = if hasta == origen { desde } else { hasta };
         self.emitir_comercio(t, EventoComercio::CaravanaSale { caravana: id }, vec![origen, otra], &[]);
         let (de, a) = if desde == origen || hasta == origen { (origen, otra) } else { (desde.min(hasta), desde.max(hasta)) };
@@ -673,8 +592,6 @@ impl Nucleo {
         }
     }
 
-    /// Paso 7 · Terminar: la caravana queda `Disponible` en el origen sin encargo; su carga se vuelca en el almacén del origen (lo que no cabe se pierde), la escolta vuelve al campamento
-    /// y la caravana libre puede servir a un trueque.
     pub(super) fn terminar(&mut self, t: Instante, id: u64, motivo: MotivoEncargo) {
         self.invalidar_comercio(entidad_caravana(id));
         let Some(i) = self.estado.comercio.posicion_caravana(id) else { return };
@@ -689,13 +606,11 @@ impl Nucleo {
         self.reparto_de_plaza(origen, t);
     }
 
-    /// La caravana de la que se trata, si sigue `Esperando` con encargo: en qué fase está.
     fn fase_esperando(&self, id: u64) -> Option<Fase> {
         let c = self.estado.comercio.caravana(id)?;
         (c.estado == EstadoCaravana::Esperando).then_some(c.encargo.as_ref()?.fase)
     }
 
-    /// Vence el fin del paso en curso: la hora de salida de un envío empieza la carga, la descarga acabada sigue con la carga (o termina el envío) y la carga acabada sale.
     pub(super) fn fin_de_paso_de_encargo(&mut self, id: u64, t: Instante) {
         match self.fase_esperando(id) {
             None => {}
@@ -705,7 +620,6 @@ impl Nucleo {
         }
     }
 
-    /// Vence el pulso de una caravana que espera existencias: repite la carga con la parada vigente.
     pub(super) fn pulso_de_encargo(&mut self, id: u64, t: Instante) {
         if self.fase_esperando(id) == Some(Fase::Espera) {
             self.cargar(t, id, true);

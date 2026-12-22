@@ -1,18 +1,9 @@
-//! El estado de un asentamiento y su red de calles (T §1, §4, §5).
-//!
-//! `Ciudad` guarda lo único persistente (semilla, parámetros, piezas en orden de construcción, recintos). El suelo ocupado y
-//! la red de calles son **derivados**: se reconstruyen siempre desde las piezas y los recintos ([`Ciudad::desde_partes`]).
-//! Como colocar una pieza solo añade al final, la red se actualiza de forma incremental y da exactamente lo mismo que una
-//! reconstrucción completa (lo vigila una prueba).
-
 use crate::azar::sorteo;
 use crate::geom::{es_borde_de_manzana, Celda, Rect};
 use crate::tipos::*;
 use std::collections::{HashSet, VecDeque};
 use std::hash::{BuildHasherDefault, Hasher};
 
-/// Semiancho de la ventana de trabajo, en celdas: la ciudad vive en `[-MITAD, MITAD]²` (±288 u.l.). El mayor
-/// `radioCiudad` (180 u.l.) más afueras y corredores cabe con holgura; lo que salga de la ventana cuenta como ocupado.
 pub const MITAD: i32 = 96;
 pub(crate) const LADO: i32 = 2 * MITAD + 1;
 pub(crate) const CELDAS: usize = (LADO * LADO) as usize;
@@ -20,7 +11,6 @@ pub(crate) const CELDAS: usize = (LADO * LADO) as usize;
 pub(crate) const CALLE: u8 = 1;
 pub(crate) const CAMINO: u8 = 2;
 
-/// Hasher rápido y determinista (FxHash) para conjuntos pequeños de índices; nunca se itera un conjunto para decidir.
 #[derive(Default, Clone, Copy)]
 pub(crate) struct Fx(u64);
 
@@ -64,12 +54,10 @@ pub(crate) fn vecinos_i(i: usize) -> [Option<usize>; 4] {
     ]
 }
 
-/// ¿Cabe el rectángulo, con un margen de celdas alrededor, en la ventana?
 pub(crate) fn en_ventana(r: &Rect, margen: i32) -> bool {
     r.col - margen >= -MITAD && r.row - margen >= -MITAD && r.fin_col() - 1 + margen <= MITAD && r.fin_row() - 1 + margen <= MITAD
 }
 
-/// Suelo derivado: ocupación por edificios y muros, y la red de calles (1) y caminos (2).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Suelo {
     pub ocup: Vec<bool>,
@@ -81,7 +69,6 @@ impl Suelo {
     fn nuevo() -> Self {
         Self { ocup: vec![false; CELDAS], red: vec![0; CELDAS], red_celdas: Vec::new() }
     }
-    /// Una celda está libre si está en la ventana, sin edificio ni muro y sin calle ni camino (T §4).
     pub fn libre_i(&self, i: usize) -> bool {
         !self.ocup[i] && self.red[i] == 0
     }
@@ -105,8 +92,6 @@ impl Suelo {
         self.red_celdas.push(i as u32);
     }
 
-    /// `corredorHastaLaRed` (T §5.1): BFS 4-conexo sobre celdas libres desde las adyacentes al rectángulo; la meta es una celda
-    /// con vecina ortogonal en la red. Devuelve el camino de menor longitud, de la meta hacia atrás, o `None` si no hay en `cap`.
     pub fn corredor(&self, r: &Rect, cap: u16) -> Option<Vec<Celda>> {
         let mut prev = vec![-2i32; CELDAS];
         let mut dist = vec![0u16; CELDAS];
@@ -146,8 +131,6 @@ impl Suelo {
         None
     }
 
-    /// Campo de distancias a la red (T §6.2): para cada celda libre, cuántas celdas libres hay que abrir para tocar la red
-    /// (1 si ella misma toca la red), propagado hasta `cap`. 0 = inalcanzable.
     pub fn campo(&self, cap: u16) -> Vec<u16> {
         let mut dist = vec![0u16; CELDAS];
         let mut cola: VecDeque<usize> = VecDeque::new();
@@ -173,7 +156,6 @@ impl Suelo {
     }
 }
 
-/// Estado de un asentamiento.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ciudad {
     semilla: u64,
@@ -186,7 +168,6 @@ pub struct Ciudad {
 }
 
 impl Ciudad {
-    /// Ciudad sin piezas. `semilla` es el hash estable del id del asentamiento: toda variación sale de ella (T §3).
     pub fn vacia(semilla: u64, params: Parametros) -> Self {
         let rango = (params.largo_fila_max - params.largo_fila_min + 1) as u64;
         let max_fila = params.largo_fila_min + sorteo(semilla, "largo-fila", &[], rango) as i32;
@@ -194,7 +175,6 @@ impl Ciudad {
         Self { semilla, params, piezas: Vec::new(), recintos: Vec::new(), suelo: Suelo::nuevo(), max_fila, desfase }
     }
 
-    /// Reconstruye una ciudad desde lo persistido. Rechaza una revisión de geometría distinta (T §2.1) y piezas que se pisen.
     pub fn desde_partes(
         semilla: u64,
         params: Parametros,
@@ -241,7 +221,6 @@ impl Ciudad {
     pub fn perfil_por_tradicion(&self) -> Perfil {
         Perfil::por_tradicion(self.semilla)
     }
-    /// Reemplaza los recintos (las celdas de muro bloquean desde que el recinto se compromete) y recalcula la red.
     pub fn set_recintos(&mut self, recintos: Vec<Recinto>) {
         self.recintos = recintos;
         self.reconstruir();
@@ -252,15 +231,12 @@ impl Ciudad {
     pub fn es_camino(&self, c: Celda) -> bool {
         idx(c).is_some_and(|i| self.suelo.red[i] == CAMINO)
     }
-    /// Edificio, muro, calle o camino (fuera de la ventana cuenta como ocupado).
     pub fn esta_ocupada(&self, c: Celda) -> bool {
         idx(c).is_none_or(|i| !self.suelo.libre_i(i))
     }
-    /// Celdas de calle (urbanas), en orden de fila y columna.
     pub fn calles(&self) -> Vec<Celda> {
         self.celdas_de_red(CALLE)
     }
-    /// Celdas de camino (rurales: solo conectan granjas y corrales), en orden de fila y columna.
     pub fn caminos(&self) -> Vec<Celda> {
         self.celdas_de_red(CAMINO)
     }
@@ -268,7 +244,6 @@ impl Ciudad {
         self.suelo.red.iter().enumerate().filter(|(_, &c)| c == clase).map(|(i, _)| celda_de(i)).collect()
     }
 
-    /// Añade una pieza al final y actualiza la red. No decide el sitio: ver [`Ciudad::siguiente_sitio`].
     pub fn colocar(&mut self, pedido: &Pedido, sitio: Colocacion) -> Result<(), ErrorTrazado> {
         if self.piezas.iter().any(|p| p.id == pedido.id) {
             return Err(ErrorTrazado::IdRepetido(pedido.id));
@@ -300,14 +275,12 @@ impl Ciudad {
         Ok(())
     }
 
-    /// Pone la siguiente pieza en el mejor sitio que dé el pedido. `None` = no cabe (y no se toca nada).
     pub fn colocar_siguiente(&mut self, pedido: &Pedido) -> Option<Colocacion> {
         let sitio = self.siguiente_sitio(pedido)?;
         self.colocar(pedido, sitio).ok()?;
         Some(sitio)
     }
 
-    /// Marca el latch `ancla_llena` / `semilla_saturada` de una pieza (los latches son permanentes).
     pub(crate) fn marcar(&mut self, id: u32, llena: bool, saturada: bool) {
         if let Some(p) = self.piezas.iter_mut().find(|p| p.id == id) {
             p.ancla_llena |= llena;
@@ -319,7 +292,6 @@ impl Ciudad {
         self.piezas.iter().find(|p| p.rol == Rol::Centro)
     }
 
-    /// Cambia el rectángulo de una pieza ya colocada (reubicación por crecimiento, T §6.7) y recalcula la red.
     pub(crate) fn mover(&mut self, id: u32, sitio: Colocacion) {
         if let Some(p) = self.piezas.iter_mut().find(|p| p.id == id) {
             p.rect = sitio.rect;
@@ -328,8 +300,6 @@ impl Ciudad {
         self.reconstruir();
     }
 
-    /// Quita una pieza (un edificio que sale de la cola de obras sin haberse levantado) y recalcula la red desde las demás, en su
-    /// orden de construcción. Los latches de las anclas se conservan. `false` si no existía.
     pub fn quitar(&mut self, id: u32) -> bool {
         let Some(k) = self.piezas.iter().position(|p| p.id == id) else { return false };
         self.piezas.remove(k);
@@ -337,8 +307,6 @@ impl Ciudad {
         true
     }
 
-    /// La ciudad sin la pieza `id`, para buscarle sitio nuevo (T §6.7, `sueloOcupado(…, excluirId)`): solo se libera su suelo; la red
-    /// se queda la que da **con** ella, así que su camino sigue sirviendo de frente.
     pub(crate) fn sin_pieza(&self, id: u32) -> Ciudad {
         let mut c = self.clone();
         c.piezas.retain(|p| p.id != id);
@@ -349,8 +317,6 @@ impl Ciudad {
         }
         c
     }
-
-    // ---- red de calles (T §5.1) ----
 
     fn reconstruir(&mut self) {
         self.suelo = Suelo::nuevo();
@@ -376,8 +342,6 @@ impl Ciudad {
             .filter(|p| p.rol != Rol::Centro)
             .map(|p| (p.id, p.rect, p.categoria == Categoria::Afueras, p.rol.es_ancla()))
             .collect();
-        // La red que cada recinto conserva en sus puertas entra en el punto de la historia en que se trazó: tras las piezas que ya había (las de id hasta
-        // `tras_pieza`) y antes de la primera que vino después (LAYOUT_VERSION 5; Murallas M1). Así una pieza nueva da la misma red colocada que reconstruida.
         let mut siembras: Vec<(u32, Vec<(Celda, u8)>)> = self
             .recintos
             .iter()
@@ -390,8 +354,6 @@ impl Ciudad {
         self.sembrar_antes_de(&mut siembras, u32::MAX);
     }
 
-    /// Siembra, conectada a la red, la de las puertas de los recintos trazados antes de la pieza `id`: si ningún tramo toca ya la red (el muro cortó la calle que
-    /// los unía), cada puerta se une a ella con el corredor más corto por suelo libre, como una pieza sin frente (sin cap: dentro de la ventana).
     fn sembrar_antes_de(&mut self, siembras: &mut [(u32, Vec<(Celda, u8)>)], id: u32) {
         for (tras, celdas) in siembras.iter_mut().filter(|(tras, _)| id > *tras) {
             *tras = u32::MAX;
@@ -403,7 +365,6 @@ impl Ciudad {
                 }
             }
             self.anadir_conectadas_de(celdas.clone());
-            // El tramo de un cruce cortado (Cal-6, `LAYOUT_VERSION` 6) queda suelto: rodea el muro hasta la red, la de la puerta más cercana, por el corredor más corto.
             while let Some(&(c, clase)) = celdas.iter().find(|(c, _)| self.suelo.libre(*c)) {
                 match self.suelo.corredor(&Rect::new(c.col, c.row, 1, 1), u16::MAX) {
                     Some(corredor) => self.anadir_conectadas_de(corredor.into_iter().map(|x| (x, clase)).chain(celdas.iter().copied()).collect()),
@@ -413,7 +374,6 @@ impl Ciudad {
         }
     }
 
-    /// Lo que la red añade por una pieza (T §5.1): su corredor si no tiene frente, el anillo si es ancla y la franja del retículo.
     fn procesar(&mut self, rect: Rect, afueras: bool, ancla: bool) {
         let p = self.params;
         let destino = if afueras { CAMINO } else { CALLE };
@@ -431,7 +391,7 @@ impl Ciudad {
             self.anadir_conectadas(rect.anillo(p.ancho_calle), CALLE);
         }
         if afueras {
-            return; // un camino rural no forma manzanas
+            return;
         }
         let (paso_col, paso_fila) = (self.max_fila + p.ancho_calle, p.fondo_manzana + p.ancho_calle);
         let mut franja = Vec::new();
@@ -453,13 +413,10 @@ impl Ciudad {
         self.anadir_conectadas(franja, CALLE);
     }
 
-    /// `añadirConectadas` (T §5.1): de las candidatas, las libres que se conectan a la red (directamente o por flood fill 4-conexo
-    /// dentro del grupo). Con la red vacía todas son semilla. Un tramo huérfano no se añade: no hay islas.
     fn anadir_conectadas(&mut self, candidatas: Vec<Celda>, clase: u8) {
         self.anadir_conectadas_de(candidatas.into_iter().map(|c| (c, clase)).collect());
     }
 
-    /// Lo mismo con la clase (calle o camino) de cada candidata.
     fn anadir_conectadas_de(&mut self, candidatas: Vec<(Celda, u8)>) {
         let mut libres: std::collections::HashMap<usize, u8, BuildHasherDefault<Fx>> = Default::default();
         let mut orden = Vec::new();
@@ -493,10 +450,6 @@ impl Ciudad {
         }
     }
 
-    // ---- recintos (T §6.6) ----
-
-    /// Interior del último recinto exterior completo: inundación 4-conexa desde una celda del Centro Urbano que no cruza ninguna
-    /// celda del anillo (puertas incluidas). `None` si no hay recinto completo.
     pub(crate) fn interior_de_recinto(&self) -> Option<Vec<bool>> {
         let recinto = self.recintos.iter().rev().find(|r| r.completo)?;
         let cu = self.centro()?.rect;
@@ -511,8 +464,6 @@ impl Ciudad {
     }
 }
 
-/// Inundación 4-conexa en la rejilla de la ventana: las celdas alcanzables desde `semillas` pasando solo por celdas con `pasa`
-/// (una semilla que no pasa no cuenta). Ningún orden decide nada.
 pub(crate) fn inundar(semillas: impl IntoIterator<Item = usize>, pasa: impl Fn(usize) -> bool) -> Vec<bool> {
     let mut vistas = vec![false; CELDAS];
     let mut pila = Vec::new();

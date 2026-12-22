@@ -1,18 +1,12 @@
-//! Amigos y bloqueados (Grupos_Y_Chat, diseño §3): las cifras del bloque `SOCIAL`, el estado de cada héroe y su foto. Las reglas de las órdenes y la proyección son de `nucleo::social`.
-//!
-//! Formato en la foto (little endian de `codec`): `n u64 · n × (héroe u64 · 4 × (m u64 · m × héroe u64))`, las cuatro listas en el orden amigos, recibidas, enviadas, bloqueados.
-
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const DOC_SOCIAL: &str = include_str!("../../../Docs/Mechanics/Grupos_Y_Chat.md");
 
-/// Los topes (Grupos_Y_Chat §5).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reglas {
     pub max_amigos: usize,
     pub max_bloqueados: usize,
-    /// Solicitudes de amistad pendientes, enviadas y recibidas por separado.
     pub max_solicitudes: usize,
 }
 
@@ -24,7 +18,6 @@ impl Reglas {
     }
 }
 
-/// Lo que un héroe tiene con los demás.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Relaciones {
     pub amigos: BTreeSet<u64>,
@@ -33,7 +26,6 @@ pub struct Relaciones {
     pub bloqueados: BTreeSet<u64>,
 }
 
-/// Héroe → sus relaciones. Solo hay héroes con alguna.
 pub type EstadoSocial = BTreeMap<u64, Relaciones>;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoSocial) {

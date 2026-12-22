@@ -1,6 +1,3 @@
-//! La bodega y la prensa trabajan una sola receta (`TALLERES_DE_UNA_RECETA`, 2026-11-09): receta de partida, tope de edificios por plaza,
-//! elección con tope de recetas distintas por nivel y recetas paradas cuando la plaza baja de nivel.
-
 use asentamiento::asentamiento::{Asentamiento, Evento, Exterior, SitiosLibres};
 use asentamiento::catalogo::Tipo;
 use asentamiento::datos::{Reglas, UNO};
@@ -52,7 +49,6 @@ macro_rules! exterior {
     };
 }
 
-/// Una plaza rica del nivel dado (alcanzado y operativo) con las bodegas y prensas que se pidan, activas y con su receta (`None` = sin elegir).
 fn plaza(r: &Reglas, nivel: u32, talleres: &[(u32, Tipo, Option<Recurso>)]) -> Asentamiento {
     let mut a = Asentamiento::fundar(r, 0, &[], 3);
     for &rec in asentamiento::recurso::TODOS.iter() {
@@ -94,7 +90,6 @@ fn la_armeria_la_fundicion_y_la_curtiduria_tambien_eligen_receta_sin_tope_de_rec
     assert_eq!(a.elegir_receta(&r, 101, ArmaMadera), Err(ErrorReceta::SinCambios), "la de partida cuenta como la actual");
     assert_eq!(a.elegir_receta(&r, 100, ArmaduraBasica), Err(ErrorReceta::Desconocida), "la armadura básica no sale en la armería 1");
     assert_eq!(a.elegir_receta(&r, 102, ArmaCobre), Err(ErrorReceta::Desconocida), "la fundición no hace armas");
-    // Dos armerías con recetas distintas a la vez: el tope de recetas distintas es solo de la bodega y la prensa.
     assert_eq!(a.elegir_receta(&r, 101, ArmaCobre), Ok(()));
     assert!(a.recetas_paradas(&r).is_empty());
     a.edificios.iter_mut().find(|e| e.id == 100).unwrap().nivel_interno = 2;
@@ -167,7 +162,6 @@ fn el_edificio_nuevo_nace_con_la_receta_de_la_plaza_o_con_la_primera_del_catalog
 #[test]
 fn la_receta_de_partida_salta_las_paradas_y_toma_la_del_menor_id_que_trabaja() {
     let r = Reglas::cargar();
-    // En el nivel 4 solo cabe una bebida: la cerveza (id 100, la primera en usarse) trabaja y el vino (101) está parado.
     let (mut s, mut w) = (SitiosLibres, SinMundo);
     let mut a = bodegas(&r, 4, &[Cerveza, Vino]);
     let mut x = exterior!(&r, s, w);
@@ -196,10 +190,8 @@ fn la_bodega_admite_una_bebida_distinta_en_los_niveles_3_y_4_y_dos_en_el_5() {
         let mut a = bodegas(&r, nivel, &[Vino, Vino]);
         assert_eq!(a.elegir_receta(&r, 101, Cerveza), Err(ErrorReceta::TopePorPlaza), "nivel {nivel}: vino y cerveza a la vez, no");
         assert_eq!(a.elegir_receta(&r, 101, Vino), Err(ErrorReceta::SinCambios));
-        // Cambiar la única bodega de una receta a otra sí cabe: sigue habiendo una sola bebida.
         let mut sola = bodegas(&r, nivel, &[Vino]);
         assert_eq!(sola.elegir_receta(&r, 100, Cerveza), Ok(()));
-        // Y todas a la vez, de una en una, no: la primera que se cambia ya reparte dos bebidas.
         assert_eq!(a.elegir_receta(&r, 100, Cerveza), Err(ErrorReceta::TopePorPlaza));
     }
     let mut a = bodegas(&r, 5, &[Vino, Vino, Vino]);
@@ -224,7 +216,6 @@ fn el_tope_se_comprueba_con_los_edificios_de_cualquier_estado() {
     let r = Reglas::cargar();
     let mut a = bodegas(&r, 4, &[Vino]);
     a.edificios.push(Edificio { receta: Some(Cerveza), ..Edificio::nuevo(101, Tipo::Bodega, Estado::EnCola) });
-    // La cerveza ya está en una bodega que espera en la cola (en el nivel 4 sobra una de las dos).
     assert_eq!(a.recetas_paradas(&r), vec![101]);
     assert_eq!(a.elegir_receta(&r, 100, Cerveza), Ok(()), "cambiar la única de vino a cerveza deja una sola bebida");
     assert!(a.recetas_paradas(&r).is_empty());
@@ -233,19 +224,15 @@ fn el_tope_se_comprueba_con_los_edificios_de_cualquier_estado() {
 #[test]
 fn al_bajar_de_nivel_paran_las_recetas_que_sobran_y_vuelven_al_recuperarlo() {
     let r = Reglas::cargar();
-    // Vino en 100 y 102, cerveza en 101: por el menor id, el vino va primero. En el nivel 5 trabajan las dos.
     let mut a = bodegas(&r, 5, &[Vino, Cerveza, Vino]);
     assert!(a.recetas_paradas(&r).is_empty());
     a.medidor.nivel_actual = 4;
     assert_eq!(a.recetas_paradas(&r), vec![101], "queda el vino (el menor id, 100); la cerveza para");
-    // El orden lo da el menor id de cada receta, no el recurso.
     let mut b = bodegas(&r, 5, &[Cerveza, Vino, Cerveza]);
     b.medidor.nivel_actual = 4;
     assert_eq!(b.recetas_paradas(&r), vec![101], "ahora trabaja la cerveza y para el vino");
-    // Elegir otra receta resuelve la parada.
     assert_eq!(a.elegir_receta(&r, 101, Vino), Ok(()));
     assert!(a.recetas_paradas(&r).is_empty());
-    // Recuperar el nivel las devuelve sin tocar nada guardado.
     let mut c = bodegas(&r, 5, &[Vino, Cerveza]);
     c.medidor.nivel_actual = 3;
     assert_eq!(c.recetas_paradas(&r), vec![101]);
@@ -256,7 +243,6 @@ fn al_bajar_de_nivel_paran_las_recetas_que_sobran_y_vuelven_al_recuperarlo() {
 #[test]
 fn cada_tipo_cuenta_sus_propias_recetas_paradas() {
     let r = Reglas::cargar();
-    // En el nivel 4 cada tipo deja una sola receta, la del menor id; la bodega y la prensa no se mezclan.
     let mut a = plaza(&r, 5, &[(10, Tipo::Bodega, Some(Cerveza)), (11, Tipo::Bodega, Some(Vino)), (12, Tipo::Prensa, Some(AceiteSesamo)), (13, Tipo::Prensa, Some(Aceite))]);
     a.medidor.nivel_actual = 4;
     assert_eq!(a.recetas_paradas(&r), vec![11, 13], "bodega: para el vino; prensa: para el aceite de oliva (el de sésamo tiene el menor id)");

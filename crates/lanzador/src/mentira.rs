@@ -1,10 +1,3 @@
-//! El servidor de batalla de mentira: sin Unity, para probar el lanzador y como ejemplo del protocolo que tiene que hablar Conquest (Batalla_Unity_Ciclo §8.8). Lo llevan
-//! `bronzeage-batalla-de-mentira` y el propio `bronzeage-lanzador mentira` (el que arranca el lanzador con `LANZADOR_PROCESO=mentira`).
-//!
-//! El lanzador lo arranca con `--batalla <uuid> --lanzador 127.0.0.1:<p> --puerto <n>`. Se conecta a ese socket, lee el ticket y la asignación (`MensajeParaProcesoDeBatalla`,
-//! delimitados), manda `inicio`, espera `--espera-ms` (200 por defecto) y manda el `resultado`: nadie muere, todos los héroes participan y sobreviven, y gana el defensor por tiempo
-//! agotado (en una batalla de caravana, empate por tiempo agotado con cada carro en su bando) (la experiencia la pone el motor, D7). Sale cuando el núcleo le acusa el resultado. Con `--sin-resultado`, sale tras el inicio sin mandarlo.
-
 use std::{collections::BTreeSet, time::Duration};
 
 use contrato::v1::{
@@ -25,7 +18,6 @@ fn resultado(t: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionBatalla],
     let mut vistas = BTreeSet::new();
     let escuadras = participantes.iter().flat_map(|p| &p.escuadras).chain(lados.iter().filter_map(|b| b.as_ref()).flat_map(|b| &b.escuadras_sin_heroe)).filter(|e| vistas.insert(e.squad_id.clone()));
     let duracion = t.reglas.as_ref().map_or(60_000, |r| i64::from(r.duracion_maxima_segundos) * 1000);
-    // En una batalla de caravana nadie mueve un carro: cada uno se queda con su bando y la partida acaba en empate por tiempo agotado.
     let caravanas = match t.contexto_estrategico.as_ref().and_then(|c| c.tipo.as_ref()) {
         Some(pb::contexto_estrategico::Tipo::Caravana(c)) => c.caravanas.clone(),
         _ => vec![],
@@ -55,7 +47,6 @@ fn resultado(t: &pb::BattleTicket, incorporaciones: &[pb::IncorporacionBatalla],
     }
 }
 
-/// Juega la batalla de los argumentos del proceso y vuelve al acabar.
 pub async fn correr() {
     let (Some(lanzador), Some(batalla)) = (arg("--lanzador"), arg("--batalla")) else {
         eprintln!("uso: bronzeage-batalla-de-mentira --batalla <uuid> --lanzador <host:puerto> --puerto <n> [--espera-ms N] [--sin-resultado]");
@@ -83,7 +74,6 @@ pub async fn correr() {
                         empezada = None;
                         ticket = Some(t);
                     }
-                    // Con cada asignación (la primera, o la de una revisión nueva) empieza: el inicio, y el resultado pasada la espera.
                     Some(al_proceso::Cuerpo::Asignacion(a)) => {
                         let t = ticket.as_ref().expect("el ticket llega antes que la asignación");
                         let inicio = pb::InicioBatalla { schema_version: SCHEMA_VERSION, battle_id: t.battle_id.clone(), ticket_revision: t.ticket_revision, intento_asignacion_id: a.intento_asignacion_id.clone() };

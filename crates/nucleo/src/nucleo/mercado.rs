@@ -1,30 +1,3 @@
-//! El comercio estático dentro del núcleo (Comercio_Caravanas §4, §8, §12): trueques, órdenes del mercado de una plaza, mostrador y
-//! reputación entre Facciones, con sus plazos como eventos de la cola. Las reglas puras viven en el crate `comercio`; aquí están el estado,
-//! el reloj, la autorización provisional y el traslado de los sucesos a eventos y versiones del núcleo. La flota de caravanas y los cierres
-//! por ruina o conquista están en [`flota`](super::flota); su viaje y el reparto, en [`viaje`](super::viaje); el mercado de los
-//! campamentos de mercenarios, en [`mercenarios`](super::mercenarios).
-//!
-//! # Los plazos
-//! Un trueque, una orden y el fin de preparación de una caravana son eventos `Carga::Comercio` de prioridad 6, ligados a la generación de
-//! su entidad (clave con etiqueta, `estado_comercio`): contestar, cancelar o cerrar la entidad sube la generación y el evento viejo se
-//! descarta al salir. Dentro del mismo instante el orden es llegadas, fin de preparación, caducidades y reparto (`SucesoComercio::rango`):
-//! un evento de rango `r` se reprograma `r` veces en ese instante, de modo que sale detrás de los de rango menor que ya estaban en la cola.
-//!
-//! # La reputación
-//! Es un ritmo por Facción (`comercio::reputacion`). Tras cada cambio se recalcula su cita (prioridad 9): el cruce del 0 por debajo (se
-//! reancla) o la salida del umbral bajo `umbralBajoParaComision`, que deja de pagar el recargo de la comisión.
-//!
-//! # La tabla de precios
-//! El precio de referencia de cada recurso (§3.1) sale del stock de todas las plazas del mundo. No se suma en cada orden, entrega o compra: se lee de una
-//! tabla (`Estado::precios`) que se rehace en un plazo **global** de la cola (`Carga::Precios`, entidad `entidad_precios`, prioridad 10) a un minuto de que
-//! se arme. Se arma como el de los títulos, cuando pasa algo en el mundo y no hay otro pendiente, y la primera vez calcula ya la tabla; si pasó algo mientras estaba pendiente, al
-//! vencer se rearma solo (cada minuto mientras el mundo se mueva, ninguno con el mundo quieto). Un precio va así hasta
-//! un minuto por detrás del stock (decisión del autor del 2026-10-27: el coste no depende de cuántos lo miren).
-//!
-//! # Política de versión
-//! Una orden aceptada cierra versión (como el resto). Los plazos cierran versión porque emiten hechos (`trueque_expirado`,
-//! `orden_expirada`...); una reputación que sube o baja sola no.
-
 use super::*;
 use crate::estado::{entidad_precios, Asentamiento, CitaReputacion, SucesoComercio, PRIO_COMERCIO, PRIO_PRECIOS, PRIO_REPUTACION};
 use base::MS_POR_MINUTO;
@@ -45,18 +18,14 @@ use comercio::reputacion::Suceso;
 use comercio::trueque::{podar, AcuerdoTrueque, ErrorTrueque, Vencimiento};
 use comercio::{total, Carga as Mercancia, Lado};
 
-/// Los ids de plaza del crate `comercio` son `u32`; los del núcleo, `u64` de un contador que no llega a ese tope.
 pub(super) fn id32(id: u64) -> u32 {
     id as u32
 }
 
-/// El nivel interno del Mercado activo de la plaza (`edificiosPorTipoYEstado(…, 'mercado')[0]`), si lo hay.
 pub(super) fn nivel_mercado(a: &Asentamiento) -> Option<u8> {
     a.economia.edificios.iter().find(|e| e.tipo == Tipo::Mercado && e.activo()).map(|e| e.nivel_interno)
 }
 
-/// Lo que puede tener apartado la plaza para sus órdenes de mercado de cada sentido (milésimas): lo que da su Mercado activo, 0 sin él. Son dos espacios
-/// espejo, cada uno de este tamaño: el de mercancía (ventas) y el de oro (compras).
 fn espacio_de_comercio(a: &Asentamiento, catalogo: &asentamiento::catalogo::Catalogo) -> Mil {
     nivel_mercado(a).and_then(|n| catalogo.tipo(Tipo::Mercado).nivel(n)).map_or(0, |n| n.espacio_comercio)
 }
@@ -106,7 +75,6 @@ fn rechazo_de_mostrador(e: ErrorMostrador) -> (&'static str, &'static str) {
     }
 }
 
-/// Los `datos` de un hecho de comercio (enteros, como el resto de eventos del núcleo).
 fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
     use EventoComercio::*;
     match ev {
@@ -179,31 +147,22 @@ fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
 }
 
 impl Nucleo {
-    /// Lo que se puede estar del **borde** de una plaza, un pueblo, una avanzada o un campamento para estar a su puerta (`MOVIMIENTO.radioPuerta`: 1 desde el
-    /// 2026-11-23, medido desde el contorno; antes 2 desde el centro; Movimiento_Ejercitos §14). Ver [`Nucleo::a_la_puerta`].
     pub(super) fn radio_puerta(&self) -> Mil {
         self.estado.reglas.economia.militar.movimiento.radio_puerta
     }
 
-    // ───────────────────────────── Consultas ─────────────────────────────
-
-    /// Un trueque por id (también los terminados que aún no se podaron).
     pub fn acuerdo(&self, id: u64) -> Option<&AcuerdoTrueque> {
         self.estado.comercio.acuerdo(id)
     }
 
-    /// Los trueques en los que participa la plaza, en orden de id.
     pub fn acuerdos_de(&self, plaza: u64) -> Vec<&AcuerdoTrueque> {
         self.estado.comercio.acuerdos.iter().filter(|a| a.a as u64 == plaza || a.b as u64 == plaza).collect()
     }
 
-    /// El libro de órdenes de mercado de todas las plazas: las en pie y el historial de las cerradas.
     pub fn libro_ordenes(&self) -> &comercio::orden_mercado::LibroOrdenes {
         &self.estado.comercio.libro
     }
 
-    /// El escaparate de una plaza: las órdenes que se pueden tomar ahora. Solo lo ve quien está en su puerta: `presente` lo comprueba quien
-    /// llama (la proyección de cada jugador, con su columna), y sin él la lista sale vacía.
     pub fn escaparate(&self, plaza: u64, presente: bool) -> Vec<&OrdenMercado> {
         if !presente {
             return Vec::new();
@@ -211,30 +170,22 @@ impl Nucleo {
         self.estado.comercio.libro.escaparate(id32(plaza), self.estado.ahora)
     }
 
-    /// La reputación de una Facción ahora (ppm de punto: 1 punto = 1.000.000; de −100 a +100 puntos; 0 si no consta). Es un número por Facción, no
-    /// una relación entre dos (Comercio_Caravanas §15).
     pub fn reputacion(&self, faccion: u32) -> i64 {
         self.estado.comercio.reputacion_en(faccion, self.estado.ahora)
     }
 
-    /// El carro (`suministro`) de una columna.
     pub fn suministro(&self, ejercito: u64) -> Mercancia {
         self.estado.ejercitos.get(&ejercito).map(|e| e.columna.carga.clone()).unwrap_or_default()
     }
 
-    /// Los cupos de la flota de la plaza (Mercado activo y políticas): `None` si la plaza no existe.
     pub fn cupos_de_flota(&self, plaza: u64) -> Option<Cupos> {
         self.estado.asentamientos.get(&plaza).map(|a| self.cupos_de(a))
     }
 
-    /// Los espacios de comercio de la plaza `id` (la ficha del cliente): `(mercancía usada, oro usado, total de cada uno)`, en milésimas. Usado es lo que tienen apartado
-    /// sus ventas o sus compras activas; total, lo que da su Mercado a cada espacio.
     pub(crate) fn espacio_de_comercio_de(&self, id: u64) -> (Mil, Mil, Mil) {
         let libro = &self.estado.comercio.libro;
         (libro.apartado_de(id32(id), TipoOrden::Venta), libro.apartado_de(id32(id), TipoOrden::Compra), espacio_de_comercio(&self.estado.asentamientos[&id], &self.estado.reglas.economia.datos.catalogo))
     }
-
-    // ───────────────────────────── Ayudas ─────────────────────────────
 
     pub(super) fn plaza_o_rechazo(&self, id: u64) -> Result<&Asentamiento, Respuesta> {
         self.estado.asentamientos.get(&id).ok_or_else(|| Respuesta::rechazo(rechazos::ASENTAMIENTO_DESCONOCIDO, ids::asentamiento(id), self.estado.version))
@@ -250,49 +201,40 @@ impl Nucleo {
         cupos(&e.datos.catalogo, &e.comercio.flota, nivel_mercado(a), albergue, &self.factores_de(a))
     }
 
-    /// Emite un hecho de comercio con el código del documento (§12) y sus datos; `extra` añade cifras que la variante no lleva.
     pub(super) fn emitir_comercio(&mut self, t: Instante, ev: EventoComercio, plazas: Vec<u64>, extra: &[(&'static str, i64)]) {
         let mut datos = datos_de(&ev);
         datos.extend_from_slice(extra);
         self.emitir_propio(t, ev.codigo(), plazas, datos);
     }
 
-    /// Un hecho del núcleo que el documento de comercio no nombra (reputación, experiencia, administración...).
     pub(super) fn emitir_propio(&mut self, t: Instante, codigo: &'static str, plazas: Vec<u64>, datos: Vec<(&'static str, i64)>) {
         self.emitir_nombrando(t, codigo, plazas, vec![], datos);
     }
 
-    /// Como [`Nucleo::emitir_propio`], nombrando además a `heroes`: los de una columna que acaba de desarmarse para entrar en un lugar ya no la tienen, y sin esto no lo oirían.
     pub(super) fn emitir_nombrando(&mut self, t: Instante, codigo: &'static str, plazas: Vec<u64>, heroes: Vec<u64>, datos: Vec<(&'static str, i64)>) {
         let punto = plazas.first().and_then(|p| self.estado.asentamientos.get(p)).map(|a| a.posicion);
         self.tr.emitir(&self.estado, EventoNucleo { asentamientos: plazas, punto, heroes, ..EventoNucleo::nuevo(codigo, t, datos) });
     }
 
-    /// Programa un plazo de comercio con la generación vigente de su entidad.
     pub(super) fn programar_comercio(&mut self, en: Instante, entidad: u64, suceso: SucesoComercio) {
         let clave = self.estado.generaciones.clave(entidad);
         self.estado.cola.programar(en, PRIO_COMERCIO, clave, Carga::Comercio { suceso, aplazos: 0 });
     }
 
-    /// Invalida los plazos programados de una entidad de comercio.
     pub(super) fn invalidar_comercio(&mut self, entidad: u64) {
         self.estado.generaciones.subir(entidad);
     }
 
-    /// Los ids de todas las órdenes del libro, en pie o en el historial.
     pub(super) fn ordenes_del_libro(&self) -> std::collections::BTreeSet<u64> {
         let libro = &self.estado.comercio.libro;
         libro.ordenes.iter().chain(&libro.historial).map(|o| o.id).collect()
     }
 
-    /// Anota en el registro de cambios las órdenes dadas y las que estaban en el libro (`antes`) y ya no están (podadas del historial).
     fn anotar_ordenes_cambiadas(&mut self, antes: &std::collections::BTreeSet<u64>, cambiadas: &[u64]) {
         let ahora = self.ordenes_del_libro();
         self.tr.tocar_todos(Clase::OrdenMercado, antes.difference(&ahora).copied().chain(cambiadas.iter().copied()));
     }
 
-    /// `podarAcuerdosTerminados` (§4.7): se hace al tocar los trueques, no en cada paso (no hay tick).
-    // Regla (el autor, 2026-10-27): la poda es perezosa (al proponer, vencer o cerrar un trueque); solo cambia cuánto se conservan los terminados en memoria.
     fn podar_trueques(&mut self, t: Instante) {
         let cr = self.estado.reglas.economia.comercio.clone();
         let EstadoComercio { acuerdos, flota, .. } = &mut self.estado.comercio;
@@ -302,9 +244,6 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Acuerdo, podados);
     }
 
-    // ───────────────────────────── Reputación ─────────────────────────────
-
-    /// Aplica un suceso de reputación a una Facción, reprograma su cita y emite el hecho (y el aviso si entra en el umbral bajo).
     pub(super) fn aplicar_reputacion(&mut self, t: Instante, faccion: u32, suceso: Suceso) {
         let cr = self.estado.reglas.economia.comercio.clone();
         let rep = self.estado.comercio.reputacion.entry(faccion).or_insert_with(|| comercio::reputacion::Reputacion::nueva(t));
@@ -320,10 +259,7 @@ impl Nucleo {
         self.programar_reputacion(faccion, t);
     }
 
-    /// Recalcula la cita de la reputación de una Facción desde `t`: la anterior se invalida y se programa la próxima, si hay. Solo hay umbral bajo (−40): se
-    /// anuncian el cruce del 0 y la entrada y salida del −40 (Comercio_Caravanas §15).
     pub(super) fn programar_reputacion(&mut self, faccion: u32, t: Instante) {
-        // La llegada lenta de los Aedas residentes depende de la reputación (6E): las plazas de la Facción que esperan miran otra vez su cita.
         self.reputacion_de_residentes(faccion, t);
         let entidad = entidad_reputacion(faccion);
         self.estado.generaciones.subir(entidad);
@@ -341,7 +277,6 @@ impl Nucleo {
         }
     }
 
-    /// Vence la cita de la reputación de una Facción (la entidad del evento).
     pub(super) fn cita_de_reputacion(&mut self, entidad: u64, cita: CitaReputacion, t: Instante) {
         let faccion = id_de_entidad(entidad) as u32;
         let cr = self.estado.reglas.economia.comercio.clone();
@@ -355,9 +290,6 @@ impl Nucleo {
         self.programar_reputacion(faccion, t);
     }
 
-    // ───────────────────────────── Plazos ─────────────────────────────
-
-    /// Vence un plazo de comercio. Antes de actuar deja pasar a los eventos del mismo instante de rango menor (ver el módulo).
     pub(super) fn comercio_vence(&mut self, clave: Clave, suceso: SucesoComercio, aplazos: u8, t: Instante) {
         if aplazos < suceso.rango() {
             self.estado.cola.programar(t, PRIO_COMERCIO, clave, Carga::Comercio { suceso, aplazos: aplazos + 1 });
@@ -379,8 +311,6 @@ impl Nucleo {
         }
     }
 
-    /// Un trueque `propuesto` caduca sin penalizar; uno `activo` vence y cada lado que no cumplió baja la reputación de su Facción (solo
-    /// entre Facciones distintas). Lo ya entregado no se devuelve.
     fn caduca_trueque(&mut self, id: u64, t: Instante) {
         let Some(i) = self.estado.comercio.posicion_acuerdo(id) else { return };
         let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
@@ -396,7 +326,6 @@ impl Nucleo {
         self.podar_trueques(t);
     }
 
-    /// Caducan las órdenes activas vencidas y las cerradas pasan al historial.
     fn caduca_orden(&mut self, _id: u64, t: Instante) {
         let cr = self.estado.reglas.economia.comercio.clone();
         let antes = self.ordenes_del_libro();
@@ -409,7 +338,6 @@ impl Nucleo {
         }
     }
 
-    /// Devuelve al almacén de su plaza lo que le quedaba apartado a la orden `id`, ya cerrada (cancelada, expirada o cumplida con sobrante); lo que no cabe se pierde. Devuelve lo perdido.
     pub(super) fn devolver_apartado(&mut self, id: u64) -> Mil {
         let Some((plaza, recurso, apartado)) = self.estado.comercio.libro.soltar_apartado(id) else { return 0 };
         let almacen = &mut self.estado.asentamientos.get_mut(&u64::from(plaza)).expect("existe").economia.almacen;
@@ -418,7 +346,6 @@ impl Nucleo {
         perdido
     }
 
-    /// Cierra como `Cancelada` la orden activa `id`: pasa al historial, su apartado vuelve al almacén y avisa con `mercado.orden_cancelada` (con lo `perdido` por no caber).
     pub(super) fn cancelar_orden(&mut self, t: Instante, id: u64) {
         let cr = self.estado.reglas.economia.comercio.clone();
         let antes = self.ordenes_del_libro();
@@ -432,10 +359,6 @@ impl Nucleo {
         self.emitir_propio(t, "mercado.orden_cancelada", vec![plaza], vec![("orden", id as i64), ("perdido", perdido)]);
     }
 
-    // ───────────────────────────── Órdenes ─────────────────────────────
-
-    /// Las órdenes de trueque, mercado y mostrador, y el andamiaje de administración que las alimenta. `Ok(Some(n))` = cambió algo y creó `n`;
-    /// `Ok(None)` = cambió algo; rechazos y «sin cambios» salen como `Err` sin haber tocado el estado.
     pub(super) fn ejecutar_mercado(&mut self, t: Instante, p: &Peticion) -> Result<Option<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
@@ -454,9 +377,7 @@ impl Nucleo {
                 let puede = self.autorizar_en_plaza(p, *a, None).is_ok();
                 let id = self.estado.comercio.siguiente_acuerdo;
                 let mut acuerdo = AcuerdoTrueque::proponer(&cr.trueque, id, id32(*a), id32(*b), lineas_a, lineas_b, t, puede).map_err(de_trueque)?;
-                // el héroe de la sesión que lo propone: será el único que lo retire (el administrador no tiene héroe)
                 acuerdo.propuesto_por = crate::proyeccion::audiencia::heroe_de_sesion(&self.estado, &p.actor);
-                // Un tope de propuestas vivas por plaza: sin él, un cargo o un bot que se repite llena el mundo de trueques (hallazgo 67).
                 let vivos = self.estado.comercio.acuerdos.iter().filter(|x| x.a == id32(*a) && x.estado == comercio::trueque::EstadoTrueque::Propuesto && t < x.expira_en).count();
                 if vivos >= cr.trueque.max_propuestos_por_plaza {
                     return Err(rechazo(rechazos::TRUEQUE_DEMASIADOS, format!("la plaza ya tiene {vivos} trueques propuestos sin contestar")));
@@ -482,7 +403,6 @@ impl Nucleo {
                     self.invalidar_comercio(entidad_trueque(*acuerdo));
                     self.programar_comercio(vence, entidad_trueque(*acuerdo), SucesoComercio::CaducaTrueque);
                     self.emitir_comercio(t, EventoComercio::TruequeAceptado { acuerdo: *acuerdo }, vec![a, b], &[]);
-                    // El reparto se reevalúa al aceptar: cada plaza carga lo suyo con sus caravanas libres.
                     self.reparto_de_plaza(a, t);
                     self.reparto_de_plaza(b, t);
                 } else {
@@ -496,7 +416,6 @@ impl Nucleo {
                 let i = self.estado.comercio.posicion_acuerdo(*acuerdo).ok_or_else(|| rechazo(rechazos::TRUEQUE_DESCONOCIDO, format!("trueque-{acuerdo}")))?;
                 let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
                 self.plaza_o_rechazo(a)?;
-                // solo el héroe que lo propuso (Víctor, 2026-12-12), aunque ya no tenga el cargo
                 let quien = self.estado.comercio.acuerdos[i].propuesto_por;
                 let puede = p.admin || quien.is_some_and(|q| crate::proyeccion::audiencia::heroe_de_sesion(&self.estado, &p.actor) == Some(q));
                 self.estado.comercio.acuerdos[i].retirar(t, puede).map_err(de_trueque)?;
@@ -518,7 +437,6 @@ impl Nucleo {
                     let (c, m) = rechazo_de_orden(e);
                     rechazo(c, m.into())
                 })?;
-                // Un tope de órdenes activas por plaza (hallazgo 67).
                 let activas = self.estado.comercio.libro.ordenes.iter().filter(|o| o.asentamiento == id32(*asentamiento) && o.estado == EstadoOrden::Activa).count();
                 if activas >= cr.mercado.max_activas_por_plaza {
                     return Err(rechazo(rechazos::ORDEN_DEMASIADAS, format!("la plaza ya tiene {activas} órdenes activas")));
@@ -529,7 +447,6 @@ impl Nucleo {
                     rechazo(c, m.into())
                 })?;
                 self.estado.comercio.siguiente_orden += 1;
-                // Lo que aparta sale del almacén y solo sirve a su orden.
                 self.estado.asentamientos.get_mut(asentamiento).expect("existe").economia.almacen.quitar(recurso_apartado, apartado);
                 self.tr.tocar(Clase::Asentamiento, *asentamiento);
                 self.programar_comercio(expira, entidad_orden(id), SucesoComercio::CaducaOrden);
@@ -544,7 +461,6 @@ impl Nucleo {
                 let plaza = o.asentamiento as u64;
                 self.plaza_o_rechazo(plaza)?;
                 self.autorizar_en_plaza(p, plaza, None)?;
-                // Retirarla antes de plazo la deja `Cancelada` y avisa con su propio hecho (Comercio_Caravanas §8.2).
                 self.cancelar_orden(t, *orden);
                 Ok(None)
             }
@@ -570,7 +486,7 @@ impl Nucleo {
                 }
                 let capacidad = self.capacidad_de_carga(*ejercito).unwrap_or(self.capacidad_carro());
                 let carro = &mut self.estado.ejercitos.get_mut(ejercito).expect("existe").columna.carga;
-                let n = base::entero((*cantidad).min((capacidad - total(carro)).max(0))); // unidades enteras (C3b)
+                let n = base::entero((*cantidad).min((capacidad - total(carro)).max(0)));
                 if n == 0 {
                     return Err(sin_cambios());
                 }
@@ -582,14 +498,11 @@ impl Nucleo {
         }
     }
 
-    /// `comerciarEnPlaza` (§8.3): el Líder de una columna a la puerta toma una orden. La plaza y el carro se mueven con los deltas del crate; el
-    /// oro se conserva (la comisión se la queda la plaza).
     fn comerciar_en_plaza(&mut self, t: Instante, p: &Peticion, ejercito: u64, orden: u64, cantidad: Mil) -> Result<Option<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         let cr = self.estado.reglas.economia.comercio.clone();
         let e = self.estado.ejercitos.get(&ejercito).ok_or_else(|| rechazo(rechazos::EJERCITO_DESCONOCIDO, ids::ejercito(ejercito)))?;
-        // Dirige la columna su Líder; la administración manda en todas.
         let (es_lider, pos_columna, faccion_columna) = (self.manda_columna(p, e, true), e.posicion_en(t), e.bandera());
         let o = self.estado.comercio.libro.buscar(orden).ok_or_else(|| rechazo(rechazos::ORDEN_DESCONOCIDA, ids::orden_de_mercado(orden)))?;
         let (plaza_id, recurso) = (o.asentamiento as u64, o.recurso);
@@ -609,7 +522,6 @@ impl Nucleo {
         let suministro = ejercitos.get(&ejercito).map(|e| e.columna.carga.clone()).unwrap_or_default();
         let carro = Carro { oro: comercio::de(&suministro, Recurso::Oro), oro_ocupa: true, recurso: comercio::de(&suministro, recurso), espacio: (capacidad - total(&suministro)).max(0) };
         let almacen = &mut asentamientos.get_mut(&plaza_id).expect("existe").economia.almacen;
-        // Una orden ya cerrada vive en el historial: se comprueba sobre una copia, que `comerciar` rechaza sin tocar.
         let en_pie = comercio.libro.ordenes.iter().position(|o| o.id == orden);
         let mut copia;
         let o: &mut OrdenMercado = match en_pie {
@@ -632,7 +544,6 @@ impl Nucleo {
         Ok(None)
     }
 
-    /// Lo servido por recurso: la suma de la `cantidad` de cada trato, según el recurso de su orden.
     pub(super) fn por_recurso(&self, tratos: &[Trato]) -> Mercancia {
         let mut servido = Mercancia::new();
         for tr in tratos {
@@ -643,10 +554,6 @@ impl Nucleo {
         servido
     }
 
-    /// Lo que pasa tras servir órdenes de la plaza `plaza_id` (§8.3) a `quien` (`(clave, id)` del hecho: `ejercito` del mostrador o `caravana` de un encargo), de la Facción `faccion`;
-    /// `antes` son las órdenes del libro de antes de servir. Archiva las cumplidas y sube la generación de su entidad, anota las órdenes cambiadas, toca la plaza, registra lo comerciado
-    /// entre Facciones para los mercenarios (§9.3) y emite `mercado.comercio_en_plaza` por orden servida. Entre Facciones, además, acuña (`acunar_orden_servida`). `desde` es la plaza de origen de la
-    /// caravana que toma las órdenes (`None` en el mostrador en persona). `tratos` no está vacío.
     pub(super) fn tras_servir(&mut self, t: Instante, plaza_id: u64, antes: &std::collections::BTreeSet<u64>, quien: (&'static str, u64), (faccion, desde): (u32, Option<u64>), tratos: &[Trato]) {
         let servido = self.por_recurso(tratos);
         let cumplidas: Vec<u64> = tratos.iter().filter(|x| x.servido.cumplida).map(|x| x.orden).collect();
@@ -664,10 +571,7 @@ impl Nucleo {
         let entre_facciones = duena.is_some();
         self.registrar_comercio_de_mercenarios(entre_facciones, &servido);
         for x in tratos {
-            // Una orden que se cumple suelta lo que le sobre del apartado (el redondeo del oro de una compra).
             let perdido = if x.servido.cumplida { self.devolver_apartado(x.orden) } else { 0 };
-            // El prestigio del comercio con otra Facción, a la que toma y a la dueña de la plaza (tanda 69 §13), por la cantidad servida: `comercio` por cada
-            // `comercioCadaUnidades` (decisión del autor del 2026-11-29; antes, una vez por toma, y partir una orden en tomas de una unidad lo multiplicaba).
             let pr = &self.estado.reglas.economia.politica.prestigio;
             let ganado = pr.comercio * (x.servido.cantidad / base::UNIDAD) / pr.comercio_cada_unidades;
             if let (Some(duena), true) = (duena, ganado > 0) {
@@ -682,21 +586,16 @@ impl Nucleo {
         }
     }
 
-    /// Una orden de la plaza `plaza_id`, de la Facción `duena`, servida a la Facción `toma` (distinta; Comercio_Caravanas §3.3): la mercancía pasa de la que vende a la que compra, y
-    /// lo que no solo devuelve lo que la otra mandó acuña `tasaExterna` × su valor a precio de referencia × las políticas de la plaza que la recibe × el bonus por distancia de la caravana
-    /// (`desde`: su plaza de origen; sin él, en el mostrador en persona, no hay bonus), en la capital de la Facción que la recibe. Si la recibe la plaza, suma a lo importado (§8.1). Devuelve lo
-    /// que entró de verdad en la capital (topado por su hueco de oro), que sale en `mercado.comercio_en_plaza`.
     fn acunar_orden_servida(&mut self, t: Instante, plaza_id: u64, desde: Option<u64>, (toma, duena): (u32, u32), x: &Trato) -> Mil {
         let Some(o) = self.estado.comercio.libro.buscar(x.orden) else { return 0 };
         let (recurso, plaza_vende) = (o.recurso, o.tipo == TipoOrden::Venta);
         let llegado = Mercancia::from([(recurso, x.servido.cantidad)]);
         let (de, a) = if plaza_vende { (duena, toma) } else { (toma, duena) };
         let acunable = self.acunable_entre_facciones(t, de, a, &llegado);
-        // Quien recibe: la plaza de la orden si compra; si vende, la plaza de origen de la caravana o, en persona, la capital de quien toma (la mercancía va en el carro de la columna).
         let receptora = if plaza_vende { desde.or_else(|| self.capital_de(toma)) } else { Some(plaza_id) };
         match (plaza_vende, desde) {
             (false, _) => self.anotar_importado(t, plaza_id, &llegado),
-            // shortcut: lo que compra una caravana cuenta como importado de su plaza de origen aunque aún no haya llegado (ni lo descargue allí); si pesa, anotarlo al descargar en casa.
+            // shortcut: lo que compra una caravana cuenta como importado aunque aún no haya llegado, anotarlo al descargar en casa si pesa.
             (true, Some(origen)) => self.anotar_importado(t, origen, &llegado),
             (true, None) => {}
         }
@@ -711,9 +610,6 @@ impl Nucleo {
         c.economia.almacen.agregar(Recurso::Oro, acunado)
     }
 
-    // ───────────────────────────── La tabla de precios ─────────────────────────────
-
-    /// La tabla de precios de mercado vigente; sin ninguna aún (nada ha pasado en el mundo), la de ahora.
     pub fn tabla_de_precios(&self) -> Cow<'_, TablaPrecios> {
         match &self.estado.precios {
             Some(t) => Cow::Borrowed(t),
@@ -725,9 +621,6 @@ impl Nucleo {
         TablaPrecios::de(&self.estado.reglas.economia.comercio.precio, self.estado.asentamientos.values().map(|a| &a.economia.almacen))
     }
 
-    /// Arma el plazo de la tabla de precios si no hay uno pendiente (lo llama todo lo que pasa en el mundo salvo los plazos globales); la primera vez, la calcula ya. Con uno
-    /// pendiente, apunta que algo pasó: al vencer se rearma solo, para que la tabla se rehaga cada minuto mientras el mundo se mueva y no cada dos (el paso de minuto de una plaza
-    /// cae en el mismo instante que el plazo y va antes que él).
     pub(super) fn armar_precios(&mut self, t: Instante) {
         if self.estado.precios_en.is_some() {
             self.estado.precios_rearmar = true;
@@ -746,7 +639,6 @@ impl Nucleo {
         self.estado.precios_en = Some(en);
     }
 
-    /// Vence el plazo: la tabla se rehace con el stock de ahora. No sube la versión: lo que la enseña (el interior de un campamento) se pone al día en cada reparto.
     pub(super) fn recalcular_precios(&mut self, t: Instante) {
         self.estado.precios_en = None;
         self.estado.precios = Some(self.calcular_precios());
@@ -755,16 +647,10 @@ impl Nucleo {
         }
     }
 
-    // ───────────────────────────── Entregas ─────────────────────────────
-
-    /// La plaza cuyo almacén lleva el oro del comercio de la Facción de `plaza`: su capital efectiva (`Nucleo::capital_de`) o, si la Facción no tiene ninguna, la propia `plaza`.
     pub(super) fn plaza_de_oro(&self, plaza: u64) -> u64 {
         self.estado.asentamientos.get(&plaza).and_then(|a| self.capital_de(a.faccion)).unwrap_or(plaza)
     }
 
-    /// Entrega `contenido` en el almacén de la plaza `destino` (§4.4, §3.3): cada recurso topado por su capacidad, la comisión **acuñada** en la capital de su Facción (solo entre Facciones, y
-    /// solo por lo que cabe en el almacén y no devuelve lo que la otra mandó, [`Nucleo::acunable_entre_facciones`]) y, si procede, el recargo por mala reputación que sale del oro del almacén de `origen` (se
-    /// conserva). Lo que llega de otra Facción suma a lo importado por el destino. Devuelve lo que ocurrió, o `None` si alguna de las dos plazas ya no existe. No abona nada a ningún trueque.
     pub(super) fn liquidar_entrega(&mut self, t: Instante, origen: u64, destino: u64, contenido: &Mercancia) -> Option<ResultadoEntrega> {
         let cr = self.estado.reglas.economia.comercio.clone();
         let (faccion_origen, faccion_destino) = (self.estado.asentamientos.get(&origen)?.faccion, self.estado.asentamientos.get(&destino)?.faccion);
@@ -789,7 +675,6 @@ impl Nucleo {
             precios: &precios,
             acunable: &acunable,
         };
-        // La comisión se acuña en la capital de la Facción del destino. Si es otra plaza, su almacén se saca un momento para tener los dos a la vez.
         let capital = self.plaza_de_oro(destino);
         let mut almacen_capital = if capital == destino { None } else { Some(self.estado.asentamientos.get(&capital)?.economia.almacen.clone()) };
         let res = entregar(&cr, contenido, &mut self.estado.asentamientos.get_mut(&destino)?.economia.almacen, almacen_capital.as_mut(), &datos);
@@ -797,7 +682,6 @@ impl Nucleo {
             self.estado.asentamientos.get_mut(&capital)?.economia.almacen = almacen;
         }
         if origen != destino {
-            // El recargo sale del oro del origen: el crate lo suma al destino y aquí se resta, así el oro se conserva.
             self.estado.asentamientos.get_mut(&origen)?.economia.almacen.quitar(Recurso::Oro, res.recargo);
         }
         if entre_facciones {
@@ -807,9 +691,7 @@ impl Nucleo {
         Some(res)
     }
 
-    /// Una mercancía pasa de la Facción `de` a la `a` (Comercio_Caravanas §3.3): apunta el flujo neto de la pareja y devuelve lo que **acuña**, que es también lo que cuenta para
-    /// Camino Real (§9.3): lo que no solo devuelve lo que la otra mandó en la semana. El oro no cuenta. `de` y `a` son distintas.
-    // shortcut: las cuentas caducadas se quedan en el estado hasta la siguiente entrega de su pareja y bien (acotado por parejas × bienes), y la ventana es fija desde la primera entrega; si pesa, podar al hacer la foto.
+    // shortcut: las cuentas caducadas se quedan en el estado hasta la siguiente entrega de su pareja y bien, podarlas al hacer la foto si pesa.
     fn acunable_entre_facciones(&mut self, t: Instante, de: u32, a: u32, carga: &Mercancia) -> Mercancia {
         let vida = self.estado.reglas.economia.comercio.comision.vida_flujo_neto;
         let mut acunable = Mercancia::new();
@@ -824,13 +706,10 @@ impl Nucleo {
         acunable
     }
 
-    /// Lo que ha llegado a la plaza `plaza` de `recurso` desde otras Facciones en las últimas 24 h, en milésimas, mirado en `t`: el número de la cesta importada (§8.1; los aliados cuentan
-    /// como importado). Solo lo llevan los bienes de la cesta; 0 para el resto.
     pub fn importado_24h(&self, plaza: u64, recurso: Recurso, t: Instante) -> Mil {
         self.estado.comercio.importado.get(&(plaza, recurso)).map_or(0, |c| c.en(t, self.estado.reglas.economia.comercio.comision.vida_cesta_importada))
     }
 
-    /// Suma a lo importado por la plaza `plaza` lo que le ha llegado de otra Facción, de los bienes de la cesta (los que aportan saciedad, el trigo no).
     fn anotar_importado(&mut self, t: Instante, plaza: u64, llegado: &Mercancia) {
         let Estado { reglas, comercio, .. } = &mut self.estado;
         let vida = reglas.economia.comercio.comision.vida_cesta_importada;
@@ -841,8 +720,6 @@ impl Nucleo {
         }
     }
 
-    /// `aplicarEntregaATrueque` (§4.4): abona lo entregado al `lado` del trueque; si salda los dos lados lo cierra (`cumplido`), emite el
-    /// hecho y reparte reputación y experiencia (solo entre Facciones distintas). Devuelve si lo cerró.
     pub(super) fn abonar_a_trueque(&mut self, t: Instante, acuerdo: u64, lado: Lado, carga: &Mercancia) -> bool {
         let Some(i) = self.estado.comercio.posicion_acuerdo(acuerdo) else { return false };
         let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
@@ -854,11 +731,9 @@ impl Nucleo {
         self.registrar_comercio_de_mercenarios(cierre.entre_facciones, &cierre.intercambiado);
         let ev = EventoComercio::TruequeCumplido { acuerdo, entre_facciones: cierre.entre_facciones, intercambiado: cierre.intercambiado };
         self.emitir_comercio(t, ev, vec![a, b], &[("trasVencer", cierre.tras_vencer as i64)]);
-        // Las misiones de trueque cuentan solo con otra Facción (Misiones §3).
         if cierre.entre_facciones {
             self.avance(t, Dueno::Faccion(facciones.0), "trueques", 1);
             self.avance(t, Dueno::Faccion(facciones.1), "trueques", 1);
-            // El prestigio del comercio, a cada una de las dos (tanda 69 §13).
             for faccion in [facciones.0, facciones.1] {
                 self.dar_prestigio(t, faccion, self.estado.reglas.economia.politica.prestigio.comercio, super::prestigio::motivo::COMERCIO);
             }

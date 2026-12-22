@@ -1,12 +1,3 @@
-//! Reclutar tropa en una plaza (Doc 5.7-5.8, Heroe_Y_Tropa §10-§11): la cadena de condiciones, el coste y el efecto. Es el único origen de
-//! escuadras fuera del préstamo y el recluta de un campamento de mercenarios (`mercenarios`).
-//!
-//! Una escuadra por (héroe, tropa) en toda la partida: reclutar la que ya se tiene **repone** hasta el tope (`unidades`) y solo donde está.
-//! Reclutar no exige cargo: manda la residencia. Todo sale del **almacén de la plaza** y de su población, no del héroe.
-//!
-//! Desde el 2026-11-10 (decisión del autor) un ciudadano de la Facción de la plaza que no reside en ella recluta también escuadras nuevas, que se van a la columna con la que
-//! entró (sin pasar de su Liderazgo), salvo que el Gobernador o un General lo haya cerrado a los ciudadanos: entonces, como antes, solo repone.
-
 use crate::catalogo::{DefTropa, Origen, Tropa};
 use crate::datos::Reglas;
 use crate::escuadra::{Contenedor, Escuadra};
@@ -18,20 +9,14 @@ use asentamiento::edificio::Edificio;
 use asentamiento::{Almacen, Costo, Poblacion, Recurso, Tipo};
 use base::{Instante, Mil};
 
-/// Qué puede hacer un héroe en una plaza (`puedeReclutarEn`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Permiso {
-    /// Reside en ella: escuadra nueva, reposición y cualquier tropa que el edificio permita.
     Todo,
-    /// Ciudadano de la Facción de la plaza, sin residir, sin veto y con el reclutamiento abierto a los ciudadanos: escuadra nueva, que se va a la columna con la que entró, y
-    /// reposición de las que tiene **aquí**.
     Ciudadano,
-    /// Ciudadano de la Facción de la plaza, sin residir y sin veto, con el reclutamiento cerrado a los ciudadanos: solo repone una escuadra que ya tiene **aquí**.
     SoloReponer,
     No,
 }
 
-/// Residir manda; si no, hay que ser de la Facción de la plaza y no estar vetado, y la plaza decide si sus ciudadanos reclutan escuadras nuevas (`cerrado_a_ciudadanos`).
 pub fn permiso(reside: bool, de_la_faccion: bool, vetado: bool, cerrado_a_ciudadanos: bool) -> Permiso {
     if reside {
         Permiso::Todo
@@ -46,37 +31,25 @@ pub fn permiso(reside: bool, de_la_faccion: bool, vetado: bool, cerrado_a_ciudad
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorReclutamiento {
-    /// Ni resides ni es una plaza de tu Facción que lo permita.
     NoPuedes,
-    /// La Facción de la plaza no ha adoptado la tecnología de la tropa.
     SinTecnologia,
-    /// La escuadra está reservada para una batalla: no se repone hasta que acabe.
     Reservada,
-    /// Ya tienes una escuadra de esa tropa y no está aquí: solo se repone donde está (en escolta o fuera del mundo, nunca).
     YaLaTienesFuera(Contenedor),
-    /// Fuera de tu residencia, con el reclutamiento cerrado a los ciudadanos, solo se repone lo que ya tienes aquí.
     SoloReponer,
-    /// Una escuadra nueva fuera de tu residencia va a la columna con la que entraste, y el héroe entró sin columna.
     SinColumna,
-    /// Una escuadra nueva fuera de tu residencia va a la columna con la que entraste, y no cabe en el Liderazgo del héroe.
     SuperaLiderazgo,
     AlTope,
-    /// El pool de reclutamiento (la población que no hace falta para producir) no llega.
     SinPoblacion { origen: Origen, hacen_falta: i64, disponibles: i64 },
     SinEdificio,
     SinRecursos,
 }
 
-/// Lo que reclutar mira de la plaza y lo que cambia en ella.
 pub struct Plaza<'a> {
     pub id: AsentamientoId,
     pub edificios: &'a [Edificio],
     pub almacen: &'a mut Almacen,
     pub poblacion: &'a mut Poblacion,
-    /// El pool de reclutamiento por clase (enteros): pesants y artesanos sin los que hacen falta para producir (`disponibles_para_reclutar`)
-    /// y toda la nobleza.
     pub disponibles: [i64; 3],
-    /// «Leva Forzosa» (ppm; `UNO` si no hay): toca solo el equipo, no el oro.
     pub factor_costo: i64,
 }
 
@@ -84,31 +57,22 @@ pub struct Pedido<'a> {
     pub heroe: &'a mut Heroe,
     pub tropa: Tropa,
     pub permiso: Permiso,
-    /// Reside en esta plaza: reponer una escuadra del campamento exige residir aquí.
     pub reside: bool,
     pub tecnologia_adoptada: bool,
-    /// A cuánto de la puerta de la plaza está una columna (`None` si no existe): una escuadra que va en una se repone con la columna a la puerta.
     pub distancia_de_columna: &'a dyn Fn(ColumnaId) -> Option<Mil>,
-    /// La columna con la que entró el héroe, si no reside aquí: a ella va la escuadra nueva de un [`Permiso::Ciudadano`].
     pub columna: Option<ColumnaId>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reclutado {
     pub escuadra: EscuadraId,
-    /// Soldados añadidos.
     pub cantidad: i64,
-    /// `true` si la escuadra es nueva (cuenta para `reclutados.escuadrones`).
     pub nueva: bool,
     pub origen: Origen,
-    /// Lo que se pagó del almacén (equipo y oro).
     pub costo: Costo,
-    /// La columna a la que se fue la escuadra nueva de un [`Permiso::Ciudadano`] (quien llama la apunta en la columna); `None` = al campamento, o se repuso.
     pub columna: Option<ColumnaId>,
 }
 
-/// Qué cuesta reclutar `cantidad` soldados de esta tropa en una plaza: el equipo por soldado (× «Leva Forzosa») y, salvo en el Centro Urbano,
-/// el oro de su banda más el de sus caballos (que la Leva Forzosa **no** toca: no se conscribe moneda).
 pub fn costo(r: &Reglas, def: &DefTropa, cantidad: i64, factor_costo: i64) -> Costo {
     let mut c: Costo = def.costo_equipo.iter().map(|&(rec, n)| (rec, por(n * cantidad, factor_costo))).filter(|&(_, n)| n > 0).collect();
     if def.edificio != Tipo::CentroUrbano {
@@ -121,8 +85,6 @@ pub fn costo(r: &Reglas, def: &DefTropa, cantidad: i64, factor_costo: i64) -> Co
     c
 }
 
-/// El sueldo de la guarnición en el minuto `minuto` (contado desde el origen del mundo), en milésimas de oro: cada soldado cobra al día `sueldoPorDia` de lo que costó reclutarlo
-/// (el oro de su banda, sin caballos). El día se reparte exacto: lo que toca hasta este minuto menos lo que tocó hasta el anterior, así que un soldado suelto tampoco cobra 0 por redondeo.
 pub fn sueldo_del_minuto(r: &Reglas, soldados: impl Iterator<Item = (Tropa, i64)>, minuto: i64) -> Mil {
     const MINUTOS_POR_DIA: i64 = 1_440;
     let al_dia: i64 = soldados.map(|(t, n)| por(r.reclutamiento.oro_por_banda[r.tropas.tropa(t).banda as usize - 1], r.reclutamiento.sueldo_por_dia) * n).sum();
@@ -130,19 +92,14 @@ pub fn sueldo_del_minuto(r: &Reglas, soldados: impl Iterator<Item = (Tropa, i64)
     ((al_dia as i128 * (m + 1) as i128) / MINUTOS_POR_DIA as i128 - (al_dia as i128 * m as i128) / MINUTOS_POR_DIA as i128) as Mil
 }
 
-/// ¿Tiene la plaza activo el edificio que pide la tropa, al nivel que pide? Es la infraestructura de las cuatro puertas (Doc 6.1): la única condición de plaza de
-/// reclutar que no depende del stock del momento.
 pub fn edificio_basta(def: &DefTropa, edificios: &[Edificio]) -> bool {
     edificios.iter().find(|e| e.tipo == def.edificio && e.activo()).is_some_and(|e| e.nivel_interno >= def.nivel_requerido)
 }
 
-/// Trigo que la plaza no deja sacar para víveres ni carros: lo que come en trigo su gente (`trigo_que_come`: población y guarnición) durante `horizonteMinutosComida`
-/// minutos. Reclutar ya no la pide (2026-12-02, decisión del autor): la tropa nueva va a la base del héroe, que no come de la plaza.
 pub fn reserva_de_trigo(r: &Reglas, trigo_que_come: Mil) -> Mil {
     trigo_que_come * r.reclutamiento.horizonte_comida
 }
 
-/// Lo que cuesta reponer a distancia una escuadra cedida: los soldados que faltan, la clase de población que los da y lo que se paga.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reposicion {
     pub cantidad: i64,
@@ -150,9 +107,6 @@ pub struct Reposicion {
     pub costo: Costo,
 }
 
-/// Reponer hasta completa una escuadra propia **cedida** (en una guarnición o de escolta) desde la residencia del héroe, sin estar dentro ni con la columna a la puerta (playtest del 2026-12-07, §4):
-/// las mismas condiciones de plaza que [`reclutar`] (tecnología, población, edificio) y el mismo precio para los `cantidad` soldados que faltan. Quien llama ya comprobó que la escuadra no está
-/// reservada ni completa, paga `costo` de donde toque, resta la población y suma los soldados; aquí no se cambia nada.
 pub fn reponer_a_distancia(r: &Reglas, tropa: Tropa, cantidad: i64, tecnologia_adoptada: bool, edificios: &[Edificio], disponibles: [i64; 3], factor_costo: i64) -> Result<Reposicion, ErrorReclutamiento> {
     let def = r.tropas.tropa(tropa);
     if !tecnologia_adoptada {
@@ -169,9 +123,6 @@ pub fn reponer_a_distancia(r: &Reglas, tropa: Tropa, cantidad: i64, tecnologia_a
     Ok(Reposicion { cantidad, origen, costo: costo(r, def, cantidad, factor_costo) })
 }
 
-/// `reclutarTropa`: comprueba las condiciones en su orden y, si todas se cumplen, paga del almacén, resta la población de su clase y añade la
-/// escuadra (o repone la que hay: moral, nivel y experiencia no cambian). Un rechazo no deja rastro y no gasta ids (`nuevo_id` solo se llama
-/// al crear una escuadra).
 pub fn reclutar(r: &Reglas, plaza: Plaza, pedido: Pedido, nuevo_id: impl FnOnce() -> EscuadraId, ahora: Instante) -> Result<Reclutado, ErrorReclutamiento> {
     let Pedido { heroe, tropa, permiso, reside, tecnologia_adoptada, distancia_de_columna, columna } = pedido;
     let def = r.tropas.tropa(tropa);
@@ -197,8 +148,6 @@ pub fn reclutar(r: &Reglas, plaza: Plaza, pedido: Pedido, nuevo_id: impl FnOnce(
     } else if permiso == Permiso::SoloReponer {
         return Err(ErrorReclutamiento::SoloReponer);
     }
-    // La escuadra nueva de un ciudadano que no reside aquí se va a la columna con la que entró: tiene que haberla y caber en su Liderazgo (contando las escuadras que ya lleva
-    // en una columna, como al recogerlas; lo prestado a guarniciones o escoltas no cuenta).
     let a_la_columna = match (existente, permiso) {
         (None, Permiso::Ciudadano) => {
             let c = columna.ok_or(ErrorReclutamiento::SinColumna)?;
@@ -226,7 +175,6 @@ pub fn reclutar(r: &Reglas, plaza: Plaza, pedido: Pedido, nuevo_id: impl FnOnce(
     if !plaza.almacen.tiene(&costo) {
         return Err(ErrorReclutamiento::SinRecursos);
     }
-    // Todo en regla: ahora sí se cambia el mundo.
     assert!(plaza.almacen.pagar(&costo), "el coste se comprobó");
     let clase = match origen {
         Origen::Pesants => &mut plaza.poblacion.pesants,
@@ -267,7 +215,6 @@ mod pruebas {
         Edificio { nivel_interno: nivel, ..Edificio::nuevo(id, tipo, Estado::Activo) }
     }
 
-    /// Una plaza con Centro Urbano, Barracón 2, Galería 1 y Caballerizas 2; todo el equipo y 10.000 de trigo.
     struct Mundo {
         edificios: Vec<Edificio>,
         almacen: Almacen,
@@ -337,20 +284,16 @@ mod pruebas {
         (m.permiso, m.reside) = (Permiso::Ciudadano, false);
         assert_eq!(reclutar_de(&mut m, Tropa::MiliciaLanceros), Err(ErrorReclutamiento::SinColumna), "entró sin columna");
         m.columna = Some(9);
-        // La reserva de trigo no cuenta a la escuadra que se va a la columna: con el campamento vacío basta la de la población (2 × 8 = 16).
         m.almacen.poner(Recurso::Trigo, 16_000);
         let res = reclutar_de(&mut m, Tropa::MiliciaLanceros).unwrap();
         assert_eq!((res.escuadra, res.nueva, res.columna), (77, true, Some(9)));
         let e = m.heroe.escuadra(77).unwrap();
         assert_eq!((e.contenedor, e.plaza_origen, e.cantidad), (Contenedor::Ejercito(9), Some(4), 25), "a la columna, con la plaza como origen");
-        // Reponerla vale con su columna a la puerta, como siempre.
         m.heroe.escuadra_mut(77).unwrap().cantidad = 5;
         m.columnas = vec![(9, 1_000)];
         assert_eq!(reclutar_de(&mut m, Tropa::MiliciaLanceros).map(|x| (x.cantidad, x.nueva, x.columna)), Ok((20, false, None)));
-        // El Liderazgo: lo que ya lleva fuera del campamento más la nueva no puede pasar de su base.
         m.heroe.liderazgo_base = liderazgo::coste(&r, Tropa::MiliciaLanceros) + liderazgo::coste(&r, Tropa::Lenadores) - 1;
         assert_eq!(reclutar_de(&mut m, Tropa::Lenadores), Err(ErrorReclutamiento::SuperaLiderazgo));
-        // Solo cuenta lo que va en la columna: lo prestado a cualquier guarnición, avanzada, pueblo o escolta no gasta Liderazgo (Víctor, 2026-11-18).
         for prestada in [Contenedor::Plaza(8), Contenedor::Avanzada(3), Contenedor::Pueblo(5), Contenedor::Escolta(2), Contenedor::Plaza(4)] {
             m.heroe.escuadra_mut(77).unwrap().contenedor = prestada;
             assert!(reclutar_de(&mut m, Tropa::Lenadores).is_ok_and(|x| x.columna == Some(9)), "{prestada:?}");
@@ -371,26 +314,20 @@ mod pruebas {
     fn el_oro_va_por_banda_y_soldado_y_la_caballeria_paga_cinco_por_caballo() {
         let r = r();
         let oro = |t, n| costo(&r, r.tropas.tropa(t), n, UNO).into_iter().find(|&(rec, _)| rec == Recurso::Oro).map(|(_, o)| o);
-        // Un soldado de banda 1 cuesta 4 y uno de banda 5 cuesta 80 (los espartiatas, de a 16).
         assert_eq!(oro(Tropa::LancerosMimbre, 1), Some(4_000));
         assert_eq!(oro(Tropa::Espartiatas, 1), Some(80_000));
-        // Espadachines de bronce (banda 2): 10 por soldado.
         assert_eq!(oro(Tropa::EspadachinesBronce, 18), Some(180_000));
-        // Carros de guerra (banda 3: 20 de oro + 2 caballos × 5): 15 soldados → 30 × 15 = 450 de oro.
         let carros = costo(&r, r.tropas.tropa(Tropa::CarrosGuerra), 15, UNO);
         assert!(carros.contains(&(Recurso::Oro, 450_000)));
         assert!(carros.contains(&(Recurso::ArmaBronce, 15_000)) && carros.contains(&(Recurso::CarroGuerra, 15_000)) && carros.contains(&(Recurso::ArmaduraBronce, 15_000)));
-        // Jinetes asirios (banda 1: 4 de oro + 1 caballo): 9 por soldado, 20 soldados.
         assert_eq!(oro(Tropa::JinetesAsirios, 20), Some(180_000));
     }
 
     #[test]
     fn el_sueldo_del_dia_es_un_cuarto_del_precio_por_soldado_y_banda_y_se_reparte_por_minutos() {
         let r = r();
-        // 1.440 minutos suman justo el día: 18 hacheros ligeros (banda 1: 1 de oro al día) y 16 espartiatas (banda 5: 20 al día).
         let guarnicion = || [(Tropa::HacherosLigeros, 18), (Tropa::Espartiatas, 16)].into_iter();
         assert_eq!((0..1_440).map(|m| sueldo_del_minuto(&r, guarnicion(), m)).sum::<Mil>(), (18 + 16 * 20) * 1_000);
-        // Un soldado suelto de banda 2 (2,5 al día) tampoco cobra 0 por redondeo, y la guarnición vacía no cobra nada.
         assert_eq!((0..1_440).map(|m| sueldo_del_minuto(&r, [(Tropa::Arqueros, 1)].into_iter(), m)).sum::<Mil>(), 2_500);
         assert_eq!(sueldo_del_minuto(&r, std::iter::empty(), 7), 0);
     }
@@ -400,7 +337,6 @@ mod pruebas {
         let r = r();
         let normal = costo(&r, r.tropas.tropa(Tropa::EspadachinesBronce), 18, UNO);
         let leva = costo(&r, r.tropas.tropa(Tropa::EspadachinesBronce), 18, 700_000);
-        // 2 armas de bronce + 1 armadura intermedia por soldado, 18 soldados: 36 y 18; con 0,7: 25,2 y 12,6. Oro: banda 2 → 10 × 18 = 180, intacto.
         assert!(normal.contains(&(Recurso::ArmaBronce, 36_000)) && normal.contains(&(Recurso::ArmaduraIntermedia, 18_000)));
         assert!(leva.contains(&(Recurso::ArmaBronce, 25_200)) && leva.contains(&(Recurso::ArmaduraIntermedia, 12_600)));
         assert!(normal.contains(&(Recurso::Oro, 180_000)) && leva.contains(&(Recurso::Oro, 180_000)), "no se conscribe moneda");
@@ -433,7 +369,6 @@ mod pruebas {
         let mut en_obra = mundo.edificios.clone();
         en_obra[1].estado = Estado::EnConstruccion;
         assert!(!edificio_basta(lanceros, &en_obra), "un barracón en obra no recluta");
-        // Los carros de guerra piden Caballerizas de nivel 2.
         let carros = r.tropas.tropa(Tropa::CarrosGuerra);
         assert!(edificio_basta(carros, &mundo.edificios));
         let mut bajo = mundo.edificios;
@@ -444,11 +379,11 @@ mod pruebas {
     #[test]
     fn la_poblacion_sale_de_la_clase_del_escalon() {
         let mut m = mundo();
-        reclutar_de(&mut m, Tropa::HacherosLigeros).unwrap(); // escalón 2: 18 campesinos
+        reclutar_de(&mut m, Tropa::HacherosLigeros).unwrap();
         assert_eq!((m.poblacion.pesants, m.poblacion.artesanos, m.poblacion.nobleza), (200 - 18, 100, 50));
-        reclutar_de(&mut m, Tropa::HacherosArmados).unwrap(); // escalón 3: 15 artesanos
+        reclutar_de(&mut m, Tropa::HacherosArmados).unwrap();
         assert_eq!(m.poblacion.artesanos, 100 - 15);
-        reclutar_de(&mut m, Tropa::CarrosGuerra).unwrap(); // escalón 4: 15 nobles
+        reclutar_de(&mut m, Tropa::CarrosGuerra).unwrap();
         assert_eq!(m.poblacion.nobleza, 50 - 15);
     }
 
@@ -485,14 +420,12 @@ mod pruebas {
         let mut m = mundo();
         reclutar_de(&mut m, Tropa::MiliciaLanceros).unwrap();
         m.heroe.escuadra_mut(77).unwrap().cantidad = 5;
-        // En una columna: solo con la columna a la puerta (a 1 o menos del borde del campamento).
         m.heroe.escuadra_mut(77).unwrap().contenedor = Contenedor::Ejercito(9);
         assert_eq!(reclutar_de(&mut m, Tropa::MiliciaLanceros), Err(ErrorReclutamiento::YaLaTienesFuera(Contenedor::Ejercito(9))), "la columna ni existe");
         m.columnas = vec![(9, 1_001)];
         assert!(matches!(reclutar_de(&mut m, Tropa::MiliciaLanceros), Err(ErrorReclutamiento::YaLaTienesFuera(_))));
         m.columnas = vec![(9, 1_000)];
         assert_eq!(reclutar_de(&mut m, Tropa::MiliciaLanceros).map(|x| x.cantidad), Ok(20), "con la columna a la puerta sí");
-        // En escolta o fuera del mundo: nunca. En el campamento de otra residencia: tampoco.
         m.heroe.escuadra_mut(77).unwrap().cantidad = 5;
         for c in [Contenedor::Escolta(3), Contenedor::Fuera] {
             m.heroe.escuadra_mut(77).unwrap().contenedor = c;
@@ -509,7 +442,6 @@ mod pruebas {
         m.permiso = Permiso::SoloReponer;
         m.reside = false;
         assert_eq!(reclutar_de(&mut m, Tropa::MiliciaLanceros), Err(ErrorReclutamiento::SoloReponer));
-        // Su columna a la puerta sí se repone.
         let mut e = Escuadra::nueva(&r(), 50, 1, Tropa::MiliciaLanceros, 10, None, 0);
         e.contenedor = Contenedor::Ejercito(9);
         m.heroe.escuadras.push(e);
@@ -521,20 +453,16 @@ mod pruebas {
 
     #[test]
     fn las_condiciones_en_su_orden() {
-        // 1. Tecnología (antes que el pool, el edificio o el coste).
         let mut m = mundo();
         m.adoptada = false;
         m.disponibles = [0; 3];
         assert_eq!(reclutar_de(&mut m, Tropa::ArquerosCompuesto), Err(ErrorReclutamiento::SinTecnologia));
-        // 2. Pool de población.
         m.adoptada = true;
         assert_eq!(reclutar_de(&mut m, Tropa::MiliciaLanceros), Err(ErrorReclutamiento::SinPoblacion { origen: Origen::Pesants, hacen_falta: 25, disponibles: 0 }));
-        // 3. Edificio y nivel (la Galería es de nivel 1 y el arco compuesto pide 3; no hay otro con más).
         m.disponibles = [200, 100, 50];
         assert_eq!(reclutar_de(&mut m, Tropa::ArquerosCompuesto), Err(ErrorReclutamiento::SinEdificio));
         m.edificios.retain(|e| e.tipo != Tipo::Barracon);
         assert_eq!(reclutar_de(&mut m, Tropa::LancerosMimbre), Err(ErrorReclutamiento::SinEdificio), "sin Barracón no se recluta lo suyo");
-        // 4. Coste.
         let mut m = mundo();
         m.almacen.poner(Recurso::Oro, 10_000);
         assert_eq!(reclutar_de(&mut m, Tropa::LancerosMimbre), Err(ErrorReclutamiento::SinRecursos));
@@ -548,7 +476,6 @@ mod pruebas {
         let r = r();
         assert_eq!(reserva_de_trigo(&r, 17_000), 136_000);
         assert_eq!(reserva_de_trigo(&r, 0), 0, "con el trigo pausado y sin guarnición no hay reserva de trigo");
-        // 2026-12-02 (decisión del autor): la tropa nueva va a la base del héroe y no come de la plaza; sin trigo se recluta igual.
         let mut m = mundo();
         m.almacen.quitar(Recurso::Trigo, m.almacen.cantidad(Recurso::Trigo));
         assert!(reclutar_de(&mut m, Tropa::MiliciaLanceros).is_ok());

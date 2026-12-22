@@ -1,21 +1,3 @@
-//! La Armería y los consumibles del héroe dentro del núcleo (Heroe_Y_Tropa §4.6; entradas 70, 73 y 77): `comprar_objeto`, `vender_objeto`, `forjar_objeto`, `usar_objeto` y
-//! `configurar_forja`. Las reglas son del crate `objetos` (`tienda::comprar`, `tienda::vender`, `forja::forjar`, `forja::impuesto`, `consumible::usar` y `entregar`, que no cambian
-//! nada si rechazan); aquí están dónde se puede (D1 y D2), el grupo de quien forja, las monedas, los materiales del almacén personal y del carro, el fondo de la plaza, el efecto
-//! de lo usado, los rechazos y los hechos.
-//!
-//! - **Comprar, vender y forjar** (D1; la forja, en cualquier plaza desde el 2026-11-12): dentro de cualquier plaza con la Armería activa; el metal lo abre la
-//!   tecnología de la Facción **de esa plaza**. Pagan y cobran las monedas del héroe.
-//! - **Forjar** (2026-11-12): la misma Facción, siempre y a la base; cada grupo de fuera de la puerta, si la plaza le abrió su forja, con su recargo. Los tiers III a V
-//!   piden su Era del mundo. El plano y los crisoles salen de su mochila. Los materiales, en la plaza donde reside, de su almacén personal y lo que falte del carro; en cualquier
-//!   otra, del carro con el que entró ([`Nucleo::carro_dentro`]). El impuesto sale de sus monedas y entra en el fondo de la plaza. La calidad sale del generador del estado y la
-//!   pieza lleva `obj-N` del contador de ids del estado, que solo se gasta si la forja se acepta. Todo o nada.
-//! - **La tienda de los campamentos de mercenarios** (2026-11-19): todos tienen una Armería de nivel 1 en la que se compra y se vende como en una plaza, pero sin Facción no
-//!   abren ningún metal: venden lo que no pide tecnología (el tier I y las monturas). No se forja.
-//! - **Configurar la forja**: el Tesorero o el Gobernador, residente y dentro, abre o cierra la forja a un grupo de fuera con un recargo de `OBJETOS.forja.recargosPct`.
-//! - **Usar** (D2): donde se equipa. Una medalla de tropa, sobre una escuadra suya que no esté en el nivel máximo, sin el bonus de Ejército permanente (lo que sobra
-//!   al llegar al máximo se pierde); una del héroe, su porcentaje de lo que pide su nivel para el siguiente; el cofre, una montura que llega como lo que llega sin pedirlo (D17 y
-//!   D22: a la mochila, si no cabe al almacén de objetos y si tampoco se pierde).
-
 use super::a_mano::quitar;
 use super::equipo::rechazo_de_inventario;
 use super::*;
@@ -68,7 +50,6 @@ fn rechazo_de_uso(e: ErrorUso) -> (&'static str, &'static str) {
     }
 }
 
-/// La escuadra del héroe que recibe una medalla de tropa (Objetos_Del_Heroe §3.5): suya y por debajo del nivel máximo. Se mira antes de gastar la medalla.
 fn escuadra_para_medalla(r: &militar::Reglas, h: &Heroe, escuadra: Option<u64>) -> Result<u64, (&'static str, &'static str)> {
     let e = escuadra.and_then(|id| h.escuadra(id)).ok_or((rechazos::ESCUADRA_AJENA, "una medalla de tropa se usa sobre una escuadra tuya"))?;
     if e.nivel >= r.militar.nivel_maximo {
@@ -77,7 +58,6 @@ fn escuadra_para_medalla(r: &militar::Reglas, h: &Heroe, escuadra: Option<u64>) 
     Ok(e.id)
 }
 
-/// Dónde está la tienda en la que compra o vende el héroe.
 #[derive(Clone, Copy)]
 enum Tienda {
     Plaza(u64),
@@ -85,7 +65,6 @@ enum Tienda {
 }
 
 impl Tienda {
-    /// El dato del hecho: `plaza` o `campamento`.
     fn dato(self) -> (&'static str, i64) {
         match self {
             Tienda::Plaza(p) => ("plaza", p as i64),
@@ -103,7 +82,6 @@ impl Nucleo {
         match &p.comando {
             Comando::ComprarObjeto { heroe, objeto } => {
                 let tienda = self.tienda_donde_esta(p, *heroe)?;
-                // El metal lo abre la Facción de la plaza; un campamento de mercenarios no tiene Facción: solo lo que no pide tecnología (2026-11-19).
                 let faccion = match tienda {
                     Tienda::Plaza(plaza) => Some(self.estado.asentamientos[&plaza].faccion),
                     Tienda::Campamento(_) => None,
@@ -129,7 +107,6 @@ impl Nucleo {
                 let plaza = self.armeria_donde_esta(p, *heroe)?;
                 let a = &self.estado.asentamientos[&plaza];
                 let (faccion, aqui) = (a.faccion, Residencia::Asentamiento(plaza as u32));
-                // Heroe_Y_Tropa §4.6: la misma Facción, siempre y a la base; cada grupo de fuera, si la plaza le abrió su forja, con su recargo.
                 let recargo = match grupo_de_puerta(&self.estado.politica.relaciones, self.heroe(*heroe).expect("existe").faccion, faccion) {
                     GrupoDePuerta::Propia => 0,
                     GrupoDePuerta::De(g) => match a.forja.de(g) {
@@ -137,13 +114,11 @@ impl Nucleo {
                         AperturaForja { abierta: false, .. } => return Err(rechazo((rechazos::FORJA_CERRADA, "la forja de esta plaza está cerrada a tu grupo"))),
                     },
                 };
-                // El carro que trajo (la columna con la que entró o, en su residencia, la que conserva o el carro sin columna); sin él, `None`.
                 let carro = self.carro_dentro(*heroe, aqui).ok().map(|(columna, _)| columna);
                 let (id, era, hn) = (self.estado.siguiente_id, self.orden_era(), self.heroe(*heroe).expect("existe"));
                 let en_su_residencia = hn.heroe.residencia == Some(aqui);
                 let (mut mochila, mut rng) = (hn.heroe.mochila.clone(), self.estado.rng.clone());
                 let (materiales, calidad) = forjar(&mut mochila, cat, objeto, id, era, &mut rng, |tec| self.estado.tiene_tecnologia(faccion, tec)).map_err(|e| rechazo(rechazo_de_forja(e)))?;
-                // Los materiales de las recetas son recursos del motor (lo comprueba `pruebas::los_materiales_de_las_recetas_son_recursos_del_motor`), en unidades.
                 let materiales: Vec<(Recurso, Mil)> = materiales.iter().map(|(r, n)| (Recurso::desde_nombre(r).expect("un material de receta es un recurso del motor"), n * UNIDAD)).collect();
                 let en_el_carro = |r| match carro {
                     Some(Some(c)) => de(&self.estado.ejercitos[&c].columna.carga, r),
@@ -166,7 +141,6 @@ impl Nucleo {
                 asentamientos.get_mut(&plaza).expect("existe").forja.fondo += impuesto;
                 let hn = militar.heroes.get_mut(heroe).expect("existe");
                 (hn.heroe.mochila, hn.heroe.monedas) = (mochila, hn.heroe.monedas - impuesto);
-                // Primero del almacén personal y lo que falte, del carro.
                 for (r, n) in materiales {
                     let de_casa = if en_su_residencia { n.min(de(&hn.almacen_personal, r)) } else { 0 };
                     quitar(&mut hn.almacen_personal, r, de_casa);
@@ -243,19 +217,15 @@ impl Nucleo {
         Ok(())
     }
 
-    /// ¿Tiene la plaza una Armería activa?
     fn con_armeria(&self, plaza: u64) -> bool {
         self.estado.asentamientos.get(&plaza).is_some_and(|a| a.economia.edificios.activos(Edificio::Armeria) > 0)
     }
 
-    /// Una adopción de `faccion` cambia los metales de sus Armerías (Proyecciones_Y_Autorizacion §6.3): toca sus plazas con la Armería activa, para que lleguen también a quien está dentro de una
-    /// de ellas sin ser de su Facción (la plaza ajena vista desde dentro solo se vuelve a mandar cuando cambia su versión).
     pub(super) fn tocar_armerias_de(&mut self, faccion: u32) {
         let plazas: Vec<u64> = self.estado.asentamientos.values().filter(|a| a.faccion == faccion).map(|a| a.id).filter(|&a| self.con_armeria(a)).collect();
         self.tr.tocar_todos(Clase::Asentamiento, plazas);
     }
 
-    /// D1: la tienda y la forja de la Armería, dentro de una plaza que la tenga activa. Devuelve la plaza.
     fn armeria_donde_esta(&self, p: &Peticion, heroe: u64) -> Result<u64, Respuesta> {
         self.autorizar_heroe(p, heroe, false)?;
         match self.heroe(heroe).expect("existe").heroe.presencia.ubicacion {
@@ -264,8 +234,6 @@ impl Nucleo {
         }
     }
 
-    /// La tienda de la Armería (comprar y vender): dentro de una plaza con la Armería activa o, desde el 2026-11-19, dentro de cualquier campamento de mercenarios, que tiene
-    /// la suya de nivel 1 (solo tienda: no se forja).
     fn tienda_donde_esta(&self, p: &Peticion, heroe: u64) -> Result<Tienda, Respuesta> {
         self.autorizar_heroe(p, heroe, false)?;
         match self.heroe(heroe).expect("existe").heroe.presencia.ubicacion {
@@ -274,7 +242,6 @@ impl Nucleo {
         }
     }
 
-    /// Un hecho del héroe con el id del catálogo del objeto (`objeto`, un texto) y lo demás que lleve.
     fn hecho_de_objeto(&mut self, t: Instante, codigo: &'static str, datos: Vec<(&'static str, i64)>, objeto: &str, mut valores: Vec<(&'static str, Dato)>) {
         valores.insert(0, ("objeto", Dato::Texto(objeto.to_owned())));
         self.tr.emitir(&self.estado, EventoNucleo { valores, ..EventoNucleo::nuevo(codigo, t, datos) });
@@ -283,9 +250,6 @@ impl Nucleo {
 
 #[cfg(test)]
 mod pruebas {
-    //! Cada orden por su camino bueno y por cada rechazo, sobre un núcleo sin mundo con una plaza a mano (la 50, de la Facción 1, con su Armería activa) y lo que hace falta
-    //! metido a mano en la mochila y en el almacén personal: ninguna orden da aún planos, crisoles ni consumibles. Las reglas de cada pieza las prueba el crate `objetos`; las
-    //! órdenes de punta a punta, `tests/heroes.rs`.
     use super::*;
     use crate::estado::{Asentamiento, Forja};
     use crate::Relacion;
@@ -305,12 +269,9 @@ mod pruebas {
 
     const HEROE: u64 = 7;
     const PLAZA: u64 = 50;
-    /// La Facción de la plaza; el héroe es de la 2 (D1: el metal lo abre la de la plaza).
     const FACCION: u32 = 1;
     const ESCUADRA: u64 = 20;
 
-    /// Un héroe de la Facción 2 que reside dentro de la plaza 50 (Facción 1, con la Armería activa y su forja abierta a los neutrales, con el recargo de partida, +100 %), con esas
-    /// piezas en su mochila, de la casilla 0 en adelante.
     fn nucleo(semilla: u64, piezas: &[(&str, u32)]) -> Nucleo {
         let reglas = Reglas::default();
         let rutas = Arc::new(Rutas::desde_grafo(&GrafoNavegacion::default()));
@@ -340,12 +301,10 @@ mod pruebas {
         Forja::de_partida(&n.estado.reglas.economia.militar.objetos.forja)
     }
 
-    /// El mundo en la Era de ese `orden`.
     fn en_la_era(n: &mut Nucleo, orden: u32) {
         n.estado.tecnologia.era = n.estado.reglas.economia.tecnologia.eras.iter().position(|e| e.orden == orden).unwrap() as u8;
     }
 
-    /// Una orden de la administración, aceptada.
     fn admin(n: &mut Nucleo, c: Comando) {
         static ID: AtomicU64 = AtomicU64::new(0);
         let r = n.aplicar_en(0, Peticion::nueva("admin", &format!("a{}", ID.fetch_add(1, Ordering::Relaxed)), c).de_admin());
@@ -360,7 +319,6 @@ mod pruebas {
         n.fijar_tecnologias(0, faccion, &tecnologias.iter().map(|t| t.to_string()).collect::<Vec<_>>()).unwrap();
     }
 
-    /// La orden de ana: `Ok` si se acepta; si se rechaza, el código, y el estado queda como estaba.
     fn orden(n: &mut Nucleo, c: Comando) -> Result<(), &'static str> {
         static ID: AtomicU64 = AtomicU64::new(0);
         let (hash, version) = (n.hash_estado(), n.version());
@@ -402,13 +360,11 @@ mod pruebas {
         Comando::UsarObjeto { heroe: HEROE, casilla, escuadra }
     }
 
-    /// Los materiales de la receta de `objeto`, en milésimas de recurso.
     fn receta(n: &Nucleo, objeto: &str) -> Vec<(Recurso, Mil)> {
         let (Tipo::Arma { combate, .. } | Tipo::Armadura { combate, .. }) = &n.estado.reglas.economia.militar.objetos.objetos[objeto].tipo else { panic!("arma o armadura") };
         combate.forja.as_ref().unwrap().materiales.iter().map(|(r, x)| (Recurso::desde_nombre(r).unwrap(), x * UNIDAD)).collect()
     }
 
-    /// Lo que pide la forja de `objeto` en su residencia: el plano y los crisoles en la mochila (los da `nucleo`) y los materiales en el almacén personal.
     fn con_materiales(n: &mut Nucleo, objeto: &str) {
         for (r, x) in receta(n, objeto) {
             comercio::sumar(&mut heroe(n).almacen_personal, r, x);
@@ -451,7 +407,6 @@ mod pruebas {
         heroe(&mut n).heroe.monedas = 10_000;
         heroe(&mut n).heroe.mochila.capacidad = 2;
         assert_eq!(orden(&mut n, comprar("dagas_cobre")), Err(rechazos::MOCHILA_LLENA), "sin cobrar (D17)");
-        // Sin Armería activa, o fuera de una plaza y de un campamento de mercenarios, no hay tienda.
         heroe(&mut n).heroe.presencia.ubicacion = Ubicacion::Pueblo(0);
         assert_eq!(orden(&mut n, comprar("montura_tiro")), Err(rechazos::ARMERIA_SIN_ARMERIA));
         heroe(&mut n).heroe.presencia.ubicacion = Ubicacion::Asentamiento(PLAZA as u32);
@@ -525,7 +480,6 @@ mod pruebas {
         forja(&mut n).neutrales.abierta = false;
         assert_eq!(orden(&mut n, forjar("dagas_cobre")), Err(rechazos::FORJA_CERRADA));
         forja(&mut n).neutrales.abierta = true;
-        // De visita en la plaza y sin carro, su almacén personal no está a mano; en un campamento no hay Armería.
         heroe(&mut n).heroe.residencia = Some(Residencia::Campamento(0));
         assert_eq!(orden(&mut n, forjar("dagas_cobre")), Err(rechazos::FORJA_SIN_MATERIALES));
         heroe(&mut n).heroe.presencia.ubicacion = Ubicacion::Mercenarios(0);
@@ -550,22 +504,18 @@ mod pruebas {
             assert_eq!(antes.0 - monedas, fondo - antes.1, "lo que paga entra en el fondo");
             hechos(n, "heroe.objeto_forjado").last().unwrap().dato("impuesto").unwrap()
         };
-        // De partida, cerrada a los tres grupos de fuera: la Facción 2, sin relación, es neutral.
         assert_eq!(orden(&mut n, forjar("dagas_cobre")), Err(rechazos::FORJA_CERRADA));
         for (recargo, impuesto) in [(0, 100), (100, 200), (200, 300), (500, 600)] {
             forja(&mut n).neutrales = AperturaForja { abierta: true, recargo_pct: recargo };
             assert_eq!(cobrado(&mut n), impuesto, "neutrales con +{recargo} %");
         }
-        // Aliada: lo que diga el grupo de los aliados, no el de los neutrales.
         admin(&mut n, Comando::FijarRelacion { a: FACCION, b: 2, relacion: Some(Relacion::Alianza) });
         assert_eq!(orden(&mut n, forjar("dagas_cobre")), Err(rechazos::FORJA_CERRADA));
         forja(&mut n).aliados = AperturaForja { abierta: true, recargo_pct: 0 };
         assert_eq!(cobrado(&mut n), 100);
-        // La misma Facción: a la base aunque los tres grupos estén cerrados.
         *forja(&mut n) = Forja { fondo: forja(&mut n).fondo, ..de_partida(&n) };
         heroe(&mut n).faccion = Some(FACCION);
         assert_eq!(cobrado(&mut n), 100);
-        // Sin Facción, neutral.
         heroe(&mut n).faccion = None;
         assert_eq!(orden(&mut n, forjar("dagas_cobre")), Err(rechazos::FORJA_CERRADA));
         forja(&mut n).neutrales = AperturaForja { abierta: true, recargo_pct: 500 };
@@ -624,7 +574,6 @@ mod pruebas {
         assert_eq!(*forja(&mut n), Forja { aliados: AperturaForja { abierta: false, recargo_pct: 200 }, neutrales: AperturaForja { abierta: true, recargo_pct: 100 }, enemigos: AperturaForja { abierta: true, recargo_pct: 500 }, fondo: 0 });
         let r = n.aplicar_en(0, Peticion::nueva("ana", "igual", configurar(politica::Grupo::Enemigos, true, 500)));
         assert_eq!(r.resultado, Resultado::SinCambios);
-        // Fuera de la plaza el cargo no se ejerce.
         heroe(&mut n).heroe.presencia.ubicacion = Ubicacion::Pueblo(3);
         assert_eq!(orden(&mut n, configurar(politica::Grupo::Neutrales, false, 0)), Err(rechazos::NO_AUTORIZADO));
     }
@@ -655,7 +604,6 @@ mod pruebas {
         abrir(&mut n, FACCION, &["metalurgia_cobre", "aleacion_bronce"]);
         let interior = crate::proyeccion::interior::asentamiento(&n, PLAZA).unwrap();
         assert_eq!((&interior.forja, interior.metales_armeria), (&esperada, vec!["bronce".to_owned(), "cobre".to_owned(), "inicio".to_owned(), "recluta".to_owned()]));
-        // Sin Armería activa, ningún metal.
         n.estado.asentamientos.get_mut(&PLAZA).unwrap().economia.edificios.last_mut().unwrap().estado = EstadoEdificio::EnConstruccion;
         let dentro = crate::proyeccion::vista::plaza_desde_dentro(&n, PLAZA);
         assert!(!dentro.armeria_activa && dentro.metales_armeria.is_empty() && dentro.forja == esperada);
@@ -676,7 +624,6 @@ mod pruebas {
         let mut n = nucleo(1, &[("plano_2", 2), ("crisol", 4)]);
         abrir(&mut n, FACCION, &["metalurgia_cobre"]);
         let (primero, x) = receta(&n, "dagas_cobre")[0];
-        // En su residencia: lo que no hay en el almacén personal sale del carro que trajo.
         con_materiales(&mut n, "dagas_cobre");
         let hn = heroe(&mut n);
         quitar(&mut hn.almacen_personal, primero, x / 2);
@@ -684,7 +631,6 @@ mod pruebas {
         assert_eq!(orden(&mut n, forjar("dagas_cobre")), Ok(()));
         let hn = heroe(&mut n);
         assert_eq!((hn.almacen_personal.get(&primero), de(&hn.carro, primero)), (None, x / 2), "primero el almacén personal y lo que falta, del carro");
-        // De visita en una plaza ajena con su Armería, solo del carro de la columna con la que entró: el almacén personal se queda en casa.
         hn.carro.clear();
         hn.heroe.residencia = Some(Residencia::Campamento(0));
         let mr = n.estado.reglas.economia.militar.clone();
@@ -734,17 +680,14 @@ mod pruebas {
         assert_eq!(heroe(&mut n).heroe.escuadra(ESCUADRA).unwrap().experiencia, 50_000, "sin el 10 % de Ejército permanente");
         let e = &hechos(&n, "heroe.objeto_usado")[0];
         assert_eq!((texto(e, "objeto"), e.dato("escuadra")), ("medalla_tropa_grande", Some(ESCUADRA as i64)));
-        // Cruza el nivel 5 (185) y cuenta una veterana, como en combate.
         heroe(&mut n).heroe.escuadra_mut(ESCUADRA).unwrap().experiencia = 180_000;
         assert_eq!(orden(&mut n, usar(1, Some(ESCUADRA))), Ok(()));
         let x = heroe(&mut n).heroe.escuadra(ESCUADRA).unwrap().clone();
         assert_eq!((x.nivel, x.experiencia, n.tecnologia().contador(Contador::EscuadrasVeteranas)), (5, 185_000, 1));
-        // Ajena o en el nivel máximo: la medalla no se gasta.
         assert_eq!(orden(&mut n, usar(0, None)), Err(rechazos::ESCUADRA_AJENA));
         assert_eq!(orden(&mut n, usar(0, Some(99))), Err(rechazos::ESCUADRA_AJENA));
         heroe(&mut n).heroe.escuadra_mut(ESCUADRA).unwrap().nivel = 10;
         assert_eq!(orden(&mut n, usar(0, Some(ESCUADRA))), Err(rechazos::ESCUADRA_NIVEL_MAXIMO));
-        // A un paso del máximo, lo que sobra se pierde: llega al 10 y no pasa.
         let e = heroe(&mut n).heroe.escuadra_mut(ESCUADRA).unwrap();
         (e.nivel, e.experiencia) = (9, 1_374_000);
         assert_eq!(orden(&mut n, usar(0, Some(ESCUADRA))), Ok(()));

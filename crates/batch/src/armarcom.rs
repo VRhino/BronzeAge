@@ -1,5 +1,3 @@
-//! Monta el `Informe` del sistema «economía y comercio» con lo medido en la simulación de plazas que comercian sobre el núcleo.
-
 use crate::armar::{hex, hoy, max, metrica, min, parametro, r3, serie, INFO};
 use crate::armarpob::{mediana, pct, percentil};
 use crate::comida;
@@ -17,18 +15,14 @@ use std::time::Duration;
 
 const MIN: f64 = 60_000.0;
 const DIA: f64 = 1_440.0 * MIN;
-/// 1 unidad = 1.000 milésimas.
 const U: f64 = 1_000.0;
 
-/// Todo lo medido, listo para montar.
 pub struct Entrada<'a> {
     pub c: &'a Cargado,
     pub geo: &'a Geo,
     pub e: &'a EscenarioComercio,
     pub corrida: &'a Corrida,
-    /// La misma corrida sin comercio (solo funda y asciende), para medir lo que cuesta.
     pub control: Option<&'a Corrida>,
-    /// (misma semilla ⇒ misma huella, reloj a pasos ⇒ misma huella que el acelerado).
     pub determinismo: Option<(bool, bool)>,
     pub pared_total: Duration,
 }
@@ -101,8 +95,6 @@ fn parametros(x: &Entrada) -> Vec<informe::Parametro> {
     ]
 }
 
-// ───────────────────────────── Ayudas ─────────────────────────────
-
 fn n_hecho(x: &Entrada, codigo: &str) -> f64 {
     x.corrida.vigia.n(codigo) as f64
 }
@@ -123,9 +115,6 @@ fn dia_de(t: i64) -> usize {
     (t as f64 / DIA) as usize
 }
 
-// ───────────────────────────── Métricas ─────────────────────────────
-
-/// Cuántas plazas llegaron a tener Mercado y flota.
 fn arranque(x: &Entrada) -> Vec<Metrica> {
     let (c, e) = (x.corrida, x.corrida.nucleo.estado());
     let vivas = e.asentamientos.len();
@@ -172,7 +161,6 @@ fn trueques(x: &Entrada) -> Vec<Metrica> {
 fn caravanas(x: &Entrada) -> Vec<Metrica> {
     let (c, v) = (x.corrida, &x.corrida.vigia);
     let e = c.nucleo.estado();
-    // El precio del buey sale de las reglas (era un 12 escrito a mano).
     let oro_buey = e.reglas.economia.comercio.flota.buey.costo.iter().find(|(r, _)| *r == Recurso::Oro).map_or(0, |&(_, n)| n) as f64 / U;
     let lanzadas = n_hecho(x, "comercio.caravana_sale");
     let en_ruta = e.comercio.flota.iter().filter(|k| k.tipo == comercio::caravana::TipoCaravana::Comercial && matches!(k.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando | EstadoCaravana::Preparando)).count();
@@ -253,8 +241,6 @@ fn red(x: &Entrada) -> Vec<Metrica> {
     ]
 }
 
-/// Para cada par de plazas con varios viajes de ida (en cualquier sentido), razón entre el más corto y el más largo. Con `con_peaje` solo
-/// cuentan los viajes que pagaron peaje; sin él, solo los pares en los que ninguno lo pagó.
 fn aceleracion(x: &Entrada, con_peaje: bool) -> Option<f64> {
     let par = |y: &Viaje| (y.origen.min(y.destino), y.origen.max(y.destino));
     let mut por_par: BTreeMap<(u64, u64), Vec<i64>> = BTreeMap::new();
@@ -303,10 +289,7 @@ fn pueblos(x: &Entrada) -> Vec<Metrica> {
         v.pueblos_completados.values().map(|&t| base * (c.nucleo.ahora() - t) as f64 / MIN).sum()
     };
     let sacado = v.acarreo_sacado as f64;
-    // La solvencia del nivel siguiente es una advertencia desde el 2026-11-10 (ya no bloquea la subida): cuántas plazas la tienen al final.
     let insolvente = e.asentamientos.values().filter(|a| !a.economia.aviso_solvencia.0.is_empty()).count() as f64;
-    // Lo que el acarreo cuenta hoy en la solvencia del ascenso (C2): la media por minuto de lo que ingresó en las madres en las últimas 24 h, frente a la
-    // producción nominal de los pueblos activos (lo que contaba antes de C2).
     let hora_fin = c.nucleo.ahora().div_euclid(60 * MIN as i64);
     let en_ventana: f64 = e.asentamientos.values().flat_map(|a| a.economia.ingresos_acarreo.iter()).filter(|i| i.hora > hora_fin - asentamiento::pueblos::HORAS_VENTANA).map(|i| i.cantidad as f64).sum::<f64>() / (asentamiento::pueblos::HORAS_VENTANA as f64 * 60.0);
     let nominal_hoy: f64 = {
@@ -337,7 +320,6 @@ fn pueblos(x: &Entrada) -> Vec<Metrica> {
     ]
 }
 
-/// 5I (5C-2): el multiplicador del mantenimiento por la distancia a la capital de las plazas que no son su capital, al final.
 fn multiplicador_distancia(x: &Entrada) -> Metrica {
     let (n, e) = (&x.corrida.nucleo, x.corrida.nucleo.estado());
     let escala = e.reglas.economia.datos.mantenimiento.escala_distancia.max(1) as f64;
@@ -392,8 +374,6 @@ fn determinismo(x: &Entrada) -> Vec<Metrica> {
         metrica("determinismo_normal", "Determinismo del reloj a pasos frente al acelerado", "1 = igual", (Some(1.0), Some(1.0)), x.determinismo.map(|d| d.1 as u8 as f64), "Reloj_Y_Eventos §1 (el reloj de pared no entra en el estado)", "El mismo escenario reducido avanzando el núcleo cada 7 minutos de mundo (modo normal) en lugar de saltar de orden en orden (modo acelerado)."),
     ]
 }
-
-// ───────────────────────────── Gráficos y mapa ─────────────────────────────
 
 fn por_dia(instantes: impl Iterator<Item = i64>, dias: u32) -> Vec<(f64, f64)> {
     let mut cubos = vec![0.0; dias as usize + 1];
@@ -530,7 +510,6 @@ fn grafico_flota(x: &Entrada) -> Grafico {
     }
 }
 
-/// Polilínea de una ruta: sus aristas encadenadas (las contiguas comparten extremo).
 fn polilinea(aristas: &[comercio::red_caminos::Arista]) -> Vec<Punto> {
     let p = |a: (i64, i64)| Punto { x: a.0 as f64, y: a.1 as f64 };
     let mut l: Vec<Punto> = Vec::new();
@@ -578,8 +557,6 @@ fn mapa(x: &Entrada) -> Mapa {
     Mapa { ancho: u(x.geo.ancho), alto: u(x.geo.alto), fondo: fondo::fondo(&x.c.mundo), capas }
 }
 
-/// Anomalías automáticas: solo violaciones de invariante y de determinismo. Por prefijo, como el militar: con la lista a mano se quedaban fuera `inv_fracciones` e
-/// `inv_fines` (revisión del motor, 2026-11-29).
 fn anomalias(metricas: &[Metrica]) -> Vec<Anomalia> {
     metricas
         .iter()

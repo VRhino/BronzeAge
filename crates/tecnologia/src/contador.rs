@@ -1,38 +1,14 @@
-//! Los 37 contadores de los logros del servidor (TA §2.1) y de qué vía sale cada uno. Decisión técnica 3 del plan: **se cuentan en origen**, tipados,
-//! sin reparsear los hechos de la versión; el núcleo llama a estas funciones donde ocurre el hecho (6B) y suma el [`Delta`] con
-//! [`crate::EstadoTecnologia::aplicar`]. Las vías de un solo contador (la caravana capturada o interceptada, el campamento de bandidos destruido, el
-//! animal comprado, el encuentro en campo abierto) son `Delta::uno`; las de varios tienen su función.
-//!
-//! | Contador | Vía |
-//! |---|---|
-//! | `extraido.*` | [`de_extraccion`]: lo que sale del nodo, en plazas **y pueblos** (decisión 4, D17) |
-//! | `fabricado.*` | [`de_fabricacion`]: las cuatro recetas de bronce |
-//! | `batallas.libradas`, `.conHoplitas` | [`combate_resuelto`]; [`batalla_unity`] |
-//! | `batallas.campoAbierto` | `Delta::uno` por encuentro; [`batalla_unity`] |
-//! | `asedios.*`, `conquistas.conMurallaCompleta` | [`asedio`]; [`batalla_unity`] (nunca de `batalla.aplicada`, D18) |
-//! | `caravanas.destruidasOCapturadas`, `bandidos.campamentosDestruidos` | `Delta::uno`; [`batalla_unity`] |
-//! | `animales.comprados` | `Delta::uno` |
-//! | `reclutados.*` | [`reclutamiento`]: en una plaza (reponer incluido) **y en un campamento de mercenarios** (Q4 del autor) |
-//! | `plazasEnNivel.N`, `caminos.compartidos` | récord, no suma: [`crate::EstadoTecnologia::subir_record`] |
-//! | `batallas.conTresHeroes`, `.ganadasEnInferioridad`, `.campoAbiertoConCaballeria`, `.armasCombinadas`, `.contraCoalicion`, `.conRey`, `.campoAbiertoConCaballeriaElite`, `escuadras.eliteDestruidas` | [`de_batalla`], con un [`ResumenBatalla`] |
-//! | `persecuciones.deCaballeria` | [`persecucion`], con el bando atacante |
-//! | `escuadras.veteranas` | la experiencia de la escuadra (lo cuenta el núcleo) |
-//! | `comercio.entreFacciones` | la mercancía que acuña entre Facciones distintas (lo cuenta el núcleo, desde que empieza la Era de su logro) |
-
 use crate::FaccionId;
 use asentamiento::{Recurso, Tipo};
 use std::collections::BTreeSet;
 
 macro_rules! contadores {
     ($($v:ident = $n:literal),+ $(,)?) => {
-        /// Un contador del servidor (el `ContadorLogro` del TS). El orden del enum es el índice de los arrays del estado.
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         pub enum Contador { $($v),+ }
         impl Contador {
-            /// Cuántos hay: el tamaño de los arrays del estado y de la foto.
             pub const N: usize = [$(Contador::$v),+].len();
             pub const TODOS: [Contador; Contador::N] = [$(Contador::$v),+];
-            /// Clave de los datos y del contrato (`"extraido.cobre"`).
             pub fn nombre(self) -> &'static str { match self { $(Contador::$v => $n),+ } }
             pub fn desde_nombre(s: &str) -> Option<Contador> { match s { $($n => Some(Contador::$v),)+ _ => None } }
         }
@@ -50,13 +26,11 @@ contadores! {
     ReclutadosArqueros = "reclutados.arqueros", ReclutadosCaballeria = "reclutados.caballeria",
     ReclutadosEscaramuzadores = "reclutados.escaramuzadores_jabalina", ReclutadosArquerosCompuesto = "reclutados.arqueros_compuesto",
     ReclutadosJinetesAsirios = "reclutados.jinetes_asirios", PlazasEnNivel2 = "plazasEnNivel.2", PlazasEnNivel3 = "plazasEnNivel.3",
-    // Eras IV y V (Tecnologia_Aedas §2.1, 2026-11-11).
     EscuadrasVeteranas = "escuadras.veteranas", BatallasConTresHeroes = "batallas.conTresHeroes", CaminosCompartidos = "caminos.compartidos",
     BatallasGanadasEnInferioridad = "batallas.ganadasEnInferioridad", EscuadrasEliteDestruidas = "escuadras.eliteDestruidas",
     BatallasCampoAbiertoConCaballeria = "batallas.campoAbiertoConCaballeria", BatallasArmasCombinadas = "batallas.armasCombinadas",
     BatallasContraCoalicion = "batallas.contraCoalicion", BatallasConRey = "batallas.conRey", PersecucionesDeCaballeria = "persecuciones.deCaballeria",
     BatallasCampoAbiertoConCaballeriaElite = "batallas.campoAbiertoConCaballeriaElite", FabricadoArmaHierroCalidad = "fabricado.armaHierroCalidad",
-    // Era IV (Tecnologia_Aedas).
     ComercioEntreFacciones = "comercio.entreFacciones",
 }
 
@@ -65,13 +39,10 @@ impl Contador {
         self as usize
     }
 
-    /// `plazasEnNivel.N` es un récord (el máximo de plazas a la vez con nivel actual ≥ N), no una suma (TA §2.1, §13); `caminos.compartidos` también: 0 o 1, a 1 cuando se
-    /// abre el primer camino compartido (Tecnologia_Aedas §2.1).
     pub fn es_record(self) -> bool {
         matches!(self, Contador::PlazasEnNivel2 | Contador::PlazasEnNivel3 | Contador::CaminosCompartidos)
     }
 
-    /// El récord de `plazasEnNivel.N`, para el índice de plazas por nivel que lleva el núcleo (decisión 5).
     pub fn de_plazas_en_nivel(nivel: u8) -> Option<Contador> {
         match nivel {
             2 => Some(Contador::PlazasEnNivel2),
@@ -81,11 +52,9 @@ impl Contador {
     }
 }
 
-/// Lo que suma un hecho a cada contador (el `DeltaContadores` del TS).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Delta(pub [u64; Contador::N]);
 
-/// A mano: un array de más de 32 no tiene `Default`.
 impl Default for Delta {
     fn default() -> Self {
         Delta([0; Contador::N])
@@ -110,7 +79,6 @@ impl Delta {
         self.0[c.indice()]
     }
 
-    /// Los contadores que suben, en el orden del enum.
     pub fn iter(&self) -> impl Iterator<Item = (Contador, u64)> + '_ {
         Contador::TODOS.into_iter().map(|c| (c, self.get(c))).filter(|&(_, n)| n > 0)
     }
@@ -120,7 +88,6 @@ impl Delta {
     }
 }
 
-/// `extraido.*`: el contador de lo que sale de un nodo de ese recurso (cobre, hierro, piedra y estaño; el resto no cuenta).
 pub fn de_extraccion(r: Recurso) -> Option<Contador> {
     match r {
         Recurso::Cobre => Some(Contador::ExtraidoCobre),
@@ -131,8 +98,6 @@ pub fn de_extraccion(r: Recurso) -> Option<Contador> {
     }
 }
 
-/// `fabricado.*`: los contadores de lo fabricado de una receta. `equipoBronce` cuenta las cuatro piezas de bronce; `armaduraBronce`, solo esa; `armaHierroCalidad`, el arma de
-/// hierro de calidad (Tecnologia_Aedas §2.1).
 pub fn de_fabricacion(r: Recurso) -> &'static [Contador] {
     match r {
         Recurso::ArmaBronce | Recurso::ArmaBronceCalidad | Recurso::ArmaduraBronceCalidad => &[Contador::FabricadoEquipoBronce],
@@ -142,7 +107,6 @@ pub fn de_fabricacion(r: Recurso) -> &'static [Contador] {
     }
 }
 
-/// `combate.resuelto` (una batalla con números): `batallas.libradas` y, si en ella había hoplitas ciudadanos, `batallas.conHoplitas`.
 pub fn combate_resuelto(con_hoplitas: bool) -> Delta {
     let d = Delta::uno(Contador::BatallasLibradas);
     if con_hoplitas {
@@ -152,8 +116,6 @@ pub fn combate_resuelto(con_hoplitas: bool) -> Delta {
     }
 }
 
-/// Un asedio con números resuelto (`combate.asedio_resistido` o `combate.asedio_conquista`). `en_combate`: hubo combate (no un rebote por protección
-/// ni una plaza sin defensores); `con_residentes`: lucharon residentes; `muralla_completa`: algún recinto con integridad ≥ 1.
 pub fn asedio(conquista: bool, en_combate: bool, con_residentes: bool, muralla_completa: bool) -> Delta {
     let mut d = Delta::default();
     if en_combate && !conquista {
@@ -171,18 +133,14 @@ pub fn asedio(conquista: bool, en_combate: bool, con_residentes: bool, muralla_c
     d
 }
 
-/// El contexto de una batalla de Unity, para sus contadores.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ContextoBatalla {
     CampoAbierto,
-    /// `muralla_completa`: la plaza tenía algún recinto con integridad ≥ 1; `con_heroe_defensor`: algún héroe combatió en el bando defensor.
     Asedio { muralla_completa: bool, con_heroe_defensor: bool },
     Caravana,
     CampamentoBandidos,
 }
 
-/// Los contadores de una batalla de Unity aplicada (`contadoresDeBatalla` de `typescript-final:src/session/resultadoBatalla.ts`): se suman al aplicar
-/// el resultado (D10), nunca desde `batalla.aplicada` (D18).
 pub fn batalla_unity(contexto: ContextoBatalla, gana_el_atacante: bool, con_hoplitas: bool) -> Delta {
     let d = combate_resuelto(con_hoplitas);
     match contexto {
@@ -205,12 +163,9 @@ pub fn batalla_unity(contexto: ContextoBatalla, gana_el_atacante: bool, con_hopl
     }
 }
 
-/// `batallas.conTresHeroes`: algún bando lleva al menos estos héroes (Tecnologia_Aedas §2.1; el número es el nombre del contador).
 pub const HEROES_DE_UNA_BATALLA_GRANDE: u32 = 3;
-/// El escalón desde el que una escuadra es de élite: `escuadras.eliteDestruidas` y `batallas.campoAbiertoConCaballeriaElite` (Tecnologia_Aedas §2.1: «escalón 4 o 5»).
 pub const ESCALON_ELITE: u8 = 4;
 
-/// Una escuadra de la batalla, con lo que miran los contadores de las Eras IV y V: su edificio y su escalón (los de su tropa) y si acabó sin soldados. Solo las que empezaron con alguno.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EscuadraDeBatalla {
     pub edificio: Tipo,
@@ -218,7 +173,6 @@ pub struct EscuadraDeBatalla {
     pub sin_soldados: bool,
 }
 
-/// Un bando de la batalla: las Facciones de sus héroes, cuántos héroes combaten, sus soldados al empezar y sus escuadras.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct BandoDeBatalla {
     pub facciones: BTreeSet<FaccionId>,
@@ -233,8 +187,6 @@ impl BandoDeBatalla {
     }
 }
 
-/// El resumen puro de una batalla para los contadores de las Eras IV y V (Tecnologia_Aedas §2.1): lo arma el núcleo donde cuenta `batallas.libradas` (el encuentro con números y toda
-/// batalla de Unity). `con_rey`: combate el Rey de alguna Facción; `campo_abierto`: el encuentro con números o la batalla de Unity de campo abierto.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ResumenBatalla {
     pub atacante: BandoDeBatalla,
@@ -244,8 +196,6 @@ pub struct ResumenBatalla {
     pub campo_abierto: bool,
 }
 
-/// Los contadores de batalla de las Eras IV y V que sube una batalla (Tecnologia_Aedas §2.1), salvo `persecuciones.deCaballeria` ([`persecucion`]) y `escuadras.veteranas` (la
-/// experiencia de la escuadra).
 pub fn de_batalla(b: &ResumenBatalla) -> Delta {
     let (ganador, perdedor) = if b.gana_el_atacante { (&b.atacante, &b.defensor) } else { (&b.defensor, &b.atacante) };
     let bandos = [&b.atacante, &b.defensor];
@@ -263,7 +213,6 @@ pub fn de_batalla(b: &ResumenBatalla) -> Delta {
     reglas.into_iter().filter(|&(_, si)| si).fold(Delta::default().con(Contador::EscuadrasEliteDestruidas, elite_destruidas), |d, (c, _)| d.con(c, 1))
 }
 
-/// `persecuciones.deCaballeria`: una columna que lleva alguna escuadra de Caballerizas ataca a otra columna o a una caravana, con números o en Unity, gane o pierda (Tecnologia_Aedas §2.1).
 pub fn persecucion(atacante: &BandoDeBatalla) -> Delta {
     if atacante.con(Tipo::Caballerizas, 0) {
         Delta::uno(Contador::PersecucionesDeCaballeria)
@@ -272,12 +221,8 @@ pub fn persecucion(atacante: &BandoDeBatalla) -> Delta {
     }
 }
 
-/// Un soldado de carro de guerra vale por 5 en `reclutados.caballeria` (TA §2.1; decisión del autor del 2026-10-01, `PESO_EN_CABALLERIA` del TS).
 pub const PESO_CARROS_GUERRA: u64 = 5;
 
-/// Un reclutamiento (`contadoresDeReclutamiento`): la escuadra nueva (`antes == 0`), los soldados de una tropa de Caballerizas en
-/// `reclutados.caballeria` (× 5 los carros de guerra) y los de las tropas con contador propio (`reclutados.<tropaId>`). `edificio` es el de la tropa
-/// en el catálogo militar (este crate no depende de `militar`). Cuenta igual en una plaza y en un campamento de mercenarios (Q4).
 pub fn reclutamiento(tropa: &str, edificio: Tipo, soldados: u64, escuadra_nueva: bool) -> Delta {
     let mut d = if escuadra_nueva { Delta::uno(Contador::ReclutadosEscuadrones) } else { Delta::default() };
     if soldados == 0 {
@@ -298,8 +243,6 @@ pub fn reclutamiento(tropa: &str, edificio: Tipo, soldados: u64, escuadra_nueva:
 
 #[cfg(test)]
 mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/tecnologia.test.ts` («contadores por eventos») y del `contadoresDeBatalla` de
-    //! `typescript-final:src/session/resultadoBatalla.ts`.
     use super::*;
     use Contador::*;
 
@@ -337,10 +280,8 @@ mod pruebas {
     fn reclutar_cuenta_soldados_de_las_tropas_con_logro_y_escuadrones_nuevos() {
         assert_eq!(reclutamiento("arqueros", Tipo::GaleriaDeTiro, 18, true), delta(&[(ReclutadosEscuadrones, 1), (ReclutadosArqueros, 18)]));
         assert!(reclutamiento("milicia_lanceros", Tipo::Barracon, 5, false).es_vacio());
-        // Caballerizas: × 5 los carros, × 1 el resto; los jinetes asirios también tienen el suyo.
         assert_eq!(reclutamiento("carros_guerra", Tipo::Caballerizas, 4, false), delta(&[(ReclutadosCaballeria, 20)]));
         assert_eq!(reclutamiento("jinetes_asirios", Tipo::Caballerizas, 3, false), delta(&[(ReclutadosCaballeria, 3), (ReclutadosJinetesAsirios, 3)]));
-        // Una escuadra nueva sin soldados (no debería pasar) solo cuenta la escuadra.
         assert_eq!(reclutamiento("arqueros", Tipo::GaleriaDeTiro, 0, true), delta(&[(ReclutadosEscuadrones, 1)]));
     }
 
@@ -360,7 +301,6 @@ mod pruebas {
         BandoDeBatalla { facciones: facciones.iter().copied().collect(), heroes, soldados, escuadras: escuadras.to_vec() }
     }
 
-    /// Una batalla sin nada de las Eras IV y V: un héroe por bando, de dos Facciones, infantería de leva contra infantería de leva; gana el atacante, que es el más numeroso.
     fn sencilla() -> ResumenBatalla {
         ResumenBatalla {
             atacante: bando(&[1], 1, 30, &[esc(Tipo::Barracon, 1, false)]),
@@ -413,7 +353,6 @@ mod pruebas {
         assert_eq!(de_batalla(&b), delta(&[(BatallasCampoAbiertoConCaballeria, 1)]));
         b.atacante.escuadras.push(esc(Tipo::Caballerizas, 4, false));
         assert_eq!(de_batalla(&b), delta(&[(BatallasCampoAbiertoConCaballeria, 1), (BatallasCampoAbiertoConCaballeriaElite, 1)]));
-        // Fuera del campo abierto, o si la caballería pierde, no.
         b.campo_abierto = false;
         assert!(de_batalla(&b).es_vacio());
         b.campo_abierto = true;

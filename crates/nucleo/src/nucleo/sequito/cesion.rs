@@ -1,44 +1,24 @@
-//! La cesión de un permanente del pool al Séquito de un ciudadano (Mercenarios_Por_Contrato §6.7).
-//!
-//! # El ciclo
-//! El pool son los permanentes de la Facción sin ceder: no es un lugar, y mientras están en él siguen a las órdenes de los cargos. El Rey o el Embajador proponen ceder uno a un ciudadano
-//! jugador de la Facción ([`Nucleo::proponer_cesion`]); la propuesta dura `plazoCesionHoras` (cita `VenceCesion`) y un mercenario tiene como mucho una. El ciudadano la acepta o la rechaza
-//! ([`Nucleo::responder_cesion`]); aceptar pide una plaza libre en su Séquito y, si el mercenario combate, la reserva y la cesión se hace al acabar la batalla
-//! ([`Nucleo::vigilar_cesiones`]). La cesión no es un contrato nuevo: el permanente sigue siendo ciudadano marcado de la Facción y su contrato, de ella; solo cambia quién le ordena
-//! (`Contrato::cedido_a`). Acaba cuando el Rey o el Embajador la revocan o el comandante la devuelve ([`Nucleo::acabar_cesion`]) o cuando el comandante deja la Facción
-//! ([`Nucleo::sequito_sigue_a_su_comandante`]): vuelve al pool sin despido ni espera de recontrato. Cualquiera de esos fines espera a que acabe la batalla del cedido
-//! (`Contrato::devolucion_aplazada`). Si acaba su contrato, sale del Séquito y de la Facción como cualquier permanente.
-//!
-//! # Quién lo oye
-//! Las propuestas y sus respuestas, el mercenario, quien la propuso y a quien se propuso; la cesión y su fin, el mercenario, su comandante y la Facción entera: los miembros ven quién tiene
-//! cedido a quién.
-
 use super::*;
 use ::mercenarios::{Ambito, Cesion, Puesto};
 
 impl Nucleo {
-    /// Toca la plaza de la que cuelga el contrato de `mercenario`: su pool lleva las propuestas de cesión y quién tiene cedido a quién.
     fn tocar_plaza_del_contrato(&mut self, mercenario: u64) {
         if let Some(Ambito::Plaza(plaza)) = self.estado.contratos.contratos.get(&mercenario).map(|c| c.ambito) {
             self.tr.tocar(Clase::Asentamiento, plaza);
         }
     }
 
-    /// Toca lo que lee la proyección de una propuesta: el mercenario, su plaza (que ve el pool en sus contratos) y a quien se propuso (que la ve entre las suyas).
     fn tocar_cesion(&mut self, mercenario: u64, a: u64) {
         self.tr.tocar(Clase::Heroe, mercenario);
         self.tr.tocar(Clase::Heroe, a);
         self.tocar_plaza_del_contrato(mercenario);
     }
 
-    /// Un hecho de una cesión: lo oyen `heroes` y la Facción que nombre `datos` con la clave `faccion`, y lleva al mercenario, al comandante y lo que añada `datos`.
     fn hecho_de_cesion(&mut self, t: Instante, codigo: &'static str, mercenario: u64, a: u64, heroes: Vec<u64>, mut datos: Vec<(&'static str, i64)>) {
         datos.extend([("mercenario", mercenario as i64), ("comandante", a as i64)]);
         self.tr.emitir(&self.estado, EventoNucleo { heroes, ..EventoNucleo::nuevo(codigo, t, datos) });
     }
 
-    /// `proponer_cesion` (Mercenarios_Por_Contrato §6.7): el Rey o el Embajador proponen ceder un permanente del pool de su Facción a `a`, un ciudadano jugador de ella, que puede ser el mismo. El mercenario sigue
-    /// trabajando y no se reserva plaza. Un permanente con una propuesta abierta o ya cedido no admite otra.
     pub(super) fn proponer_cesion(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, a: u64) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
@@ -71,8 +51,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `responder_cesion`: el ciudadano a quien se propuso acepta o rechaza. Aceptar es gratis y pide una plaza libre en su Séquito (`mercenario.sequito_lleno`); con el mercenario en batalla, la
-    /// plaza se reserva y la cesión se hace al acabar. Se comprueba además que siga siendo ciudadano de la Facción del contrato y que éste siga vigente.
     pub(super) fn responder_cesion(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64, acepta: bool) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
@@ -105,8 +83,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// `acabar_cesion`: el Rey o el Embajador revocan la cesión de un permanente de su Facción, o su comandante la devuelve. Vuelve al pool sin despido ni espera de recontrato; si combate, cuando acabe
-    /// la batalla. Quien la acaba otra vez estando ya aplazada no cambia nada.
     pub(super) fn acabar_cesion(&mut self, t: Instante, p: &Peticion, heroe: u64, mercenario: u64) -> Result<Vec<u64>, Respuesta> {
         use rechazos::*;
         self.autorizar_heroe(p, heroe, false)?;
@@ -126,8 +102,6 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    /// El cedido `mercenario` vuelve al pool, o lo aplaza hasta que acabe su batalla (`devolucion_aplazada`; lo cumple [`Nucleo::vigilar_cesiones`]). Sus órdenes se cancelan y recupera la inicial de su
-    /// contrato de permanente. Ni es un despido ni abre la espera de recontrato. El contrato ha de existir y estar cedido.
     pub(super) fn devolver_o_aplazar(&mut self, t: Instante, mercenario: u64) {
         let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien se devuelve tiene contrato");
         let (comandante, f) = (c.cedido_a.expect("quien se devuelve está cedido"), c.faccion().expect("un cedido es de una Facción"));
@@ -145,7 +119,6 @@ impl Nucleo {
         self.tocar_plaza_del_contrato(mercenario);
     }
 
-    /// Hace efectiva la cesión aceptada de `mercenario`: queda cedido, se cancelan sus órdenes de antes y empieza acompañando a su comandante.
     fn ceder(&mut self, t: Instante, mercenario: u64) {
         let Cesion { a, .. } = self.estado.contratos.cesiones.remove(&mercenario).expect("quien se cede tiene una propuesta");
         let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("quien se cede tiene contrato");
@@ -156,8 +129,6 @@ impl Nucleo {
         self.hecho_de_cesion(t, "mercenarios.cedido", mercenario, a, vec![mercenario, a], vec![("faccion", i64::from(f))]);
     }
 
-    /// Vence el plazo de la propuesta de cesión de `mercenario` (`SucesoContrato::VenceCesion`): si sigue abierta y venciendo en `t`, caduca y el mercenario vuelve a estar disponible; si se contestó, o
-    /// es otra propuesta, esta cita quedó vieja.
     pub(super) fn vence_cesion(&mut self, mercenario: u64, t: Instante) {
         let Some(cesion) = self.estado.contratos.cesiones.get(&mercenario).filter(|x| x.hasta == t && !x.aceptada).copied() else { return };
         self.estado.contratos.cesiones.remove(&mercenario);
@@ -165,8 +136,6 @@ impl Nucleo {
         self.hecho_de_cesion(t, "mercenarios.cesion_caducada", mercenario, cesion.a, vec![mercenario, cesion.a, cesion.por], vec![]);
     }
 
-    /// Al cerrar cada versión en que acabó una batalla: las cesiones aceptadas cuyo mercenario ya no combate se hacen efectivas (si su comandante sigue siendo ciudadano de la Facción del contrato; si no,
-    /// caducan) y las devoluciones aplazadas se cumplen.
     pub(super) fn vigilar_cesiones(&mut self, t: Instante) {
         if self.tr.tocados.de(Clase::Batalla).is_empty() {
             return;

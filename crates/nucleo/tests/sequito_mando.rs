@@ -1,7 +1,3 @@
-//! El Mando del comandante (entrada 82; Mercenarios_Por_Contrato §8.4): la XP que gana por las batallas, los asedios, las defensas y las escoltas en que participan él y
-//! algún mercenario de su Séquito, la curva de niveles, las plazas que abre, lo que ve el jugador y la foto. Sobre el artefacto de mundo real (`generador/salida/mundo/mundo-*.bin`); las
-//! pruebas se omiten si no está.
-
 mod comun;
 
 use asentamiento::catalogo::Tipo;
@@ -38,7 +34,6 @@ macro_rules! con_mundo {
     };
 }
 
-/// La XP de cada fila de la tabla de §8.4, tal como la dicen las reglas.
 const BATALLA: u32 = 100;
 const VICTORIA_BATALLA: u32 = 50;
 const ASEDIO: u32 = 200;
@@ -48,7 +43,6 @@ const ESCOLTA: u32 = 75;
 const BANDIDOS: u32 = 25;
 const VICTORIA_BANDIDOS: u32 = 10;
 
-/// La Facción 1 (humana) con su Rey «rey», su plaza junto al campamento 3 y la plaza de la Facción 2 (de «gus»), con la guerra entre las dos.
 struct E {
     n: Nucleo,
     plaza: u64,
@@ -56,7 +50,6 @@ struct E {
 }
 
 impl E {
-    /// Con las batallas en servidores (Unity) o con números.
     fn nuevo(m: &M, unity: bool) -> Self {
         let mut n = mc::nucleo_con(m, |r| r.batallas_en_unity = unity);
         mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);
@@ -67,7 +60,6 @@ impl E {
         E { n, plaza, ajena }
     }
 
-    /// Un comandante de la Facción 1 con 500 de oro en el carro a la puerta del campamento 0, con su Mando en `xp`: pasa por la foto como un reinicio del servidor (nada da XP sin batallar).
     fn comandante_con_mando(&mut self, m: &M, cuenta: &str, xp: u32) -> (u64, tempfile::TempDir) {
         let cmd = mc::firmante(&mut self.n, cuenta, 1, 0, mc::ORO, Controlador::Humano);
         let (n, dir) = mc::retocado(m, &self.n, |s| {
@@ -81,12 +73,10 @@ impl E {
         mc::mercenario_ofrecido(&mut self.n, cuenta, 0)
     }
 
-    /// `cmd` contrata, con su cuenta, el servicio personal de `bot` siete días.
     fn contrata(&mut self, cmd: u64, bot: u64) -> Respuesta {
         mc::contratar(&mut self.n, cmd, bot, Trabajo::ServicioPersonal, Some(7), None)
     }
 
-    /// Un comandante de la Facción 1 con un mercenario de Séquito a siete días: (comandante, mercenario). Sus cuentas son `cuenta` y `bot-<cuenta>`.
     fn con_sequito(&mut self, cuenta: &str) -> (u64, u64) {
         let cmd = mc::firmante(&mut self.n, cuenta, 1, 0, mc::ORO, Controlador::Humano);
         let bot = self.bot(&format!("bot-{cuenta}"));
@@ -95,18 +85,15 @@ impl E {
         (cmd, bot)
     }
 
-    /// La XP de Mando del comandante.
     fn xp(&self, cmd: u64) -> u32 {
         self.n.estado().contratos.mando.get(&cmd).copied().unwrap_or(0)
     }
 
-    /// El comandante ordena a su mercenario.
     fn ordenar(&mut self, cmd: u64, bot: u64, tipo: TipoOrden, objetivo: Objetivo) {
         let cuenta = self.n.heroe(cmd).unwrap().cuenta.clone();
         mc::ok(&mut self.n, &cuenta, Comando::OrdenarMercenario { heroe: cmd, mercenarios: vec![bot], tipo, objetivo });
     }
 
-    /// El comandante sale de su campamento al mando de una columna con una escuadra de lanceros y los mercenarios «Contigo» salen con él, con la suya, y se unen a ella solos. Devuelve la columna.
     fn salen(&mut self, cuenta: &str, cmd: u64, bots: &[u64]) -> u64 {
         let lanceros = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades;
         mc::ok(&mut self.n, cuenta, Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
@@ -123,7 +110,6 @@ impl E {
         columna
     }
 
-    /// Un ejército de la Facción 2, con un humano al mando y una escuadra de espadachines, junto a `donde`: devuelve su líder.
     fn rival(&mut self, donde: Punto) -> u64 {
         let ejercito = self.n.crear_ejercito(self.n.ahora(), "otro", 2, Punto::new(donde.x + 1_000, donde.y), 500, 350_000).unwrap();
         let lider = self.n.ejercito(ejercito).unwrap().columna.lider;
@@ -133,13 +119,11 @@ impl E {
     }
 }
 
-/// Un mensaje del servidor de batalla: se acepta.
 fn del_servidor(n: &mut Nucleo, t: Instante, id: &str, comando: Comando) {
     let r = n.aplicar_en(t, Peticion::de_servidor_de_batalla("srv", id, comando));
     assert!(r.aceptada(), "{r:?}");
 }
 
-/// Un resultado de la batalla `id` en el que gana `ganador` y todos los héroes que combaten participan.
 fn resultado(n: &Nucleo, id: u64, ganador: Lado) -> ResultadoDeBatalla {
     let b = n.batalla(id).unwrap();
     ResultadoDeBatalla {
@@ -159,7 +143,6 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado) -> ResultadoDeBatalla {
     }
 }
 
-/// Abre en el servidor de batalla la batalla `id` sin humanos, un minuto después. Devuelve el instante en que empieza.
 fn empezar(n: &mut Nucleo, id: u64) -> Instante {
     let t = n.ahora() + MIN;
     let revision = n.batalla(id).unwrap().ticket.revision;
@@ -170,13 +153,11 @@ fn empezar(n: &mut Nucleo, id: u64) -> Instante {
     t
 }
 
-/// Cierra la batalla `id` con `resultado` un minuto después de `desde`.
 fn cerrar(n: &mut Nucleo, id: u64, desde: Instante, ganador: Lado) -> Respuesta {
     let res = resultado(n, id, ganador);
     n.aplicar_en(desde + MIN, Peticion::de_servidor_de_batalla("srv", "resultado", Comando::AplicarResultado { batalla: id, resultado: res }))
 }
 
-/// Un campo abierto: la columna de `cmd` (con los `bots` que van) es atacada por un ejército de la Facción 2. `antes` toca el mundo justo antes del ataque. Devuelve la batalla abierta.
 fn abrir_campo(e: &mut E, m: &M, cuenta: &str, cmd: u64, bots: &[u64], antes: impl FnOnce(&mut Nucleo)) -> u64 {
     let columna = e.salen(cuenta, cmd, bots);
     let lejos = pisable(&m.0, campamento(&m.0, 0), 20_000, 0);
@@ -190,13 +171,11 @@ fn abrir_campo(e: &mut E, m: &M, cuenta: &str, cmd: u64, bots: &[u64], antes: im
     e.n.batallas().next().expect("se abrió una batalla").id
 }
 
-/// Juega la batalla `id` y la cierra con la victoria de `ganador`: devuelve la respuesta del resultado.
 fn jugar(n: &mut Nucleo, id: u64, ganador: Lado) -> Respuesta {
     let t = empezar(n, id);
     cerrar(n, id, t, ganador)
 }
 
-/// Un campo abierto entero, con el rival atacando: gana `ganador`.
 fn batalla_de_campo(e: &mut E, m: &M, cuenta: &str, cmd: u64, bots: &[u64], ganador: Lado) -> u64 {
     let id = abrir_campo(e, m, cuenta, cmd, bots, |_| {});
     let r = jugar(&mut e.n, id, ganador);
@@ -204,7 +183,6 @@ fn batalla_de_campo(e: &mut E, m: &M, cuenta: &str, cmd: u64, bots: &[u64], gana
     id
 }
 
-/// Los hechos de Mando que ha oído el comandante: `mando_xp` (su XP, su total y los mercenarios que estuvieron) y `mando_nivel`.
 fn hechos_de_xp(n: &Nucleo) -> Vec<EventoNucleo> {
     mc::hechos(n, "mercenarios.mando_xp")
 }
@@ -216,12 +194,9 @@ fn mercenarios_del_hecho(h: &EventoNucleo) -> Vec<i64> {
     }
 }
 
-// ───────────────────────────── La XP de cada actividad ─────────────────────────────
-
 #[test]
 fn una_batalla_contra_otra_faccion_da_cien_y_cincuenta_mas_si_gana_y_la_derrota_conserva_la_base() {
     let m = con_mundo!();
-    // El rival ataca la columna del comandante: si gana el atacante, el comandante pierde.
     for (ganador, esperada) in [(Lado::Defensor, BATALLA + VICTORIA_BATALLA), (Lado::Atacante, BATALLA)] {
         let mut e = E::nuevo(m, true);
         let (cmd, bot) = e.con_sequito("cmd");
@@ -229,30 +204,24 @@ fn una_batalla_contra_otra_faccion_da_cien_y_cincuenta_mas_si_gana_y_la_derrota_
         batalla_de_campo(&mut e, m, "cmd", cmd, &[bot], ganador);
         assert_eq!(e.xp(cmd), esperada, "{ganador:?}");
 
-        // Lo cuenta un hecho que oye solo el comandante, con los mercenarios que estuvieron.
         let h = hechos_de_xp(&e.n);
         assert_eq!(h.len(), 1);
         assert_eq!((h[0].dato("comandante"), h[0].dato("xp"), h[0].dato("total"), h[0].dato("nivel")), (Some(cmd as i64), Some(i64::from(esperada)), Some(i64::from(esperada)), Some(2)));
         assert_eq!((h[0].heroes.clone(), h[0].facciones.clone(), mercenarios_del_hecho(&h[0])), (vec![cmd], vec![], vec![bot as i64]));
-        // Con 100 XP o más cruza el nivel 2, que no abre plaza todavía: lo dice otro hecho.
         let nivel = mc::hechos(&e.n, "mercenarios.mando_nivel");
         assert_eq!(nivel.len(), 1);
         assert_eq!((nivel[0].dato("nivel"), nivel[0].dato("plazas"), nivel[0].heroes.clone()), (Some(2), Some(1), vec![cmd]));
     }
 }
 
-// ───────────────────────────── Las condiciones ─────────────────────────────
-
 #[test]
 fn sin_un_mercenario_del_sequito_en_la_batalla_o_sin_el_comandante_no_hay_xp() {
     let m = con_mundo!();
-    // Sin ningún mercenario en la batalla (va a guardar la plaza), y con el mercenario pero con el comandante herido, que no entra.
     for herido in [false, true] {
         let mut e = E::nuevo(m, true);
         let (cmd, bot) = e.con_sequito("cmd");
         let van = [bot];
         if !herido {
-            // Sin ir con él: el mercenario guarda la plaza y no sale con la columna.
             let plaza = e.plaza;
             e.ordenar(cmd, bot, TipoOrden::Guardar, Objetivo::Plaza(plaza));
         }
@@ -277,7 +246,6 @@ fn un_comandante_desconectado_no_gana_xp_y_conectado_si() {
         let (cmd, bot) = e.con_sequito("cmd");
         let id = abrir_campo(&mut e, m, "cmd", cmd, &[bot], |_| {});
         if desconectado {
-            // La gracia de la caída (150 s) sigue corriendo cuando acaba la batalla: no está conectado.
             mc::ok(&mut e.n, "cmd", Comando::Desconectarse { heroe: cmd });
         }
         assert!(jugar(&mut e.n, id, Lado::Defensor).aceptada());
@@ -289,7 +257,6 @@ fn un_comandante_desconectado_no_gana_xp_y_conectado_si() {
 fn no_se_multiplica_por_los_mercenarios_y_cada_batalla_cuenta_una_sola_vez() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, true);
-    // Con el Mando 10 caben dos mercenarios: los dos van en la columna y la XP es la de uno.
     let (cmd, _dir) = e.comandante_con_mando(m, "cmd", 1_620);
     let (uno, otro) = (e.bot("bot-uno"), e.bot("bot-otro"));
     assert!(e.contrata(cmd, uno).aceptada() && e.contrata(cmd, otro).aceptada());
@@ -300,14 +267,10 @@ fn no_se_multiplica_por_los_mercenarios_y_cada_batalla_cuenta_una_sola_vez() {
     let h = hechos_de_xp(&e.n);
     assert_eq!((h.len(), mercenarios_del_hecho(&h[0])), (1, vec![uno as i64, otro as i64]), "el hecho nombra a los dos");
 
-    // El mismo resultado otra vez no cuenta nada: ni cambia la XP ni da otro hecho.
     let _ = cerrar(&mut e.n, id, t, Lado::Defensor);
     assert_eq!((e.xp(cmd), hechos_de_xp(&e.n).len()), (1_620 + BATALLA + VICTORIA_BATALLA, 1));
 }
 
-// ───────────────────────────── Asedio y defensa ─────────────────────────────
-
-/// Los soldados de una escuadra completa de esa tropa.
 fn completa(tropa: Tropa) -> i64 {
     militar::Reglas::cargar().tropas.tropa(tropa).unidades
 }
@@ -319,7 +282,6 @@ fn un_asedio_da_doscientos_y_cien_mas_si_se_gana_y_no_suma_la_batalla() {
     let (cmd, bot) = e.con_sequito("cmd");
     let ajena = e.ajena;
     e.n.avanzar_hasta(e.n.protegida_hasta(ajena).expect("la fundación la protege"));
-    // El comandante y su mercenario marchan juntos a la plaza de la Facción 2, sin defensores, y la toman al acabar la convocatoria del asedio.
     let columna = e.salen("cmd", cmd, &[bot]);
     let puerta = pisable(&m.0, e.n.estado().asentamientos[&ajena].posicion, 1_000, 0);
     mc::ok(&mut e.n, "cmd", Comando::MarcharA { ejercito: columna, destino: puerta });
@@ -334,7 +296,6 @@ fn un_asedio_da_doscientos_y_cien_mas_si_se_gana_y_no_suma_la_batalla() {
     assert_eq!(hechos_de_xp(&e.n).len(), 1, "un solo hecho: asedio y batalla no se suman");
 }
 
-/// Un ejército de la Facción 2 con esas tropas asedia la plaza de la Facción 1 y el asedio se resuelve con números al acabar su convocatoria. La plaza ha de haber pasado su día de protección.
 fn asediar_la_plaza(e: &mut E, tropas: &[Tropa]) {
     let pos = e.n.estado().asentamientos[&e.plaza].posicion;
     let atacante = e.n.crear_ejercito(e.n.ahora(), "otro", 2, Punto::new(pos.x + 1_000, pos.y), 500, 350_000).unwrap();
@@ -348,7 +309,6 @@ fn asediar_la_plaza(e: &mut E, tropas: &[Tropa]) {
     e.n.avanzar_hasta(convocatoria);
 }
 
-/// `heroe` sale de su campamento con una escuadra de lanceros en su propia columna, va a la plaza de la Facción 1 y entra.
 fn a_la_plaza(e: &mut E, heroe: u64, plaza: u64) {
     let cuenta = e.n.heroe(heroe).unwrap().cuenta.clone();
     if e.n.estado().ejercito_de_heroe(heroe).is_some() {
@@ -372,7 +332,6 @@ fn a_la_plaza(e: &mut E, heroe: u64, plaza: u64) {
 fn defender_la_plaza_con_guardar_suma_la_defensa_al_asedio_y_sin_guardar_o_sin_ganar_no() {
     let m = con_mundo!();
     let fuertes = [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::MiliciaLanceros, Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto];
-    // (tropas que asedian, ¿el mercenario guarda la plaza?, lo que cobra el comandante): las dos lanceros del comandante y el mercenario resisten a una escuadra y caen ante cinco.
     let casos = [
         (&[Tropa::MiliciaLanceros][..], true, ASEDIO + VICTORIA_ASEDIO + DEFENSA),
         (&[Tropa::MiliciaLanceros][..], false, ASEDIO + VICTORIA_ASEDIO),
@@ -384,8 +343,6 @@ fn defender_la_plaza_con_guardar_suma_la_defensa_al_asedio_y_sin_guardar_o_sin_g
         let plaza = e.plaza;
         e.n.avanzar_hasta(e.n.protegida_hasta(plaza).expect("la fundación la protege"));
         mc::ok(&mut e.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Trigo, cantidad: 500_000 });
-        // Cada uno sale con una escuadra de lanceros, va a la plaza y entra: defienden como visitantes de la Facción.
-        // El mercenario sale con su escuadra y el motor lo lleva con su comandante: entran juntos.
         mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: completa(Tropa::MiliciaLanceros) });
         a_la_plaza(&mut e, cmd, plaza);
         let dentro = |e: &E, h: u64| e.n.heroe(h).unwrap().heroe.presencia.ubicacion == Ubicacion::Asentamiento(plaza as u32);
@@ -401,13 +358,10 @@ fn defender_la_plaza_con_guardar_suma_la_defensa_al_asedio_y_sin_guardar_o_sin_g
     }
 }
 
-// ───────────────────────────── Bandidos ─────────────────────────────
-
 fn claro(e: &E, m: &M) -> Punto {
     pisable(&m.0, campamento(&m.0, 0), e.n.estado().reglas.economia.militar.mercenarios.radio_proteccion + 8_000, 0)
 }
 
-/// Un campamento de bandidos de ese nivel lo más cerca que se pueda de `centro` sin caer en una zona de influencia ni junto a un campamento de mercenarios.
 fn bandidos(e: &mut E, m: &M, centro: Punto, nivel: u8) -> u64 {
     for radio in (0..40).map(|k| 4_000 + 2_000 * k) {
         for grado in (0..360).step_by(45) {
@@ -424,7 +378,6 @@ fn bandidos(e: &mut E, m: &M, centro: Punto, nivel: u8) -> u64 {
 #[test]
 fn una_batalla_contra_bandidos_da_veinticinco_y_diez_mas_si_los_destruyen() {
     let m = con_mundo!();
-    // Una escuadra de lanceros del comandante destruye un campamento de nivel 1 y no puede con el de nivel 3.
     for (nivel, destruye) in [(1, true), (3, false)] {
         let mut e = E::nuevo(m, false);
         let (cmd, bot) = e.con_sequito("cmd");
@@ -442,16 +395,12 @@ fn una_batalla_contra_bandidos_da_veinticinco_y_diez_mas_si_los_destruyen() {
     }
 }
 
-// ───────────────────────────── Escolta ─────────────────────────────
-
-/// Una segunda plaza de la Facción 1, donde puede llegar una caravana sin encargo (solo va a plazas de su Facción).
 fn hermana(e: &mut E, m: &M) -> u64 {
     mc::ok(&mut e.n, "admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
     let sitio = sitio_rico(&e.n, &m.0, 0, 1);
     fundar(&mut e.n, "fundador-2", 1, sitio)
 }
 
-/// Los Mercados de las dos plazas en pie y una caravana de la Facción 1 con un buey, fuera del reparto automático.
 fn caravana_para_comerciar(e: &mut E) -> u64 {
     let (plaza, ajena) = (e.plaza, e.ajena);
     for p in [plaza, ajena] {
@@ -460,7 +409,6 @@ fn caravana_para_comerciar(e: &mut E) -> u64 {
     }
     e.n.avanzar_hasta(e.n.ahora() + 9 * HORA);
     for recurso in [Recurso::Cobre, Recurso::Madera] {
-        // Sin exigir que entre: tras 9 horas la madera puede estar ya en su tope.
         let _ = mc::dar(&mut e.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso, cantidad: 100_000 });
     }
     let k = mc::ok(&mut e.n, "admin", Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
@@ -474,21 +422,18 @@ fn caravana_para_comerciar(e: &mut E) -> u64 {
 #[test]
 fn una_caravana_que_llega_da_setenta_y_cinco_al_comandante_de_quien_la_guarda_con_su_orden_este_o_no_con_ella() {
     let m = con_mundo!();
-    // El comandante manda al mercenario guardar la caravana, o no; en cada caso el mercenario le cede una milicia de escolta y la caravana llega a otra plaza de la Facción 1.
     for (guarda, esperada) in [(true, ESCOLTA), (false, 0)] {
         let mut e = E::nuevo(m, false);
         let (cmd, bot) = e.con_sequito("cmd");
         let plaza = e.plaza;
         let hermana = hermana(&mut e, m);
         let k = caravana_para_comerciar(&mut e);
-        // Con orden de guardar la caravana, o de guardar la plaza (que no es escoltar).
         if guarda {
             e.ordenar(cmd, bot, TipoOrden::Guardar, Objetivo::Caravana(k));
         } else {
             e.ordenar(cmd, bot, TipoOrden::Guardar, Objetivo::Plaza(plaza));
         }
         mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
-        // Lo que el motor lo hubiera sacado a hacer, vuelve a la puerta para colocarlo en la plaza.
         if let Some(columna) = e.n.estado().ejercito_de_heroe(bot) {
             if e.n.ejercito(columna).unwrap().columna.participantes.len() > 1 {
                 mc::ok(&mut e.n, "admin", Comando::SepararseDelEjercito { heroe: bot });
@@ -497,7 +442,6 @@ fn una_caravana_que_llega_da_setenta_y_cinco_al_comandante_de_quien_la_guarda_co
         }
         mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: bot, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
         let milicia = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 20 }).creadas[0];
-        // La guarda mira la orden antes que la autorización (la administración no la pasa): sin orden de guardar la caravana lo dice, y con ella solo falta ser quien manda.
         let codigo = mc::rechazo(&mut e.n, "cmd", Comando::AsignarEscolta { caravana: k, heroe: bot, escuadras: vec![milicia] });
         assert_eq!(codigo, if guarda { "no_autorizado" } else { rechazos::MERCENARIO_SIN_ORDEN });
         if guarda {
@@ -520,13 +464,10 @@ fn una_caravana_que_llega_da_setenta_y_cinco_al_comandante_de_quien_la_guarda_co
     }
 }
 
-// ───────────────────────────── Las plazas del Séquito ─────────────────────────────
-
 #[test]
 fn el_sequito_admite_el_segundo_mercenario_al_llegar_a_mando_diez_y_lo_rechaza_antes() {
     let m = con_mundo!();
     let mut e = E::nuevo(m, true);
-    // A 150 XP de abrir la segunda plaza: el nivel 9, con una sola.
     let (cmd, _dir) = e.comandante_con_mando(m, "cmd", 1_500);
     let (uno, otro, tercero) = (e.bot("bot-1"), e.bot("bot-2"), e.bot("bot-3"));
     assert_eq!(e.n.plazas_de_sequito(cmd), 1);
@@ -534,14 +475,12 @@ fn el_sequito_admite_el_segundo_mercenario_al_llegar_a_mando_diez_y_lo_rechaza_a
     let rechazo = |e: &mut E, bot: u64| mc::contratar_rechazado(&mut e.n, cmd, bot, Trabajo::ServicioPersonal, Some(7), None);
     assert_eq!(rechazo(&mut e, otro), rechazos::MERCENARIO_SEQUITO_LLENO);
 
-    // Gana una batalla con su mercenario: 150 XP llevan su Mando al 10 y se abre la segunda plaza, que se oye.
     batalla_de_campo(&mut e, m, "cmd", cmd, &[uno], Lado::Defensor);
     assert_eq!((e.xp(cmd), e.n.plazas_de_sequito(cmd)), (1_650, 2));
     let nivel = mc::hechos(&e.n, "mercenarios.mando_nivel");
     assert_eq!(nivel.len(), 1);
     assert_eq!((nivel[0].dato("nivel"), nivel[0].dato("plazas"), nivel[0].heroes.clone()), (Some(10), Some(2), vec![cmd]));
 
-    // De vuelta en el campamento, contrata al segundo; el tercero no cabe hasta el Mando 25.
     let columna = e.n.heroe(cmd).unwrap().columna.unwrap();
     mc::ok(&mut e.n, "cmd", Comando::MarcharA { ejercito: columna, destino: pisable(&m.0, campamento(&m.0, 0), 500, 0) });
     let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
@@ -561,7 +500,6 @@ fn las_plazas_siguen_al_mando_y_el_mando_nunca_baja() {
     let bot = e.bot("bot-1");
     assert!(e.contrata(cmd, bot).aceptada());
 
-    // Despedir al mercenario, quedarse sin Séquito, cambiar de Facción o salir de ella no tocan el Mando ni sus plazas.
     let r = mc::dar(&mut e.n, "cmd", Comando::DespedirMercenario { heroe: cmd, mercenario: bot });
     assert!(r.aceptada(), "{r:?}");
     assert!(e.n.sequito_de(cmd).is_empty());
@@ -570,8 +508,6 @@ fn las_plazas_siguen_al_mando_y_el_mando_nunca_baja() {
         assert_eq!((e.xp(cmd), e.n.plazas_de_sequito(cmd)), (7_920, 3), "facción {faccion:?}");
     }
 }
-
-// ───────────────────────────── Lo que se ve y la foto ─────────────────────────────
 
 fn heroe_de(n: &Nucleo, espectador: Espectador, id: u64) -> pb::Heroe {
     match propios::proyectar(n, espectador, Clase::Heroe, id).existen.into_iter().next() {
@@ -590,13 +526,11 @@ fn el_jugador_ve_su_mando_en_su_heroe_y_en_admin_y_nadie_mas() {
     let esperado = Some(pb::Mando { xp: 1_650, nivel: 10, plazas: 2 });
     assert_eq!(heroe_de(&e.n, Espectador::Heroe(Some(cmd)), cmd).mando, esperado);
     assert_eq!(heroe_de(&e.n, Espectador::Admin, cmd).mando, esperado);
-    // El público no lo ve (el héroe de otro solo llega por la `VISTA`); un jugador sin XP lo ve en su carrera de partida; un bot, nunca.
     let otro = mc::firmante(&mut e.n, "otro-cmd", 1, 0, mc::ORO, Controlador::Humano);
     assert_eq!(vista::heroe_publico(&e.n, cmd, true).mando, None);
     assert_eq!(heroe_de(&e.n, Espectador::Heroe(Some(otro)), otro).mando, Some(pb::Mando { xp: 0, nivel: 1, plazas: 1 }));
     assert_eq!(heroe_de(&e.n, Espectador::Heroe(Some(bot)), bot).mando, None);
 
-    // Al ganar XP el héroe cambia: el comandante lo ve al momento.
     let antes = e.xp(cmd);
     batalla_de_campo(&mut e, m, "cmd", cmd, &[bot], Lado::Defensor);
     let ahora = antes + BATALLA + VICTORIA_BATALLA;

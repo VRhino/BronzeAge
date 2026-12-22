@@ -1,8 +1,3 @@
-//! Aedas residentes (TA §7.1): viven en una plaza con Palacio activo y nobleza, llegan de uno en uno mientras hay cupo, se van los últimos en llegar si
-//! el cupo baja, siguen en la plaza si cambia de dueño (pierden la épica) y desaparecen con ella. Sin tick (decisión técnica 2): el núcleo llama a
-//! [`Residentes::ajustar`] cuando cambia el cupo de una plaza (Palacio, nobleza 0/>0, nivel actual) y programa la llegada con [`llegada`] solo
-//! mientras la plaza espera con cupo libre. Sus épicas, en `epicas`.
-
 use crate::datos::Reglas;
 use crate::epicas::Epica;
 use crate::{AsentamientoId, FaccionId, TecId};
@@ -10,39 +5,33 @@ use asentamiento::datos::UNO;
 use base::Instante;
 use std::collections::BTreeMap;
 
-/// Los nombres de los residentes, en el orden en que llegan (`NOMBRES` de `typescript-final:src/engine/aedasResidentes.ts`).
 pub const NOMBRES: [&str; 24] = [
     "Femio", "Demódoco", "Orfeo", "Lino", "Tamiris", "Museo", "Eumolpo", "Filamón", "Arión", "Hesíodo", "Terpandro", "Alcmán", "Arquíloco", "Tirteo", "Mimnermo",
     "Estesícoro", "Íbico", "Anacreonte", "Simónides", "Corina", "Safo", "Alceo", "Olén", "Anfión",
 ];
 
+type Seguimiento = (u8, u32, std::cmp::Reverse<(Instante, u32)>);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AedaResidente {
-    /// El N de `aeda-rN` (decisión 7).
     pub id: u32,
     pub plaza: AsentamientoId,
-    /// La dueña de la plaza (cambia con ella).
     pub faccion: FaccionId,
     pub llegada_en: Instante,
     pub epica: Option<Epica>,
 }
 
 impl AedaResidente {
-    /// `NOMBRES[(N − 1) mod 24]`.
     pub fn nombre(&self) -> &'static str {
         NOMBRES[(self.id as usize - 1) % NOMBRES.len()]
     }
 }
 
-/// `EstadoAedasResidentes`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Residentes {
     pub aedas: Vec<AedaResidente>,
-    /// El N del próximo; solo crece.
     pub siguiente: u32,
-    /// Desde cuándo espera cada plaza con cupo libre.
     pub espera_desde: BTreeMap<AsentamientoId, Instante>,
-    /// Épicas cumplidas por Facción (Mecenas de los Aedas: `cumplidas × 10 + residentes`).
     pub cumplidas: BTreeMap<FaccionId, u32>,
 }
 
@@ -52,7 +41,6 @@ impl Default for Residentes {
     }
 }
 
-/// `cupoDeResidentes`: ninguno sin Palacio activo o sin nobleza; si no, `cupoPorNivel[nivel actual]` (0 si el bloque no da cupo; decisión 5).
 pub fn cupo(r: &Reglas, palacio_activo: bool, hay_nobleza: bool, nivel_actual: u8) -> u32 {
     if !palacio_activo || !hay_nobleza {
         return 0;
@@ -60,16 +48,12 @@ pub fn cupo(r: &Reglas, palacio_activo: bool, hay_nobleza: bool, nivel_actual: u
     r.aedas.cupo_por_nivel.get(nivel_actual as usize).copied().unwrap_or(0)
 }
 
-/// Qué hacer con una plaza que espera (decisión técnica 6, la semántica del TS «se mide al comparar»): llega uno ahora, o hay que volver a mirar en ese
-/// instante.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Llegada {
     Llega,
     MirarEn(Instante),
 }
 
-/// La llegada de una plaza que espera desde `espera`: vence a `espera + llegada`; si entonces la reputación de la Facción está en el umbral bajo o por
-/// debajo (`baja`), vence a `espera + llegada × factor` o cuando la reputación vuelva a subir del umbral (`sube_en`, el cruce de su ritmo), lo primero.
 pub fn llegada(r: &Reglas, espera: Instante, ahora: Instante, baja: bool, sube_en: Option<Instante>) -> Llegada {
     let (normal, lenta) = (espera + r.aedas.llegada, espera + r.aedas.llegada * r.aedas.factor_llegada_reputacion_baja);
     if ahora < normal {
@@ -81,7 +65,6 @@ pub fn llegada(r: &Reglas, espera: Instante, ahora: Instante, baja: bool, sube_e
     }
 }
 
-/// El factor (ppm) de los residentes en la felicidad y en el crecimiento de la nobleza: `1 + bono × residentes` (Economia_Construccion §9.1).
 pub fn factor_felicidad(r: &Reglas, residentes: usize) -> i64 {
     UNO + r.aedas.bono_felicidad * residentes as i64
 }
@@ -90,17 +73,13 @@ pub fn factor_nobleza(r: &Reglas, residentes: usize) -> i64 {
     UNO + r.aedas.bono_nobleza * residentes as i64
 }
 
-/// Lo que resulta de ajustar una plaza a su cupo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ajuste {
-    /// Los que se van (`aedas.residente_se_va`): los últimos en llegar, en su orden de llegada.
     pub salen: Vec<u32>,
-    /// Si queda cupo libre, desde cuándo espera la plaza (para [`llegada`]); `None` con el cupo lleno.
     pub espera: Option<Instante>,
 }
 
 impl Residentes {
-    /// Los residentes de una plaza, por orden de llegada (y por id).
     pub fn de_plaza(&self, plaza: AsentamientoId) -> Vec<&AedaResidente> {
         let mut v: Vec<&AedaResidente> = self.aedas.iter().filter(|a| a.plaza == plaza).collect();
         v.sort_by_key(|a| (a.llegada_en, a.id));
@@ -111,7 +90,6 @@ impl Residentes {
         self.aedas.iter().filter(|a| a.plaza == plaza).count()
     }
 
-    /// Residentes de las plazas de la Facción (para Mecenas de los Aedas).
     pub fn de_faccion(&self, f: FaccionId) -> usize {
         self.aedas.iter().filter(|a| a.faccion == f).count()
     }
@@ -124,8 +102,6 @@ impl Residentes {
         self.aedas.iter().find(|a| a.id == id)
     }
 
-    /// TA §7.1 paso 3 para una plaza con `cupo`: si sobran, se van los últimos en llegar; con el cupo lleno se olvida la espera; si queda cupo, la
-    /// plaza espera desde la primera vez que se la vio con hueco.
     pub fn ajustar(&mut self, plaza: AsentamientoId, cupo: u32, ahora: Instante) -> Ajuste {
         let propios: Vec<u32> = self.de_plaza(plaza).iter().map(|a| a.id).collect();
         let salen: Vec<u32> = propios.iter().skip(cupo as usize).copied().collect();
@@ -139,8 +115,6 @@ impl Residentes {
         Ajuste { salen, espera }
     }
 
-    /// Llega uno a la plaza (`aedas.residente_llega`); se olvida la espera (si sigue habiendo cupo, la espera vuelve a empezar con el siguiente
-    /// [`Residentes::ajustar`]). Devuelve su id.
     pub fn llega(&mut self, plaza: AsentamientoId, faccion: FaccionId, ahora: Instante) -> u32 {
         let id = self.siguiente;
         self.siguiente += 1;
@@ -149,8 +123,6 @@ impl Residentes {
         id
     }
 
-    /// La plaza cambia de dueño (conquista, anexión): los Aedas se quedan, pasan a la nueva dueña y **pierden la épica** (decisión 11: el núcleo emite
-    /// `aedas.epica_abandonada { motivo: conquista }` por cada una). Devuelve las épicas perdidas.
     pub fn cambiar_de_dueno(&mut self, plaza: AsentamientoId, nueva: FaccionId) -> Vec<(u32, TecId)> {
         let mut perdidas = Vec::new();
         for a in self.aedas.iter_mut().filter(|a| a.plaza == plaza && a.faccion != nueva) {
@@ -162,7 +134,6 @@ impl Residentes {
         perdidas
     }
 
-    /// La tecnología le apareció a la Facción por otra vía: la épica sobra (`motivo: aparecida`). Devuelve los Aedas que la cantaban.
     pub fn al_aparecer(&mut self, f: FaccionId, t: TecId) -> Vec<u32> {
         let mut sobran = Vec::new();
         for a in self.aedas.iter_mut().filter(|a| a.faccion == f && a.epica.as_ref().is_some_and(|e| e.tec == t)) {
@@ -172,11 +143,8 @@ impl Residentes {
         sobran
     }
 
-    /// Tras una anexión o una fusión, dos Aedas de la Facción pueden cantar la misma tecnología: se unifican (decisión del autor, 2026-10-25). Sigue la épica
-    /// más avanzada (más capítulos cerrados y, dentro del capítulo, más hechos; si empatan, la del Aeda que llegó antes) y los demás la pierden
-    /// (`motivo: unificada`) y quedan libres. Devuelve los que la pierden.
     pub fn unificar(&mut self, f: FaccionId) -> Vec<(u32, TecId)> {
-        let mut sigue: BTreeMap<TecId, (u8, u32, std::cmp::Reverse<(Instante, u32)>)> = BTreeMap::new();
+        let mut sigue: BTreeMap<TecId, Seguimiento> = BTreeMap::new();
         for a in self.aedas.iter().filter(|a| a.faccion == f) {
             if let Some(e) = &a.epica {
                 let k = (e.capitulo, e.hechos, std::cmp::Reverse((a.llegada_en, a.id)));
@@ -194,7 +162,6 @@ impl Residentes {
         pierden
     }
 
-    /// La plaza ya no existe (ruina): se lleva a sus Aedas y su espera. Devuelve los que desaparecen.
     pub fn quitar_plaza(&mut self, plaza: AsentamientoId) -> Vec<u32> {
         let fuera: Vec<u32> = self.aedas.iter().filter(|a| a.plaza == plaza).map(|a| a.id).collect();
         self.aedas.retain(|a| a.plaza != plaza);
@@ -205,8 +172,6 @@ impl Residentes {
 
 #[cfg(test)]
 pub(crate) mod pruebas {
-    //! Casos de `typescript-final:src/engine/__tests__/aedasResidentes.test.ts` («ciclo de vida» y «efectos»; Mecenas de los Aedas es de
-    //! `politica::titulos`).
     use super::*;
     use crate::epicas::Epica;
 
@@ -214,7 +179,6 @@ pub(crate) mod pruebas {
         Reglas::default()
     }
 
-    /// Un residente `aeda-r1` en la plaza 10 de la Facción 1, llegado en 0.
     pub fn con_residente(epica: Option<Epica>) -> Residentes {
         Residentes { aedas: vec![AedaResidente { id: 1, plaza: 10, faccion: 1, llegada_en: 0, epica }], siguiente: 2, ..Residentes::default() }
     }
@@ -238,7 +202,6 @@ pub(crate) mod pruebas {
         assert_eq!(llegada(&r, espera, r.aedas.llegada, false, None), Llegada::Llega);
         assert_eq!(s.llega(10, 1, r.aedas.llegada), 1);
         assert_eq!((s.aedas[0].nombre(), s.siguiente), ("Femio", 2));
-        // Con el cupo lleno no queda espera pendiente.
         assert_eq!(s.ajustar(10, 1, 3 * r.aedas.llegada), Ajuste { salen: vec![], espera: None });
         assert!(s.espera_desde.is_empty());
     }
@@ -301,11 +264,9 @@ pub(crate) mod pruebas {
     fn dos_epicas_de_la_misma_tecnologia_se_unifican_y_sigue_la_mas_avanzada() {
         let aeda = |id, plaza, llegada_en, epica| AedaResidente { id, plaza, faccion: 1, llegada_en, epica };
         let en = |capitulo, hechos| Some(Epica { capitulo, hechos, ..Epica::nueva(2) });
-        // Más capítulos gana aunque haya llegado después; las de otra tecnología no se tocan.
         let mut s = Residentes { aedas: vec![aeda(1, 10, 0, en(0, 3)), aeda(2, 11, 5, en(1, 0)), aeda(3, 12, 0, Some(Epica::nueva(4)))], ..Residentes::default() };
         assert_eq!(s.unificar(1), vec![(1, 2)]);
         assert_eq!(s.aedas.iter().map(|a| a.epica.as_ref().map(|e| e.tec)).collect::<Vec<_>>(), vec![None, Some(2), Some(4)]);
-        // Mismo capítulo: más hechos; empate entero: el que llegó antes.
         let mut s = Residentes { aedas: vec![aeda(1, 10, 0, en(1, 1)), aeda(2, 11, 0, en(1, 2))], ..Residentes::default() };
         assert_eq!(s.unificar(1), vec![(1, 2)]);
         let mut s = Residentes { aedas: vec![aeda(1, 10, 9, en(1, 1)), aeda(2, 11, 3, en(1, 1))], ..Residentes::default() };

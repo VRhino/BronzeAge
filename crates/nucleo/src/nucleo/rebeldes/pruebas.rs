@@ -1,7 +1,3 @@
-//! El intento de ocupación (Orden_Publico §8, decisiones 3, 4, 10 y 11) sobre el artefacto de mundo real: sin nadie, con números, con la convocatoria y la batalla de Unity, el cierre y la foto.
-//! Pruebas de dentro del crate porque quien llama al intento (las cadencias) no es una orden. Las ayudas de `tests/comun` no se pueden usar desde aquí (`nucleo::` es también el módulo `nucleo`):
-//! el escenario se monta con una copia mínima de ellas, abajo.
-
 use super::*;
 use asentamiento::almacen::Almacen;
 use asentamiento::pueblos::{Cultivo, EstadoPueblo, Pueblo, Sitio};
@@ -24,7 +20,6 @@ const MIN: Instante = MS_POR_MINUTO;
 
 type M = (Arc<Mundo>, Arc<Rutas>);
 
-/// El mundo acordado (`generador/mundo-acordado.json`), cargado una vez; `None` si el artefacto no está.
 fn mundo() -> Option<&'static M> {
     static M: OnceLock<Option<M>> = OnceLock::new();
     M.get_or_init(|| {
@@ -42,7 +37,6 @@ fn arranque(m: &M, reglas: Reglas) -> Arranque {
     Arranque { reglas, ajustes: Ajustes::default(), semilla: 48, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) }
 }
 
-/// Un núcleo sobre el mundo real sin anillo de bandidos (nadie estorba) y con el Liderazgo de tope (los héroes llevan toda la milicia que se les da).
 fn nucleo_con(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
     let mut reglas = Reglas::default();
     let b = &mut Arc::make_mut(&mut reglas.economia.combate).bandidos;
@@ -53,7 +47,6 @@ fn nucleo_con(m: &M, ajustar: impl FnOnce(&mut Reglas)) -> Nucleo {
     Nucleo::nuevo(arranque(m, reglas))
 }
 
-/// Un núcleo con el estado de `n` tras `retocar`, pasando por la foto como un reinicio.
 fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut crate::Estado)) -> (Nucleo, tempfile::TempDir) {
     let reglas = n.estado().reglas.clone();
     let mut estado = crate::Estado::deserializar(&n.estado().serializar(), &reglas, n.mundo_hash()).expect("la foto del estado se lee");
@@ -64,7 +57,6 @@ fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut crate::Estado)) -> (Nuc
     (Nucleo::con_persistencia(arranque(m, reglas), dir.path(), config).expect("el núcleo se recupera de la foto"), dir)
 }
 
-/// El primer sitio verde con 3 parcelas en el techo, a 50 u o más del campamento 0, donde la Facción `faccion` puede fundar.
 fn sitio_rico(n: &Nucleo, m: &Mundo, faccion: u32) -> Punto {
     let p = m.campamentos()[0].posicion.unwrap();
     let c = Punto::new(p.x, p.y);
@@ -80,7 +72,6 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, faccion: u32) -> Punto {
     panic!("sin sitio rico cerca del campamento 0");
 }
 
-/// Funda en `p` una plaza de `faccion` de la cuenta `dueno`; devuelve la plaza.
 fn fundar_sin_gobernador(n: &mut Nucleo, dueno: &str, faccion: u32, p: Punto) -> (u64, u64) {
     let t = n.ahora();
     let e = n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
@@ -113,7 +104,6 @@ struct Esc {
     _dir: tempfile::TempDir,
 }
 
-/// Una plaza de la Facción 1 con una aldea activa y una atalaya operativa a su lado, y la guarnición de serie de la aldea ya nacida (completa).
 fn montar(m: &M, unity: bool) -> Esc {
     let mut n = nucleo_con(m, |r| r.batallas_en_unity = unity);
     let p = sitio_rico(&n, &m.0, 1);
@@ -153,13 +143,11 @@ impl Esc {
         r
     }
 
-    /// Un héroe de la cuenta (Facción 1), con una columna y una escuadra completa de milicia; devuelve (héroe, escuadra).
     fn heroe_con_milicia(&mut self, cuenta: &str) -> (u64, u64) {
         let p = self.n.estado().asentamientos[&self.plaza].posicion;
         self.heroe_en(cuenta, 1, Punto::new(p.x + 3_000, p.y))
     }
 
-    /// Lo mismo para la Facción y el punto que se digan.
     fn heroe_en(&mut self, cuenta: &str, faccion: u32, punto: Punto) -> (u64, u64) {
         let t = self.n.ahora();
         let col = self.n.crear_ejercito(t, cuenta, faccion, punto, 500, 100_000).unwrap();
@@ -170,13 +158,11 @@ impl Esc {
         (heroe, escuadra)
     }
 
-    /// Deja la escuadra del héroe en la guarnición de jugadores de la aldea.
     fn guarnecer_aldea(&mut self, heroe: u64, escuadra: u64) {
         let pueblo = self.aldea;
         self.ok("admin", Comando::GuarnecerPueblo { heroe, pueblo, escuadras: vec![escuadra] });
     }
 
-    /// Deja la escuadra del héroe en la guarnición de jugadores de la atalaya.
     fn guarnecer_atalaya(&mut self, heroe: u64, escuadra: u64) {
         let (plaza, avanzada) = (self.plaza, self.atalaya);
         self.ok("admin", Comando::FijarResidencia { heroe, residencia: Some(militar::heroe::Residencia::Asentamiento(plaza as u32)) });
@@ -188,11 +174,9 @@ impl Esc {
         self.ok("admin", Comando::EntrarEnPueblo { pueblo, heroe });
     }
 
-    /// Los rebeldes lo intentan ahora, con gravedad 1, y se cierra la versión.
     fn intentar(&mut self, estructura: Estructura) {
         let (plaza, t) = (self.plaza, self.n.ahora());
         self.n.intentar_ocupacion(plaza, estructura, 1, t);
-        // Quien llama de verdad (una cadencia) cierra la versión al acabar su evento; aquí se cierra a mano.
         self.n.cerrar_version(t, false);
     }
 
@@ -213,21 +197,18 @@ impl Esc {
         self.n.heroe(heroe).unwrap().heroe.escuadra(id).unwrap().clone()
     }
 
-    /// La batalla única abierta.
     fn batalla(&self) -> u64 {
         let v: Vec<u64> = self.n.batallas().map(|b| b.id).collect();
         assert_eq!(v.len(), 1, "una sola batalla");
         v[0]
     }
 
-    /// La foto vuelve idéntica, con las batallas.
     fn foto(&self, m: &M) {
         let bytes = self.n.estado().serializar();
-        let vuelta = crate::Estado::deserializar(&bytes, &self.n.estado().reglas, &m.0.hash().to_string()).unwrap();
+        let vuelta = crate::Estado::deserializar(&bytes, &self.n.estado().reglas, m.0.hash()).unwrap();
         assert_eq!((vuelta.serializar(), vuelta.batallas.clone()), (bytes, self.n.estado().batallas.clone()));
     }
 
-    /// Asigna, empieza y aplica un resultado en el que `ganador` vence y de cada escuadra mueren `muertos`.
     fn jugar(&mut self, id: u64, ganador: Lado, muertos: i64) {
         let t = self.n.ahora();
         let b = self.n.batalla(id).unwrap();
@@ -261,9 +242,6 @@ fn dato(e: &crate::EventoNucleo, k: &str) -> i64 {
     e.dato(k).unwrap_or_else(|| panic!("el hecho no lleva «{k}»: {e:?}"))
 }
 
-// ───────────────────────────── Con números ─────────────────────────────
-
-/// Sin nadie que defienda (la guarnición de serie a 0 y sin jugadores ni héroes) la ocupación sale directa, con su hecho, aunque haya servidores de batalla.
 #[test]
 fn sin_nadie_la_ocupacion_sale_directa() {
     let m = con_mundo!();
@@ -278,7 +256,6 @@ fn sin_nadie_la_ocupacion_sale_directa() {
     assert_eq!((h.len(), dato(&h[0], "pueblo"), dato(&h[0], "tipo"), dato(&h[0], "gravedad")), (1, aldea as i64, 1, 1));
 }
 
-/// Solo la guarnición de serie: con números al instante aunque haya servidores de batalla, y no aguanta (200 frente a 30,9): ocupada, con el 25 % de bajas y la serie en reposición.
 #[test]
 fn solo_la_guarnicion_de_serie_se_decide_con_numeros_y_nunca_aguanta() {
     let m = con_mundo!();
@@ -293,7 +270,6 @@ fn solo_la_guarnicion_de_serie_se_decide_con_numeros_y_nunca_aguanta() {
     assert_eq!(e.hechos("orden.ocupacion").len(), 1);
 }
 
-/// Una estructura que ya está en una batalla no recibe otro intento, y una ya ocupada tampoco.
 #[test]
 fn un_intento_sobre_una_estructura_ocupada_no_hace_nada() {
     let m = con_mundo!();
@@ -306,8 +282,6 @@ fn un_intento_sobre_una_estructura_ocupada_no_hace_nada() {
     assert_eq!((e.incidente_aldea(), e.hechos("orden.ocupacion").len()), (antes, 1), "la primera ocupación manda: ni otra fecha ni otro hecho");
 }
 
-/// Sin servidores de batalla, con jugadores y un héroe dentro: números al instante; ganan los rebeldes, el héroe sale a la puerta y la tropa de jugadores vuelve a su campamento con sus bajas;
-/// solo experiencia y ninguna batalla.
 #[test]
 fn con_jugadores_dentro_y_sin_servidores_se_decide_con_numeros_y_los_jugadores_vuelven_con_sus_bajas() {
     let m = con_mundo!();
@@ -322,7 +296,6 @@ fn con_jugadores_dentro_y_sin_servidores_se_decide_con_numeros_y_los_jugadores_v
     let aldea = e.aldea;
     e.intentar(Estructura::Pueblo(aldea));
     assert_eq!(e.n.batallas().count(), 0);
-    // La tirada es del rng semillado: con esta semilla 200 ± 15 % vence a una milicia, un héroe y la serie.
     assert!(e.incidente_aldea().is_some(), "ocupada");
     let (s, d) = (e.escuadra(hj, sj), e.escuadra(hd, sd));
     assert_eq!(s.contenedor, Contenedor::Campamento, "la tropa de jugadores vuelve a su campamento");
@@ -336,9 +309,6 @@ fn con_jugadores_dentro_y_sin_servidores_se_decide_con_numeros_y_los_jugadores_v
     assert!(h.heroe.experiencia > xp, "con experiencia");
 }
 
-// ───────────────────────────── Con la convocatoria ─────────────────────────────
-
-/// La aldea con una milicia de jugadores y un héroe dentro, con servidores de batalla y el intento ya abierto: (escenario, batalla, héroe de dentro, su escuadra, héroe y escuadra de jugadores, instante de apertura).
 fn convocada(m: &M) -> (Esc, u64, (u64, u64), (u64, u64), Instante) {
     let mut e = montar(m, true);
     let jugador = e.heroe_con_milicia("bea");
@@ -357,8 +327,6 @@ fn unirse(e: &mut Esc, cuenta: &str, heroe: u64, batalla: u64) -> crate::Respues
     e.n.aplicar_en(t, Peticion::nueva(cuenta, &format!("u{}", e.cuenta), Comando::UnirseABatalla { heroe, batalla, lado: None, escuadras: vec![] }))
 }
 
-/// Con servidores de batalla y jugadores dentro: convocatoria de 30 s con el contexto nuevo y sus indicadores, la estructura reservada, el aviso a la Facción dueña; se une como defensor el héroe de
-/// dentro; la foto vuelve igual a mitad de la convocatoria y de la batalla; y si se agota el tiempo gana el defensor.
 #[test]
 fn con_unity_se_abre_la_convocatoria_y_si_se_agota_el_tiempo_de_la_batalla_gana_el_defensor() {
     let m = con_mundo!();
@@ -375,15 +343,12 @@ fn con_unity_se_abre_la_convocatoria_y_si_se_agota_el_tiempo_de_la_batalla_gana_
     assert_eq!(dato(&av[0], "empiezaEn"), t0 + 30_000);
     let abierta = e.hechos("batalla.abierta");
     assert_eq!((abierta.len(), dato(&abierta[0], "contexto"), dato(&abierta[0], "pueblo"), dato(&abierta[0], "gravedad")), (1, 7, aldea as i64, 1));
-    // Otro intento sobre ella no empieza nada: está reservada.
     e.intentar(Estructura::Pueblo(aldea));
     assert_eq!(e.n.batallas().count(), 1);
     e.foto(m);
-    // Se une el héroe de dentro, de la Facción dueña: defiende. El de jugadores, que está en la columna de la guarnición, no está dentro: no.
     let r = unirse(&mut e, "cora", dentro.0, id);
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(e.n.batalla(id).unwrap().lado_de(dentro.0), Some(Lado::Defensor));
-    // Acaba la convocatoria con un héroe: la batalla sigue en Unity.
     e.n.avanzar_hasta(t0 + 31_000);
     assert_eq!((e.n.batalla(id).unwrap().estado, e.incidente_aldea()), (EstadoBatalla::Convocando, None));
     e.foto(m);
@@ -396,7 +361,6 @@ fn con_unity_se_abre_la_convocatoria_y_si_se_agota_el_tiempo_de_la_batalla_gana_
     assert_eq!(e.n.bloqueos().pueblos.len(), 0, "ya no está reservada");
 }
 
-/// Ganan los rebeldes en Unity: ocupada, el héroe de dentro sale a la puerta, la milicia de jugadores vuelve a su campamento con sus bajas (no a 0), solo experiencia (ni monedas ni chatarra).
 #[test]
 fn si_ganan_los_rebeldes_en_unity_la_estructura_queda_ocupada_con_solo_experiencia() {
     let m = con_mundo!();
@@ -420,7 +384,6 @@ fn si_ganan_los_rebeldes_en_unity_la_estructura_queda_ocupada_con_solo_experienc
     assert_eq!(e.n.bloqueos().pueblos.len(), 0);
 }
 
-/// Gana la defensa en Unity: sin incidente y solo las bajas.
 #[test]
 fn si_gana_la_defensa_en_unity_no_cambia_nada_salvo_las_bajas() {
     let m = con_mundo!();
@@ -436,7 +399,6 @@ fn si_gana_la_defensa_en_unity_no_cambia_nada_salvo_las_bajas() {
     assert_eq!(e.hechos("orden.ocupacion_rechazada").len(), 1);
 }
 
-/// Con jugadores pero sin ningún héroe que se una, al acabar la convocatoria no hay partida que jugar: se decide con números, sin batalla en Unity.
 #[test]
 fn si_nadie_se_une_se_decide_con_numeros_al_acabar_la_convocatoria() {
     let m = con_mundo!();
@@ -453,7 +415,6 @@ fn si_nadie_se_une_se_decide_con_numeros_al_acabar_la_convocatoria() {
     assert!(e.escuadra(hj, sj).cantidad < 25, "bajas fijas");
 }
 
-/// La atalaya con números: la tropa de jugadores vuelve a su campamento con sus bajas.
 #[test]
 fn la_atalaya_ocupada_devuelve_a_los_jugadores_con_sus_bajas() {
     let m = con_mundo!();
@@ -472,8 +433,6 @@ fn la_atalaya_ocupada_devuelve_a_los_jugadores_con_sus_bajas() {
     assert_eq!((dato(&h[0], "avanzada"), dato(&h[0], "tipo")), (atalaya as i64, 2));
 }
 
-// ───────────────────────────── Recuperar y el ataque de un enemigo a una estructura ocupada ─────────────────────────────
-
 use crate::comando::{rechazos, ObjetivoAtaque, Resultado};
 
 fn codigo(r: &crate::Respuesta) -> &'static str {
@@ -483,25 +442,21 @@ fn codigo(r: &crate::Respuesta) -> &'static str {
     }
 }
 
-/// Los rebeldes pesan `poder` (milésimas) en todas las gravedades: 1 los hace vencibles por cualquiera y un número enorme, invencibles.
 const VENCIBLES: Mil = 1;
 const INVENCIBLES: Mil = 1_000_000_000;
 
 impl Esc {
-    /// Una orden que puede salir rechazada.
     fn ord(&mut self, actor: &str, c: Comando) -> crate::Respuesta {
         self.cuenta += 1;
         let t = self.n.ahora();
         self.n.aplicar_en(t, Peticion::nueva(actor, &format!("o{}", self.cuenta), c))
     }
 
-    /// Fija el poder fijo de los rebeldes, para decidir el combate sin depender de la tirada.
     fn con_poder_rebelde(&mut self, poder: Mil) {
         let o = &mut Arc::make_mut(&mut self.n.estado.reglas.economia.datos).orden.rebeldes;
         (o.pueblo_o_aldea, o.atalaya) = (vec![poder; 4], vec![poder; 4]);
     }
 
-    /// La aldea ya ocupada (con gravedad 1) por un intento de números sobre su guarnición de serie.
     fn ocupar_la_aldea(&mut self) {
         let aldea = self.aldea;
         self.intentar(Estructura::Pueblo(aldea));
@@ -518,7 +473,6 @@ impl Esc {
     }
 }
 
-/// «Recuperar» se rechaza con una estructura que no está ocupada, de otra Facción o a más de `radioEncuentro`, y con la estructura ya en una batalla.
 #[test]
 fn recuperar_se_rechaza_si_no_esta_ocupada_no_es_tuya_esta_lejos_o_esta_en_batalla() {
     let m = con_mundo!();
@@ -534,19 +488,14 @@ fn recuperar_se_rechaza_si_no_esta_ocupada_no_es_tuya_esta_lejos_o_esta_en_batal
     let (lejos, _) = e.heroe_en("eva", 1, Punto::new(p.x + 90_000, p.y));
     let r = e.recuperar("eva", lejos, ObjetivoAtaque::Pueblo(aldea));
     assert_eq!(codigo(&r), rechazos::COMBATE_LEJOS);
-    // Otra cosa que un pueblo o una atalaya no se recupera.
     assert_eq!(codigo(&e.recuperar("bea", h, ObjetivoAtaque::Ejercito(1))), rechazos::ORDEN_FORMA_INVALIDA);
     assert_eq!(e.n.batallas().count(), 0, "nada de eso abrió una batalla");
-    // Con la convocatoria abierta la estructura está reservada: otro héroe de la dueña no abre una segunda.
     assert!(e.recuperar("bea", h, ObjetivoAtaque::Pueblo(aldea)).aceptada());
     let (otro, _) = e.heroe_con_milicia("fer");
     assert_eq!(codigo(&e.recuperar("fer", otro, ObjetivoAtaque::Pueblo(aldea))), rechazos::BATALLA_BLOQUEADO);
-    // Y quien la lanzó tampoco abre otra sobre la misma.
     assert_eq!(codigo(&e.recuperar("bea", h, ObjetivoAtaque::Pueblo(aldea))), rechazos::BATALLA_BLOQUEADO);
 }
 
-/// La convocatoria: 30 s, el contexto con sus indicadores, el aviso a la Facción dueña, solo se unen como atacantes los de la dueña y solo quien la lanzó la cancela; la foto vuelve igual y la
-/// administración no libera una estructura reservada hasta que se cancela.
 #[test]
 fn recuperar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_la_cancela() {
     let m = con_mundo!();
@@ -568,7 +517,6 @@ fn recuperar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_
     let abierta = e.hechos("batalla.abierta");
     assert_eq!((dato(&abierta[0], "contexto"), dato(&abierta[0], "pueblo"), dato(&abierta[0], "recuperacion")), (8, aldea as i64, 1));
     e.foto(m);
-    // Se une otro héroe de la dueña, como atacante; uno de otra Facción no, y nadie defiende a los rebeldes.
     let (otro, _) = e.heroe_en("fer", 1, Punto::new(p.x + 3_000, p.y));
     assert_eq!(codigo(&unirse_como(&mut e, "fer", otro, id, Some(Lado::Defensor))), rechazos::BATALLA_LADO_DISTINTO);
     assert!(unirse(&mut e, "fer", otro, id).aceptada());
@@ -576,7 +524,6 @@ fn recuperar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_
     let (ajeno, _) = e.heroe_en("dan", 2, Punto::new(p.x + 3_000, p.y));
     assert!(!unirse(&mut e, "dan", ajeno, id).aceptada());
     e.foto(m);
-    // Mientras está reservada, la administración no la libera; solo quien la lanzó la cancela.
     let t = e.n.ahora();
     e.n.liberacion_toca(plaza, t);
     assert!(e.incidente_aldea().is_some(), "reservada");
@@ -587,7 +534,6 @@ fn recuperar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_
     assert_eq!((e.n.batalla(id).unwrap().estado, e.n.bloqueos().pueblos.len()), (EstadoBatalla::Cancelada, 0));
     assert!(e.incidente_aldea().is_some(), "cancelarla no libera nada");
     assert_eq!(e.hechos("batalla.cancelada").len(), 1);
-    // Ya libre de la batalla, la administración puede liberarla.
     let t = e.n.ahora();
     e.n.liberacion_toca(plaza, t);
     e.n.cerrar_version(t, false);
@@ -600,8 +546,6 @@ fn unirse_como(e: &mut Esc, cuenta: &str, heroe: u64, batalla: u64, lado: Option
     e.ord(cuenta, Comando::UnirseABatalla { heroe, batalla, lado, escuadras: vec![] })
 }
 
-/// Sin servidores de batalla se decide con números al acabar la convocatoria. Ganan los atacantes: la estructura se libera y vuelve a su dueña (`orden.liberada`, causa 3), con el 5 % de bajas, solo
-/// experiencia (ni monedas ni chatarra) y sin héroes heridos.
 #[test]
 fn recuperar_con_numeros_si_ganan_libera_la_estructura_con_solo_experiencia() {
     let m = con_mundo!();
@@ -633,7 +577,6 @@ fn recuperar_con_numeros_si_ganan_libera_la_estructura_con_solo_experiencia() {
     e.foto(m);
 }
 
-/// Pierden los atacantes: sigue ocupada, con el 25 % de bajas, sin heridos y con el aviso; se puede repetir enseguida.
 #[test]
 fn recuperar_con_numeros_si_pierden_sigue_ocupada_sin_heridos_y_se_puede_repetir() {
     let m = con_mundo!();
@@ -655,7 +598,6 @@ fn recuperar_con_numeros_si_pierden_sigue_ocupada_sin_heridos_y_se_puede_repetir
     assert!(e.recuperar("bea", h, ObjetivoAtaque::Pueblo(aldea)).aceptada(), "se repite enseguida");
 }
 
-/// Con servidores de batalla se juega en Unity: si se agota el tiempo gana el defensor; si ganan los atacantes se libera con solo experiencia; si pierden no quedan heridos aunque Unity los dé por derrotados.
 #[test]
 fn recuperar_en_unity_el_tiempo_agotado_lo_gana_el_defensor_y_el_resultado_decide_sin_heridos() {
     let m = con_mundo!();
@@ -674,7 +616,6 @@ fn recuperar_en_unity_el_tiempo_agotado_lo_gana_el_defensor_y_el_resultado_decid
     assert_eq!(e.n.batalla(id).unwrap().estado, EstadoBatalla::Aplicada);
     assert!(e.incidente_aldea().is_some(), "gana el defensor");
     assert_eq!(e.hechos("orden.recuperacion_fallida").len(), 1);
-    // Pierden en Unity: sigue ocupada y el héroe, derrotado, no queda herido.
     let t1 = e.n.ahora();
     assert!(e.recuperar("bea", h, ObjetivoAtaque::Pueblo(aldea)).aceptada());
     let id = e.batalla_abierta();
@@ -683,7 +624,6 @@ fn recuperar_en_unity_el_tiempo_agotado_lo_gana_el_defensor_y_el_resultado_decid
     assert!(e.incidente_aldea().is_some());
     assert!(!e.n.heroe(h).unwrap().heroe.esta_herido(e.n.ahora()), "se puede repetir");
     assert_eq!(e.hechos("orden.recuperacion_fallida").len(), 2);
-    // Ganan: libre, solo experiencia.
     let (monedas, xp, almacen) = (e.n.heroe(h).unwrap().heroe.monedas, e.n.heroe(h).unwrap().heroe.experiencia, e.n.estado().asentamientos[&plaza].economia.almacen.clone());
     let t2 = e.n.ahora();
     assert!(e.recuperar("bea", h, ObjetivoAtaque::Pueblo(aldea)).aceptada());
@@ -699,14 +639,12 @@ fn recuperar_en_unity_el_tiempo_agotado_lo_gana_el_defensor_y_el_resultado_decid
 }
 
 impl Esc {
-    /// La batalla activa más reciente (la anterior ya está cerrada).
     fn batalla_abierta(&self) -> u64 {
         let t = self.n.ahora();
         self.n.batallas().filter(|b| b.activa(t)).map(|b| b.id).max().expect("una batalla activa")
     }
 }
 
-/// La atalaya se recupera igual, con su convocatoria y su hecho.
 #[test]
 fn recuperar_una_atalaya_ocupada() {
     let m = con_mundo!();
@@ -728,7 +666,6 @@ fn recuperar_una_atalaya_ocupada() {
     assert_eq!((dato(&l[0], "plaza"), dato(&l[0], "tipo"), dato(&l[0], "causa")), (plaza as i64, 2, 3));
 }
 
-/// Un enemigo de la dueña que ataca el pueblo ocupado no lo saquea: lucha contra los rebeldes con números al instante y, si vence, solo lo libera, sin botín y con solo experiencia. Si pierde, sigue ocupado.
 #[test]
 fn un_enemigo_que_ataca_un_pueblo_ocupado_lucha_contra_los_rebeldes_y_si_vence_solo_lo_libera() {
     let m = con_mundo!();
@@ -738,7 +675,6 @@ fn un_enemigo_que_ataca_un_pueblo_ocupado_lucha_contra_los_rebeldes_y_si_vence_s
     let almacen_de_la_aldea = e.n.pueblo(aldea).unwrap().1.almacen.clone();
     let (enemigo, s) = e.heroe_en("dan", 2, Punto::new(p.x + 3_000, p.y));
     let (monedas, xp) = (e.n.heroe(enemigo).unwrap().heroe.monedas, e.n.heroe(enemigo).unwrap().heroe.experiencia);
-    // Pierde contra unos rebeldes invencibles: sigue ocupado, 25 % de bajas, sin heridos.
     e.con_poder_rebelde(INVENCIBLES);
     let r = e.ord("dan", Comando::Atacar { heroe: enemigo, objetivo: ObjetivoAtaque::Pueblo(aldea), declara_guerra: true });
     assert!(r.aceptada(), "{r:?}");
@@ -746,7 +682,6 @@ fn un_enemigo_que_ataca_un_pueblo_ocupado_lucha_contra_los_rebeldes_y_si_vence_s
     assert_eq!(e.escuadra(enemigo, s).cantidad, 25 - 6);
     assert!(!e.n.heroe(enemigo).unwrap().heroe.esta_herido(e.n.ahora()));
     assert_eq!(e.hechos("orden.recuperacion_fallida").len(), 0, "no era una recuperación");
-    // Vence a unos rebeldes vencibles: libre, sin saqueo.
     e.con_poder_rebelde(VENCIBLES);
     let r = e.ord("dan", Comando::Atacar { heroe: enemigo, objetivo: ObjetivoAtaque::Pueblo(aldea), declara_guerra: true });
     assert!(r.aceptada(), "{r:?}");
@@ -760,7 +695,6 @@ fn un_enemigo_que_ataca_un_pueblo_ocupado_lucha_contra_los_rebeldes_y_si_vence_s
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 1);
 }
 
-/// Con servidores de batalla el ataque de un enemigo abre la batalla contra los rebeldes sin convocatoria y sin que la dueña pueda defenderlos; si vence se libera la atalaya, que no cae.
 #[test]
 fn un_enemigo_que_ataca_una_atalaya_ocupada_en_unity_abre_la_batalla_sin_convocatoria_y_si_vence_no_cae() {
     let m = con_mundo!();
@@ -777,7 +711,6 @@ fn un_enemigo_que_ataca_una_atalaya_ocupada_en_unity_abre_la_batalla_sin_convoca
     assert!(matches!(b.ticket.contexto, Contexto::ContraRebeldes { estructura: EstructuraOcupable::Atalaya(x), recuperacion: false, gravedad: 1, .. } if x == atalaya));
     assert_eq!((b.convocatoria_hasta, b.bloqueo.avanzada, b.iniciada_por), (None, Some(atalaya), enemigo));
     assert_eq!(e.hechos("orden.recuperacion_convocada").len(), 0);
-    // La dueña no la defiende ni se une al ataque de su enemigo.
     assert!(!unirse_como(&mut e, "bea", duena, id, Some(Lado::Defensor)).aceptada());
     assert!(!unirse_como(&mut e, "bea", duena, id, None).aceptada());
     e.foto(m);
@@ -790,10 +723,7 @@ fn un_enemigo_que_ataca_una_atalaya_ocupada_en_unity_abre_la_batalla_sin_convoca
     assert_eq!((l.len(), dato(&l[0], "tipo"), dato(&l[0], "causa")), (1, 2, 3));
 }
 
-// ───────────────────────────── La retoma de una plaza tomada (Orden_Publico §10.5) ─────────────────────────────
-
 impl Esc {
-    /// La plaza queda tomada con ese `nivel_reservado` (el operativo es 1) y sin protección, como estaría al perder un levantamiento.
     fn tomar_la_plaza(&mut self, m: &M, nivel_reservado: u32) {
         let plaza = self.plaza;
         let (n, dir) = retocado(m, &self.n, |e| {
@@ -813,13 +743,11 @@ impl Esc {
         self.recuperar(cuenta, heroe, ObjetivoAtaque::Asentamiento(plaza))
     }
 
-    /// Los rebeldes de una plaza pesan `plaza_por_nivel` (milésimas) por nivel.
     fn con_poder_de_plaza(&mut self, plaza_por_nivel: Mil) {
         Arc::make_mut(&mut self.n.estado.reglas.economia.datos).orden.rebeldes.plaza_por_nivel = plaza_por_nivel;
     }
 }
 
-/// Las ocupaciones de una plaza tomada quedan congeladas (se liberan al retomarla, no una a una) y a sus obras de fuera no se les lleva material.
 #[test]
 fn en_una_plaza_tomada_no_se_recupera_una_estructura_ocupada_ni_se_entrega_material_a_sus_obras() {
     let m = con_mundo!();
@@ -835,7 +763,6 @@ fn en_una_plaza_tomada_no_se_recupera_una_estructura_ocupada_ni_se_entrega_mater
     assert_eq!(e.n.batallas().count(), 0);
 }
 
-/// «Retomar» se rechaza con una plaza que no está tomada, de otra Facción o con otra batalla encima (un asedio enemigo), y un enemigo que ataca una plaza tomada abre el asedio de siempre.
 #[test]
 fn retomar_se_rechaza_si_no_esta_tomada_no_es_tuya_o_esta_en_batalla_y_un_enemigo_la_asedia_como_siempre() {
     let m = con_mundo!();
@@ -850,17 +777,13 @@ fn retomar_se_rechaza_si_no_esta_tomada_no_es_tuya_o_esta_en_batalla_y_un_enemig
     let (lejos, _) = e.heroe_en("eva", 1, Punto::new(p.x + 90_000, p.y));
     assert_eq!(codigo(&e.retomar("eva", lejos)), rechazos::COMBATE_LEJOS);
     assert_eq!(e.n.batallas().count(), 0, "nada de eso abrió una batalla");
-    // Un enemigo asedia la plaza tomada con las reglas normales de asedio.
     let r = e.ord("dan", Comando::Atacar { heroe: ajeno, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
     assert!(r.aceptada(), "{r:?}");
     let b = e.n.batalla(e.batalla()).unwrap();
     assert_eq!((&b.ticket.contexto, b.bloqueo.asentamiento), (&Contexto::Asedio { asentamiento: plaza as u32 }, Some(plaza as u32)));
-    // Con la plaza en esa batalla, no se retoma.
     assert_eq!(codigo(&e.retomar("bea", h)), rechazos::BATALLA_BLOQUEADO);
 }
 
-/// La convocatoria: 30 s, capacidad de asedio, el contexto con el nivel fijado al quedar tomada (no el operativo), la plaza reservada, el aviso a la dueña; se unen como atacantes los de la dueña y no otros, y solo quien la lanzó la
-/// cancela; la foto vuelve igual.
 #[test]
 fn retomar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_la_cancela() {
     let m = con_mundo!();
@@ -884,7 +807,6 @@ fn retomar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_la
     let abierta = e.hechos("batalla.abierta");
     assert_eq!((dato(&abierta[0], "contexto"), dato(&abierta[0], "plaza"), dato(&abierta[0], "nivelPlaza")), (10, plaza as i64, 3));
     e.foto(m);
-    // Se une otro héroe de la dueña, como atacante; uno de otra Facción no, y nadie defiende a los rebeldes.
     let (otro, _) = e.heroe_en("fer", 1, Punto::new(p.x + 3_000, p.y));
     assert_eq!(codigo(&unirse_como(&mut e, "fer", otro, id, Some(Lado::Defensor))), rechazos::BATALLA_LADO_DISTINTO);
     assert!(unirse(&mut e, "fer", otro, id).aceptada());
@@ -892,13 +814,11 @@ fn retomar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_la
     let (ajeno, _) = e.heroe_en("dan", 2, Punto::new(p.x + 3_000, p.y));
     assert!(!unirse(&mut e, "dan", ajeno, id).aceptada());
     e.foto(m);
-    // Solo quien la lanzó la cancela; la plaza sigue tomada y vuelve a quedar libre de batalla.
     assert_eq!(codigo(&e.ord("fer", Comando::CancelarBatalla { heroe: otro, batalla: id })), rechazos::BATALLA_NO_PUEDE_CANCELAR);
     assert!(e.ord("bea", Comando::CancelarBatalla { heroe: h, batalla: id }).aceptada());
     assert_eq!((e.n.batalla(id).unwrap().estado, e.n.bloqueos().asentamientos.len(), e.tomada()), (EstadoBatalla::Cancelada, 0, true));
 }
 
-/// Con números gana: la plaza deja de estar tomada (`orden.plaza_retomada`), con el 5 % de bajas, solo experiencia (ni monedas ni chatarra) y sin heridos.
 #[test]
 fn retomar_con_numeros_si_ganan_la_plaza_deja_de_estar_tomada_con_solo_experiencia() {
     let m = con_mundo!();
@@ -927,7 +847,6 @@ fn retomar_con_numeros_si_ganan_la_plaza_deja_de_estar_tomada_con_solo_experienc
     e.foto(m);
 }
 
-/// Pierden los atacantes: sigue tomada, con el 25 % de bajas, sin heridos y con el aviso; se puede repetir enseguida.
 #[test]
 fn retomar_con_numeros_si_pierden_sigue_tomada_sin_heridos_y_se_puede_repetir() {
     let m = con_mundo!();
@@ -948,8 +867,6 @@ fn retomar_con_numeros_si_pierden_sigue_tomada_sin_heridos_y_se_puede_repetir() 
     assert!(e.retomar("bea", h).aceptada(), "se repite enseguida");
 }
 
-/// La fuerza de los rebeldes es `plaza_por_nivel` por el nivel fijado al quedar tomada, no el operativo: con la mitad del poder de los atacantes por nivel, un nivel fijado de 1 se vence y uno de 3 no, aunque el
-/// operativo sea 1 en los dos.
 #[test]
 fn la_fuerza_de_los_rebeldes_en_la_retoma_usa_el_nivel_fijado_al_quedar_tomada() {
     let m = con_mundo!();
@@ -966,7 +883,6 @@ fn la_fuerza_de_los_rebeldes_en_la_retoma_usa_el_nivel_fijado_al_quedar_tomada()
     }
 }
 
-/// Con servidores de batalla se juega en Unity: si se agota el tiempo gana el defensor; si pierden los atacantes no quedan heridos aunque Unity los dé por derrotados; si ganan, la plaza se retoma con solo experiencia.
 #[test]
 fn retomar_en_unity_el_tiempo_agotado_lo_gana_el_defensor_y_el_resultado_decide_sin_heridos() {
     let m = con_mundo!();
@@ -985,7 +901,6 @@ fn retomar_en_unity_el_tiempo_agotado_lo_gana_el_defensor_y_el_resultado_decide_
     assert_eq!(e.n.batalla(id).unwrap().estado, EstadoBatalla::Aplicada);
     assert!(e.tomada(), "gana el defensor");
     assert_eq!(e.hechos("orden.retoma_fallida").len(), 1);
-    // Pierden en Unity: sigue tomada y el héroe, derrotado, no queda herido.
     let t1 = e.n.ahora();
     assert!(e.retomar("bea", h).aceptada());
     let id = e.batalla_abierta();
@@ -994,7 +909,6 @@ fn retomar_en_unity_el_tiempo_agotado_lo_gana_el_defensor_y_el_resultado_decide_
     assert!(e.tomada());
     assert!(!e.n.heroe(h).unwrap().heroe.esta_herido(e.n.ahora()), "se puede repetir");
     assert_eq!(e.hechos("orden.retoma_fallida").len(), 2);
-    // Ganan: retomada, solo experiencia.
     let (monedas, xp, almacen) = (e.n.heroe(h).unwrap().heroe.monedas, e.n.heroe(h).unwrap().heroe.experiencia, e.n.estado().asentamientos[&plaza].economia.almacen.clone());
     let t2 = e.n.ahora();
     assert!(e.retomar("bea", h).aceptada());
