@@ -434,6 +434,22 @@ fn parcela_de_un_bosque_inexistente() {
 }
 
 #[test]
+fn mun_01_parcela_fuera_del_mapa_o_en_una_celda_sin_bosque() {
+    let e = error_de(|a| a.parcelas[0].centro = punto(-1, 300_000));
+    assert_eq!(e, ErrorMundo::ParcelaFueraDelBosque { id: "p0".into(), posicion: (-1, 300_000) });
+    let con_densidad = |valor| {
+        cargar_con(|a| {
+            a.parcelas[0].centro = punto(700_000, 320_000);
+            let mut densidad = vec![128; COLS * FILAS];
+            densidad[80 * COLS + 175] = valor;
+            a.densidad_bosque = Some(raster(EncodingRaster::EncodingU8, &densidad));
+        })
+    };
+    con_densidad(1).unwrap();
+    assert_eq!(con_densidad(0).unwrap_err(), ErrorMundo::ParcelaFueraDelBosque { id: "p0".into(), posicion: (700_000, 320_000) });
+}
+
+#[test]
 fn campamentos_de_mercenarios_demasiado_cerca() {
     let e = error_de(|a| a.campamentos[1].posicion = punto(CAMPAMENTOS[0].0 + 599_999, CAMPAMENTOS[0].1));
     assert_eq!(e, ErrorMundo::CampamentosCercanos { a: "c0".into(), b: "c1".into(), distancia: 599_999, minima: 600_000 });

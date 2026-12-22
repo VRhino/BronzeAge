@@ -52,6 +52,8 @@ pub enum ErrorMundo {
     CuotaPorAnillo { tipo: &'static str, anillo: &'static str, esperado: u32, obtenido: u32 },
     #[error("parcela «{id}»: el bosque «{bosque_id}» no existe")]
     ParcelaSinBosque { id: String, bosque_id: String },
+    #[error("parcela «{id}» en {posicion:?}: fuera del mapa o en una celda sin bosque")]
+    ParcelaFueraDelBosque { id: String, posicion: (i64, i64) },
     #[error("parcelas «{a}» y «{b}» a {distancia} milésimas, mínimo {minima}")]
     ParcelasCercanas { a: String, b: String, distancia: i64, minima: i64 },
     #[error("campamentos de mercenarios «{a}» y «{b}» a {distancia} milésimas, mínimo {minima}")]
