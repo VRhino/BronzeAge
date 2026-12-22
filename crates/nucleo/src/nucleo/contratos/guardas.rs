@@ -173,6 +173,7 @@ impl Nucleo {
             | Comando::MejorarCarro { .. }
             | Comando::MarcarAldea { .. }
             | Comando::MejorarAldea { .. }
+            | Comando::ComprarCabezas { .. }
             | Comando::CrearHeroe { .. }
             | Comando::ReclutarEnCampamento { .. }
             | Comando::RepartirPuntos { .. }

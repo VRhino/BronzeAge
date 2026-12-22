@@ -209,6 +209,9 @@ indica si está parado.
 **Desechar (0.78.0, campo 270 de `Orden.cuerpo`).** La cuenta indica `heroe_id`, elige en `vehiculo` una `caravana_id` o `carro_heroe=true`, y especifica `recurso`. Para eliminar una cantidad exacta envía `cantidad` positiva en milésimas y `todo=false`. Para eliminar todo ese recurso envía `todo=true` y `cantidad=0`. Debe confirmar con `confirmar=true` y usar una `peticion_id` no vacía, idéntica en cada reintento. El servidor rechaza formas ambiguas, existencias insuficientes, falta de permiso o batalla activa. El resultado actualiza la carga sin emitir aviso global. [Reglas de comercio](../Mechanics/Comercio_Caravanas.md).
 
 **Descargar la caravana del ejército y recuperar la escolta (campos 272 y 274).** `descargar_caravana { ejercito_id, caravana_id, asentamiento_id, recurso, cantidad }` es la vuelta de `cargar_caravana`, con las mismas condiciones. `recuperar_escolta { caravana_id, heroe_id }` devuelve al campamento las escuadras propias cedidas a esa caravana, esté donde esté, salvo en batalla. `unirse_en_campo` admite además que la columna propia sea un ejército: la manda su Líder.
+**Comprar cabezas (0.81.0, campo 275 de `Orden.cuerpo`).** `asentamiento_id`, `pueblo_id` (una aldea ganadera suya) y `cantidad` en milésimas de cabeza. [Reglas](../Mechanics/Economia_Construccion.md) §14.0.
+
+**Comisión cobrada (0.81.0).** `OrdenMercado.comision_propia` (13) y `comision_ajena` (14), en milésimas de oro: lo que la orden ha cobrado de comisión a su propia Facción y a las demás. Solo las ve su Facción, como `apartado`; en las órdenes ajenas van a 0.
 
 ```
 cliente → Orden { peticion_id, version_esperada?, cuerpo }

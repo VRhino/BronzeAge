@@ -210,6 +210,7 @@ pub fn mandaba(n: &Nucleo, actor: &str, c: &Comando) -> bool {
         | Comando::CrearCaravana { asentamiento }
         | Comando::MarcarPueblo { asentamiento, .. }
         | Comando::MarcarAldea { asentamiento, .. }
+        | Comando::ComprarCabezas { asentamiento, .. }
         | Comando::ColocarAvanzada { asentamiento, .. }
         | Comando::FijarPuerta { asentamiento, .. }
         | Comando::VetarJugador { asentamiento, .. }

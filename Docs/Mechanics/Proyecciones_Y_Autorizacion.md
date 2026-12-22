@@ -329,6 +329,7 @@ Las **242 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `marcar_aldea` | `MarcarAldea` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre (la aldea agrícola, Economia_Construccion §14.0) |
 | `marcar_pueblo` | `MarcarPueblo` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre (el panel de la madre, Doc 4.2.2) |
 | `mejorar_aldea` | `MejorarAldea` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre; también dentro de la aldea, residente de la madre y con el cargo (Economia_Construccion §14.0.1, 2026-10-29) |
+| `comprar_cabezas` | `ComprarCabezas` | el Gobernador o el Tesorero de la plaza, residente y dentro | de la plaza; aldea ganadera suya, activa y sin ocupar (Economia_Construccion §14.0; comando extendido 206, subcódigo 83, orden 275) |
 | `mejorar_avanzada` | `MejorarAvanzada` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre |
 | `mejorar_edificio_ahora` | `MejorarEdificio` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza |
 | `mejorar_recinto` | `MejorarRecinto` | el titular del cargo de la orden, residente y dentro | de la plaza |

@@ -708,6 +708,7 @@ impl Ctx<'_> {
             Cuerpo::PasarMandoDelGrupo(o) => Comando::PasarMandoDelGrupo { heroe: self.mi_heroe()?, miembro: self.heroe(&o.heroe_id)? },
             Cuerpo::CelebrarFiesta(o) => Comando::CelebrarFiesta { asentamiento: self.plaza(&o.asentamiento_id)?, fiesta: self.fiesta(&o.fiesta)? },
             Cuerpo::SofocarLevantamiento(o) => Comando::SofocarLevantamiento { heroe: self.heroe(&o.heroe_id)?, asentamiento: self.plaza(&o.asentamiento_id)? },
+            Cuerpo::ComprarCabezas(o) => Comando::ComprarCabezas { asentamiento: self.plaza(&o.asentamiento_id)?, pueblo: self.pueblo(&o.pueblo_id)?, cantidad: o.cantidad },
             Cuerpo::ElegirPoliticaAlimentaria(o) => Comando::ElegirPoliticaAlimentaria { asentamiento: self.plaza(&o.asentamiento_id)?, politica: self.politica_alimentaria(&o.politica)? },
             Cuerpo::CalibrarReservaManual(o) => Comando::CalibrarReserva { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, valor: o.valor },
             Cuerpo::SolicitarAscenso(o) => Comando::SolicitarAscenso { asentamiento: self.plaza(&o.asentamiento_id)? },

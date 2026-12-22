@@ -261,6 +261,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `pueblo.mejora_en_curso` | `PUEBLO_MEJORA_EN_CURSO` | — |
 | `pueblo.sin_obra` | `PUEBLO_SIN_OBRA` | `cancelarObra` sobre un pueblo activo sin subida de nivel marcada (2026-11-19). |
 | `pueblo.cultivo_bloqueado` | `PUEBLO_CULTIVO_BLOQUEADO` | La plaza madre no tiene aún el nivel que pide ese cultivo (tanda 69 §12: la vid, el 3; la oliva, el 4). |
+| `pueblo.sin_corrales` | `PUEBLO_SIN_CORRALES` | `comprar_cabezas` sobre una aldea o un pueblo sin rebaño: solo la aldea ganadera lo tiene. |
+| `pueblo.pie_de_cria_completo` | `PUEBLO_PIE_DE_CRIA_COMPLETO` | `comprar_cabezas` con menos de una cabeza de hueco hasta el pie de cría. |
 
 ### Dentro de un pueblo o una aldea (§14.0.1, 2026-10-29)
 

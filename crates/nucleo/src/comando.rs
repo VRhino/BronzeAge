@@ -83,6 +83,7 @@ pub enum Comando {
     ElegirPoliticaAlimentaria { asentamiento: u64, politica: PoliticaAlimentaria },
     CelebrarFiesta { asentamiento: u64, fiesta: Fiesta },
     SofocarLevantamiento { heroe: u64, asentamiento: u64 },
+    ComprarCabezas { asentamiento: u64, pueblo: u64, cantidad: Mil },
     CalibrarReserva { asentamiento: u64, recurso: Recurso, valor: Mil },
     SolicitarAscenso { asentamiento: u64 },
     ActivarPolitica { asentamiento: u64, politica: String, cargo: Cargo },

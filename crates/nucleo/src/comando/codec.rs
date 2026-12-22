@@ -1152,6 +1152,13 @@ impl Peticion {
                 w.u64(*heroe);
                 w.u64(*asentamiento);
             }
+            Comando::ComprarCabezas { asentamiento, pueblo, cantidad } => {
+                w.u8(EXTENDIDO);
+                w.u8(83);
+                w.u64(*asentamiento);
+                w.u64(*pueblo);
+                w.i64(*cantidad);
+            }
             Comando::InvitarAGrupo { heroe, nombre } => {
                 w.u8(EXTENDIDO);
                 w.u8(66);
@@ -2057,6 +2064,7 @@ impl Peticion {
                 70 => Comando::SalirDelGrupo { heroe: r.u64()? },
                 71 => Comando::ExpulsarDelGrupo { heroe: r.u64()?, miembro: r.u64()? },
                 72 => Comando::PasarMandoDelGrupo { heroe: r.u64()?, miembro: r.u64()? },
+                83 => Comando::ComprarCabezas { asentamiento: r.u64()?, pueblo: r.u64()?, cantidad: r.i64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),

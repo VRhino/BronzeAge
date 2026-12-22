@@ -299,7 +299,8 @@ impl Comando {
             | Comando::ConfigurarForja { .. }
             | Comando::PausarConsumo { .. }
             | Comando::ElegirPoliticaAlimentaria { .. }
-            | Comando::CelebrarFiesta { .. } => Cargo(GOBERNADOR_O_TESORERO),
+            | Comando::CelebrarFiesta { .. }
+            | Comando::ComprarCabezas { .. } => Cargo(GOBERNADOR_O_TESORERO),
             Comando::CerrarReclutamientoACiudadanos { .. } => Cargo(GOBERNADOR_O_GENERAL),
             Comando::EncargarCaravana { .. } | Comando::CambiarEncargo { .. } | Comando::CancelarEncargo { .. } | Comando::DetenerEncargo { .. } | Comando::TomarOrdenADistancia { .. } => Cargo(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
             Comando::Desechar { caravana: Some(_), .. } | Comando::LlamarCaravanaACasa { .. } => CargoDondeSea(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
@@ -574,6 +575,10 @@ impl Comando {
             | Comando::ColocarAeda { asentamiento, .. }
             | Comando::MarcarPueblo { asentamiento, .. }
             | Comando::MarcarAldea { asentamiento, .. } => i.asentamientos.push(*asentamiento),
+            Comando::ComprarCabezas { asentamiento, pueblo, .. } => {
+                i.asentamientos.push(*asentamiento);
+                i.pueblos.push(*pueblo);
+            }
             Comando::ReclutarTropa { asentamiento, heroe, .. }
             | Comando::EntrarEnAsentamiento { asentamiento, heroe }
             | Comando::SalirDeAsentamiento { asentamiento, heroe }

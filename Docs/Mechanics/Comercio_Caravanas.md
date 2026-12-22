@@ -81,7 +81,7 @@ ser cualquiera de `RECURSOS_TIPO`, **oro incluido**.
 ### 2.2 `OrdenMercado` (`estado.ordenes` en pie; `estado.historialOrdenes` las cerradas)
 
 `id` (`orden-{asentamiento}-{contador}`), `asentamientoId`, `tipo` (`compra` = la plaza quiere comprar; `venta` = la plaza vende), `recurso`, `cantidad`, `cantidadCumplida`, `precioUnitario`, `creadoEn`,
-`expiraEn`, `estado` (`activa` → `cumplida` \| `expirada` \| `cancelada`) y, en Rust (2026-12-11), `apartado`: lo que la orden tiene sacado del almacén de la plaza (la mercancía en una venta, el oro en una compra; §8.1). Como mucho hay **una activa por plaza, recurso y sentido**.
+`expiraEn`, `estado` (`activa` → `cumplida` \| `expirada` \| `cancelada`) y, en Rust (2026-12-11), `apartado`: lo que la orden tiene sacado del almacén de la plaza (la mercancía en una venta, el oro en una compra; §8.1). Lleva además en `comision_propia` y `comision_ajena` la comisión que ha cobrado en cada toma (lo pagado de más sobre el precio en una venta, lo cobrado de menos en una compra), aparte la de su propia Facción y la de las demás; en el contrato solo las ve su Facción, como `apartado`. Como mucho hay **una activa por plaza, recurso y sentido**.
 
 ### 2.3 `Caravana` comercial (`estado.caravanas`)
 

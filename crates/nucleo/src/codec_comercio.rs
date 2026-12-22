@@ -234,7 +234,7 @@ fn acuerdo_leer(r: &mut Lector) -> Result<AcuerdoTrueque, ErrorFormato> {
 }
 
 fn orden_escribir(w: &mut Escritor, o: &OrdenMercado) {
-    let OrdenMercado { id, asentamiento, tipo, recurso, cantidad, cantidad_cumplida, precio_unitario, apartado, creado_en, expira_en, estado } = o;
+    let OrdenMercado { id, asentamiento, tipo, recurso, cantidad, cantidad_cumplida, precio_unitario, apartado, comision_propia, comision_ajena, creado_en, expira_en, estado } = o;
     w.u64(*id);
     w.u32(*asentamiento);
     w.u8(tipo_orden_a_u8(*tipo));
@@ -243,6 +243,8 @@ fn orden_escribir(w: &mut Escritor, o: &OrdenMercado) {
     w.i64(*cantidad_cumplida);
     w.i64(*precio_unitario);
     w.i64(*apartado);
+    w.i64(*comision_propia);
+    w.i64(*comision_ajena);
     w.i64(*creado_en);
     w.i64(*expira_en);
     w.u8(estado_orden_a_u8(*estado));
@@ -258,6 +260,8 @@ fn orden_leer(r: &mut Lector) -> Result<OrdenMercado, ErrorFormato> {
         cantidad_cumplida: r.i64()?,
         precio_unitario: r.i64()?,
         apartado: r.i64()?,
+        comision_propia: r.i64()?,
+        comision_ajena: r.i64()?,
         creado_en: r.i64()?,
         expira_en: r.i64()?,
         estado: estado_orden_de_u8(r.u8()?)?,

@@ -1658,6 +1658,9 @@ message OrdenMercado {
   // 2026-12-11 (decisión del autor): lo que la orden tiene apartado del almacén de su plaza, en milésimas: mercancía en una venta, oro en una compra. Solo lo ve su Facción; en las órdenes
   // ajenas que se ven para tomarlas va a 0.
   sint64 apartado = 12;
+  // La comisión cobrada en lo que ya se ha servido, en milésimas de oro: a su propia Facción y a las demás. Solo la ve su Facción, como `apartado`.
+  sint64 comision_propia = 13;
+  sint64 comision_ajena = 14;
 }
 
 message RutaComercial {

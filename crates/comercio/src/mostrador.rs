@@ -134,6 +134,12 @@ fn servir(r: &Reglas, orden: &mut OrdenMercado, plaza: &mut Almacen, carro: &Car
         plaza.agregar(orden.recurso, q);
     }
     orden.cantidad_cumplida += q;
+    let cobrada = if vende { oro_movido - valor } else { valor - oro_movido }.max(0);
+    if misma_faccion {
+        orden.comision_propia += cobrada;
+    } else {
+        orden.comision_ajena += cobrada;
+    }
     let cumplida = orden.cantidad_cumplida >= orden.cantidad || (!vende && oro_de(UNIDAD) > orden.apartado);
     if cumplida {
         orden.estado = EstadoOrden::Cumplida;
@@ -269,6 +275,7 @@ mod pruebas {
         assert_eq!((s.delta_carro_recurso, s.delta_carro_oro), (50_000, -52_000));
         assert_eq!((plaza.cantidad(Recurso::Madera), plaza.cantidad(Recurso::Oro)), (0, 52_000), "el oro cobrado entra en el almacén, con la comisión; la mercancía salió de lo apartado");
         assert_eq!((o.cantidad_cumplida, o.apartado, o.estado), (50_000, 50_000, EstadoOrden::Activa));
+        assert_eq!((o.comision_propia, o.comision_ajena), (2_000, 0), "lo pagado de más sobre el precio");
     }
 
     #[test]
@@ -281,6 +288,7 @@ mod pruebas {
         assert_eq!((s.cantidad, s.oro_movido, s.comision), (40_000, 74_000, 6_400));
         assert_eq!((s.delta_carro_recurso, s.delta_carro_oro), (-40_000, 74_000));
         assert_eq!((plaza.cantidad(Recurso::Madera), plaza.cantidad(Recurso::Oro), o.apartado), (40_000, 0, 200_000 - 74_000), "el oro sale de lo apartado, no del almacén");
+        assert_eq!((o.comision_propia, o.comision_ajena), (0, 6_000), "lo cobrado de menos a quien es de otra Facción");
     }
 
     #[test]

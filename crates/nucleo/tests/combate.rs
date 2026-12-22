@@ -2293,3 +2293,28 @@ fn con_numeros_la_columna_derrotada_pierde_su_caravana_de_fundacion() {
     assert!(e.n.estado().fundacion.caravanas.is_empty(), "se destruye");
     assert_eq!(hechos(&e.n, "fundacion.caravana_perdida").len(), 1);
 }
+
+#[test]
+fn las_cabezas_de_una_ganadera_saqueada_se_reponen_con_el_oro_de_la_plaza() {
+    let m = con_mundo!();
+    let (mut e, _) = con_pueblo(m, 7);
+    let plaza = e.a;
+    let aldea = comun::levantar_aldea_de(&mut e.n, "ana", plaza, asentamiento::pueblos::Cultivo::Ganado).expect("hay sitio para la ganadera");
+    let EstadoPueblo::EnObra { completa_en } = e.n.pueblo(aldea).unwrap().1.estado else { panic!("debía estar en obra") };
+    e.n.avanzar_hasta(completa_en + MIN);
+    let cabezas = |e: &Esc| e.n.pueblo(aldea).unwrap().1.rebano.as_ref().unwrap().cabezas;
+    let sitio = e.n.posicion_de_pueblo(aldea).unwrap();
+    let saqueador = e.ejercito("beto", 2, sitio, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce, Tropa::Hequetai]);
+    for _ in 0..30 {
+        if cabezas(&e) < 19_000 {
+            break;
+        }
+        assert!(e.atacar("beto", saqueador.1, ObjetivoAtaque::Pueblo(aldea), true).aceptada());
+    }
+    let (antes, oro) = (cabezas(&e), 100_000);
+    assert!(antes < 19_000, "el saqueo se llevó cabezas: {antes}");
+    e.ok("admin", Comando::DarRecursos { asentamiento: plaza, recurso: Oro, cantidad: oro });
+    let habia = e.n.economia(plaza).unwrap().almacen.cantidad(Oro);
+    e.ok("ana", Comando::ComprarCabezas { asentamiento: plaza, pueblo: aldea, cantidad: 2_000 });
+    assert_eq!((cabezas(&e), e.n.economia(plaza).unwrap().almacen.cantidad(Oro)), (antes + 2_000, habia - 24_000));
+}

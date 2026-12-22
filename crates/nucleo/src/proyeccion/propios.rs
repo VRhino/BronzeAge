@@ -1282,6 +1282,8 @@ pub fn orden_de_mercado(n: &Nucleo, o: &OrdenMercado) -> pb::OrdenMercado {
         cantidad_cumplida: o.cantidad_cumplida,
         precio_unitario: o.precio_unitario,
         apartado: o.apartado,
+        comision_propia: o.comision_propia,
+        comision_ajena: o.comision_ajena,
         creado_en_ms: o.creado_en,
         expira_en_ms: o.expira_en,
         estado: estado as i32,

@@ -1439,7 +1439,8 @@ impl Nucleo {
             | Comando::ReponerCarro { .. }
             | Comando::MejorarCarro { .. }
             | Comando::MarcarAldea { .. }
-            | Comando::MejorarAldea { .. } => match self.ejecutar_pueblos(t, p) {
+            | Comando::MejorarAldea { .. }
+            | Comando::ComprarCabezas { .. } => match self.ejecutar_pueblos(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
                 Ok(None) => {}
                 Err(r) => return r,
