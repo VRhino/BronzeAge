@@ -14,8 +14,15 @@ pub(in crate::nucleo) struct Desenlace<'a> {
     pub atacados: &'a [Objetivo],
     pub atacantes: &'a [u64],
     pub defensores: &'a [u64],
+    pub tropa_defensora: &'a [u64],
     pub gana_atacante: bool,
+    pub empate: bool,
+    pub jugada: bool,
     pub nivel_bandidos: Option<u8>,
+}
+
+pub(in crate::nucleo) fn duenos_en_pie<'a>(escuadras: impl IntoIterator<Item = &'a militar::escuadra::Escuadra>) -> Vec<u64> {
+    escuadras.into_iter().filter(|s| s.con_soldados()).map(|s| s.heroe).collect()
 }
 
 impl Nucleo {
@@ -144,7 +151,11 @@ impl Nucleo {
     }
 
     pub(in crate::nucleo) fn convocatoria_parte(&mut self, convocatoria: u64, ejercito: u64) {
-        self.pasar_a_ejercito(convocatoria, ejercito)
+        self.pasar_a_ejercito(Objetivo::Convocatoria(convocatoria), ejercito)
+    }
+
+    pub(in crate::nucleo) fn ejercito_absorbido(&mut self, absorbido: u64, ejercito: u64) {
+        self.pasar_a_ejercito(Objetivo::Ejercito(absorbido), ejercito)
     }
 
     pub(in crate::nucleo) fn campana(&mut self, t: Instante, siguieron: &[u64], objetivo: Objetivo) {

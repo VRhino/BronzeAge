@@ -162,8 +162,11 @@ impl Columna {
         if self.tipo != TipoColumna::Ejercito && !self.es_formacion() {
             return Err(ErrorColumna::NoHayEjercito);
         }
-        if otra.tipo != TipoColumna::Personal || otra.es_formacion() {
+        if otra.es_formacion() {
             return Err(ErrorColumna::SoloUnaPersonal);
+        }
+        if otra.tipo == TipoColumna::Ejercito && self.es_formacion() {
+            return Err(ErrorColumna::NoHayEjercito);
         }
         if self.faccion != otra.faccion {
             return Err(ErrorColumna::OtraFaccion);
@@ -571,7 +574,14 @@ mod pruebas {
         e.faccion = Some(1);
         let mut otro_ejercito = otra();
         otro_ejercito.tipo = TipoColumna::Ejercito;
-        assert_eq!(e.validar_union_en_campo(&r, &otro_ejercito, 0), Err(ErrorColumna::SoloUnaPersonal));
+        assert_eq!(e.validar_union_en_campo(&r, &otro_ejercito, 0), Ok(()), "un ejército se une a otro");
+        let mut formando = otra();
+        formando.formacion_expira_en = Some(MIN);
+        assert_eq!(e.validar_union_en_campo(&r, &formando, 0), Err(ErrorColumna::SoloUnaPersonal), "una formación no se une");
+        let mut formacion = personal(9, 9, &[], 0);
+        formacion.politica = Politica::Aceptar;
+        formacion.formacion_expira_en = Some(MIN);
+        assert_eq!(formacion.validar_union_en_campo(&r, &otro_ejercito, 0), Err(ErrorColumna::NoHayEjercito), "un ejército no se une a una formación");
         let mut viajero = personal(9, 9, &[], 0);
         viajero.politica = Politica::Aceptar;
         assert_eq!(viajero.validar_union_en_campo(&r, &otra(), 0), Err(ErrorColumna::NoHayEjercito), "dos viajeros que se cruzan no forman un ejército");

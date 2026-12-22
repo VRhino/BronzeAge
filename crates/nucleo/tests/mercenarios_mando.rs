@@ -629,7 +629,7 @@ fn si_la_convocatoria_parte_el_contrato_y_la_orden_unirse_siguen_con_el_ejercito
     let antes_dentro = e.orden(dentro).unwrap();
     assert!(antes_dentro.unido);
 
-    let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
+    let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
     let nuevo = Objetivo::Ejercito(ejercito);
     assert_eq!(mc::contrato(&e.n, dentro).map(|c| (c.trabajo, c.objetivo)), Some((Trabajo::Temporal, Objetivo::Faccion(1))));
     assert_eq!(e.orden(dentro), Some(Orden { objetivo: nuevo, ..antes_dentro }));
@@ -653,7 +653,7 @@ fn al_disolverse_un_ejercito_la_orden_unirse_de_quien_iba_en_el_acaba_y_no_queda
     let (lider, conv) = convocatoria_de_capi(&mut e);
     assert!(e.contratar(rey, bot, Trabajo::Temporal, Some(7)).aceptada());
     e.ordena(rey, &[bot], TipoOrden::Unirse, Objetivo::Convocatoria(conv));
-    let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None }).creadas[0];
+    let ejercito = mc::ok(&mut e.n, "capi", Comando::PartirConvocatoria { heroe: lider, caravana_fundacion: None, caravanas: vec![] }).creadas[0];
     assert_eq!(e.que_hace(bot), Some((TipoOrden::Unirse, Objetivo::Ejercito(ejercito))));
     let t = e.n.ahora();
     mc::ok(&mut e.n, "capi", Comando::Desconectarse { heroe: lider });

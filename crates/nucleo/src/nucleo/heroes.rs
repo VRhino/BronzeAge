@@ -343,6 +343,7 @@ impl Nucleo {
             }
             Comando::AsignarEscolta { caravana, heroe, escuadras } => self.asignar_escolta(t, p, *caravana, *heroe, escuadras),
             Comando::QuitarEscolta { caravana, heroe, escuadras } => self.quitar_escolta(t, p, *caravana, *heroe, escuadras.as_deref()),
+            Comando::RecuperarEscolta { caravana, heroe } => self.recuperar_escolta(t, p, *caravana, *heroe),
             Comando::Desconectarse { heroe } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 let Some(sale_en) = self.heroe_mut(*heroe).heroe.presencia.desconectarse(&mr, t) else { return Err(sin_cambios()) };
@@ -951,6 +952,27 @@ impl Nucleo {
         Ok(vec![])
     }
 
+    fn recuperar_escolta(&mut self, t: Instante, p: &Peticion, caravana: u64, heroe: u64) -> Result<Vec<u64>, Respuesta> {
+        let v = self.estado.version;
+        let ci = self.estado.comercio.posicion_caravana(caravana).ok_or_else(|| Respuesta::rechazo(rechazos::CARAVANA_DESCONOCIDA, ids::caravana(caravana), v))?;
+        self.autorizar_heroe(p, heroe, false)?;
+        let k = &self.estado.comercio.flota[ci];
+        if k.estado == comercio::caravana::EstadoCaravana::EnBatalla
+            || self.estado.ejercitos.values().any(|e| e.en_batalla && e.caravanas_adjuntas.contains(&caravana))
+            || k.escolta.iter().any(|s| s.heroe == heroe && self.escuadra(s.id).is_some_and(|(_, s)| s.reserva_batalla.is_some()))
+        {
+            return Err(Respuesta::rechazo(rechazos::CARAVANA_NO_DISPONIBLE, "la caravana está en batalla", v));
+        }
+        let origen = k.origen as u64;
+        let quitadas = self.estado.comercio.flota[ci].sacar_escolta(heroe, None);
+        if quitadas.is_empty() {
+            return Err(Respuesta::sin_cambios(v));
+        }
+        self.devolver_escolta(&quitadas);
+        self.emitir_comercio(t, EventoComercio::CaravanaEscoltaRetirada { caravana }, vec![origen], &[("heroe", heroe as i64), ("escuadras", quitadas.len() as i64)]);
+        Ok(vec![])
+    }
+
     fn combate_al_salir(&self, id: u64) -> bool {
         self.columna_de(id).is_some_and(|c| self.estado.ejercitos.get(&c).is_some_and(|e| e.en_batalla)) || self.heroe_en_batalla(id)
     }
@@ -994,6 +1016,7 @@ impl Nucleo {
         let pagado = a.economia.almacen.consumir(Recurso::Oro, sueldo);
         a.economia.tendencia.almacen[Recurso::Oro.indice()] -= pagado;
         a.economia.tendencia.consumido[Recurso::Oro.indice()] += pagado;
+        a.economia.tesoro_vacio |= pagado < sueldo;
         let necesidad = razon(racion, saciedad);
         a.economia.tendencia.necesidad_guarnicion = necesidad;
         let mut consumido = 0;

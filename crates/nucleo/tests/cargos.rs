@@ -445,7 +445,7 @@ fn el_maestro_de_caravanas_va_en_la_proyeccion_de_los_cargos() {
 }
 
 #[test]
-fn el_maestro_de_caravanas_viaja_en_la_foto_y_solo_se_leen_el_formato_vigente_y_el_anterior() {
+fn el_maestro_de_caravanas_viaja_en_la_foto_y_solo_se_lee_el_formato_vigente() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (rey, ana, bea, eli, plaza) = (e.rey, e.ana, e.bea, e.eli, e.plaza);
@@ -454,7 +454,7 @@ fn el_maestro_de_caravanas_viaja_en_la_foto_y_solo_se_leen_el_formato_vigente_y_
     let reglas = e.n.estado().reglas.clone();
     let hash = e.n.estado().mundo_hash.clone();
     let mut vieja = e.n.estado().serializar();
-    for n in 10..nucleo::FORMATO_ANTERIOR[3..].parse().unwrap() {
+    for n in 10..nucleo::FORMATO[3..].parse().unwrap() {
         let magia = format!("BAN{n}");
         vieja[..5].copy_from_slice(magia.as_bytes());
         assert!(Estado::deserializar(&vieja, &reglas, &hash).is_err_and(|ErrorFormato(m)| m.contains(nucleo::FORMATO) && m.contains("ya no se admite")), "{magia}");

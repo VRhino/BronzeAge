@@ -30,9 +30,8 @@ pub struct Rango {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReglasRenombre {
-    pub atacar_bandidos_por_nivel: u32,
-    pub defensa_ganada: u32,
-    pub escolta_llegada: u32,
+    pub victoria_bandidos_por_nivel: u32,
+    pub victoria: u32,
     pub grado_medalla: [u32; 3],
 }
 
@@ -181,9 +180,8 @@ impl Datos {
             return Err("equipoPropio.nivelesDeTier ha de ir en orden creciente".into());
         }
         let renombre = ReglasRenombre {
-            atacar_bandidos_por_nivel: entero(&c, "renombre.atacar.bandidosPorNivel")?,
-            defensa_ganada: entero(&c, "renombre.defensaGanada")?,
-            escolta_llegada: entero(&c, "renombre.escoltaLlegada")?,
+            victoria_bandidos_por_nivel: entero(&c, "renombre.victoria.bandidosPorNivel")?,
+            victoria: entero(&c, "renombre.victoria.otras")?,
             grado_medalla: cifras(&c, "renombre.gradoMedalla")?,
         };
         let juramento_dias = entero(&c, "juramento.dias")?;
@@ -401,7 +399,7 @@ mod pruebas {
         assert_eq!((a.minimo, a.maximo, a.por_humano, a.reintento_vuelta), (3, 100, 1, 30 * MS_POR_MINUTO));
         assert!(a.nombres.len() > 3);
         assert_eq!(d.reintento_contigo, 10 * MS_POR_MINUTO);
-        assert_eq!(d.renombre.atacar_bandidos_por_nivel, 5);
+        assert_eq!(d.renombre.victoria_bandidos_por_nivel, 5);
         assert_eq!(d.renombre.grado_medalla, [10, 30, 80]);
         assert_eq!(d.umbrales(Medalla::Leal), [7, 30, 90]);
         let temporal = d.trabajo(Trabajo::Temporal);

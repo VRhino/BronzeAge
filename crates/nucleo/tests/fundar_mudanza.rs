@@ -186,6 +186,19 @@ fn quien_dice_no_sigue_en_su_plaza_con_sus_cargos_y_es_fundador() {
 }
 
 #[test]
+fn con_la_mudanza_pendiente_su_ejercito_no_se_absorbe_al_aceptar_una_peticion() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let ana = e.ana;
+    let (col, gus) = e.columna(&[ana]);
+    let t = e.n.ahora();
+    let otro = e.n.crear_ejercito(t, "otro", 1, e.sitio, 500, 100_000).unwrap();
+    let lider = e.n.ejercito(otro).unwrap().columna.lider;
+    e.ok("gus", Comando::Fundar { ejercito: col });
+    assert_eq!(e.no("otro", Comando::ResponderPeticionDeUnion { heroe: lider, ejercito: otro, solicitante: gus, aceptar: true }), rechazos::FUNDACION_EN_MUDANZA);
+}
+
+#[test]
 fn quien_no_contesta_no_se_muda_y_se_funda_a_los_60_s_con_la_columna_parada_hasta_entonces() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);

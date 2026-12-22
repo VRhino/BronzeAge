@@ -35,7 +35,6 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
 | 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07), por diseñar. Sección «88» | `porPlaza × N` con todas las plazas vivas |
 | 93 | SOCIAL / CLIENTES | Grupos, amigos y chat (2026-12-16, implementado en `Mechanics/Grupos_Y_Chat.md`), lo que queda fuera del motor: el cliente de jugador, Conquest, el AdminClient, BotsBrain y la moderación. Sección «93» | el motor lo tiene todo; faltan los clientes y la moderación |
-| 94 | ORDEN PÚBLICO | Hambre, ritmo del orden y levantamiento (diseño del 2026-12-17): orden ×2, el hambre pesa más y la hambruna lleva a −100, −100 es levantamiento ineludible con 12 h de aviso, factores nuevos (saqueos, caravanas, Gobernador, tesoro, guarnición, vasallaje, imperio grande, murallas, tesoro lleno, capital) y cambio de residencia cada 2 h. `Disenos_Por_Implementar/Orden_Hambre_Y_Levantamiento.md` | el hambre sola se queda en −60 y nunca levanta la plaza |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -471,9 +470,9 @@ Antes de la propuesta se compararon seis: ventana de vulnerabilidad elegida por 
 
 **Lo que ha cambiado desde el 2026-11-28 y toca a la propuesta:**
 
-- **Ya hecho:** el máximo de miembros por nivel (entrada 82, 2026-12-02). El coste del imperio que pedía 81.1 tiene piezas reales: sueldo de la guarnición y mantenimiento en oro, el castigo de la cesta en el orden y el Tesoro (equilibrio del arranque, 2026-12-16) y, con la entrada 94 (diseño cerrado, sin implementar), los factores de orden por distancia a la capital (tope −15), sin Gobernador (−15), sin guarnición (−10), sin muralla completa (−5 a −15) y capital (+10). La guerra logística de 81.5 pesa en el orden de la víctima: pueblos o aldeas saqueados (−10, tope −30) y caravanas perdidas o saqueadas (tope −15) durante 12 h.
+- **Ya hecho:** el máximo de miembros por nivel (entrada 82, 2026-12-02). El coste del imperio que pedía 81.1 tiene piezas reales: sueldo de la guarnición y mantenimiento en oro, el castigo de la cesta en el orden y el Tesoro (equilibrio del arranque, 2026-12-16) y los factores de orden (`Orden_Publico.md` §2) por distancia a la capital (tope −15), sin Gobernador (−15), sin guarnición (−10), sin muralla completa (−5 a −15) y capital (+10). La guerra logística de 81.5 pesa en el orden de la víctima: pueblos o aldeas saqueados (−10, tope −30) y caravanas perdidas o saqueadas (tope −15) durante 12 h.
 - **Saqueo de ciudad sin conquista:** existe a medias con la **bandera del Tesoro** (`Combate.md` §8.1): el 30 % del oro robable, sin conquistar, con 24 h de descanso del Tesoro. Solo oro, y aún no está en las batallas del navegador.
-- **El levantamiento** (`Orden_Publico.md` §9 y §10, y la entrada 94: −100 convoca una batalla ineludible a las 12 h) es otra forma de perder una ciudad sin cita: si ganan los rebeldes la plaza queda tomada, y una tomada se conquista sin protección.
+- **El levantamiento** (`Orden_Publico.md` §9 y §10: −100 convoca una batalla ineludible a las 12 h) es otra forma de perder una ciudad sin cita: si ganan los rebeldes la plaza queda tomada, y una tomada se conquista sin protección.
 - **Batallas del navegador** (producción hasta que Conquest esté al 100 %): el asedio dura 30 min en un campo llano con dos banderas y una base; no dibuja la plaza ni sus murallas y no tiene fases. El ticket ya trae la plaza congelada con sus recintos, y ceder el mando de escuadras a un aliado (cliente 0.271) ayuda a un bando con pocos jugadores.
 - **Grupos y chat** (entrada 93): el chat no se guarda, así que los avisos de una campaña tienen que ser hechos del juego; un grupo puede mezclar Facciones y «nunca en bandos contrarios» sigue valiendo.
 - **Sin cambios:** el cap de fundación sigue en `[1,2,3,3,4,5,5,6,6,7]` y el asedio de hoy sigue siendo un clic de `atacar` a cualquier hora.
@@ -483,7 +482,7 @@ Antes de la propuesta se compararon seis: ventana de vulnerabilidad elegida por 
 1. **Plaza tomada por los rebeldes:** se conquista **sin campaña ni cita**, como hoy (`Orden_Publico.md` §10.7).
 2. **Levantamiento durante una campaña:** sigue igual; la campaña no lo aplaza ni lo cita.
 3. **Asedio libre = saqueo de ciudad:** el asedio a cualquier hora se queda, pero **no cambia el dueño**: se lleva la bandera del Tesoro, la chatarra y el carro del derrotado. Solo la batalla citada de una campaña conquista.
-4. **Los factores de orden de saqueos y caravanas perdidas** (entrada 94) **se borran al conquistar** la plaza: el conquistador no hereda el daño que hizo.
+4. **Los factores de orden de saqueos y caravanas perdidas** (`Orden_Publico.md`) **se borran al conquistar** la plaza: el conquistador no hereda el daño que hizo.
 5. **Protección tras una conquista: 24 h**, como hoy.
 6. **Fases y efectos del desgaste:** se prueban en las **batallas del navegador**. Para eso el asedio tiene que dibujar la plaza y su muralla (las brechas salen de las celdas caídas; las reservas, de los suministros) y cada fase es un mapa distinto.
 7. **Grupo con un compañero en el bando contrario:** como hoy (`Grupos_Y_Chat.md` §4.1: no se une quien tiene un compañero enfrente).
@@ -558,12 +557,6 @@ El motor ya lo tiene todo (`Mechanics/Grupos_Y_Chat.md`, contrato 0.76.0, foto `
 - **AdminClient.** Ver los grupos en `ADMIN` (y lo social, si se quiere). El chat no: no se guarda.
 - **BotsBrain.** Nada (los bots quedan fuera de todo esto), salvo regenerar el contrato.
 - **Moderación** (capa aparte, por decidir y pendiente): denunciar (solo podría llevar lo que el denunciante tiene en pantalla, porque nada se guarda), silenciar o expulsar una cuenta desde la administración y un filtro de palabras.
-
-## 94. Hambre, ritmo del orden y levantamiento (2026-12-17)
-
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Orden_Hambre_Y_Levantamiento.md`](Disenos_Por_Implementar/Orden_Hambre_Y_Levantamiento.md). Pide partida nueva.
-
-El mismo documento lleva en su **anexo** los cambios del motor identificados con el cliente de jugador el 2026-12-20 (renombre por batallas ganadas, la mudanza al fundar sin esperar a los mercenarios, la caravana del ejército en los dos sentidos, devolver del carro por recurso, la tropa de todos en el ejército y los datos que el cliente suple), apuntados ahí por orden del autor para tenerlos juntos; unos decididos y otros por decidir, ninguno implementado.
 
 ## 95. Redundancia de servidores de batalla (2026-12-20)
 

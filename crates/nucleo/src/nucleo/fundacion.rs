@@ -136,6 +136,7 @@ impl Nucleo {
                 | Comando::Guarnecer { .. }
                 | Comando::GuarnecerAvanzada { .. }
                 | Comando::UnirseEnCampo { .. }
+                | Comando::ResponderPeticionDeUnion { .. }
                 | Comando::SepararseDelEjercito { .. }
                 | Comando::CederLiderazgo { .. }
                 | Comando::OrganizarEjercito { .. }
@@ -514,9 +515,16 @@ impl Nucleo {
         let destruida = modalidad == Modalidad::Disputa;
         if destruida {
             let c = self.quitar_fundacion(x).expect("existe");
+            self.agraviar_por_fundacion(&c, t);
             self.hecho_de_fundacion(t, "fundacion.caravana_perdida", &c, vec![], vec![("interceptada", 1)]);
         }
         (perdido, destruida)
+    }
+
+    fn agraviar_por_fundacion(&mut self, c: &CaravanaFundacion, t: Instante) {
+        if let Origen::Plaza(a) = c.origen {
+            self.agraviar(a, asentamiento::orden::Agravio::CaravanaDestruida, t);
+        }
     }
 
     pub(super) fn destruir_fundacion_perdida(&mut self, t: Instante, x: u64) -> Mercancia {
@@ -527,6 +535,7 @@ impl Nucleo {
         };
         let antes = columna.and_then(|e| self.velocidad_antes(e));
         let c = self.quitar_fundacion(x).expect("existe");
+        self.agraviar_por_fundacion(&c, t);
         self.hecho_de_fundacion(t, "fundacion.caravana_perdida", &c, vec![], vec![("interceptada", 1)]);
         if let Some(e) = columna {
             self.recomponer_por_fundacion(e, t, antes);

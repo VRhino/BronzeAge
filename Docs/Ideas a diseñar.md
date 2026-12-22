@@ -17,6 +17,7 @@ de `Mecanicas a desarrollar.md`. Aparcadas el 2026-10-05 (la cultura y las entra
 | 43 | Cultura del asentamiento (y audio) |
 | 52 | Misiones que un humano coloca para otros humanos |
 | 96 | Carros capturados por una Facción sin plaza |
+| 97 | Las rutas del reino en un solo sitio |
 
 ## 9. Eventos de asentamiento
 
@@ -191,3 +192,7 @@ Salen de los documentos de decisión que se retiran. Ninguno tiene código.
 Una salida posible, sin aprobar: que los carros sigan enganchados al ejército que los ganó y se depositen al llegar a pie a un campamento de mercenarios, guardados como botín y aparte de la flota comercial.
 
 Hay que decidir qué pasa si no queda ejército, quién puede retirar los carros, cómo se conservan al reiniciar el servidor y cómo entran en la flota cuando la Facción vuelve a fundar.
+
+## 97. Las rutas del reino en un solo sitio
+
+**Estado: idea, sin diseñar del todo (2026-12-22).** Salió del anexo B.6 del diseño «Orden, hambre y levantamiento»: una consulta de solo lectura con todas las rutas activas de la Facción, que se pide al abrir la pestaña y no se envía siempre, y que ven el Rey y los cargos. El autor la sacó de ese encargo porque quiere desarrollarla mejor antes de implementarla, dentro del mapa estratégico mejorado.

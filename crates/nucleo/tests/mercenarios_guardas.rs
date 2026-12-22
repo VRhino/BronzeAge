@@ -239,6 +239,9 @@ fn escoltar_una_caravana_pide_la_orden_guardar_de_esa_caravana() {
     assert_eq!(mc::rechazo(&mut e.n, "bot-d", escoltar(k, cede)), sin_orden, "la orden es de otra caravana");
     assert_eq!(mc::rechazo(&mut e.n, "bot-c", escoltar(otra, defensor)), sin_orden, "guardar una plaza no es escoltar");
     assert_eq!(mc::rechazo(&mut e.n, "bot-d", escoltar(otra, cede)), rechazos::NO_AUTORIZADO);
+    let partir = |caravana, heroe| Comando::PartirConvocatoria { heroe, caravana_fundacion: None, caravanas: vec![(caravana, vec![])] };
+    assert_eq!(mc::rechazo(&mut e.n, "bot-d", partir(k, cede)), sin_orden, "sacarla al partir pide guardarla");
+    assert_ne!(mc::rechazo(&mut e.n, "bot-d", partir(otra, cede)), sin_orden);
 }
 
 #[test]

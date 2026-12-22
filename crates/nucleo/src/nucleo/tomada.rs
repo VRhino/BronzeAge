@@ -219,7 +219,7 @@ mod pruebas {
         eco.politicas = asentamiento::politicas::Politicas::desde_activas(vec![asentamiento::politicas::Activa { id: "x".into(), cargo: asentamiento::Cargo::Gobernador, expira_en: 1_000 * MIN }]);
         eco.politica_alimentaria = asentamiento::poblacion::PoliticaAlimentaria::Austeridad;
         eco.consumo_pausado.push(Recurso::Trigo);
-        n.estado.combate.levantamientos.insert(a, PlazosDeLevantamiento { convoca_en: Some(5), ..Default::default() });
+        n.estado.combate.levantamientos.insert(a, PlazosDeLevantamiento { batalla_en: Some(5), ..Default::default() });
         n.quedar_tomada(MIN, a);
         n.cerrar_version(MIN, true);
         let eco = &n.estado.asentamientos[&a].economia;
@@ -282,7 +282,7 @@ mod pruebas {
         let liberadas = hechos(&n, "orden.liberada");
         assert!(liberadas.len() == 2 && liberadas.iter().all(|h| h.dato("causa") == Some(super::incidentes::causa::BATALLA)), "{liberadas:?}");
         assert_eq!(hechos(&n, "orden.plaza_retomada").len(), 1);
-        assert_eq!(n.estado.combate.levantamientos[&plaza].en_calma_hasta, Some(t + 48 * 60 * MIN), "48 h sin levantamientos ({:?})", datos.orden.levantamiento.calma);
+        assert_eq!(n.estado.combate.levantamientos[&plaza].en_calma_hasta, Some(t + 24 * 60 * MIN), "24 h sin levantamientos ({:?})", datos.orden.levantamiento.calma);
         assert!(n.estado.combate.incidentes.get(&plaza).is_none_or(|d| d.ocupacion_en.is_none()), "el ciclo de ocupaciones empieza de nuevo");
         assert_eq!(n.estado.combate.descontento.get(&plaza).and_then(|d| d.ancla), Some(t), "el de descontento, también");
     }

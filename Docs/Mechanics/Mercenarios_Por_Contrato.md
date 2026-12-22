@@ -115,6 +115,8 @@ El mercenario entra en su **Séquito**, que tiene las plazas que abre su Mando (
 
 **Residencia** (petición del playtest 2026-12-07, §2; implementado en Rust). El mercenario del Séquito **reside donde reside su comandante**, plaza o campamento: al firmar pasa a residir ahí, sin enfriamiento, y cada cambio de residencia del comandante (`cambiar_residencia`, `residir_en_campamento`, `dejar_residencia`, `fijar_residencia`, la mudanza por conquista o por ruina) lo muda en el mismo instante, por el único punto del motor por el que pasan todas (`Nucleo::mudar_de_residencia`, que tras mudar al héroe muda a su Séquito personal). Su tropa de campamento va con él, como la del héroe, y entrar con el comandante en su residencia es entrar en la suya (la tropa al campamento); la reposición pagada (§3.6) cuenta también esa tropa. Su campamento base no cambia: al acabar el contrato, sea cual sea el fin, vuelve a él (§7). Los **cedidos** no se mudan: siguen en la plaza de su contrato. Residir en la plaza **no** lo hace residente a efectos de cargos (`Vista::residente`, designar y vetar), misiones de la plaza, guarnición (`escuadras_de_guarnicion`, guarnecer y recoger, avanzadas), comida de la guarnición, nobleza (`residentes_en_el_paso`) ni la lista de casas de la plaza (`casas_compradas`): `Nucleo::reside_como_miembro`. Sí cuenta donde la residencia es de su tropa: salir, defender la plaza con su loadout y ceder la escolta de una caravana. Una partida en marcha se corrige en la siguiente mudanza del comandante.
 
+**Fundar, cambiar de Facción y salir del mundo.** A un mercenario que va en la columna que funda no se le pregunta si se muda, nadie espera por él y no pasa a residir en la plaza nueva; el del Séquito se muda si se muda su comandante. Cuando el comandante cambia de Facción y en su columna solo van él y los suyos, la columna cambia de Facción con él. Los de su Séquito que van en su columna salen del mundo y vuelven con él ([`Presencia_Y_Convocatoria.md`](Presencia_Y_Convocatoria.md) §4).
+
 Un permanente de la Facción puede además llegar al Séquito **cedido** (§6.7); las plazas son las mismas.
 
 Solo el comandante ordena y despide (ningún cargo de la Facción ni la plaza): `unirse` a su columna («Contigo», abajo) y `guardar` de la plaza, pueblo, avanzada o caravana de su Facción; `atacar` es `mercenario.orden_fuera_de_contrato`. `terminar_orden_mercenario` lo deja con su inicial, «Contigo» (§6.3). Sin `puesto`, sin rango y sin `puesto_firma`. Despedir deja la espera de recontrato de 72 h con ese contratante; valorar es del comandante durante 72 h. El contrato no acaba por el fin del mundo ni por disolverse la Facción. Prorroga el comandante (§3.5). Si el comandante deja de ser jugador (`FijarControlador` a `Bot`, el único modo en que deja de serlo: un héroe no se borra), el contrato acaba en ese instante por `plazo`, sin espera ni penalización.
@@ -315,7 +317,7 @@ Cada contrato tiene como mucho una orden vigente. Acaba de cuatro modos, y en to
 (`mercenario.sin_orden`; la inicial del Séquito, «Contigo», no es una orden que se termine). **Todo o nada**, y el rechazo nombra al mercenario. Al terminar, el de plaza queda sin orden y vuelve solo a su plaza; el del Séquito, con «Contigo». Si
 guardaba una caravana, sale de ella como con `quitar_mercenario_de_caravana`; si iba con un ejército o una convocatoria, sale de ellos. Hecho `mercenarios.orden_terminada` (con `terminada_por`), al mercenario y a quien dio la orden.
 
-Una convocatoria que **parte** convierte en ejército lo que se acompañaba: las órdenes `unirse` a ella pasan al ejército nuevo, con su `unido`. Solo
+Una convocatoria que **parte** convierte en ejército lo que se acompañaba: las órdenes `unirse` a ella pasan al ejército nuevo, con su `unido`. Lo mismo con un ejército que se une a otro: las órdenes `unirse` a él pasan al que lo absorbe. Solo
 caducan si la convocatoria se cancela. Hechos `mercenarios.orden_cumplida` y `mercenarios.orden_caducada`, al mercenario y a quien la dio.
 
 ### 6.4 Qué admite cada trabajo
@@ -361,7 +363,7 @@ toda orden nueva obliga a decidir. La administración no pasa por ellas. Un merc
 | `Atacar` | con `atacar` de ese campamento de bandidos (`mercenario.sin_orden`) |
 | `UnirseAEjercito`, `UnirseEnCampo`, `UnirseAConvocatoria` | con `unirse` de ese ejército o esa convocatoria |
 | `UnirseABatalla` | con `guardar` del objetivo, en el bando que lo defiende; con `atacar`, en el que lo ataca; sin orden y dentro de su plaza (disponible), en el que la defiende |
-| `AdjuntarCaravana`, `AsignarEscolta`, `EntrarEnCaravana`, `GuarnecerAvanzada` | con `guardar` de esa caravana o esa avanzada (`EntrarEnCaravana` solo la da el motor) |
+| `AdjuntarCaravana`, `PartirConvocatoria` con caravanas, `AsignarEscolta`, `EntrarEnCaravana`, `GuarnecerAvanzada` | con `guardar` de esa caravana o esa avanzada (`EntrarEnCaravana` solo la da el motor) |
 | `CederLiderazgo` a un marcado | nunca (`mercenario.marcado`) |
 | `ReclutarTropa` en una plaza con el almacén cerrado a ciudadanos | nunca (`almacen.cerrado`) |
 
@@ -394,7 +396,7 @@ Decisión del autor del 2026-12-03 («mercenarios al motor»). El mercenario **n
   - `unirse` a su comandante («Contigo»): entra y sale con él, se une a su columna y entra en el ejército en preparación (§3.4).
   - `guardar` un sitio: marcha hasta él, entra en la plaza o el pueblo, **deja su tropa en la guarnición** de un pueblo o una avanzada o **escolta** una caravana (entra en ella con su columna entera: §6.9); si se abre una batalla donde puede defender lo que guarda, se une antes que nada.
   - `atacar` unos bandidos (solo contratos de plaza): marcha hasta su campamento y lo ataca **una vez**; nunca declara la guerra. Al cumplirse queda sin orden.
-  - **Sin orden y de plaza (disponible)**: el que está fuera de su plaza **vuelve solo a ella** y, dentro, se queda. Dentro de su plaza la defiende si la atacan y gana el renombre de defensa (`defensaGanada`, §8.2) como si la guardara; solo se defiende (§6.1). Disponible es el contrato de plaza sin orden, sin ceder y sin fin aplazado.
+  - **Sin orden y de plaza (disponible)**: el que está fuera de su plaza **vuelve solo a ella** y, dentro, se queda. Dentro de su plaza la defiende si la atacan y cuenta la medalla Muralla (§9) como si la guardara; solo se defiende (§6.1). Disponible es el contrato de plaza sin orden, sin ceder y sin fin aplazado.
 - **Si no puede**, reintenta con una cita `SucesoContrato::Conducta` cada `reintentoConductaMinutos` (10; también para un objetivo que se mueve).
 - **Al terminar el contrato** vuelve al campamento base, repone y se ofrece de nuevo (§3.1).
 - **Lo despiertan** los avisos de la puerta (llega su columna, acaba una batalla suya, se abre una donde puede defender lo que guarda), una cita al nacer o cambiar su orden (la firma,
@@ -413,7 +415,7 @@ Decisión del autor del 2026-12-07 (Peticiones del playtest, §7). Un mercenario
 - **Comida.** Comen de los víveres de su propia columna.
 - **Conquista.** Si la plaza del origen cambia de dueño, los mercenarios de sus caravanas salen al mapa donde estén (sin su orden de escoltarla) y no pasan al conquistador; y al salir «en la plaza» solo entran en ella si su puerta les deja pasar, si no salen al mapa.
 - **Sin enganchar.** Una caravana con mercenarios dentro no se engancha a un ejército (`caravana.con_mercenarios`).
-- **Combate.** La escolta de tropa y los mercenarios defienden juntos, en el mismo combate numérico y en la misma batalla de Unity (el ticket lleva sus héroes con su tropa y sus columnas en el bloqueo). Una caravana con mercenarios cuenta como escoltada por héroe para el saqueo de bandidos (con la orden de guardarla, su tropa es la escolta que se mide con el campamento: [`Orden_Publico.md`](Orden_Publico.md) §7.3). `escoltaLlegada` y la Campaña cuentan como siempre (quien tiene `guardar` de ella al llegar).
+- **Combate.** La escolta de tropa y los mercenarios defienden juntos, en el mismo combate numérico y en la misma batalla de Unity (el ticket lleva sus héroes con su tropa y sus columnas en el bloqueo). Una caravana con mercenarios cuenta como escoltada por héroe para el saqueo de bandidos (con la orden de guardarla, su tropa es la escolta que se mide con el campamento: [`Orden_Publico.md`](Orden_Publico.md) §7.3). La medalla Buen camino y la Campaña cuentan como siempre (quien tiene `guardar` de ella al llegar).
 - **Rechazos nuevos.** `caravana.con_mercenarios`, `mercenario.no_esta_presente`, `mercenario.ya_va_en_caravana`, `mercenario.no_va_en_la_caravana`.
 - **Hechos.** `mercenarios.entra_en_caravana` y `mercenarios.sale_de_caravana` (`enLaPlaza`).
 
@@ -461,13 +463,19 @@ El renombre es la experiencia propia del mercenario, aparte del nivel del héroe
 | Qué hace | Renombre |
 |---|---|
 | Termina un temporal sin despido | el del plazo (`plazos[].renombre`), sumado por cada plazo firmado o prorrogado |
-| Gana el ataque de su orden `atacar` a unos bandidos | `renombre.atacar` por nivel del campamento (`bandidosPorNivel`) |
-| Defiende el objetivo de su `guardar` en una batalla que el atacante no gana, o, **sin orden y dentro de su plaza (disponible, desde el 2026-12-12)**, esa plaza como si la guardara (también el saqueo de bandidos a la caravana que guarda). Desde el 2026-11-29 (decisión del autor), en campo abierto la caravana adjunta al ejército en que va cuenta como atacada con él, y la escolta cedida que defiende su caravana da este renombre a su dueño también con Unity, como con números | `renombre.defensaGanada` |
-| Llega a destino una caravana que guardaba yendo en su escolta cedida (entrega, acarreo o la parada de destino de un encargo; volver a casa no cuenta) | `renombre.escoltaLlegada` |
+| Su bando gana una batalla contra bandidos en la que está su tropa (asalto a un campamento, o su asalto a una caravana o a una columna) | `renombre.victoria.bandidosPorNivel` por nivel del campamento |
+| Su bando gana cualquier otra batalla en la que está su tropa | `renombre.victoria.otras` |
 | Cada grado nuevo de una medalla | `renombre.gradoMedalla` |
 
-**Cuándo se apunta.** En el **temporal**, lo que gana se guarda en el contrato y se apunta en la ficha **al acabar**, salvo con despido, que lo pierde. En el **permanente**, que solo
-acaba por despido, se apunta en el momento. El renombre de las medallas se apunta siempre en el momento. El renombre nunca baja de 0, el rango alcanzado no baja y los premios ganados
+La victoria cuenta con cualquier orden o sin ella, también «Contigo», con números y jugada en Unity (ahí, solo quien participó), y una sola vez por batalla. Un empate no da nada, ni
+escoltar, defender o acompañar sin batalla. Con números no gana el que entra herido; en una batalla jugada gana todo el que participó, también si cae en ella. Con números cuenta todo el que va sano en el bando que gana, también si el tope de héroes lo deja fuera.
+
+**Por guarnición.** Si gana el defensor (sin empate), cobra también el mercenario bajo contrato con alguna escuadra de guarnición con soldados al empezar la batalla, aunque no esté allí y aunque esté herido: una vez por batalla,
+tenga las escuadras que tenga, y no otra más si ya cuenta por estar presente. Vale en el asedio de una plaza, el ataque a un pueblo o una avanzada, el intento de ocupación y el levantamiento, con números y jugada. Es **solo renombre**:
+ni medallas, ni Mando, herida, monedas, experiencia de héroe, prestigio o conducta. La tropa de serie y la de quien no es mercenario no dan nada.
+
+**Cuándo se apunta.** El renombre de las batallas y el de las medallas se apuntan en la ficha **en el momento** y no se pierden con el despido. El del plazo de un **temporal** se guarda en
+el contrato y se apunta **al acabar**, salvo con despido, que lo pierde. El renombre nunca baja de 0, el rango alcanzado no baja y los premios ganados
 se quedan.
 
 **Valoración** (`valorar_mercenario`). Mientras dura `valoracionHoras` tras el fin, quien firmó el contrato o el Rey de esa Facción (`mercenario.sin_alcance`; en el personal, su comandante) lo valora una vez (`mercenario.sin_valoracion` si no hay
@@ -499,10 +507,10 @@ es igual para todos los héroes.
 - **Premio de tropa** (decisión del autor del 2026-12-03). Se gana **uno por cada rango alcanzado** (del 2 al 5) y **uno por cada grado nuevo de una medalla** (§9); son acumulables (`FichaMercenario.premios`). Lo gasta
   **solo quien manda al mercenario** (§3.7: el comandante, o el firmante de un contrato de plaza), con `elegir_premio_de_tropa` (`ElegirPremioDeTropa`, comando 243: mercenario, tropa), eligiendo entre las **tropas que se
   entrenan hoy en su plaza** (la de residencia del comandante, o aquella de la que cuelga el contrato de plaza: un edificio suyo activo y del nivel que pide la tropa, con su tecnología adoptada por la Facción, mire
-  la infraestructura y no las existencias: el premio no cuesta nada) **hasta el escalón del rango del mercenario** (columna de arriba). Rechazos: quien no manda, `mercenario.sin_alcance`; **sin contrato los premios no
+  la infraestructura y no las existencias: el premio no cuesta nada) **hasta el escalón del rango del mercenario** (columna de arriba). La lista que se le ofrece (`tropas_de_premio`) deja fuera las tropas de las que ya tiene escuadra. Rechazos: quien no manda, `mercenario.sin_alcance`; **sin contrato los premios no
   se gastan** (se acumulan: `mercenario.sin_contrato`); sin premio, `mercenario.sin_premio`; sin plaza donde entrenarla, `mercenarios.sin_plaza`; tropa que no se entrena o pasa del escalón, `mercenario.fuera_de_licencia`;
-  la escuadra en batalla, `escuadra.en_batalla` (el resultado la dejaría con los supervivientes de los que entraron y se perderían el premio y los soldados); si ya está completa, el premio no se gasta (`mercenarios.al_tope`).
-  Cambia el premio por una escuadra completa y suya de esa tropa: si ya tiene una de esa tropa se la reponen entera, donde esté; si no, nace en su campamento (la orden devuelve la escuadra nueva). Hecho
+  la escuadra en batalla, `escuadra.en_batalla` (el resultado la dejaría con los supervivientes de los que entraron y se perderían el premio y los soldados); si ya tiene escuadra de esa tropa, aunque vaya a medias, el premio no se gasta (`mercenarios.al_tope`).
+  Cambia el premio por una escuadra completa y suya de esa tropa, que nace en su campamento (la orden devuelve la escuadra nueva). Hecho
   `mercenarios.premio_reclamado`, al mercenario y a quien manda. La vista de quien manda lleva los premios que quedan y las tropas que puede elegir hoy (`Contrato.premios`, `Contrato.tropas_de_premio`, §10).
 - Ya no hay **licencia de reclutar** (el mercenario no recluta, §3.6) ni **objetos de los rangos 4 y 5** (§3.6).
 
@@ -519,7 +527,7 @@ El **Mando** es la carrera del héroe jugador que lleva un Séquito (§3.4), de 
 | Escolta que llega a destino con `guardar` de su caravana | `escolta` |
 | Entrenar, moverse, dar órdenes, contratar o estar desconectado | 0 |
 
-Condiciones: el comandante (el de `Contrato::comandante()`) y al menos un mercenario de su Séquito han de estar entre los héroes de su bando que participaron en la batalla; no se multiplica por el número de mercenarios; la derrota conserva la XP base. La batalla se cuenta una vez, al resolverse (`tras_batalla`), y la escolta y la defensa en los mismos momentos que dan renombre (`escolta_llega`, `defensaGanada`; la escolta no pide que el comandante esté en ella). Un comandante desconectado (`presencia.fuera` o con la salida del mundo pedida) no gana nada. Hechos `mercenarios.mando_xp` (la XP ganada, el total, el nivel y los mercenarios del Séquito que participaron) y, si cruza un nivel, `mercenarios.mando_nivel` (el nivel y las plazas), que oye solo el comandante.
+Condiciones: el comandante (el de `Contrato::comandante()`) y al menos un mercenario de su Séquito han de estar entre los héroes de su bando que participaron en la batalla; no se multiplica por el número de mercenarios; la derrota conserva la XP base. La batalla se cuenta una vez, al resolverse (`tras_batalla`), y la escolta, al llegar a destino la caravana que guarda (`escolta_llega`; no pide que el comandante esté en ella), y la defensa, al ganar la batalla en que guardaba. Un comandante desconectado (`presencia.fuera` o con la salida del mundo pedida) no gana nada. Hechos `mercenarios.mando_xp` (la XP ganada, el total, el nivel y los mercenarios del Séquito que participaron) y, si cruza un nivel, `mercenarios.mando_nivel` (el nivel y las plazas), que oye solo el comandante.
 
 ### 8.5 Lealtad
 
@@ -578,7 +586,7 @@ Logros con tres grados (bronce, plata, oro) que no se pierden; el grado nunca ba
 |---|---|
 | Su `HEROE` | su contrato (`Heroe.contrato`, con la orden vigente), su ficha entera (con el renombre del siguiente rango, la cuenta de cada medalla y el umbral del grado siguiente, el historial y los premios), la Facción que le paga en su forma pública (nombre y sigilo, sin miembros, contratos, relaciones, propuestas ni tecnología) y lo **de esa Facción** a lo que apuntan su contrato o su orden: la plaza, el pueblo, la avanzada, la caravana, el ejército o la convocatoria. Le llega en cuanto firma o recibe la orden, y sale de su `HEROE` al acabar |
 | `Asentamiento.contratos` | los contratos vigentes **de esa plaza**, en su interior, en la plaza propia de la `FACCION` y en `ADMIN` (un marcado no la recibe); sin los Séquitos personales, que no cuelgan de ninguna plaza, y con los cedidos, que sí (quién tiene cedido a quién). **Ya no hay `Faccion.contratos`** (2026-12-03). La marca de cada miembro sigue en `MiembroFaccion.marca` |
-| El héroe público (`VISTA`) | la marca (`Heroe.contratado`) y la ficha reducida: rango, renombre y grado de cada medalla, nunca el historial ni el contrato. Desde el 2026-12-14, solo a los de su Facción; los de otra los ven en el informe de inspección de su columna (`InspeccionColumna.heroes`), con la marca y la ficha de cuando se inspeccionó (2026-12-21, foto `BAN93`): si el contrato acaba dentro de los 10 minutos del informe, este lo sigue enseñando como estaba. El informe de una foto `BAN92` no lo trae y los lee de ahora |
+| El héroe público (`VISTA`) | la marca (`Heroe.contratado`) y la ficha reducida: rango, renombre y grado de cada medalla, nunca el historial ni el contrato. Desde el 2026-12-14, solo a los de su Facción; los de otra los ven en el informe de inspección de su columna (`InspeccionColumna.heroes`), con la marca y la ficha de cuando se inspeccionó (2026-12-21, foto `BAN93`): si el contrato acaba dentro de los 10 minutos del informe, este lo sigue enseñando como estaba. |
 | Cesión | el contrato de un cedido va en `Asentamiento.contratos` con `comandante_id` (lo ven los miembros) y, mientras la cesión espera su aplazamiento, `devolucion_aplazada`; el cedido lo lleva también en `Heroe.sequito` de su comandante y la propuesta pendiente (`PropuestaCesion`: mercenario, comandante, quién la hizo, cuándo vence, si ya se aceptó) en `Heroe.cesiones` de a quien se propuso y, en `Contrato.cesion`, en el contrato del mercenario |
 | Séquito | el comandante ve sus contratos de Séquito en `Heroe.sequito`, en su orden de prioridad, y en cada uno lo que lleva el mercenario (`Contrato.equipamiento`; **no hay mochila**: `Contrato.mochila` está retirado, reservado el 24), sus escuadras con su tropa, soldados, nivel, el Liderazgo que gastan y si van en su loadout activo (`escuadras`), su Liderazgo (`liderazgo`) y dónde está (`ubicacion`), solo ahí: ni en `Asentamiento.contratos` ni en el `Heroe.contrato` del mercenario (salvo `ubicacion`, que desde el 2026-12-12 va también en `Asentamiento.contratos` para escoltar y guarnecer con los del pool que están en la plaza), y el `HEROE` del comandante se vuelve a mandar con cualquier cambio del mercenario (2026-12-02); qué huecos están fijados (`equipo_fijado`, sin el campo `prestada`: toda pieza fijada es suya y en préstamo) y el loadout fijado (`loadout_fijado_id`); en qué ejército en preparación va (`convocatoria_id`) y si se le puede añadir (`disponible_para_ejercito`); los premios y las tropas que puede elegir hoy (`premios`, `tropas_de_premio`); los puntos por repartir (`puntos_por_repartir`); la retención (`retenido_hasta_ms`) y el juramento (`juramentado`); el mercenario ve en su contrato qué tiene fijado (`equipo_fijado`, `loadout_fijado_id`); el mercenario ve a su comandante en `Contrato.comandante_id` (con `faccion_id` y `puesto_firma` vacíos); la marca `sequito` va en `Heroe.contratado`; los hechos personales los oyen los dos y no la Facción (clave `comandante` en lugar de `faccion`); su Mando (`Heroe.mando`: XP, nivel y plazas) va solo en su `HEROE` (y en `ADMIN`); su lealtad con cada integrante (`Heroe.lealtades`), la del mercenario con su comandante (`Heroe.lealtad_con_comandante`) y si la renovación automática está activa (`Contrato.renovacion_automatica_dias`) van también solo en esos `HEROE`; desde el 2026-12-03, en cada contrato personal sin juramentar del `Heroe.sequito`, lo que cuesta hoy renovarlo por cada plazo de la tabla y juramentarlo (`Contrato.tarifas`, en oro y en monedas, con el descuento de lealtad), para que el comandante vea el precio antes de pagar; y, desde el mismo día, los soldados de cada escuadra completa (`EscuadraDelSequito.unidades`), lo que cuesta reponerla (`EscuadraDelSequito.precio_reponer`) y reponer todas (`Contrato.precio_reponer_todo`), en monedas y solo mientras se puede reponer ahora (§3.6): aparecen y desaparecen cuando el comandante o el mercenario entran o salen o cambian sus escuadras |
 | Quien manda (`HEROE`) | `Heroe.elecciones_pieza`: las piezas que ha de elegir tras completar un contrato, con sus cifras y su plazo (§3.7); `Contrato.premios`, `tropas_de_premio` y `puntos_por_repartir` en el contrato que ve (el de plaza, en `Asentamiento.contratos`); `Heroe.consigna`: las piezas prestadas que no cupieron en su mochila (solo el héroe propio y `ADMIN`) |
@@ -696,7 +704,7 @@ marca.
 ## 15. Casos límite y decisiones que parecen raras
 
 - **El motor no comprueba que el temporal cumpla**: la valoración y el historial son su reputación.
-- **Un ataque, una vez**: la orden `atacar` se cumple aunque pierda; solo el renombre pide ganar. Cumplida o caducada, el de plaza queda sin orden (disponible) y vuelve a su plaza.
+- **Un ataque, una vez**: la orden `atacar` se cumple aunque pierda; el renombre pide ganar, con orden o sin ella. Cumplida o caducada, el de plaza queda sin orden (disponible) y vuelve a su plaza.
 - **Sin orden no es «sin hacer nada»**: el disponible defiende su plaza y vuelve a ella si está fuera (§6.8); lo único que no hace nunca es atacar solo.
 - **La orden de un cargo que deja de serlo** sigue vigente hasta que se cumple, caduca o la sustituye alguien con rango.
 - **Un campamento no tiene puerta ni vetos**: contratar no depende de relaciones.
@@ -745,9 +753,7 @@ Las tarifas son porcentajes enteros del valor del mercenario (20 de oro por nive
   "valoracionHoras": 72,
   "plazoCesionHoras": 48,
   "renombre": {
-    "atacar": { "bandidosPorNivel": 5 },
-    "defensaGanada": 10,
-    "escoltaLlegada": 5,
+    "victoria": { "bandidosPorNivel": 5, "otras": 10 },
     "gradoMedalla": [10, 30, 80]
   },
   "valoracion": { "buenaPct": 150, "malaPct": 0 },

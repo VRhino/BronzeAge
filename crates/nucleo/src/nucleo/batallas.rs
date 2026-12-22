@@ -1364,6 +1364,7 @@ impl Nucleo {
         let atacados = self.objetivos_atacados(&b);
         let nivel_bandidos = match b.ticket.contexto {
             Contexto::CampamentoBandidos { campamento, .. } => self.estado.combate.bandidos.get(&u64::from(campamento)).map(|c| c.nivel),
+            Contexto::SaqueoCaravana { nivel, .. } => Some(nivel),
             _ => None,
         };
         let ganadores: Vec<u64> = if saqueo || res.empate { vec![] } else { self.participantes_del_lado(&b, res.ganador).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect() };
@@ -1378,7 +1379,8 @@ impl Nucleo {
             defensores.sort_unstable();
             defensores.dedup();
         }
-        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defensores, gana_atacante: res.ganador == Lado::Atacante && !res.empate, nivel_bandidos });
+        let tropa_defensora: Vec<u64> = b.ticket.defensor.sin_heroe.iter().filter_map(|e| e.dueno).collect();
+        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defensores, tropa_defensora: &tropa_defensora, gana_atacante: res.ganador == Lado::Atacante && !res.empate, empate: res.empate, jugada: true, nivel_bandidos });
         self.contar(t, logros);
         let heroes: Vec<u64> = [Lado::Atacante, Lado::Defensor].into_iter().flat_map(|l| self.participantes_del_lado(&b, l)).map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
         self.avance_de_heroes(t, &heroes, "batallas", 1);
@@ -1605,7 +1607,7 @@ impl Nucleo {
                         self.estado.ejercitos.get_mut(&c).expect("existe").columna.carga = carro.carga;
                         self.tr.tocar(Clase::Ejercito, c);
                     }
-                    self.tr.tocar(Clase::Asentamiento, madre);
+                    self.agraviar(madre, asentamiento::orden::Agravio::Saqueo, t);
                     self.castigo_a_los_defensores(b);
                 }
             }

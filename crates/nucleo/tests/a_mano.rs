@@ -323,6 +323,33 @@ fn cargar_una_caravana_adjunta_saca_del_almacen_de_la_plaza_a_cuya_puerta_esta_l
 }
 
 #[test]
+fn descargar_una_caravana_adjunta_devuelve_al_almacen_lo_que_lleva_y_cabe() {
+    let m = con_mundo!();
+    let ConCaravana { mut e, a, c, ej, k, .. } = con_caravana(m);
+    let descargar = |recurso, cantidad, asentamiento| Comando::DescargarCaravana { ejercito: ej, caravana: k, asentamiento, recurso, cantidad };
+    assert_eq!(e.no("ana", descargar(Piedra, 5_000, a)), rechazos::CARAVANA_NO_ESTA_ADJUNTA);
+    e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
+    e.dar(a, Piedra, 50_000);
+    e.ok("ana", Comando::CargarCaravana { ejercito: ej, caravana: k, asentamiento: a, recurso: Piedra, cantidad: 30_000 });
+    let antes = e.almacen(a, Piedra);
+    e.ok("ana", descargar(Piedra, 10_400, a));
+    assert_eq!((e.almacen(a, Piedra), e.contenido(k, Piedra)), (antes + 10_000, 20_000), "en unidades enteras");
+    e.ok("ana", descargar(Piedra, 999_000, a));
+    assert_eq!((e.almacen(a, Piedra), e.contenido(k, Piedra)), (antes + 30_000, 0), "hasta lo que hay");
+    let h = hechos(&e.n, "ejercito.caravana_descargada");
+    assert_eq!((dato(&h[0].0, "caravana") as u64, dato(&h[0].0, "plaza") as u64, dato(&h[0].0, "descargado")), (k, a, 10_000));
+    assert_eq!(e.no("ana", descargar(Piedra, 1_000, a)), rechazos::CARAVANA_NADA_QUE_MOVER);
+
+    e.ok("ana", Comando::CargarCaravana { ejercito: ej, caravana: k, asentamiento: a, recurso: Piedra, cantidad: 30_000 });
+    e.dar(a, Piedra, 100_000_000);
+    assert_eq!(e.no("ana", descargar(Piedra, 1_000, a)), rechazos::ALMACEN_SIN_SITIO);
+    assert_eq!(e.contenido(k, Piedra), 30_000);
+    assert_eq!(e.no("ana", descargar(Piedra, 500, a)), rechazos::CANTIDAD_NO_POSITIVA);
+    assert_eq!(e.no("ana", descargar(Piedra, 5_000, c)), rechazos::ASENTAMIENTO_FUERA_DE_LA_PUERTA);
+    assert_eq!(e.no("zed", descargar(Piedra, 5_000, a)), rechazos::NO_AUTORIZADO);
+}
+
+#[test]
 fn una_adjunta_llena_no_da_espacio_a_la_columna() {
     let m = con_mundo!();
     let ConCaravana { mut e, a, ej, k, .. } = con_caravana(m);

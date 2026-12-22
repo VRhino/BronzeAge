@@ -110,6 +110,14 @@ message OrdenCelebrarFiesta {
   string fiesta = 2;  // banquete | festival | juegos
 }
 
+// El Gobernador o el Tesorero compra con el oro de la plaza cabezas para el rebaño de una aldea ganadera suya, hasta su pie de cría. `cantidad` en milésimas de cabeza;
+// solo cabezas enteras. Rechazos: `pueblo.sin_corrales`, `pueblo.pie_de_cria_completo`, `pueblo.no_esta_activo`, `orden.estructura_ocupada`, `obra.recursos_insuficientes`.
+message OrdenComprarCabezas {
+  string asentamiento_id = 1;
+  string pueblo_id = 2;
+  sint64 cantidad = 3;
+}
+
 // El grupo (Grupos_Y_Chat §3). El actor es el héroe de la cuenta. Rechazos: `grupo.lleno`, `grupo.ya_en_grupo`, `grupo.no_eres_jefe`, `grupo.no_conectado` (también si hay un bloqueo entre los dos, sin decirlo), `grupo.invitacion_caducada`, `grupo.es_bot`, `grupo.no_en_grupo`, `grupo.companero_enfrente` (al aceptar).
 // Invita, por su nombre, a un héroe que está en el mundo: el jefe de su grupo o, si no tiene, cualquiera (el grupo nace cuando el invitado acepta). Caduca a los 60 s.
 message OrdenInvitarAGrupo {
@@ -285,6 +293,14 @@ message OrdenCancelarFormacion {
 message OrdenCancelarObra {
   string heroe_id = 1;
   string obra_id = 2;
+}
+
+message OrdenDescargarCaravana {
+  string ejercito_id = 1;
+  string caravana_id = 2;
+  string asentamiento_id = 3;
+  string recurso = 4;
+  sint64 cantidad = 5;
 }
 
 message OrdenCargarCaravana {
@@ -841,10 +857,17 @@ message OrdenOrganizarEjercito {
   string politica_de_union = 2;  // aceptar | preguntar
 }
 
+message CaravanaAlPartir {
+  string caravana_id = 1;
+  Cantidades carga = 2;
+}
+
 message OrdenPartirConvocatoria {
   string heroe_id = 1;
   // Una Caravana de Fundación (`car-N`) de la Facción que espera dentro del lugar: el ejército se la lleva al partir y su Líder pasa a ser su titular.
   optional string caravana_fundacion_id = 2;
+  // Las caravanas comerciales que están en la plaza y el ejército engancha al partir, cada una con lo que carga del almacén de la plaza. Si algo se rechaza, no sale nada.
+  repeated CaravanaAlPartir caravanas = 3;
 }
 
 message OrdenPasarAViveres {
@@ -1172,6 +1195,11 @@ message OrdenQuitarMercenarioDeCaravana {
 message OrdenEntrarEnCaravana {
   string heroe_id = 1;       // el mercenario
   string caravana_id = 2;
+}
+
+message OrdenRecuperarEscolta {
+  string caravana_id = 1;
+  string heroe_id = 2;
 }
 
 message OrdenQuitarEscolta {
@@ -1557,6 +1585,13 @@ message OrdenDepositarEnAvanzada {
   sint64 cantidad = 4;
 }
 
+// Abre ya la batalla del levantamiento convocado de la plaza (Orden_Publico §9.1). El héroe es de la Facción dueña y está dentro.
+// Rechazos: `orden.no_es_tuya`, `no_autorizado`, `orden.sin_levantamiento`, `batalla.bloqueado`, `orden.sin_defensores`.
+message OrdenSofocarLevantamiento {
+  string heroe_id = 1;
+  string asentamiento_id = 2;
+}
+
 // Destruye el recurso elegido sin transferirlo a un almacén. Exige confirmación.
 message OrdenDesechar {
   string heroe_id = 1;
@@ -1863,7 +1898,11 @@ message Orden {
     OrdenQuitarAmistad quitar_amistad = 267;
     OrdenBloquear bloquear = 268;
     OrdenDesechar desechar = 270;
+    OrdenSofocarLevantamiento sofocar_levantamiento = 271;
+    OrdenDescargarCaravana descargar_caravana = 272;
+    OrdenRecuperarEscolta recuperar_escolta = 274;
     OrdenDesbloquear desbloquear = 269;
+    OrdenComprarCabezas comprar_cabezas = 275;
   }
   reserved 146;
   reserved "aparcar_caravana";

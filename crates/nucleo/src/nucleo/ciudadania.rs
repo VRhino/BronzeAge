@@ -118,7 +118,8 @@ impl Nucleo {
         let h = self.heroe_mut(heroe);
         h.faccion = ahora;
         let (columna, residencia) = (h.columna, h.heroe.residencia);
-        if let Some(e) = columna.and_then(|c| self.estado.ejercitos.get_mut(&c)).filter(|e| e.columna.participantes.len() == 1) {
+        let sequito = self.sequito_de(heroe);
+        if let Some(e) = columna.and_then(|c| self.estado.ejercitos.get_mut(&c)).filter(|e| e.columna.participantes.iter().all(|p| p.heroe == heroe || sequito.contains(&p.heroe))) {
             e.columna.faccion = ahora;
             self.tr.tocar(Clase::Ejercito, e.id);
         }

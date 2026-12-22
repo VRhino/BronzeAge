@@ -31,6 +31,7 @@ impl Nucleo {
             Comando::GuardarEnAlmacenPersonal { heroe, recurso, cantidad } => self.mover_almacen_personal(t, p, *heroe, *recurso, *cantidad, true),
             Comando::SacarDelAlmacenPersonal { heroe, recurso, cantidad } => self.mover_almacen_personal(t, p, *heroe, *recurso, *cantidad, false),
             Comando::CargarCaravana { ejercito, caravana, asentamiento, recurso, cantidad } => self.cargar_caravana(t, p, *ejercito, *caravana, *asentamiento, *recurso, *cantidad),
+            Comando::DescargarCaravana { ejercito, caravana, asentamiento, recurso, cantidad } => self.descargar_caravana(t, p, (*ejercito, *caravana, *asentamiento), *recurso, *cantidad),
             Comando::ReclamarCaravana { heroe, caravana, politica } => self.reclamar_caravana(t, p, *heroe, *caravana, *politica),
             Comando::SoltarCaravana { ejercito, caravana, heroe } => self.soltar_caravana(t, p, *ejercito, *caravana, *heroe),
             Comando::CargarDePlaza { heroe, asentamiento, recurso, cantidad } => self.mover_almacen_de_plaza(t, p, *heroe, *asentamiento, *recurso, *cantidad, true),
@@ -301,8 +302,7 @@ impl Nucleo {
         Ok(vec![])
     }
 
-    #[allow(clippy::too_many_arguments)]
-    fn cargar_caravana(&mut self, t: Instante, p: &Peticion, ejercito: u64, caravana: u64, plaza: u64, recurso: Recurso, cantidad: Mil) -> Result<Vec<u64>, Respuesta> {
+    fn caravana_a_la_puerta(&self, t: Instante, p: &Peticion, (ejercito, caravana, plaza): (u64, u64, u64), cantidad: Mil) -> Result<(usize, Mil), Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         let e = self.estado.ejercitos.get(&ejercito).ok_or_else(|| rechazo(rechazos::EJERCITO_DESCONOCIDO, ids::ejercito(ejercito)))?;
@@ -314,27 +314,26 @@ impl Nucleo {
             return Err(rechazo(rechazos::CARAVANA_NO_ESTA_ADJUNTA, "la caravana no va con esta columna".into()));
         }
         let pedido = entero(cantidad);
-        exigir_positiva(pedido, "hay que cargar al menos una unidad", v)?;
+        exigir_positiva(pedido, "hay que mover al menos una unidad", v)?;
         let (aqui, faccion) = (e.posicion_en(t), e.columna.faccion);
         let a = self.plaza_o_rechazo(plaza)?;
         self.rechazar_si_tomada(p, plaza)?;
         if !p.admin && !self.en_la_puerta_de_plaza(a, aqui) {
             return Err(rechazo(rechazos::ASENTAMIENTO_FUERA_DE_LA_PUERTA, "la columna no está a la puerta de la plaza".into()));
         }
-        if faccion != Some(a.faccion) && !self.abre_su_almacen_a(plaza, faccion) {
-            return Err(rechazo(rechazos::CARAVANA_PLAZA_AJENA, "esa plaza no abre su almacén a esta columna".into()));
-        }
+        self.comprobar_almacen_para_caravana(plaza, faccion)?;
+        Ok((i, pedido))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn cargar_caravana(&mut self, t: Instante, p: &Peticion, ejercito: u64, caravana: u64, plaza: u64, recurso: Recurso, cantidad: Mil) -> Result<Vec<u64>, Respuesta> {
+        let (i, pedido) = self.caravana_a_la_puerta(t, p, (ejercito, caravana, plaza), cantidad)?;
+        let a = &self.estado.asentamientos[&plaza];
         let existencias = a.economia.almacen.cantidad(recurso);
         let libre_columna = self.capacidad_de_carga(ejercito).unwrap_or(0) - total(&self.estado.ejercitos[&ejercito].columna.carga);
         let c = &self.estado.comercio.flota[i];
         let espacio = (self.capacidad_de_caravana(c) - c.carga_total()).min(libre_columna);
-        if espacio < UNIDAD {
-            return Err(rechazo(rechazos::CARAVANA_SIN_CAPACIDAD, "la caravana ya va llena".into()));
-        }
-        let cargado = entero(pedido.min(espacio).min(existencias));
-        if cargado <= 0 {
-            return Err(rechazo(rechazos::ALMACEN_SIN_EXISTENCIAS, format!("no hay {} en el almacén de la plaza", recurso.nombre())));
-        }
+        let cargado = self.cuanto_entra_en_caravana(recurso, pedido, espacio, existencias)?;
         let sacado = self.estado.asentamientos.get_mut(&plaza).expect("existe").economia.almacen.quitar(recurso, cargado);
         debug_assert_eq!(sacado, cargado);
         sumar(&mut self.estado.comercio.flota[i].contenido, recurso, cargado);
@@ -342,6 +341,48 @@ impl Nucleo {
         self.tr.tocar(Clase::Caravana, caravana);
         self.evento_de_columna("ejercito.caravana_cargada", t, ejercito, vec![plaza], vec![("caravana", caravana as i64), ("plaza", plaza as i64), ("recurso", recurso_a_u8(recurso) as i64), ("cargado", cargado)]);
         Ok(vec![])
+    }
+
+    fn descargar_caravana(&mut self, t: Instante, p: &Peticion, (ejercito, caravana, plaza): (u64, u64, u64), recurso: Recurso, cantidad: Mil) -> Result<Vec<u64>, Respuesta> {
+        let v = self.estado.version;
+        let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
+        let (i, pedido) = self.caravana_a_la_puerta(t, p, (ejercito, caravana, plaza), cantidad)?;
+        let lleva = de(&self.estado.comercio.flota[i].contenido, recurso);
+        let almacen = &mut self.estado.asentamientos.get_mut(&plaza).expect("existe").economia.almacen;
+        let descargado = entero(pedido.min(lleva).min(almacen.espacio(recurso).max(0)));
+        if descargado <= 0 {
+            return Err(if lleva < UNIDAD {
+                rechazo(rechazos::CARAVANA_NADA_QUE_MOVER, format!("la caravana no lleva {}", recurso.nombre()))
+            } else {
+                rechazo(rechazos::ALMACEN_SIN_SITIO, format!("el almacén de la plaza no tiene sitio para {}", recurso.nombre()))
+            });
+        }
+        let guardado = almacen.agregar(recurso, descargado);
+        debug_assert_eq!(guardado, descargado);
+        quitar(&mut self.estado.comercio.flota[i].contenido, recurso, descargado);
+        self.tr.tocar(Clase::Asentamiento, plaza);
+        self.tr.tocar(Clase::Caravana, caravana);
+        self.evento_de_columna("ejercito.caravana_descargada", t, ejercito, vec![plaza], vec![("caravana", caravana as i64), ("plaza", plaza as i64), ("recurso", recurso_a_u8(recurso) as i64), ("descargado", descargado)]);
+        Ok(vec![])
+    }
+
+    pub(super) fn comprobar_almacen_para_caravana(&self, plaza: u64, faccion: Option<u32>) -> Result<(), Respuesta> {
+        if faccion != self.estado.asentamientos.get(&plaza).map(|a| a.faccion) && !self.abre_su_almacen_a(plaza, faccion) {
+            return Err(Respuesta::rechazo(rechazos::CARAVANA_PLAZA_AJENA, "esa plaza no abre su almacén a esta columna", self.estado.version));
+        }
+        Ok(())
+    }
+
+    pub(super) fn cuanto_entra_en_caravana(&self, recurso: Recurso, pedido: Mil, espacio: Mil, existencias: Mil) -> Result<Mil, Respuesta> {
+        let v = self.estado.version;
+        if espacio < UNIDAD {
+            return Err(Respuesta::rechazo(rechazos::CARAVANA_SIN_CAPACIDAD, "la caravana ya va llena", v));
+        }
+        let cargado = entero(pedido.min(espacio).min(existencias));
+        if cargado <= 0 {
+            return Err(Respuesta::rechazo(rechazos::ALMACEN_SIN_EXISTENCIAS, format!("no hay {} en el almacén de la plaza", recurso.nombre()), v));
+        }
+        Ok(cargado)
     }
 
     fn reclamar_caravana(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: u64, politica: militar::columna::Politica) -> Result<Vec<u64>, Respuesta> {

@@ -322,7 +322,7 @@ fn atacar_un_campamento_de_bandidos_no_exige_guerra_gasta_una_tirada_y_su_oro_va
     n.avanzar_hasta(5 * MIN);
     let rastro0 = rastro(&n);
     assert_eq!(codigo(&n.aplicar_en(5 * MIN, Peticion::nueva("ana", "x1", Comando::ColocarBandidos { posicion: cerca, nivel: 1 }))), rechazos::NO_AUTORIZADO);
-    assert_eq!(codigo(&n.aplicar_en(5 * MIN, admin("x2", Comando::ColocarBandidos { posicion: cerca, nivel: 4 }))), rechazos::BANDIDOS_NIVEL_INVALIDO);
+    assert_eq!(codigo(&n.aplicar_en(5 * MIN, admin("x2", Comando::ColocarBandidos { posicion: cerca, nivel: 6 }))), rechazos::BANDIDOS_NIVEL_INVALIDO);
     assert_eq!(rastro(&n), rastro0);
 
     let r = atacar(&mut n, 5 * MIN, "ana", "a1", ana.1, ObjetivoAtaque::Campamento(b), false);
@@ -392,15 +392,18 @@ fn los_bandidos_dan_la_tabla_de_objetos_de_su_nivel_solo_dentro_de_las_completas
     let ana = columna(&mut n, "ana", 1, c(10, 2));
     dar(&mut n, "d1", ana.1, Tropa::ArquerosCompuesto, completa(Tropa::ArquerosCompuesto));
     let completas = combate::Reglas::cargar().bandidos.completas as usize;
-    let tablas = objetos::Catalogo::default().botin.bandidos;
+    let catalogo = objetos::Catalogo::default();
+    let tablas = &catalogo.botin.bandidos;
+    let clase = n.heroe(ana.1).unwrap().heroe.clase(&n.estado().reglas.economia.militar).to_owned();
     let mut esperado = Vec::new();
     for k in 0..completas + 2 {
-        let nivel = (k % 2 + 1) as u8;
+        let nivel = [1, 2, 3][k % 3];
         let b = colocar(&mut n, &format!("b{k}"), Punto::new(c(10, 2).x + 1_000, c(10, 2).y), nivel);
         let mut rng = Rng::nuevo(n.estado().rng.estado());
         rng.siguiente();
         if k < completas {
-            let sale = tablas[&nivel].tirar(false, &mut rng);
+            let mut sale = tablas[&nivel].tirar(false, &mut rng);
+            sale.extend(catalogo.pieza_de_bandidos(nivel, &clase, &mut rng).map(|p| (p, 1)));
             if !sale.is_empty() {
                 esperado.push(comun::Botin { heroe: ana.1, origen: "bandidos".into(), mochila: sale, almacen: vec![], perdido: vec![] });
             }
@@ -1012,6 +1015,7 @@ fn una_caravana_atacada_fuera_de_toda_zona_es_una_disputa_de_carros_y_sin_carros
     assert!(e.n.caravana(cb).is_none());
     assert!(hechos(&e.n, "comercio.caravana_perdida").iter().any(|h| dato(h, "caravana") == cb as i64));
     assert_eq!(e.carga_de_columna(otro.0, Cobre), 50_000);
+    assert_eq!(e.n.estado().asentamientos[&a].economia.agravios, [(asentamiento::orden::Agravio::CaravanaDestruida, e.n.ahora())], "perder un carro sin perder la caravana no cuenta");
 }
 
 #[test]
@@ -1190,6 +1194,7 @@ fn saquear_un_pueblo_se_lleva_lo_que_hay_por_encima_de_la_mitad_y_la_guarnicion_
     assert_eq!(e.n.pueblo(pueblo).unwrap().1.almacen.cantidad(Cobre), 250_000);
     assert_eq!(e.carga_de_columna(saqueador.0, Cobre), guardado - 250_000);
     assert_eq!(e.n.estado().asentamientos[&madre].faccion, 1);
+    assert_eq!(e.n.estado().asentamientos[&madre].economia.agravios, [(asentamiento::orden::Agravio::Saqueo, t)]);
     let mineros = |e: &Esc| e.n.estado().combate.guarniciones[&pueblo].escuadra.cantidad;
     let quedan = mineros(&e);
     assert!((1..30).contains(&quedan), "quedan mineros: {quedan}");
@@ -1282,7 +1287,7 @@ fn la_partida_nace_con_los_campamentos_de_las_vetas_y_cinco_en_el_anillo_de_cada
     assert_eq!(n.campamentos_de_bandidos().count(), del_mundo.len(), "los de las vetas nacen con la partida");
     for (i, b) in del_mundo.iter().enumerate() {
         let p = b.posicion.as_ref().unwrap();
-        assert!(n.campamentos_de_bandidos().any(|c| c.posicion == Punto::new(p.x, p.y) && c.origen == nucleo::OrigenBandidos::Veta(i as u32) && c.nivel as u32 == b.nivel.clamp(1, 3)));
+        assert!(n.campamentos_de_bandidos().any(|c| c.posicion == Punto::new(p.x, p.y) && c.origen == nucleo::OrigenBandidos::Veta(i as u32) && c.nivel as u32 == b.nivel.clamp(1, 5)));
     }
     assert_eq!(de_combate_pendientes(&n).len(), m.0.campamentos().len(), "una cita por anillo, y nada más");
     n.avanzar_hasta(1);
@@ -1303,6 +1308,10 @@ fn la_partida_nace_con_los_campamentos_de_las_vetas_y_cinco_en_el_anillo_de_cada
     }
     assert!(de_combate_pendientes(&n).is_empty(), "satisfechos los anillos, no queda nada pendiente: nada recurre por cosa ociosa");
     assert_eq!(n.campamentos_de_bandidos().count(), del_mundo.len() + 5 * m.0.campamentos().len());
+    let puntos: Vec<Punto> = n.campamentos_de_bandidos().map(|b| b.posicion).collect();
+    for (i, p) in puntos.iter().enumerate() {
+        assert!(puntos[..i].iter().all(|q| q.dist(*p) >= 5_000), "dos campamentos de bandidos a menos de 5 u en {p:?}");
+    }
     let mut otro = Nucleo::nuevo(arranque(m, 11));
     otro.avanzar_hasta(11 * MIN);
     assert_eq!(otro.hash_estado(), n.hash_estado());
@@ -1339,7 +1348,7 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     let lejos = ca.iter().map(|c| c.posicion.dist(pa)).max().unwrap();
     println!("el más lejano de los diez de as-{a} está a {} u de la plaza", lejos / 1_000);
     let apariciones = hechos(&e.n, "bandidos.campamento_aparece");
-    assert_eq!(apariciones.iter().filter(|h| h.2 == vec![a]).count(), por_plaza + 3, "los diez exteriores y los tres fundacionales");
+    assert_eq!(apariciones.iter().filter(|h| h.2 == vec![a]).count(), por_plaza + 3 + e.n.campamentos_de_bandidos().filter(|c| c.origen == nucleo::OrigenBandidos::Descontento(a)).count(), "los diez exteriores, los tres fundacionales y los de descontento");
     assert!(ca.iter().all(|c| apariciones.iter().any(|h| h.2 == vec![a] && dato(h, "campamento") == c.id as i64 && dato(h, "nivel") == c.nivel as i64)));
     assert!(de_combate_pendientes(&e.n).is_empty(), "plazas y anillos satisfechos: no queda ninguna cita pendiente");
     let cola0 = e.n.eventos_en_cola();
@@ -1370,8 +1379,50 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     assert!(!e.n.estado().combate.reaparecen.contains_key(&a));
     assert_eq!(reaparece(&e.n), None);
     let tiempos: Vec<i64> = hechos(&e.n, "bandidos.campamento_aparece").iter().filter(|h| h.2 == vec![a]).map(|h| h.0).collect();
-    assert_eq!((tiempos.iter().filter(|&&x| x == 0).count(), tiempos.iter().filter(|&&x| x == t + 2 * HORA).count(), tiempos.len()), (por_plaza + 3, 2, por_plaza + 5), "al fundar, los diez y los tres fundacionales; a las 2 h, los dos repuestos");
+    assert_eq!((tiempos.iter().filter(|&&x| x == 0).count(), tiempos.iter().filter(|&&x| x == t + 2 * HORA).count(), tiempos.len()), (por_plaza + 3, 2, por_plaza + 5 + e.n.campamentos_de_bandidos().filter(|c| c.origen == nucleo::OrigenBandidos::Descontento(a)).count()), "al fundar, los diez y los tres fundacionales; a las 2 h, los dos repuestos");
     assert!(de_combate_pendientes(&e.n).is_empty());
+}
+
+#[test]
+fn los_campamentos_de_una_plaza_pasan_del_3_desde_su_era_y_los_del_anillo_no() {
+    let m = con_mundo!();
+    let niveles = |era: u8| {
+        let (n, _dir) = comun::mercenarios::retocado(m, &Nucleo::nuevo(arranque(m, 7)), |s| s.tecnologia.era = era);
+        let mut e = montar_sobre(n, m, false);
+        e.sin_proteccion();
+        let de = |plaza: bool| e.n.campamentos_de_bandidos().filter(|c| if plaza { matches!(c.origen, nucleo::OrigenBandidos::Plaza(_)) } else { matches!(c.origen, nucleo::OrigenBandidos::Anillo(_)) }).map(|c| c.nivel).max().unwrap();
+        (de(true), de(false))
+    };
+    assert_eq!(niveles(0), (3, 3));
+    let (plaza, anillo) = niveles(2);
+    assert!(plaza > 3 && anillo == 3, "{plaza} {anillo}");
+}
+
+#[test]
+fn ningun_campamento_de_una_plaza_reaparece_en_el_radio_de_una_avanzada() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, false);
+    e.sin_proteccion();
+    let a = e.a;
+    let primero = e.n.campamentos_de_bandidos().find(|c| c.origen == nucleo::OrigenBandidos::Plaza(a)).cloned().unwrap();
+    let atacante = e.ejercito("gus", 3, primero.posicion, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    let t = e.n.ahora();
+    assert!(e.atacar("gus", atacante.1, ObjetivoAtaque::Campamento(primero.id), false).aceptada());
+    let (mut n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        let atalaya = asentamiento::avanzadas::Avanzada {
+            id: 9_000,
+            posicion: primero.posicion,
+            etapa: asentamiento::avanzadas::Etapa::Atalaya,
+            estado: asentamiento::avanzadas::Estado::Operativa,
+            obra: None,
+            almacen: asentamiento::Almacen::nuevo(0),
+            incidente: None,
+        };
+        s.combate.huerfanas.insert(atalaya.id, atalaya);
+    });
+    n.avanzar_hasta(t + 2 * HORA);
+    let nuevo = n.campamentos_de_bandidos().filter(|c| c.origen == nucleo::OrigenBandidos::Plaza(a)).max_by_key(|c| c.id).unwrap();
+    assert!(nuevo.id > primero.id && nuevo.posicion.dist(primero.posicion) > 5_000, "{nuevo:?}");
 }
 
 #[test]
@@ -1762,6 +1813,7 @@ fn una_escolta_debil_pierde_los_bandidos_roban_y_la_caravana_sigue_con_su_escolt
     assert_eq!((k.contenido[&Cobre], k.protegida_hasta.is_some(), k.escolta.len()), (70_000, true, 1));
     assert!(e.n.campamento_de_bandidos(b).is_some() && hechos(&e.n, "bandidos.campamento_vencido").is_empty(), "el campamento sigue");
     aviso(&e.n, milicia, carla, 4, ca);
+    assert!(matches!(e.n.estado().asentamientos[&a].economia.agravios[..], [(asentamiento::orden::Agravio::CaravanaSaqueada, _)]));
     informe_oido_por(&e.n, "bandidos.caravana_saqueada", carla);
 }
 
@@ -1937,7 +1989,7 @@ fn mismas_ordenes_dan_el_mismo_hash_normal_acelerado_y_a_trozos() {
     for h in ["combate.asedio_conquista", "combate.campamento_destruido", "asentamiento.conquistada", "asentamiento.ocupacion_terminada", "asentamiento.proteccion_terminada", "bandidos.campamento_aparece"] {
         assert!(!hechos(&normal.n, h).is_empty(), "el guion no produjo «{h}»");
     }
-    assert!(de_combate_pendientes(&normal.n).is_empty());
+    assert!(de_combate_pendientes(&normal.n).iter().all(|(_, s)| matches!(s, nucleo::SucesoCombate::DescontentoDispersa | nucleo::SucesoCombate::ResistenciaToca)), "solo quedan las citas del orden público");
 }
 
 #[test]
@@ -2240,4 +2292,29 @@ fn con_numeros_la_columna_derrotada_pierde_su_caravana_de_fundacion() {
     assert_eq!(dato(&hechos(&e.n, "combate.resuelto")[0], "ganaElAtacante"), 1);
     assert!(e.n.estado().fundacion.caravanas.is_empty(), "se destruye");
     assert_eq!(hechos(&e.n, "fundacion.caravana_perdida").len(), 1);
+}
+
+#[test]
+fn las_cabezas_de_una_ganadera_saqueada_se_reponen_con_el_oro_de_la_plaza() {
+    let m = con_mundo!();
+    let (mut e, _) = con_pueblo(m, 7);
+    let plaza = e.a;
+    let aldea = comun::levantar_aldea_de(&mut e.n, "ana", plaza, asentamiento::pueblos::Cultivo::Ganado).expect("hay sitio para la ganadera");
+    let EstadoPueblo::EnObra { completa_en } = e.n.pueblo(aldea).unwrap().1.estado else { panic!("debía estar en obra") };
+    e.n.avanzar_hasta(completa_en + MIN);
+    let cabezas = |e: &Esc| e.n.pueblo(aldea).unwrap().1.rebano.as_ref().unwrap().cabezas;
+    let sitio = e.n.posicion_de_pueblo(aldea).unwrap();
+    let saqueador = e.ejercito("beto", 2, sitio, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce, Tropa::Hequetai]);
+    for _ in 0..30 {
+        if cabezas(&e) < 19_000 {
+            break;
+        }
+        assert!(e.atacar("beto", saqueador.1, ObjetivoAtaque::Pueblo(aldea), true).aceptada());
+    }
+    let (antes, oro) = (cabezas(&e), 100_000);
+    assert!(antes < 19_000, "el saqueo se llevó cabezas: {antes}");
+    e.ok("admin", Comando::DarRecursos { asentamiento: plaza, recurso: Oro, cantidad: oro });
+    let habia = e.n.economia(plaza).unwrap().almacen.cantidad(Oro);
+    e.ok("ana", Comando::ComprarCabezas { asentamiento: plaza, pueblo: aldea, cantidad: 2_000 });
+    assert_eq!((cabezas(&e), e.n.economia(plaza).unwrap().almacen.cantidad(Oro)), (antes + 2_000, habia - 24_000));
 }

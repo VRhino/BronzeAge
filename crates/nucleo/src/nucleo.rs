@@ -713,6 +713,7 @@ impl Nucleo {
         let escuadras: Vec<u64> = self.tr.tocados.de(Clase::Heroe).iter().filter_map(|h| self.estado.militar.heroes.get(h)).flat_map(|h| h.heroe.escuadras.iter().map(|e| e.id)).collect();
         self.tr.tocar_todos(Clase::Escuadra, escuadras);
         self.tocar_comandantes();
+        self.tocar_formaciones();
         self.tocar_grupos();
         self.tocar_plazas_del_pool();
         self.auditar_cambios();
@@ -829,6 +830,7 @@ impl Nucleo {
         let e = &self.estado.ejercitos[&id];
         let (origen, velocidad) = (e.posicion_en(t), self.velocidad_de_columna(e).max(1));
         let g = self.estado.generaciones.subir(id);
+        let camino = Camino { costes: self.costes_efectivos(&camino.puntos, &camino.costes), ..camino };
         let e = self.estado.ejercitos.get_mut(&id).expect("existe");
         e.plan = camino.a_plan(t, velocidad, g);
         e.posicion = origen;
@@ -1125,6 +1127,7 @@ impl Nucleo {
             | Comando::GuardarEnAlmacenPersonal { .. }
             | Comando::SacarDelAlmacenPersonal { .. }
             | Comando::CargarCaravana { .. }
+            | Comando::DescargarCaravana { .. }
             | Comando::ReclamarCaravana { .. }
             | Comando::SoltarCaravana { .. }
             | Comando::CargarDePlaza { .. }
@@ -1281,6 +1284,7 @@ impl Nucleo {
             | Comando::PasarAViveres { .. }
             | Comando::AsignarEscolta { .. }
             | Comando::QuitarEscolta { .. }
+            | Comando::RecuperarEscolta { .. }
             | Comando::Desconectarse { .. }
             | Comando::CerrarSesion { .. }
             | Comando::Conectarse { .. }
@@ -1396,6 +1400,10 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
+            Comando::SofocarLevantamiento { heroe, asentamiento } => match self.sofocar_levantamiento(t, p, *heroe, *asentamiento) {
+                Ok(ids) => creadas.extend(ids),
+                Err(r) => return r,
+            },
             Comando::RecuperarEstructura { heroe, objetivo } => match self.recuperar_estructura(t, p, *heroe, *objetivo) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
@@ -1432,7 +1440,8 @@ impl Nucleo {
             | Comando::ReponerCarro { .. }
             | Comando::MejorarCarro { .. }
             | Comando::MarcarAldea { .. }
-            | Comando::MejorarAldea { .. } => match self.ejecutar_pueblos(t, p) {
+            | Comando::MejorarAldea { .. }
+            | Comando::ComprarCabezas { .. } => match self.ejecutar_pueblos(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
                 Ok(None) => {}
                 Err(r) => return r,

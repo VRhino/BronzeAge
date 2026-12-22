@@ -234,7 +234,7 @@ fn acuerdo_leer(r: &mut Lector) -> Result<AcuerdoTrueque, ErrorFormato> {
 }
 
 fn orden_escribir(w: &mut Escritor, o: &OrdenMercado) {
-    let OrdenMercado { id, asentamiento, tipo, recurso, cantidad, cantidad_cumplida, precio_unitario, apartado, creado_en, expira_en, estado } = o;
+    let OrdenMercado { id, asentamiento, tipo, recurso, cantidad, cantidad_cumplida, precio_unitario, apartado, comision_propia, comision_ajena, creado_en, expira_en, estado } = o;
     w.u64(*id);
     w.u32(*asentamiento);
     w.u8(tipo_orden_a_u8(*tipo));
@@ -243,6 +243,8 @@ fn orden_escribir(w: &mut Escritor, o: &OrdenMercado) {
     w.i64(*cantidad_cumplida);
     w.i64(*precio_unitario);
     w.i64(*apartado);
+    w.i64(*comision_propia);
+    w.i64(*comision_ajena);
     w.i64(*creado_en);
     w.i64(*expira_en);
     w.u8(estado_orden_a_u8(*estado));
@@ -258,6 +260,8 @@ fn orden_leer(r: &mut Lector) -> Result<OrdenMercado, ErrorFormato> {
         cantidad_cumplida: r.i64()?,
         precio_unitario: r.i64()?,
         apartado: r.i64()?,
+        comision_propia: r.i64()?,
+        comision_ajena: r.i64()?,
         creado_en: r.i64()?,
         expira_en: r.i64()?,
         estado: estado_orden_de_u8(r.u8()?)?,
@@ -298,10 +302,10 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         escolta,
         escolta_mercenarios,
         reservada_manual,
+        en_creacion,
         anfitriona,
         antes_de_batalla,
         pausada_desde,
-        de_campamento,
         encargo,
         nombre,
         ultima_salida,
@@ -361,10 +365,10 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
     w.u64(escolta_mercenarios.len() as u64);
     escolta_mercenarios.iter().for_each(|&h| w.u64(h));
     w.bool(*reservada_manual);
+    w.bool(*en_creacion);
     w.opt_u64(anfitriona.map(u64::from));
     w.u8(antes_de_batalla.map_or(NINGUNO, estado_caravana_a_u8));
     w.opt_i64(*pausada_desde);
-    w.bool(*de_campamento);
     match encargo {
         Some(e) => {
             w.bool(true);
@@ -545,13 +549,13 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
     for _ in 0..r.cuenta()? {
         escolta_mercenarios.push(r.u64()?);
     }
-    let reservada_manual = r.bool()?;
+    let (reservada_manual, en_creacion) = (r.bool()?, r.bool()?);
     let anfitriona = r.opt_u64()?.map(id32).transpose()?;
     let antes_de_batalla = match r.u8()? {
         NINGUNO => None,
         i => Some(estado_caravana_de_u8(i)?),
     };
-    let (pausada_desde, de_campamento) = (r.opt_i64()?, r.bool()?);
+    let pausada_desde = r.opt_i64()?;
     let encargo = if r.bool()? { Some(encargo_leer(r)?) } else { None };
     let nombre = r.texto()?;
     let ultima_salida = r.i64()?;
@@ -575,10 +579,10 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
         escolta,
         escolta_mercenarios,
         reservada_manual,
+        en_creacion,
         anfitriona,
         antes_de_batalla,
         pausada_desde,
-        de_campamento,
         encargo,
         nombre,
         ultima_salida,

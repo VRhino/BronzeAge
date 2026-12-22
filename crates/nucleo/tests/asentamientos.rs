@@ -1025,6 +1025,10 @@ fn el_paso_de_minuto_guarda_su_tendencia_y_no_sube_la_version_con_o_sin_sesiones
     assert_eq!((e.producido_por_minuto, e.consumido_por_minuto, e.cantidad.as_ref().unwrap().por_minuto), (t.producido[trigo], t.consumido[trigo], t.almacen[trigo]), "el interior los lleva");
     assert!((0..29).all(|i| t.produccion[i] >= t.producido[i]), "la producción cuenta lo que entró y lo que no cupo: {t:?}");
     assert_eq!(e.produccion_por_minuto, t.produccion[trigo], "el interior la lleva");
+    for (nombre, x) in &interior.almacen {
+        let baja = x.consumido_por_minuto - x.producido_por_minuto;
+        assert_eq!(x.autonomia_minutos, (baja > 0).then(|| x.cantidad.as_ref().unwrap().valor_en_t0 / baja), "{nombre}");
+    }
 
     let bytes = n.estado().serializar();
     let reglas = Reglas::default();
@@ -1160,9 +1164,9 @@ fn el_orden_publico_viaja_dentro_de_la_plaza_y_no_desde_fuera() {
     n.avanzar_hasta(2 * MIN);
     let o = nucleo::proyeccion::interior::asentamiento(&n, id).expect("existe").orden_publico.expect("dentro, el orden viaja");
     let eco = n.economia(id).unwrap();
-    assert_eq!((o.efectivo, o.hacia, o.sin_tope_de_comida, o.estado.as_str()), (eco.orden.efectivo, 10_000, 10_000, "normalidad"));
-    assert_eq!(o.sin_incidentes, 10_000, "sin campamentos, igual que hacia");
-    assert_eq!(o.factores.iter().map(|f| (f.id.as_str(), f.puntos)).collect::<Vec<_>>(), vec![("politica:presion_fiscal", -20_000)]);
+    assert_eq!((o.efectivo, o.hacia, o.sin_tope_de_comida, o.estado.as_str()), (eco.orden.efectivo, 20_000, 20_000, "normalidad"));
+    assert_eq!(o.sin_incidentes, 20_000, "sin campamentos, igual que hacia");
+    assert_eq!(o.factores.iter().map(|f| (f.id.as_str(), f.puntos)).collect::<Vec<_>>(), vec![("politica:presion_fiscal", -20_000), ("capital", 10_000)]);
     assert_eq!((o.guarnicion, o.guarnicion_requerida, o.factor_produccion, o.factor_demografico), (eco.orden.calculo.guarnicion, eco.orden.calculo.requerida, 1_000_000, 1_000_000));
     for quien in [Espectador::Heroe(None), Espectador::Heroe(Some(gobernador))] {
         for (_, _, cuerpo) in proyectar(&n, quien, nucleo::Clase::Asentamiento, id).existen {
@@ -1179,15 +1183,16 @@ fn el_cambio_de_tramo_del_orden_se_avisa_una_sola_vez_a_quien_esta_dentro_y_a_lo
     let gobernador = comun::gobernador_de_oficio(&mut n, "ana", id);
     let r = n.aplicar_en(0, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "presion_fiscal".into(), cargo: Cargo::Tesorero }));
     assert!(r.aceptada(), "{r:?}");
-    n.avanzar_hasta(100 * MIN);
+    assert!(n.aplicar_en(0, admin("nivel", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 2 })).aceptada());
+    n.avanzar_hasta(50 * MIN);
     assert_eq!(n.economia(id).unwrap().orden.efectivo, 20_000, "justo en el umbral sigue en normalidad");
     assert!(eventos(&n, "orden.tramo_cambio").is_empty(), "sin cruzar el umbral no se avisa");
-    n.avanzar_hasta(140 * MIN);
+    n.avanzar_hasta(90 * MIN);
     assert!(n.economia(id).unwrap().orden.efectivo < 20_000);
     let hechos = eventos(&n, "orden.tramo_cambio");
     assert_eq!(hechos.len(), 1, "una sola vez: {hechos:?}");
     let (en, plazas, datos) = &hechos[0];
-    assert_eq!((en / MIN, plazas.clone()), (101, vec![id]));
+    assert_eq!((en / MIN, plazas.clone()), (51, vec![id]));
     assert_eq!((dato(datos, "plaza"), dato(datos, "antes"), dato(datos, "ahora")), (Some(id as i64), Some(2), Some(3)));
     let aviso = n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).find(|e| e.codigo == "orden.tramo_cambio").unwrap();
     assert!(aviso.heroes.contains(&gobernador), "el titular de un cargo lo oye aunque esté fuera: {:?}", aviso.heroes);

@@ -48,6 +48,7 @@ pub struct Especie {
     pub crecimiento_por_hora: i64,
     pub leche_por_cabeza_y_hora: i64,
     pub productos: Costo,
+    pub oro_por_cabeza: Mil,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -187,6 +188,7 @@ impl ReglasPueblos {
                     let e = Especie {
                         tope_por_corral: mil(num(v, "topePorCorral")),
                         pie_por_corral: mil(num(v, "pieDeCriaPorCorral")),
+                        oro_por_cabeza: mil(num(v, "oroPorCabeza")),
                         crecimiento_por_hora: ppm(num(v, "crecimientoPorHora")),
                         leche_por_cabeza_y_hora: ppm(num(v, "lechePorCabezaYHora")),
                         productos: costo(v.get("productos")),
@@ -427,6 +429,9 @@ pub enum ErrorPueblo {
     SinMejora,
     NoEstaActivo,
     CultivoBloqueado,
+    SinCorrales,
+    PieDeCriaCompleto,
+    SinOro,
 }
 
 fn criar(reb: &mut Rebano, esp: &Especie, corrales: i64, mano: i64, factor: i64, almacen: &mut Almacen, hueco: Mil) {
@@ -697,6 +702,26 @@ impl Asentamiento {
             }
             p.lleno = lleno;
         }
+    }
+
+    pub fn comprar_cabezas(&mut self, r: &Reglas, id: u64, cantidad: Mil) -> Result<Mil, ErrorPueblo> {
+        let p = self.pueblos.iter_mut().find(|p| p.id == id).ok_or(ErrorPueblo::NoExiste)?;
+        if !p.activo() {
+            return Err(ErrorPueblo::NoEstaActivo);
+        }
+        let (Some(c), Some(reb)) = (p.cultivo(), p.rebano.as_mut()) else { return Err(ErrorPueblo::SinCorrales) };
+        let a = &r.pueblos.aldea;
+        let esp = a.especie(&reb.especie);
+        let falta = base::entero(esp.pie_por_corral * i64::from(a.corrales(c, p.nivel)) - reb.cabezas);
+        if falta <= 0 {
+            return Err(ErrorPueblo::PieDeCriaCompleto);
+        }
+        let compradas = cantidad.min(falta);
+        if !self.almacen.pagar(&[(Recurso::Oro, compradas / base::UNIDAD * esp.oro_por_cabeza)]) {
+            return Err(ErrorPueblo::SinOro);
+        }
+        reb.cabezas += compradas;
+        Ok(compradas)
     }
 
     pub fn saquear_rebano(&mut self, r: &Reglas, id: u64, cabe: impl Fn(&Costo) -> i64) -> (i64, Costo) {
@@ -1263,6 +1288,24 @@ mod pruebas {
         assert_eq!(a.pueblo(1).unwrap().rebano.as_ref().unwrap().cabezas, 14_000);
         assert_eq!(a.saquear_rebano(&r, 1, |_| 100).0, 7, "la mitad de 14");
         assert_eq!(a.saquear_rebano(&r, 99, |_| 100), (0, vec![]), "sin rebaño no hay nada que llevarse");
+    }
+
+    #[test]
+    fn las_cabezas_se_compran_a_12_de_oro_y_solo_hasta_el_pie_de_cria() {
+        let r = Reglas::cargar();
+        let mut a = con_aldea(&r, Cultivo::Ganado);
+        assert_eq!(a.comprar_cabezas(&r, 1, 1_000), Err(ErrorPueblo::NoEstaActivo));
+        a.pueblos[0].estado = EstadoPueblo::Activo;
+        a.pueblos[0].rebano = Some(Rebano { especie: "vacuno".into(), cabezas: 14_500 });
+        a.almacen.poner(Recurso::Oro, 59_000);
+        assert_eq!(a.comprar_cabezas(&r, 1, 9_000), Err(ErrorPueblo::SinOro), "faltan 5 enteras: 60 de oro");
+        a.almacen.poner(Recurso::Oro, 100_000);
+        assert_eq!(a.comprar_cabezas(&r, 1, 9_000), Ok(5_000), "el pie es de 20 y solo se compran cabezas enteras");
+        assert_eq!((a.pueblos[0].rebano.as_ref().unwrap().cabezas, a.almacen.cantidad(Recurso::Oro)), (19_500, 40_000));
+        assert_eq!(a.comprar_cabezas(&r, 1, 1_000), Err(ErrorPueblo::PieDeCriaCompleto));
+        a.pueblos[0].rebano = None;
+        assert_eq!(a.comprar_cabezas(&r, 1, 1_000), Err(ErrorPueblo::SinCorrales));
+        assert_eq!(a.comprar_cabezas(&r, 99, 1_000), Err(ErrorPueblo::NoExiste));
     }
 
     #[test]

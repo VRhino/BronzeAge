@@ -31,6 +31,7 @@ impl Nucleo {
         let mr = self.militar_de(oe.columna.faccion);
         let distancia = if mismo_lugar { 0 } else { oe.posicion_en(t).dist(self.estado.ejercitos[&base].posicion_en(t)) };
         let (heroes_otra, escuadras_otra, columna_otra) = (Self::participantes_de(oe), oe.columna.escuadras.clone(), oe.columna.clone());
+        let columna_otra_es_ejercito = columna_otra.tipo == TipoColumna::Ejercito;
         let Estado { ejercitos, militar, .. } = &mut self.estado;
         let b = ejercitos.get_mut(&base).ok_or(ErrorColumna::NoVaDentro)?;
         let mut heroes = Self::participantes_de(b);
@@ -48,6 +49,9 @@ impl Nucleo {
         }
         self.poner_escuadras_en(&heroes_otra, &escuadras_otra, Contenedor::Ejercito(base), t);
         self.baja_de_columna(otra);
+        if columna_otra_es_ejercito {
+            self.ejercito_absorbido(otra, base);
+        }
         if completa {
             self.estado.generaciones.subir(entidad_formacion(base));
             self.evento_de_columna("columna.formacion_completada", t, base, vec![], vec![("participantes", heroes.len() as i64)]);
@@ -234,6 +238,9 @@ impl Nucleo {
                 let preguntar = objetivo.columna.politica == Politica::Preguntar;
                 objetivo.columna.validar_union_en_campo(&mr, &e1.columna, distancia).map_err(de_columna)?;
                 self.sin_faccion_solo_su_sequito(objetivo, e1).map_err(de_columna)?;
+                if e1.columna.lider != *heroe {
+                    return Err(de_columna(ErrorColumna::SoloElLider));
+                }
                 if !preguntar {
                     if e1.en_batalla {
                         return Err(rechazo(rechazos::COLUMNA_EN_BATALLA, "la columna está apartada por una batalla".into()));
@@ -264,6 +271,9 @@ impl Nucleo {
                     }
                     copia.validar_union_en_campo(&mr, &otra.columna, otra.posicion_en(t).dist(e.posicion_en(t))).map_err(de_columna)?;
                     self.sin_faccion_solo_su_sequito(e, otra).map_err(de_columna)?;
+                    if otra.columna.lider != *solicitante {
+                        return Err(de_columna(ErrorColumna::SoloElLider));
+                    }
                     Some(otra.id)
                 } else {
                     None

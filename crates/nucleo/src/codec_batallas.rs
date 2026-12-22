@@ -9,9 +9,6 @@ use combate::ciclo::{Asignacion, Batalla, BandoDeTicket, Bloqueo, CaravanaEnBata
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado, ResultadoEscuadra, ResultadoHeroe};
 
-const CARAVANA_ATACANTE: u64 = 1 << 62;
-const CARAVANA_FUNDACION: u64 = 1 << 61;
-
 fn lado_a_u8(l: Lado) -> u8 {
     match l {
         Lado::Atacante => 0,
@@ -75,6 +72,31 @@ fn u32_de(v: u64, que: &'static str) -> Result<u32, ErrorFormato> {
     u32::try_from(v).map_err(|_| ErrorFormato(que))
 }
 
+fn caravanas_escribir(w: &mut Escritor, v: &[CaravanaEnBatalla]) {
+    w.u64(v.len() as u64);
+    for CaravanaEnBatalla { id, carros, lado, clase } in v {
+        w.u64(*id);
+        w.u64(*carros as u64);
+        w.u8(lado_a_u8(*lado));
+        w.u8(match clase {
+            ClaseCaravana::Comercial => 0,
+            ClaseCaravana::Fundacion => 1,
+        });
+    }
+}
+
+fn caravanas_leer(r: &mut Lector) -> Result<Vec<CaravanaEnBatalla>, ErrorFormato> {
+    (0..r.cuenta()?).map(|_| {
+        let (id, carros, lado) = (r.u64()?, r.u64()? as usize, lado_de_u8(r.u8()?)?);
+        let clase = match r.u8()? {
+            0 => ClaseCaravana::Comercial,
+            1 => ClaseCaravana::Fundacion,
+            _ => return Err(ErrorFormato("clase de caravana desconocida")),
+        };
+        Ok(CaravanaEnBatalla { id, carros, lado, clase })
+    }).collect()
+}
+
 fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
     match *c {
         Contexto::Asedio { asentamiento } => {
@@ -88,12 +110,7 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
         }
         Contexto::Caravana { ref caravanas, punto, modalidad } => {
             w.u8(2);
-            w.u64(caravanas.len() as u64);
-            for k in caravanas {
-                w.u64(k.id);
-                // shortcut: el bando y la clase van en los bits altos de `carros`, darles campos propios en la próxima subida de formato de la foto.
-                w.u64(k.carros as u64 | if k.lado == Lado::Atacante { CARAVANA_ATACANTE } else { 0 } | if k.clase == ClaseCaravana::Fundacion { CARAVANA_FUNDACION } else { 0 });
-            }
+            caravanas_escribir(w, caravanas);
             w.punto(punto);
             w.u8(match modalidad {
                 Modalidad::Disputa => 0,
@@ -114,12 +131,7 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
             w.u8(6);
             w.u32(campamento);
             w.u8(nivel);
-            w.u64(caravanas.len() as u64);
-            for k in caravanas {
-                w.u64(k.id);
-                // shortcut: la clase de fundación va en el bit alto, darle campo propio en la próxima subida de formato de la foto.
-                w.u64(k.carros as u64 | if k.clase == ClaseCaravana::Fundacion { CARAVANA_FUNDACION } else { 0 });
-            }
+            caravanas_escribir(w, caravanas);
             w.punto(punto);
             w.u8(match modalidad {
                 Modalidad::Disputa => 0,
@@ -190,11 +202,7 @@ fn contexto_leer(r: &mut Lector) -> Result<Contexto, ErrorFormato> {
         0 => Contexto::Asedio { asentamiento: r.u32()? },
         1 => Contexto::CampoAbierto { punto: r.punto()?, solitarios: r.bool()? },
         2 => {
-            let caravanas = (0..r.cuenta()?).map(|_| {
-                let (id, v) = (r.u64()?, r.u64()?);
-                let (lado, clase) = (if v & CARAVANA_ATACANTE != 0 { Lado::Atacante } else { Lado::Defensor }, if v & CARAVANA_FUNDACION != 0 { ClaseCaravana::Fundacion } else { ClaseCaravana::Comercial });
-                Ok(CaravanaEnBatalla { id, carros: (v & !(CARAVANA_ATACANTE | CARAVANA_FUNDACION)) as usize, lado, clase })
-            }).collect::<Result<_, ErrorFormato>>()?;
+            let caravanas = caravanas_leer(r)?;
             let punto = r.punto()?;
             let modalidad = match r.u8()? {
                 0 => Modalidad::Disputa,
@@ -217,11 +225,7 @@ fn contexto_leer(r: &mut Lector) -> Result<Contexto, ErrorFormato> {
         }
         6 => {
             let (campamento, nivel) = (r.u32()?, r.u8()?);
-            let caravanas = (0..r.cuenta()?).map(|_| {
-                let (id, v) = (r.u64()?, r.u64()?);
-                let clase = if v & CARAVANA_FUNDACION != 0 { ClaseCaravana::Fundacion } else { ClaseCaravana::Comercial };
-                Ok(CaravanaEnBatalla { id, carros: (v & !CARAVANA_FUNDACION) as usize, lado: Lado::Defensor, clase })
-            }).collect::<Result<_, ErrorFormato>>()?;
+            let caravanas = caravanas_leer(r)?;
             let punto = r.punto()?;
             let modalidad = match r.u8()? {
                 0 => Modalidad::Disputa,
@@ -517,7 +521,7 @@ pub(crate) fn resultado_leer(r: &mut Lector) -> Result<Resultado, ErrorFormato> 
 }
 
 fn batalla_escribir(w: &mut Escritor, b: &Batalla) {
-    let Batalla { id, estado, iniciada_por, punto, ticket, incorporaciones, salidas, bloqueo, expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en, asignacion, resultado, procedencias } = b;
+    let Batalla { id, estado, iniciada_por, punto, ticket, incorporaciones, salidas, bloqueo, expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en, asignacion, asignada_en, resultado, procedencias } = b;
     w.u64(*id);
     w.u8(estado_a_u8(*estado));
     w.u64(*iniciada_por);
@@ -549,6 +553,7 @@ fn batalla_escribir(w: &mut Escritor, b: &Batalla) {
     if let Some(a) = asignacion {
         asignacion_escribir(w, a);
     }
+    w.i64(*asignada_en);
     w.bool(resultado.is_some());
     if let Some(res) = resultado {
         resultado_escribir(w, res);
@@ -571,10 +576,11 @@ fn batalla_leer(r: &mut Lector) -> Result<Batalla, ErrorFormato> {
     let bloqueo = Bloqueo { ejercitos, caravanas, asentamiento, campamento, pueblo: r.opt_u64()?, avanzada: r.opt_u64()? };
     let (expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en) = (r.i64()?, r.opt_i64()?, r.opt_i64()?, r.opt_i64()?, r.opt_i64()?);
     let asignacion = if r.bool()? { Some(asignacion_leer(r)?) } else { None };
+    let asignada_en = r.i64()?;
     let resultado = if r.bool()? { Some(resultado_leer(r)?) } else { None };
     let mut procedencia = || -> Result<Option<base::Punto>, ErrorFormato> { Ok(if r.bool()? { Some(r.punto()?) } else { None }) };
     let procedencias = [procedencia()?, procedencia()?];
-    Ok(Batalla { id, estado, iniciada_por, punto, ticket, incorporaciones, salidas, bloqueo, expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en, asignacion, resultado, procedencias })
+    Ok(Batalla { id, estado, iniciada_por, punto, ticket, incorporaciones, salidas, bloqueo, expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en, asignacion, asignada_en, resultado, procedencias })
 }
 
 pub(crate) fn escribir(w: &mut Escritor, b: &EstadoBatallas) {
@@ -590,4 +596,19 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoBatallas, ErrorFormato> {
         b.batallas.insert(x.id, x);
     }
     Ok(b)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn el_bando_y_la_clase_de_cada_caravana_van_en_su_campo() {
+        let k = CaravanaEnBatalla { id: 4, carros: 3, lado: Lado::Atacante, clase: ClaseCaravana::Fundacion };
+        let c = Contexto::Caravana { caravanas: vec![k], punto: base::Punto::default(), modalidad: Modalidad::Aguante };
+        let mut w = Escritor::default();
+        contexto_escribir(&mut w, &c);
+        assert_eq!(w.0[17..27], [3, 0, 0, 0, 0, 0, 0, 0, 0, 1]);
+        assert_eq!(contexto_leer(&mut Lector::nuevo(&w.0)).unwrap(), c);
+    }
 }

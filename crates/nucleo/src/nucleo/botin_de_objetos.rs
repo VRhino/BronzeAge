@@ -31,8 +31,12 @@ impl Nucleo {
             Fuente::Diaria => (Some(&b.mision_diaria), false),
             Fuente::Alijo => (Some(&b.alijo), false),
         };
-        let Some(tabla) = tabla.filter(|_| self.heroe(heroe).is_some()) else { return };
-        let sale = tabla.tirar(gana, &mut self.estado.rng);
+        let Some((tabla, h)) = tabla.zip(self.heroe(heroe)) else { return };
+        let clase = h.heroe.clase(&mr);
+        let mut sale = tabla.tirar(gana, &mut self.estado.rng);
+        if let Fuente::Bandidos(nivel) = fuente {
+            sale.extend(mr.objetos.pieza_de_bandidos(nivel, clase, &mut self.estado.rng).map(|p| (p, 1)));
+        }
         self.entregar_objetos(t, heroe, fuente.origen(), sale);
     }
 
@@ -126,7 +130,15 @@ mod pruebas {
         let mut esperado = Vec::new();
         for (fuente, tabla, origen) in fuentes {
             let mut rng = Rng::nuevo(n.estado.rng.estado());
-            if let Some(sale) = tabla.map(|t| t.tirar(matches!(fuente, Fuente::Unity { gana: true }), &mut rng)).filter(|s| !s.is_empty()) {
+            let sale = tabla.map(|t| {
+                let mut sale = t.tirar(matches!(fuente, Fuente::Unity { gana: true }), &mut rng);
+                if let Fuente::Bandidos(nivel) = fuente {
+                    let objetos = &n.estado.reglas.economia.militar.objetos;
+                    sale.extend(objetos.pieza_de_bandidos(nivel, "espada_escudo_mediano", &mut rng).map(|p| (p, 1)));
+                }
+                sale
+            });
+            if let Some(sale) = sale.filter(|s| !s.is_empty()) {
                 esperado.push((origen.to_owned(), sale.into_iter().map(|(o, c)| (o, i64::from(c))).collect(), vec![], vec![]));
             }
             n.botin_de_objetos(0, HEROE, fuente);

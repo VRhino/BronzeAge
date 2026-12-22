@@ -556,3 +556,12 @@ fn la_plaza_se_cruza_solo_como_ultimo_recurso_y_no_estorba_si_tiene_dentro_un_ex
 mod auditoria;
 mod mide;
 mod borde;
+
+#[test]
+fn el_suavizado_no_se_sale_de_las_aristas_con_atraccion() {
+    let r = con_terreno(12, 12, |_, _| 1000, |_, _| false);
+    let (a, b) = (c(0, 5), c(10, 5));
+    let camino: Vec<(i64, i64)> = (0..=10).map(|x| (x, 5)).collect();
+    let s = r.ruta(a, b, &Opciones { atraccion: Some(atraccion_por(&camino, 1)), ..suave() }).unwrap();
+    assert_eq!(s.puntos, camino.iter().map(|&(x, y)| c(x, y)).collect::<Vec<_>>());
+}

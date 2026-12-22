@@ -4,7 +4,7 @@ use crate::catalogo::Tipo;
 use crate::datos::{por, Reglas, UNO};
 use crate::edificio::{Edificio, Edificios, Estado, Fuente};
 use crate::mantenimiento::{self, Medidor};
-use crate::orden::{Fiesta, Orden};
+use crate::orden::{Agravio, Fiesta, Orden};
 use crate::poblacion::{self, Entorno, Poblacion, PoliticaAlimentaria};
 use crate::politicas::Politicas;
 use crate::produccion::{self, Fuentes};
@@ -50,6 +50,9 @@ pub trait Sitios {
     fn puestos_de_mercado(&mut self, _nivel: u8, _u: &Urbano, _ids: &mut u32) -> Vec<Gratuito> {
         vec![]
     }
+    fn falta_nivel(&self, _tipo: Tipo, _u: &Urbano) -> bool {
+        false
+    }
     fn hueco_al_mejorar(&mut self, _id: u32, _tipo: Tipo, _nivel: u8, _u: &Urbano) -> bool {
         true
     }
@@ -70,6 +73,8 @@ pub struct Exterior<'a> {
     pub maravilla_desbloqueada: bool,
     pub estatuas_permitidas: u32,
     pub es_capital: bool,
+    pub sin_gobernador: bool,
+    pub vasalla: bool,
     pub faccion_tiene_gran_fundicion: bool,
     pub ciudadanos: u32,
     pub distancia_capital: Mil,
@@ -226,6 +231,8 @@ pub struct Asentamiento {
     pub retomada_hasta: Option<Instante>,
     pub ultima_fiesta: Option<(Fiesta, Instante)>,
     pub tesoro_sin_saqueo_hasta: Option<Instante>,
+    pub tesoro_vacio: bool,
+    pub agravios: Vec<(Agravio, Instante)>,
     pub completados_pendientes: u32,
     pub destruido: bool,
     pub ultimo_minuto: Instante,
@@ -270,6 +277,8 @@ impl Asentamiento {
             retomada_hasta: None,
             ultima_fiesta: None,
             tesoro_sin_saqueo_hasta: None,
+            tesoro_vacio: false,
+            agravios: vec![],
             completados_pendientes: 0,
             destruido: false,
             ultimo_minuto: fundado_en,
@@ -464,6 +473,7 @@ impl Asentamiento {
         let coste = self.coste_mantenimiento(r, x.distancia_capital);
         let vida = (t - self.fundado_en) / MS_POR_MINUTO;
         let antes = self.medidor.valor;
+        self.tesoro_vacio = vida >= r.mantenimiento.gracia_minutos && !self.ocupado && coste.iter().any(|&(rec, n)| rec == Recurso::Oro && self.almacen.disponible(rec) < n);
         let techo = if x.cupo_para_recuperar { self.nivel } else { self.nivel.min(self.medidor.nivel_actual) };
         match mantenimiento::avanzar_minuto(&r.mantenimiento, &mut self.medidor, techo, &coste, &mut self.almacen, vida, self.ocupado) {
             mantenimiento::Resultado::Deficit if self.medidor.valor < antes => ev.push(Evento::MantenimientoDeficit),

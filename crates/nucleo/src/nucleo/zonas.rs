@@ -68,7 +68,7 @@ impl Geografia {
     }
 
     pub(super) fn bandidos_del_artefacto(&self) -> Vec<(Punto, u8)> {
-        self.mundo.bandidos_iniciales().iter().filter_map(|b| b.posicion.as_ref().map(|p| (Punto::new(p.x, p.y), b.nivel.clamp(1, 3) as u8))).collect()
+        self.mundo.bandidos_iniciales().iter().filter_map(|b| b.posicion.as_ref().map(|p| (Punto::new(p.x, p.y), b.nivel.clamp(1, 5) as u8))).collect()
     }
 
     pub(super) fn campamentos_del_artefacto(&self) -> Vec<(Punto, u32)> {
@@ -374,7 +374,7 @@ impl Nucleo {
             return Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "la columna no es tuya", v));
         }
         let f = self.preparar_fundacion(t, ejercito)?;
-        let preguntas: BTreeMap<u64, Option<bool>> = f.fundadores.iter().filter(|&&h| self.reside_en_plaza(h)).map(|&h| (h, None)).collect();
+        let preguntas: BTreeMap<u64, Option<bool>> = f.fundadores.iter().filter(|&&h| self.reside_en_plaza(h) && !self.es_mercenario(h)).map(|&h| (h, None)).collect();
         if preguntas.is_empty() {
             return Ok(Some(self.fundar_ya(t, ejercito, f, &preguntas)));
         }
@@ -510,10 +510,11 @@ impl Nucleo {
         self.tr.tocar(Clase::Ejercito, ejercito);
         let fundadores = self.estado.asentamientos[&id].fundadores.clone();
         for &h in &fundadores {
-            let se_muda = match respuestas.get(&h) {
-                Some(&respuesta) => respuesta.unwrap_or(false),
-                None => !self.reside_en_plaza(h),
-            };
+            let se_muda = !self.es_mercenario(h)
+                && match respuestas.get(&h) {
+                    Some(&respuesta) => respuesta.unwrap_or(false),
+                    None => !self.reside_en_plaza(h),
+                };
             if se_muda {
                 self.mudar_de_residencia(h, Some(militar::heroe::Residencia::Asentamiento(id as u32)));
                 self.heroe_mut(h).residencia_cambiada_en = Some(t);

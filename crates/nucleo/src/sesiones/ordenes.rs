@@ -459,6 +459,7 @@ impl Ctx<'_> {
             Cuerpo::RetirarGuarnicion(o) => Comando::RetirarGuarnicion { heroe: self.mi_heroe()?, escuadra: self.escuadra(&o.squad_id)? },
             Cuerpo::PasarAViveres(o) => Comando::PasarAViveres { heroe: self.mi_heroe()?, cantidad: o.cantidad },
             Cuerpo::AsignarEscolta(o) => Comando::AsignarEscolta { caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)?, escuadras: self.escuadras(&o.escuadron_ids)? },
+            Cuerpo::RecuperarEscolta(o) => Comando::RecuperarEscolta { caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::QuitarEscolta(o) => {
                 let escuadras = if o.escuadron_ids.is_empty() { None } else { Some(self.escuadras(&o.escuadron_ids)?) };
                 Comando::QuitarEscolta { caravana: self.caravana(&o.caravana_id)?, heroe: self.heroe(&o.heroe_id)?, escuadras }
@@ -571,7 +572,11 @@ impl Ctx<'_> {
             Cuerpo::CambiarSeleccionDeConvocatoria(o) => Comando::CambiarSeleccionDeConvocatoria { heroe: self.heroe(&o.heroe_id)?, escuadras: self.escuadras(&o.escuadron_ids)?, carga: self.cantidades(o.carga.as_ref())? },
             Cuerpo::SepararseDeConvocatoria(o) => Comando::SepararseDeConvocatoria { heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::CancelarConvocatoria(o) => Comando::CancelarConvocatoria { heroe: self.heroe(&o.heroe_id)? },
-            Cuerpo::PartirConvocatoria(o) => Comando::PartirConvocatoria { heroe: self.heroe(&o.heroe_id)?, caravana_fundacion: o.caravana_fundacion_id.as_deref().map(|c| self.caravana(c)).transpose()? },
+            Cuerpo::PartirConvocatoria(o) => Comando::PartirConvocatoria {
+                heroe: self.heroe(&o.heroe_id)?,
+                caravana_fundacion: o.caravana_fundacion_id.as_deref().map(|c| self.caravana(c)).transpose()?,
+                caravanas: o.caravanas.iter().map(|c| Ok((self.caravana(&c.caravana_id)?, self.cantidades(c.carga.as_ref())?))).collect::<R<_>>()?,
+            },
 
             Cuerpo::Perseguir(o) => {
                 use pb::orden_perseguir::objetivo::Tipo;
@@ -706,6 +711,8 @@ impl Ctx<'_> {
             Cuerpo::ExpulsarDelGrupo(o) => Comando::ExpulsarDelGrupo { heroe: self.mi_heroe()?, miembro: self.heroe(&o.heroe_id)? },
             Cuerpo::PasarMandoDelGrupo(o) => Comando::PasarMandoDelGrupo { heroe: self.mi_heroe()?, miembro: self.heroe(&o.heroe_id)? },
             Cuerpo::CelebrarFiesta(o) => Comando::CelebrarFiesta { asentamiento: self.plaza(&o.asentamiento_id)?, fiesta: self.fiesta(&o.fiesta)? },
+            Cuerpo::SofocarLevantamiento(o) => Comando::SofocarLevantamiento { heroe: self.heroe(&o.heroe_id)?, asentamiento: self.plaza(&o.asentamiento_id)? },
+            Cuerpo::ComprarCabezas(o) => Comando::ComprarCabezas { asentamiento: self.plaza(&o.asentamiento_id)?, pueblo: self.pueblo(&o.pueblo_id)?, cantidad: o.cantidad },
             Cuerpo::ElegirPoliticaAlimentaria(o) => Comando::ElegirPoliticaAlimentaria { asentamiento: self.plaza(&o.asentamiento_id)?, politica: self.politica_alimentaria(&o.politica)? },
             Cuerpo::CalibrarReservaManual(o) => Comando::CalibrarReserva { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, valor: o.valor },
             Cuerpo::SolicitarAscenso(o) => Comando::SolicitarAscenso { asentamiento: self.plaza(&o.asentamiento_id)? },
@@ -965,6 +972,13 @@ impl Ctx<'_> {
 
             Cuerpo::GuardarEnAlmacenPersonal(o) => Comando::GuardarEnAlmacenPersonal { heroe: self.mi_heroe()?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad },
             Cuerpo::SacarDelAlmacenPersonal(o) => Comando::SacarDelAlmacenPersonal { heroe: self.mi_heroe()?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad },
+            Cuerpo::DescargarCaravana(o) => Comando::DescargarCaravana {
+                ejercito: self.ejercito(&o.ejercito_id)?,
+                caravana: self.caravana(&o.caravana_id)?,
+                asentamiento: self.plaza(&o.asentamiento_id)?,
+                recurso: self.recurso(&o.recurso)?,
+                cantidad: o.cantidad,
+            },
             Cuerpo::CargarCaravana(o) => Comando::CargarCaravana {
                 ejercito: self.ejercito(&o.ejercito_id)?,
                 caravana: self.caravana(&o.caravana_id)?,

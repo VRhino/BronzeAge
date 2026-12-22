@@ -2287,6 +2287,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
             assert_eq!(escuadra(esc2), (25, militar::escuadra::Contenedor::Escolta(ca2), None), "la escolta de la que sigue no cae: no combatió");
             let perdidos: Vec<(i64, i64)> = hechos(&e.n, "bandidos.caravana_saqueada").iter().map(|h| (dato(h, "caravana"), dato(h, "carrosPerdidos"))).collect();
             assert_eq!(perdidos, vec![(ca1 as i64, 1), (ca2 as i64, 1)]);
+            assert_eq!(e.n.estado().asentamientos[&e.a].economia.agravios, [(asentamiento::orden::Agravio::CaravanaDestruida, t + MIN); 2], "la que cae y el carro de la que sigue");
         } else {
             assert_eq!((e.n.caravana(ca1).unwrap().carros.len(), e.n.caravana(ca2).unwrap().carros.len(), ej.caravanas_adjuntas.clone()), (1, 2, vec![ca1, ca2]));
             for (esc, ca) in [(esc1, ca1), (esc2, ca2)] {
@@ -2455,6 +2456,7 @@ fn el_saqueo_de_un_pueblo_en_unity_se_lleva_lo_que_hay_sobre_la_mitad_y_la_guarn
     let g = &e.n.estado().combate.guarniciones[&pueblo];
     assert_eq!((g.escuadra.cantidad, g.repone_en), (20, Some(t + 2 * MIN + 12 * MIN)));
     assert_eq!(e.n.estado().asentamientos[&madre].faccion, 1);
+    assert_eq!(e.n.estado().asentamientos[&madre].economia.agravios, [(asentamiento::orden::Agravio::Saqueo, t + 2 * MIN)]);
     e.n.avanzar_hasta(t + 2 * MIN + 10 * 12 * MIN);
     assert_eq!(e.n.estado().combate.guarniciones[&pueblo].escuadra.cantidad, 30);
 }

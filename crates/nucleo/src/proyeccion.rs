@@ -169,4 +169,17 @@ mod pruebas {
         assert_eq!(ref_de(TipoCreado::Edificio { plaza: 3 }, u64::MAX), None);
         assert_eq!(ref_de(TipoCreado::Parcela, 1), None);
     }
+
+    #[test]
+    fn la_autonomia_es_lo_que_hay_entre_lo_que_baja_por_minuto_y_no_sale_si_no_baja() {
+        use asentamiento::{asentamiento::Tendencia, Almacen, Recurso};
+        let mut almacen = Almacen::nuevo(800_000);
+        almacen.agregar(Recurso::Trigo, 30_000);
+        let autonomia = |producido, consumido| {
+            let mut t = Tendencia::default();
+            (t.producido[Recurso::Trigo.indice()], t.consumido[Recurso::Trigo.indice()]) = (producido, consumido);
+            propios::existencia(&almacen, Recurso::Trigo, Some(&t)).autonomia_minutos
+        };
+        assert_eq!((autonomia(1_000, 4_000), autonomia(4_000, 4_000), autonomia(0, 0)), (Some(10), None, None));
+    }
 }

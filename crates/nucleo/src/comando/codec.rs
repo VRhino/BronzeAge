@@ -796,10 +796,15 @@ impl Peticion {
                 w.u8(89);
                 w.u64(*heroe);
             }
-            Comando::PartirConvocatoria { heroe, caravana_fundacion } => {
+            Comando::PartirConvocatoria { heroe, caravana_fundacion, caravanas } => {
                 w.u8(90);
                 w.u64(*heroe);
                 w.opt_u64(*caravana_fundacion);
+                w.u64(caravanas.len() as u64);
+                for (k, carga) in caravanas {
+                    w.u64(*k);
+                    lineas(&mut w, carga);
+                }
             }
             Comando::Perseguir { heroe, objetivo } => {
                 w.u8(91);
@@ -1038,6 +1043,21 @@ impl Peticion {
                 w.u8(recurso_a_u8(*recurso));
                 w.opt_i64(*cantidad);
             }
+            Comando::DescargarCaravana { ejercito, caravana, asentamiento, recurso, cantidad } => {
+                w.u8(EXTENDIDO);
+                w.u8(80);
+                w.u64(*ejercito);
+                w.u64(*caravana);
+                w.u64(*asentamiento);
+                w.u8(recurso_a_u8(*recurso));
+                w.i64(*cantidad);
+            }
+            Comando::RecuperarEscolta { caravana, heroe } => {
+                w.u8(EXTENDIDO);
+                w.u8(82);
+                w.u64(*caravana);
+                w.u64(*heroe);
+            }
             Comando::Desbloquear { heroe, otro } => {
                 w.u8(EXTENDIDO);
                 w.u8(77);
@@ -1130,6 +1150,19 @@ impl Peticion {
                 w.u8(65);
                 w.u64(*asentamiento);
                 w.u8(*fiesta as u8);
+            }
+            Comando::SofocarLevantamiento { heroe, asentamiento } => {
+                w.u8(EXTENDIDO);
+                w.u8(79);
+                w.u64(*heroe);
+                w.u64(*asentamiento);
+            }
+            Comando::ComprarCabezas { asentamiento, pueblo, cantidad } => {
+                w.u8(EXTENDIDO);
+                w.u8(83);
+                w.u64(*asentamiento);
+                w.u64(*pueblo);
+                w.i64(*cantidad);
             }
             Comando::InvitarAGrupo { heroe, nombre } => {
                 w.u8(EXTENDIDO);
@@ -1809,7 +1842,7 @@ impl Peticion {
             87 => Comando::CambiarSeleccionDeConvocatoria { heroe: r.u64()?, escuadras: r.lista_u64()?, carga: leer_lineas(&mut r)? },
             88 => Comando::SepararseDeConvocatoria { heroe: r.u64()? },
             89 => Comando::CancelarConvocatoria { heroe: r.u64()? },
-            90 => Comando::PartirConvocatoria { heroe: r.u64()?, caravana_fundacion: r.opt_u64()? },
+            90 => Comando::PartirConvocatoria { heroe: r.u64()?, caravana_fundacion: r.opt_u64()?, caravanas: (0..r.cuenta()?).map(|_| Ok((r.u64()?, leer_lineas(&mut r)?))).collect::<Result<_, ErrorFormato>>()? },
             91 => Comando::Perseguir { heroe: r.u64()?, objetivo: objetivo_leer(&mut r)? },
             92 => Comando::DejarDePerseguir { heroe: r.u64()? },
             93 => Comando::Inspeccionar { heroe: r.u64()?, objetivo: objetivo_leer(&mut r)? },
@@ -2023,8 +2056,11 @@ impl Peticion {
                 74 => Comando::ResponderAmistad { heroe: r.u64()?, de: r.u64()?, si: r.bool()? },
                 75 => Comando::QuitarAmistad { heroe: r.u64()?, otro: r.u64()? },
                 76 => Comando::Bloquear { heroe: r.u64()?, nombre: r.texto()? },
+                79 => Comando::SofocarLevantamiento { heroe: r.u64()?, asentamiento: r.u64()? },
                 78 => Comando::Desechar { heroe: r.u64()?, caravana: r.opt_u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.opt_i64()? },
                 77 => Comando::Desbloquear { heroe: r.u64()?, otro: r.u64()? },
+                80 => Comando::DescargarCaravana { ejercito: r.u64()?, caravana: r.u64()?, asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
+                82 => Comando::RecuperarEscolta { caravana: r.u64()?, heroe: r.u64()? },
                 65 => Comando::CelebrarFiesta { asentamiento: r.u64()?, fiesta: *Fiesta::TODAS.get(r.u8()? as usize).ok_or(ErrorFormato("fiesta desconocida"))? },
                 66 => Comando::InvitarAGrupo { heroe: r.u64()?, nombre: r.texto()? },
                 67 => Comando::ResponderInvitacionGrupo { heroe: r.u64()?, grupo: r.u64()?, si: r.bool()? },
@@ -2033,6 +2069,7 @@ impl Peticion {
                 70 => Comando::SalirDelGrupo { heroe: r.u64()? },
                 71 => Comando::ExpulsarDelGrupo { heroe: r.u64()?, miembro: r.u64()? },
                 72 => Comando::PasarMandoDelGrupo { heroe: r.u64()?, miembro: r.u64()? },
+                83 => Comando::ComprarCabezas { asentamiento: r.u64()?, pueblo: r.u64()?, cantidad: r.i64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),

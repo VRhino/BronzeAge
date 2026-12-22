@@ -320,6 +320,7 @@ pub struct Batalla {
     pub aplicada_en: Option<Instante>,
     pub cerrada_en: Option<Instante>,
     pub asignacion: Option<Asignacion>,
+    pub asignada_en: Instante,
     pub resultado: Option<Resultado>,
     pub procedencias: [Option<Punto>; 2],
 }
@@ -342,6 +343,7 @@ impl Batalla {
             aplicada_en: None,
             cerrada_en: None,
             asignacion: None,
+            asignada_en: 0,
             resultado: None,
             procedencias: [None, None],
         }
@@ -537,6 +539,7 @@ impl Batalla {
             return Err(ErrorBatalla::TokenInvalido(t.heroe));
         }
         self.asignacion = Some(a);
+        self.asignada_en = ahora;
         self.estado = EstadoBatalla::Asignada;
         self.expira_en = ahora + r.batalla.plazo_inicio;
         Ok(Efecto::Aplicado(()))

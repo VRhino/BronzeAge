@@ -109,7 +109,7 @@ fn la_foto_conserva_el_orden_de_la_plaza_con_su_calculo() {
     n.avanzar_hasta(n.ahora() + 10 * MIN);
     let antes = n.economia(plaza).unwrap().orden.clone();
     assert!(antes.efectivo > 30_000 && antes.efectivo < antes.calculo.objetivo, "{antes:?}");
-    assert_eq!(antes.calculo.factores, vec![("aedas".to_string(), 10_000)]);
+    assert_eq!(antes.calculo.factores, vec![("aedas".to_string(), 10_000), ("sin_gobernador".to_string(), -15_000), ("capital".to_string(), 10_000)]);
     let reglas = n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&n.estado().serializar(), &reglas, n.mundo_hash()).expect("la foto se lee");
     assert_eq!(vuelta.asentamientos[&plaza].economia.orden, antes);
@@ -294,8 +294,11 @@ fn con_caminos_el_campamento_nace_a_entre_3_y_6_u_de_uno() {
 fn el_nivel_del_campamento_sale_del_nivel_de_la_plaza() {
     let m = con_mundo!();
     let (n0, plaza) = plaza_congelada(m, |_| {});
-    for (nivel, permitidos) in [(1, vec![1]), (2, vec![1, 2]), (3, vec![2]), (4, vec![2, 3]), (5, vec![3])] {
-        let (mut n, _dir) = con_efectivo(m, &n0, plaza, -80_000, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.nivel = nivel);
+    for (era, nivel, permitidos) in [(0, 1, vec![1]), (0, 2, vec![1, 2]), (0, 3, vec![2]), (0, 4, vec![3]), (0, 5, vec![3]), (1, 5, vec![4]), (2, 4, vec![3, 4]), (2, 5, vec![4, 5])] {
+        let (mut n, _dir) = con_efectivo(m, &n0, plaza, -80_000, |e| {
+            e.asentamientos.get_mut(&plaza).unwrap().economia.nivel = nivel;
+            e.tecnologia.era = era;
+        });
         n.avanzar_hasta(n.ahora() + 6 * HORA);
         let niveles: Vec<u8> = descontentos(&n, plaza).iter().map(|c| c.nivel).collect();
         assert_eq!(niveles.len(), 6, "plaza de nivel {nivel}");
@@ -446,9 +449,9 @@ fn cada_campamento_de_descontento_vivo_resta_5_hasta_30_y_los_fundacionales_no_c
         let (n, _dir) = con_vivos(cuantos);
         assert_eq!(factor(&n, plaza, "campamentos"), puntos, "{cuantos} campamentos");
         let c = &n.economia(plaza).unwrap().orden.calculo;
-        assert_eq!((c.objetivo, c.sin_incidentes), (30_000 + puntos.unwrap_or(0), 30_000));
+        assert_eq!((c.objetivo, c.sin_incidentes), (25_000 + puntos.unwrap_or(0), 25_000));
         let o = nucleo::proyeccion::interior::asentamiento(&n, plaza).unwrap().orden_publico.unwrap();
-        assert_eq!((o.hacia, o.sin_incidentes), (c.objetivo, 30_000));
+        assert_eq!((o.hacia, o.sin_incidentes), (c.objetivo, 25_000));
     }
 }
 
@@ -610,6 +613,8 @@ fn si_sobran_se_retira_una_cada_2_horas_la_mas_antigua_primero() {
     assert_eq!(citas_de_incidentes(&n).len(), 1);
     n.avanzar_hasta(ancla + 2 * HORA - 2 * MIN);
     assert_eq!(resistencias(&n, plaza), 2);
+    let retirada = nucleo::proyeccion::interior::asentamiento(&n, plaza).unwrap().orden_publico.unwrap().retirada_de_resistencias;
+    assert_eq!(retirada.into_iter().collect::<Vec<_>>(), [("pueblo-9001".to_string(), -40_000), ("pueblo-9002".to_string(), -70_000)], "la más antigua se va antes");
     n.avanzar_hasta(ancla + 2 * HORA + MIN);
     assert_eq!(incidentes(&n, plaza).iter().map(|x| x.0).collect::<Vec<_>>(), vec![9_001], "se va la de desde 10");
     n.avanzar_hasta(ancla + 4 * HORA + MIN);
@@ -909,4 +914,62 @@ fn la_proyeccion_da_el_fin_del_empuje_de_fundacion_mientras_dura_y_nada_despues(
         a.economia.fundado_en -= 25 * 60 * MIN;
     });
     assert_eq!(interior::asentamiento(&n2, plaza).unwrap().empuje_hasta_ms, None);
+}
+
+use asentamiento::orden::Agravio;
+
+#[test]
+fn sin_gobernador_vasallaje_y_capital_salen_de_la_faccion_de_la_plaza() {
+    let m = con_mundo!();
+    let (n, plaza, lider) = plaza_sola(m);
+    let (mut n, _dir) = con(m, &n, |_| {});
+    assert_eq!((factor(&n, plaza, "sin_gobernador"), factor(&n, plaza, "capital"), factor(&n, plaza, "vasallaje")), (Some(-15_000), Some(10_000), None));
+    let t = n.ahora();
+    assert!(n.aplicar_en(t, admin("gobernador", Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider })).aceptada());
+    let p = sitio_rico(&n, &m.0, 0, 2);
+    fundar_sin_gobernador(&mut n, "beto", 2, p);
+    assert!(n.aplicar_en(t, admin("vasallaje", Comando::FijarRelacion { a: 2, b: 1, relacion: Some(Relacion::Vasallaje) })).aceptada());
+    n.avanzar_hasta(t + 2 * MIN);
+    assert_eq!((factor(&n, plaza, "sin_gobernador"), factor(&n, plaza, "vasallaje")), (None, Some(-10_000)));
+}
+
+#[test]
+fn la_foto_conserva_los_agravios_y_el_tesoro_vacio_y_la_conquista_borra_los_agravios() {
+    let m = con_mundo!();
+    let (n, plaza, _) = plaza_sola(m);
+    let guardado = vec![(Agravio::Saqueo, 1), (Agravio::CaravanaDestruida, 2), (Agravio::CaravanaSaqueada, 3)];
+    let (n, _dir) = retocado(m, &n, |e| {
+        let eco = &mut e.asentamientos.get_mut(&plaza).unwrap().economia;
+        (eco.agravios, eco.tesoro_vacio) = (guardado.clone(), true);
+    });
+    let eco = &n.estado().asentamientos[&plaza].economia;
+    assert_eq!((&eco.agravios, eco.tesoro_vacio), (&guardado, true));
+    let (n, b, _, _, _dir) = asedio_con(m, 10_000, |e, b| e.asentamientos.get_mut(&b).unwrap().economia.agravios.push((Agravio::Saqueo, DIA)));
+    assert_eq!(n.estado().asentamientos[&b].faccion, 1, "la plaza cayó");
+    assert!(n.estado().asentamientos[&b].economia.agravios.is_empty());
+}
+
+#[test]
+fn un_fundacional_con_toda_la_comida_en_pausa_llega_a_menos_100_y_convoca_en_ese_minuto() {
+    let m = con_mundo!();
+    let (n, plaza, lider) = plaza_sola(m);
+    for gobernador in [false, true] {
+        let (mut n, _dir) = retocado(m, &n, |e| e.asentamientos.get_mut(&plaza).unwrap().economia.poblacion.pesants = 400);
+        let t0 = n.ahora();
+        if gobernador {
+            assert!(n.aplicar_en(t0, admin("gobernador", Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider })).aceptada());
+        }
+        for (i, recurso) in asentamiento::recurso::TODOS.into_iter().enumerate() {
+            n.aplicar_en(t0, admin(&format!("pausa-{i}"), Comando::PausarConsumo { asentamiento: plaza, recurso, pausado: true }));
+        }
+        let mut minutos = 0;
+        while n.estado().combate.levantamientos.get(&plaza).is_none_or(|l| l.batalla_en.is_none()) {
+            minutos += 1;
+            n.avanzar_hasta(t0 + minutos * MIN);
+            assert!(minutos < 24 * 60, "{:?}", n.economia(plaza).unwrap().orden);
+        }
+        assert_eq!(n.economia(plaza).unwrap().orden.efectivo, -100_000);
+        assert_eq!(minutos, if gobernador { 652 } else { 650 });
+        assert_eq!(n.estado().combate.levantamientos[&plaza].batalla_en, Some(t0 + (minutos + 720) * MIN));
+    }
 }

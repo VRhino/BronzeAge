@@ -1,5 +1,5 @@
 use super::combates::{caidos, DefensoresDeDentro};
-use super::contratos::puerta::Desenlace;
+use super::contratos::puerta::{duenos_en_pie, Desenlace};
 use super::dentro::{MOTIVO_DESTRUIDO, MOTIVO_RUINA};
 use super::*;
 use crate::estado::{SucesoCombate, PRIO_ASENTAMIENTO, PRIO_UMBRAL};
@@ -684,6 +684,7 @@ impl Nucleo {
             defensa.extend(dentro.tropa.escuadras.iter().cloned());
         }
         let columnas = [self.columnas_de(&atac.escuadras), self.columnas_de(&dentro.tropa.escuadras)].concat();
+        let tropa_defensora = duenos_en_pie(&defensa);
         let participantes = Self::participantes_de(&self.estado.ejercitos[&id]);
         let punto = self.estado.ejercitos[&id].posicion_en(t);
         let yo = self.estado.ejercitos[&id].columna.faccion.expect("comprobado");
@@ -740,7 +741,7 @@ impl Nucleo {
             let ganadores = if gana { participantes.clone() } else { dentro.tropa.heroes.to_vec() };
             self.participacion_de_batalla(t, &[], &[], &ganadores);
         }
-        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Avanzada(x)], atacantes: &participantes, defensores: &dentro.tropa.heroes, gana_atacante: gana, nivel_bandidos: None });
+        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Avanzada(x)], atacantes: &participantes, defensores: &dentro.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: gana, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }
 
@@ -758,6 +759,7 @@ impl Nucleo {
         }
         let nuevo = regla::tras_ataque(&cr, etapa, antes, t, true);
         if nuevo != antes {
+            self.agraviar(madre, asentamiento::orden::Agravio::Saqueo, t);
             self.vaciar_lugar(t, Ubicacion::Avanzada(x), posicion, madre, if nuevo == EstadoAvanzada::Destruida { MOTIVO_DESTRUIDO } else { MOTIVO_RUINA });
             self.liberar_guarnicion_de_jugadores(x, true);
             match nuevo {

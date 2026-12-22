@@ -54,6 +54,8 @@ pub const NOMBRE_HEROE_MAX: usize = 24;
 
 pub const PETICION_ID_MAX: usize = 64;
 
+pub type CaravanaAlPartir = (u64, Vec<(Recurso, Mil)>);
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Comando {
     CrearEjercito { cuenta: String, faccion: u32, posicion: Punto, velocidad: Mil, viveres: Mil },
@@ -82,6 +84,8 @@ pub enum Comando {
     PausarConsumo { asentamiento: u64, recurso: Recurso, pausado: bool },
     ElegirPoliticaAlimentaria { asentamiento: u64, politica: PoliticaAlimentaria },
     CelebrarFiesta { asentamiento: u64, fiesta: Fiesta },
+    SofocarLevantamiento { heroe: u64, asentamiento: u64 },
+    ComprarCabezas { asentamiento: u64, pueblo: u64, cantidad: Mil },
     CalibrarReserva { asentamiento: u64, recurso: Recurso, valor: Mil },
     SolicitarAscenso { asentamiento: u64 },
     ActivarPolitica { asentamiento: u64, politica: String, cargo: Cargo },
@@ -148,6 +152,7 @@ pub enum Comando {
     PasarAViveres { heroe: u64, cantidad: Mil },
     AsignarEscolta { caravana: u64, heroe: u64, escuadras: Vec<u64> },
     QuitarEscolta { caravana: u64, heroe: u64, escuadras: Option<Vec<u64>> },
+    RecuperarEscolta { caravana: u64, heroe: u64 },
     AnadirMercenarioACaravana { heroe: u64, caravana: u64, mercenario: u64 },
     QuitarMercenarioDeCaravana { heroe: u64, caravana: u64, mercenario: u64 },
     EntrarEnCaravana { heroe: u64, caravana: u64 },
@@ -179,7 +184,7 @@ pub enum Comando {
     CambiarSeleccionDeConvocatoria { heroe: u64, escuadras: Vec<u64>, carga: Vec<(Recurso, Mil)> },
     SepararseDeConvocatoria { heroe: u64 },
     CancelarConvocatoria { heroe: u64 },
-    PartirConvocatoria { heroe: u64, caravana_fundacion: Option<u64> },
+    PartirConvocatoria { heroe: u64, caravana_fundacion: Option<u64>, caravanas: Vec<CaravanaAlPartir> },
     Perseguir { heroe: u64, objetivo: Objetivo },
     DejarDePerseguir { heroe: u64 },
     Inspeccionar { heroe: u64, objetivo: Objetivo },
@@ -233,6 +238,7 @@ pub enum Comando {
     GuardarEnAlmacenPersonal { heroe: u64, recurso: Recurso, cantidad: Mil },
     SacarDelAlmacenPersonal { heroe: u64, recurso: Recurso, cantidad: Mil },
     CargarCaravana { ejercito: u64, caravana: u64, asentamiento: u64, recurso: Recurso, cantidad: Mil },
+    DescargarCaravana { ejercito: u64, caravana: u64, asentamiento: u64, recurso: Recurso, cantidad: Mil },
     ReclamarCaravana { heroe: u64, caravana: u64, politica: Politica },
     SoltarCaravana { ejercito: u64, caravana: u64, heroe: u64 },
     LlamarCaravanaACasa { heroe: u64, caravana: u64 },

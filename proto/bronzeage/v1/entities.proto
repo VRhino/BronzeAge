@@ -492,6 +492,7 @@ message Edificio {
   // Mejora al nivel siguiente pagada y esperando cuadrilla en la cola de obras: el nivel objetivo. El edificio sigue `EDIFICIO_ACTIVO` y lleva su
   // `prioridad` de cola; al arrancar pasa a `mejora` (en curso). Distingue «mejora a nivel N» de un edificio nuevo en cola.
   optional uint32 mejora_en_cola = 21;
+  bool nota_nutricion = 22;              // taller cuya producción cambia con la nutrición de la plaza (los de comida no)
 }
 
 enum ClaseCelda {
@@ -1345,6 +1346,8 @@ message Ejercito {
   // Hasta cuándo (ms) espera la columna las respuestas de la mudanza de su fundación (Fundacion_Y_Refundacion §5.6): mientras tanto está parada y no admite órdenes que la muevan (`fundacion.en_mudanza`);
   // el Líder puede cancelarla. Ausente = no hay fundación pendiente. Solo en lo propio.
   optional int64 fundacion_pendiente_hasta_ms = 26;
+  // La tropa de todos sus integrantes, escuadra a escuadra, en el orden de `escuadron_ids`. Solo en lo propio.
+  repeated GuarnicionInforme tropas = 27;
 }
 
 enum EstadoCaravana {
@@ -1389,9 +1392,11 @@ message OrdenPublico {
   int64 factor_produccion = 8;           // ppm del tramo
   int64 factor_demografico = 9;          // ppm del tramo
   sint64 sin_incidentes = 10;            // lo que valdría `hacia` sin los factores de incidentes (los campamentos de descontento): «sin incidentes sería X»
+  // Por cada pueblo en resistencia civil (`pueblo-N`), el orden efectivo (milésimas) desde el que esa resistencia se retira.
+  map<string, sint64> retirada_de_resistencias = 11;
 }
 
-// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos` (−5 por campamento de descontento vivo, hasta −30), `resistencias` o `ocupaciones`.
+// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos` (−5 por campamento de descontento vivo, hasta −30), `resistencias`, `ocupaciones`, `saqueos`, `caravanas`, `sin_gobernador`, `tesoro_vacio`, `tesoro_lleno`, `sin_guarnicion`, `vasallaje`, `muralla`, `imperio` o `capital`.
 message FactorDeOrden {
   string id = 1;
   sint64 puntos = 2;                     // milésimas con signo
@@ -1462,6 +1467,7 @@ message Caravana {
   optional sint64 capacidad = 29;
   // 2026-12-13 (Orden_Publico §7.4): hasta cuándo la protege su último saqueo de los bandidos (la marca «Protegida»). Solo en la caravana propia y el carro de acarreo; ausente si no está protegida.
   optional int64 protegida_hasta_ms = 30;
+  bool en_creacion = 31;                 // en el taller desde que se creó, sin terminarla nunca (`false`: se está editando)
 }
 
 // Un mercenario dentro de una caravana: quién es (el motor no guarda nombres de héroe: el cliente lo pinta con la ficha pública de `heroe_id`), su tropa y cuántos soldados le quedan. Su héroe
@@ -1495,6 +1501,7 @@ message SeleccionDeSalida {
   // La tropa de cada escuadrón, en el mismo orden que `escuadron_ids` (2026-10-29): el id del catálogo de `/v1/datos`, para pintar las escuadras de otros
   // héroes sin conocerlas. Vacío si el escuadrón ya no existe.
   repeated string tropa_ids = 3;
+  repeated uint32 cantidades = 4;        // los soldados de cada escuadrón, en el mismo orden
 }
 
 message IntegranteConvocatoria {
@@ -1521,6 +1528,7 @@ message Convocatoria {
   repeated IntegranteConvocatoria integrantes = 8;
   repeated PeticionConvocatoria peticiones = 9;
   int64 creada_en_ms = 10;
+  sint64 capacidad_carga = 11;           // lo que cabe en los carros de sus integrantes, en milésimas
 }
 
 // ───────────────────────────── Campamentos, bandidos, alijos ─────────────────────────────
@@ -1658,6 +1666,9 @@ message OrdenMercado {
   // 2026-12-11 (decisión del autor): lo que la orden tiene apartado del almacén de su plaza, en milésimas: mercancía en una venta, oro en una compra. Solo lo ve su Facción; en las órdenes
   // ajenas que se ven para tomarlas va a 0.
   sint64 apartado = 12;
+  // La comisión cobrada en lo que ya se ha servido, en milésimas de oro: a su propia Facción y a las demás. Solo la ve su Facción, como `apartado`.
+  sint64 comision_propia = 13;
+  sint64 comision_ajena = 14;
 }
 
 message RutaComercial {

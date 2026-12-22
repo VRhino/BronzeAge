@@ -308,7 +308,7 @@ fn lista_u32_leer(r: &mut Lector) -> Result<Vec<u32>, ErrorFormato> {
 }
 
 fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
-    let HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en } = h;
+    let HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en, politica_al_volver } = h;
     let Heroe { id, controlador, liderazgo_base, presencia, residencia, nivel, experiencia, puntos_de_atributo, puntos_repartidos, equipo, mochila, almacen_objetos, consigna, loadouts, monedas, herido_hasta, viveres, racion_en, escuadras } = heroe;
     w.u64(*id);
     w.texto(cuenta);
@@ -367,6 +367,10 @@ fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
     w.u64(alijos_abiertos.len() as u64);
     alijos_abiertos.iter().for_each(|&a| w.u32(a));
     w.opt_i64(*volver_a_base_en);
+    w.bool(politica_al_volver.is_some());
+    if let Some(p) = politica_al_volver {
+        w.u8(politica_a_u8(*p));
+    }
     w.u64(escuadras.len() as u64);
     escuadras.iter().for_each(|e| escuadra_escribir(w, e));
 }
@@ -396,12 +400,13 @@ fn heroe_leer(r: &mut Lector) -> Result<HeroeNucleo, ErrorFormato> {
     let residencia_cambiada_en = r.opt_i64()?;
     let alijos_abiertos = lista_u32_leer(r)?.into_iter().collect();
     let volver_a_base_en = r.opt_i64()?;
+    let politica_al_volver = if r.bool()? { Some(politica_de_u8(r.u8()?)?) } else { None };
     let mut escuadras = Vec::new();
     for _ in 0..r.cuenta()? {
         escuadras.push(escuadra_leer(r)?);
     }
     let heroe = Heroe { id, controlador, liderazgo_base, presencia, residencia, nivel, experiencia, puntos_de_atributo, puntos_repartidos, equipo, mochila, almacen_objetos, consigna, loadouts, monedas, herido_hasta, viveres, racion_en, escuadras };
-    Ok(HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en })
+    Ok(HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en, politica_al_volver })
 }
 
 pub(crate) fn relacion_a_u8(r: Relacion) -> u8 {
@@ -516,7 +521,7 @@ fn informe_leer(r: &mut Lector) -> Result<Informe, ErrorFormato> {
 
 fn heroe_visto_leer(r: &mut Lector) -> Result<HeroeVisto, ErrorFormato> {
     let (heroe, nivel, herido_hasta) = (r.u64()?, r.u32()?, r.opt_i64()?);
-    let mercenario = if !r.ban92 && r.bool()? {
+    let mercenario = if r.bool()? {
         let (hay_contrato, texto, hay_ficha) = (r.bool()?, r.texto()?, r.bool()?);
         let (rango, renombre, grados) = (r.u8()?, r.u32()?, r.bytes()?.to_vec());
         Some(MercenarioVisto { contratado: hay_contrato.then_some(texto), ficha: hay_ficha.then_some((rango, renombre, grados)) })
@@ -665,26 +670,4 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoMilitar, ErrorFormato> {
         m.aspectos.insert(heroe, aspecto_leer(r)?);
     }
     Ok(m)
-}
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-
-    #[test]
-    fn un_informe_de_ban92_se_lee_sin_lo_del_mercenario() {
-        let informe = |mercenario| Contenido::Columna { faccion: Some(2), heroes: vec![HeroeVisto { heroe: 7, nivel: 3, herido_hasta: None, mercenario }], escuadras: vec![] };
-        let mut w = Escritor::default();
-        contenido_escribir(&mut w, &informe(None));
-        let sin_escuadras = 8;
-        w.0.remove(w.0.len() - sin_escuadras - 1);
-        let mut r = Lector::nuevo(&w.0);
-        r.ban92 = true;
-        assert_eq!(contenido_leer(&mut r).unwrap(), informe(None));
-
-        let mut w = Escritor::default();
-        let visto = informe(Some(MercenarioVisto { contratado: Some("sequito".into()), ficha: Some((2, 40, vec![1, 0, 3])) }));
-        contenido_escribir(&mut w, &visto);
-        assert_eq!(contenido_leer(&mut Lector::nuevo(&w.0)).unwrap(), visto);
-    }
 }

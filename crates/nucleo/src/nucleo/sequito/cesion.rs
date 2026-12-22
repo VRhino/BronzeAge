@@ -112,6 +112,7 @@ impl Nucleo {
             let c = self.estado.contratos.contratos.get_mut(&mercenario).expect("lo acabamos de leer");
             (c.cedido_a, c.devolucion_aplazada) = (None, false);
             self.reiniciar_orden_del_cedido(t, mercenario);
+            self.reconectar_mercenario(t, mercenario);
             self.hecho_de_cesion(t, "mercenarios.cesion_acabada", mercenario, comandante, vec![mercenario, comandante], vec![("faccion", i64::from(f))]);
         }
         self.tr.tocar(Clase::Heroe, mercenario);

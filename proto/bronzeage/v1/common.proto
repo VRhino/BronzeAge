@@ -85,6 +85,7 @@ message Existencia {
   sint64 producido_por_minuto = 3;
   sint64 consumido_por_minuto = 4;
   sint64 produccion_por_minuto = 5;
+  optional int64 autonomia_minutos = 6;  // para cuántos minutos queda al neto del último minuto; ausente si no baja
 }
 
 // Cantidades por id de catálogo (carros, cargas, aportes). En milésimas; lo almacenado (cargas de carro y de caravana, almacén personal,

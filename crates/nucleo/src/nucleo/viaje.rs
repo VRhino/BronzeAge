@@ -83,7 +83,7 @@ impl Nucleo {
         self.estado.reglas.economia.militar.de_faccion(|x| faccion.is_some_and(|f| self.estado.tiene_tecnologia(f, x)))
     }
 
-    pub(super) fn capacidad_carro(&self) -> Mil {
+    pub(crate) fn capacidad_carro(&self) -> Mil {
         self.estado.reglas.economia.militar.logistica.capacidad_carro
     }
 
@@ -765,24 +765,7 @@ impl Nucleo {
         if !Self::es_ejercito(e) {
             return Err(rechazo(rechazos::COLUMNA_PERSONAL_SIN_CARAVANAS, "solo un ejército lleva caravanas: quien quiere llevar una sale ya como ejército".into()));
         }
-        let c = &self.estado.comercio.flota[i];
-        if c.tipo != TipoCaravana::Comercial {
-            return Err(rechazo(rechazos::CARAVANA_NO_ES_COMERCIAL, "solo se engancha la caravana comercial".into()));
-        }
-        if !matches!(c.estado, EstadoCaravana::Disponible | EstadoCaravana::Aparcada) {
-            return Err(rechazo(rechazos::CARAVANA_ESTADO_INVALIDO, "solo se engancha una caravana disponible o aparcada".into()));
-        }
-        if !c.escolta_mercenarios.is_empty() {
-            return Err(rechazo(rechazos::CARAVANA_CON_MERCENARIOS, "una caravana con mercenarios dentro no se engancha a un ejército: primero se quitan".into()));
-        }
-        let lugar = if c.estado == EstadoCaravana::Aparcada { c.anfitriona.map(u64::from) } else { Some(c.origen as u64) };
-        let sitio = lugar.and_then(|l| self.estado.asentamientos.get(&l)).ok_or_else(|| rechazo(rechazos::ASENTAMIENTO_DESCONOCIDO, "la plaza de la caravana ya no existe".into()))?;
-        if self.estado.asentamientos.get(&(c.origen as u64)).map(|o| o.faccion) != e.columna.faccion {
-            return Err(rechazo(rechazos::CARAVANA_FACCION_AJENA, "la caravana es de otra Facción".into()));
-        }
-        if !p.admin && !self.en_la_puerta_de_plaza(sitio, e.posicion_en(t)) {
-            return Err(rechazo(rechazos::CARAVANA_FUERA_DE_LA_PUERTA, "la columna no está en la puerta de la plaza donde está la caravana".into()));
-        }
+        self.comprobar_enganche(caravana, e.columna.faccion, (!p.admin).then(|| e.posicion_en(t)))?;
         let antes = self.velocidad_de_columna(e);
         self.estado.comercio.flota[i].adjuntar().map_err(|er| {
             let (c, m) = rechazo_de_caravana(er);
@@ -798,6 +781,30 @@ impl Nucleo {
         self.tr.tocar(Clase::Ejercito, ejercito);
         self.evento("ejercito.caravana_adjuntada", t, ejercito, None, vec![("caravana", caravana as i64)]);
         Ok(None)
+    }
+
+    pub(super) fn comprobar_enganche(&self, caravana: u64, faccion: Option<u32>, columna: Option<Punto>) -> Result<(), Respuesta> {
+        let v = self.estado.version;
+        let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
+        let c = self.estado.comercio.caravana(caravana).ok_or_else(|| rechazo(rechazos::CARAVANA_DESCONOCIDA, ids::caravana(caravana)))?;
+        if c.tipo != TipoCaravana::Comercial {
+            return Err(rechazo(rechazos::CARAVANA_NO_ES_COMERCIAL, "solo se engancha la caravana comercial".into()));
+        }
+        if !matches!(c.estado, EstadoCaravana::Disponible | EstadoCaravana::Aparcada) {
+            return Err(rechazo(rechazos::CARAVANA_ESTADO_INVALIDO, "solo se engancha una caravana disponible o aparcada".into()));
+        }
+        if !c.escolta_mercenarios.is_empty() {
+            return Err(rechazo(rechazos::CARAVANA_CON_MERCENARIOS, "una caravana con mercenarios dentro no se engancha a un ejército: primero se quitan".into()));
+        }
+        let lugar = if c.estado == EstadoCaravana::Aparcada { c.anfitriona.map(u64::from) } else { Some(c.origen as u64) };
+        let sitio = lugar.and_then(|l| self.estado.asentamientos.get(&l)).ok_or_else(|| rechazo(rechazos::ASENTAMIENTO_DESCONOCIDO, "la plaza de la caravana ya no existe".into()))?;
+        if self.estado.asentamientos.get(&(c.origen as u64)).map(|o| o.faccion) != faccion {
+            return Err(rechazo(rechazos::CARAVANA_FACCION_AJENA, "la caravana es de otra Facción".into()));
+        }
+        if columna.is_some_and(|x| !self.en_la_puerta_de_plaza(sitio, x)) {
+            return Err(rechazo(rechazos::CARAVANA_FUERA_DE_LA_PUERTA, "la columna no está en la puerta de la plaza donde está la caravana".into()));
+        }
+        Ok(())
     }
 
     pub(super) fn dejar_caravana(&mut self, t: Instante, ejercito: u64, caravana: u64, plaza: u64, codigo: &'static str, extra: &[(&'static str, i64)]) -> Result<(), Respuesta> {

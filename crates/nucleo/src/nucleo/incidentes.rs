@@ -46,6 +46,10 @@ impl Nucleo {
         v
     }
 
+    pub(crate) fn resistencias_de(e: &Economia) -> Vec<u64> {
+        Self::incidentes_de(e).into_iter().filter(|(_, i)| es_resistencia(i)).map(|(e, _)| id_de(e)).collect()
+    }
+
     pub(super) fn sincronizar_incidentes(&mut self, plaza: u64, t: Instante) {
         self.ajustar_incidentes(plaza, t, false);
     }

@@ -50,7 +50,7 @@ siguiente_secuencia u64 · eventos{n u64 · n × evento}      la cola
 vistos{n u64 · n × (actor texto · peticiones{n u64 · n × recordada})}
 ```
 
-**Cabecera** (la misma en la foto y en la entrada inicial del registro): `"BAN"` y el número del formato como cinco bytes ASCII (`BAN93`) · `hash del mundo texto` · reglas `{viveres_bajos_pct u32 · limite_idempotencia u64 · batallas_en_unity bool · territorio{radio_inicial i64 · techos{n u32 · n × i64} · crecimiento_por_edificio i64 · separacion_plazas i64 · exclusion_campamento i64 · distancia_nodo i64} · huella de las reglas de economía texto}` · `semilla u64 · id_partida texto · hash_relieve texto`. La entrada inicial añade después `instante inicial i64`. Una foto de otro mundo, de otras reglas (huella, batallas en Unity incluida) o de otro formato se rechaza.
+**Cabecera** (la misma en la foto y en la entrada inicial del registro): `"BAN"` y el número del formato como cinco bytes ASCII (`BAN94`) · `hash del mundo texto` · reglas `{viveres_bajos_pct u32 · limite_idempotencia u64 · batallas_en_unity bool · territorio{radio_inicial i64 · techos{n u32 · n × i64} · crecimiento_por_edificio i64 · separacion_plazas i64 · exclusion_campamento i64 · distancia_nodo i64} · huella de las reglas de economía texto}` · `semilla u64 · id_partida texto · hash_relieve texto`. La entrada inicial añade después `instante inicial i64`. Una foto de otro mundo, de otras reglas (huella, batallas en Unity incluida) o de otro formato se rechaza.
 
 **Asentamiento** (en el orden de su id): `id u64 · facción u32 · posición punto · fundado_en i64 · radio i64 · parcelas{n u32 · n × u32} · versión u64 · economía (§3.2) · ciudad (§3.2) · protegida_hasta, conquistada_hasta, ocupada_hasta: 3 × opt_i64 · puerta{cerrada_a opt_u64 (máscara de grupos) · vetados{n u64 · n × u64}} · cargos: un opt_u64 por cada cargo de `politica::CARGOS`, en su orden · nombre texto · capital_de opt_u64 · de_la_faccion_desde i64 · resto_tributo i64 · permite_reabastecer_aliados bool · almacen_cerrado_a_ciudadanos bool · reclutamiento_cerrado_a_ciudadanos bool · fundadores{n u64 · n × u64} · forja{aliados, neutrales, enemigos: 3 × (abierta bool, recargo_pct u32) · fondo i64} · estilo{era u8, grado u8}`.
 
@@ -110,6 +110,7 @@ política_alimentaria u8 (índice de PoliticaAlimentaria) · política_alimentar
 auto_pausada bool · reserva_manual N × i64 · ocupado bool
 tomada{opt: desde i64, suelo_poblacion i64, nivel_reservado u32} · retomada_hasta opt_i64
 ultima_fiesta{opt: fiesta u8, desde i64} · tesoro_sin_saqueo_hasta opt_i64
+tesoro_vacio bool · agravios{n u64 · n × (agravio u8: 0 saqueo, 1 caravana destruida, 2 caravana saqueada · en i64)}
 completados_pendientes u32 · destruido bool · ultimo_minuto i64
 tendencia{almacén N × i64 · población 3 × i64 · producido N × i64 · consumido N × i64
           · comida_poblacion N × i64 · comida_guarnicion N × i64
@@ -174,7 +175,7 @@ El carro (`suministro`) y las caravanas adjuntas de cada columna viajan con la c
 
 - **Carga**: `n u64 · n × (recurso u8, cantidad i64)`.
 - **Acuerdo**: `id u64 · a u32 · b u32 · líneas_a{n u64 · n × (recurso u8, total i64, entregada i64)} · líneas_b (igual) · creado_en i64 · aceptado_en opt_i64 · expira_en i64 · estado u8 · propuesto_por opt_u64`.
-- **Orden de mercado**: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 · precio i64 · apartado i64 · creado_en i64 · expira_en i64 · estado u8`.
+- **Orden de mercado**: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 · precio i64 · apartado i64 · comision_propia i64 · comision_ajena i64 · creado_en i64 · expira_en i64 · estado u8`.
 - **Caravana**:
 
 ```
@@ -188,8 +189,7 @@ origen_acuerdo{bool · id u64 · lado u8}
 prepara_hasta opt_i64
 escolta{n u64 · n × (id u64, héroe u64, liderazgo i64)}
 escolta_mercenarios{n u64 · n × héroe u64}
-reservada_manual bool · anfitriona opt_u64 · antes_de_batalla u8 (255 ninguno) · pausada_desde opt_i64
-de_campamento bool
+reservada_manual bool · en_creacion bool · anfitriona opt_u64 · antes_de_batalla u8 (255 ninguno) · pausada_desde opt_i64
 encargo{bool · modo u8 · destino u32 · salir_en opt_i64 · parada del origen · parada del destino
         · vueltas u32 · punta u8 · fase u8 · fin_paso opt_i64 · cancelado bool · inicio_paso opt_i64
         · detener bool · llego_en opt_i64 · mas{n u64 · n × (plaza u32, parada)} · tramo u8}
@@ -232,6 +232,7 @@ plazas recordadas{n u64 · n × (plaza u32 · visto_en i64 · almacén{carga}
 residencia_cambiada_en opt_i64
 alijos abiertos{n u64 · n × u32, en orden}
 volver_a_base_en opt_i64
+politica_al_volver opt{bool · política u8}
 escuadras{n u64 · n × escuadra}
 ```
 
@@ -258,7 +259,7 @@ reaparecen{n u64 · n × (plaza u64, en i64)}
 anillos{n u64 · n × (campamento u32, en i64)}
 descontento{n u64 · n × (plaza u64, ancla opt_i64, reintento_en opt_i64, aparece_en opt_i64, dispersa_en opt_i64)}
 incidentes{n u64 · n × (plaza u64, resistencia_en opt_i64, ocupacion_en opt_i64, liberacion_en opt_i64)}
-levantamientos{n u64 · n × (plaza u64, convoca_en opt_i64, batalla_en opt_i64, en_calma_hasta opt_i64)}
+levantamientos{n u64 · n × (plaza u64, batalla_en opt_i64, en_calma_hasta opt_i64)}
 guarniciones{n u64 · n × (pueblo u64, escuadra, repone_en opt_i64)}
 avanzadas{n u64 · n × (avanzada u64, elegidas{k u64 · k × (escalón u8, tropa u8)}, escuadras{k u64 · k × escuadra}, repone_en opt_i64)}
 huérfanas{n u64 · n × avanzada}
@@ -276,19 +277,19 @@ También sirve a las órdenes del registro que traen un mensaje del servidor de 
 batallas{n u64 · n × batalla}
 ```
 
-- **Batalla**: `id u64 · estado u8 (0 convocando, 1 asignada, 2 en curso, 3 aplicada, 4 cancelada, 5 fallida) · iniciada_por u64 · punto · ticket · incorporaciones{n u64 · n × (secuencia u32, lado u8, participante)} · salidas{n u64 · n × (héroe u64, motivo u8, derrotado bool, en i64)} · bloqueo · expira_en i64 · convocatoria_hasta opt_i64 · iniciada_en opt_i64 · aplicada_en opt_i64 · cerrada_en opt_i64 · asignación opt{bool · asignación} · resultado opt{bool · resultado} · procedencias 2 × opt{bool · punto}` (de dónde llegaban el atacante y el defensor, para el recorte del lugar). Lado: 0 atacante, 1 defensor.
+- **Batalla**: `id u64 · estado u8 (0 convocando, 1 asignada, 2 en curso, 3 aplicada, 4 cancelada, 5 fallida) · iniciada_por u64 · punto · ticket · incorporaciones{n u64 · n × (secuencia u32, lado u8, participante)} · salidas{n u64 · n × (héroe u64, motivo u8, derrotado bool, en i64)} · bloqueo · expira_en i64 · convocatoria_hasta opt_i64 · iniciada_en opt_i64 · aplicada_en opt_i64 · cerrada_en opt_i64 · asignación opt{bool · asignación} · asignada_en i64 · resultado opt{bool · resultado} · procedencias 2 × opt{bool · punto}` (de dónde llegaban el atacante y el defensor, para el recorte del lugar). Lado: 0 atacante, 1 defensor.
 - **Ticket**: `revisión u32 · contexto · duración_máxima i64 · atacante bando · defensor bando · plaza opt{bool · plaza}`.
 - **Plaza congelada** (un asedio): `layout_version u32 · unidades_por_celda u32 · edificios{n u64 · n × (id u32, tipo texto, centro punto, ancho u32, alto u32, nivel_interno u8, estado u8: 0 en cola, 1 en construcción, 2 activo, dañado bool)} · recintos{n u64 · n × (id u32, nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)})}`.
 - **Contexto**: `tag u8` y, según él:
   - 0 asedio: `plaza u32`.
   - 1 campo abierto: `punto, solitarios bool`.
-  - 2 caravana: `caravanas{n u64 · n × (caravana u64, carros u64)} · punto · modalidad u8 (0 disputa, 1 aguante)`.
+  - 2 caravana: `caravanas · punto · modalidad u8 (0 disputa, 1 aguante)`.
   - 3 campamento de bandidos: `campamento u32 · punto`.
   - 4 saqueo de pueblo: `pueblo u64 · punto`.
   - 5 avanzada: `avanzada u64 · etapa u8 (0 atalaya, 1 fuerte, 2 ciudadela) · punto`.
-  - 6 saqueo de caravana: `campamento u32 · nivel u8 · caravanas{n u64 · n × (caravana u64, carros u64)} · punto · modalidad u8 (0 disputa, 1 aguante)`.
+  - 6 saqueo de caravana: `campamento u32 · nivel u8 · caravanas · punto · modalidad u8 (0 disputa, 1 aguante)`.
 
-  En el `carros` de una caravana en juego, el **bit 62** marca el bando atacante (solo en el contexto 2) y el **bit 61** que es una Caravana de Fundación; los bits bajos son los carros.
+  Las `caravanas` en juego son `{n u64 · n × (caravana u64, carros u64, lado u8, clase u8: 0 comercial, 1 fundación)}`.
 - **Bando**: `facción opt_u64 · capacidad u64 · participantes{n u64 · n × participante} · sin_héroe{n u64 · n × escuadra}`.
 - **Participante**: `héroe u64 · facción opt_u64 · controlador u8 (el de §3.4) · escuadras{n u64 · n × escuadra}`.
 - **Escuadra de batalla**: `id u64 · tropa u8 · dueño opt_u64 · efectivos i64 · nivel u8 · experiencia i64 · moral i64 · formación u8 · formaciones u32` (nivel, experiencia y moral, del instante de abrir; la formación elegida y la máscara de las familias permitidas al abrir, por posición en `FORMACIONES`).

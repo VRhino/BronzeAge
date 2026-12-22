@@ -223,6 +223,8 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
         maravilla_desbloqueada: false,
         estatuas_permitidas: 0,
         es_capital: true,
+        sin_gobernador: false,
+        vasalla: false,
         faccion_tiene_gran_fundicion: false,
         ciudadanos: 1,
         distancia_capital: 0,

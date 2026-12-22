@@ -774,6 +774,14 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_trazado_y_sus_ordenes_de_mercado_a
     assert!(plaza_de(&fuera).is_none_or(|a| a.trazado.is_none()));
     assert!(!tiene_orden(&fuera));
 
+    let puerta = x.n.estado().asentamientos[&plaza].posicion;
+    let t = x.n.ahora();
+    let columna = x.n.crear_ejercito(t, "eva", 2, base::Punto::new(puerta.x + 1_000, puerta.y), 500, 100_000).unwrap();
+    x.ok("admin", Comando::DarSuministro { ejercito: columna, recurso: asentamiento::Recurso::Oro, cantidad: 100_000 });
+    x.ok("eva", Comando::ComerciarEnPlaza { ejercito: columna, orden, cantidad: 5_000 });
+    let propia = nucleo::proyeccion::propios::orden_de_mercado(&x.n, x.n.libro_ordenes().orden(orden).unwrap());
+    assert!(propia.comision_ajena > 0 && propia.comision_propia == 0, "{propia:?}");
+
     x.ok("admin", Comando::ColocarHeroe { heroe: eva, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
     let dentro = mira(&x.n, eva, 2);
     let a = plaza_de(&dentro).expect("la plaza donde está");
@@ -783,7 +791,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_trazado_y_sus_ordenes_de_mercado_a
     assert!(!a.edificios.is_empty());
     assert!(a.almacen.is_empty() && a.poblacion.is_none() && a.cargos.is_none() && a.presentes_ids.is_empty(), "ni almacén, ni población, ni cargos, ni quién está: {a:?}");
     let Some(Cuerpo::OrdenMercado(o)) = dentro.get(&(TipoEntidad::OrdenMercado as i32, id_orden.clone())) else { panic!("la orden abierta") };
-    assert_eq!((o.asentamiento_id.as_str(), o.estado, o.apartado), (id_plaza.as_str(), pb::EstadoOrden::OrdenActiva as i32, 0), "lo apartado es de quien ve las órdenes propias");
+    assert_eq!((o.asentamiento_id.as_str(), o.estado, o.apartado, o.comision_ajena), (id_plaza.as_str(), pb::EstadoOrden::OrdenActiva as i32, 0, 0), "lo apartado y la comisión son de quien ve las órdenes propias");
 
     x.ok("ana", Comando::CancelarOrdenMercado { orden });
     assert!(!tiene_orden(&mira(&x.n, eva, 2)));

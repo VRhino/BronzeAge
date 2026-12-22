@@ -1,42 +1,39 @@
 use super::puerta::Desenlace;
 use super::*;
 use ::mercenarios::contrato::duracion;
-use ::mercenarios::progresion::{extra_por_buena, quita_por_mala, renombre_de_ataque};
+use ::mercenarios::progresion::{extra_por_buena, quita_por_mala, renombre_de_victoria};
 use ::mercenarios::{Contrato, Fin, Medalla};
+use std::collections::BTreeSet;
 
 fn leal_a_los(dias: u32) -> Instante {
     Instante::from(dias) * duracion(1)
 }
 
 impl Nucleo {
-    fn ganar(&mut self, t: Instante, heroe: u64, n: u32) {
-        let Some(c) = self.estado.contratos.contratos.get_mut(&heroe) else { return };
-        if c.trabajo == Trabajo::Permanente {
-            self.apuntar_renombre(t, heroe, n);
-        } else {
-            c.renombre += n;
-            let (contratante, ambito, cedido_a) = (c.contratante, c.ambito, c.cedido_a);
-            self.tr.tocar(Clase::Heroe, heroe);
-            self.tocar_contratante(ambito, contratante, cedido_a);
-        }
-    }
-
     fn guarda(&self, heroe: u64, objetivo: &Objetivo) -> bool {
         let su_plaza = self.estado.contratos.contratos.get(&heroe).and_then(Contrato::disponible_en).map(Objetivo::Plaza);
         self.ordenado(heroe, TipoOrden::Guardar, objetivo) || su_plaza == Some(*objetivo)
     }
 
     pub(super) fn renombre_de_batalla(&mut self, t: Instante, d: &Desenlace) {
-        let defensa_ganada = self.estado.reglas.economia.contratos.renombre.defensa_ganada;
+        if !d.empate {
+            let n = renombre_de_victoria(&self.estado.reglas.economia.contratos, d.nivel_bandidos);
+            let ganadores = if d.gana_atacante { d.atacantes } else { d.defensores };
+            // shortcut: se toma por presente la tropa de todo el que va sano en el bando aunque no quepa en el cupo, llevar en `Desenlace` quién metió tropa si el cupo llega a llenarse.
+            let mut cobran: BTreeSet<u64> = ganadores.iter().copied().filter(|&h| d.jugada || self.heroe(h).is_some_and(|x| !x.heroe.esta_herido(t))).collect();
+            if !d.gana_atacante {
+                cobran.extend(d.tropa_defensora);
+            }
+            cobran.retain(|&h| self.es_marcado(h));
+            for h in cobran {
+                self.apuntar_renombre(t, h, n);
+            }
+        }
         if d.gana_atacante {
             let bandidos = d.atacados.iter().any(|o| matches!(o, Objetivo::Bandidos(_)));
             for &h in d.atacantes {
                 if !self.es_marcado(h) {
                     continue;
-                }
-                if d.atacados.iter().any(|o| self.ordenado(h, TipoOrden::Atacar, o)) {
-                    let n = renombre_de_ataque(&self.estado.reglas.economia.contratos, d.nivel_bandidos);
-                    self.ganar(t, h, n);
                 }
                 if bandidos {
                     self.apuntar_medalla(t, h, Medalla::CazadorDeBandidos, 1);
@@ -45,7 +42,6 @@ impl Nucleo {
         } else {
             for &h in d.defensores {
                 if d.atacados.iter().any(|o| self.guarda(h, o)) {
-                    self.ganar(t, h, defensa_ganada);
                     self.apuntar_medalla(t, h, Medalla::Muralla, 1);
                 }
             }
@@ -58,10 +54,8 @@ impl Nucleo {
         }
         let cedidas = self.escolta_en_combate(caravana);
         let escolta = self.defensores_de_la_caravana(caravana, &cedidas);
-        let llegada = self.estado.reglas.economia.contratos.renombre.escolta_llegada;
         let guardaban: Vec<u64> = escolta.into_iter().filter(|&h| self.ordenado(h, TipoOrden::Guardar, &Objetivo::Caravana(caravana))).collect();
         for &h in &guardaban {
-            self.ganar(t, h, llegada);
             self.apuntar_medalla(t, h, Medalla::BuenCamino, 1);
         }
         guardaban

@@ -28,6 +28,9 @@ fn rechazo_de_pueblo(e: ErrorPueblo) -> (&'static str, &'static str) {
         ErrorPueblo::SinMejora => (PUEBLO_SIN_OBRA, "el pueblo no tiene ninguna obra que cancelar"),
         ErrorPueblo::NoEstaActivo => (PUEBLO_NO_ESTA_ACTIVO, "el pueblo aún no está levantado"),
         ErrorPueblo::CultivoBloqueado => (PUEBLO_CULTIVO_BLOQUEADO, "ninguna plaza de la Facción tiene aún el nivel que pide ese cultivo"),
+        ErrorPueblo::SinCorrales => (PUEBLO_SIN_CORRALES, "solo la aldea ganadera tiene rebaño"),
+        ErrorPueblo::PieDeCriaCompleto => (PUEBLO_PIE_DE_CRIA_COMPLETO, "el rebaño ya está en su pie de cría"),
+        ErrorPueblo::SinOro => (OBRA_RECURSOS_INSUFICIENTES, "la plaza no tiene el oro que cuestan las cabezas"),
     }
 }
 
@@ -203,6 +206,22 @@ impl Nucleo {
                 let mut ev = vec![];
                 self.estado.asentamientos.get_mut(&plaza).expect("existe").economia.mejorar_pueblo(&datos, *pueblo, &mut ev).map_err(de_pueblo)?;
                 self.anotar_sucesos(plaza, t, &ev);
+                Ok(None)
+            }
+            Comando::ComprarCabezas { asentamiento, pueblo, cantidad } => {
+                self.plaza_o_rechazo(*asentamiento)?;
+                self.autorizar_en_plaza(p, *asentamiento, None)?;
+                let pu = self.estado.asentamientos[asentamiento].economia.pueblo(*pueblo).ok_or_else(|| de_pueblo(ErrorPueblo::NoExiste))?;
+                if pu.ocupado() {
+                    return Err(rechazo(rechazos::ORDEN_ESTRUCTURA_OCUPADA, "los rebeldes ocupan la aldea: no se le compran cabezas".into()));
+                }
+                let cantidad = base::entero(*cantidad);
+                if cantidad <= 0 {
+                    return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que comprar al menos una cabeza".into()));
+                }
+                self.estado.asentamientos.get_mut(asentamiento).expect("existe").economia.comprar_cabezas(&datos, *pueblo, cantidad).map_err(de_pueblo)?;
+                self.tr.tocar(Clase::Pueblo, *pueblo);
+                self.tr.tocar(Clase::Asentamiento, *asentamiento);
                 Ok(None)
             }
             Comando::EntregarMateriales { ejercito, pueblo } => {

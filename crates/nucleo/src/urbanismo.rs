@@ -270,6 +270,10 @@ impl Urbe {
         }
     }
 
+    pub fn falta_nivel(&self, urb: &Urbanismo, tipo: Tipo, u: &Urbano) -> bool {
+        urb.clase(tipo).is_some_and(|c| c.rol == Rol::Normal && c.categoria.tiene_barrio() && !urb.opciones_ancla(c.categoria).is_empty() && !self.clave(urb, u, Some(c)).gate_abierto)
+    }
+
     fn pedido(urb: &Urbanismo, c: Clase, id: u32, tipo: Tipo, nivel_interno: u8, k: &Clave) -> Pedido {
         Pedido { id, tipo: tipo_a_u16(tipo), categoria: c.categoria, rol: c.rol, huella: urb.huella(tipo, nivel_interno), permitir_rotacion: c.rota, perfil: k.perfil, radio_ul: k.radio }
     }
@@ -597,6 +601,14 @@ fn empalizada_alrededor<'a>(huellas: impl Iterator<Item = &'a RectLocal>) -> (Ve
 mod pruebas {
     use super::*;
     use crate::ReglasEconomia;
+
+    #[test]
+    fn a_la_vivienda_le_falta_nivel_solo_por_debajo_del_de_las_anclas() {
+        let r = ReglasEconomia::default();
+        let urbe = Urbe::fundar(&r, 1, 7);
+        let falta = |n| urbe.falta_nivel(&r.urbanismo, Tipo::Vivienda, &Urbano { nivel: n, nivel_operativo: n, completados: 0, perfil: None, siguiente_id: 20 });
+        assert!(falta(1) && !falta(2));
+    }
 
     #[test]
     fn la_celda_del_trazado_es_la_del_documento() {

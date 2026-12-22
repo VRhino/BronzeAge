@@ -143,21 +143,20 @@ fn el_comandante_gasta_un_premio_en_una_tropa_de_su_plaza_y_el_mercenario_recibe
 }
 
 #[test]
-fn con_la_escuadra_ya_en_su_poder_el_premio_se_la_completa_y_con_ella_completa_no_se_gasta() {
+fn la_tropa_que_ya_tiene_ni_se_ofrece_ni_se_acepta_aunque_la_escuadra_vaya_a_medias() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (cmd, bot) = e.con_sequito("cmd");
     mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 10 });
     e.con_rango(m, bot, 3);
     let id = e.n.heroe(bot).unwrap().heroe.escuadras[0].id;
+    let elegibles = heroe_de(&e.n, Espectador::Heroe(Some(cmd)), cmd).sequito[0].tropas_de_premio.clone();
+    assert!(elegibles.contains(&Tropa::Granjeros.nombre().to_owned()) && !elegibles.contains(&Tropa::MiliciaLanceros.nombre().to_owned()), "no ofrece la que ya tiene: {elegibles:?}");
 
-    let r = e.elegir("cmd", cmd, bot, Tropa::MiliciaLanceros);
-    assert!(r.aceptada() && r.creadas.is_empty(), "{r:?}");
-    assert_eq!(escuadras(&e.n, bot), vec![(Tropa::MiliciaLanceros, completa(Tropa::MiliciaLanceros))]);
-    assert_eq!((e.n.heroe(bot).unwrap().heroe.escuadras[0].id, premios(&e.n, bot)), (id, 1));
-    assert_eq!(mc::hechos(&e.n, "mercenarios.premio_reclamado")[0].dato("nueva"), Some(0));
     assert_eq!(e.rechazo("cmd", cmd, bot, Tropa::MiliciaLanceros), rechazos::MERCENARIOS_AL_TOPE);
-    assert_eq!(premios(&e.n, bot), 1);
+    assert_eq!((e.n.heroe(bot).unwrap().heroe.escuadras[0].id, premios(&e.n, bot)), (id, 2));
+    assert_eq!(escuadras(&e.n, bot), vec![(Tropa::MiliciaLanceros, 10)]);
+    assert!(mc::hechos(&e.n, "mercenarios.premio_reclamado").is_empty());
 }
 
 #[test]

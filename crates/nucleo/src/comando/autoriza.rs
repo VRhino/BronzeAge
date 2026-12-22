@@ -138,6 +138,7 @@ impl Comando {
             | Comando::PasarAViveres { .. }
             | Comando::AsignarEscolta { .. }
             | Comando::QuitarEscolta { .. }
+            | Comando::RecuperarEscolta { .. }
             | Comando::AnadirMercenarioACaravana { .. }
             | Comando::QuitarMercenarioDeCaravana { .. }
             | Comando::EntrarEnCaravana { .. }
@@ -240,7 +241,8 @@ impl Comando {
             | Comando::SalirDelGrupo { .. }
             | Comando::ExpulsarDelGrupo { .. }
             | Comando::PasarMandoDelGrupo { .. }
-            | Comando::RecuperarEstructura { .. } => CuentaDelHeroe,
+            | Comando::RecuperarEstructura { .. }
+            | Comando::SofocarLevantamiento { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
             | Comando::DesignarCapital { .. }
@@ -297,7 +299,8 @@ impl Comando {
             | Comando::ConfigurarForja { .. }
             | Comando::PausarConsumo { .. }
             | Comando::ElegirPoliticaAlimentaria { .. }
-            | Comando::CelebrarFiesta { .. } => Cargo(GOBERNADOR_O_TESORERO),
+            | Comando::CelebrarFiesta { .. }
+            | Comando::ComprarCabezas { .. } => Cargo(GOBERNADOR_O_TESORERO),
             Comando::CerrarReclutamientoACiudadanos { .. } => Cargo(GOBERNADOR_O_GENERAL),
             Comando::EncargarCaravana { .. } | Comando::CambiarEncargo { .. } | Comando::CancelarEncargo { .. } | Comando::DetenerEncargo { .. } | Comando::TomarOrdenADistancia { .. } => Cargo(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
             Comando::Desechar { caravana: Some(_), .. } | Comando::LlamarCaravanaACasa { .. } => CargoDondeSea(GOBERNADOR_TESORERO_O_MAESTRO_CARAVANAS),
@@ -335,7 +338,8 @@ impl Comando {
             | Comando::EntregarMateriales { .. }
             | Comando::EntregarMaterialesAAvanzada { .. }
             | Comando::DepositarEnAvanzada { .. }
-            | Comando::CargarCaravana { .. } => ParticipanteDeLaColumna,
+            | Comando::CargarCaravana { .. }
+            | Comando::DescargarCaravana { .. } => ParticipanteDeLaColumna,
         }
     }
 
@@ -472,7 +476,7 @@ impl Comando {
                 i.heroes.push(*heroe);
                 i.avanzadas.push(*avanzada);
             }
-            Comando::CargarCaravana { ejercito, caravana, asentamiento, .. } => {
+            Comando::CargarCaravana { ejercito, caravana, asentamiento, .. } | Comando::DescargarCaravana { ejercito, caravana, asentamiento, .. } => {
                 i.ejercitos.push(*ejercito);
                 i.caravanas.push(*caravana);
                 i.asentamientos.push(*asentamiento);
@@ -502,6 +506,7 @@ impl Comando {
             }
             Comando::ResponderSolicitud { heroe, solicitante, .. } => i.heroes.extend([*heroe, *solicitante]),
             Comando::CambiarResidencia { heroe, asentamiento }
+            | Comando::SofocarLevantamiento { heroe, asentamiento }
             | Comando::LanzarCaravanaFundacion { heroe, asentamiento }
             | Comando::DesignarCapital { heroe, asentamiento, .. }
             | Comando::RenombrarAsentamiento { heroe, asentamiento, .. } => {
@@ -570,6 +575,10 @@ impl Comando {
             | Comando::ColocarAeda { asentamiento, .. }
             | Comando::MarcarPueblo { asentamiento, .. }
             | Comando::MarcarAldea { asentamiento, .. } => i.asentamientos.push(*asentamiento),
+            Comando::ComprarCabezas { asentamiento, pueblo, .. } => {
+                i.asentamientos.push(*asentamiento);
+                i.pueblos.push(*pueblo);
+            }
             Comando::ReclutarTropa { asentamiento, heroe, .. }
             | Comando::EntrarEnAsentamiento { asentamiento, heroe }
             | Comando::SalirDeAsentamiento { asentamiento, heroe }
@@ -594,7 +603,7 @@ impl Comando {
                 i.ejercitos.push(*ejercito);
             }
             Comando::ResponderMudanzaAlFundar { heroe, .. } | Comando::CancelarFundacionPendiente { heroe } => i.heroes.push(*heroe),
-            Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } | Comando::EntrarEnCaravana { heroe, caravana } => {
+            Comando::AsignarEscolta { caravana, heroe, .. } | Comando::QuitarEscolta { caravana, heroe, .. } | Comando::RecuperarEscolta { caravana, heroe } | Comando::EntrarEnCaravana { heroe, caravana } => {
                 i.heroes.push(*heroe);
                 i.caravanas.push(*caravana);
             }

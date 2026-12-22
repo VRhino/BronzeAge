@@ -11,8 +11,8 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 {
   "inicial": 30,
   "base": 30,
-  "deterioroPorMinuto": 0.1,
-  "recuperacionPorMinuto": 0.05,
+  "deterioroPorMinuto": 0.2,
+  "recuperacionPorMinuto": 0.1,
   "estados": [
     { "id": "prosperidad", "desde": 80, "factorProduccion": 1.1, "factorDemografico": 1.15 },
     { "id": "estabilidad", "desde": 50, "factorProduccion": 1.05, "factorDemografico": 1.05 },
@@ -23,8 +23,8 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
     { "id": "rebelion", "desde": -99.999, "factorProduccion": 0.8, "factorDemografico": 0.5 },
     { "id": "colapso", "desde": -100, "factorProduccion": 0.8, "factorDemografico": 0.5 }
   ],
-  "hambre": { "bien": 0, "leve": -10, "moderada": -25, "grave": -45, "hambruna": -70 },
-  "maximoAlimentario": { "bien": 100, "leve": 60, "moderada": 20, "grave": -20, "hambruna": -50 },
+  "hambre": { "bien": 0, "leve": -20, "moderada": -40, "grave": -65, "hambruna": -100 },
+  "maximoAlimentario": { "bien": 100, "leve": 40, "moderada": 0, "grave": -50, "hambruna": -100 },
   "politicas": { "presion_fiscal": -20, "plazas_mayores": 10 },
   "mantenimientoDegradado": -25,
   "ocupacionTrasConquista": -30,
@@ -51,7 +51,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
       { "desde": -70, "intervaloMinutos": 60, "tope": 4 },
       { "desde": -100, "intervaloMinutos": 30, "tope": 6 }
     ],
-    "nivelesPorNivelDePlaza": [[1, 1], [1, 2], [2, 2], [2, 3], [3, 3]],
+    "nivelesPorNivelDePlaza": [[1, 1], [1, 2], [2, 2], [3, 4], [4, 5]],
     "dispersionMinutos": 120,
     "reintentoMinutos": 30,
     "puntosPorCampamento": -5,
@@ -64,7 +64,9 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
     "exteriores": [
       { "porcentaje": 0.15, "intervaloMinutos": 60 },
       { "porcentaje": 0.2, "intervaloMinutos": 45 },
-      { "porcentaje": 0.3, "intervaloMinutos": 30 }
+      { "porcentaje": 0.3, "intervaloMinutos": 30 },
+      { "porcentaje": 0.35, "intervaloMinutos": 30 },
+      { "porcentaje": 0.4, "intervaloMinutos": 30 }
     ],
     "interiores": [
       { "bajoDe": -10, "porcentaje": 0.15, "intervaloMinutos": 60 },
@@ -78,7 +80,19 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
     "poder": { "puebloOAldea": [200, 250, 300, 400], "atalaya": [300, 375, 450, 600] },
     "poderDePlazaPorNivel": 400
   },
-  "levantamiento": { "colapsoMinutos": 720, "campamentos": 4, "avisoMinutos": 1440, "cancelaDesde": -40, "cancelaConMenosDe": 2, "calmaMinutos": 2880 },
+  "levantamiento": { "avisoMinutos": 720, "calmaMinutos": 1440 },
+  "agravios": { "minutos": 720, "saqueo": -10, "saqueosMaximo": -30, "caravanaDestruida": -10, "caravanaSaqueada": -5, "caravanasMaximo": -15 },
+  "sinGobernador": -15,
+  "tesoroVacio": -15,
+  "tesoroLleno": 10,
+  "tesoroLlenoDesde": 0.8,
+  "sinGuarnicion": [0, -10, -10, -10, -10],
+  "vasallaje": -10,
+  "murallaCompleta": 10,
+  "sinMuralla": [0, 0, -5, -10, -15],
+  "imperioPorEscala": -2,
+  "imperioMaximo": -15,
+  "capital": 10,
   "tomada": { "deterioroMinutos": 1440, "sueloHabitantes": 100, "sueloFraccion": 0.1, "ordenAlRetomar": -40, "retomaPuntos": 20, "retomaMinutos": 2880 },
   "fiestas": {
     "duracionMinutos": 1440,
@@ -97,7 +111,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 ```
 <!-- /parametros -->
 
-`guarnicionRequerida` va por nivel de plaza (1 a 5); 0 = sin bonus. Los estados van de mejor a peor y cada uno empieza en su `desde`: Rebelión es todo lo que queda por encima de −100 y Colapso es −100 exacto.
+`guarnicionRequerida`, `sinGuarnicion` y `sinMuralla` van por nivel de plaza (1 a 5); en `guarnicionRequerida`, 0 = sin bonus. Los estados van de mejor a peor y cada uno empieza en su `desde`: Rebelión es todo lo que queda por encima de −100 y Colapso es −100 exacto.
 
 `fundacionales` y `descontento` son los campamentos interiores (§6), `saqueo` el robo de caravanas (§7), `levantamiento` el levantamiento popular (§9) y `tomada` la plaza tomada (§10). Cada clave:
 
@@ -107,7 +121,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 - `descontento.dispersionMinutos` y `reintentoMinutos`: lo que espera la dispersión de uno y lo que se espera para reintentar una aparición sin sitio.
 - `descontento.puntosPorCampamento` y `puntosMaximo`: el factor `campamentos` del medidor (§2).
 - `descontento.ubicacion`: a `distanciaPlaza` o más de la plaza, a entre `caminoMin` y `caminoMax` de un camino o ruta de acarreo (hasta `intentos` tiradas) o, sin caminos, en una corona de `corona` de ancho al borde de la zona.
-- `saqueo.exteriores`: por nivel de campamento (1 a 3), `porcentaje` de la carga que se llevan e `intervaloMinutos` que espera el campamento tras cada saqueo.
+- `saqueo.exteriores`: por nivel de campamento (1 a 5), `porcentaje` de la carga que se llevan e `intervaloMinutos` que espera el campamento tras cada saqueo.
 - `saqueo.interiores`: por tramo de orden de la plaza de origen. Cada fila vale mientras el efectivo esté por debajo de su `bajoDe` y vale la más dura que cumpla; con el efectivo en −10 o más no roban.
 - `saqueo.fundacionalInactivoHoras`: lo que un fundacional espera, desde que se funda su plaza, para empezar a saquear. Usa la primera fila de `interiores`.
 - `saqueo.proteccionMinutos`: lo que una caravana saqueada queda a salvo de todos los campamentos.
@@ -116,7 +130,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 - `rebeldes.poderDePlazaPorNivel`: el poder fijo de los rebeldes frente a una plaza, por cada nivel suyo: en el levantamiento con números (§9.3; con la tirada de ±15 % de los rebeldes) y en la retoma con números (§10.5; la tirada la llevan los atacantes, como en §8.4).
 - `cadencias.resistencias`: `tramos` (de mejor a peor, cada uno desde su `desde`) con el `tope` de resistencias de la plaza; una nueva cada `intervaloMinutos` hasta el tope y, si sobran, una se retira cada `retiradaMinutos`, la más antigua primero.
 - `cadencias.ocupaciones`: por debajo de `bajoDe` y tras `esperaMinutos` seguidos hay un intento de ocupación, y otro cada `intervaloMinutos` mientras haya menos de `tope`; con `bajoDe` o más se libera una cada `liberacionMinutos`, la más antigua primero. `gravedad` son los límites de baja, media, alta y colapso (§8.2).
-- `levantamiento`: lo que ha de llevar el orden efectivo en el fondo de la escala (−100) para convocarlo, `colapsoMinutos`, y con cuántos campamentos de descontento vivos, `campamentos`; `avisoMinutos`, lo que va de la convocatoria a la batalla; `cancelaDesde` y `cancelaConMenosDe`, con qué efectivo (o más) y con cuántos campamentos (menos de) se cancela antes de la batalla; `calmaMinutos`, lo que la plaza queda sin convocatorias nuevas tras sofocar un levantamiento o retomarla (§9).
+- `levantamiento`: `avisoMinutos`, lo que va de la convocatoria a la batalla; `calmaMinutos`, lo que la plaza queda sin convocatorias nuevas tras sofocar un levantamiento o retomarla (§9).
 - `tomada`: `deterioroMinutos`, cada cuánto pierde un nivel operativo; `sueloHabitantes` y `sueloFraccion`, el suelo de su mortalidad (los habitantes dados o esa fracción de los que tenía al quedar tomada, lo que sea menos); `ordenAlRetomar`, el efectivo en que queda al retomarla; `retomaPuntos` y `retomaMinutos`, lo que suma al objetivo (factor `retoma`) y cuánto dura (§10).
 
 ## 1. El medidor
@@ -144,6 +158,18 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 | `campamentos` | `descontento.puntosPorCampamento` por campamento, hasta `descontento.puntosMaximo` | campamentos de bandidos de **descontento** vivos de la plaza (los fundacionales y los exteriores no cuentan) |
 | `resistencias` | `incidentes.resistenciaPuntos` por pueblo | pueblos de la plaza en resistencia civil (§8) |
 | `ocupaciones` | `incidentes.ocupacionPuntos` por estructura | pueblos y atalayas de la plaza ocupados por los rebeldes (§8) |
+| `saqueos` | `agravios.saqueo` cada uno, hasta `agravios.saqueosMaximo` | pueblo o aldea de la plaza saqueados, o avanzada suya caída ante un ataque, en los últimos `agravios.minutos` |
+| `caravanas` | `agravios.caravanaDestruida` y `agravios.caravanaSaqueada` cada una, las dos juntas hasta `agravios.caravanasMaximo` | en los últimos `agravios.minutos`, caravana o carro de acarreo de la plaza destruido en una batalla (entero, o un carro en una batalla de saqueo; también la de Fundación que salió de ella), o robado por los bandidos |
+| `sin_gobernador` | `sinGobernador` | el cargo de Gobernador está vacío |
+| `tesoro_vacio` | `tesoroVacio` | el minuto anterior el oro no llegó para el mantenimiento (fuera de la gracia y de la ocupación) o para el sueldo entero de la guarnición |
+| `tesoro_lleno` | `tesoroLleno` | un Tesoro activo y el oro en `tesoroLlenoDesde` de su capacidad o más |
+| `sin_guarnicion` | `sinGuarnicion` según el nivel de la plaza | la guarnición de la plaza no suma Liderazgo |
+| `vasallaje` | `vasallaje` | la Facción dueña es vasalla |
+| `muralla` | `murallaCompleta` con muralla completa; si no, `sinMuralla` según el nivel de la plaza | muralla completa: un recinto con integridad 1 o más (Murallas §6) |
+| `imperio` | `imperioPorEscala` × distancia a la capital ÷ `MANTENIMIENTO.escalaDistancia`, hasta `imperioMaximo` | |
+| `capital` | `capital` | la plaza es la capital de su Facción |
+
+El nivel de los factores es el **alcanzado** (`nivel`). El registro de saqueos y caravanas (`agravios`) es de la plaza y se borra al conquistarla.
 
 `campamentos`, `resistencias` y `ocupaciones` son los **incidentes**: entran en «hacia dónde va» y quedan fuera de `sin_incidentes`.
 
@@ -191,7 +217,7 @@ Los campamentos de bandidos de una plaza que están **dentro de su zona**. Hay d
 
 - Al **fundar de verdad** (no al avisar de la mudanza) la plaza recibe `fundacionales.cantidad` (3) campamentos de nivel `fundacionales.nivel` (1) dentro de su zona. Nivel fijo: no gastan tirada.
 - Uno por sector: la zona se parte en `360 ÷ cantidad` grados, el primero desde el norte. En cada sector, a `fundacionales.radio` (0,6) del radio de la zona, el primer ángulo (de 10 en 10°) que vale. No dependen de caminos.
-- Un sitio vale si es tierra firme, está fuera del cauce de los ríos (como los del anillo), dentro de la zona real de la plaza y fuera de la protección de un campamento de mercenarios. Un sector sin sitio válido se queda sin campamento y no se reintenta.
+- Un sitio vale si es tierra firme, está fuera del cauce de los ríos (como los del anillo), dentro de la zona real de la plaza, fuera de la protección de un campamento de mercenarios y del radio de una avanzada que funciona (`AVANZADA.radioProteccionBandidos`, [`Combate.md`](Combate.md) §12) y a `CAMPAMENTOS_BANDIDOS.separacion` (5 u) o más de cualquier otro campamento de bandidos. Un sector sin sitio válido se queda sin campamento y no se reintenta.
 - Combatibles desde el inicio. No cuentan para el tope de descontento ni para el factor `campamentos`, no se dispersan al mejorar el orden y **no reaparecen** al destruirlos. Su edad es la de su plaza: no saquean hasta `fundacionalInactivoHoras` (24 h) después de fundarse.
 
 ### 6.2 Aparición por descontento
@@ -208,7 +234,7 @@ El tramo de `descontento.tramos` sale del orden efectivo de la plaza: da cada cu
 
 - **Una cita por plaza**, con entidad propia (no muere con la oleada de los exteriores). Vence en `ancla + intervalo del tramo`. El **ancla** es la entrada en un tramo con tope, la última aparición o la última destrucción con el tope lleno. Nunca aparece uno al entrar en el tramo sin haber cumplido su intervalo. Al cambiar de tramo se recalcula con la misma ancla; con el tope lleno no hay cita.
 - Sin sitio válido no gasta la tirada de nivel y se reintenta a los `reintentoMinutos` (30).
-- **Nivel**: tirada igual entre el mínimo y el máximo de `nivelesPorNivelDePlaza` para el nivel de la plaza (1: 1; 2: 1 o 2; 3: 2; 4: 2 o 3; 5: 3).
+- **Nivel**: tirada igual entre el mínimo y el máximo de `nivelesPorNivelDePlaza` para el nivel de la plaza (1: 1; 2: 1 o 2; 3: 2; 4: 3 o 4; 5: 4 o 5). Si la Era no permite el nivel que sale (el 4 desde la II, el 5 desde la III, `CAMPAMENTOS_BANDIDOS.niveles.N.desdeEra`), sale el más alto permitido.
 - **Ubicación**: hasta `intentos` (20) puntos a entre 3 y 6 u de un camino de la red o de una ruta de acarreo de la plaza, a 12 u o más de ella, con las mismas comprobaciones de sitio que los fundacionales. Sin caminos cerca, en una corona de 12 u de ancho al borde de la zona.
 - shortcut: no mira la distancia a pueblos, aldeas ni nodos; pendiente de que el autor dé la cifra de «lejos».
 - Nace con `bandidos.campamento_aparece` (`campamento`, `nivel`; lo oye la plaza).
@@ -238,6 +264,7 @@ La caravana pasa a ≤ `radioAtaqueCaravana` (7 u) de un campamento: el cruce es
 
 - La caravana está parada en una plaza (`disponible`, `en_taller`, `preparando`, `aparcada`, `esperando`), en la protección de un campamento de mercenarios o `en_batalla`.
 - La carga está vacía.
+- Está dentro del radio de protección de una avanzada que funciona (operativa y no ocupada; `AVANZADA.radioProteccionBandidos`, [`Combate.md`](Combate.md) §12).
 - Está en su **protección** de `proteccionMinutos` (60) desde su último saqueo, frente a cualquier campamento (§7.4).
 - **Zona**: un exterior no actúa dentro de ninguna zona; un interior, solo dentro de **la zona de su plaza** (fuera de ella la caravana no es presa suya).
 - Es una columna con la que ese campamento ya jugó una batalla de saqueo que aún se conserva, o una sin ningún héroe a bordo.
@@ -250,6 +277,8 @@ La caravana pasa a ≤ `radioAtaqueCaravana` (7 u) de un campamento: el cruce es
 | Exterior, nivel 1 | 15 % | 60 min |
 | Exterior, nivel 2 | 20 % | 45 min |
 | Exterior, nivel 3 | 30 % | 30 min |
+| Exterior, nivel 4 | 35 % | 30 min |
+| Exterior, nivel 5 | 40 % | 30 min |
 | Fundacional (pasadas 24 h) | 15 % | 60 min |
 | Descontento, plaza bajo −10 | 15 % | 60 min |
 | Descontento, bajo −25 | 20 % | 45 min |
@@ -263,7 +292,7 @@ Un interior de descontento roba con la fila de **la plaza de su origen de ahora*
 Una sola ruta para todas:
 
 1. **Quiénes son presa**: la caravana suelta, o todas las adjuntas de una columna que cumplan §7.1 (una caravana de la columna en protección no entra).
-2. **Quién gana**, con **una** tirada: el poder del nivel del campamento (20 / 60 / 120, por la tirada de combate) contra:
+2. **Quién gana**, con **una** tirada: el poder del nivel del campamento (20 / 60 / 120 / 240 / 450, por la tirada de combate) contra:
    - la **escolta** de la caravana suelta (la tropa cedida y los mercenarios con la orden de guardarla; no la guarnición de la plaza), o
    - la **columna con sus héroes**, si va adjunta (como una emboscada).
    Una caravana suelta **sin escolta con soldados** no tiene con qué medirse: robo **directo**, sin tirada ni combate.
@@ -304,7 +333,7 @@ Un pueblo (extractor o aldea, también la ganadera) o una atalaya pueden tener *
 
 ### 8.2 Cuándo aparecen y se van (`cadencias`)
 
-- **Resistencias**: el tope sale de `cadencias.resistencias.tramos` (1 bajo −40, 2 bajo −70). Bajo el tope, una nueva cada `intervaloMinutos` (2 h; la primera, 2 h después de entrar en el tramo) en un extractor o una aldea activos al azar sin incidente y sin batalla. Por encima del tope, una se retira cada `retiradaMinutos`, la más antigua primero (`orden.resistencia_fin`).
+- **Resistencias**: el tope sale de `cadencias.resistencias.tramos` (1 bajo −40, 2 bajo −70). Bajo el tope, una nueva cada `intervaloMinutos` (2 h; la primera, 2 h después de entrar en el tramo) en un extractor o una aldea activos al azar sin incidente y sin batalla. Por encima del tope, una se retira cada `retiradaMinutos`, la más antigua primero (`orden.resistencia_fin`). Dentro de la plaza, `orden_publico.retirada_de_resistencias` dice por cada pueblo en resistencia el orden desde el que se retira la suya.
 - **Ocupaciones**: tras `esperaMinutos` (4 h) seguidos por debajo de `bajoDe` (−70), un intento cada `intervaloMinutos` (4 h) mientras haya menos de `tope` (2), en un extractor, una aldea o una atalaya activos/operativos al azar sin incidente y sin batalla. Si el orden sube a −70 o más, la cuenta de las 4 h se reinicia. Un intento que no puede darse (tope lleno o sin sitio) espera al siguiente intervalo, sin acumular.
 - **Nunca la última aldea**: ni resistencia ni ocupación en la única aldea activa de la plaza sin incidente.
 - **Gravedad** de la ocupación, fijada al ocupar: 1 baja (−80 < orden < −70), 2 media (−90 < orden ≤ −80), 3 alta (−100 < orden ≤ −90), 4 colapso (−100).
@@ -335,24 +364,22 @@ Un pueblo (extractor o aldea, también la ganadera) o una atalaya pueden tener *
 
 ## 9. Levantamiento popular
 
-Una plaza que lleva tiempo en el fondo de la escala y con campamentos de descontento vivos acaba en un levantamiento: una batalla de los rebeldes contra ella. Si ganan, la plaza queda tomada (§10). No hay Facción rebelde ni ejército persistente: el motor da el nivel de la plaza, la gravedad y los campamentos, y las tropas rebeldes las compone el servidor de batallas. No hay ventanas de asedio.
+Una plaza en el fondo de la escala acaba en un levantamiento: una batalla de los rebeldes contra ella. Si ganan, la plaza queda tomada (§10). No hay Facción rebelde ni ejército persistente: el motor da el nivel de la plaza, la gravedad y los campamentos, y las tropas rebeldes las compone el servidor de batallas. No hay ventanas de asedio.
 
 ### 9.1 Cuándo se convoca
 
-Lo mira el paso de minuto de la plaza, sin citas en la cola (`PlazosDeLevantamiento`: `convoca_en`, `batalla_en`, `en_calma_hasta`). Hacen falta a la vez:
+Lo mira el paso de minuto de la plaza, sin citas en la cola (`PlazosDeLevantamiento`: `batalla_en`, `en_calma_hasta`). Se convoca en el minuto en que el efectivo está **en −100** (estado `colapso`), sin plazo previo ni campamentos, salvo:
 
-- El efectivo **exactamente en −100** (estado `colapso`) durante `levantamiento.colapsoMinutos` seguidos. Al tocar el fondo, `convoca_en` pasa a ahora + `colapsoMinutos`; si el orden sale del fondo antes de convocar, se borra y la cuenta empieza de nuevo. No se exige hambre.
-- Al menos `levantamiento.campamentos` campamentos de descontento vivos (los fundacionales y los exteriores no cuentan).
-- **Ninguna protección en vigor** (`protegida_hasta`: la de fundar y la de después de una conquista).
-- Fuera de la calma de §9.4.
+- En las horas que siguen a una **conquista** (`conquistada_hasta`). La protección de fundar no lo frena.
+- En la calma de §9.4.
 
-Si la cuenta vence sin que se cumplan los demás requisitos, se queda vencida y convoca en el primer minuto en que se cumplan. Al convocar: `batalla_en` pasa a ahora + `levantamiento.avisoMinutos` y se emite `orden.levantamiento_convocado`. Con el levantamiento convocado **no se vuelve a la base** a la plaza (rechazo `orden.levantamiento_convocado`).
+Al convocar: `batalla_en` pasa a ahora + `levantamiento.avisoMinutos` y se emite `orden.levantamiento_convocado`. Con el levantamiento convocado **no se vuelve a la base** a la plaza (rechazo `orden.levantamiento_convocado`).
+
+**Sofocar el levantamiento** (`SofocarLevantamiento`): con el levantamiento convocado y su batalla sin abrir, un héroe de la Facción dueña que esté dentro de la plaza (el Gobernador incluido) abre la batalla ya, con la convocatoria de siempre. Rechazos: `orden.no_es_tuya`, `no_autorizado` (no está dentro), `orden.sin_levantamiento`, `batalla.bloqueado` (la plaza está en otra batalla, o la suya ya abrió) y `orden.sin_defensores` (nadie en pie: abrirla sería perder la plaza sin luchar).
 
 ### 9.2 Cuándo se cancela
 
-Antes de que abra la batalla, en el paso de minuto: con el efectivo en `levantamiento.cancelaDesde` o más (`causa` 0 del hecho) o con menos de `levantamiento.cancelaConMenosDe` campamentos de descontento vivos (`causa` 1). Se vacía `batalla_en` y, si la plaza sigue en el fondo, la cuenta de `colapsoMinutos` empieza de nuevo. Una batalla ya abierta no se cancela: se decide (§9.3).
-
-También lo cancela, con sus plazos, la **conquista** de la plaza (`causa` 2, a la Facción que la perdía) y su **ruina** (`causa` 3).
+Una vez convocado, la batalla llega aunque el orden suba o se destruyan los campamentos. Solo lo cancelan, con sus plazos, la **conquista** de la plaza (`causa` 2, a la Facción que la perdía) y su **ruina** (`causa` 3).
 
 ### 9.3 La batalla
 
@@ -368,13 +395,13 @@ También lo cancela, con sus plazos, la **conquista** de la plaza (`causa` 2, a 
 ### 9.4 Resultado y calma
 
 - **Ganan los rebeldes**: se borran los plazos y la plaza queda tomada (§10.1).
-- **Gana el defensor**: la plaza se conserva, `orden.levantamiento_sofocado` y `levantamiento.calmaMinutos` (48 h) sin convocatorias nuevas (`en_calma_hasta`). El orden no mejora solo: si sigue en el fondo con los campamentos, pasada la calma se puede convocar otro. Los campamentos siguen.
+- **Gana el defensor**: la plaza se conserva, `orden.levantamiento_sofocado` y `levantamiento.calmaMinutos` (24 h) sin convocatorias nuevas (`en_calma_hasta`). El orden no mejora solo: si sigue en el fondo, pasada la calma se convoca otro al momento. Los campamentos siguen.
 - La calma también la deja retomar una plaza (§10.6).
 
 ### 9.5 Hechos
 
 - `orden.levantamiento_convocado`: `plaza`, `batallaEn` (cuándo abre la batalla). A la Facción dueña y a quien está dentro de la plaza.
-- `orden.levantamiento_cancelado`: `plaza`, `causa` (0 el orden se recuperó, 1 quedan pocos campamentos, 2 conquista, 3 ruina). A la Facción dueña (en la conquista, a la que la perdía).
+- `orden.levantamiento_cancelado`: `plaza`, `causa` (2 conquista, 3 ruina). A la Facción dueña (en la conquista, a la que la perdía).
 - `orden.levantamiento_empieza`: `plaza`, `batalla`, `empiezaEn`. Se abre la convocatoria de la batalla. A la Facción dueña, a sus aliadas y vasallas, y a quien está dentro.
 - `orden.levantamiento_sofocado`: `plaza`. Gana el defensor. A la Facción dueña y a quien está dentro.
 
@@ -434,7 +461,7 @@ Siguen valiendo: entrar por la puerta y salir, guarnecerla desde la puerta, deja
 ### 10.6 Al retomarla
 
 - La plaza deja de estar tomada y su efectivo pasa a `tomada.ordenAlRetomar` (−40). Durante `tomada.retomaMinutos` (48 h, `retomada_hasta`) el objetivo suma `tomada.retomaPuntos` (+20, factor `retoma`), con el máximo alimentario por encima.
-- Queda `levantamiento.calmaMinutos` (48 h) sin levantamientos.
+- Queda `levantamiento.calmaMinutos` (24 h) sin levantamientos.
 - Las **ocupaciones se liberan** (`orden.liberada`, causa 3); las **resistencias y los campamentos se quedan**. Los plazos de incidentes y de descontento empiezan de nuevo, como si el orden entrara ahora en su tramo, sin acumular lo que corrió estando tomada.
 - Lo que venció estando tomada (obras de avanzadas, celdas de muralla) se acaba ahora y las obras de los pueblos, en el minuto siguiente. El nivel operativo perdido **no se restaura**: se recupera con el mantenimiento.
 - Hecho `orden.plaza_retomada`.
@@ -453,7 +480,7 @@ Cualquier enemigo puede asediarla y conquistarla con las reglas normales (§6 y 
 - Los hechos de batalla de estos contextos llevan `contexto` 9 (levantamiento, más `campamentos`: el nivel de cada campamento de descontento) y 10 (retoma), con `plaza`, `nivelPlaza` y, en el levantamiento, `gravedad`.
 - **Contrato 0.68.0**: mensaje `PlazaTomada` (`desde_ms`, `nivel`, `poblacion_minima`, `proximo_deterioro_ms`) y `LevantamientoConvocado` (`batalla_en_ms`); `Asentamiento.tomada` (86), `levantamiento` (87) y `retomada_hasta_ms` (88); contextos de batalla `levantamiento` (10) y `retoma` (11) en `ContextoEstrategico`; `OrdenRecuperarEstructura.asentamiento_id` (4); el factor `retoma` en `OrdenPublico.factores`.
 - **Quién lo ve**: que la plaza está tomada (`desde_ms` y `nivel`) y que tiene un levantamiento convocado lo ve todo el mundo, en la ficha y en la plaza avistada. Solo dentro de una plaza de la propia Facción y en la plaza propia vista desde fuera (`FACCION`): `poblacion_minima`, `proximo_deterioro_ms` (ausente en el nivel 1), la **hora** del levantamiento (`batalla_en_ms`) y `retomada_hasta_ms`. Los tres campos están entre los de la plaza propia que el paso de minuto renueva.
-- La foto (**BAN87**) guarda la plaza tomada (`desde`, `suelo_poblacion`, `nivel_reservado`) y `retomada_hasta` de cada plaza, los plazos del levantamiento por plaza y los contextos 9 y 10 de las batallas. BAN86 y anteriores ya no se leen.
+- La foto (**BAN94**; las anteriores no se leen) guarda la plaza tomada (`desde`, `suelo_poblacion`, `nivel_reservado`) y `retomada_hasta` de cada plaza, los plazos del levantamiento, los agravios y la marca de tesoro vacío por plaza y los contextos 9 y 10 de las batallas.
 
 ## 11. Fiestas (2026-12-16, decisión del autor)
 
@@ -468,7 +495,7 @@ Orden `celebrar_fiesta` (257, `OrdenCelebrarFiesta`, `Comando::CelebrarFiesta`; 
 - **Una a la vez**: dura `duracionMinutos` (24 h) y deja `descansoMinutos` (48 h) de descanso desde que acaba. Se guarda la última (`ultima_fiesta`: cuál y desde cuándo) y de ella salen la que está en curso y el fin del descanso.
 - **Nivel**: el de la fila, contado por el nivel **operativo** de la plaza (`nivel_actual`).
 - **Coste**: `costePorHabitante × la población total` (pesants, artesanos y nobleza), pagado del almacén de la plaza **de una vez**; si falta algo, no se cobra nada (`fiesta.sin_bienes`).
-- **Efecto**: mientras dura, el factor `fiesta` (§2) suma los puntos de la fiesta al «hacia dónde va». El efectivo sube como mucho `recuperacionPorMinuto` (0,05, o sea 3 puntos por hora), así que una fiesta se nota unas horas y se va en un día. No se cancela si la plaza cae (conquista o toma).
+- **Efecto**: mientras dura, el factor `fiesta` (§2) suma los puntos de la fiesta al «hacia dónde va». El efectivo sube como mucho `recuperacionPorMinuto` (0,1, o sea 6 puntos por hora), así que una fiesta se nota unas horas y se va en un día. No se cancela si la plaza cae (conquista o toma).
 - **Rechazos**: `fiesta.nivel_insuficiente`, `fiesta.en_curso`, `fiesta.en_descanso`, `fiesta.sin_bienes` (`Coordinacion/07_Catalogo_de_Rechazos.md`).
 - **Contrato**: `Asentamiento.fiesta` (96, `FiestaEnCurso { id, hasta_ms }`; ausente si no hay) y `Asentamiento.fiesta_descanso_hasta_ms` (97, lo que queda de la en curso más su descanso; ausente si ya se puede), en el interior y la plaza propia. Permisos: `Proyecciones_Y_Autorizacion.md` §5.1.
 

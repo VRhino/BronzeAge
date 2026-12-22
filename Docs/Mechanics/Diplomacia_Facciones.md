@@ -78,7 +78,7 @@ Una propuesta **vigente** es la que cumple `ahora < expiraEn`. Entre dos Faccion
 Validaciones, en este orden: nombre no vacío (tras recortar) · nombre no usado por otra (comparación sin mayúsculas) · si trae sigilo, del catálogo y no idéntico a otro (§3.8) · el actor **no es ciudadano de
 ninguna** (1 héroe, 1 Facción). Haber dejado otra hace poco **no** lo impide (decisión del autor, 2026-11-19: el enfriamiento de la salida es del ingreso, §3.2; hasta entonces bloqueaba crear durante 7 días), y una solicitud abierta tampoco: se borra al crear. Resultado: la Facción nace con el
 actor como **primer ciudadano y primer Rey** (`nivel 1`, `experiencia 0`, `reputacion 0`, sin Embajador), sin sus solicitudes en otras; lo que anduvo sin bandera (`exploracionPersonal`) pasa a su memoria, y
-su columna (si va solo) toma la Facción. Sin sigilo dado se le asigna `sigiloLibre(faccionId, ocupados)`.
+su columna toma la Facción si va solo o solo con los mercenarios a su mando (lo mismo en cualquier otro cambio de Facción del héroe). Sin sigilo dado se le asigna `sigiloLibre(faccionId, ocupados)`.
 
 ### 3.2 Entrar (`solicitarIngreso`, `cancelarSolicitud`, `responderSolicitud`)
 
@@ -423,7 +423,7 @@ color de la orla.
 ## 4. Residencia, campamento y puerta
 
 ### 4.1 Reglas generales
-- **Cooldown de residencia:** `cambiarResidencia`, `dejarResidencia` y `residirEnCampamento` exigen que hayan pasado `CIUDADANIA.cooldownCambioResidenciaDias` días desde el último (`cambiosResidenciaPorHeroe`); el primero
+- **Cooldown de residencia:** `cambiarResidencia`, `dejarResidencia` y `residirEnCampamento` exigen que hayan pasado `CIUDADANIA.cooldownCambioResidenciaMinutos` minutos desde el último (`cambiosResidenciaPorHeroe`); el primero
   es libre y la reubicación forzosa (conquista, ruina) **no cuenta**.
   > **Implementado en Rust (2026-12-11, Víctor): la mudanza al fundar sí cuenta.** Quien se muda a la plaza que se funda (quien dijo sí al aviso, o vivía en un campamento) lo hace aunque esté dentro del cooldown y **abre uno nuevo** (`residencia_cambiada_en`); ver `Fundacion_Y_Refundacion.md` §5.6.
 - Cada uno actúa solo sobre sí mismo (`heroeId` = el actor).
@@ -469,7 +469,7 @@ veta** (salvo a un mercenario permanente, que vuelve a su campamento base: `Merc
 ```json
 {
   "cooldownIngresoFaccionHoras": 24,
-  "cooldownCambioResidenciaDias": 3
+  "cooldownCambioResidenciaMinutos": 120
 }
 ```
 <!-- /parametros -->

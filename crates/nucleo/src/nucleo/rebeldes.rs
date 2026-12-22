@@ -1,5 +1,5 @@
 use super::combates::DefensoresDeDentro;
-use super::contratos::puerta::Desenlace;
+use super::contratos::puerta::{duenos_en_pie, Desenlace};
 use super::dentro::MOTIVO_OCUPADO;
 use super::*;
 use asentamiento::avanzadas::Etapa;
@@ -163,6 +163,7 @@ impl Nucleo {
         let (n, heroes) = (d.serie.len(), d.dentro.tropa.heroes.clone());
         let columnas = self.columnas_de(&d.dentro.tropa.escuadras);
         let mut escuadras = [d.serie, d.jugadores, d.dentro.tropa.escuadras].concat();
+        let tropa_defensora = duenos_en_pie(&escuadras);
         let e = resolver_ataque_fijo(&cr, poder, Bando { escuadras: &mut escuadras, heroes: &heroes }, &mut self.estado.rng);
         self.solo_experiencia_de_bando(t, &mut escuadras, &e.bajas, &heroes, !e.gana_el_bandido);
         self.volcar_escuadras(&escuadras[n..]);
@@ -171,9 +172,7 @@ impl Nucleo {
             EstructuraOcupable::Atalaya(x) => self.guardar_guarnicion_de_avanzada(x, escuadras[..n].to_vec(), t),
         }
         self.recomponer_tras_bajas(&columnas, t);
-        if !heroes.is_empty() {
-            self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &[], defensores: &heroes, gana_atacante: e.gana_el_bandido, nivel_bandidos: None });
-        }
+        self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &[], defensores: &heroes, tropa_defensora: &tropa_defensora, gana_atacante: e.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: None });
         e.gana_el_bandido
     }
 
@@ -337,7 +336,7 @@ impl Nucleo {
         self.solo_experiencia_de_bando(t, &mut tropa.escuadras, &a.bajas, &tropa.heroes, a.gana_el_atacante);
         self.volcar_escuadras(&tropa.escuadras);
         self.recomponer_tras_bajas(&reagrupar, t);
-        self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &participantes, defensores: &[], gana_atacante: a.gana_el_atacante, nivel_bandidos: None });
+        self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &participantes, defensores: &[], tropa_defensora: &[], gana_atacante: a.gana_el_atacante, empate: false, jugada: false, nivel_bandidos: None });
         a.gana_el_atacante
     }
 

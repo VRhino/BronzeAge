@@ -278,6 +278,10 @@ impl Sitios for SitiosPlaza<'_> {
         self.urbe.puestos(self.urbanismo, nivel, u, ids)
     }
 
+    fn falta_nivel(&self, tipo: Tipo, u: &Urbano) -> bool {
+        self.urbe.falta_nivel(self.urbanismo, tipo, u)
+    }
+
     fn hueco_al_mejorar(&mut self, id: u32, tipo: Tipo, nivel: u8, u: &Urbano) -> bool {
         self.urbe.hueco_al_mejorar(self.urbanismo, id, tipo, nivel, u)
     }

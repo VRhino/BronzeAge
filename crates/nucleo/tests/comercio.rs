@@ -1372,7 +1372,6 @@ fn estado_con_comercio() -> Estado {
     c.reservada_manual = true;
     c.anfitriona = Some(1);
     c.antes_de_batalla = Some(EstadoCaravana::Retornando);
-    c.de_campamento = true;
     s.comercio.flota.push(c);
     s.comercio.reputacion.insert(1, Reputacion::desde(&cr.reputacion, -12 * PUNTO, 500, 2));
     s.comercio.reputacion.insert(7, Reputacion::desde(&cr.reputacion, 40 * PUNTO, 900, 0));
@@ -1447,7 +1446,6 @@ fn el_comercio_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
         ("caravana.reservada", Box::new(|c| c.flota[0].reservada_manual = false)),
         ("caravana.anfitriona", Box::new(|c| c.flota[0].anfitriona = None)),
         ("caravana.antes_de_batalla", Box::new(|c| c.flota[0].antes_de_batalla = None)),
-        ("caravana.de_campamento", Box::new(|c| c.flota[0].de_campamento = false)),
         ("reputacion.valor", Box::new({
             let r = rep.clone();
             move |c| {

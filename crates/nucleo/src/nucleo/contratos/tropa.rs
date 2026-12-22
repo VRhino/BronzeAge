@@ -102,10 +102,16 @@ impl Nucleo {
         self.estado.contratos.fichas.get(&heroe).map_or(0, |f| f.licencia(&self.estado.reglas.economia.contratos))
     }
 
+    fn ya_tiene(&self, mercenario: u64, tropa: Tropa) -> bool {
+        self.heroe(mercenario).expect("tiene contrato").heroe.escuadra_de(tropa).is_some()
+    }
+
     pub(super) fn tropas_de_premio_de(&self, mercenario: u64) -> Vec<Tropa> {
         let Some(c) = self.estado.contratos.contratos.get(&mercenario) else { return Vec::new() };
         match self.plaza_de_premio(c) {
-            Some(plaza) if self.estado.contratos.fichas.get(&mercenario).is_some_and(|f| f.premios > 0) => self.tropas_entrenables(plaza, self.escalon_de_licencia(mercenario)),
+            Some(plaza) if self.estado.contratos.fichas.get(&mercenario).is_some_and(|f| f.premios > 0) => {
+                self.tropas_entrenables(plaza, self.escalon_de_licencia(mercenario)).into_iter().filter(|&tropa| !self.ya_tiene(mercenario, tropa)).collect()
+            }
             _ => Vec::new(),
         }
     }
@@ -127,10 +133,10 @@ impl Nucleo {
             return Err(rechazo(MERCENARIO_FUERA_DE_LICENCIA, "esa tropa no se puede entrenar hoy en la plaza de quien manda, o pasa del escalón de su rango"));
         }
         self.escuadra_de_tropa_libre(mercenario, tropa)?;
-        let completa = self.estado.reglas.economia.militar.tropas.tropa(tropa).unidades;
-        if self.heroe(mercenario).expect("tiene contrato").heroe.escuadra_de(tropa).is_some_and(|e| e.cantidad >= completa) {
-            return Err(rechazo(MERCENARIOS_AL_TOPE, "esa escuadra ya está completa: el premio no le añadiría nada"));
+        if self.ya_tiene(mercenario, tropa) {
+            return Err(rechazo(MERCENARIOS_AL_TOPE, "ya tiene esa tropa: el premio solo da una que no tenga"));
         }
+        let completa = self.estado.reglas.economia.militar.tropas.tropa(tropa).unidades;
 
         let (escuadra, nueva, _) = self.sumar_soldados(t, mercenario, tropa, completa);
         self.ficha_mut(mercenario).premios -= 1;

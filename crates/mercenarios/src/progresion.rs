@@ -43,8 +43,8 @@ impl Ficha {
     }
 }
 
-pub fn renombre_de_ataque(d: &Datos, nivel_bandidos: Option<u8>) -> u32 {
-    d.renombre.atacar_bandidos_por_nivel * u32::from(nivel_bandidos.unwrap_or(0))
+pub fn renombre_de_victoria(d: &Datos, nivel_bandidos: Option<u8>) -> u32 {
+    nivel_bandidos.map_or(d.renombre.victoria, |nivel| d.renombre.victoria_bandidos_por_nivel * u32::from(nivel))
 }
 
 pub fn extra_por_buena(d: &Datos, apuntado: u32) -> u32 {
@@ -207,10 +207,10 @@ mod pruebas {
 
     #[test]
     fn los_bandidos_dan_la_cifra_por_nivel_de_su_campamento() {
-        let d = Datos { renombre: ReglasRenombre { atacar_bandidos_por_nivel: 2, ..Datos::cargar().renombre }, ..Datos::cargar() };
-        assert_eq!(renombre_de_ataque(&d, Some(1)), 2);
-        assert_eq!(renombre_de_ataque(&d, Some(4)), 8);
-        assert_eq!(renombre_de_ataque(&d, None), 0);
+        let d = Datos { renombre: ReglasRenombre { victoria_bandidos_por_nivel: 2, ..Datos::cargar().renombre }, ..Datos::cargar() };
+        assert_eq!(renombre_de_victoria(&d, Some(1)), 2);
+        assert_eq!(renombre_de_victoria(&d, Some(4)), 8);
+        assert_eq!(renombre_de_victoria(&d, None), d.renombre.victoria);
     }
 
     #[test]

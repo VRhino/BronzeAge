@@ -124,10 +124,10 @@ pub struct Caravana {
     pub escolta: Vec<Escuadra>,
     pub escolta_mercenarios: Vec<HeroeId>,
     pub reservada_manual: bool,
+    pub en_creacion: bool,
     pub anfitriona: Option<AsentamientoId>,
     pub antes_de_batalla: Option<EstadoCaravana>,
     pub pausada_desde: Option<Instante>,
-    pub de_campamento: bool,
     pub encargo: Option<Encargo>,
     pub nombre: String,
     pub ultima_salida: Instante,
@@ -251,10 +251,10 @@ impl Caravana {
             escolta: Vec::new(),
             escolta_mercenarios: Vec::new(),
             reservada_manual: false,
+            en_creacion: false,
             anfitriona: None,
             antes_de_batalla: None,
             pausada_desde: None,
-            de_campamento: false,
             encargo: None,
             nombre: String::new(),
             ultima_salida: 0,
@@ -272,7 +272,7 @@ impl Caravana {
         if c.existentes >= c.cupo_caravanas as usize {
             return Err(ErrorCaravana::CupoDeCaravanas);
         }
-        Ok(Self { estado: EstadoCaravana::EnTaller, ..Self::nueva(id, origen, posicion) })
+        Ok(Self { estado: EstadoCaravana::EnTaller, en_creacion: true, ..Self::nueva(id, origen, posicion) })
     }
 
     pub fn carros_con_traccion(&self) -> impl Iterator<Item = (&Carro, Animal)> {
@@ -369,6 +369,7 @@ impl Caravana {
         if self.carros_con_traccion().next().is_none() {
             return Err(ErrorCaravana::SinCarroConAnimal);
         }
+        self.en_creacion = false;
         self.pasar(EstadoCaravana::Disponible)
     }
 
@@ -441,9 +442,13 @@ impl Caravana {
                 return Err(ErrorCaravana::EscoltaInvalida);
             }
         }
+        Ok(self.sacar_escolta(heroe, ids))
+    }
+
+    pub fn sacar_escolta(&mut self, heroe: HeroeId, ids: Option<&[EscuadraId]>) -> Vec<Escuadra> {
         let (quitadas, quedan): (Vec<_>, Vec<_>) = std::mem::take(&mut self.escolta).into_iter().partition(|e| e.heroe == heroe && ids.is_none_or(|ids| ids.contains(&e.id)));
         self.escolta = quedan;
-        Ok(quitadas)
+        quitadas
     }
 
     pub fn preparar(&mut self, r: &ReglasFlota, p: Lanzamiento, almacen: &mut Almacen, ahora: Instante) -> Result<Preparacion, ErrorCaravana> {
@@ -911,7 +916,7 @@ impl Caravana {
 }
 
 pub fn carros_en_uso(caravanas: &[Caravana], origen: AsentamientoId) -> usize {
-    caravanas.iter().filter(|c| c.tipo == TipoCaravana::Comercial && c.origen == origen && !c.de_campamento).map(|c| c.carros.len()).sum()
+    caravanas.iter().filter(|c| c.tipo == TipoCaravana::Comercial && c.origen == origen).map(|c| c.carros.len()).sum()
 }
 
 pub fn caravanas_comerciales_de(caravanas: &[Caravana], origen: AsentamientoId) -> usize {
@@ -1194,16 +1199,12 @@ mod pruebas {
         let mut v = vec![buey(), con(&[(TipoCarro::Basico, None), (TipoCarro::Basico, None)]), Caravana::nueva(3, 10, Punto::default()), Caravana::nueva(4, 77, Punto::default())];
         v[2].estado = EnTransito;
         v[3].carros = vec![Carro { tipo: TipoCarro::Basico, animal: None }];
-        let mut campamento = buey();
-        campamento.id = 9;
-        campamento.de_campamento = true;
-        v.push(campamento);
         let mut fundacion = buey();
         fundacion.id = 10;
         fundacion.tipo = TipoCaravana::Construccion;
         v.push(fundacion);
-        assert_eq!(caravanas_comerciales_de(&v, 10), 4, "en cualquier estado, también la nacida en un campamento");
-        assert_eq!(carros_en_uso(&v, 10), 3, "sin las nacidas en un campamento ni las no comerciales");
+        assert_eq!(caravanas_comerciales_de(&v, 10), 3, "en cualquier estado");
+        assert_eq!(carros_en_uso(&v, 10), 3, "sin las no comerciales");
     }
 
     #[test]

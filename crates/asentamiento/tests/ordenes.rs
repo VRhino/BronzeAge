@@ -77,6 +77,8 @@ macro_rules! exterior {
             maravilla_desbloqueada: false,
             estatuas_permitidas: 0,
             es_capital: true,
+            sin_gobernador: false,
+            vasalla: false,
             faccion_tiene_gran_fundicion: false,
             ciudadanos: 0,
             distancia_capital: 0,
@@ -886,6 +888,27 @@ fn si_el_sitio_se_pierde_antes_de_pagar_no_hay_alta_ni_cobro() {
     assert!(s.0);
     assert!(eventos.is_empty());
     assert_eq!((saldo(&a), a.siguiente_edificio, a.edificios.len()), antes);
+}
+
+#[test]
+fn sin_sitio_por_el_nivel_de_la_plaza_lo_dice() {
+    struct PideNivel;
+    impl Sitios for PideNivel {
+        fn proponer(&mut self, _: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+            None
+        }
+        fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
+            None
+        }
+        fn falta_nivel(&self, _: Tipo, _: &Urbano) -> bool {
+            true
+        }
+    }
+
+    let r = Reglas::cargar();
+    let (mut a, mut s, mut w) = (rico(&r), PideNivel, SinMundo);
+    let mut x = exterior!(&r, s, w);
+    assert_eq!(a.anadir_manual(0, &r, &mut x, Tipo::Vivienda, &mut vec![]), Err(ErrorObra::SinSitioPorNivel));
 }
 
 #[test]
