@@ -2029,6 +2029,8 @@ fn un_empate_en_una_batalla_de_caravana_no_hiere_a_nadie_conserva_los_carros_y_d
     let empate = asalto_resuelto(m, &|r, ca| {
         (r.empate, r.razon) = (true, Razon::TiempoAgotado);
         r.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Defensor)), (format!("car-{ca}:1"), Some(Lado::Atacante))];
+        let arqueros = r.por_escuadra.iter_mut().max_by_key(|e| e.escuadra).unwrap();
+        (arqueros.supervivientes_al_cierre, arqueros.muertos) = (0, arqueros.desplegados);
     });
     let pierde = asalto_resuelto(m, &|r, ca| r.objetivos = vec![(format!("car-{ca}:0"), Some(Lado::Defensor)), (format!("car-{ca}:1"), Some(Lado::Defensor))]);
     let gana = asalto_resuelto(m, &|r, ca| {
@@ -2036,6 +2038,8 @@ fn un_empate_en_una_batalla_de_caravana_no_hiere_a_nadie_conserva_los_carros_y_d
     });
     let (e, ca, atacante, (carla, milicia)) = &empate;
     assert!(!e.n.heroe_herido(atacante.1), "en un empate nadie sale herido");
+    let c = |k: Contador| e.n.tecnologia().contador(k);
+    assert_eq!([Contador::BatallasLibradas, Contador::EscuadrasEliteDestruidas, Contador::BatallasGanadasEnInferioridad].map(c), [1, 1, 0], "suma lo que no depende de quién gana");
     let robada = e.n.ejercito(atacante.0).unwrap().caravanas_adjuntas.iter().filter_map(|&k| e.n.caravana(k)).collect::<Vec<_>>();
     assert_eq!((e.n.caravana(*ca).unwrap().carros.len(), robada.len(), robada[0].carros.len(), robada[0].contenido[&Cobre]), (1, 1, 1, 50_000), "cada carro, para el último bando que lo controló, con su mitad de la carga");
     assert_eq!(e.n.heroe(*carla).unwrap().heroe.escuadra(*milicia).unwrap().cantidad, 25, "la escolta no cae por perder un carro en un empate");

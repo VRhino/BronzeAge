@@ -1534,13 +1534,10 @@ impl Nucleo {
             atacante: bando(Lado::Atacante),
             defensor: bando(Lado::Defensor),
             con_rey: self.con_rey(lados.iter().flat_map(|&l| heroes(l))),
-            gana_el_atacante: res.ganador == Lado::Atacante,
+            gana_el_atacante: (!res.empate).then_some(res.ganador == Lado::Atacante),
             campo_abierto: matches!(b.ticket.contexto, Contexto::CampoAbierto { .. }),
         };
-        // shortcut: en un empate no se suman los contadores de batalla de las Eras IV y V, partir `de_batalla` en lo que no depende del ganador cuando se quiera contar.
-        if !res.empate {
-            d.sumar(&de_batalla(&resumen));
-        }
+        d.sumar(&de_batalla(&resumen));
         let columna_ataca = matches!(b.ticket.contexto, Contexto::CampoAbierto { .. } | Contexto::Caravana { .. }) && !self.participantes_del_lado(b, Lado::Atacante).is_empty();
         if columna_ataca {
             d.sumar(&persecucion(&resumen.atacante));

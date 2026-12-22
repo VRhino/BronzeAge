@@ -367,7 +367,7 @@ impl Nucleo {
             atacante: self.bando_de_batalla(&atac.heroes, tras(&antes_a, &atac.escuadras)),
             defensor: self.bando_de_batalla(&def.heroes, tras(&antes_d, &def.escuadras)),
             con_rey: self.con_rey(atac.heroes.iter().chain(&def.heroes).copied()),
-            gana_el_atacante: informe.ganador == Lado::Atacante,
+            gana_el_atacante: Some(informe.ganador == Lado::Atacante),
             campo_abierto: true,
         };
         let mut logros = tecnologia::contador::combate_resuelto(hoplitas).con(tecnologia::Contador::BatallasCampoAbierto, 1);

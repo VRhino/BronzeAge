@@ -192,23 +192,23 @@ pub struct ResumenBatalla {
     pub atacante: BandoDeBatalla,
     pub defensor: BandoDeBatalla,
     pub con_rey: bool,
-    pub gana_el_atacante: bool,
+    pub gana_el_atacante: Option<bool>,
     pub campo_abierto: bool,
 }
 
 pub fn de_batalla(b: &ResumenBatalla) -> Delta {
-    let (ganador, perdedor) = if b.gana_el_atacante { (&b.atacante, &b.defensor) } else { (&b.defensor, &b.atacante) };
+    let desenlace = b.gana_el_atacante.map(|gana| if gana { (&b.atacante, &b.defensor) } else { (&b.defensor, &b.atacante) });
     let bandos = [&b.atacante, &b.defensor];
     let elite_destruidas = bandos.iter().flat_map(|x| &x.escuadras).filter(|e| e.escalon >= ESCALON_ELITE && e.sin_soldados).count() as u64;
     let armas_combinadas = bandos.iter().any(|x| [Tipo::Barracon, Tipo::GaleriaDeTiro, Tipo::Caballerizas].iter().all(|&t| x.con(t, 0)));
     let reglas = [
         (Contador::BatallasConTresHeroes, bandos.iter().any(|x| x.heroes >= HEROES_DE_UNA_BATALLA_GRANDE)),
-        (Contador::BatallasGanadasEnInferioridad, ganador.soldados < perdedor.soldados),
-        (Contador::BatallasCampoAbiertoConCaballeria, b.campo_abierto && ganador.con(Tipo::Caballerizas, 0)),
+        (Contador::BatallasGanadasEnInferioridad, desenlace.is_some_and(|(g, p)| g.soldados < p.soldados)),
+        (Contador::BatallasCampoAbiertoConCaballeria, b.campo_abierto && desenlace.is_some_and(|(g, _)| g.con(Tipo::Caballerizas, 0))),
         (Contador::BatallasArmasCombinadas, armas_combinadas),
-        (Contador::BatallasContraCoalicion, ganador.facciones.len() == 1 && perdedor.facciones.len() >= 2),
+        (Contador::BatallasContraCoalicion, desenlace.is_some_and(|(g, p)| g.facciones.len() == 1 && p.facciones.len() >= 2)),
         (Contador::BatallasConRey, b.con_rey),
-        (Contador::BatallasCampoAbiertoConCaballeriaElite, b.campo_abierto && ganador.con(Tipo::Caballerizas, ESCALON_ELITE)),
+        (Contador::BatallasCampoAbiertoConCaballeriaElite, b.campo_abierto && desenlace.is_some_and(|(g, _)| g.con(Tipo::Caballerizas, ESCALON_ELITE))),
     ];
     reglas.into_iter().filter(|&(_, si)| si).fold(Delta::default().con(Contador::EscuadrasEliteDestruidas, elite_destruidas), |d, (c, _)| d.con(c, 1))
 }
@@ -306,7 +306,7 @@ mod pruebas {
             atacante: bando(&[1], 1, 30, &[esc(Tipo::Barracon, 1, false)]),
             defensor: bando(&[2], 1, 20, &[esc(Tipo::Barracon, 1, true)]),
             con_rey: false,
-            gana_el_atacante: true,
+            gana_el_atacante: Some(true),
             campo_abierto: true,
         }
     }
@@ -329,7 +329,7 @@ mod pruebas {
     #[test]
     fn gana_en_inferioridad_quien_empezo_con_menos_soldados() {
         let mut b = sencilla();
-        b.gana_el_atacante = false;
+        b.gana_el_atacante = Some(false);
         assert_eq!(de_batalla(&b), delta(&[(BatallasGanadasEnInferioridad, 1)]));
         b.defensor.soldados = 30;
         assert!(de_batalla(&b).es_vacio(), "con los mismos soldados no es inferioridad");
@@ -356,7 +356,7 @@ mod pruebas {
         b.campo_abierto = false;
         assert!(de_batalla(&b).es_vacio());
         b.campo_abierto = true;
-        b.gana_el_atacante = false;
+        b.gana_el_atacante = Some(false);
         assert_eq!(de_batalla(&b), delta(&[(BatallasGanadasEnInferioridad, 1)]));
     }
 
@@ -376,10 +376,21 @@ mod pruebas {
         b.defensor.facciones = [2, 3].into_iter().collect();
         assert_eq!(de_batalla(&b), delta(&[(BatallasContraCoalicion, 1)]));
         let mut gana_la_coalicion = b.clone();
-        (gana_la_coalicion.gana_el_atacante, gana_la_coalicion.defensor.soldados) = (false, 40);
+        (gana_la_coalicion.gana_el_atacante, gana_la_coalicion.defensor.soldados) = (Some(false), 40);
         assert!(de_batalla(&gana_la_coalicion).es_vacio(), "si gana la coalición, no");
         b.atacante.facciones = [1, 4].into_iter().collect();
         assert!(de_batalla(&b).es_vacio(), "coalición contra coalición, tampoco");
+    }
+
+    #[test]
+    fn en_un_empate_solo_suman_los_que_no_dependen_de_quien_gana() {
+        let mut b = sencilla();
+        b.gana_el_atacante = None;
+        b.con_rey = true;
+        b.atacante.heroes = 3;
+        b.atacante.escuadras = vec![esc(Tipo::Barracon, 4, true), esc(Tipo::GaleriaDeTiro, 1, false), esc(Tipo::Caballerizas, 4, false)];
+        b.defensor.facciones = [2, 3].into_iter().collect();
+        assert_eq!(de_batalla(&b), delta(&[(BatallasConTresHeroes, 1), (BatallasArmasCombinadas, 1), (BatallasConRey, 1), (EscuadrasEliteDestruidas, 1)]));
     }
 
     #[test]
