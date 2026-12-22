@@ -172,7 +172,7 @@ impl Nucleo {
         }
         self.recomponer_tras_bajas(&columnas, t);
         if !heroes.is_empty() {
-            self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &[], defensores: &heroes, gana_atacante: e.gana_el_bandido, empate: false, nivel_bandidos: None });
+            self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &[], defensores: &heroes, gana_atacante: e.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: None });
         }
         e.gana_el_bandido
     }
@@ -337,7 +337,7 @@ impl Nucleo {
         self.solo_experiencia_de_bando(t, &mut tropa.escuadras, &a.bajas, &tropa.heroes, a.gana_el_atacante);
         self.volcar_escuadras(&tropa.escuadras);
         self.recomponer_tras_bajas(&reagrupar, t);
-        self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &participantes, defensores: &[], gana_atacante: a.gana_el_atacante, empate: false, nivel_bandidos: None });
+        self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &participantes, defensores: &[], gana_atacante: a.gana_el_atacante, empate: false, jugada: false, nivel_bandidos: None });
         a.gana_el_atacante
     }
 

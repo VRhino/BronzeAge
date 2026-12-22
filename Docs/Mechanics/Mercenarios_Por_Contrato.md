@@ -468,7 +468,7 @@ El renombre es la experiencia propia del mercenario, aparte del nivel del héroe
 | Cada grado nuevo de una medalla | `renombre.gradoMedalla` |
 
 La victoria cuenta con cualquier orden o sin ella, también «Contigo», con números y jugada en Unity (ahí, solo quien participó), y una sola vez por batalla. Un empate no da nada, ni
-escoltar, defender o acompañar sin batalla. Un mercenario herido no gana: el que entra herido ni, en una batalla jugada, el que cae en ella aunque su bando gane. Con números cuenta todo el que va sano en el bando que gana, también si el tope de héroes lo deja fuera.
+escoltar, defender o acompañar sin batalla. Con números no gana el que entra herido; en una batalla jugada gana todo el que participó, también si cae en ella. Con números cuenta todo el que va sano en el bando que gana, también si el tope de héroes lo deja fuera.
 
 **Cuándo se apunta.** El renombre de las batallas y el de las medallas se apuntan en la ficha **en el momento** y no se pierden con el despido. El del plazo de un **temporal** se guarda en
 el contrato y se apunta **al acabar**, salvo con despido, que lo pierde. El renombre nunca baja de 0, el rango alcanzado no baja y los premios ganados

@@ -16,6 +16,7 @@ pub(in crate::nucleo) struct Desenlace<'a> {
     pub defensores: &'a [u64],
     pub gana_atacante: bool,
     pub empate: bool,
+    pub jugada: bool,
     pub nivel_bandidos: Option<u8>,
 }
 

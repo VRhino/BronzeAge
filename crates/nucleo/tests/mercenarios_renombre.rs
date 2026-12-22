@@ -768,9 +768,9 @@ fn resultado(n: &Nucleo, id: u64, ganador: Lado) -> ResultadoDeBatalla {
 }
 
 #[test]
-fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atacan_cobra_la_victoria_si_entra_sano() {
+fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atacan_cobra_la_victoria_si_entra_sano_aunque_caiga() {
     let m = con_mundo!();
-    for (unity, herido) in [(false, false), (true, false), (false, true)] {
+    for (unity, herido, cae) in [(false, false, false), (true, false, false), (false, true, false), (true, false, true)] {
         let mut _registro = None;
         let mut e = E::sobre(m, mc::nucleo_con(m, |r| r.batallas_en_unity = unity));
         mc::ok(&mut e.n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
@@ -808,10 +808,13 @@ fn quien_guarda_una_caravana_adjunta_al_ejercito_en_que_va_y_gana_cuando_le_atac
             let revision = e.n.batalla(id).unwrap().ticket.revision;
             assert!(msg(&mut e.n, t, "as", Comando::RegistrarAsignacion { batalla: id, asignacion: asignacion(revision, &[rival]) }).aceptada());
             assert!(msg(&mut e.n, t, "in", Comando::ConfirmarInicio { batalla: id, intento: "a1".into(), revision }).aceptada());
-            let res = resultado(&e.n, id, Lado::Defensor);
+            let base = resultado(&e.n, id, Lado::Defensor);
+            let por_heroe = base.por_heroe.iter().map(|h| ResultadoHeroe { derrotado: (cae && h.heroe == bot).then_some(true), ..h.clone() }).collect();
+            let res = ResultadoDeBatalla { por_heroe, ..base };
             assert!(msg(&mut e.n, t + MIN, "res", Comando::AplicarResultado { batalla: id, resultado: res }).aceptada());
         }
         assert!(e.n.heroe_herido(rival), "con Unity: {unity}; ganó el ejército que escolta");
+        assert_eq!(e.n.heroe_herido(bot), herido || cae);
         let ganado = if herido { 0 } else { d.renombre.victoria };
         assert_eq!((e.ficha(bot).renombre, e.del_contrato(bot), medalla(&e.ficha(bot), Medalla::Muralla)), (ganado, antes, (1, 0)), "con Unity: {unity}, herido: {herido}");
     }

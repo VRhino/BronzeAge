@@ -19,7 +19,7 @@ impl Nucleo {
             let n = renombre_de_victoria(&self.estado.reglas.economia.contratos, d.nivel_bandidos);
             for &h in if d.gana_atacante { d.atacantes } else { d.defensores } {
                 // shortcut: se toma por presente la tropa de todo el que va sano en el bando aunque no quepa en el cupo, llevar en `Desenlace` quién metió tropa si el cupo llega a llenarse.
-                if self.es_marcado(h) && self.heroe(h).is_some_and(|x| !x.heroe.esta_herido(t)) {
+                if self.es_marcado(h) && (d.jugada || self.heroe(h).is_some_and(|x| !x.heroe.esta_herido(t))) {
                     self.apuntar_renombre(t, h, n);
                 }
             }
