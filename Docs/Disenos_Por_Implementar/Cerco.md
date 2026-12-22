@@ -171,7 +171,7 @@ Pide partida nueva.
 | Horas de asalto posibles | 18 a 23 (de partida, 21) |
 | Cambio de hora | 7 días |
 | Aviso mínimo | 48 h |
-| Coste de plantar, por nivel de la ciudad | 500 de madera y 200 de oro (nivel 3: 1.500 y 600; nivel 5: 2.500 y 1.000) |
+| Coste de plantar, por nivel de la ciudad | 750 de madera y 300 de oro (nivel 3: 2.250 y 900, unos 7 carros; nivel 5: 3.750 y 1.500, unos 11). Subido por el autor el 2026-12-22 desde 500 y 200 |
 | Comida del campamento | ×4 la de una columna acampada |
 | Prestigio mínimo para plantar | 50 |
 | Reputación en el peso | de ×0,5 a ×1,5 |
