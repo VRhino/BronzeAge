@@ -161,3 +161,107 @@ Marcados en el cliente con `shortcut:`; cada uno se quita cuando el motor mande 
 
 - **Seguir a alguien en el mapa** se queda en el cliente (decidido el 2026-12-20).
 - **El alcance de asalto de los bandidos** ya llega en los datos (`radio_ataque_caravana`); es el cliente el que aún lo lleva a mano (`src/mundo3d/estado.ts`).
+
+## Anexo B. Cambios del motor que salen de las pruebas de juego (2026-12-22)
+
+Notas del autor de sus partidas, revisadas contra el código el 21 y 22 de diciembre. Como el anexo A, esperan aquí a que terminen los hilos de la auditoría. **Ninguno está implementado.** Los que ya estaban en el anexo A no se repiten (la mudanza y los mercenarios al fundar, A.2).
+
+### B.1 Fallos
+
+| Qué pasa hoy | Lo decidido |
+|---|---|
+| Quien crea una Facción yendo en ejército con su mercenario se queda con el mapa a oscuras: al cambiar de Facción (`ciudadania.rs`, `tras_cambiar_de_faccion`) la columna solo cambia con él si va solo | la columna cambia de Facción con su Líder aunque lleve a su mercenario |
+| «No hay sitio libre para este edificio» al crear una vivienda en una plaza que solo necesita subir de nivel (`nivelGateAnclas`: las anclas nuevas de vivienda piden nivel 2) | la regla se queda; el texto del rechazo dice que hay que subir de nivel la plaza |
+| Los campamentos de bandidos nacen sin mirar la distancia a los que ya hay: en 44 de 200 anillos de mercenarios nacieron dos montados, y al vencer a uno parece que sigue ahí | separación mínima de **5 u** entre campamentos de bandidos, sean del origen que sean. La reposición del anillo sigue siendo al instante |
+| Las columnas no van más rápido por los caminos (`poner_ruta` no usa `factorCamino`), aunque `Movimiento_Ejercitos.md` §4.2 dice que sí | la ruta de una columna cuenta los caminos, como dice Mechanics |
+| El premio de tropa al subir de rango un mercenario ofrece tropas que ya tiene, y aceptarlas falla (`tropas_de_premio_de`) | el premio no ofrece las que ya tiene |
+| Al desconectarse el héroe, su mercenario se queda en el mundo con el ejército y el héroe no puede volver a él (`sale_del_mundo`) | salen juntos y vuelven juntos, con el ejército como estaba. Los mercenarios que tiene prestados a otro se quedan donde están |
+
+### B.2 Datos
+
+| Dato | Hoy | Nuevo |
+|---|---|---|
+| Coste de equipo de los honderos, por soldado | 1 arma de madera | **1 cuero básico** |
+| Velocidad de los hacheros ligeros | 24 (media) | **30** (ligera) |
+
+Las demás velocidades se quedan como están.
+
+### B.3 Combinar ejércitos
+
+Un ejército puede unirse a otro **de la misma Facción**, no solo una columna personal. Manda el **Líder del ejército que acepta**. Va al `proto/`.
+
+### B.4 Comprar cabezas en la aldea ganadera
+
+Se compran con oro, a **12 de oro** cada una (lo que vale un buey), y solo **hasta el pie de cría** (20 por corral), para que no sea oro convertido en carne y piel. Va al `proto/`.
+
+### B.5 Protección de las avanzadas contra bandidos
+
+Dentro del radio no aparecen bandidos ni pueden asaltar a una caravana. Protege **solo de los bandidos**, no de otros jugadores.
+
+| Avanzada | Radio |
+|---|---|
+| Atalaya | **5 u** |
+| Fuerte | **7 u** |
+| Ciudadela | **10 u** |
+
+**Deja de proteger** mientras la ocupan los rebeldes.
+
+### B.6 Las rutas del reino en un solo sitio
+
+Una consulta de solo lectura con todas las rutas activas de la Facción, que se pide **al abrir la pestaña** y no se envía siempre. La ven **el Rey y los cargos**.
+
+### B.7 Traer de vuelta la escolta
+
+Una orden que saca las tropas propias de la escolta de una caravana, esté donde esté, y las deja en la base del héroe al instante. Hoy `quitar_escolta` solo vale en el taller o esperando en su origen. **Bloqueada** con la caravana en batalla o mientras la asaltan. Va al `proto/`.
+
+### B.8 Bandidos hasta el nivel 5 y armaduras como botín
+
+**Niveles 4 y 5** (`CAMPAMENTOS_BANDIDOS.niveles` y `ORDEN_PUBLICO.saqueo.exteriores`; los tres primeros no cambian):
+
+| Nivel | Poder | Hombres | Monedas por héroe | Madera y piedra por héroe (de cada una) | Roba a las caravanas |
+|---|---|---|---|---|---|
+| 4 | 240 | 68 | 150 | 14 | 35 % |
+| 5 | 450 | 71 | 250 | 20 | 40 % |
+
+- **Tropa en la batalla jugada:** nivel 4, dos escuadras de 25 lanceros de mimbre y una de 18 honderos; nivel 5, dos de 18 espadachines de bronce, una de 25 lanceros de mimbre y una de 10 honderos.
+- **Dónde:** solo los de las plazas llegan al 4 y al 5. El anillo de los campamentos de mercenarios se queda en el 3 como máximo, para no castigar al jugador nuevo.
+- **Cuándo:** el nivel 4 aparece desde la Era II y el 5 desde la Era III.
+- **Descontento** (`nivelesPorNivelDePlaza`): una plaza de nivel 4 los saca de nivel 3 a 4, y una de nivel 5, de 4 a 5. Las de nivel 1 a 3, como hoy.
+
+**Pieza de armadura** (`BOTIN_OBJETOS.bandidos`), desde el nivel 3. Una sola tirada por héroe, así que cae **una pieza como mucho**:
+
+| Nivel del campamento | Tier 1 | Tier 2 | Tier 3 |
+|---|---|---|---|
+| 3 | 10 % | 4 % | 0,5 % |
+| 4 | 15 % | 6 % | 1 % |
+| 5 | 20 % | 8 % | 2 % |
+
+- La pieza es al azar dentro del tier, de un peso que la clase del héroe pueda llevar.
+- Cuenta como el resto de objetos: solo en las 8 primeras destrucciones de la ventana de 24 h.
+- Los niveles 4 y 5 dan los planos con las mismas probabilidades que el 3.
+
+**Con qué frecuencia sale cada nivel** (`peso`, el sorteo al nacer un campamento junto a una plaza):
+
+| Nivel | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Era I, y siempre en el anillo de mercenarios (como hoy) | 50 % | 30 % | 20 % | | |
+| Desde la Era III, con los cinco activos | 40 % | 28 % | 18 % | 10 % | 4 % |
+
+En la Era II, sin el 5 todavía, los mismos pesos entre los cuatro primeros.
+
+Por concretar al implementar: la probabilidad de crisoles y medallas, el trigo y el intervalo entre saqueos de los niveles 4 y 5.
+
+### B.9 La comisión cobrada en cada orden del Mercado
+
+El autor quiere que la barra del contrato de una orden separe con otro color lo ya pagado de cada parte: el oro a su precio y la comisión (pedido el 2026-12-22 en la revisión del cliente). En las compras el cliente lo saca de lo apartado; en las **ventas** falta el dato: la orden no guarda la comisión que cobró.
+
+El cambio: `OrdenMercado` acumula la comisión cobrada en cada toma (la diferencia entre `oro_movido` y `valor` en `servir`, `crates/comercio/src/mostrador.rs`). Viaja en el contrato solo para su Facción, como `apartado`, y va en la foto: suben `contrato` y el formato de foto. Cuando exista, el cliente pinta el segmento en las ventas (`shortcut:` en `src/ui/panelMercado.ts`).
+
+Son **dos cifras**: la comisión cobrada a su propia Facción y la cobrada a las demás.
+
+### B.10 Mirado y sin cambio en el motor
+
+- **Un carro asegurado por los bandidos está perdido** aunque la defensa gane la batalla jugada: es lo que significa asegurar. Con números, si la defensa gana no se pierde nada.
+- **El tiempo que le queda a la Era** ya lo manda el motor (`era_minimo_hasta_ms`, `era_plazo_hasta_ms`); falta pintarlo en el cliente.
+- **La moral 0 entra como 100** en las batallas del navegador: es del servidor de batallas (`BronzeAgeClient/servidor-batalla/batalla.ts`).
+- **El aviso de saqueo no dice el nivel del campamento**: el hecho ya lo lleva; es texto del cliente.
