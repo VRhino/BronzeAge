@@ -503,8 +503,8 @@ es igual para todos los héroes.
   entrenan hoy en su plaza** (la de residencia del comandante, o aquella de la que cuelga el contrato de plaza: un edificio suyo activo y del nivel que pide la tropa, con su tecnología adoptada por la Facción, mire
   la infraestructura y no las existencias: el premio no cuesta nada) **hasta el escalón del rango del mercenario** (columna de arriba). La lista que se le ofrece (`tropas_de_premio`) deja fuera las tropas de las que ya tiene escuadra. Rechazos: quien no manda, `mercenario.sin_alcance`; **sin contrato los premios no
   se gastan** (se acumulan: `mercenario.sin_contrato`); sin premio, `mercenario.sin_premio`; sin plaza donde entrenarla, `mercenarios.sin_plaza`; tropa que no se entrena o pasa del escalón, `mercenario.fuera_de_licencia`;
-  la escuadra en batalla, `escuadra.en_batalla` (el resultado la dejaría con los supervivientes de los que entraron y se perderían el premio y los soldados); si ya está completa, el premio no se gasta (`mercenarios.al_tope`).
-  Cambia el premio por una escuadra completa y suya de esa tropa: si ya tiene una de esa tropa se la reponen entera, donde esté; si no, nace en su campamento (la orden devuelve la escuadra nueva). Hecho
+  la escuadra en batalla, `escuadra.en_batalla` (el resultado la dejaría con los supervivientes de los que entraron y se perderían el premio y los soldados); si ya tiene escuadra de esa tropa, aunque vaya a medias, el premio no se gasta (`mercenarios.al_tope`).
+  Cambia el premio por una escuadra completa y suya de esa tropa, que nace en su campamento (la orden devuelve la escuadra nueva). Hecho
   `mercenarios.premio_reclamado`, al mercenario y a quien manda. La vista de quien manda lleva los premios que quedan y las tropas que puede elegir hoy (`Contrato.premios`, `Contrato.tropas_de_premio`, §10).
 - Ya no hay **licencia de reclutar** (el mercenario no recluta, §3.6) ni **objetos de los rangos 4 y 5** (§3.6).
 
