@@ -356,6 +356,7 @@ fn las_ordenes_de_heroes_dan_la_vuelta_por_el_registro() {
         Comando::PausarConsumo { asentamiento: 5, recurso: Recurso::Carne, pausado: true },
         Comando::ElegirPoliticaAlimentaria { asentamiento: 5, politica: PoliticaAlimentaria::Racionamiento },
         Comando::CelebrarFiesta { asentamiento: 5, fiesta: Fiesta::Festival },
+        Comando::SofocarLevantamiento { heroe: 2, asentamiento: 5 },
         Comando::ComprarRumor { heroe: 2, origen: OrigenIntel::Campamento(1), tipo: TipoRumor::VetasEstano },
         Comando::EncargarCaravana {
             caravana: 4,

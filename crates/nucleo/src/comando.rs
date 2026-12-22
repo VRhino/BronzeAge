@@ -82,6 +82,7 @@ pub enum Comando {
     PausarConsumo { asentamiento: u64, recurso: Recurso, pausado: bool },
     ElegirPoliticaAlimentaria { asentamiento: u64, politica: PoliticaAlimentaria },
     CelebrarFiesta { asentamiento: u64, fiesta: Fiesta },
+    SofocarLevantamiento { heroe: u64, asentamiento: u64 },
     CalibrarReserva { asentamiento: u64, recurso: Recurso, valor: Mil },
     SolicitarAscenso { asentamiento: u64 },
     ActivarPolitica { asentamiento: u64, politica: String, cargo: Cargo },

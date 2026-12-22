@@ -98,7 +98,6 @@ pub struct PlazosDeIncidentes {
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlazosDeLevantamiento {
-    pub convoca_en: Option<Instante>,
     pub batalla_en: Option<Instante>,
     pub en_calma_hasta: Option<Instante>,
 }

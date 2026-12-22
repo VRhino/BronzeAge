@@ -208,6 +208,7 @@ impl Nucleo {
         let importado: Vec<(Recurso, Mil)> = self.estado.reglas.economia.datos.poblacion.bienes.iter().map(|b| (b.recurso, self.importado_24h(id, b.recurso, t))).collect();
         let importado_24h = |recurso: Recurso| importado.iter().find(|i| i.0 == recurso).map_or(0, |i| i.1);
         let fertilidad = self.fertilidad_de_zona(id)?;
+        let vasalla = self.estado.politica.relaciones.senora_de(self.estado.asentamientos[&id].faccion).is_some();
         let mut a = self.estado.asentamientos.remove(&id)?;
         let (nivel_antes, nobleza_antes, alcanzado_antes, subida_antes) = (a.nivel_actual(), a.economia.poblacion.nobleza > 0, a.nivel(), a.economia.ascenso.map(|s| s.nivel_objetivo));
         let tramo_antes = self.tramo_de_orden(&a);
@@ -242,6 +243,8 @@ impl Nucleo {
                 maravilla_desbloqueada,
                 estatuas_permitidas,
                 es_capital,
+                sin_gobernador: a.cargos.titular(politica::Cargo::Gobernador).is_none(),
+                vasalla,
                 faccion_tiene_gran_fundicion,
                 ciudadanos,
                 distancia_capital,

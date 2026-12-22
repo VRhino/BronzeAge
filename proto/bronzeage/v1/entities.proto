@@ -1391,7 +1391,7 @@ message OrdenPublico {
   sint64 sin_incidentes = 10;            // lo que valdría `hacia` sin los factores de incidentes (los campamentos de descontento): «sin incidentes sería X»
 }
 
-// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos` (−5 por campamento de descontento vivo, hasta −30), `resistencias` o `ocupaciones`.
+// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos` (−5 por campamento de descontento vivo, hasta −30), `resistencias`, `ocupaciones`, `saqueos`, `caravanas`, `sin_gobernador`, `tesoro_vacio`, `tesoro_lleno`, `sin_guarnicion`, `vasallaje`, `muralla`, `imperio` o `capital`.
 message FactorDeOrden {
   string id = 1;
   sint64 puntos = 2;                     // milésimas con signo

@@ -621,6 +621,9 @@ impl Nucleo {
                 (if perdidos > 0 { "bandidos.caravana_interceptada" } else { "bandidos.caravana_escapa" }, plazas, vec![])
             } else {
                 let origen = self.estado.comercio.caravana(k.id).map_or(0, |c| c.origen as u64);
+                if perdidos > 0 {
+                    self.agraviar(origen, asentamiento::orden::Agravio::CaravanaDestruida, t);
+                }
                 if let Some(i) = self.estado.comercio.posicion_caravana(k.id).filter(|_| d.gana_el_bandido) {
                     self.estado.comercio.flota[i].protegida_hasta = Some(t + proteccion);
                     self.tr.tocar(Clase::Caravana, k.id);
@@ -731,9 +734,13 @@ impl Nucleo {
         let proteccion = self.estado.reglas.economia.datos.orden.saqueo.proteccion;
         let Some(i) = self.estado.comercio.posicion_caravana(k) else { return 0 };
         let c = &mut self.estado.comercio.flota[i];
+        let origen = c.origen as u64;
         let robado = c.perder_fraccion_de_carga(robo.porcentaje);
         c.protegida_hasta = Some(t + proteccion);
         self.tr.tocar(Clase::Caravana, k);
+        if total(&robado) > 0 {
+            self.agraviar(origen, asentamiento::orden::Agravio::CaravanaSaqueada, t);
+        }
         total(&robado)
     }
 

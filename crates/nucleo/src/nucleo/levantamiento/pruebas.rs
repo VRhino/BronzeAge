@@ -1,5 +1,6 @@
 use super::*;
 use crate::{Ajustes, Arranque, Comando, Peticion, Reglas};
+use crate::comando::{rechazos, Resultado};
 use crate::estado_combate::{CampamentoBandidos, OrigenBandidos};
 use base::MS_POR_MINUTO;
 use combate::ciclo::{Asignacion, EstadoBatalla, Instancia, Token};
@@ -107,17 +108,9 @@ struct Esc {
 }
 
 fn montar(m: &M, unity: bool, poder: i64) -> Esc {
-    montar_con(m, unity, poder, false)
-}
-
-fn montar_con(m: &M, unity: bool, poder: i64, firme: bool) -> Esc {
     let mut n = nucleo_con(m, |r| {
         r.batallas_en_unity = unity;
-        let o = &mut Arc::make_mut(&mut r.economia.datos).orden;
-        o.rebeldes.plaza_por_nivel = poder;
-        if firme {
-            (o.levantamiento.cancela_desde, o.levantamiento.cancela_con_menos_de) = (Mil::MAX, 0);
-        }
+        Arc::make_mut(&mut r.economia.datos).orden.rebeldes.plaza_por_nivel = poder;
     });
     let p = sitio_rico(&n, &m.0, 1);
     let (plaza, lider) = fundar_sin_gobernador(&mut n, "ana", 1, p);
@@ -187,8 +180,13 @@ impl Esc {
 
     fn convocar(&mut self) {
         self.en(0);
-        self.en(12 * 60);
         assert!(self.plazos().batalla_en.is_some(), "{:?}", self.plazos());
+    }
+
+    fn sofocar(&mut self, cuenta: &str) -> crate::Respuesta {
+        self.cuenta += 1;
+        let t = self.n.ahora();
+        self.n.aplicar_en(t, Peticion::nueva(cuenta, &format!("sofocar-{}", self.cuenta), Comando::SofocarLevantamiento { heroe: self.lider, asentamiento: self.plaza }))
     }
 
     fn jugar(&mut self, id: u64, ganador: Lado, muertos: i64) {
@@ -220,91 +218,113 @@ impl Esc {
     }
 }
 
+fn codigo(r: &crate::Respuesta) -> &'static str {
+    match &r.resultado {
+        Resultado::Rechazada { codigo, .. } => codigo,
+        otro => panic!("se esperaba un rechazo: {otro:?}"),
+    }
+}
+
 fn dato(e: &crate::EventoNucleo, k: &str) -> i64 {
     e.dato(k).unwrap_or_else(|| panic!("el hecho no lleva «{k}»: {e:?}"))
 }
 
 #[test]
-fn el_contador_de_12_horas_se_reinicia_si_el_orden_sale_del_fondo() {
+fn convoca_en_el_minuto_en_que_llega_al_fondo_sin_plazo_ni_campamentos() {
     let m = con_mundo!();
     let mut e = montar(m, false, POCO);
-    e.en(0);
-    assert_eq!(e.plazos(), PlazosDeLevantamiento { convoca_en: Some(e.t0 + 12 * HORA), ..Default::default() });
-    e.en(12 * 60 - 1);
-    assert_eq!(e.plazos().batalla_en, None, "un minuto antes no convoca");
+    e.campamentos(0);
     e.efectivo(-99_999);
-    e.en(12 * 60);
-    assert_eq!(e.plazos(), PlazosDeLevantamiento::default(), "salir del fondo borra el contador");
+    e.en(0);
+    assert_eq!(e.plazos(), PlazosDeLevantamiento::default(), "a −99,999 no");
     e.efectivo(-100_000);
-    e.en(13 * 60);
-    assert_eq!(e.plazos().convoca_en, Some(e.t0 + 25 * HORA), "empieza de cero");
-    assert_eq!(e.hechos("orden.levantamiento_convocado").len(), 0);
-}
-
-#[test]
-fn no_convoca_con_tres_campamentos_con_proteccion_ni_en_calma() {
-    let m = con_mundo!();
-    let mut e = montar(m, false, POCO);
-    e.campamentos(3);
-    e.en(0);
-    e.en(12 * 60);
-    assert_eq!(e.plazos().batalla_en, None);
-    let mut e = montar(m, false, POCO);
-    let t0 = e.t0;
-    e.n.estado.asentamientos.get_mut(&e.plaza).unwrap().protegida_hasta = Some(t0 + 13 * HORA);
-    e.en(0);
-    e.en(12 * 60);
-    assert_eq!((e.plazos().batalla_en, e.plazos().convoca_en.is_some()), (None, true), "el contador sigue, no convoca");
-    e.en(13 * 60);
-    assert!(e.plazos().batalla_en.is_some(), "vencida la protección, convoca");
-    let mut e = montar(m, false, POCO);
-    let t0 = e.t0;
-    e.n.estado.combate.levantamientos.insert(e.plaza, PlazosDeLevantamiento { en_calma_hasta: Some(t0 + 13 * HORA), ..Default::default() });
-    e.en(0);
-    e.en(12 * 60);
-    assert_eq!(e.plazos().batalla_en, None);
-    e.en(13 * 60);
-    assert!(e.plazos().batalla_en.is_some(), "vencida la calma, convoca");
-}
-
-#[test]
-fn convoca_con_todo_cumplido_y_avisa_a_la_faccion_duena() {
-    let m = con_mundo!();
-    let mut e = montar(m, false, POCO);
-    e.convocar();
-    let t = e.t0 + 12 * HORA;
-    assert_eq!(e.plazos(), PlazosDeLevantamiento { batalla_en: Some(t + 24 * HORA), ..Default::default() });
+    e.en(1);
+    let t = e.t0 + MIN;
+    assert_eq!(e.plazos(), PlazosDeLevantamiento { batalla_en: Some(t + 12 * HORA), ..Default::default() });
     let h = e.hechos("orden.levantamiento_convocado");
-    assert_eq!((h.len(), dato(&h[0], "plaza"), dato(&h[0], "batallaEn"), h[0].facciones.clone()), (1, e.plaza as i64, t + 24 * HORA, vec![1]));
+    assert_eq!((h.len(), dato(&h[0], "plaza"), dato(&h[0], "batallaEn"), h[0].facciones.clone()), (1, e.plaza as i64, t + 12 * HORA, vec![1]));
     assert!(e.n.levantamiento_convocado(e.plaza));
 }
 
 #[test]
-fn se_cancela_con_el_orden_a_menos_40_y_con_un_campamento() {
+fn lo_frena_la_conquista_reciente_y_la_calma_pero_no_la_proteccion_de_fundar() {
+    let m = con_mundo!();
+    let mut e = montar(m, false, POCO);
+    let t0 = e.t0;
+    e.n.estado.asentamientos.get_mut(&e.plaza).unwrap().protegida_hasta = Some(t0 + 13 * HORA);
+    e.convocar();
+    let mut e = montar(m, false, POCO);
+    let t0 = e.t0;
+    e.n.estado.asentamientos.get_mut(&e.plaza).unwrap().conquistada_hasta = Some(t0 + HORA);
+    e.en(0);
+    assert_eq!(e.plazos().batalla_en, None);
+    e.en(60);
+    assert!(e.plazos().batalla_en.is_some(), "pasadas las horas de la conquista, convoca");
+    let mut e = montar(m, false, POCO);
+    let t0 = e.t0;
+    e.n.estado.combate.levantamientos.insert(e.plaza, PlazosDeLevantamiento { en_calma_hasta: Some(t0 + HORA), ..Default::default() });
+    e.en(0);
+    assert_eq!(e.plazos().batalla_en, None);
+    e.en(60);
+    assert!(e.plazos().batalla_en.is_some(), "vencida la calma, convoca");
+}
+
+#[test]
+fn convocado_ya_no_se_cancela_aunque_suba_el_orden_o_caigan_los_campamentos() {
     let m = con_mundo!();
     let mut e = montar(m, false, POCO);
     e.convocar();
-    e.efectivo(-40_001);
-    e.en(13 * 60);
-    assert!(e.plazos().batalla_en.is_some(), "a −40,001 sigue convocado");
-    e.efectivo(-40_000);
-    e.en(14 * 60);
-    assert_eq!(e.plazos(), PlazosDeLevantamiento::default(), "sin calma");
-    let h = e.hechos("orden.levantamiento_cancelado");
-    assert_eq!((h.len(), dato(&h[0], "plaza"), dato(&h[0], "causa"), h[0].facciones.clone()), (1, e.plaza as i64, 0, vec![1]));
-    e.efectivo(-100_000);
-    e.en(15 * 60);
-    assert_eq!(e.plazos().convoca_en, Some(e.t0 + 27 * HORA), "el contador vuelve a empezar de cero");
+    e.efectivo(100_000);
+    e.campamentos(0);
+    e.en(60);
+    assert_eq!(e.plazos().batalla_en, Some(e.t0 + 12 * HORA));
+    assert!(e.hechos("orden.levantamiento_cancelado").is_empty());
+}
+
+#[test]
+fn sofocar_abre_la_batalla_ya_con_la_convocatoria_de_siempre() {
+    let m = con_mundo!();
+    let mut e = montar(m, true, POCO);
+    e.convocar();
+    let t = e.n.ahora();
+    let r = e.sofocar("ana");
+    assert!(r.aceptada(), "{r:?}");
+    let id = e.batalla();
+    assert_eq!(e.n.batalla(id).unwrap().convocatoria_hasta, Some(t + 30_000));
+    assert_eq!(e.plazos().batalla_en, Some(t), "la hora es la de abrirla");
+    assert_eq!(e.hechos("orden.levantamiento_empieza").len(), 1);
+    assert_eq!(codigo(&e.sofocar("ana")), rechazos::BATALLA_BLOQUEADO);
 
     let mut e = montar(m, false, POCO);
     e.convocar();
-    e.campamentos(2);
-    e.en(13 * 60);
-    assert!(e.plazos().batalla_en.is_some(), "con dos sigue");
-    e.campamentos(1);
-    e.en(14 * 60);
-    assert_eq!(e.plazos().batalla_en, None);
-    assert_eq!(dato(&e.hechos("orden.levantamiento_cancelado")[0], "causa"), 1);
+    let t = e.n.ahora();
+    let r = e.sofocar("ana");
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!(e.plazos(), PlazosDeLevantamiento { en_calma_hasta: Some(t + 24 * HORA), ..Default::default() }, "con números se decide ya");
+}
+
+#[test]
+fn sofocar_se_rechaza_sin_levantamiento_desde_fuera_de_otra_faccion_o_sin_defensores() {
+    let m = con_mundo!();
+    let mut e = montar(m, false, POCO);
+    assert_eq!(codigo(&e.sofocar("ana")), rechazos::ORDEN_SIN_LEVANTAMIENTO);
+    e.convocar();
+    assert_eq!(codigo(&e.sofocar("otro")), rechazos::NO_AUTORIZADO);
+    let lider = e.lider;
+    let heroe = |e: &mut Esc| e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.presencia.ubicacion;
+    let dentro = heroe(&mut e);
+    e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.presencia.ubicacion = militar::presencia::Ubicacion::Mercenarios(0);
+    assert_eq!(codigo(&e.sofocar("ana")), rechazos::NO_AUTORIZADO, "desde fuera no");
+    e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.presencia.ubicacion = dentro;
+    e.n.estado.militar.heroes.get_mut(&lider).unwrap().faccion = Some(2);
+    assert_eq!(codigo(&e.sofocar("ana")), rechazos::ORDEN_NO_ES_TUYA);
+    e.n.estado.militar.heroes.get_mut(&lider).unwrap().faccion = Some(1);
+    let escuadra = e.escuadra;
+    let h = &mut e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe;
+    h.escuadra_mut(escuadra).unwrap().cantidad = 0;
+    h.herido_hasta = Some(i64::MAX);
+    assert_eq!(codigo(&e.sofocar("ana")), rechazos::ORDEN_SIN_DEFENSORES);
+    assert!(!e.n.es_tomada(e.plaza) && e.plazos().batalla_en.is_some(), "rechazada no toca nada");
 }
 
 #[test]
@@ -313,9 +333,9 @@ fn con_numeros_ganan_los_rebeldes_y_la_plaza_queda_tomada_con_bajas_sin_heridos(
     let mut e = montar(m, false, MUCHO);
     e.convocar();
     let (monedas, xp) = (e.n.heroe(e.lider).unwrap().heroe.monedas, e.n.heroe(e.lider).unwrap().heroe.experiencia);
-    e.en(12 * 60 + 24 * 60 - 1);
+    e.en(12 * 60 - 1);
     assert!(!e.n.es_tomada(e.plaza));
-    e.en(12 * 60 + 24 * 60);
+    e.en(12 * 60);
     assert!(e.n.es_tomada(e.plaza), "tomada");
     assert_eq!(e.plazos(), PlazosDeLevantamiento::default());
     let s = e.escuadra();
@@ -329,21 +349,21 @@ fn con_numeros_ganan_los_rebeldes_y_la_plaza_queda_tomada_con_bajas_sin_heridos(
 }
 
 #[test]
-fn con_numeros_gana_el_defensor_y_hay_48_horas_de_calma() {
+fn con_numeros_gana_el_defensor_y_hay_24_horas_de_calma() {
     let m = con_mundo!();
     let mut e = montar(m, false, POCO);
     e.convocar();
-    e.en(12 * 60 + 24 * 60);
-    let t = e.t0 + 36 * HORA;
+    e.en(12 * 60);
+    let t = e.t0 + 12 * HORA;
     assert!(!e.n.es_tomada(e.plaza));
     assert_eq!(e.plazos().batalla_en, None);
-    assert_eq!(e.plazos().en_calma_hasta, Some(t + 48 * HORA));
+    assert_eq!(e.plazos().en_calma_hasta, Some(t + 24 * HORA));
     assert_eq!(e.escuadra().cantidad, 25 - (25 * 5 + 50) / 100, "pierde el 5 %");
     let h = e.hechos("orden.levantamiento_sofocado");
     assert_eq!((h.len(), dato(&h[0], "plaza")), (1, e.plaza as i64));
-    e.en(12 * 60 + 24 * 60 + 13 * 60);
+    e.en(12 * 60 + 23 * 60);
     assert_eq!(e.plazos().batalla_en, None);
-    e.en(12 * 60 + 24 * 60 + 48 * 60);
+    e.en(12 * 60 + 24 * 60);
     assert!(e.plazos().batalla_en.is_some(), "pasada la calma convoca de nuevo");
 }
 
@@ -355,7 +375,7 @@ fn sin_defensores_la_plaza_queda_tomada_sin_tirada() {
     e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.escuadra_mut(escuadra).unwrap().cantidad = 0;
     e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.presencia.fuera = true;
     e.convocar();
-    e.en(12 * 60 + 24 * 60);
+    e.en(12 * 60);
     assert!(e.n.es_tomada(plaza));
     assert_eq!(e.n.batallas().count(), 0);
 }
@@ -365,8 +385,8 @@ fn con_unity_abre_la_convocatoria_reserva_la_plaza_y_si_se_agota_el_tiempo_gana_
     let m = con_mundo!();
     let mut e = montar(m, true, MUCHO);
     e.convocar();
-    let hora = e.t0 + 36 * HORA;
-    e.en(12 * 60 + 24 * 60);
+    let hora = e.t0 + 12 * HORA;
+    e.en(12 * 60);
     let id = e.batalla();
     let b = e.n.batalla(id).unwrap();
     let nivel = e.n.estado.asentamientos[&e.plaza].economia.nivel_actual();
@@ -386,7 +406,7 @@ fn con_unity_abre_la_convocatoria_reserva_la_plaza_y_si_se_agota_el_tiempo_gana_
     let bytes = e.n.estado.serializar();
     let vuelta = crate::Estado::deserializar(&bytes, &e.n.estado.reglas, m.0.hash()).unwrap();
     assert_eq!((vuelta.serializar(), &vuelta.batallas, &vuelta.combate.levantamientos), (bytes, &e.n.estado.batallas, &e.n.estado.combate.levantamientos));
-    e.en(12 * 60 + 24 * 60 + 1);
+    e.en(12 * 60 + 1);
     assert_eq!(e.n.batallas().count(), 1);
     e.n.avanzar_hasta(hora + 61_000);
     assert_eq!(e.n.batalla(id).unwrap().estado, EstadoBatalla::Convocando, "con un héroe sigue en Unity");
@@ -407,7 +427,7 @@ fn si_ganan_los_rebeldes_en_unity_la_plaza_queda_tomada_sin_heridos() {
     let m = con_mundo!();
     let mut e = montar(m, true, POCO);
     e.convocar();
-    e.en(12 * 60 + 24 * 60);
+    e.en(12 * 60);
     let id = e.batalla();
     let t = e.n.ahora();
     let r = e.n.aplicar_en(t, Peticion::nueva("ana", "u", Comando::UnirseABatalla { heroe: e.lider, batalla: id, lado: None, escuadras: vec![] }));
@@ -427,9 +447,9 @@ fn si_ganan_los_rebeldes_en_unity_la_plaza_queda_tomada_sin_heridos() {
 #[test]
 fn con_otra_batalla_en_la_plaza_se_aplaza_al_minuto_siguiente() {
     let m = con_mundo!();
-    let mut e = montar_con(m, true, POCO, true);
+    let mut e = montar(m, true, POCO);
     e.convocar();
-    let (p, hora) = (e.n.estado.asentamientos[&e.plaza].posicion, e.t0 + 36 * HORA);
+    let (p, hora) = (e.n.estado.asentamientos[&e.plaza].posicion, e.t0 + 12 * HORA);
     e.n.avanzar_hasta(hora - 90_000);
     assert!(e.plazos().batalla_en.is_some(), "{:?}", e.plazos());
     let t = e.n.ahora();
@@ -495,7 +515,7 @@ fn la_proyeccion_ensena_el_levantamiento_a_un_extrano_sin_la_hora() {
     let sin = |n: &Nucleo, hora: bool| crate::proyeccion::propios::levantamiento(n, plaza, hora);
     assert_eq!(sin(&e.n, true), None, "sin convocar no hay nada");
     e.convocar();
-    let hora = e.t0 + 36 * HORA;
+    let hora = e.t0 + 12 * HORA;
     assert_eq!(sin(&e.n, false), Some(contrato::v1::LevantamientoConvocado { batalla_en_ms: None }));
     assert_eq!(sin(&e.n, true), Some(contrato::v1::LevantamientoConvocado { batalla_en_ms: Some(hora) }));
     assert_eq!(crate::proyeccion::vista::plaza_avistada(&e.n, plaza).levantamiento, sin(&e.n, false), "el de fuera no lleva la hora");

@@ -1,4 +1,5 @@
 use crate::estado_comercio::CausaPerdida;
+use asentamiento::orden::Agravio;
 use super::bandidos::datos_del_botin;
 use super::contratos::puerta::Desenlace;
 use super::persecuciones::Fin;
@@ -817,6 +818,9 @@ impl Nucleo {
         let mut datos = vec![("pueblo", x as i64), ("saqueado", total(&llevado)), ("chatarra", total(&chatarra)), ("heridos", heridos as i64), ("carroPerdido", total(&carro_perdido))];
         if let Some(i) = &informe {
             datos.extend([("poderAtacante", i.atacante.poder), ("poderDefensor", i.defensor.poder), ("bajasAtacante", caidos(&i.atacante.bajas)), ("bajasDefensor", caidos(&i.defensor.bajas))]);
+        }
+        if gana {
+            self.agraviar(madre, Agravio::Saqueo, t);
         }
         self.hecho_de_combate(if gana { "combate.pueblo_saqueado" } else { "combate.pueblo_resiste" }, t, vec![id], vec![madre], punto, datos);
         if informe.is_some() {

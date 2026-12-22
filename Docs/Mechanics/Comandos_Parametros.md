@@ -171,6 +171,7 @@ Cambios **aditivos** a `orders.proto` (ningún número ni campo anterior cambia;
 | `retirar_de_avanzada` (147) | `heroe_id`, `avanzada_id`, `escuadron_ids[]` | `RetirarDeAvanzada` (113) |
 | `depositar_en_avanzada` (148) | `ejercito_id`, `avanzada_id`, `recurso`, `cantidad` (milésimas) | `DepositarEnAvanzada` (115) |
 | `desechar` (270) | `heroe_id`, vehículo explícito (`carro_heroe=true` o `caravana_id`), `recurso`, `cantidad` positiva en milésimas o `todo=true` con cantidad cero, `confirmar=true` | `Desechar` (206/78) |
+| `sofocar_levantamiento` (271) | `heroe_id`, `asentamiento_id` | `SofocarLevantamiento` (206/79) |
 | `vaciar_carro` (149) | `heroe_id` | `VaciarCarro` (118) |
 | `entrar_en_pueblo` (150), `salir_de_pueblo` (151) | `pueblo_id`, `heroe_id` | `EntrarEnPueblo` (119), `SalirDePueblo` (120) |
 | `entrar_en_avanzada` (152), `salir_de_avanzada` (153) | `avanzada_id`, `heroe_id` | `EntrarEnAvanzada` (121), `SalirDeAvanzada` (122) |

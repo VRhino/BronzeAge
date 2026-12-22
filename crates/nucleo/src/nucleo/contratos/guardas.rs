@@ -130,6 +130,7 @@ impl Nucleo {
             | Comando::PausarConsumo { .. }
             | Comando::ElegirPoliticaAlimentaria { .. }
             | Comando::CelebrarFiesta { .. }
+            | Comando::SofocarLevantamiento { .. }
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
             | Comando::ActivarPolitica { .. }

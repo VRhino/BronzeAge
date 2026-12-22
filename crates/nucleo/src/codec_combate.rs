@@ -67,9 +67,9 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCombate) {
     }
     w.u64(levantamientos.len() as u64);
     for (&plaza, d) in levantamientos {
-        let PlazosDeLevantamiento { convoca_en, batalla_en, en_calma_hasta } = d;
+        let PlazosDeLevantamiento { batalla_en, en_calma_hasta } = d;
         w.u64(plaza);
-        [convoca_en, batalla_en, en_calma_hasta].iter().for_each(|&&x| w.opt_i64(x));
+        [batalla_en, en_calma_hasta].iter().for_each(|&&x| w.opt_i64(x));
     }
     w.u64(guarniciones.len() as u64);
     for (&pueblo, g) in guarniciones {
@@ -134,7 +134,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoCombate, ErrorFormato> {
     }
     for _ in 0..r.cuenta()? {
         let plaza = r.u64()?;
-        c.levantamientos.insert(plaza, PlazosDeLevantamiento { convoca_en: r.opt_i64()?, batalla_en: r.opt_i64()?, en_calma_hasta: r.opt_i64()? });
+        c.levantamientos.insert(plaza, PlazosDeLevantamiento { batalla_en: r.opt_i64()?, en_calma_hasta: r.opt_i64()? });
     }
     for _ in 0..r.cuenta()? {
         let pueblo = r.u64()?;

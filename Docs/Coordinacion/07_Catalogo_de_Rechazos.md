@@ -305,6 +305,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.no_ocupada` | `ORDEN_NO_OCUPADA` | «Recuperar» una estructura que los rebeldes no ocupan (Orden_Publico §8.4). |
 | `orden.no_tomada` | `ORDEN_NO_TOMADA` | «Retomar» una plaza que los rebeldes no han tomado (Orden_Publico §10.5). |
 | `orden.no_es_tuya` | `ORDEN_NO_ES_TUYA` | «Recuperar» una estructura de otra Facción que la del héroe: solo la dueña la recupera (Orden_Publico §8.4). |
+| `orden.sin_levantamiento` | `ORDEN_SIN_LEVANTAMIENTO` | «Sofocar el levantamiento» en una plaza sin levantamiento convocado (Orden_Publico §9.1). |
+| `orden.sin_defensores` | `ORDEN_SIN_DEFENSORES` | «Sofocar el levantamiento» sin nadie en pie que defienda la plaza (Orden_Publico §9.1). |
 | `avanzada.no_resides` | `AVANZADA_NO_RESIDES` | — |
 | `avanzada.escuadra_fuera_de_tu_columna` | `AVANZADA_ESCUADRA_FUERA_DE_TU_COLUMNA` | — |
 | `avanzada.escuadra_no_esta` | `AVANZADA_ESCUADRA_NO_ESTA` | — |

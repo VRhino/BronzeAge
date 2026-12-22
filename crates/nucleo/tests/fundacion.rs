@@ -633,7 +633,7 @@ fn decision_5gb4_la_de_un_campamento_se_suelta_dentro_del_campamento() {
 #[test]
 fn decision_5gb5_la_que_vuelve_sola_esta_en_el_mapa_se_ve_y_fuera_de_su_zona_se_intercepta_entera() {
     let m = con_mundo!();
-    let (mut e, _a, _ana, k) = volviendo_desde(m, 40_000);
+    let (mut e, a, _ana, k) = volviendo_desde(m, 40_000);
     let t = e.n.ahora();
     let donde = e.caravana(k).unwrap().posicion_en(t);
     let (col, zed) = enemigo(&mut e, donde);
@@ -666,6 +666,7 @@ fn decision_5gb5_la_que_vuelve_sola_esta_en_el_mapa_se_ve_y_fuera_de_su_zona_se_
     assert_eq!(cogido, dato(&h[0], "botin"));
     assert!(cogido > 0 && cogido <= costo, "carga lo que le cabe de lo que costó: {cogido}");
     assert_eq!(hechos(&e.n, "fundacion.caravana_perdida").len(), 1);
+    assert!(matches!(e.n.estado().asentamientos[&a].economia.agravios[..], [(asentamiento::orden::Agravio::CaravanaDestruida, _)]));
     assert_eq!(e.plazos(), 0);
     assert_eq!(e.no("zed", Comando::Atacar { heroe: zed, objetivo: ObjetivoAtaque::Caravana(k), declara_guerra: false }), rechazos::CARAVANA_DESCONOCIDA);
 }

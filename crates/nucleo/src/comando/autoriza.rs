@@ -240,7 +240,8 @@ impl Comando {
             | Comando::SalirDelGrupo { .. }
             | Comando::ExpulsarDelGrupo { .. }
             | Comando::PasarMandoDelGrupo { .. }
-            | Comando::RecuperarEstructura { .. } => CuentaDelHeroe,
+            | Comando::RecuperarEstructura { .. }
+            | Comando::SofocarLevantamiento { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
             | Comando::DesignarCapital { .. }
@@ -502,6 +503,7 @@ impl Comando {
             }
             Comando::ResponderSolicitud { heroe, solicitante, .. } => i.heroes.extend([*heroe, *solicitante]),
             Comando::CambiarResidencia { heroe, asentamiento }
+            | Comando::SofocarLevantamiento { heroe, asentamiento }
             | Comando::LanzarCaravanaFundacion { heroe, asentamiento }
             | Comando::DesignarCapital { heroe, asentamiento, .. }
             | Comando::RenombrarAsentamiento { heroe, asentamiento, .. } => {

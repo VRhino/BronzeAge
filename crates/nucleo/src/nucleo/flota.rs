@@ -571,6 +571,9 @@ impl Nucleo {
             self.emitir_comercio(t, EventoComercio::EncargoTerminado { caravana: id, motivo: MotivoEncargo::Destruida, volcado: 0, perdido: total(&c.contenido) }, plazas.clone(), &[]);
         }
         let Some(causa) = causa else { return de_la_columna };
+        if causa == CausaPerdida::Batalla {
+            self.agraviar(origen, asentamiento::orden::Agravio::CaravanaDestruida, t);
+        }
         let (carros, carga) = perdido.unwrap_or_else(|| (c.carros.len() as u32, c.contenido.clone()));
         if !plazas.is_empty() {
             let lista = self.estado.comercio.perdidas.entry(origen).or_default();

@@ -914,6 +914,7 @@ fn un_ejercito_que_gana_a_un_fuerte_se_lleva_el_almacen_que_le_cabe_lo_deja_en_r
     assert_eq!((h.0, h.1.clone(), h.2.clone(), dato(h, "avanzada")), (t, vec![col], vec![plaza], av as i64));
     let h = &hechos(&e.n, "avanzada.en_ruinas")[0];
     assert_eq!((h.0, dato(h, "invulnerableHasta")), (t, t + DIA));
+    assert_eq!(e.n.estado().asentamientos[&plaza].economia.agravios, [(asentamiento::orden::Agravio::Saqueo, t)]);
     let antes = rastro(&e.n);
     let r = e.atacar(beto, ObjetivoAtaque::Avanzada(av));
     assert_eq!((codigo(&r), rastro(&e.n)), (rechazos::COMBATE_AVANZADA_INVULNERABLE, antes));

@@ -1012,6 +1012,7 @@ fn una_caravana_atacada_fuera_de_toda_zona_es_una_disputa_de_carros_y_sin_carros
     assert!(e.n.caravana(cb).is_none());
     assert!(hechos(&e.n, "comercio.caravana_perdida").iter().any(|h| dato(h, "caravana") == cb as i64));
     assert_eq!(e.carga_de_columna(otro.0, Cobre), 50_000);
+    assert_eq!(e.n.estado().asentamientos[&a].economia.agravios, [(asentamiento::orden::Agravio::CaravanaDestruida, e.n.ahora())], "perder un carro sin perder la caravana no cuenta");
 }
 
 #[test]
@@ -1190,6 +1191,7 @@ fn saquear_un_pueblo_se_lleva_lo_que_hay_por_encima_de_la_mitad_y_la_guarnicion_
     assert_eq!(e.n.pueblo(pueblo).unwrap().1.almacen.cantidad(Cobre), 250_000);
     assert_eq!(e.carga_de_columna(saqueador.0, Cobre), guardado - 250_000);
     assert_eq!(e.n.estado().asentamientos[&madre].faccion, 1);
+    assert_eq!(e.n.estado().asentamientos[&madre].economia.agravios, [(asentamiento::orden::Agravio::Saqueo, t)]);
     let mineros = |e: &Esc| e.n.estado().combate.guarniciones[&pueblo].escuadra.cantidad;
     let quedan = mineros(&e);
     assert!((1..30).contains(&quedan), "quedan mineros: {quedan}");
@@ -1339,7 +1341,7 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     let lejos = ca.iter().map(|c| c.posicion.dist(pa)).max().unwrap();
     println!("el más lejano de los diez de as-{a} está a {} u de la plaza", lejos / 1_000);
     let apariciones = hechos(&e.n, "bandidos.campamento_aparece");
-    assert_eq!(apariciones.iter().filter(|h| h.2 == vec![a]).count(), por_plaza + 3, "los diez exteriores y los tres fundacionales");
+    assert_eq!(apariciones.iter().filter(|h| h.2 == vec![a]).count(), por_plaza + 3 + e.n.campamentos_de_bandidos().filter(|c| c.origen == nucleo::OrigenBandidos::Descontento(a)).count(), "los diez exteriores, los tres fundacionales y los de descontento");
     assert!(ca.iter().all(|c| apariciones.iter().any(|h| h.2 == vec![a] && dato(h, "campamento") == c.id as i64 && dato(h, "nivel") == c.nivel as i64)));
     assert!(de_combate_pendientes(&e.n).is_empty(), "plazas y anillos satisfechos: no queda ninguna cita pendiente");
     let cola0 = e.n.eventos_en_cola();
@@ -1370,7 +1372,7 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
     assert!(!e.n.estado().combate.reaparecen.contains_key(&a));
     assert_eq!(reaparece(&e.n), None);
     let tiempos: Vec<i64> = hechos(&e.n, "bandidos.campamento_aparece").iter().filter(|h| h.2 == vec![a]).map(|h| h.0).collect();
-    assert_eq!((tiempos.iter().filter(|&&x| x == 0).count(), tiempos.iter().filter(|&&x| x == t + 2 * HORA).count(), tiempos.len()), (por_plaza + 3, 2, por_plaza + 5), "al fundar, los diez y los tres fundacionales; a las 2 h, los dos repuestos");
+    assert_eq!((tiempos.iter().filter(|&&x| x == 0).count(), tiempos.iter().filter(|&&x| x == t + 2 * HORA).count(), tiempos.len()), (por_plaza + 3, 2, por_plaza + 5 + e.n.campamentos_de_bandidos().filter(|c| c.origen == nucleo::OrigenBandidos::Descontento(a)).count()), "al fundar, los diez y los tres fundacionales; a las 2 h, los dos repuestos");
     assert!(de_combate_pendientes(&e.n).is_empty());
 }
 
@@ -1762,6 +1764,7 @@ fn una_escolta_debil_pierde_los_bandidos_roban_y_la_caravana_sigue_con_su_escolt
     assert_eq!((k.contenido[&Cobre], k.protegida_hasta.is_some(), k.escolta.len()), (70_000, true, 1));
     assert!(e.n.campamento_de_bandidos(b).is_some() && hechos(&e.n, "bandidos.campamento_vencido").is_empty(), "el campamento sigue");
     aviso(&e.n, milicia, carla, 4, ca);
+    assert!(matches!(e.n.estado().asentamientos[&a].economia.agravios[..], [(asentamiento::orden::Agravio::CaravanaSaqueada, _)]));
     informe_oido_por(&e.n, "bandidos.caravana_saqueada", carla);
 }
 
@@ -1937,7 +1940,7 @@ fn mismas_ordenes_dan_el_mismo_hash_normal_acelerado_y_a_trozos() {
     for h in ["combate.asedio_conquista", "combate.campamento_destruido", "asentamiento.conquistada", "asentamiento.ocupacion_terminada", "asentamiento.proteccion_terminada", "bandidos.campamento_aparece"] {
         assert!(!hechos(&normal.n, h).is_empty(), "el guion no produjo «{h}»");
     }
-    assert!(de_combate_pendientes(&normal.n).is_empty());
+    assert!(de_combate_pendientes(&normal.n).iter().all(|(_, s)| matches!(s, nucleo::SucesoCombate::DescontentoDispersa | nucleo::SucesoCombate::ResistenciaToca)), "solo quedan las citas del orden público");
 }
 
 #[test]

@@ -1,8 +1,11 @@
 use crate::asentamiento::{Asentamiento, Exterior, Tomada};
-use crate::datos::{mil, num, por, ppm, Reglas, UNO};
+use crate::catalogo::Tipo;
+use crate::edificio::Edificios;
+use crate::datos::{mil, num, por, ppm, razon, Reglas, UNO};
 use crate::poblacion::{EstadoAlimentario, Poblacion};
 use crate::recurso::Recurso;
 use crate::politicas::Politicas;
+use crate::recintos;
 use base::{Instante, Mil, MS_POR_MINUTO};
 use serde_json::Value;
 
@@ -84,6 +87,39 @@ pub struct ReglasOrden {
     pub levantamiento: ReglasLevantamiento,
     pub tomada: ReglasTomada,
     pub fiestas: ReglasFiestas,
+    pub agravios: ReglasAgravios,
+    pub sin_gobernador: Mil,
+    pub tesoro_vacio: Mil,
+    pub tesoro_lleno: Mil,
+    pub tesoro_lleno_desde: i64,
+    pub sin_guarnicion: Vec<Mil>,
+    pub vasallaje: Mil,
+    pub muralla_completa: Mil,
+    pub sin_muralla: Vec<Mil>,
+    pub imperio_por_escala: Mil,
+    pub imperio_maximo: Mil,
+    pub capital: Mil,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct ReglasAgravios {
+    pub duracion: Instante,
+    pub saqueo: Mil,
+    pub saqueos_maximo: Mil,
+    pub caravana_destruida: Mil,
+    pub caravana_saqueada: Mil,
+    pub caravanas_maximo: Mil,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Agravio {
+    Saqueo,
+    CaravanaDestruida,
+    CaravanaSaqueada,
+}
+
+impl Agravio {
+    pub const TODOS: [Self; 3] = [Self::Saqueo, Self::CaravanaDestruida, Self::CaravanaSaqueada];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -124,11 +160,7 @@ pub struct ReglasRebeldes {
 
 #[derive(Clone, Copy, Debug)]
 pub struct ReglasLevantamiento {
-    pub colapso: Instante,
-    pub campamentos: u32,
     pub aviso: Instante,
-    pub cancela_desde: Mil,
-    pub cancela_con_menos_de: u32,
     pub calma: Instante,
 }
 
@@ -201,6 +233,14 @@ fn poder_rebelde(b: &Value, tipo: &str) -> Vec<Mil> {
     b["rebeldes"]["poder"][tipo].as_array().unwrap_or_else(|| panic!("ORDEN_PUBLICO.rebeldes.poder.{tipo}")).iter().map(|x| mil(x.as_f64().expect("poder rebelde"))).collect()
 }
 
+fn por_niveles(b: &Value, clave: &str) -> Vec<Mil> {
+    b[clave].as_array().unwrap_or_else(|| panic!("ORDEN_PUBLICO.{clave}")).iter().map(|x| mil(x.as_f64().expect("puntos por nivel de plaza"))).collect()
+}
+
+fn del_nivel(tabla: &[Mil], nivel: u32) -> Mil {
+    tabla[(nivel.max(1) as usize).min(tabla.len()) - 1]
+}
+
 impl ReglasOrden {
     pub fn de(b: &Value) -> Self {
         let puntos = |ruta: &str| mil(num(b, ruta));
@@ -232,7 +272,26 @@ impl ReglasOrden {
             abundancia_sostenida: puntos("abundanciaSostenida"),
             abundancia_minutos: num(b, "abundanciaMinutos") as u32,
             guarnicion_maximo: puntos("guarnicionMaximo"),
-            guarnicion_requerida: b["guarnicionRequerida"].as_array().expect("ORDEN_PUBLICO.guarnicionRequerida").iter().map(|x| mil(x.as_f64().expect("guarnicionRequerida"))).collect(),
+            guarnicion_requerida: por_niveles(b, "guarnicionRequerida"),
+            agravios: ReglasAgravios {
+                duracion: num(b, "agravios.minutos") as Instante * MS_POR_MINUTO,
+                saqueo: puntos("agravios.saqueo"),
+                saqueos_maximo: puntos("agravios.saqueosMaximo"),
+                caravana_destruida: puntos("agravios.caravanaDestruida"),
+                caravana_saqueada: puntos("agravios.caravanaSaqueada"),
+                caravanas_maximo: puntos("agravios.caravanasMaximo"),
+            },
+            sin_gobernador: puntos("sinGobernador"),
+            tesoro_vacio: puntos("tesoroVacio"),
+            tesoro_lleno: puntos("tesoroLleno"),
+            tesoro_lleno_desde: ppm(num(b, "tesoroLlenoDesde")),
+            sin_guarnicion: por_niveles(b, "sinGuarnicion"),
+            vasallaje: puntos("vasallaje"),
+            muralla_completa: puntos("murallaCompleta"),
+            sin_muralla: por_niveles(b, "sinMuralla"),
+            imperio_por_escala: puntos("imperioPorEscala"),
+            imperio_maximo: puntos("imperioMaximo"),
+            capital: puntos("capital"),
             cesta: b["cesta"]
                 .as_array()
                 .expect("ORDEN_PUBLICO.cesta")
@@ -282,11 +341,7 @@ impl ReglasOrden {
             ocupacion_puntos: puntos("incidentes.ocupacionPuntos"),
             rebeldes: ReglasRebeldes { pueblo_o_aldea: poder_rebelde(b, "puebloOAldea"), atalaya: poder_rebelde(b, "atalaya"), plaza_por_nivel: puntos("rebeldes.poderDePlazaPorNivel") },
             levantamiento: ReglasLevantamiento {
-                colapso: num(b, "levantamiento.colapsoMinutos") as Instante * MS_POR_MINUTO,
-                campamentos: num(b, "levantamiento.campamentos") as u32,
                 aviso: num(b, "levantamiento.avisoMinutos") as Instante * MS_POR_MINUTO,
-                cancela_desde: puntos("levantamiento.cancelaDesde"),
-                cancela_con_menos_de: num(b, "levantamiento.cancelaConMenosDe") as u32,
                 calma: num(b, "levantamiento.calmaMinutos") as Instante * MS_POR_MINUTO,
             },
             tomada: ReglasTomada {
@@ -356,7 +411,7 @@ impl ReglasOrden {
     }
 
     pub fn guarnicion_requerida(&self, nivel: u32) -> Mil {
-        self.guarnicion_requerida[(nivel.max(1) as usize).min(self.guarnicion_requerida.len()) - 1]
+        del_nivel(&self.guarnicion_requerida, nivel)
     }
 
     fn cesta_hasta(&self, nivel: u32) -> impl Iterator<Item = (Recurso, Mil)> + '_ {
@@ -392,6 +447,16 @@ impl ReglasOrden {
                 (CAMPAMENTOS.to_string(), (Mil::from(s.campamentos) * self.campamento_puntos).max(self.campamentos_maximo)),
                 (RESISTENCIAS.to_string(), Mil::from(s.resistencias) * self.resistencia_puntos),
                 (OCUPACIONES.to_string(), Mil::from(s.ocupaciones) * self.ocupacion_puntos),
+                ("saqueos".to_string(), (Mil::from(s.saqueos) * self.agravios.saqueo).max(self.agravios.saqueos_maximo)),
+                ("caravanas".to_string(), (Mil::from(s.caravanas_destruidas) * self.agravios.caravana_destruida + Mil::from(s.caravanas_saqueadas) * self.agravios.caravana_saqueada).max(self.agravios.caravanas_maximo)),
+                ("sin_gobernador".to_string(), si(s.sin_gobernador, self.sin_gobernador)),
+                ("tesoro_vacio".to_string(), si(s.tesoro_vacio, self.tesoro_vacio)),
+                ("tesoro_lleno".to_string(), si(s.tesoro_lleno, self.tesoro_lleno)),
+                ("sin_guarnicion".to_string(), si(s.guarnicion == 0, del_nivel(&self.sin_guarnicion, s.nivel))),
+                ("vasallaje".to_string(), si(s.vasalla, self.vasallaje)),
+                ("muralla".to_string(), if s.muralla { self.muralla_completa } else { del_nivel(&self.sin_muralla, s.nivel) }),
+                ("imperio".to_string(), por(self.imperio_por_escala, s.lejania).max(self.imperio_maximo)),
+                ("capital".to_string(), si(s.capital, self.capital)),
             ])
             .filter(|&(_, puntos)| puntos != 0)
             .collect();
@@ -419,6 +484,16 @@ pub struct Situacion<'a> {
     pub campamentos: u32,
     pub resistencias: u32,
     pub ocupaciones: u32,
+    pub saqueos: u32,
+    pub caravanas_destruidas: u32,
+    pub caravanas_saqueadas: u32,
+    pub sin_gobernador: bool,
+    pub tesoro_vacio: bool,
+    pub tesoro_lleno: bool,
+    pub vasalla: bool,
+    pub muralla: bool,
+    pub lejania: i64,
+    pub capital: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -505,6 +580,9 @@ impl Asentamiento {
 
     pub(crate) fn avanzar_orden(&mut self, t: Instante, r: &Reglas, x: &Exterior) {
         let (ro, a) = (&r.orden, &r.poblacion.alimentaria);
+        self.agravios.retain(|&(_, en)| t - en < ro.agravios.duracion);
+        let agravios = |que: Agravio| self.agravios.iter().filter(|&&(g, _)| g == que).count() as u32;
+        let tesoro_lleno = self.edificios.activos(Tipo::Tesoro) > 0 && self.almacen.cantidad(Recurso::Oro) >= por(self.almacen.capacidad(Recurso::Oro), ro.tesoro_lleno_desde);
         let alimentario = self.poblacion.estado(a);
         self.orden.minutos_bien = if alimentario == EstadoAlimentario::Bien { (self.orden.minutos_bien + 1).min(ro.abundancia_minutos) } else { 0 };
         let calculo = ro.calcular(&Situacion {
@@ -523,6 +601,16 @@ impl Asentamiento {
             campamentos: x.campamentos,
             resistencias: self.pueblos.iter().filter(|p| matches!(p.incidente, Some(Incidente::Resistencia { .. }))).count() as u32,
             ocupaciones: (self.pueblos.iter().filter(|p| p.ocupado()).count() + self.avanzadas.iter().filter(|v| v.ocupada()).count()) as u32,
+            saqueos: agravios(Agravio::Saqueo),
+            caravanas_destruidas: agravios(Agravio::CaravanaDestruida),
+            caravanas_saqueadas: agravios(Agravio::CaravanaSaqueada),
+            sin_gobernador: x.sin_gobernador,
+            tesoro_vacio: self.tesoro_vacio,
+            tesoro_lleno,
+            vasalla: x.vasalla,
+            muralla: recintos::muralla_completa(&self.recintos),
+            lejania: razon(x.distancia_capital, r.mantenimiento.escala_distancia),
+            capital: x.es_capital,
         });
         let efectivo = self.orden.efectivo;
         self.orden.efectivo = if calculo.objetivo < efectivo { (efectivo - ro.deterioro_por_minuto).max(calculo.objetivo) } else { (efectivo + ro.recuperacion_por_minuto).min(calculo.objetivo) };
@@ -545,7 +633,7 @@ mod pruebas {
     }
 
     fn base<'a>(p: &'a Politicas) -> Situacion<'a> {
-        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, retoma: false, bonanza: false, fiesta: 0, aedas: 0, guarnicion: 0, nivel: 1, cesta: 0, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0 }
+        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, retoma: false, bonanza: false, fiesta: 0, aedas: 0, guarnicion: 0, nivel: 1, cesta: 0, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0, saqueos: 0, caravanas_destruidas: 0, caravanas_saqueadas: 0, sin_gobernador: false, tesoro_vacio: false, tesoro_lleno: false, vasalla: false, muralla: false, lejania: 0, capital: false }
     }
 
     fn objetivo(s: &Situacion) -> Mil {
@@ -555,8 +643,8 @@ mod pruebas {
     #[test]
     fn las_reglas_cargan_en_milesimas_y_ppm() {
         let r = Reglas::cargar().orden;
-        assert_eq!((r.inicial, r.base, r.deterioro_por_minuto, r.recuperacion_por_minuto), (30_000, 30_000, 100, 50));
-        assert_eq!((r.hambre, r.maximo_alimentario), ([0, -10_000, -25_000, -45_000, -70_000], [100_000, 60_000, 20_000, -20_000, -50_000]));
+        assert_eq!((r.inicial, r.base, r.deterioro_por_minuto, r.recuperacion_por_minuto), (30_000, 30_000, 200, 100));
+        assert_eq!((r.hambre, r.maximo_alimentario), ([0, -20_000, -40_000, -65_000, -100_000], [100_000, 40_000, 0, -50_000, -100_000]));
         assert_eq!(r.guarnicion_requerida, vec![0, 45_000, 90_000, 180_000, 270_000]);
         assert_eq!((r.estados[0].factor_produccion, r.estados[0].factor_demografico, r.estados[7].desde), (1_100_000, 1_150_000, -100_000));
         assert_eq!((r.conquista_minimo, r.conquista_maximo, r.abundancia_minutos), (-40_000, 30_000, 1440));
@@ -573,15 +661,15 @@ mod pruebas {
             ("sana 24 h con guarnición completa", objetivo(&completa), 70_000),
             ("con Bonanza y Plazas Mayores", objetivo(&Situacion { bonanza: true, politicas: &mayores, ..completa }), 90_000),
             ("todo a favor", objetivo(&Situacion { bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 100_000),
-            ("Austeridad (hambre leve)", objetivo(&Situacion { alimentario: Leve, ..base(&ninguna) }), 20_000),
-            ("leve, todo a favor: tope +60", objetivo(&Situacion { alimentario: Leve, bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 60_000),
-            ("Racionamiento (moderada)", objetivo(&Situacion { alimentario: Moderada, ..base(&ninguna) }), 5_000),
-            ("moderada, todo a favor: tope +20", objetivo(&Situacion { alimentario: Moderada, bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 20_000),
-            ("moderada y Presión Fiscal", objetivo(&Situacion { alimentario: Moderada, ..base(&fiscal) }), -15_000),
-            ("grave (tope −20)", objetivo(&Situacion { alimentario: Grave, ..base(&ninguna) }), -20_000),
-            ("hambruna (tope −50)", objetivo(&Situacion { alimentario: Hambruna, ..base(&ninguna) }), -50_000),
-            ("hambruna y Presión Fiscal", objetivo(&Situacion { alimentario: Hambruna, ..base(&fiscal) }), -60_000),
-            ("hambruna, Presión Fiscal y Plazas Mayores", objetivo(&Situacion { alimentario: Hambruna, ..base(&ambas) }), -50_000),
+            ("Austeridad (hambre leve)", objetivo(&Situacion { alimentario: Leve, ..base(&ninguna) }), 10_000),
+            ("leve, todo a favor: tope +40", objetivo(&Situacion { alimentario: Leve, bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 40_000),
+            ("Racionamiento (moderada)", objetivo(&Situacion { alimentario: Moderada, ..base(&ninguna) }), -10_000),
+            ("moderada, todo a favor: tope 0", objetivo(&Situacion { alimentario: Moderada, bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 0),
+            ("moderada y Presión Fiscal", objetivo(&Situacion { alimentario: Moderada, ..base(&fiscal) }), -30_000),
+            ("grave (tope −50)", objetivo(&Situacion { alimentario: Grave, ..base(&ninguna) }), -50_000),
+            ("hambruna (tope −100)", objetivo(&Situacion { alimentario: Hambruna, ..base(&ninguna) }), -100_000),
+            ("hambruna y Presión Fiscal", objetivo(&Situacion { alimentario: Hambruna, ..base(&fiscal) }), -100_000),
+            ("hambruna, todo a favor: apagado", objetivo(&Situacion { alimentario: Hambruna, bonanza: true, politicas: &ambas, aedas: 3, ..completa }), -100_000),
         ];
         for (nombre, sale, debe) in casos {
             assert_eq!(sale, debe, "{nombre}");
@@ -593,13 +681,78 @@ mod pruebas {
         let p = activas(&["presion_fiscal", "plazas_mayores"]);
         let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Leve, degradada: true, conquista: true, aedas: 2, ..base(&p) });
         let ids: Vec<(&str, Mil)> = c.factores.iter().map(|(i, n)| (i.as_str(), *n)).collect();
-        assert_eq!(ids, [("hambre", -10_000), ("politica:plazas_mayores", 10_000), ("politica:presion_fiscal", -20_000), ("mantenimiento", -25_000), ("conquista", -30_000), ("aedas", 10_000)]);
-        assert_eq!((c.estructural, c.objetivo), (-35_000, -35_000));
+        assert_eq!(ids, [("hambre", -20_000), ("politica:plazas_mayores", 10_000), ("politica:presion_fiscal", -20_000), ("mantenimiento", -25_000), ("conquista", -30_000), ("aedas", 10_000)]);
+        assert_eq!((c.estructural, c.objetivo), (-45_000, -45_000));
         let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Moderada, ..base(&p) });
-        assert_eq!((c.estructural, c.objetivo), (-5_000, -5_000));
+        assert_eq!((c.estructural, c.objetivo), (-20_000, -20_000));
         let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Hambruna, ..base(&activas(&[])) });
-        assert_eq!((c.estructural, c.objetivo), (-40_000, -50_000));
+        assert_eq!((c.estructural, c.objetivo), (-70_000, -100_000));
         assert!(Reglas::cargar().orden.calcular(&base(&activas(&[]))).factores.is_empty());
+    }
+
+    #[test]
+    fn cada_factor_nuevo_puntua_con_su_id_y_sus_topes() {
+        let r = Reglas::cargar().orden;
+        let p = activas(&[]);
+        let b = || base(&p);
+        let de = |s: Situacion| r.calcular(&s).factores.into_iter().map(|(id, n)| (id, n / 1000)).collect::<Vec<_>>();
+        let solo = |id: &str, n: i64| if n == 0 { vec![] } else { vec![(id.to_string(), n)] };
+        for (n, puntos) in [(1, -10), (3, -30), (5, -30)] {
+            assert_eq!(de(Situacion { saqueos: n, ..b() }), solo("saqueos", puntos), "{n} saqueos");
+        }
+        for (d, s, puntos) in [(1, 0, -10), (0, 1, -5), (1, 1, -15), (2, 2, -15)] {
+            assert_eq!(de(Situacion { caravanas_destruidas: d, caravanas_saqueadas: s, ..b() }), solo("caravanas", puntos), "{d} destruidas y {s} saqueadas");
+        }
+        assert_eq!(de(Situacion { sin_gobernador: true, ..b() }), solo("sin_gobernador", -15));
+        assert_eq!(de(Situacion { tesoro_vacio: true, ..b() }), solo("tesoro_vacio", -15));
+        assert_eq!(de(Situacion { tesoro_lleno: true, ..b() }), solo("tesoro_lleno", 10));
+        assert_eq!(de(Situacion { vasalla: true, ..b() }), solo("vasallaje", -10));
+        assert_eq!(de(Situacion { capital: true, ..b() }), solo("capital", 10));
+        assert_eq!(de(Situacion { nivel: 2, ..b() }), solo("sin_guarnicion", -10));
+        assert_eq!(de(Situacion { muralla: true, ..b() }), solo("muralla", 10));
+        for (nivel, puntos) in [(2, 0), (3, -5), (4, -10), (5, -15)] {
+            let mut sale = de(Situacion { nivel, guarnicion: 1, ..b() });
+            sale.retain(|f| f.0 == "muralla");
+            assert_eq!(sale, solo("muralla", puntos), "sin muralla en el nivel {nivel}");
+        }
+        for (lejania, puntos) in [(0, 0), (UNO, -2), (2 * UNO, -4), (10 * UNO, -15)] {
+            assert_eq!(de(Situacion { lejania, ..b() }), solo("imperio", puntos), "lejanía {lejania}");
+        }
+    }
+
+    #[test]
+    fn la_plaza_lee_sus_agravios_su_tesoro_y_su_lugar_en_la_faccion() {
+        use crate::catalogo::Tipo;
+        use crate::edificio::{Edificio, Estado};
+        let r = Reglas::cargar();
+        let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
+        let mut a = plaza(&r);
+        let mut x = exterior(&r, &mut mundo, &mut sitios);
+        (x.sin_gobernador, x.vasalla, x.es_capital, x.distancia_capital) = (true, true, true, 2 * r.mantenimiento.escala_distancia);
+        let ids = |a: &Asentamiento| a.orden.calculo.factores.iter().map(|f| f.0.clone()).collect::<Vec<_>>();
+        let fin = r.orden.agravios.duracion;
+        a.agravios = vec![(Agravio::Saqueo, 0)];
+        a.edificios.push(Edificio::nuevo(90, Tipo::Tesoro, Estado::Activo));
+        let lleno = por(a.almacen.capacidad(Recurso::Oro), r.orden.tesoro_lleno_desde);
+        a.almacen.poner(Recurso::Oro, lleno);
+        a.avanzar_orden(fin - 1, &r, &x);
+        assert_eq!(ids(&a), ["saqueos", "sin_gobernador", "tesoro_lleno", "vasallaje", "imperio", "capital"]);
+        a.almacen.poner(Recurso::Oro, lleno - 1);
+        a.avanzar_orden(fin, &r, &x);
+        assert_eq!(ids(&a), ["sin_gobernador", "vasallaje", "imperio", "capital"]);
+        assert!(a.agravios.is_empty(), "a las 12 h se borra del registro");
+
+        let t = r.mantenimiento.gracia_minutos * MS_POR_MINUTO;
+        a.almacen.poner(Recurso::Oro, 0);
+        a.avanzar_minuto(t - MS_POR_MINUTO, &mut x);
+        assert!(!a.tesoro_vacio, "en la gracia no se debe nada");
+        a.avanzar_minuto(t, &mut x);
+        assert!(a.tesoro_vacio && !ids(&a).contains(&"tesoro_vacio".to_string()), "se apunta y lo lee el minuto siguiente");
+        a.avanzar_minuto(t + MS_POR_MINUTO, &mut x);
+        assert!(ids(&a).contains(&"tesoro_vacio".to_string()));
+        let mut b = plaza(&r);
+        b.avanzar_minuto(t, &mut x);
+        assert!(!b.tesoro_vacio, "sin oro y sin deber nada no cuenta");
     }
 
     #[test]
@@ -615,11 +768,11 @@ mod pruebas {
         let g = |nivel, guarnicion| Reglas::cargar().orden.calcular(&Situacion { nivel, guarnicion, ..base(&p) });
         assert_eq!(g(2, 22_500).objetivo, 45_000, "la mitad de 45");
         assert_eq!(g(2, 1_000).objetivo, 30_000 + 667, "30 × 1/45 = 0,667");
-        assert_eq!(g(3, 200_000).objetivo, 60_000, "el exceso no suma");
-        assert_eq!(g(5, 135_000).objetivo, 45_000);
+        assert_eq!(g(3, 200_000).objetivo, 55_000, "el exceso no suma; sin muralla resta 5");
+        assert_eq!(g(5, 135_000).objetivo, 30_000);
         assert_eq!(g(1, 500_000).objetivo, 30_000, "nivel 1: sin bonus");
         let c = g(4, 90_000);
-        assert_eq!((c.guarnicion, c.requerida, c.objetivo), (90_000, 180_000, 45_000));
+        assert_eq!((c.guarnicion, c.requerida, c.objetivo), (90_000, 180_000, 35_000));
     }
 
     #[test]
@@ -664,8 +817,8 @@ mod pruebas {
             assert_eq!(c.factores, vec![("campamentos".to_string(), puntos)], "{n} campamentos");
             assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (30_000 + puntos, 30_000 + puntos, 30_000));
         }
-        let c = con(6, Hambruna);
-        assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (-70_000, -70_000, -50_000));
+        let c = con(6, Moderada);
+        assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (-40_000, -40_000, -10_000));
         let con_todo = r.calcular(&Situacion { campamentos: 6, alimentario: Hambruna, politicas: &activas(&["presion_fiscal"]), degradada: true, conquista: true, ..base(&p) });
         assert_eq!((con_todo.estructural, con_todo.sin_incidentes), (-100_000, -100_000));
     }
@@ -680,8 +833,8 @@ mod pruebas {
         assert_eq!((c.factores, c.objetivo, c.estructural, c.sin_incidentes), (vec![("resistencias".to_string(), -10_000)], 20_000, 20_000, 30_000));
         let c = con(0, 3, Bien);
         assert_eq!((c.factores, c.objetivo, c.estructural, c.sin_incidentes), (vec![("ocupaciones".to_string(), -30_000)], 0, 0, 30_000));
-        let c = r.calcular(&Situacion { campamentos: 2, resistencias: 1, ocupaciones: 1, alimentario: Hambruna, ..base(&p) });
-        assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (-65_000, -65_000, -50_000));
+        let c = r.calcular(&Situacion { campamentos: 2, resistencias: 1, ocupaciones: 1, alimentario: Moderada, ..base(&p) });
+        assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (-35_000, -35_000, -10_000));
     }
 
     #[test]
@@ -699,14 +852,14 @@ mod pruebas {
         a.iniciar_avanzada(&r, 4, base::Punto::new(4_000, 0), &mut vec![]).unwrap();
         let x = exterior(&r, &mut mundo, &mut sitios);
         a.avanzar_orden(0, &r, &x);
-        assert!(a.orden.calculo.factores.is_empty());
+        assert_eq!(a.orden.calculo.factores, [("sin_guarnicion".to_string(), -10_000)]);
         a.pueblos[0].incidente = Some(Incidente::Resistencia { desde: 0 });
         a.pueblos[1].incidente = Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 2 });
         a.avanzadas[0].incidente = Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 2 });
         a.avanzar_orden(0, &r, &x);
         let c = &a.orden.calculo;
-        assert_eq!(c.factores, vec![("resistencias".to_string(), -5_000), ("ocupaciones".to_string(), -20_000)]);
-        assert_eq!((c.objetivo, c.sin_incidentes), (5_000, 30_000));
+        assert_eq!(c.factores, vec![("resistencias".to_string(), -5_000), ("ocupaciones".to_string(), -20_000), ("sin_guarnicion".to_string(), -10_000)]);
+        assert_eq!((c.objetivo, c.sin_incidentes), (-5_000, 20_000));
     }
 
     struct SinMundo;
@@ -730,7 +883,9 @@ mod pruebas {
             nivel_faccion: 1,
             maravilla_desbloqueada: false,
             estatuas_permitidas: 0,
-            es_capital: true,
+            es_capital: false,
+            sin_gobernador: false,
+            vasalla: false,
             faccion_tiene_gran_fundicion: false,
             ciudadanos: 1,
             distancia_capital: 0,
@@ -760,7 +915,7 @@ mod pruebas {
     }
 
     #[test]
-    fn el_efectivo_baja_6_puntos_por_hora_sube_3_y_no_pasa_el_objetivo() {
+    fn el_efectivo_baja_12_puntos_por_hora_sube_6_y_no_pasa_el_objetivo() {
         let r = Reglas::cargar();
         let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
         let mut a = plaza(&r);
@@ -769,17 +924,17 @@ mod pruebas {
         for _ in 0..60 {
             a.avanzar_orden(0, &r, &x);
         }
-        assert_eq!((a.orden.efectivo, a.orden.calculo.objetivo, a.orden.minutos_bien), (24_000, -50_000, 0));
-        a.orden.efectivo = -49_950;
+        assert_eq!((a.orden.efectivo, a.orden.calculo.objetivo, a.orden.minutos_bien), (18_000, -100_000, 0));
+        a.orden.efectivo = -99_950;
         a.avanzar_orden(0, &r, &x);
-        assert_eq!(a.orden.efectivo, -50_000);
+        assert_eq!(a.orden.efectivo, -100_000);
         a.poblacion.historial.clear();
         a.avanzar_orden(0, &r, &x);
-        assert_eq!((a.orden.efectivo, a.orden.minutos_bien), (-49_950, 1));
+        assert_eq!((a.orden.efectivo, a.orden.minutos_bien), (-99_900, 1));
         for _ in 0..59 {
             a.avanzar_orden(0, &r, &x);
         }
-        assert_eq!(a.orden.efectivo, -47_000);
+        assert_eq!(a.orden.efectivo, -94_000);
         a.orden.efectivo = 29_970;
         a.avanzar_orden(0, &r, &x);
         assert_eq!(a.orden.efectivo, 30_000);
@@ -803,7 +958,7 @@ mod pruebas {
         assert_eq!(a.orden.minutos_bien, 1440, "se queda en el tope");
         a.poblacion.historial = vec![(900, 1_000); 15];
         a.avanzar_orden(0, &r, &x);
-        assert_eq!((a.orden.minutos_bien, a.orden.calculo.objetivo), (0, 20_000), "cobertura del 90 %: leve");
+        assert_eq!((a.orden.minutos_bien, a.orden.calculo.objetivo), (0, 10_000), "cobertura del 90 %: leve");
     }
 
     #[test]
@@ -828,10 +983,10 @@ mod pruebas {
         a.nivel = 2;
         a.medidor.nivel_actual = 2;
         a.avanzar_orden(0, &r, &x);
-        assert_eq!(a.orden.calculo.factores, [("cesta".to_string(), -10_000)], "sin carne: −10");
+        assert_eq!(a.orden.calculo.factores, [("cesta".to_string(), -10_000), ("sin_guarnicion".to_string(), -10_000)], "sin carne: −10");
         a.poblacion.cesta = vec![(Recurso::Carne, 1_000, UNO)];
         a.avanzar_orden(0, &r, &x);
-        assert!(a.orden.calculo.factores.is_empty());
+        assert_eq!(a.orden.calculo.factores, [("sin_guarnicion".to_string(), -10_000)]);
     }
 
     #[test]
@@ -1032,6 +1187,7 @@ mod pruebas {
     fn la_fiesta_es_un_factor_mas_del_orden_mientras_dura_y_el_orden_sube_a_su_ritmo() {
         let mut r = Reglas::cargar();
         r.orden.cesta.clear();
+        (r.orden.sin_muralla, r.orden.sin_guarnicion) = (vec![0], vec![0]);
         let (mut mundo, mut sitios) = (SinMundo, crate::asentamiento::SitiosLibres);
         let (mut a, x) = (plaza_de_fiestas(&r, 4), exterior(&r, &mut mundo, &mut sitios));
         let dia = 24 * 60 * MS_POR_MINUTO;
@@ -1040,7 +1196,7 @@ mod pruebas {
         a.celebrar_fiesta(&r, 0, Fiesta::Juegos).unwrap();
         a.avanzar_orden(0, &r, &x);
         assert_eq!(a.orden.calculo.factores, vec![("fiesta".to_string(), 30_000)]);
-        assert_eq!((a.orden.calculo.objetivo, a.orden.efectivo), (60_000, 30_050), "el objetivo sube 30 puntos y el efectivo, a 3 por hora");
+        assert_eq!((a.orden.calculo.objetivo, a.orden.efectivo), (60_000, 30_100), "el objetivo sube 30 puntos y el efectivo, a 6 por hora");
         a.avanzar_orden(dia - 1, &r, &x);
         assert_eq!(a.orden.calculo.factores.len(), 1, "hasta el último instante");
         a.avanzar_orden(dia, &r, &x);

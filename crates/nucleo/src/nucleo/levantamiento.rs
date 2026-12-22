@@ -2,23 +2,18 @@ use super::combates::{DefensoresDeDentro, Tropa};
 use super::contratos::puerta::Desenlace;
 use super::*;
 use crate::estado_combate::PlazosDeLevantamiento;
+use asentamiento::orden::Agravio;
 use combate::bandidos::resolver_ataque_fijo;
 use combate::ciclo::{Batalla, Contexto};
 use combate::resolucion::Bando;
 use militar::escuadra::Escuadra;
 
 pub(super) mod causa {
-    pub const ORDEN_RECUPERADO: i64 = 0;
-    pub const POCOS_CAMPAMENTOS: i64 = 1;
     pub const CONQUISTA: i64 = 2;
     pub const RUINA: i64 = 3;
 }
 
 impl Nucleo {
-    fn batalla_de_levantamiento(&self, plaza: u64) -> bool {
-        self.batallas_activas().any(|b| matches!(b.ticket.contexto, Contexto::Levantamiento { asentamiento, .. } if u64::from(asentamiento) == plaza))
-    }
-
     pub(super) fn sincronizar_levantamiento(&mut self, plaza: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
         if a.economia.tomada.is_some() {
@@ -27,22 +22,14 @@ impl Nucleo {
         }
         let ro = &self.estado.reglas.economia.datos.orden;
         let l = ro.levantamiento;
-        let (efectivo, protegida) = (a.economia.orden.efectivo, combate::conquista::esta_protegida(a.protegida_hasta, t));
-        let (faccion, punto, en_colapso) = (a.faccion, a.posicion, ro.estado(efectivo).id == "colapso");
+        let (faccion, punto, en_colapso) = (a.faccion, a.posicion, ro.estado(a.economia.orden.efectivo).id == "colapso");
+        let recien_conquistada = a.conquistada_hasta.is_some_and(|h| t < h);
         let Some(antes) = self.estado.combate.levantamientos.get(&plaza).cloned().or_else(|| en_colapso.then(PlazosDeLevantamiento::default)) else { return };
-        let campamentos = self.descontentos_de(plaza).count() as u32;
         let mut d = antes.clone();
         d.en_calma_hasta = d.en_calma_hasta.filter(|&h| t < h);
-        d.convoca_en = (en_colapso && d.batalla_en.is_none()).then(|| d.convoca_en.unwrap_or(t + l.colapso));
-        let mut aviso = None;
-        if d.batalla_en.is_some() {
-            if !self.batalla_de_levantamiento(plaza) && (efectivo >= l.cancela_desde || campamentos < l.cancela_con_menos_de) {
-                d.batalla_en = None;
-                aviso = Some(("orden.levantamiento_cancelado", ("causa", if efectivo >= l.cancela_desde { causa::ORDEN_RECUPERADO } else { causa::POCOS_CAMPAMENTOS })));
-            }
-        } else if d.convoca_en.is_some_and(|c| t >= c) && campamentos >= l.campamentos && !protegida && d.en_calma_hasta.is_none() {
-            (d.batalla_en, d.convoca_en) = (Some(t + l.aviso), None);
-            aviso = Some(("orden.levantamiento_convocado", ("batallaEn", t + l.aviso)));
+        let convoca = en_colapso && d.batalla_en.is_none() && !recien_conquistada && d.en_calma_hasta.is_none();
+        if convoca {
+            d.batalla_en = Some(t + l.aviso);
         }
         if d == PlazosDeLevantamiento::default() {
             self.estado.combate.levantamientos.remove(&plaza);
@@ -52,11 +39,46 @@ impl Nucleo {
         if antes.batalla_en != d.batalla_en {
             self.tr.tocar(Clase::Asentamiento, plaza);
         }
-        if let Some((codigo, dato)) = aviso {
-            self.avisar_a_la_duena(t, codigo, plaza, punto, faccion, vec![("plaza", plaza as i64), dato]);
+        if convoca {
+            self.avisar_a_la_duena(t, "orden.levantamiento_convocado", plaza, punto, faccion, vec![("plaza", plaza as i64), ("batallaEn", t + l.aviso)]);
         }
         if d.batalla_en.is_some_and(|en| t >= en) && !self.bloqueos().asentamientos.contains(&(plaza as u32)) {
             self.abrir_levantamiento(plaza, t);
+        }
+    }
+
+    pub(super) fn sofocar_levantamiento(&mut self, t: Instante, p: &Peticion, heroe: u64, plaza: u64) -> Result<Vec<u64>, Respuesta> {
+        let v = self.estado.version;
+        let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
+        self.autorizar_heroe(p, heroe, false)?;
+        let faccion = self.plaza_o_rechazo(plaza)?.faccion;
+        let id = u32::try_from(plaza).expect("plaza existente");
+        let h = self.heroe(heroe).expect("autorizado");
+        if h.faccion != Some(faccion) {
+            return Err(rechazo(rechazos::ORDEN_NO_ES_TUYA, "solo la Facción dueña sofoca un levantamiento"));
+        }
+        if h.heroe.presencia.ubicacion != militar::presencia::Ubicacion::Asentamiento(id) {
+            return Err(rechazo(rechazos::NO_AUTORIZADO, "hay que estar dentro de la plaza"));
+        }
+        if !self.levantamiento_convocado(plaza) {
+            return Err(rechazo(rechazos::ORDEN_SIN_LEVANTAMIENTO, "esa plaza no tiene un levantamiento convocado"));
+        }
+        if self.bloqueos().asentamientos.contains(&id) {
+            return Err(rechazo(rechazos::BATALLA_BLOQUEADO, "esa plaza ya está en una batalla"));
+        }
+        if !hay_alguien(&self.defensa_de_plaza(plaza, t)) {
+            return Err(rechazo(rechazos::ORDEN_SIN_DEFENSORES, "no hay nadie que defienda: abrirla sería perder la plaza sin luchar"));
+        }
+        self.estado.combate.levantamientos.entry(plaza).or_default().batalla_en = Some(t);
+        self.tr.tocar(Clase::Asentamiento, plaza);
+        self.abrir_levantamiento(plaza, t);
+        Ok(vec![])
+    }
+
+    pub(super) fn agraviar(&mut self, plaza: u64, agravio: Agravio, t: Instante) {
+        if let Some(a) = self.estado.asentamientos.get_mut(&plaza) {
+            a.economia.agravios.push((agravio, t));
+            self.tr.tocar(Clase::Asentamiento, plaza);
         }
     }
 

@@ -1396,6 +1396,10 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
+            Comando::SofocarLevantamiento { heroe, asentamiento } => match self.sofocar_levantamiento(t, p, *heroe, *asentamiento) {
+                Ok(ids) => creadas.extend(ids),
+                Err(r) => return r,
+            },
             Comando::RecuperarEstructura { heroe, objetivo } => match self.recuperar_estructura(t, p, *heroe, *objetivo) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,

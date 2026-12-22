@@ -1557,6 +1557,13 @@ message OrdenDepositarEnAvanzada {
   sint64 cantidad = 4;
 }
 
+// Abre ya la batalla del levantamiento convocado de la plaza (Orden_Publico §9.1). El héroe es de la Facción dueña y está dentro.
+// Rechazos: `orden.no_es_tuya`, `no_autorizado`, `orden.sin_levantamiento`, `batalla.bloqueado`, `orden.sin_defensores`.
+message OrdenSofocarLevantamiento {
+  string heroe_id = 1;
+  string asentamiento_id = 2;
+}
+
 // Destruye el recurso elegido sin transferirlo a un almacén. Exige confirmación.
 message OrdenDesechar {
   string heroe_id = 1;
@@ -1863,6 +1870,7 @@ message Orden {
     OrdenQuitarAmistad quitar_amistad = 267;
     OrdenBloquear bloquear = 268;
     OrdenDesechar desechar = 270;
+    OrdenSofocarLevantamiento sofocar_levantamiento = 271;
     OrdenDesbloquear desbloquear = 269;
   }
   reserved 146;

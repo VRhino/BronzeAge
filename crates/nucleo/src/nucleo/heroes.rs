@@ -994,6 +994,7 @@ impl Nucleo {
         let pagado = a.economia.almacen.consumir(Recurso::Oro, sueldo);
         a.economia.tendencia.almacen[Recurso::Oro.indice()] -= pagado;
         a.economia.tendencia.consumido[Recurso::Oro.indice()] += pagado;
+        a.economia.tesoro_vacio |= pagado < sueldo;
         let necesidad = razon(racion, saciedad);
         a.economia.tendencia.necesidad_guarnicion = necesidad;
         let mut consumido = 0;

@@ -1131,6 +1131,12 @@ impl Peticion {
                 w.u64(*asentamiento);
                 w.u8(*fiesta as u8);
             }
+            Comando::SofocarLevantamiento { heroe, asentamiento } => {
+                w.u8(EXTENDIDO);
+                w.u8(79);
+                w.u64(*heroe);
+                w.u64(*asentamiento);
+            }
             Comando::InvitarAGrupo { heroe, nombre } => {
                 w.u8(EXTENDIDO);
                 w.u8(66);
@@ -2023,6 +2029,7 @@ impl Peticion {
                 74 => Comando::ResponderAmistad { heroe: r.u64()?, de: r.u64()?, si: r.bool()? },
                 75 => Comando::QuitarAmistad { heroe: r.u64()?, otro: r.u64()? },
                 76 => Comando::Bloquear { heroe: r.u64()?, nombre: r.texto()? },
+                79 => Comando::SofocarLevantamiento { heroe: r.u64()?, asentamiento: r.u64()? },
                 78 => Comando::Desechar { heroe: r.u64()?, caravana: r.opt_u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.opt_i64()? },
                 77 => Comando::Desbloquear { heroe: r.u64()?, otro: r.u64()? },
                 65 => Comando::CelebrarFiesta { asentamiento: r.u64()?, fiesta: *Fiesta::TODAS.get(r.u8()? as usize).ok_or(ErrorFormato("fiesta desconocida"))? },

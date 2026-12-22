@@ -758,6 +758,7 @@ impl Nucleo {
         }
         let nuevo = regla::tras_ataque(&cr, etapa, antes, t, true);
         if nuevo != antes {
+            self.agraviar(madre, asentamiento::orden::Agravio::Saqueo, t);
             self.vaciar_lugar(t, Ubicacion::Avanzada(x), posicion, madre, if nuevo == EstadoAvanzada::Destruida { MOTIVO_DESTRUIDO } else { MOTIVO_RUINA });
             self.liberar_guarnicion_de_jugadores(x, true);
             match nuevo {

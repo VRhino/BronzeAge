@@ -4,7 +4,7 @@ use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, Etapa, Obra, T
 use asentamiento::catalogo::{Tipo, TIPOS};
 use asentamiento::edificio::{Edificio, Estado, Fuente, Mejora};
 use asentamiento::mantenimiento::Medidor;
-use asentamiento::orden::{Calculo, Fiesta, Incidente, Orden};
+use asentamiento::orden::{Agravio, Calculo, Fiesta, Incidente, Orden};
 use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::politicas::Activa;
 use asentamiento::pueblos::{Cultivo, EstadoPueblo, IngresoAcarreo, Pueblo, Rebano, Sitio};
@@ -295,6 +295,8 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         retomada_hasta,
         ultima_fiesta,
         tesoro_sin_saqueo_hasta,
+        tesoro_vacio,
+        agravios,
         completados_pendientes,
         destruido,
         ultimo_minuto,
@@ -439,6 +441,12 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         w.i64(*desde);
     }
     w.opt_i64(*tesoro_sin_saqueo_hasta);
+    w.bool(*tesoro_vacio);
+    w.u64(agravios.len() as u64);
+    for &(agravio, en) in agravios {
+        w.u8(agravio as u8);
+        w.i64(en);
+    }
     w.u32(*completados_pendientes);
     w.bool(*destruido);
     w.i64(*ultimo_minuto);
@@ -539,6 +547,11 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
     let retomada_hasta = r.opt_i64()?;
     let ultima_fiesta = if r.bool()? { Some((*Fiesta::TODAS.get(r.u8()? as usize).ok_or(ErrorFormato("fiesta desconocida"))?, r.i64()?)) } else { None };
     let tesoro_sin_saqueo_hasta = r.opt_i64()?;
+    let tesoro_vacio = r.bool()?;
+    let mut agravios = Vec::new();
+    for _ in 0..r.cuenta()? {
+        agravios.push((*Agravio::TODOS.get(r.u8()? as usize).ok_or(ErrorFormato("agravio desconocido"))?, r.i64()?));
+    }
     Ok(Asentamiento {
         fundado_en,
         nivel,
@@ -564,6 +577,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         retomada_hasta,
         ultima_fiesta,
         tesoro_sin_saqueo_hasta,
+        tesoro_vacio,
+        agravios,
         completados_pendientes: r.u32()?,
         destruido: r.bool()?,
         ultimo_minuto: r.i64()?,
