@@ -516,7 +516,7 @@ fn informe_leer(r: &mut Lector) -> Result<Informe, ErrorFormato> {
 
 fn heroe_visto_leer(r: &mut Lector) -> Result<HeroeVisto, ErrorFormato> {
     let (heroe, nivel, herido_hasta) = (r.u64()?, r.u32()?, r.opt_i64()?);
-    let mercenario = if !r.ban92 && r.bool()? {
+    let mercenario = if r.bool()? {
         let (hay_contrato, texto, hay_ficha) = (r.bool()?, r.texto()?, r.bool()?);
         let (rango, renombre, grados) = (r.u8()?, r.u32()?, r.bytes()?.to_vec());
         Some(MercenarioVisto { contratado: hay_contrato.then_some(texto), ficha: hay_ficha.then_some((rango, renombre, grados)) })
@@ -665,26 +665,4 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoMilitar, ErrorFormato> {
         m.aspectos.insert(heroe, aspecto_leer(r)?);
     }
     Ok(m)
-}
-
-#[cfg(test)]
-mod pruebas {
-    use super::*;
-
-    #[test]
-    fn un_informe_de_ban92_se_lee_sin_lo_del_mercenario() {
-        let informe = |mercenario| Contenido::Columna { faccion: Some(2), heroes: vec![HeroeVisto { heroe: 7, nivel: 3, herido_hasta: None, mercenario }], escuadras: vec![] };
-        let mut w = Escritor::default();
-        contenido_escribir(&mut w, &informe(None));
-        let sin_escuadras = 8;
-        w.0.remove(w.0.len() - sin_escuadras - 1);
-        let mut r = Lector::nuevo(&w.0);
-        r.ban92 = true;
-        assert_eq!(contenido_leer(&mut r).unwrap(), informe(None));
-
-        let mut w = Escritor::default();
-        let visto = informe(Some(MercenarioVisto { contratado: Some("sequito".into()), ficha: Some((2, 40, vec![1, 0, 3])) }));
-        contenido_escribir(&mut w, &visto);
-        assert_eq!(contenido_leer(&mut Lector::nuevo(&w.0)).unwrap(), visto);
-    }
 }

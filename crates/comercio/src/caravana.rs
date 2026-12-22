@@ -127,7 +127,6 @@ pub struct Caravana {
     pub anfitriona: Option<AsentamientoId>,
     pub antes_de_batalla: Option<EstadoCaravana>,
     pub pausada_desde: Option<Instante>,
-    pub de_campamento: bool,
     pub encargo: Option<Encargo>,
     pub nombre: String,
     pub ultima_salida: Instante,
@@ -254,7 +253,6 @@ impl Caravana {
             anfitriona: None,
             antes_de_batalla: None,
             pausada_desde: None,
-            de_campamento: false,
             encargo: None,
             nombre: String::new(),
             ultima_salida: 0,
@@ -911,7 +909,7 @@ impl Caravana {
 }
 
 pub fn carros_en_uso(caravanas: &[Caravana], origen: AsentamientoId) -> usize {
-    caravanas.iter().filter(|c| c.tipo == TipoCaravana::Comercial && c.origen == origen && !c.de_campamento).map(|c| c.carros.len()).sum()
+    caravanas.iter().filter(|c| c.tipo == TipoCaravana::Comercial && c.origen == origen).map(|c| c.carros.len()).sum()
 }
 
 pub fn caravanas_comerciales_de(caravanas: &[Caravana], origen: AsentamientoId) -> usize {
@@ -1194,16 +1192,12 @@ mod pruebas {
         let mut v = vec![buey(), con(&[(TipoCarro::Basico, None), (TipoCarro::Basico, None)]), Caravana::nueva(3, 10, Punto::default()), Caravana::nueva(4, 77, Punto::default())];
         v[2].estado = EnTransito;
         v[3].carros = vec![Carro { tipo: TipoCarro::Basico, animal: None }];
-        let mut campamento = buey();
-        campamento.id = 9;
-        campamento.de_campamento = true;
-        v.push(campamento);
         let mut fundacion = buey();
         fundacion.id = 10;
         fundacion.tipo = TipoCaravana::Construccion;
         v.push(fundacion);
-        assert_eq!(caravanas_comerciales_de(&v, 10), 4, "en cualquier estado, también la nacida en un campamento");
-        assert_eq!(carros_en_uso(&v, 10), 3, "sin las nacidas en un campamento ni las no comerciales");
+        assert_eq!(caravanas_comerciales_de(&v, 10), 3, "en cualquier estado");
+        assert_eq!(carros_en_uso(&v, 10), 3, "sin las no comerciales");
     }
 
     #[test]

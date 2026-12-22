@@ -301,7 +301,6 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         anfitriona,
         antes_de_batalla,
         pausada_desde,
-        de_campamento,
         encargo,
         nombre,
         ultima_salida,
@@ -364,7 +363,6 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
     w.opt_u64(anfitriona.map(u64::from));
     w.u8(antes_de_batalla.map_or(NINGUNO, estado_caravana_a_u8));
     w.opt_i64(*pausada_desde);
-    w.bool(*de_campamento);
     match encargo {
         Some(e) => {
             w.bool(true);
@@ -551,7 +549,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
         NINGUNO => None,
         i => Some(estado_caravana_de_u8(i)?),
     };
-    let (pausada_desde, de_campamento) = (r.opt_i64()?, r.bool()?);
+    let pausada_desde = r.opt_i64()?;
     let encargo = if r.bool()? { Some(encargo_leer(r)?) } else { None };
     let nombre = r.texto()?;
     let ultima_salida = r.i64()?;
@@ -578,7 +576,6 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
         anfitriona,
         antes_de_batalla,
         pausada_desde,
-        de_campamento,
         encargo,
         nombre,
         ultima_salida,
