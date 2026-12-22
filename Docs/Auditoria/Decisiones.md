@@ -99,5 +99,5 @@ Acuerdos del 20 de diciembre tras revisar [la propuesta de la criba](Criba_de_Ca
 - Un ejército en batalla sigue descubriendo Facciones. Se conserva.
 - Dos torres casi juntas donde se cierra el anillo de la muralla. Se conserva.
 - Las plazas, pozos y demás anclas vuelven a admitir vecinos cuando se libera sitio en la ciudad.
-- El servidor no arranca si hay cuentas y faltan los datos del mundo, ni si la partida tiene héroes de jugadores y no hay ninguna cuenta.
+- El servidor no arranca si faltan los datos del mundo de una partida que ya existía (hay `partida.id`), ni si la partida tiene héroes de jugadores y no hay ninguna cuenta. Quitar `mundo/` y `partida.id` a la vez sigue empezando otra partida con las mismas cuentas, como hace el despliegue.
 - El mundo se guarda más a menudo, para que el arranque tras una caída repita menos.
