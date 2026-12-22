@@ -564,3 +564,7 @@ El motor ya lo tiene todo (`Mechanics/Grupos_Y_Chat.md`, contrato 0.76.0, foto `
 Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Orden_Hambre_Y_Levantamiento.md`](Disenos_Por_Implementar/Orden_Hambre_Y_Levantamiento.md). Pide partida nueva.
 
 El mismo documento lleva en su **anexo** los cambios del motor identificados con el cliente de jugador el 2026-12-20 (renombre por batallas ganadas, la mudanza al fundar sin esperar a los mercenarios, la caravana del ejército en los dos sentidos, devolver del carro por recurso, la tropa de todos en el ejército y los datos que el cliente suple), apuntados ahí por orden del autor para tenerlos juntos; unos decididos y otros por decidir, ninguno implementado.
+
+## 95. Redundancia de servidores de batalla (2026-12-20)
+
+Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Redundancia_De_Batallas.md`](Disenos_Por_Implementar/Redundancia_De_Batallas.md). Varios servidores de batalla a la vez: si cae uno, sus batallas pasan a otro desde el principio; si caen todos, la partida se guarda y se cierra de forma ordenada.
