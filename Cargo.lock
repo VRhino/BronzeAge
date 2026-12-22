@@ -533,7 +533,7 @@ dependencies = [
 
 [[package]]
 name = "lanzador"
-version = "0.7.2"
+version = "0.8.0"
 dependencies = [
  "acceso",
  "base",

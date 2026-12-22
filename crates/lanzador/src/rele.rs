@@ -342,9 +342,13 @@ pub async fn correr() {
                             log("salida al lanzador");
                             BASE64.decode(s.as_bytes()).ok().and_then(|b| pb::SalidaBatalla::decode(b.as_slice()).ok()).map(de_srv::Cuerpo::Salida)
                         } else if let Some(r) = v["resultado"].as_str() {
+                            let Some(r) = BASE64.decode(r.as_bytes()).ok().and_then(|b| pb::BattleResult::decode(b.as_slice()).ok()) else {
+                                log("el resultado del servidor de batallas no se puede leer");
+                                break;
+                            };
                             log("resultado al lanzador");
                             con_resultado = true;
-                            BASE64.decode(r.as_bytes()).ok().and_then(|b| pb::BattleResult::decode(b.as_slice()).ok()).map(de_srv::Cuerpo::Resultado)
+                            Some(de_srv::Cuerpo::Resultado(r))
                         } else {
                             None
                         };
