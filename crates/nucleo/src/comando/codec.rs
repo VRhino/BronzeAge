@@ -2042,5 +2042,4 @@ impl Peticion {
     }
 }
 
-// Los códigos de un byte se acabaron: 206 abre un segundo byte y los ya escritos no se renumeran.
 const EXTENDIDO: u8 = 206;

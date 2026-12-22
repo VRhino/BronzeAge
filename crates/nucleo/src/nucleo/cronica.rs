@@ -60,11 +60,9 @@ impl Nucleo {
 
     pub(super) fn volcar_cronica(&mut self) {
         if let (Some(p), Some(c)) = (&self.persist, &mut self.cronica) {
-            if !c.is_empty() {
-                if p.fotos.send(MsgFoto::Cronica(std::mem::take(c))).is_err() {
-                    eprintln!("nucleo: AVISO el hilo de fotos terminó: la crónica no se guarda hasta reiniciar el servidor");
-                    self.cronica = None;
-                }
+            if !c.is_empty() && p.fotos.send(MsgFoto::Cronica(std::mem::take(c))).is_err() {
+                eprintln!("nucleo: AVISO el hilo de fotos terminó: la crónica no se guarda hasta reiniciar el servidor");
+                self.cronica = None;
             }
         }
     }
