@@ -251,7 +251,15 @@ En la Era II, sin el 5 todavía, los mismos pesos entre los cuatro primeros.
 
 Por concretar al implementar: la probabilidad de crisoles y medallas, el trigo y el intervalo entre saqueos de los niveles 4 y 5.
 
-### B.9 Mirado y sin cambio en el motor
+### B.9 La comisión cobrada en cada orden del Mercado
+
+El autor quiere que la barra del contrato de una orden separe con otro color lo ya pagado de cada parte: el oro a su precio y la comisión (pedido el 2026-12-22 en la revisión del cliente). En las compras el cliente lo saca de lo apartado; en las **ventas** falta el dato: la orden no guarda la comisión que cobró.
+
+El cambio: `OrdenMercado` acumula la comisión cobrada en cada toma (la diferencia entre `oro_movido` y `valor` en `servir`, `crates/comercio/src/mostrador.rs`). Viaja en el contrato solo para su Facción, como `apartado`, y va en la foto: suben `contrato` y el formato de foto. Cuando exista, el cliente pinta el segmento en las ventas (`shortcut:` en `src/ui/panelMercado.ts`).
+
+Por decidir: una sola cifra o dos, la comisión de su propia Facción y la de otras (propuesta: dos).
+
+### B.10 Mirado y sin cambio en el motor
 
 - **Un carro asegurado por los bandidos está perdido** aunque la defensa gane la batalla jugada: es lo que significa asegurar. Con números, si la defensa gana no se pierde nada.
 - **El tiempo que le queda a la Era** ya lo manda el motor (`era_minimo_hasta_ms`, `era_plazo_hasta_ms`); falta pintarlo en el cliente.
