@@ -17,6 +17,12 @@ fn diferencia(antes: Option<&String>, ahora: Option<&String>) -> String {
     format!("antes «{}» ahora «{}»", corte(a), corte(b))
 }
 
+const REDONDEO_DE_UN_INSTANTE: base::Mil = 10;
+
+fn da_un_salto(p: &base::Plan) -> bool {
+    p.vertices.windows(2).any(|w| w[0].en == w[1].en && w[0].p.dist(w[1].p) > REDONDEO_DE_UN_INSTANTE)
+}
+
 impl Nucleo {
     fn huella_de_plaza(&self, a: &Asentamiento) -> String {
         let (e, eco) = (&self.estado, &a.economia);
@@ -112,6 +118,8 @@ impl Nucleo {
         assert!(ajenos.is_empty(), "los residentes {ajenos:?} no viven en una plaza de su Facción [{}]", self.causa_auditada);
         let sin_espera: Vec<u64> = self.estado.residentes_citas.keys().copied().filter(|p| !self.estado.residentes.espera_desde.contains_key(&(*p as u32))).collect();
         assert!(sin_espera.is_empty(), "las plazas {sin_espera:?} tienen cita de llegada sin esperar [{}]", self.causa_auditada);
+        let saltos = self.saltos_en_planes();
+        assert!(saltos.is_empty(), "un plan cambia de sitio sin viaje: {saltos:?} [{}]", self.causa_auditada);
         let ahora = self.huellas();
         if let Some(antes) = &self.huellas_auditadas {
             for clave in antes.keys().chain(ahora.keys()).collect::<BTreeSet<_>>() {
@@ -127,6 +135,15 @@ impl Nucleo {
             }
         }
         self.huellas_auditadas = Some(ahora);
+    }
+
+    fn saltos_en_planes(&self) -> Vec<(&'static str, u64)> {
+        let e = &self.estado;
+        let ejercitos = e.ejercitos.values().map(|x| ("ejército", x.id, &x.plan));
+        let flota = e.comercio.flota.iter().filter_map(|c| Some(("caravana", c.id, c.plan.as_ref()?)));
+        let fundacion = e.fundacion.caravanas.iter().filter_map(|(&id, c)| if let crate::estado_fundacion::Situacion::Retornando(p) = &c.situacion { Some(("caravana de fundación", id, p)) } else { None });
+        let aedas = e.aedas.iter().filter_map(|a| Some(("Aeda", u64::from(a.id), a.plan.as_ref()?)));
+        ejercitos.chain(flota).chain(fundacion).chain(aedas).filter(|(_, _, p)| da_un_salto(p)).map(|(clase, id, _)| (clase, id)).collect()
     }
 
     pub fn fracciones_almacenadas(&self) -> Vec<String> {
@@ -180,5 +197,19 @@ impl Nucleo {
             }
             self.huellas_auditadas = Some(self.huellas());
         }
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use base::{Plan, Vertice};
+
+    #[test]
+    fn un_salto_es_cambiar_de_sitio_en_el_mismo_instante() {
+        let plan = |x: base::Mil, en: Instante| Plan::nuevo(1, vec![Vertice { p: Punto::new(0, 0), en: 0 }, Vertice { p: Punto::new(x, 0), en }]);
+        assert!(da_un_salto(&plan(1_000, 0)));
+        assert!(!da_un_salto(&plan(1_000, 1)));
+        assert!(!da_un_salto(&plan(REDONDEO_DE_UN_INSTANTE, 0)));
     }
 }
