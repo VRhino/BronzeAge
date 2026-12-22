@@ -179,4 +179,12 @@ mod pruebas {
             eprintln!("{n} edificios y presentes, {} B: codificar {codificar:?}, envío con un campo cambiado {parcial:?}, sin cambios {:?}", ahora.encoded_len(), t.elapsed() / veces);
         }
     }
+
+    #[test]
+    fn con_11_un_campo_desconocido_no_impide_aplicar_los_conocidos() {
+        let mut tiene = heroe(1, None).cuerpo.unwrap();
+        assert!(aplicar(&mut tiene, heroe(4, None).cuerpo.as_ref().unwrap(), &["futuro".into(), "nivel".into()]));
+        let Cuerpo::Heroe(h) = tiene else { panic!() };
+        assert_eq!((h.nivel, h.version), (4, 1));
+    }
 }

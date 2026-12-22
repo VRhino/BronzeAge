@@ -205,3 +205,9 @@ fn medir_barras_por_categorias() {
         eprintln!("{cats} categorías × 3 series: {:?}, {} B", t.elapsed(), html.len());
     }
 }
+
+#[test]
+fn inf_05_bmp_guarda_las_filas_de_abajo_arriba_en_bgr_con_relleno() {
+    let uri = bmp_uri(1, 2, &[1, 2, 3, 4, 5, 6]).unwrap();
+    assert_eq!(uri, "data:image/bmp;base64,Qk0+AAAAAAAAADYAAAAoAAAAAQAAAAIAAAABABgAAAAAAAgAAAAAAAAAAAAAAAAAAAAAAAAABgUEAAMCAQA=");
+}

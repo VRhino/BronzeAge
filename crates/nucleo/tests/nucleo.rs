@@ -712,3 +712,12 @@ fn nuc_35_la_foto_conserva_las_referencias_del_alta_original() {
     assert_eq!((repetida.version_tras, repetida.tipo_creadas, repetida.creadas), (original.version_tras, original.tipo_creadas, original.creadas));
     assert_eq!(n.hash_estado(), hash);
 }
+
+#[test]
+fn nuc_36_una_version_esperada_futura_se_admite() {
+    let mut n = nucleo(12, 12);
+    let id = alta(&mut n, "ana", c(1, 1), 4_000, 350_000);
+    let mut p = marchar("ana", "futura", id, c(3, 3));
+    p.version_esperada = Some(n.version() + 1);
+    assert!(n.aplicar_en(0, p).aceptada());
+}

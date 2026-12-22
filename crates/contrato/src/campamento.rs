@@ -52,4 +52,15 @@ mod tests {
         assert_eq!(cliente, ahora);
         assert!(mascara(&ahora, &pb::CampamentoMercenarios { version: 9, ..ahora.clone() }).is_none(), "la versión sola no es un cambio");
     }
+
+    #[test]
+    fn la_mascara_del_campamento_la_entiende_tambien_el_aplicar_generico() {
+        use crate::v1::entidad::Cuerpo;
+        let antes = campamento();
+        let ahora = pb::CampamentoMercenarios { version: 8, mercado: None, tablon: Vec::new(), ..antes.clone() };
+        let (campos, datos) = mascara(&antes, &ahora).expect("cambiaron mercado y tablón");
+        let mut cliente = Cuerpo::CampamentoMercenarios(antes);
+        assert!(crate::parcial::aplicar(&mut cliente, &Cuerpo::CampamentoMercenarios(datos), &campos));
+        assert_eq!(cliente, Cuerpo::CampamentoMercenarios(ahora));
+    }
 }

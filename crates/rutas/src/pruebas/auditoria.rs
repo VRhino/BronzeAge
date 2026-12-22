@@ -113,3 +113,17 @@ fn rut_24_con_alternativa_larga_se_rodea_la_plaza() {
         .unwrap();
     assert!(!mete(&cam, p, 2000));
 }
+
+#[test]
+fn rut_09_16_control_sin_descuentos_con_costes_distintos() {
+    let mut g = reticula(12, 9, |_, _| true, |_, _| false);
+    for e in &mut g.aristas {
+        e.coste_milesimas = 700 + (e.a * 41 + e.b * 23) % 1300;
+    }
+    let r = Rutas::desde_grafo(&g);
+    for y in 0..9 {
+        let (a, b) = (c(0, y), c(11, 8 - y));
+        let cam = r.ruta(a, b, &Opciones::default()).unwrap();
+        assert_eq!(cam.coste_total(), dijkstra(&r, a, b));
+    }
+}

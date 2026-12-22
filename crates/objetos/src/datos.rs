@@ -555,4 +555,19 @@ mod pruebas {
     fn la_calidad_redondea_al_mas_cercano() {
         assert_eq!((por_calidad(71, 90), por_calidad(71, 110), por_calidad(5, 90), por_calidad(5, 110), por_calidad(0, 110)), (64, 78, 5, 6, 0));
     }
+
+    #[test]
+    fn el_equipo_nunca_se_apila_y_hay_una_montura_por_tier() {
+        let cat = Catalogo::cargar();
+        let mut tiers = std::collections::BTreeSet::new();
+        for (id, f) in &cat.objetos {
+            if matches!(f.tipo, Tipo::Arma { .. } | Tipo::Armadura { .. } | Tipo::Montura) {
+                assert!(!f.apilable, "{id}");
+            }
+            if f.tipo == Tipo::Montura {
+                assert!(tiers.insert(f.tier), "{id}");
+            }
+        }
+        assert_eq!(tiers.len(), 5);
+    }
 }

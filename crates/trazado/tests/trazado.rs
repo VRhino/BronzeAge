@@ -325,3 +325,33 @@ fn anular_una_obra_no_deja_otro_edificio_sin_calle() {
     s.c.quitar(corral);
     assert_eq!(sin_frente(&s.c), Vec::<u32>::new(), "tras anular el corral");
 }
+
+#[test]
+fn tras_quitar_mudar_y_amurallar_la_ciudad_recargada_tiene_las_mismas_calles() {
+    let muralla = ParametrosMuralla::default();
+    for k in 0..6u64 {
+        let perfil = Perfil::TODOS[k as usize % 4];
+        let mut s = ciudad_de(5000 + k, perfil, 40);
+        let igual = |c: &Ciudad, que: &str| {
+            let r = Ciudad::desde_partes(c.semilla(), *c.params(), LAYOUT_VERSION, c.piezas().to_vec(), c.recintos().to_vec()).unwrap();
+            assert_eq!((c.calles(), c.caminos()), (r.calles(), r.caminos()), "ciudad {k} tras {que}");
+        };
+        let t = trazar_recinto(&s.c, &muralla, 1).unwrap();
+        s.c.set_recintos(vec![Recinto::desde_celdas(&t.celdas, &t.red_de_puertas, t.tras_pieza, true)]);
+        for i in 0..24 {
+            s.construir([T_VIVIENDA, T_ALMACEN, T_GRANJA, T_FUNDICION][i % 4]);
+            if i % 5 == 4 {
+                let id = s.c.piezas().iter().rev().find(|p| p.rol == Rol::Normal).unwrap().id;
+                s.c.quitar(id);
+                igual(&s.c, "quitar");
+            }
+            if i % 7 == 6 {
+                let granja = s.c.piezas().iter().find(|p| p.categoria == Categoria::Afueras).unwrap().id;
+                let sitio = s.c.reubicar_por_tamano(granja, Huella::new(4, 3), perfil, s.radio()).unwrap();
+                s.c.reubicar(granja, sitio);
+                igual(&s.c, "mudar");
+            }
+            igual(&s.c, "colocar");
+        }
+    }
+}

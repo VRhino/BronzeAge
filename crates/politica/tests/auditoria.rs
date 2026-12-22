@@ -88,3 +88,24 @@ fn coste_de_los_recorridos_de_facciones() {
     });
     println!("propuestas tras la poda: {}", q.propuestas.iter().count());
 }
+
+#[test]
+fn pol_05_10_la_fusion_revalida_el_cupo_al_aceptar() {
+    let (mut p, r) = escenario();
+    for h in 100..128 {
+        p.facciones.otorgar(1 + (h % 2) as u32, h).unwrap();
+    }
+    p.facciones
+        .otorgar_marcado(1, 200, politica::Marca::Permanente)
+        .unwrap();
+    p.proponer_fusion(&r, 1, 1, 2, "Union", 10, 0).unwrap();
+    p.facciones.otorgar(2, 201).unwrap();
+    let antes = p.clone();
+    assert_eq!(
+        p.responder_fusion(&r, 1, true, false, 1),
+        Err(politica::propuestas::ErrorPropuesta::Llena)
+    );
+    assert_eq!(p, antes);
+    p.facciones.dejar(201, 2, false).unwrap();
+    assert!(p.responder_fusion(&r, 1, true, false, 3).unwrap().is_some());
+}

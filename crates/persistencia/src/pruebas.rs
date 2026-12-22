@@ -348,3 +348,16 @@ fn per_16_un_segundo_escritor_no_abre_la_misma_carpeta() {
     let (_, r) = Almacen::abrir_y_recuperar(d.path(), cfg()).unwrap();
     assert_eq!(r.entradas_posteriores.count(), 1);
 }
+
+#[test]
+fn per_15_dos_entradas_con_la_misma_secuencia_bloquean() {
+    let (d, otro) = (tempdir().unwrap(), tempdir().unwrap());
+    for (dir, dato) in [(d.path(), b"A"), (otro.path(), b"B")] {
+        Almacen::abrir(dir, cfg()).unwrap().registro().anadir(1, 1, dato).unwrap();
+    }
+    let ruta = ultimo_segmento(d.path());
+    let mut bytes = fs::read(&ruta).unwrap();
+    bytes.extend(fs::read(ultimo_segmento(otro.path())).unwrap());
+    fs::write(&ruta, bytes).unwrap();
+    exigir_revision(d.path());
+}

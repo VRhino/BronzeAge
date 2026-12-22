@@ -396,4 +396,17 @@ mod tests {
         assert_eq!(isqrt(i64::MAX as i128 * 4), 6_074_000_999);
         assert_eq!(Punto::new(0, 0).dist(Punto::new(3_000, 4_000)), 5_000);
     }
+
+    #[test]
+    fn base_13_secuencia_conocida_y_reanudacion_desde_foto() {
+        let mut r = Rng::derivado(42, "movimiento");
+        assert_eq!(r.estado(), 13_237_337_961_010_168_178);
+        assert_eq!(r.siguiente(), 14_146_209_770_477_380_101);
+        assert_eq!(r.siguiente(), 4_760_029_418_080_829_689);
+        let mut copia = Rng::nuevo(r.estado());
+        for esperado in [15_009_181_538_523_432_248, 9_868_396_920_580_492_377] {
+            assert_eq!(r.siguiente(), esperado);
+            assert_eq!(copia.siguiente(), esperado);
+        }
+    }
 }
