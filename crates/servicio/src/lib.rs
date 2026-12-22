@@ -183,10 +183,9 @@ pub async fn arrancar(
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(io::Error::new(e.kind(), format!("{}: {e}", fichero.display()))),
     };
-    let con_datos = |r: io::Result<std::fs::Metadata>| r.is_ok_and(|m| m.is_file() && m.len() > 0);
-    let hay_mundo = std::fs::read_dir(&dir_mundo).is_ok_and(|mut d| d.any(|e| con_datos(e.and_then(|e| e.metadata()))));
-    if !hay_mundo && con_datos(std::fs::metadata(datos.join("acceso/cuentas.jsonl"))) {
-        return Err(io::Error::other("hay cuentas pero faltan los datos del mundo. Restaura mundo/ de un respaldo. Para una partida nueva usa otra carpeta de datos"));
+    let hay_mundo = std::fs::read_dir(&dir_mundo).is_ok_and(|mut d| d.any(|e| e.and_then(|e| e.metadata()).is_ok_and(|m| m.is_file() && m.len() > 0)));
+    if id.is_some() && !hay_mundo {
+        return Err(io::Error::other("hay partida.id pero faltan los datos del mundo. Restaura mundo/ de un respaldo. Para empezar otra partida con las mismas cuentas quita también partida.id"));
     }
     // shortcut: un corte de luz pierde las órdenes de los últimos 50 ms, un `fsync` por orden si alguna no se puede perder.
     let persistencia = persistencia::Config { sincronia: persistencia::Sincronia::Intervalo(std::time::Duration::from_millis(50)), ..Default::default() };

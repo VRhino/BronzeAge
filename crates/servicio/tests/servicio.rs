@@ -548,7 +548,7 @@ async fn svc_01_09_restaurar_recupera_cuentas_y_conserva_la_identidad() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn con_cuentas_y_sin_los_datos_del_mundo_no_se_inventa_otra_partida() {
+async fn sin_los_datos_del_mundo_solo_hay_otra_partida_si_se_quita_su_identidad() {
     let datos = tempfile::tempdir().unwrap();
     let iniciar = || servicio::arrancar(arranque_sintetico(), None, None, datos.path(), libre(), acceso());
     let (s, _) = iniciar().await.unwrap();
@@ -564,6 +564,12 @@ async fn con_cuentas_y_sin_los_datos_del_mundo_no_se_inventa_otra_partida() {
     std::fs::rename(&aparte, &mundo).unwrap();
     let (s, i) = iniciar().await.unwrap();
     assert!(i.recuperado && i.cuentas == 1);
+    s.parar().await.unwrap();
+
+    std::fs::remove_dir_all(&mundo).unwrap();
+    std::fs::remove_file(datos.path().join(servicio::FICHERO_ID_PARTIDA)).unwrap();
+    let (s, i) = iniciar().await.unwrap();
+    assert!(!i.recuperado && i.cuentas == 1);
     s.parar().await.unwrap();
 }
 
