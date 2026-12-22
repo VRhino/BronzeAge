@@ -1,6 +1,6 @@
 # El cerco: cómo se conquista una ciudad
 
-> **Diseño del 2026-12-22 con el autor. Sin implementar.** Sustituye a la campaña de conquista de la entrada 81 (campamento, declaración, calendario de 18 h, franja común, colas y contraataques). Contrastado con `main` `ab92b00b`. Las cifras de §12 son propuestas por calibrar; lo que decidió el autor y lo que sigue abierto está en §13 y §14. No hay bloque `parametros` hasta implementarlo.
+> **Diseño del 2026-12-22 con el autor. Sin implementar.** Sustituye a la campaña de conquista de la entrada 81 (campamento, declaración, calendario de 18 h, franja común, colas y contraataques). Contrastado con `main` `ab92b00b`. Las cifras de §12 son propuestas por calibrar; lo que decidió el autor está en §13. No hay bloque `parametros` hasta implementarlo.
 
 ## 1. Objetivo
 
@@ -49,9 +49,11 @@ El **campamento de cerco** es un lugar del mapa junto a la ciudad, con almacén 
 - El campamento se puede atacar a cualquier hora, pero cada cerco solo sufre **una salida ganada cada 24 h**, y se lleva como mucho el 30 % de sus víveres. Lo defienden la tropa que hayan dejado y quien esté dentro.
 - Un campamento sin víveres no abre brechas y su tropa deserta con las reglas de siempre, pero sigue en pie. Solo el que ya pasó su primera hora y **espera turno** se levanta si está 24 h seguidas sin víveres.
 
+**Ciudad tomada por los rebeldes.** También se conquista solo con cerco. Mientras tanto su dueño puede retomarla con las reglas de siempre, y el cerco sigue contra él.
+
 **Levantamiento.** Con un cerco puesto no se convoca ninguno: si la ciudad está en −100 al llegar el asalto, se abre una puerta. Uno convocado antes de plantarse el cerco sigue su curso.
 
-**Entrar en la ciudad.** El campamento no cierra la puerta, pero mientras dura el cerco no se puede volver a la base ni mudarse a la ciudad: hay que llegar andando. Quien ya estaba dentro sigue dentro.
+**Entrar en la ciudad.** El cerco no impide a sus dueños llegar a defenderla: la puerta sigue abierta con las reglas de siempre, y valen como hoy la vuelta a la base (al instante, una vez cada 24 h) y la mudanza.
 
 ## 6. El turno de ataque
 
@@ -188,11 +190,8 @@ Pide partida nueva.
 - Manda el **prestigio corregido por la reputación**.
 - El descanso es **por ciudad**.
 - **Esperar suma un 25 % de peso por día.**
+- Una **ciudad tomada por los rebeldes** se conquista también con cerco, y su dueño puede retomarla mientras tanto (anula la decisión 1 del 2026-12-17).
+- Con un cerco puesto **no se convoca un levantamiento**: a −100, los rebeldes abren una puerta en el asalto (anula la decisión 2 del 2026-12-17).
+- **Se puede volver a la base a una ciudad cercada**, como hoy: sus dueños deben poder llegar a defenderla.
 
 **Siguen en pie del 2026-12-17:** 24 h de protección tras una conquista; los saqueos y caravanas perdidas se borran del orden al conquistar (ya hecho); 30 minutos sin muralla y 45 con ella; dos fases solo en el nivel 5, Murallas e Interior; se prueba en las batallas del navegador; un grupo nunca se enfrenta entre sí.
-
-## 14. Por confirmar
-
-1. **Una ciudad tomada por los rebeldes.** El 2026-12-17 se decidió que se conquista sin cita; el 2026-12-22, que el cerco reemplaza cualquier asedio. Propuesta: también con cerco, y su dueño puede retomarla mientras tanto.
-2. **El levantamiento** se decidió el 2026-12-17 que siguiera igual durante una campaña. Propuesta: con un cerco puesto no se convoca, y a −100 se abre una puerta.
-3. **Volver a la base** y mudarse a una ciudad cercada. Propuesta: no se puede.
