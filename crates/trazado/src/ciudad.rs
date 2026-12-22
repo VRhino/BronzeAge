@@ -222,6 +222,9 @@ impl Ciudad {
         Perfil::por_tradicion(self.semilla)
     }
     pub fn set_recintos(&mut self, recintos: Vec<Recinto>) {
+        if recintos.len() < self.recintos.len() {
+            self.reabrir_anclas();
+        }
         self.recintos = recintos;
         self.reconstruir();
     }
@@ -297,14 +300,22 @@ impl Ciudad {
             p.rect = sitio.rect;
             p.rotado = sitio.rotado;
         }
+        self.reabrir_anclas();
         self.reconstruir();
     }
 
     pub fn quitar(&mut self, id: u32) -> bool {
         let Some(k) = self.piezas.iter().position(|p| p.id == id) else { return false };
         self.piezas.remove(k);
+        self.reabrir_anclas();
         self.reconstruir();
         true
+    }
+
+    fn reabrir_anclas(&mut self) {
+        for p in &mut self.piezas {
+            (p.ancla_llena, p.semilla_saturada) = (false, false);
+        }
     }
 
     pub(crate) fn sin_pieza(&self, id: u32) -> Ciudad {
