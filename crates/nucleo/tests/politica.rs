@@ -253,12 +253,12 @@ fn las_tres_ordenes_de_residencia_con_su_cooldown_y_quien_deja_su_casa_dentro_si
     assert_eq!(e.no("ana", Comando::CambiarResidencia { heroe: ana, asentamiento: otra }), rechazos::RESIDENCIA_COOLDOWN);
     assert_eq!(e.no("ana", Comando::ResidirEnCampamento { heroe: ana, campamento: 1 }), rechazos::RESIDENCIA_COOLDOWN);
     assert_eq!(e.no("ana", Comando::DejarResidencia { heroe: ana }), rechazos::RESIDENCIA_COOLDOWN);
-    e.avanzar(3 * DIA);
+    e.avanzar(2 * DIA / 24);
     assert_eq!(e.no("ana", Comando::CambiarResidencia { heroe: ana, asentamiento: plaza }), rechazos::RESIDENCIA_YA_RESIDE);
     e.ok("ana", Comando::CambiarResidencia { heroe: ana, asentamiento: otra });
     assert_eq!((e.n.ciudadanos_de(plaza), e.n.ciudadanos_de(otra)), (1, 2));
 
-    e.avanzar(3 * DIA);
+    e.avanzar(2 * DIA / 24);
     e.ok("ana", Comando::DejarResidencia { heroe: ana });
     let donde = e.n.estado().asentamientos[&otra].posicion;
     let cercano = (0..m.0.campamentos().len()).min_by_key(|&i| (campamento(&m.0, i).dist2(donde), i)).unwrap() as u32;

@@ -44,8 +44,9 @@ mod pruebas {
     fn el_cooldown_cuenta_desde_el_ultimo_cambio_y_el_primero_es_libre() {
         let r = Reglas::default();
         assert_eq!(sin_cooldown(&r, None, 0), Ok(()));
-        assert_eq!(sin_cooldown(&r, Some(DIA), 3 * DIA), Err(ErrorResidencia::Cooldown { libre_en: 4 * DIA }));
-        assert_eq!(sin_cooldown(&r, Some(DIA), 4 * DIA), Ok(()));
+        let libre_en = DIA + r.cooldown_residencia;
+        assert_eq!(sin_cooldown(&r, Some(DIA), libre_en - 1), Err(ErrorResidencia::Cooldown { libre_en }));
+        assert_eq!(sin_cooldown(&r, Some(DIA), libre_en), Ok(()));
     }
 
     #[test]
@@ -56,7 +57,7 @@ mod pruebas {
         assert_eq!(puede_mudarse(&r, None, 0, None, 1, false, false), Err(ErrorResidencia::PlazaAjena));
         assert_eq!(puede_mudarse(&r, None, 0, Some(1), 1, true, false), Err(ErrorResidencia::YaReside));
         assert_eq!(puede_mudarse(&r, None, 0, Some(1), 1, false, true), Err(ErrorResidencia::Vetado));
-        assert!(matches!(puede_mudarse(&r, Some(0), DIA, Some(1), 1, false, false), Err(ErrorResidencia::Cooldown { .. })));
+        assert!(matches!(puede_mudarse(&r, Some(0), 1, Some(1), 1, false, false), Err(ErrorResidencia::Cooldown { .. })));
     }
 
     #[test]

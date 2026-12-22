@@ -423,7 +423,7 @@ color de la orla.
 ## 4. Residencia, campamento y puerta
 
 ### 4.1 Reglas generales
-- **Cooldown de residencia:** `cambiarResidencia`, `dejarResidencia` y `residirEnCampamento` exigen que hayan pasado `CIUDADANIA.cooldownCambioResidenciaDias` días desde el último (`cambiosResidenciaPorHeroe`); el primero
+- **Cooldown de residencia:** `cambiarResidencia`, `dejarResidencia` y `residirEnCampamento` exigen que hayan pasado `CIUDADANIA.cooldownCambioResidenciaMinutos` minutos desde el último (`cambiosResidenciaPorHeroe`); el primero
   es libre y la reubicación forzosa (conquista, ruina) **no cuenta**.
   > **Implementado en Rust (2026-12-11, Víctor): la mudanza al fundar sí cuenta.** Quien se muda a la plaza que se funda (quien dijo sí al aviso, o vivía en un campamento) lo hace aunque esté dentro del cooldown y **abre uno nuevo** (`residencia_cambiada_en`); ver `Fundacion_Y_Refundacion.md` §5.6.
 - Cada uno actúa solo sobre sí mismo (`heroeId` = el actor).
@@ -469,7 +469,7 @@ veta** (salvo a un mercenario permanente, que vuelve a su campamento base: `Merc
 ```json
 {
   "cooldownIngresoFaccionHoras": 24,
-  "cooldownCambioResidenciaDias": 3
+  "cooldownCambioResidenciaMinutos": 120
 }
 ```
 <!-- /parametros -->

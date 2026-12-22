@@ -108,7 +108,7 @@ impl Reglas {
             .collect::<Vec<_>>();
         Self {
             cooldown_ingreso: horas(&ciudadania, "cooldownIngresoFaccionHoras"),
-            cooldown_residencia: dias(&ciudadania, "cooldownCambioResidenciaDias"),
+            cooldown_residencia: horas(&ciudadania, "cooldownCambioResidenciaMinutos") / 60,
             cooldown_capital: dias(&bloque("CAPITAL"), "cooldownDias"),
             puerta_por_defecto: Grupos::de(puerta),
             caducidad_relacion: dias(&bloque("RELACION_PROPUESTA"), "caducidadDias"),
@@ -175,7 +175,7 @@ mod pruebas {
     #[test]
     fn las_cifras_son_las_del_documento() {
         let r = Reglas::cargar();
-        assert_eq!((r.cooldown_ingreso, r.cooldown_residencia, r.cooldown_capital), (DIA, 3 * DIA, 14 * DIA));
+        assert_eq!((r.cooldown_ingreso, r.cooldown_residencia, r.cooldown_capital), (DIA, 120 * MS_POR_MINUTO, 14 * DIA));
         assert_eq!((r.caducidad_relacion, r.caducidad_anexion, r.caducidad_fusion), (3 * DIA, 3 * DIA, 3 * DIA));
         assert_eq!((r.cadencia_titulos, r.margen_titulos), (10 * MS_POR_MINUTO, 50_000), "P2: la aspirante supera a la poseedora en un 5 %");
         assert_eq!(r.puerta_por_defecto, Grupos::de([Grupo::Neutrales, Grupo::Enemigos]), "Q1: cerrada a neutrales y enemigos");
