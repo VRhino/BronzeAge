@@ -414,7 +414,7 @@ impl Nucleo {
     }
 
     pub fn lugar_de_repostar(&self, heroe: u64) -> Option<Ubicacion> {
-        if let Some(dentro @ Ubicacion::Avanzada(_)) = self.heroe(heroe).map(|h| h.heroe.presencia.ubicacion) {
+        if let Some(dentro @ (Ubicacion::Avanzada(_) | Ubicacion::Cerco(_))) = self.heroe(heroe).map(|h| h.heroe.presencia.ubicacion) {
             return Some(dentro);
         }
         let aqui = self.columna_del_heroe(heroe)?.posicion_en(self.estado.ahora);

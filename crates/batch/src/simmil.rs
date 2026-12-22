@@ -816,6 +816,7 @@ impl Sim<'_> {
             Ubicacion::Pueblo(x) => drop(self.suya(t, i, "SalirDePueblo", Comando::SalirDePueblo { pueblo: x, heroe: self.bots[i].heroe })),
             Ubicacion::Avanzada(x) => drop(self.suya(t, i, "SalirDeAvanzada", Comando::SalirDeAvanzada { avanzada: x, heroe: self.bots[i].heroe })),
             Ubicacion::Mercenarios(k) if self.pol.is_some() && self.casa(i).is_some() => self.pol_salir_del_campamento(t, i, k),
+            Ubicacion::Cerco(x) => drop(self.suya(t, i, "SalirDeCerco", Comando::SalirDeCerco { cerco: x, heroe: self.bots[i].heroe })),
             Ubicacion::Mercenarios(_) | Ubicacion::Desconectado(_) | Ubicacion::Caravana(_) => {}
         }
     }
@@ -1631,6 +1632,7 @@ impl Sim<'_> {
             ObjetivoAtaque::Asentamiento(_) => "asedio",
             ObjetivoAtaque::Pueblo(_) => "pueblo",
             ObjetivoAtaque::Avanzada(_) => "avanzada",
+            ObjetivoAtaque::Cerco(_) => "cerco",
         };
         let gana = matches!(h.codigo.as_str(), "combate.caravana_interceptada" | "combate.campamento_destruido" | "combate.asedio_conquista" | "combate.pueblo_saqueado" | "combate.avanzada_destruida" | "combate.avanzada_en_ruinas" | "combate.avanzada_saqueada") || (h.codigo == "combate.resuelto" && h.dato("ganaElAtacante") == 1);
         let defensa = [h.dato("poderDefensor"), h.dato("defensa"), h.dato("poderCampamento")].into_iter().max().unwrap_or(0);
@@ -1694,6 +1696,7 @@ impl Sim<'_> {
             ObjetivoAtaque::Ejercito(x) => n.ejercito(x).and_then(|e| e.columna.faccion),
             ObjetivoAtaque::Caravana(x) => n.caravana(x).and_then(|k| self.faccion_de_plaza(k.origen as u64)),
             ObjetivoAtaque::Campamento(_) => None,
+            ObjetivoAtaque::Cerco(x) => n.estado().cercos.cercos.get(&x).map(|c| c.atacante),
             ObjetivoAtaque::Asentamiento(p) => self.faccion_de_plaza(p),
             ObjetivoAtaque::Pueblo(x) => n.pueblo(x).and_then(|(madre, _)| self.faccion_de_plaza(madre)),
             ObjetivoAtaque::Avanzada(x) => n.avanzada(x).and_then(|(madre, _)| madre).and_then(|m| self.faccion_de_plaza(m)),

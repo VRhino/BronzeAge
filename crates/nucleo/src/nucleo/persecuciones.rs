@@ -119,7 +119,7 @@ impl Nucleo {
             Cosa::Columna(e) => Presa::Columna { tipo: e.columna.tipo, hay_heroe_sano: self.tiene_heroe_sano(e, t), propia_o_aliada },
             Cosa::Caravana(k) => Presa::Caravana { adjunta: k.estado == EstadoCaravana::Adjunta, propia_o_aliada },
             Cosa::Fundacion(_) => Presa::Caravana { adjunta: false, propia_o_aliada },
-            Cosa::Plaza(_) | Cosa::Avanzada(..) => return None,
+            Cosa::Plaza(_) | Cosa::Avanzada(..) | Cosa::Cerco(_) => return None,
         })
     }
 
@@ -158,7 +158,7 @@ impl Nucleo {
                 crate::estado_fundacion::Situacion::Retornando(plan) => Some((plan.clone(), k.posicion_en(t))),
                 _ => None,
             },
-            Cosa::Plaza(_) | Cosa::Avanzada(..) => None,
+            Cosa::Plaza(_) | Cosa::Avanzada(..) | Cosa::Cerco(_) => None,
         }
     }
 

@@ -5,7 +5,7 @@ use crate::estado_batallas::EstadoBatallas;
 use asentamiento::edificio::Estado as EstadoEdificio;
 use combate::avanzada::Etapa;
 use combate::caravana::Modalidad;
-use combate::ciclo::{Asignacion, Batalla, BandoDeTicket, Bloqueo, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, EstructuraOcupable, EscuadraDeSalida, EscuadraEnBatalla, EstadoBatalla, Incorporacion, Instancia, MotivoSalida, Participante, PlazaCongelada, RecintoCongelado, Salida, SalidaBatalla, Ticket, Token};
+use combate::ciclo::{Asignacion, Batalla, BandoDeTicket, Bloqueo, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, EstructuraOcupable, EscuadraDeSalida, FaseDeAsalto, EscuadraEnBatalla, EstadoBatalla, Incorporacion, Instancia, MotivoSalida, Participante, PlazaCongelada, RecintoCongelado, Salida, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado, ResultadoEscuadra, ResultadoHeroe};
 
@@ -99,9 +99,23 @@ fn caravanas_leer(r: &mut Lector) -> Result<Vec<CaravanaEnBatalla>, ErrorFormato
 
 fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
     match *c {
-        Contexto::Asedio { asentamiento } => {
+        Contexto::Asedio { asentamiento, cerco, fase, con_muralla, puerta_abierta } => {
             w.u8(0);
             w.u32(asentamiento);
+            w.u64(cerco);
+            w.u8(match fase {
+                FaseDeAsalto::Unica => 0,
+                FaseDeAsalto::Murallas => 1,
+                FaseDeAsalto::Interior => 2,
+            });
+            w.bool(con_muralla);
+            w.bool(puerta_abierta);
+        }
+        Contexto::Cerco { cerco, asentamiento, punto } => {
+            w.u8(11);
+            w.u64(cerco);
+            w.u32(asentamiento);
+            w.punto(punto);
         }
         Contexto::CampoAbierto { punto, solitarios } => {
             w.u8(1);
@@ -199,7 +213,19 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
 
 fn contexto_leer(r: &mut Lector) -> Result<Contexto, ErrorFormato> {
     Ok(match r.u8()? {
-        0 => Contexto::Asedio { asentamiento: r.u32()? },
+        0 => Contexto::Asedio {
+            asentamiento: r.u32()?,
+            cerco: r.u64()?,
+            fase: match r.u8()? {
+                0 => FaseDeAsalto::Unica,
+                1 => FaseDeAsalto::Murallas,
+                2 => FaseDeAsalto::Interior,
+                _ => return Err(ErrorFormato("fase de asalto desconocida")),
+            },
+            con_muralla: r.bool()?,
+            puerta_abierta: r.bool()?,
+        },
+        11 => Contexto::Cerco { cerco: r.u64()?, asentamiento: r.u32()?, punto: r.punto()? },
         1 => Contexto::CampoAbierto { punto: r.punto()?, solitarios: r.bool()? },
         2 => {
             let caravanas = caravanas_leer(r)?;
@@ -540,13 +566,14 @@ fn batalla_escribir(w: &mut Escritor, b: &Batalla) {
         w.bool(*derrotado);
         w.i64(*en);
     }
-    let Bloqueo { ejercitos, caravanas, asentamiento, campamento, pueblo, avanzada } = bloqueo;
+    let Bloqueo { ejercitos, caravanas, asentamiento, campamento, pueblo, avanzada, cerco } = bloqueo;
     w.lista_u64(ejercitos);
     w.lista_u64(caravanas);
     w.opt_u64(asentamiento.map(u64::from));
     w.opt_u64(campamento.map(u64::from));
     w.opt_u64(*pueblo);
     w.opt_u64(*avanzada);
+    w.opt_u64(*cerco);
     w.i64(*expira_en);
     [convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en].into_iter().for_each(|&o| w.opt_i64(o));
     w.bool(asignacion.is_some());
@@ -573,7 +600,7 @@ fn batalla_leer(r: &mut Lector) -> Result<Batalla, ErrorFormato> {
     let (ejercitos, caravanas) = (r.lista_u64()?, r.lista_u64()?);
     let asentamiento = r.opt_u64()?.map(|a| u32_de(a, "plaza fuera de rango")).transpose()?;
     let campamento = r.opt_u64()?.map(|c| u32_de(c, "campamento fuera de rango")).transpose()?;
-    let bloqueo = Bloqueo { ejercitos, caravanas, asentamiento, campamento, pueblo: r.opt_u64()?, avanzada: r.opt_u64()? };
+    let bloqueo = Bloqueo { ejercitos, caravanas, asentamiento, campamento, pueblo: r.opt_u64()?, avanzada: r.opt_u64()?, cerco: r.opt_u64()? };
     let (expira_en, convocatoria_hasta, iniciada_en, aplicada_en, cerrada_en) = (r.i64()?, r.opt_i64()?, r.opt_i64()?, r.opt_i64()?, r.opt_i64()?);
     let asignacion = if r.bool()? { Some(asignacion_leer(r)?) } else { None };
     let asignada_en = r.i64()?;

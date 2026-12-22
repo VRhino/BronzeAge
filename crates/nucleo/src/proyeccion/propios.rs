@@ -155,6 +155,7 @@ pub(super) fn ubicacion(u: Ubicacion) -> pb::UbicacionHeroe {
         Ubicacion::Mercenarios(c) => pb::ubicacion_heroe::Donde::CampamentoId(ids::campamento(c)),
         Ubicacion::Pueblo(p) => pb::ubicacion_heroe::Donde::PuebloId(ids::pueblo(p)),
         Ubicacion::Avanzada(a) => pb::ubicacion_heroe::Donde::AvanzadaId(ids::avanzada(a)),
+        Ubicacion::Cerco(c) => pb::ubicacion_heroe::Donde::CercoId(ids::cerco(c)),
         Ubicacion::Caravana(k) => pb::ubicacion_heroe::Donde::CaravanaId(ids::caravana(k)),
         Ubicacion::Desconectado(p) => pb::ubicacion_heroe::Donde::DesconectadoEn(punto(p)),
     };
@@ -435,6 +436,7 @@ pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
     let contenedor = match e.contenedor {
         Contenedor::Campamento => pb::contenedor_escuadron::Donde::Campamento(true),
         Contenedor::Avanzada(a) => pb::contenedor_escuadron::Donde::AvanzadaId(ids::avanzada(a)),
+        Contenedor::Cerco(c) => pb::contenedor_escuadron::Donde::CercoId(ids::cerco(c)),
         Contenedor::Pueblo(x) => pb::contenedor_escuadron::Donde::PuebloId(ids::pueblo(x)),
         Contenedor::Plaza(x) => pb::contenedor_escuadron::Donde::AsentamientoId(ids::asentamiento(x)),
         Contenedor::Ejercito(c) => pb::contenedor_escuadron::Donde::EjercitoId(ids::ejercito(c)),
@@ -541,6 +543,7 @@ pub fn ejercito(n: &Nucleo, e: &Ejercito) -> pb::Ejercito {
         Ubicacion::Asentamiento(a) => Some(ids::asentamiento(u64::from(a))),
         Ubicacion::Pueblo(p) => Some(ids::pueblo(p)),
         Ubicacion::Avanzada(a) => Some(ids::avanzada(a)),
+        Ubicacion::Cerco(c) => Some(ids::cerco(c)),
         Ubicacion::Mercenarios(c) => Some(ids::campamento(c)),
         Ubicacion::Caravana(k) => Some(ids::caravana(k)),
         Ubicacion::Columna(_) | Ubicacion::Desconectado(_) => None,
@@ -898,6 +901,9 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
             ciudadanos_maximo: politica::nivel::maximo_miembros(&n.estado().reglas.economia.politica.nivel, n.nivel_de_faccion(x.id)),
             derrotada: x.derrota.is_some(),
             es_bot: n.es_faccion_de_bots(x.id),
+            hora_de_asalto: u32::from(n.hora_de(x.id, n.ahora())),
+            hora_de_asalto_nueva: None,
+            hora_nueva_en_ms: None,
         })
         .collect()
 }
@@ -1521,6 +1527,7 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
         }
         Clase::Campamento => un(T::CampamentoMercenarios, ids::campamento(id as u32), super::interior::campamento_por_dentro(n, id as u32, quien).map(Cuerpo::CampamentoMercenarios)),
         Clase::Bandidos => un(T::CampamentoBandidos, ids::bandidos(id), e.combate.bandidos.get(&id).map(|b| Cuerpo::CampamentoBandidos(campamento_bandidos(n, b)))),
+        Clase::Cerco => un(T::Cerco, ids::cerco(id), None),
         Clase::Interior => Proyeccion { existen: Vec::new(), posibles: Vec::new() },
     }
 }

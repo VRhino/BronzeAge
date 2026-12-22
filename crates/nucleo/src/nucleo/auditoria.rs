@@ -73,6 +73,7 @@ impl Nucleo {
         }
         m.extend(e.combate.huerfanas.iter().map(|(&id, v)| ((Clase::Avanzada, id), huella(&(v, e.combate.avanzadas.get(&id))))));
         m.extend(e.combate.bandidos.iter().map(|(&id, b)| ((Clase::Bandidos, id), huella(b))));
+        m.extend(e.cercos.cercos.iter().map(|(&id, c)| ((Clase::Cerco, id), huella(c))));
         m.extend(e.militar.convocatorias.iter().map(|(&id, c)| ((Clase::Convocatoria, id), huella(c))));
         m.extend(e.batallas.batallas.iter().map(|(&id, b)| ((Clase::Batalla, id), huella(b))));
         let n = self.geografia.as_ref().map_or(0, |g| g.mapa.campamentos.len() as u32);

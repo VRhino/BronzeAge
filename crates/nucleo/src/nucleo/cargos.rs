@@ -35,7 +35,7 @@ impl Nucleo {
         match comando.autoriza() {
             Autoriza::Cargo(cargos) => x.algun_cargo(a, cargos),
             Autoriza::CargoDeLaOrden => match comando {
-                Comando::ActivarPolitica { cargo, .. } | Comando::ComprometerRecinto { cargo, .. } | Comando::MejorarRecinto { cargo, .. } => x.cargo(a, *cargo),
+                Comando::ActivarPolitica { cargo, .. } | Comando::ComprometerRecinto { cargo, .. } | Comando::MejorarRecinto { cargo, .. } | Comando::RepararBrecha { cargo, .. } => x.cargo(a, *cargo),
                 otro => unreachable!("{otro:?} no nombra cargo"),
             },
             Autoriza::ResidenteDentro => x.reside(a),

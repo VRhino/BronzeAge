@@ -129,6 +129,7 @@ pub fn referencia_creada(tipo: TipoCreado, id: u64, uuid_de_batalla: &dyn Fn(u64
         TipoCreado::Acuerdo => (T::AcuerdoTrueque, ids::acuerdo(id)),
         TipoCreado::OrdenMercado => (T::OrdenMercado, ids::orden_de_mercado(id)),
         TipoCreado::Pueblo | TipoCreado::Avanzada => (T::ObraDeMapa, ids::obra(id)),
+        TipoCreado::Cerco => (T::Cerco, ids::cerco(id)),
         TipoCreado::Loadout => (T::Loadout, ids::loadout(id)),
         TipoCreado::Edificio { plaza } => (T::Edificio, ids::edificio(plaza, u32::try_from(id).ok()?)),
         TipoCreado::Recinto { plaza } => (T::Recinto, ids::recinto(plaza, u32::try_from(id).ok()?)),

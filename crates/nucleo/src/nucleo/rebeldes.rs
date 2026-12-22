@@ -204,7 +204,7 @@ impl Nucleo {
                 v.incidente = incidente;
                 let puerta = v.posicion;
                 self.tr.tocar(Clase::Avanzada, x);
-                self.liberar_guarnicion_de_jugadores(x, false);
+                self.liberar_guarnicion_de_jugadores(militar::escuadra::Contenedor::Avanzada(x), false);
                 (Ubicacion::Avanzada(x), Some(puerta))
             }
         };

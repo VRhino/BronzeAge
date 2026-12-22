@@ -44,8 +44,25 @@ message CarroEnBatalla {
   Cantidades carga = 2;
 }
 
+enum FaseDeAsalto {
+  FASE_DE_ASALTO_NO_ESPECIFICADA = 0;
+  FASE_DE_ASALTO_UNICA = 1;
+  FASE_DE_ASALTO_MURALLAS = 2;
+  FASE_DE_ASALTO_INTERIOR = 3;
+}
+
 message ContextoAsedio {
   string asentamiento_id = 1;
+  string cerco_id = 2;
+  FaseDeAsalto fase = 3;
+  bool con_muralla = 4;
+  bool puerta_abierta = 5;
+}
+
+message ContextoCerco {
+  string cerco_id = 1;
+  string asentamiento_id = 2;
+  Punto punto = 3;
 }
 
 message ContextoCampoAbierto {
@@ -192,6 +209,7 @@ message ContextoEstrategico {
     ContextoContraRebeldes contra_rebeldes = 9;
     ContextoLevantamiento levantamiento = 10;
     ContextoRetoma retoma = 11;
+    ContextoCerco cerco = 12;
   }
 }
 
@@ -326,6 +344,12 @@ message RecintoEnBatalla {
   string recinto_id = 1;
   uint32 nivel = 2;
   repeated CeldaMuro celdas = 3;
+  repeated TramoDeBrecha brechas = 4;
+}
+
+message TramoDeBrecha {
+  uint32 desde = 1;
+  uint32 celdas = 2;
 }
 
 message SettlementBattleSnapshot {

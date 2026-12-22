@@ -507,3 +507,9 @@ fn las_ordenes_de_heroes_dan_la_vuelta_por_el_registro() {
     let encargo = Comando::EncargarCaravana { caravana: 4, destino: 6, modo: Modo::Ruta, salir_en: None, en_origen: Parada::default(), en_destino: Parada::default(), mas: vec![(8, Parada::default())] };
     assert_eq!(encargo.implicados().asentamientos, vec![6, 8]);
 }
+
+#[test]
+fn el_ajuste_de_hora_da_la_vuelta_por_el_registro() {
+    let p = Peticion::nueva("admin", "h", Comando::AjustarHora { desfase: -3_600_000 }).de_admin();
+    assert_eq!(Peticion::decodificar(&p.codificar()).unwrap(), p);
+}

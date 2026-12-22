@@ -124,11 +124,11 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Avanzada, ajenas);
     }
 
-    pub(super) fn liberar_guarnicion_de_jugadores(&mut self, avanzada: u64, derrota: bool) -> usize {
+    pub(super) fn liberar_guarnicion_de_jugadores(&mut self, lugar: Contenedor, derrota: bool) -> usize {
         let mut liberadas = 0;
         for h in self.estado.militar.heroes.values_mut() {
             let antes = liberadas;
-            for e in h.heroe.escuadras.iter_mut().filter(|e| e.contenedor == Contenedor::Avanzada(avanzada)) {
+            for e in h.heroe.escuadras.iter_mut().filter(|e| e.contenedor == lugar) {
                 e.contenedor = Contenedor::Campamento;
                 e.en_guarnicion = false;
                 if derrota {
@@ -308,7 +308,7 @@ impl Nucleo {
                 self.estado.asentamientos.get_mut(&madre).expect("existe").economia.destruir_avanzada(*avanzada, &mut ev).map_err(de_avanzada)?;
                 self.vaciar_lugar(t, Ubicacion::Avanzada(*avanzada), posicion, madre, MOTIVO_DESTRUIDO);
                 self.quitar_avanzada(*avanzada);
-                self.liberar_guarnicion_de_jugadores(*avanzada, false);
+                self.liberar_guarnicion_de_jugadores(Contenedor::Avanzada(*avanzada), false);
                 self.anotar_sucesos(madre, t, &ev);
                 Ok(vec![])
             }
@@ -602,7 +602,7 @@ impl Nucleo {
 
     pub(super) fn avanzadas_de_la_madre_arruinada(&mut self, avanzadas: Vec<Avanzada>, t: Instante) {
         for mut av in avanzadas {
-            self.liberar_guarnicion_de_jugadores(av.id, false);
+            self.liberar_guarnicion_de_jugadores(Contenedor::Avanzada(av.id), false);
             self.quitar_avanzada(av.id);
             self.tr.tocar(Clase::Avanzada, av.id);
             let id = av.id as i64;
@@ -619,7 +619,7 @@ impl Nucleo {
     pub(super) fn avanzadas_de_la_madre_conquistada(&mut self, madre: u64, t: Instante) {
         let faccion = self.estado.asentamientos[&madre].faccion as i64;
         for av in self.avanzadas_de(madre).iter().map(|v| (v.id, v.posicion)).collect::<Vec<_>>() {
-            self.liberar_guarnicion_de_jugadores(av.0, true);
+            self.liberar_guarnicion_de_jugadores(Contenedor::Avanzada(av.0), true);
             self.estado.combate.avanzadas.remove(&av.0);
             self.tr.tocar(Clase::Avanzada, av.0);
             self.hecho_de_avanzada(t, "avanzada.traspasada", Some(madre), av.1, vec![("avanzada", av.0 as i64), ("faccion", faccion)]);
@@ -761,7 +761,7 @@ impl Nucleo {
         if nuevo != antes {
             self.agraviar(madre, asentamiento::orden::Agravio::Saqueo, t);
             self.vaciar_lugar(t, Ubicacion::Avanzada(x), posicion, madre, if nuevo == EstadoAvanzada::Destruida { MOTIVO_DESTRUIDO } else { MOTIVO_RUINA });
-            self.liberar_guarnicion_de_jugadores(x, true);
+            self.liberar_guarnicion_de_jugadores(Contenedor::Avanzada(x), true);
             match nuevo {
                 EstadoAvanzada::Destruida => {
                     self.estado.asentamientos.get_mut(&madre).expect("existe").economia.avanzadas.retain(|v| v.id != x);

@@ -241,6 +241,7 @@ impl Nucleo {
             ObjetivoAtaque::Asentamiento(x) => self.atacar_plaza(t, heroe, id, x, declara_guerra)?,
             ObjetivoAtaque::Pueblo(x) => self.atacar_pueblo(t, heroe, id, x, declara_guerra)?,
             ObjetivoAtaque::Avanzada(x) => self.atacar_avanzada(t, heroe, id, x, declara_guerra)?,
+            ObjetivoAtaque::Cerco(x) => return self.atacar_cerco(t, p, x),
         }
         Ok(vec![])
     }

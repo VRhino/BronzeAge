@@ -238,6 +238,21 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(GuarnecerAvanzada, OrdenGuarnecerAvanzada, heroe_id: h.clone(), avanzada_id: s("av-6"), escuadron_ids: esc.clone()), Comando::GuarnecerAvanzada { heroe: 7, avanzada: 6, escuadras: vec![1, 2] }),
         (orden!(RetirarDeAvanzada, OrdenRetirarDeAvanzada, heroe_id: h.clone(), avanzada_id: s("av-6"), escuadron_ids: esc.clone()), Comando::RetirarDeAvanzada { heroe: 7, avanzada: 6, escuadras: vec![1, 2] }),
         (orden!(DepositarEnAvanzada, OrdenDepositarEnAvanzada, ejercito_id: s("ej-3"), avanzada_id: s("av-6"), recurso: s("oro"), cantidad: 9_000), Comando::DepositarEnAvanzada { ejercito: 3, avanzada: 6, recurso: Oro, cantidad: 9_000 }),
+        (orden!(PlantarCerco, OrdenPlantarCerco, heroe_id: h.clone(), asentamiento_id: s("as-3"), declara_guerra: Some(true)), Comando::PlantarCerco { heroe: 7, asentamiento: 3, declara_guerra: true }),
+        (orden!(LevantarCerco, OrdenLevantarCerco, heroe_id: h.clone(), cerco_id: s("cerco-6")), Comando::LevantarCerco { heroe: 7, cerco: 6 }),
+        (orden!(EntrarEnCerco, OrdenEntrarEnCerco, cerco_id: s("cerco-6"), heroe_id: h.clone()), Comando::EntrarEnCerco { cerco: 6, heroe: 7 }),
+        (orden!(SalirDeCerco, OrdenSalirDeCerco, cerco_id: s("cerco-6"), heroe_id: h.clone()), Comando::SalirDeCerco { cerco: 6, heroe: 7 }),
+        (orden!(GuarnecerCerco, OrdenGuarnecerCerco, heroe_id: h.clone(), cerco_id: s("cerco-6"), escuadron_ids: esc.clone()), Comando::GuarnecerCerco { heroe: 7, cerco: 6, escuadras: vec![1, 2] }),
+        (orden!(RetirarDeCerco, OrdenRetirarDeCerco, heroe_id: h.clone(), cerco_id: s("cerco-6"), escuadron_ids: esc.clone()), Comando::RetirarDeCerco { heroe: 7, cerco: 6, escuadras: vec![1, 2] }),
+        (orden!(DepositarEnCerco, OrdenDepositarEnCerco, ejercito_id: s("ej-3"), cerco_id: s("cerco-6"), recurso: s("trigo"), cantidad: 9_000), Comando::DepositarEnCerco { ejercito: 3, cerco: 6, recurso: Trigo, cantidad: 9_000 }),
+        (orden!(Repostar, OrdenRepostar, heroe_id: h.clone(), lugar_id: Some(s("cerco-6"))), Comando::RepostarEnCerco { heroe: 7, cerco: 6 }),
+        (orden!(FijarHoraDeAsalto, OrdenFijarHoraDeAsalto, heroe_id: h.clone(), faccion_id: s("f-1"), hora: 20), Comando::FijarHoraDeAsalto { heroe: 7, faccion: 1, hora: 20 }),
+        (
+            orden!(ElegirFinDeCerco, OrdenElegirFinDeCerco, heroe_id: h.clone(), cerco_id: s("cerco-6"), fin: pb::FinDeAsalto::FinVasalla as i32, tributo_recurso: Some(s("oro")), tributo_por_minuto: Some(5)),
+            Comando::ElegirFinDeCerco { heroe: 7, cerco: 6, fin: FinDeAsalto::Vasalla, tributo: Some((Oro, 5)) },
+        ),
+        (orden!(RepararBrecha, OrdenRepararBrecha, asentamiento_id: s("as-3"), cargo: s("maestroObras"), brecha: 2), Comando::RepararBrecha { asentamiento: 3, cargo: Cargo::MaestroObras, brecha: 2 }),
+        (orden!(Atacar, OrdenAtacar, heroe_id: h.clone(), objetivo: Some(pb::orden_atacar::Objetivo { tipo: Some(pb::orden_atacar::objetivo::Tipo::CercoId(s("cerco-6"))) })), Comando::Atacar { heroe: 7, objetivo: ObjetivoAtaque::Cerco(6), declara_guerra: false }),
         (orden!(EntrarEnAvanzada, OrdenEntrarEnAvanzada, avanzada_id: s("av-6"), heroe_id: h.clone()), Comando::EntrarEnAvanzada { avanzada: 6, heroe: 7 }),
         (orden!(SalirDeAvanzada, OrdenSalirDeAvanzada, avanzada_id: s("av-6"), heroe_id: h.clone()), Comando::SalirDeAvanzada { avanzada: 6, heroe: 7 }),
         (
@@ -613,6 +628,7 @@ fn ordenes_de_administracion() -> Vec<(Cuerpo, Comando)> {
         (administracion("fijar_tecnologias", vec![("faccion_id", t("f-1")), ("tecnologias", tecnologias)]), Comando::FijarTecnologias { faccion: 1, tecnologias: vec!["escudos_ligeros".into()] }),
         (administracion("fijar_faccion_de_heroe", vec![("heroe_id", t("heroe-7")), ("faccion_id", t("f-1"))]), Comando::FijarFaccionDeHeroe { heroe: 7, faccion: Some(1) }),
         (administracion("colocar_heroe", vec![("heroe_id", t("heroe-7")), ("ubicacion", t("as-3"))]), Comando::ColocarHeroe { heroe: 7, ubicacion: Ubicacion::Asentamiento(3) }),
+        (administracion("abrir_asalto", vec![("heroe_id", t("heroe-7")), ("asentamiento_id", t("as-3"))]), Comando::AbrirAsalto { heroe: 7, asentamiento: 3 }),
         (administracion("herir_heroe", vec![("heroe_id", t("heroe-7"))]), Comando::HerirHeroe { heroe: 7 }),
         (administracion("fijar_relacion", vec![("faccion_a_id", t("f-1")), ("faccion_b_id", t("f-2")), ("relacion", t("guerra"))]), Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) }),
         (administracion("colocar_bandidos", vec![("posicion", punto_kind(1_000, 2_000)), ("nivel", n(2))]), Comando::ColocarBandidos { posicion: Punto::new(1_000, 2_000), nivel: 2 }),
@@ -664,7 +680,7 @@ fn las_ordenes_sin_comando_en_el_nucleo_se_rechazan_con_un_codigo_estable() {
 #[test]
 fn la_administracion_solo_se_traduce_en_una_sesion_de_administracion() {
     let filas = ordenes_de_administracion();
-    assert_eq!(filas.len(), 24);
+    assert_eq!(filas.len(), 25);
     for (cuerpo, esperado) in filas {
         assert_eq!(traduce(cuerpo.clone(), true), Ok(esperado), "{cuerpo:?}");
         assert_eq!(traduce(cuerpo.clone(), false), Err(rechazos::NO_AUTORIZADO), "un jugador no administra: {cuerpo:?}");
@@ -828,9 +844,10 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let del_jugador: BTreeSet<String> = ordenes_traducidas().iter().map(|(_, c)| nombre(c)).collect();
     let de_administracion: BTreeSet<String> = ordenes_de_administracion().iter().map(|(_, c)| nombre(c)).collect();
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
+    let del_servidor: BTreeSet<String> = ["AjustarHora"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (277, 249, 23, 5));
-    let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).collect();
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (290, 260, 24, 5));
+    let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).chain(&del_servidor).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
     let inexistentes: Vec<&&String> = clasificados.iter().filter(|v| !todos.contains(**v)).collect();
@@ -840,7 +857,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (247, 247), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (257, 257), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 #[test]
@@ -926,5 +943,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 250 + 23 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 261 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
 }

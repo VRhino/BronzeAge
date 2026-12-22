@@ -780,7 +780,7 @@ fn retomar_se_rechaza_si_no_esta_tomada_no_es_tuya_o_esta_en_batalla_y_un_enemig
     let r = e.ord("dan", Comando::Atacar { heroe: ajeno, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
     assert!(r.aceptada(), "{r:?}");
     let b = e.n.batalla(e.batalla()).unwrap();
-    assert_eq!((&b.ticket.contexto, b.bloqueo.asentamiento), (&Contexto::Asedio { asentamiento: plaza as u32 }, Some(plaza as u32)));
+    assert_eq!((&b.ticket.contexto, b.bloqueo.asentamiento), (&Contexto::Asedio { asentamiento: plaza as u32, cerco: 0, fase: combate::ciclo::FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false }, Some(plaza as u32)));
     assert_eq!(codigo(&e.retomar("bea", h)), rechazos::BATALLA_BLOQUEADO);
 }
 

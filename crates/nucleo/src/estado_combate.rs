@@ -151,6 +151,7 @@ mod pruebas {
             entidad_batalla(1),
             entidad_avanzada(1),
             entidad_obra_de_avanzada(1),
+            crate::estado_cercos::entidad_cerco(1),
             entidad_fundacion(1),
             entidad_fundacion_pendiente(1),
             entidad_titulos(),

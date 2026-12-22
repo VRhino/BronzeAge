@@ -23,6 +23,7 @@ ids! {
     u64, "ord", orden_de_mercado, parse_orden_de_mercado;
     u64, "pueblo", pueblo, parse_pueblo;
     u64, "av", avanzada, parse_avanzada;
+    u64, "cerco", cerco, parse_cerco;
     u64, "obra", obra, parse_obra;
     u64, "loadout", loadout, parse_loadout;
     u32, "nodo", nodo, parse_nodo;

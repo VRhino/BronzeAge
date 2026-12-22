@@ -9,6 +9,7 @@ pub(crate) struct Implicados {
     pub pueblos: Vec<u64>,
     pub avanzadas: Vec<u64>,
     pub campamentos: Vec<u64>,
+    pub cercos: Vec<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -107,7 +108,9 @@ impl Comando {
             | Comando::ColocarAeda { .. }
             | Comando::FijarControlador { .. }
             | Comando::FijarCatalogoMisiones { .. }
-            | Comando::FijarMisionesUnicas { .. } => Administracion,
+            | Comando::FijarMisionesUnicas { .. }
+            | Comando::AbrirAsalto { .. }
+            | Comando::AjustarHora { .. } => Administracion,
             Comando::RegistrarAsignacion { .. } | Comando::ConfirmarInicio { .. } | Comando::RegistrarTokens { .. } | Comando::RegistrarSalida { .. } | Comando::AplicarResultado { .. } => ServidorDeBatalla,
             Comando::CrearHeroe { .. } => SuCuenta,
             Comando::Conectarse { .. }
@@ -242,7 +245,15 @@ impl Comando {
             | Comando::ExpulsarDelGrupo { .. }
             | Comando::PasarMandoDelGrupo { .. }
             | Comando::RecuperarEstructura { .. }
-            | Comando::SofocarLevantamiento { .. } => CuentaDelHeroe,
+            | Comando::SofocarLevantamiento { .. }
+            | Comando::PlantarCerco { .. }
+            | Comando::LevantarCerco { .. }
+            | Comando::EntrarEnCerco { .. }
+            | Comando::SalirDeCerco { .. }
+            | Comando::GuarnecerCerco { .. }
+            | Comando::RetirarDeCerco { .. }
+            | Comando::RepostarEnCerco { .. }
+            | Comando::ElegirFinDeCerco { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
             | Comando::DesignarCapital { .. }
@@ -252,7 +263,8 @@ impl Comando {
             | Comando::ProponerFusion { .. }
             | Comando::ResponderFusion { .. }
             | Comando::RetirarFusion { .. }
-            | Comando::AdoptarTecnologia { .. } => ReyDeLaFaccion,
+            | Comando::AdoptarTecnologia { .. }
+            | Comando::FijarHoraDeAsalto { .. } => ReyDeLaFaccion,
             Comando::ProponerRelacion { .. }
             | Comando::RetirarRelacion { .. }
             | Comando::DeclararGuerra { .. }
@@ -286,7 +298,7 @@ impl Comando {
             | Comando::RepararAvanzada { .. }
             | Comando::DestruirAvanzada { .. }
             | Comando::CancelarObraDeAvanzada { .. } => Cargo(GOBERNADOR_O_MAESTRO),
-            Comando::ActivarPolitica { .. } | Comando::ComprometerRecinto { .. } | Comando::MejorarRecinto { .. } => CargoDeLaOrden,
+            Comando::ActivarPolitica { .. } | Comando::ComprometerRecinto { .. } | Comando::MejorarRecinto { .. } | Comando::RepararBrecha { .. } => CargoDeLaOrden,
             Comando::SolicitarAscenso { .. } | Comando::AbandonarRecinto { .. } | Comando::ElegirTropaDeAvanzada { .. } | Comando::VetarJugador { .. } | Comando::CerrarAlmacenACiudadanos { .. } => Cargo(GOBERNADOR),
             Comando::CalibrarReserva { .. } => Cargo(TESORERO),
             Comando::RetirarTrueque { .. } => CuentaDelHeroe,
@@ -338,6 +350,7 @@ impl Comando {
             | Comando::EntregarMateriales { .. }
             | Comando::EntregarMaterialesAAvanzada { .. }
             | Comando::DepositarEnAvanzada { .. }
+            | Comando::DepositarEnCerco { .. }
             | Comando::CargarCaravana { .. }
             | Comando::DescargarCaravana { .. } => ParticipanteDeLaColumna,
         }
@@ -356,6 +369,7 @@ impl Comando {
             Comando::CrearCaravana { .. } | Comando::ComprarCaravanaDeRefundacion { .. } | Comando::LanzarCaravanaFundacion { .. } => Caravana,
             Comando::MarcarPueblo { .. } | Comando::MarcarAldea { .. } => Pueblo,
             Comando::ColocarAvanzada { .. } => Avanzada,
+            Comando::PlantarCerco { .. } | Comando::AbrirAsalto { .. } => Cerco,
             Comando::CrearHeroe { .. } => Heroe,
             Comando::ReclutarTropa { .. }
             | Comando::ReclutarEnCampamento { .. }
@@ -402,7 +416,7 @@ impl Comando {
     }
 
     pub(crate) fn es_salida_de_lugar(&self) -> bool {
-        matches!(self, Comando::SalirDeAsentamiento { .. } | Comando::SalirDePueblo { .. } | Comando::SalirDeAvanzada { .. } | Comando::SalirAlMundo { .. })
+        matches!(self, Comando::SalirDeAsentamiento { .. } | Comando::SalirDePueblo { .. } | Comando::SalirDeAvanzada { .. } | Comando::SalirDeCerco { .. } | Comando::SalirAlMundo { .. })
     }
 
     pub(crate) fn implicados(&self) -> Implicados {
@@ -424,6 +438,7 @@ impl Comando {
                     ObjetivoAtaque::Campamento(x) => i.campamentos.push(x),
                     ObjetivoAtaque::Pueblo(x) => i.pueblos.push(x),
                     ObjetivoAtaque::Avanzada(x) => i.avanzadas.push(x),
+                    ObjetivoAtaque::Cerco(x) => i.cercos.push(x),
                     ObjetivoAtaque::Asentamiento(_) => {}
                 }
             }
@@ -476,6 +491,26 @@ impl Comando {
                 i.heroes.push(*heroe);
                 i.avanzadas.push(*avanzada);
             }
+            Comando::PlantarCerco { heroe, asentamiento, .. } | Comando::AbrirAsalto { heroe, asentamiento } => {
+                i.heroes.push(*heroe);
+                i.asentamientos.push(*asentamiento);
+            }
+            Comando::LevantarCerco { heroe, cerco }
+            | Comando::EntrarEnCerco { cerco, heroe }
+            | Comando::SalirDeCerco { cerco, heroe }
+            | Comando::GuarnecerCerco { heroe, cerco, .. }
+            | Comando::RetirarDeCerco { heroe, cerco, .. }
+            | Comando::RepostarEnCerco { heroe, cerco }
+            | Comando::ElegirFinDeCerco { heroe, cerco, .. } => {
+                i.heroes.push(*heroe);
+                i.cercos.push(*cerco);
+            }
+            Comando::DepositarEnCerco { ejercito, cerco, .. } => {
+                i.ejercitos.push(*ejercito);
+                i.cercos.push(*cerco);
+            }
+            Comando::FijarHoraDeAsalto { heroe, .. } => i.heroes.push(*heroe),
+            Comando::RepararBrecha { asentamiento, .. } => i.asentamientos.push(*asentamiento),
             Comando::CargarCaravana { ejercito, caravana, asentamiento, .. } | Comando::DescargarCaravana { ejercito, caravana, asentamiento, .. } => {
                 i.ejercitos.push(*ejercito);
                 i.caravanas.push(*caravana);
@@ -754,6 +789,7 @@ impl Comando {
             Comando::PedirAmistad { .. } | Comando::ResponderAmistad { .. } | Comando::QuitarAmistad { .. } | Comando::Bloquear { .. } | Comando::Desbloquear { .. } => {}
             Comando::CrearEjercito { .. }
             | Comando::Reloj(_)
+            | Comando::AjustarHora { .. }
             | Comando::FijarCatalogoMisiones { .. }
             | Comando::FijarMisionesUnicas { .. }
             | Comando::FijarNivelFaccion { .. }
@@ -778,7 +814,7 @@ impl Comando {
 impl Comando {
     pub(crate) fn nombradas(&self) -> Vec<(Clase, u64)> {
         let i = self.implicados();
-        let mut v: Vec<(Clase, u64)> = [(Clase::Heroe, i.heroes), (Clase::Caravana, i.caravanas), (Clase::Pueblo, i.pueblos), (Clase::Avanzada, i.avanzadas)]
+        let mut v: Vec<(Clase, u64)> = [(Clase::Heroe, i.heroes), (Clase::Caravana, i.caravanas), (Clase::Pueblo, i.pueblos), (Clase::Avanzada, i.avanzadas), (Clase::Cerco, i.cercos)]
             .into_iter()
             .flat_map(|(clase, ids)| ids.into_iter().map(move |id| (clase, id)))
             .collect();

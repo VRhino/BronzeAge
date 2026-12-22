@@ -91,4 +91,6 @@ cambio_parcial!(Asentamiento, siempre: [version, version_interior], campos: [
     tesoro_sin_saqueo_hasta_ms,
     fiesta,
     fiesta_descanso_hasta_ms,
+    brechas,
+    descanso_de_asalto,
 ]);

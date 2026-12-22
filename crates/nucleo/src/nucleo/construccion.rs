@@ -346,6 +346,7 @@ impl Nucleo {
         }
         self.sincronizar_descontento(id, t);
         self.sincronizar_incidentes(id, t);
+        self.sincronizar_cercos(id, t);
         self.sincronizar_levantamiento(id, t);
         for s in &sucesos {
             if let EventoEco::PuebloCompletado { id: pueblo } = s {

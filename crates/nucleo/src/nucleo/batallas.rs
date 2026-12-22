@@ -10,7 +10,7 @@ use crate::estado_militar::Relacion;
 use ::mercenarios::Objetivo;
 use combate::botin::{repartir_botin, CarroDeColumna};
 use combate::caravana::Modalidad;
-use combate::ciclo::{bloqueos_de, uuid_de_batalla, Asignacion, BandoDeTicket, Batalla, Bloqueo, Bloqueos, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, Efecto, EscuadraEnBatalla, ErrorBatalla, EstructuraOcupable, Participante, PlazaCongelada, RecintoCongelado, SalidaBatalla, Ticket, Token};
+use combate::ciclo::{bloqueos_de, uuid_de_batalla, Asignacion, BandoDeTicket, Batalla, Bloqueo, Bloqueos, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, Efecto, EscuadraEnBatalla, ErrorBatalla, EstructuraOcupable, FaseDeAsalto, Participante, PlazaCongelada, RecintoCongelado, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
 use combate::resultado::Resultado as ResultadoDeBatalla;
 use combate::seleccion::{orden_de_entrada, Candidato};
@@ -91,12 +91,20 @@ fn numero_de_contexto(c: &Contexto) -> i64 {
         Contexto::ContraRebeldes { .. } => 8,
         Contexto::Levantamiento { .. } => 9,
         Contexto::Retoma { .. } => 10,
+        Contexto::Cerco { .. } => 11,
     }
 }
 
 fn objetivo_de_contexto(c: &Contexto) -> Vec<(&'static str, i64)> {
     match c {
-        Contexto::Asedio { asentamiento } => vec![("plaza", i64::from(*asentamiento))],
+        Contexto::Asedio { asentamiento, cerco, fase, con_muralla, puerta_abierta } => {
+            let mut d = vec![("plaza", i64::from(*asentamiento))];
+            if *cerco != 0 {
+                d.extend([("cerco", *cerco as i64), ("fase", *fase as i64), ("conMuralla", i64::from(*con_muralla)), ("puertaAbierta", i64::from(*puerta_abierta))]);
+            }
+            d
+        }
+        Contexto::Cerco { cerco, asentamiento, .. } => vec![("plaza", i64::from(*asentamiento)), ("cerco", *cerco as i64)],
         Contexto::CampoAbierto { solitarios, .. } => vec![("solitarios", i64::from(*solitarios))],
         Contexto::Caravana { modalidad, .. } => vec![("modalidad", i64::from(*modalidad == Modalidad::Aguante))],
         Contexto::CampamentoBandidos { campamento, .. } => vec![("campamento", i64::from(*campamento))],
@@ -196,7 +204,8 @@ fn sin_cambios(v: u64) -> Respuesta {
 fn donde_esta(ubicacion: Ubicacion, contexto: &Contexto) -> Donde {
     match (ubicacion, contexto) {
         (Ubicacion::Columna(_), _) => Donde::Fuera,
-        (Ubicacion::Asentamiento(a), Contexto::Asedio { asentamiento } | Contexto::Levantamiento { asentamiento, .. }) if a == *asentamiento => Donde::Dentro,
+        (Ubicacion::Asentamiento(a), Contexto::Asedio { asentamiento, .. } | Contexto::Levantamiento { asentamiento, .. }) if a == *asentamiento => Donde::Dentro,
+        (Ubicacion::Cerco(x), Contexto::Cerco { cerco, .. }) if x == *cerco => Donde::Dentro,
         (Ubicacion::Pueblo(x), Contexto::SaqueoPueblo { pueblo, .. }) if x == *pueblo => Donde::Dentro,
         (Ubicacion::Avanzada(x), Contexto::Avanzada { avanzada, .. }) if x == *avanzada => Donde::Dentro,
         (Ubicacion::Pueblo(x), Contexto::IntentoOcupacion { estructura: EstructuraOcupable::Extractor(p) | EstructuraOcupable::Aldea(p), .. }) if x == *p => Donde::Dentro,
@@ -286,7 +295,7 @@ impl Nucleo {
             return None;
         }
         let bloqueos = bloqueos_de(self.batallas(), t);
-        let Implicados { heroes, ejercitos, caravanas, mut asentamientos, mut pueblos, mut avanzadas, campamentos } = p.comando.implicados();
+        let Implicados { heroes, ejercitos, caravanas, mut asentamientos, mut pueblos, mut avanzadas, campamentos, mut cercos } = p.comando.implicados();
         let comercio = &self.estado.comercio;
         match &p.comando {
             Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } | Comando::RetirarTrueque { acuerdo } => {
@@ -297,7 +306,7 @@ impl Nucleo {
         }
         let salida = p.comando.es_salida_de_lugar();
         if salida {
-            (asentamientos, pueblos, avanzadas) = Default::default();
+            (asentamientos, pueblos, avanzadas, cercos) = Default::default();
         }
         let heroe_bloqueado = |id: u64| {
             let dentro = self.heroe(id).map(|h| h.heroe.presencia.ubicacion);
@@ -307,7 +316,7 @@ impl Nucleo {
             };
             bloqueos.heroes.contains(&id)
                 || (!salida
-                    && (bloqueos.heroe_bloqueado(id, plaza) || matches!(dentro, Some(Ubicacion::Pueblo(x)) if bloqueos.pueblos.contains(&x)) || matches!(dentro, Some(Ubicacion::Avanzada(x)) if bloqueos.avanzadas.contains(&x))))
+                    && (bloqueos.heroe_bloqueado(id, plaza) || matches!(dentro, Some(Ubicacion::Pueblo(x)) if bloqueos.pueblos.contains(&x)) || matches!(dentro, Some(Ubicacion::Avanzada(x)) if bloqueos.avanzadas.contains(&x)) || matches!(dentro, Some(Ubicacion::Cerco(x)) if bloqueos.cercos.contains(&x))))
         };
         let actor = self.heroe_de_cuenta(&p.actor).map(|h| h.heroe.id);
         let choca = actor.into_iter().chain(heroes).any(heroe_bloqueado)
@@ -316,6 +325,7 @@ impl Nucleo {
             || caravanas.iter().any(|c| bloqueos.caravanas.contains(c))
             || pueblos.iter().any(|x| bloqueos.pueblos.contains(x))
             || avanzadas.iter().any(|x| bloqueos.avanzadas.contains(x))
+            || cercos.iter().any(|x| bloqueos.cercos.contains(x))
             || campamentos.iter().any(|c| bloqueos.campamentos.contains(&(*c as u32)));
         choca.then(|| Respuesta::rechazo(rechazos::BATALLA_BLOQUEADO, "lo que tocas está en una batalla: ni se mueve ni recibe órdenes hasta que acabe", self.estado.version))
     }
@@ -532,7 +542,7 @@ impl Nucleo {
         let a = &self.estado.asentamientos[&plaza];
         let guarnicion = self.escuadras_de_guarnicion(plaza).into_iter().filter(|s| s.con_soldados());
         Apertura {
-            contexto: Contexto::Asedio { asentamiento: plaza as u32 },
+            contexto: Contexto::Asedio { asentamiento: plaza as u32, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false },
             punto: a.posicion,
             iniciada_por: heroe,
             atacante: self.bando_de_columna(id, t),
@@ -715,7 +725,10 @@ impl Nucleo {
 
     fn tocar_lo_disputado(&mut self, id: u64) {
         let Some(b) = self.estado.batallas.batallas.get(&id) else { return };
-        let (plaza, pueblo, avanzada) = (b.bloqueo.asentamiento, b.bloqueo.pueblo, b.bloqueo.avanzada);
+        let (plaza, pueblo, avanzada, cerco) = (b.bloqueo.asentamiento, b.bloqueo.pueblo, b.bloqueo.avanzada, b.bloqueo.cerco);
+        if let Some(cerco) = cerco {
+            self.tr.tocar(Clase::Cerco, cerco);
+        }
         if let Some(plaza) = plaza {
             self.tr.tocar(Clase::Asentamiento, u64::from(plaza));
         }
@@ -779,7 +792,8 @@ impl Nucleo {
 
     fn objetivos_atacados(&self, b: &Batalla) -> Vec<Objetivo> {
         match &b.ticket.contexto {
-            Contexto::Asedio { asentamiento } => vec![Objetivo::Plaza(u64::from(*asentamiento))],
+            Contexto::Asedio { asentamiento, .. } => vec![Objetivo::Plaza(u64::from(*asentamiento))],
+            Contexto::Cerco { .. } => vec![],
             Contexto::CampoAbierto { .. } => self.atacados_en_campo(&self.columnas_del_bando(b, Lado::Defensor)),
             Contexto::Caravana { caravanas, .. } => {
                 let ejercito = Self::ejercito_atacado(b).map(Objetivo::Ejercito);
@@ -881,7 +895,7 @@ impl Nucleo {
         let Some(liberar) = self.estado.batallas.batallas.get_mut(&id).and_then(|b| b.resolver_con_numeros(t)) else { return };
         self.tr.tocar(Clase::Batalla, id);
         let b = self.estado.batallas.batallas[&id].clone();
-        let Contexto::Asedio { asentamiento } = b.ticket.contexto else { unreachable!("solo un asedio tiene convocatoria") };
+        let Contexto::Asedio { asentamiento, .. } = b.ticket.contexto else { unreachable!("solo un asedio tiene convocatoria") };
         let atacantes = self.columnas_del_bando(&b, Lado::Atacante);
         self.reservar(&liberar, None);
         self.devolver_al_mundo(t, id);
@@ -1200,7 +1214,7 @@ impl Nucleo {
         Ok((lado, donde, columna))
     }
 
-    fn son_amigas(&self, f: u32, o: u32) -> bool {
+    pub(super) fn son_amigas(&self, f: u32, o: u32) -> bool {
         let rs = &self.estado.politica.relaciones;
         f == o || matches!(self.estado.relacion(f, o), Some(Relacion::Alianza | Relacion::Vasallaje)) || rs.senora_de(f).is_some_and(|s| rs.senora_de(o) == Some(s))
     }
@@ -1348,14 +1362,14 @@ impl Nucleo {
         let logros = self.contadores_de_batalla(&b, &res);
         let contexto = match b.ticket.contexto {
             Contexto::CampoAbierto { .. } => tecnologia::epicas::ContextoUnity::CampoAbierto,
-            Contexto::Asedio { asentamiento } => tecnologia::epicas::ContextoUnity::Asedio(asentamiento),
+            Contexto::Asedio { asentamiento, .. } => tecnologia::epicas::ContextoUnity::Asedio(asentamiento),
             _ => tecnologia::epicas::ContextoUnity::Otro,
         };
         if !res.empate {
             self.hecho_epico(tecnologia::epicas::Hecho::de_unity(id, contexto, b.ticket.atacante.faccion, b.ticket.defensor.faccion, Some(res.ganador == Lado::Atacante)));
         }
         let defendidas: Vec<u64> = match &b.ticket.contexto {
-            Contexto::Asedio { asentamiento } => vec![u64::from(*asentamiento)],
+            Contexto::Asedio { asentamiento, .. } => vec![u64::from(*asentamiento)],
             Contexto::SaqueoPueblo { pueblo, .. } => self.pueblo(*pueblo).map(|(madre, _)| madre).into_iter().collect(),
             Contexto::Caravana { caravanas, .. } => caravanas.iter().filter(|k| k.lado == Lado::Defensor).filter_map(|k| self.estado.comercio.caravana(k.id)).map(|k| u64::from(k.origen)).collect(),
             Contexto::SaqueoCaravana { caravanas, .. } => caravanas.iter().filter_map(|k| self.estado.comercio.caravana(k.id)).map(|k| u64::from(k.origen)).collect(),
@@ -1399,7 +1413,7 @@ impl Nucleo {
                     self.avance(t, Dueno::Faccion(f), "bandidos", 1);
                 }
             }
-            Contexto::Asedio { asentamiento } => {
+            Contexto::Asedio { asentamiento, .. } => {
                 let plaza = asentamiento as u64;
                 match b.ticket.atacante.faccion {
                     Some(f) if res.ganador == Lado::Atacante && self.estado.asentamientos.get(&plaza).is_some_and(|a| a.faccion == f) => {
@@ -1515,11 +1529,11 @@ impl Nucleo {
             Contexto::CampoAbierto { .. } => Some(ContextoBatalla::CampoAbierto),
             Contexto::Caravana { .. } | Contexto::SaqueoCaravana { .. } => Some(ContextoBatalla::Caravana),
             Contexto::CampamentoBandidos { .. } => Some(ContextoBatalla::CampamentoBandidos),
-            Contexto::Asedio { asentamiento } => Some(ContextoBatalla::Asedio {
+            Contexto::Asedio { asentamiento, .. } => Some(ContextoBatalla::Asedio {
                 muralla_completa: self.estado.asentamientos.get(&u64::from(asentamiento)).is_some_and(|a| asentamiento::recintos::muralla_completa(&a.economia.recintos)),
                 con_heroe_defensor: !self.participantes_del_lado(b, Lado::Defensor).is_empty(),
             }),
-            Contexto::Avanzada { .. } | Contexto::SaqueoPueblo { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. } => None,
+            Contexto::Avanzada { .. } | Contexto::SaqueoPueblo { .. } | Contexto::IntentoOcupacion { .. } | Contexto::ContraRebeldes { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. } | Contexto::Cerco { .. } => None,
         };
         let mut d = match contexto {
             Some(c) => batalla_unity(c, res.ganador == Lado::Atacante && !res.empate, hoplitas),
@@ -1553,7 +1567,7 @@ impl Nucleo {
         let avanzada_suya = matches!(b.ticket.contexto, Contexto::Avanzada { avanzada, .. } if ya_es_suya(self.avanzada(avanzada).and_then(|(m, _)| m)));
         let pueblo_suyo = matches!(b.ticket.contexto, Contexto::SaqueoPueblo { pueblo, .. } if ya_es_suya(self.pueblo(pueblo).map(|(m, _)| m)));
         match &b.ticket.contexto {
-            &Contexto::Asedio { asentamiento } => {
+            &Contexto::Asedio { asentamiento, .. } => {
                 let plaza = asentamiento as u64;
                 let enemiga = b.ticket.atacante.faccion.filter(|&f| self.estado.asentamientos.get(&plaza).is_some_and(|a| a.faccion != f));
                 if enemiga.is_some() && (ganador == Lado::Atacante || res.bandera_del_tesoro()) {
@@ -1576,7 +1590,7 @@ impl Nucleo {
                 let atacantes = self.columnas_del_bando(b, Lado::Atacante);
                 self.cae_avanzada(t, avanzada, &atacantes);
             }
-            Contexto::Avanzada { .. } => {}
+            Contexto::Avanzada { .. } | Contexto::Cerco { .. } => {}
             Contexto::Caravana { .. } => self.consecuencias_de_caravana(t, b, res, carros),
             Contexto::CampoAbierto { .. } | Contexto::CampamentoBandidos { .. } => {
                 let campal = matches!(b.ticket.contexto, Contexto::CampoAbierto { .. });
@@ -1747,7 +1761,7 @@ impl Nucleo {
             return;
         }
         let plaza = match (&b.ticket.contexto, res.ganador) {
-            (&Contexto::Asedio { asentamiento }, Lado::Defensor) => Some(asentamiento as u64),
+            (&Contexto::Asedio { asentamiento, .. }, Lado::Defensor) => Some(asentamiento as u64),
             (&Contexto::Avanzada { avanzada, .. }, Lado::Defensor) => self.avanzada(avanzada).and_then(|(madre, _)| madre),
             _ => None,
         };

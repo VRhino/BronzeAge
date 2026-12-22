@@ -27,6 +27,7 @@ mod andamiaje;
 mod armeria;
 mod auditoria;
 mod avanzadas;
+mod cerco;
 mod bandidos;
 mod botin_de_objetos;
 mod batallas;
@@ -1310,7 +1311,21 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
-            Comando::EntrarEnPueblo { .. } | Comando::SalirDePueblo { .. } | Comando::EntrarEnAvanzada { .. } | Comando::SalirDeAvanzada { .. } => match self.ejecutar_dentro(t, p) {
+            Comando::EntrarEnPueblo { .. } | Comando::SalirDePueblo { .. } | Comando::EntrarEnAvanzada { .. } | Comando::SalirDeAvanzada { .. } | Comando::EntrarEnCerco { .. } | Comando::SalirDeCerco { .. } => match self.ejecutar_dentro(t, p) {
+                Ok(ids) => creadas.extend(ids),
+                Err(r) => return r,
+            },
+            Comando::PlantarCerco { .. }
+            | Comando::LevantarCerco { .. }
+            | Comando::GuarnecerCerco { .. }
+            | Comando::RetirarDeCerco { .. }
+            | Comando::DepositarEnCerco { .. }
+            | Comando::RepostarEnCerco { .. }
+            | Comando::FijarHoraDeAsalto { .. }
+            | Comando::ElegirFinDeCerco { .. }
+            | Comando::RepararBrecha { .. }
+            | Comando::AbrirAsalto { .. }
+            | Comando::AjustarHora { .. } => match self.ejecutar_cerco(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },

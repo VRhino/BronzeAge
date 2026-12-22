@@ -56,6 +56,7 @@ pub fn clave(c: &Cuerpo) -> Clave {
         Cuerpo::Alijo(x) => (TipoEntidad::Alijo, x.id.clone()),
         Cuerpo::Nodo(x) => (TipoEntidad::NodoRecurso, x.id.clone()),
         Cuerpo::Memoria(x) => (TipoEntidad::MemoriaFaccion, x.faccion_id.clone()),
+        Cuerpo::Cerco(x) => (TipoEntidad::Cerco, x.id.clone()),
     };
     (t as i32, id)
 }

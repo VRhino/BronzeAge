@@ -469,6 +469,17 @@ Las **246 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `salir_al_mundo` | `SalirAlMundo` | la cuenta del héroe | desde su residencia (`salida.solo_de_tu_residencia`); escuadras suyas |
 | `salir_de_asentamiento` | `SalirDeAsentamiento` | la cuenta del héroe | estar dentro |
 | `salir_de_avanzada` | `SalirDeAvanzada` | la cuenta del héroe | estar dentro |
+| `depositar_en_cerco` | `DepositarEnCerco` | un participante de la columna | [`Cerco.md`](Cerco.md) |
+| `elegir_fin_de_cerco` | `ElegirFinDeCerco` | la cuenta del héroe | [`Cerco.md`](Cerco.md) |
+| `entrar_en_cerco` | `EntrarEnCerco` | la cuenta del héroe | a la puerta del campamento y de la Facción atacante, o admitida en sus ataques |
+| `fijar_hora_de_asalto` | `FijarHoraDeAsalto` | la cuenta del héroe, Rey de la Facción | [`Cerco.md`](Cerco.md) |
+| `guarnecer_cerco` | `GuarnecerCerco` | la cuenta del héroe | [`Cerco.md`](Cerco.md) |
+| `levantar_cerco` | `LevantarCerco` | la cuenta del héroe | [`Cerco.md`](Cerco.md) |
+| `plantar_cerco` | `PlantarCerco` | la cuenta del héroe | [`Cerco.md`](Cerco.md) |
+| `reparar_brecha` | `RepararBrecha` | el titular del cargo de la orden, residente y dentro | [`Cerco.md`](Cerco.md) |
+| `repostar` | `RepostarEnCerco` | la cuenta del héroe | dentro del campamento de cerco |
+| `retirar_de_cerco` | `RetirarDeCerco` | la cuenta del héroe | [`Cerco.md`](Cerco.md) |
+| `salir_de_cerco` | `SalirDeCerco` | la cuenta del héroe | estar dentro |
 | `salir_de_pueblo` | `SalirDePueblo` | la cuenta del héroe | estar dentro |
 | `guarnecer_pueblo` | `GuarnecerPueblo` | la cuenta del héroe | dentro del pueblo o con la columna a su puerta (2026-11-10), ciudadano de la Facción de la madre, escuadrones de esa columna y dentro de su cupo (Economia_Construccion §14.0.1) |
 | `retirar_de_pueblo` | `RetirarDePueblo` | la cuenta del héroe | dentro del pueblo o con la columna a su puerta (2026-11-10), ciudadano de la Facción de la madre; a su columna sin pasar de su Liderazgo (§14.0.1) |
@@ -597,6 +608,7 @@ Las **246 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `administracion:fijar_relacion` | `FijarRelacion` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:fijar_residencia` | `FijarResidencia` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:fijar_tecnologias` | `FijarTecnologias` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
+| `administracion:abrir_asalto` | `AbrirAsalto` | administración | la orden genérica; abre el asalto de un cerco sin esperar a la cita |
 | `administracion:herir_heroe` | `HerirHeroe` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:reclamar_parcela` | `ReclamarParcela` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:soltar_parcela` | `SoltarParcela` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |

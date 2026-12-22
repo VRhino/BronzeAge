@@ -9,6 +9,7 @@ pub enum Ubicacion {
     Mercenarios(CampamentoId),
     Pueblo(u64),
     Avanzada(AvanzadaId),
+    Cerco(u64),
     Caravana(u64),
     Desconectado(Punto),
 }

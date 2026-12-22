@@ -3,7 +3,7 @@ use super::{ids, punto, sin_signo};
 use crate::estado_combate::OrigenBandidos;
 use crate::nucleo::Nucleo;
 use combate::caravana::Modalidad;
-use combate::ciclo::{Asignacion, BandoDeTicket, Batalla, CaravanaEnBatalla, ClaseCaravana, Contexto, EscuadraEnBatalla, EstructuraOcupable, Incorporacion, MotivoSalida, Participante, PlazaCongelada};
+use combate::ciclo::{Asignacion, BandoDeTicket, Batalla, CaravanaEnBatalla, ClaseCaravana, Contexto, EscuadraEnBatalla, EstructuraOcupable, FaseDeAsalto, Incorporacion, MotivoSalida, Participante, PlazaCongelada};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado};
 use contrato::v1 as pb;
@@ -118,7 +118,18 @@ fn pueblo_ocupable(n: &Nucleo, e: EstructuraOcupable) -> Option<pb::PuebloEnBata
 pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
     use pb::contexto_estrategico::Tipo;
     let tipo = match c {
-        Contexto::Asedio { asentamiento } => Tipo::Asedio(pb::ContextoAsedio { asentamiento_id: ids::asentamiento(u64::from(*asentamiento)) }),
+        Contexto::Asedio { asentamiento, cerco, fase, con_muralla, puerta_abierta } => Tipo::Asedio(pb::ContextoAsedio {
+            asentamiento_id: ids::asentamiento(u64::from(*asentamiento)),
+            cerco_id: if *cerco == 0 { String::new() } else { ids::cerco(*cerco) },
+            fase: match fase {
+                FaseDeAsalto::Unica => pb::FaseDeAsalto::Unica,
+                FaseDeAsalto::Murallas => pb::FaseDeAsalto::Murallas,
+                FaseDeAsalto::Interior => pb::FaseDeAsalto::Interior,
+            } as i32,
+            con_muralla: *con_muralla,
+            puerta_abierta: *puerta_abierta,
+        }),
+        Contexto::Cerco { cerco, asentamiento, punto: p } => Tipo::Cerco(pb::ContextoCerco { cerco_id: ids::cerco(*cerco), asentamiento_id: ids::asentamiento(u64::from(*asentamiento)), punto: Some(punto(*p)) }),
         Contexto::CampoAbierto { punto: p, solitarios } => Tipo::CampoAbierto(pb::ContextoCampoAbierto { punto: Some(punto(*p)), solitarios: *solitarios }),
         Contexto::Caravana { caravanas, punto: p, modalidad } => {
             let en_juego = |k: &CaravanaEnBatalla| pb::CaravanaEnJuego { caravana_id: ids::caravana(k.id), carros: carros(n, k.id), lado: lado(k.lado) as i32, clase: if k.clase == ClaseCaravana::Fundacion { pb::ClaseCaravana::Fundacion } else { pb::ClaseCaravana::Comercial } as i32 };
@@ -200,7 +211,7 @@ fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada) -> pb::SettlementBattleSnapshot
                 danado: e.danado,
             })
             .collect(),
-        recintos: p.recintos.iter().map(|r| pb::RecintoEnBatalla { recinto_id: ids::recinto(plaza, r.id), nivel: u32::from(r.nivel), celdas: celdas(&r.celdas) }).collect(),
+        recintos: p.recintos.iter().map(|r| pb::RecintoEnBatalla { recinto_id: ids::recinto(plaza, r.id), nivel: u32::from(r.nivel), celdas: celdas(&r.celdas), brechas: vec![] }).collect(),
     }
 }
 
@@ -208,7 +219,7 @@ pub fn ticket(n: &Nucleo, b: &Batalla) -> pb::BattleTicket {
     let t = &b.ticket;
     let cat = &n.estado().reglas.economia.militar.objetos;
     let mapa = match (&t.contexto, &t.plaza) {
-        (&Contexto::Asedio { asentamiento }, Some(p)) => pb::battle_ticket::Mapa::MapaAsentamiento(mapa_de_plaza(u64::from(asentamiento), p)),
+        (&Contexto::Asedio { asentamiento, .. }, Some(p)) => pb::battle_ticket::Mapa::MapaAsentamiento(mapa_de_plaza(u64::from(asentamiento), p)),
         _ => {
             let lugar = n.lugar_de_batalla(b);
             let centro = lugar.as_ref().map_or(b.punto, |l| l.0);
