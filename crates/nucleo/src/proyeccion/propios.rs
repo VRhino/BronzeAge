@@ -1,4 +1,4 @@
-use super::{audiencia, batalla, ids, mercenarios, plan, punto, ritmo};
+use super::{audiencia, batalla, ids, mercenarios, plan, punto, ritmo, sin_signo};
 use crate::estado::{Clase, Ejercito};
 use crate::estado_militar::{HeroeNucleo, PlazaRecordada};
 use politica::relaciones::{RelacionPolitica, TipoRelacion};
@@ -90,7 +90,7 @@ pub(super) fn aspecto_de_heroe(n: &Nucleo, id: u64) -> (bool, pb::Avatar) {
 
 pub(super) fn atributos(r: &militar::Reglas, h: &militar::heroe::Heroe) -> pb::Atributos {
     let a = h.atributos(r);
-    pb::Atributos { fuerza: u32::try_from(a.fuerza.max(0)).unwrap_or(u32::MAX), destreza: u32::try_from(a.destreza.max(0)).unwrap_or(u32::MAX), armadura: u32::try_from(a.armadura.max(0)).unwrap_or(u32::MAX), vitalidad: u32::try_from(a.vitalidad.max(0)).unwrap_or(u32::MAX) }
+    pb::Atributos { fuerza: sin_signo(a.fuerza), destreza: sin_signo(a.destreza), armadura: sin_signo(a.armadura), vitalidad: sin_signo(a.vitalidad) }
 }
 
 fn estadisticas(c: &Cifras) -> Vec<pb::Estadistica> {
@@ -190,9 +190,9 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         avatar: Some(aspecto_de_heroe(n, h.heroe.id).1),
         nivel: h.heroe.nivel,
         experiencia_hacia_siguiente_nivel: h.heroe.falta_para_subir(r).max(0).unsigned_abs(),
-        puntos_de_atributo_sin_gastar: u32::try_from(h.heroe.puntos_de_atributo.max(0)).unwrap_or(u32::MAX),
+        puntos_de_atributo_sin_gastar: sin_signo(h.heroe.puntos_de_atributo),
         atributos_base: Some(atributos(r, &h.heroe)),
-        liderazgo_base: u32::try_from(h.heroe.liderazgo_base.max(0)).unwrap_or(u32::MAX),
+        liderazgo_base: sin_signo(h.heroe.liderazgo_base),
         ubicacion: Some(ubicacion(h.heroe.presencia.ubicacion)),
         almacen_personal: Some(carga(&h.almacen_personal)),
         capacidad_almacen_personal: n.estado().reglas.economia.comercio.mercenarios.capacidad_almacen_personal,
@@ -451,7 +451,7 @@ pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
         }
         .into(),
         tropa_id: e.tropa.nombre().into(),
-        cantidad: u32::try_from(e.cantidad.max(0)).unwrap_or(u32::MAX),
+        cantidad: sin_signo(e.cantidad),
         nivel: u32::from(e.nivel),
         experiencia: e.experiencia,
         moral: Some(ritmo(e.moral)),
@@ -466,7 +466,7 @@ pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
 }
 
 pub(super) fn avistadas(a: &[Avistada]) -> Vec<pb::GuarnicionInforme> {
-    a.iter().map(|x| pb::GuarnicionInforme { tropa_id: x.tropa.nombre().to_owned(), cantidad: u32::try_from(x.cantidad.max(0)).unwrap_or(u32::MAX), heroe_id: ids::heroe(x.heroe) }).collect()
+    a.iter().map(|x| pb::GuarnicionInforme { tropa_id: x.tropa.nombre().to_owned(), cantidad: sin_signo(x.cantidad), heroe_id: ids::heroe(x.heroe) }).collect()
 }
 
 fn objetivo_de_informe(i: &Informe) -> String {
@@ -494,7 +494,7 @@ pub fn informe_de_inspeccion(n: &Nucleo, heroe: u64, i: &Informe) -> pb::Informe
                 .map(|h| {
                     let (contratado, ficha_mercenario) = mercenarios::del_informe(n, h.heroe, h.mercenario.as_ref());
                     let suyas = escuadras.iter().filter(|s| s.heroe == h.heroe);
-                    let escuadras = suyas.map(|s| pb::EscuadraQueLleva { tropa_id: s.tropa.nombre().to_owned(), cantidad: u32::try_from(s.cantidad.max(0)).unwrap_or(u32::MAX), nivel: u32::from(s.nivel) }).collect();
+                    let escuadras = suyas.map(|s| pb::EscuadraQueLleva { tropa_id: s.tropa.nombre().to_owned(), cantidad: sin_signo(s.cantidad), nivel: u32::from(s.nivel) }).collect();
                     pb::HeroeInspeccionado { heroe_id: ids::heroe(h.heroe), nivel: h.nivel, herido_hasta_ms: h.herido_hasta, contratado, ficha_mercenario, escuadras }
                 })
                 .collect(),
@@ -635,7 +635,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
             .escolta
             .iter()
             .map(|s| {
-                let (tropa, cantidad) = n.escuadra(s.id).map_or((String::new(), 0), |(_, x)| (x.tropa.nombre().to_owned(), u32::try_from(x.cantidad.max(0)).unwrap_or(u32::MAX)));
+                let (tropa, cantidad) = n.escuadra(s.id).map_or((String::new(), 0), |(_, x)| (x.tropa.nombre().to_owned(), sin_signo(x.cantidad)));
                 pb::GuarnicionInforme { tropa_id: tropa, cantidad, heroe_id: ids::heroe(s.heroe) }
             })
             .collect(),
@@ -649,7 +649,7 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
                     .map(|h| h.heroe.escuadras.iter().filter(|s| matches!(s.contenedor, militar::escuadra::Contenedor::Ejercito(_)) && s.con_soldados()))
                     .into_iter()
                     .flatten()
-                    .map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: u32::try_from(s.cantidad.max(0)).unwrap_or(u32::MAX), heroe_id: ids::heroe(m) })
+                    .map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: sin_signo(s.cantidad), heroe_id: ids::heroe(m) })
                     .collect(),
             })
             .collect(),
@@ -1224,7 +1224,7 @@ pub fn campamento_bandidos(n: &Nucleo, b: &crate::estado_combate::CampamentoBand
         campamento_mercenarios_id: if let OrigenBandidos::Anillo(c) = b.origen { Some(ids::campamento(c)) } else { None },
         veta_id: if let OrigenBandidos::Veta(v) = b.origen { Some(format!("veta-{v}")) } else { None },
         nivel: u32::from(b.nivel),
-        poder: u32::try_from((combate::bandidos::nivel_de(r, b.nivel).poder / 1000).max(0)).unwrap_or(u32::MAX),
+        poder: sin_signo(combate::bandidos::nivel_de(r, b.nivel).poder / 1000),
         origen: origen_de_campamento(b.origen) as i32,
     }
 }

@@ -1,4 +1,4 @@
-use super::ids;
+use super::{ids, sin_signo};
 use crate::estado::Estado;
 use crate::nucleo::Nucleo;
 use ::mercenarios::contrato::tarifa_en_monedas;
@@ -114,7 +114,7 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         precio_reponer_todo: None,
         equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.prestadas.keys().map(|h| pb::EquipoFijado { hueco: h.id().to_owned() }).collect()).unwrap_or_default(),
         loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
-        puntos_por_repartir: e.militar.heroes.get(&c.mercenario).map_or(0, |h| u32::try_from(h.heroe.puntos_de_atributo.max(0)).unwrap_or(u32::MAX)),
+        puntos_por_repartir: e.militar.heroes.get(&c.mercenario).map_or(0, |h| sin_signo(h.heroe.puntos_de_atributo)),
     }
 }
 
@@ -130,11 +130,11 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
     let escuadra = |s: &militar::escuadra::Escuadra| pb::EscuadraDelSequito {
         id: ids::escuadra(s.id),
         tropa_id: s.tropa.nombre().to_owned(),
-        cantidad: u32::try_from(s.cantidad.max(0)).unwrap_or(u32::MAX),
+        cantidad: sin_signo(s.cantidad),
         nivel: u32::from(s.nivel),
-        liderazgo: u32::try_from(militar::liderazgo::coste(r, s.tropa).max(0)).unwrap_or(u32::MAX),
+        liderazgo: sin_signo(militar::liderazgo::coste(r, s.tropa)),
         en_loadout_activo: activo.contains(&s.id),
-        unidades: u32::try_from(r.tropas.tropa(s.tropa).unidades.max(0)).unwrap_or(u32::MAX),
+        unidades: sin_signo(r.tropas.tropa(s.tropa).unidades),
         precio_reponer: precios.iter().find(|p| p.0 == s.id).map(|p| p.1),
     };
     let c = &e.contratos.contratos[&m];
@@ -156,7 +156,7 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
         tropas_de_premio: n.tropas_de_premio(m).into_iter().map(|t| t.nombre().to_owned()).collect(),
         equipamiento: Some(super::propios::equipamiento(&r.objetos, &h.equipo)),
         escuadras: h.escuadras.iter().map(escuadra).collect(),
-        liderazgo: Some(u32::try_from(h.liderazgo_base.max(0)).unwrap_or(u32::MAX)),
+        liderazgo: Some(sin_signo(h.liderazgo_base)),
         ubicacion: Some(super::propios::ubicacion(h.presencia.ubicacion)),
         convocatoria_id: va_en.map(|c| ids::convocatoria(c.id)),
         disponible_para_ejercito: va_en.is_none() && prepara.is_some_and(|c| lugar_de(h.presencia.ubicacion) == Some(c.lugar)),

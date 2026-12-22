@@ -1,5 +1,5 @@
 use super::propios::{batalla_sobre, cantidades, carro, celdas, constante, existencia, tipo_caravana, Espectador};
-use super::{ficha_de_asentamiento, ids, punto};
+use super::{ficha_de_asentamiento, ids, punto, sin_signo};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
 use asentamiento::edificio::{Estado as EstadoEdificio, Fuente};
@@ -30,7 +30,7 @@ pub(crate) fn cargos(c: &politica::Cargos) -> pb::Cargos {
 }
 
 fn rect(r: &trazado::RectLocal) -> pb::RectLocal {
-    pb::RectLocal { x: r.x, y: r.y, ancho: u32::try_from(r.ancho.max(0)).unwrap_or(u32::MAX), alto: u32::try_from(r.alto.max(0)).unwrap_or(u32::MAX) }
+    pb::RectLocal { x: r.x, y: r.y, ancho: sin_signo(r.ancho), alto: sin_signo(r.alto) }
 }
 
 
@@ -56,8 +56,8 @@ pub(crate) fn pieza_de_planta(lugar: &str, x: &crate::urbanismo::PiezaVista) -> 
         estado: pb::EstadoEdificio::EdificioActivo as i32,
         ambito: pb::AmbitoEdificio::Asentamiento as i32,
         rotado: x.rotado,
-        ancho: u32::try_from(x.rect.ancho.max(0)).unwrap_or(u32::MAX),
-        alto: u32::try_from(x.rect.alto.max(0)).unwrap_or(u32::MAX),
+        ancho: sin_signo(x.rect.ancho),
+        alto: sin_signo(x.rect.alto),
         ..Default::default()
     }
 }
@@ -82,12 +82,12 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
         semilla_saturada: pieza.is_some_and(|x| x.semilla_saturada),
         ancla_llena: pieza.is_some_and(|x| x.ancla_llena),
         mejora_en_cola: b.mejora_en_cola.then(|| u32::from(b.nivel_interno) + 1),
-        prioridad: b.en_cola().then(|| u32::try_from(b.prioridad.max(0)).unwrap_or(u32::MAX)),
+        prioridad: b.en_cola().then(|| sin_signo(b.prioridad)),
         pausado_por_almacen_lleno: b.pausado_por_almacen,
         danado: b.danado,
         buey: b.buey,
-        ancho: pieza.map_or(0, |x| u32::try_from(x.rect.ancho.max(0)).unwrap_or(u32::MAX)),
-        alto: pieza.map_or(0, |x| u32::try_from(x.rect.alto.max(0)).unwrap_or(u32::MAX)),
+        ancho: pieza.map_or(0, |x| sin_signo(x.rect.ancho)),
+        alto: pieza.map_or(0, |x| sin_signo(x.rect.alto)),
         ..Default::default()
     }
 }
@@ -101,7 +101,7 @@ pub(crate) fn recintos(id: u64, eco: &asentamiento::asentamiento::Asentamiento) 
             celdas: celdas(&r.celdas),
             avance: r.levantadas() as u32,
             mejorando_a: r.mejora.map(|m| u32::from(m.nivel)),
-            mejoradas: r.mejora.map(|m| u32::try_from((m.avance + 1).max(0)).unwrap_or(u32::MAX)),
+            mejoradas: r.mejora.map(|m| sin_signo(m.avance + 1)),
             siguiente_celda_en_ms: r.siguiente_celda_en,
             comprometido_en_ms: r.comprometido_en,
             completado_en_ms: r.completado_en,
@@ -163,7 +163,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.presentes_ids = n.heroes().filter(|h| matches!(h.heroe.presencia.ubicacion, Ubicacion::Asentamiento(x) if u64::from(x) == id)).map(|h| ids::heroe(h.heroe.id)).collect();
     let guarnicion: Vec<&militar::escuadra::Escuadra> = n.escuadras_de_guarnicion(id).into_iter().filter(|s| s.con_soldados()).collect();
     p.guarnicion_ids = guarnicion.iter().map(|s| ids::escuadra(s.id)).collect();
-    p.guarnicion = guarnicion.iter().map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: u32::try_from(s.cantidad.max(0)).unwrap_or(u32::MAX), heroe_id: ids::heroe(s.heroe) }).collect();
+    p.guarnicion = guarnicion.iter().map(|s| pb::GuarnicionInforme { tropa_id: s.tropa.nombre().to_owned(), cantidad: sin_signo(s.cantidad), heroe_id: ids::heroe(s.heroe) }).collect();
     p.cupo_guarnicion = u32::try_from(n.cupo_de_guarnicion(id).unwrap_or(0)).unwrap_or(0);
     p.puerta_cerrada_a = n.puerta_cerrada_a(id).unwrap_or_default().iter().map(|g| grupo_de_puerta(g) as i32).collect();
     p.vetados_ids = a.puerta.vetados.iter().map(|&h| ids::heroe(h)).collect();
@@ -497,7 +497,7 @@ fn lo_que_cobra(n: &Nucleo, c: u32, faccion: Option<u32>, reside: bool) -> (BTre
                             desbloqueada,
                             precio_por_soldado: militar::mercenarios::precio_por_soldado(mr, d, factor, sin_plazas),
                             precio_escuadra: militar::mercenarios::precio(mr, d, d.unidades, factor, sin_plazas),
-                            unidades: u32::try_from(d.unidades.max(0)).unwrap_or(u32::MAX),
+                            unidades: sin_signo(d.unidades),
                         }
                     })
                     .collect(),

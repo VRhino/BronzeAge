@@ -1,5 +1,5 @@
 use super::propios::{aspecto_de_heroe, atributos, celdas, equipamiento, nombre_de_heroe, sigilo};
-use super::{ids, punto};
+use super::{ids, punto, sin_signo};
 use crate::estado_combate::OrigenBandidos;
 use crate::nucleo::Nucleo;
 use combate::caravana::Modalidad;
@@ -29,7 +29,7 @@ fn escuadra(n: &Nucleo, e: &EscuadraEnBatalla) -> pb::SquadSnapshot {
         squad_id: ids::escuadra(e.id),
         heroe_id: e.dueno.map(ids::heroe),
         tropa_id: e.tropa.nombre().to_owned(),
-        efectivos_autorizados: u32::try_from(e.efectivos.max(0)).unwrap_or(u32::MAX),
+        efectivos_autorizados: sin_signo(e.efectivos),
         nivel: u32::from(e.nivel),
         experiencia: e.experiencia / MILESIMAS_POR_PUNTO,
         moral: e.moral / MILESIMAS_POR_PUNTO,
@@ -302,7 +302,7 @@ pub fn resultado(n: &Nucleo, b: &Batalla, r: &Resultado) -> pb::BattleResult {
         por_escuadra: r
             .por_escuadra
             .iter()
-            .map(|e| pb::ResultadoEscuadra { squad_id: ids::escuadra(e.escuadra), desplegados: u32::try_from(e.desplegados.max(0)).unwrap_or(u32::MAX), supervivientes_al_cierre: u32::try_from(e.supervivientes_al_cierre.max(0)).unwrap_or(u32::MAX), muertos: u32::try_from(e.muertos.max(0)).unwrap_or(u32::MAX) })
+            .map(|e| pb::ResultadoEscuadra { squad_id: ids::escuadra(e.escuadra), desplegados: sin_signo(e.desplegados), supervivientes_al_cierre: sin_signo(e.supervivientes_al_cierre), muertos: sin_signo(e.muertos) })
             .collect(),
         por_heroe: r
             .por_heroe

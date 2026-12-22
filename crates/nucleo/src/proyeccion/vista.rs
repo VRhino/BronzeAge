@@ -1,5 +1,5 @@
 use super::propios;
-use super::{ficha_de_asentamiento, ids, interior, mercenarios, plan, punto};
+use super::{ficha_de_asentamiento, ids, interior, mercenarios, plan, punto, sin_signo};
 use crate::estado::{Clase, Ejercito};
 
 use crate::memoria::{DatosSitio, EstadoSitio, Ficha, InformeDePlaza, Mirada as MiradaIntel, OrigenIntel, Sitio};
@@ -823,7 +823,7 @@ pub fn pueblo_desde_dentro(n: &Nucleo, madre: u64, pid: u64, de_su_faccion: bool
 }
 
 pub(super) fn escuadra_que_lleva(s: &Escuadra) -> pb::EscuadraQueLleva {
-    pb::EscuadraQueLleva { tropa_id: s.tropa.nombre().to_owned(), cantidad: u32::try_from(s.cantidad.max(0)).unwrap_or(u32::MAX), nivel: u32::from(s.nivel) }
+    pb::EscuadraQueLleva { tropa_id: s.tropa.nombre().to_owned(), cantidad: sin_signo(s.cantidad), nivel: u32::from(s.nivel) }
 }
 
 pub fn heroe_publico(n: &Nucleo, id: u64, suyo: bool) -> pb::Heroe {

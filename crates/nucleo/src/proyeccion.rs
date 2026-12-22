@@ -14,6 +14,10 @@ pub mod mercenarios;
 pub mod propios;
 pub mod vista;
 
+fn sin_signo(v: impl Into<i64>) -> u32 {
+    u32::try_from(v.into().max(0)).unwrap_or(u32::MAX)
+}
+
 fn punto(p: base::Punto) -> pb::Punto {
     pb::Punto { x: p.x, y: p.y }
 }

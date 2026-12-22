@@ -73,3 +73,22 @@ impl Rejilla {
         self.transitable(x, y) || self.en_vado(x, y)
     }
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn un_vado_junto_al_borde_se_pisa_igual_que_mirando_todos_los_vados() {
+        let (ancho, alto) = (10_500, 9_000);
+        let vados = [(10_499, 8_999), (0, 0), (8_000, 4_000), (3_999, 8_100)];
+        let r = Rejilla::nueva(ancho, alto, vec![0; 2], Vec::new(), vados);
+        for x in (-250..=ancho + 250).step_by(125) {
+            for y in (-250..=alto + 250).step_by(125) {
+                let a_mano = r.dentro(x, y) && vados.iter().any(|&(vx, vy)| (vx - x).pow(2) + (vy - y).pow(2) <= RADIO_VADO.pow(2));
+                assert_eq!(r.pisable(x, y), a_mano, "({x}, {y})");
+            }
+        }
+        assert!(r.pisable(10_499, 8_999) && !r.pisable(10_500, 8_999));
+    }
+}
