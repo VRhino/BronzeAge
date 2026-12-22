@@ -22,7 +22,7 @@ Lo planta el Líder de un **ejército** a la puerta de una ciudad enemiga. Plant
 2. La Facción atacante tiene menos de **50 de prestigio** (§6).
 3. La ciudad está protegida (24 h tras fundarla o conquistarla).
 4. La Facción ya tiene un cerco en esa ciudad, o perdió uno allí hace menos de 7 días.
-5. El ejército no trae en sus carros la madera, el oro y los víveres que cuesta (§12).
+5. El ejército no trae en sus carros la madera y el oro que cuesta (§12).
 6. No lo autoriza la Facción: hace falta que el Líder sea el Rey o un General, porque un cerco abandonado cuesta reputación a todos.
 
 El **campamento de cerco** es un lugar del mapa junto a la ciudad, con almacén y guarnición, en el que se entra y se deja tropa como en una avanzada. Entran la Facción atacante y quien pueda unirse a sus ataques (`admiteOtrasEnAtaques`).
@@ -38,7 +38,7 @@ El **campamento de cerco** es un lugar del mapa junto a la ciudad, con almacén 
 
 | Se pelea por | El atacante | El defensor | En el asalto |
 |---|---|---|---|
-| **Muralla** | Abre una brecha al día si el campamento tiene madera y víveres | La cierra con la obra normal del recinto, o hace una salida: si gana, no hay brecha en las 24 h siguientes | Cada brecha abierta es un hueco real en la muralla |
+| **Muralla** | Abre una brecha al día si el campamento tiene madera y víveres | La cierra pagando sus celdas (24 h de obra con el cerco puesto), o hace una salida: si gana, no hay brecha en las 24 h siguientes | Cada brecha abierta es un hueco real en la muralla |
 | **Comida** | Corta el acarreo de los pueblos y aldeas | Come del granero, mete comida en persona o en caravana (que se puede asaltar), y asalta las caravanas del campamento | El hambre ya baja la moral y el orden |
 | **Orden** | Lo hunde con el hambre, los saqueos y las caravanas perdidas | Lo sostiene como siempre | A −100, los rebeldes abren una puerta |
 
@@ -50,6 +50,10 @@ El **campamento de cerco** es un lugar del mapa junto a la ciudad, con almacén 
 - Un campamento sin víveres no abre brechas y su tropa deserta con las reglas de siempre, pero sigue en pie. Solo el que ya pasó su primera hora y **espera turno** se levanta si está 24 h seguidas sin víveres.
 
 **Ciudad tomada por los rebeldes.** También se conquista solo con cerco. Mientras tanto su dueño puede retomarla con las reglas de siempre, y el cerco sigue contra él.
+
+**Lo que consigue cada defensa.** Las brechas se abren a las 24 y a las 48 h de plantar (y a las 72 si el asalto cae entonces). Quien no hace nada llega al asalto con dos o tres; quien paga las reparaciones, solo con la última; quien gana las salidas, con ninguna.
+
+**Lo que come el campamento.** Cuatro veces lo de una columna acampada: unos 190 de comida al día por un héroe con 85 soldados, unos 2.860 con quince. Con el carro y los víveres llenos aguanta casi 3 días; esperar turno obliga a traer caravanas. Con el ritmo de una columna acampada de hoy (48 al día) no se notaría.
 
 **Levantamiento.** Con un cerco puesto no se convoca ninguno: si la ciudad está en −100 al llegar el asalto, se abre una puerta. Uno convocado antes de plantarse el cerco sigue su curso.
 
@@ -106,11 +110,11 @@ peso de turno   = peso × (1 + 0,25 × días enteros de espera)   ; como mucho �
 |---|---|
 | **Quedársela** | La conquista de hoy (`Combate.md` §8), con 24 h de protección |
 | **Saquearla** | El 30 % del oro robable y lo que quepa en sus carros del resto, por encima de la mitad de cada almacén. La ciudad sigue siendo de su dueño y descansa 3 días |
-| **Hacer vasalla a la Facción** | Nace el vasallaje y acaba la guerra entre las dos. La vasalla no puede rebelarse en 7 días. No se ofrece si ya es vasalla de otra |
+| **Hacer vasalla a la Facción** | Nace el vasallaje y acaba la guerra entre las dos. El tributo lo fija el vencedor, hasta el 10 % de lo que la vasalla produce de un recurso. La vasalla no puede rebelarse en 7 días. No se ofrece si ya es vasalla de otra |
 
 **Si el atacante pierde**, pierde el campamento: la mitad de lo que guardaba pasa al defensor, hasta lo que le quepa, y el resto se destruye. No puede cercar esa ciudad en 7 días. La tropa que quede vuelve con sus héroes.
 
-**Si no se presenta**, lo mismo, más **−10 de reputación**, y el defensor no gana descanso.
+**Si no se presenta**, lo mismo, más **−25 de reputación** (lo mismo que atacar a un aliado), y el defensor no gana descanso.
 
 **Si se retira antes** de cerrarse el turno, recupera la mitad de lo que costó y no pierde reputación. Después de cerrarse cuenta como no presentarse.
 
@@ -124,7 +128,7 @@ peso de turno   = peso × (1 + 0,25 × días enteros de espera)   ; como mucho �
 | Diez Facciones de un héroe ocupan la cola | Sin 50 de prestigio no plantan |
 | Una Facción pequeña de un amigo asalta y te da descanso | El descanso solo vale frente a quien pese igual o menos |
 | Diez cercos a la vez tiran la muralla | Una brecha al día en total |
-| Plantar y no presentarse | Pierde el campamento, 7 días sin cercar y −10 de reputación, que baja su peso |
+| Plantar y no presentarse | Pierde el campamento, 7 días sin cercar y −25 de reputación, que baja su peso |
 | Dejarse conquistar o anexionar por un amigo | Los demás cercos siguen contra el dueño nuevo |
 | Cambiar la hora con el cerco puesto | Tarda 7 días y no mueve los asaltos citados |
 | Esperar meses para acumular peso | La espera se corta en el doble y hay que alimentar el campamento |
@@ -167,18 +171,22 @@ Pide partida nueva.
 | Horas de asalto posibles | 18 a 23 (de partida, 21) |
 | Cambio de hora | 7 días |
 | Aviso mínimo | 48 h |
-| Coste de plantar, por nivel de la ciudad | 300 de madera y 100 de oro, más los víveres de 2 días para la tropa del campamento |
+| Coste de plantar, por nivel de la ciudad | 500 de madera y 200 de oro (nivel 3: 1.500 y 600; nivel 5: 2.500 y 1.000) |
+| Comida del campamento | ×4 la de una columna acampada |
 | Prestigio mínimo para plantar | 50 |
 | Reputación en el peso | de ×0,5 a ×1,5 |
 | Espera | +25 % por día, hasta el doble (el 25 % lo decidió el autor; el tope es propuesto) |
 | Exaliado o exvasallo | detrás de todos 7 días |
 | Cierre del turno | 24 h antes |
 | Descanso de la ciudad | 3 días |
-| Brechas | 1 al día por ciudad, 3 abiertas como mucho, 200 de madera cada una |
+| Brechas | 1 al día por ciudad, 3 abiertas como mucho, 200 de madera cada una; 4 celdas de ancho |
+| Cerrar una brecha | 24 h y el precio de sus 4 celdas (de piedra: 100 de madera, 108 de piedra y 80 de oro) |
 | Salida ganada | una cada 24 h por cerco, 30 % de los víveres |
-| No presentarse | −10 de reputación |
+| No presentarse | −25 de reputación: unos 9 días en recuperarse |
 | Volver a cercar tras perder | 7 días |
-| Vasallaje por asalto | 7 días sin rebelión |
+| Vasallaje por asalto | tributo de hasta el 10 % de un recurso; 7 días sin rebelión |
+| Saqueo tras el asalto | 30 % del oro robable y, del resto, lo que pase de la mitad de cada almacén y quepa en los carros |
+| Asalto que da descanso | 5 héroes jugadores y 10 minutos, o ganarlo |
 
 ## 13. Decisiones del autor
 
