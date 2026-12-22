@@ -2,7 +2,7 @@
 
 **R43 · 21 de diciembre de 2026.** [Acuerdo](Decisiones.md#r43--deuda-técnica-y-próximas-entregas) · [Plan](Plan_de_Pruebas.md) · [Criba](Criba_de_Casos.md) · [Registro por caso](Resultados/fase6/inventario.csv) · [Plantilla de PR](Revision_de_PR.md)
 
-La fase 5 sigue abierta. Esta es la primera clasificación para fase 6. El corte integrado es [3f584410](https://github.com/VRhino/BronzeAge/tree/3f584410), tras la #121. Las ubicaciones de código de este documento corresponden a ese corte.
+Auditoría cerrada, ver el [repaso final](#repaso-final--22-de-diciembre). Esta fue la primera clasificación para fase 6. El corte integrado es [3f584410](https://github.com/VRhino/BronzeAge/tree/3f584410), tras la #121. Las ubicaciones de código de este documento corresponden a ese corte.
 
 ## Qué atender primero
 
@@ -132,6 +132,16 @@ Base main 4b667d77. Informes de cada línea en [Resultados/fase7](Resultados/fas
 - **SVC-07 y RUT-22:** se conservan. La consulta administrativa tarda 1-34 ms y el respaldo 235-250 ms con los 2.000 dentro. Las marchas tardan 3,8 ms de media, esperas incluidas.
 - **NUC-24:** sigue aplazada. Los bots no contratan héroes mercenarios y no hay citas de contrato que medir.
 - **Sin explicar:** 74 de 2.000 bots no se dieron de alta en la primera entrada (conexión cortada). No se repite con 300 altas a la vez. Retomar si le pasa a un jugador.
+
+## Repaso final · 22 de diciembre
+
+La rama entera contrastada con main dc00f0c0. El registro tenía 185 casos sin estado final. Ahora los 447 lo tienen: 145 resueltos, 258 conservados, 40 cerrados sin ficha, 2 aplazados y 2 abiertos.
+
+- **NUC-32, abierto.** En un empate suben las batallas libradas y no los contadores de batalla de las Eras IV y V. `Tecnologia_Aedas.md` dice que se cuentan en las mismas batallas. Está en `batallas.rs`, `contadores_de_batalla`.
+- **LAN-07, abierto.** `rele.rs` marca el resultado como recibido antes de leerlo. Si llega ilegible no lo pide otra vez ni lo avisa, y la batalla queda parada hasta su plazo. Confirmado por lectura, sin reproducir.
+- **NUC-15, conservado.** En las 1.570 pruebas de `nucleo` ninguna orden rechazada cambia la huella del mundo. El control positivo sí se detecta.
+- **NUC-09, 26, 27, 31, 33, 42 y 44, conservados.** El motivo está en el registro.
+- **Diseños que solo están en esta rama.** La redundancia de servidores de batalla (LAN-R2, entrada 95) y los carros capturados sin plaza (D-233, [consolidación](Consolidacion.md)) no han pasado a main.
 
 ## Comentarios y atajos
 

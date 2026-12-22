@@ -39,7 +39,7 @@ Pruebas de aceptación pendientes: caída de un nodo con batalla activa, saturac
 
 ## NUC-R2 · Decisiones aprobadas para Núcleo
 
-Criterios para las correcciones. [Resultados previos](Resultados/fase3-nucleo/resultados.csv). Implementación pendiente.
+Criterios para las correcciones. [Resultados previos](Resultados/fase3-nucleo/resultados.csv). Aplicados en #118 y #121, salvo NUC-18, que se conserva como evidencia.
 
 | Casos | Acuerdo y comprobación |
 |---|---|
