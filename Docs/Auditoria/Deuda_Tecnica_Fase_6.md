@@ -115,7 +115,7 @@ Fusionada en main 4b667d77 el 22-12.
 
 - **Ficheros partidos:** NUC-11, RUT-25 y RUT-31. Comparados línea a línea con el original: solo se mueven.
 - **Casos de texto:** COL-12 y TER-17 corregidos, ASE-17 y TEC-10 ya resueltos en la ola 2, INF-04 se conserva.
-- **Quedan abiertas:** DT-32 (en la próxima subida de formato) y DT-34 (al tocar cada función).
+- **Quedan abiertas:** DT-32 (en la próxima subida de formato). DT-34 se cerró en la fase 7.
 - **Aplazadas con condición:** NUC-24 y LAN-11. BCH-13, SVC-07 y RUT-22 se cierran en la fase 7.
 
 ## Fase 7 · [#147](https://github.com/VRhino/BronzeAge/pull/147)
