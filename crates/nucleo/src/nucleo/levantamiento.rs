@@ -1,5 +1,5 @@
 use super::combates::{DefensoresDeDentro, Tropa};
-use super::contratos::puerta::Desenlace;
+use super::contratos::puerta::{duenos_en_pie, Desenlace};
 use super::*;
 use crate::estado_combate::PlazosDeLevantamiento;
 use asentamiento::orden::Agravio;
@@ -126,13 +126,12 @@ impl Nucleo {
         let heroes = d.tropa.heroes.clone();
         let columnas = self.columnas_de(&d.tropa.escuadras);
         let mut escuadras: Vec<Escuadra> = d.tropa.escuadras;
+        let tropa_defensora = duenos_en_pie(&escuadras);
         let e = resolver_ataque_fijo(&cr, poder, Bando { escuadras: &mut escuadras, heroes: &heroes }, &mut self.estado.rng);
         self.solo_experiencia_de_bando(t, &mut escuadras, &e.bajas, &heroes, !e.gana_el_bandido);
         self.volcar_escuadras(&escuadras);
         self.recomponer_tras_bajas(&columnas, t);
-        if !heroes.is_empty() {
-            self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &[], defensores: &heroes, gana_atacante: e.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: None });
-        }
+        self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &[], defensores: &heroes, tropa_defensora: &tropa_defensora, gana_atacante: e.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: None });
         e.gana_el_bandido
     }
 

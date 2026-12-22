@@ -3,6 +3,7 @@ use super::*;
 use ::mercenarios::contrato::duracion;
 use ::mercenarios::progresion::{extra_por_buena, quita_por_mala, renombre_de_victoria};
 use ::mercenarios::{Contrato, Fin, Medalla};
+use std::collections::BTreeSet;
 
 fn leal_a_los(dias: u32) -> Instante {
     Instante::from(dias) * duracion(1)
@@ -17,11 +18,15 @@ impl Nucleo {
     pub(super) fn renombre_de_batalla(&mut self, t: Instante, d: &Desenlace) {
         if !d.empate {
             let n = renombre_de_victoria(&self.estado.reglas.economia.contratos, d.nivel_bandidos);
-            for &h in if d.gana_atacante { d.atacantes } else { d.defensores } {
-                // shortcut: se toma por presente la tropa de todo el que va sano en el bando aunque no quepa en el cupo, llevar en `Desenlace` quién metió tropa si el cupo llega a llenarse.
-                if self.es_marcado(h) && (d.jugada || self.heroe(h).is_some_and(|x| !x.heroe.esta_herido(t))) {
-                    self.apuntar_renombre(t, h, n);
-                }
+            let ganadores = if d.gana_atacante { d.atacantes } else { d.defensores };
+            // shortcut: se toma por presente la tropa de todo el que va sano en el bando aunque no quepa en el cupo, llevar en `Desenlace` quién metió tropa si el cupo llega a llenarse.
+            let mut cobran: BTreeSet<u64> = ganadores.iter().copied().filter(|&h| d.jugada || self.heroe(h).is_some_and(|x| !x.heroe.esta_herido(t))).collect();
+            if !d.gana_atacante {
+                cobran.extend(d.tropa_defensora);
+            }
+            cobran.retain(|&h| self.es_marcado(h));
+            for h in cobran {
+                self.apuntar_renombre(t, h, n);
             }
         }
         if d.gana_atacante {

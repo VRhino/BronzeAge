@@ -470,6 +470,10 @@ El renombre es la experiencia propia del mercenario, aparte del nivel del héroe
 La victoria cuenta con cualquier orden o sin ella, también «Contigo», con números y jugada en Unity (ahí, solo quien participó), y una sola vez por batalla. Un empate no da nada, ni
 escoltar, defender o acompañar sin batalla. Con números no gana el que entra herido; en una batalla jugada gana todo el que participó, también si cae en ella. Con números cuenta todo el que va sano en el bando que gana, también si el tope de héroes lo deja fuera.
 
+**Por guarnición.** Si gana el defensor (sin empate), cobra también el mercenario bajo contrato con alguna escuadra de guarnición con soldados al empezar la batalla, aunque no esté allí y aunque esté herido: una vez por batalla,
+tenga las escuadras que tenga, y no otra más si ya cuenta por estar presente. Vale en el asedio de una plaza, el ataque a un pueblo o una avanzada, el intento de ocupación y el levantamiento, con números y jugada. Es **solo renombre**:
+ni medallas, ni Mando, herida, monedas, experiencia de héroe, prestigio o conducta. La tropa de serie y la de quien no es mercenario no dan nada.
+
 **Cuándo se apunta.** El renombre de las batallas y el de las medallas se apuntan en la ficha **en el momento** y no se pierden con el despido. El del plazo de un **temporal** se guarda en
 el contrato y se apunta **al acabar**, salvo con despido, que lo pierde. El renombre nunca baja de 0, el rango alcanzado no baja y los premios ganados
 se quedan.

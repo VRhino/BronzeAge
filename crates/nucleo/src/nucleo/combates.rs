@@ -1,7 +1,7 @@
 use crate::estado_comercio::CausaPerdida;
 use asentamiento::orden::Agravio;
 use super::bandidos::datos_del_botin;
-use super::contratos::puerta::Desenlace;
+use super::contratos::puerta::{duenos_en_pie, Desenlace};
 use super::persecuciones::Fin;
 use super::*;
 use crate::comando::{Detalle, ObjetivoAtaque};
@@ -378,7 +378,7 @@ impl Nucleo {
         self.avance_de_heroes(t, &combatieron, "batallas", 1);
         let ganadores = if informe.ganador == Lado::Atacante { &participantes_a } else { &participantes_d };
         self.participacion_de_batalla(t, &[], &[], ganadores);
-        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &participantes_a, defensores: &participantes_d, gana_atacante: informe.ganador == Lado::Atacante, empate: false, jugada: false, nivel_bandidos: None });
+        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &participantes_a, defensores: &participantes_d, tropa_defensora: &[], gana_atacante: informe.ganador == Lado::Atacante, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }
 
@@ -487,7 +487,7 @@ impl Nucleo {
         }
         self.contar(t, persecucion);
         self.participacion_de_batalla(t, &[origen], &defensores, if r.gana_atacante { &participantes } else { &defensores });
-        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(x)], atacantes: &participantes, defensores: &defensores, gana_atacante: r.gana_atacante, empate: false, jugada: false, nivel_bandidos: None });
+        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(x)], atacantes: &participantes, defensores: &defensores, tropa_defensora: &[], gana_atacante: r.gana_atacante, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }
 
@@ -574,7 +574,7 @@ impl Nucleo {
                 self.avance(t, Dueno::Faccion(f), "bandidos", 1);
             }
         }
-        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Bandidos(x)], atacantes: &participantes, defensores: &[], gana_atacante: r.destruido, empate: false, jugada: false, nivel_bandidos: Some(nivel) });
+        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Bandidos(x)], atacantes: &participantes, defensores: &[], tropa_defensora: &[], gana_atacante: r.destruido, empate: false, jugada: false, nivel_bandidos: Some(nivel) });
         Ok(())
     }
 
@@ -666,6 +666,7 @@ impl Nucleo {
         let punto = self.estado.ejercitos[&id].posicion_en(t);
         let multiplicador = self.multiplicador_de_plaza(x);
         let muralla_completa = recintos::muralla_completa(&self.estado.asentamientos[&x].economia.recintos);
+        let tropa_defensora = duenos_en_pie(&defensa.tropa.escuadras);
         let defensores_en_persona = defensa.tropa.escuadras.iter().any(|s| !s.en_guarnicion);
         let resultado = asedio::resolver_asedio(&cr, false, Bando { escuadras: &mut atac.escuadras, heroes: &atac.heroes }, Bando { escuadras: &mut defensa.tropa.escuadras, heroes: &defensa.tropa.heroes }, multiplicador, &mut self.estado.rng);
         if let Asedio::Combate(i) = &resultado {
@@ -707,7 +708,7 @@ impl Nucleo {
             let ganadores = if conquistada { participantes.clone() } else { defensa.tropa.heroes.to_vec() };
             self.participacion_de_batalla(t, &[x], &defensa.tropa.heroes, &ganadores);
         }
-        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Plaza(x)], atacantes: &participantes, defensores: &defensa.tropa.heroes, gana_atacante: conquistada, empate: false, jugada: false, nivel_bandidos: None });
+        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Plaza(x)], atacantes: &participantes, defensores: &defensa.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: conquistada, empate: false, jugada: false, nivel_bandidos: None });
         if conquistada {
             self.avance(t, Dueno::Faccion(yo), "conquistas", 1);
             self.mirar_misiones(t, Dueno::Faccion(yo));
@@ -762,6 +763,7 @@ impl Nucleo {
         defensa.extend(self.guarnicion_de_jugadores_de_pueblo(x).into_iter().filter(|s| s.con_soldados()).cloned());
         defensa.extend(dentro.tropa.escuadras.iter().cloned());
         let columnas = [self.columnas_de(&atac.escuadras), self.columnas_de(&dentro.tropa.escuadras)].concat();
+        let tropa_defensora = duenos_en_pie(&defensa);
         let participantes = Self::participantes_de(&self.estado.ejercitos[&id]);
         let punto = self.estado.ejercitos[&id].posicion_en(t);
         if let Some((a, b)) = guerra {
@@ -827,7 +829,7 @@ impl Nucleo {
             let ganadores = if gana { participantes.clone() } else { dentro.tropa.heroes.to_vec() };
             self.participacion_de_batalla(t, &[madre], &dentro.tropa.heroes, &ganadores);
         }
-        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Pueblo(x)], atacantes: &participantes, defensores: &dentro.tropa.heroes, gana_atacante: gana, empate: false, jugada: false, nivel_bandidos: None });
+        self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Pueblo(x)], atacantes: &participantes, defensores: &dentro.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: gana, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }
 

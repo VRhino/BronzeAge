@@ -1379,7 +1379,8 @@ impl Nucleo {
             defensores.sort_unstable();
             defensores.dedup();
         }
-        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defensores, gana_atacante: res.ganador == Lado::Atacante && !res.empate, empate: res.empate, jugada: true, nivel_bandidos });
+        let tropa_defensora: Vec<u64> = b.ticket.defensor.sin_heroe.iter().filter_map(|e| e.dueno).collect();
+        self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defensores, tropa_defensora: &tropa_defensora, gana_atacante: res.ganador == Lado::Atacante && !res.empate, empate: res.empate, jugada: true, nivel_bandidos });
         self.contar(t, logros);
         let heroes: Vec<u64> = [Lado::Atacante, Lado::Defensor].into_iter().flat_map(|l| self.participantes_del_lado(&b, l)).map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
         self.avance_de_heroes(t, &heroes, "batallas", 1);

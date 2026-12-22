@@ -859,3 +859,88 @@ fn con_unity_la_escolta_cedida_que_defiende_su_caravana_cobra_la_victoria_y_un_e
         assert_eq!((e.ficha(bot).renombre, e.del_contrato(bot), medalla(&e.ficha(bot), Medalla::Muralla)), (ganado, antes, (1, 0)), "empate: {empate}");
     }
 }
+
+fn guarnicion_ausente(e: &mut E, m: &M, tropas: [Tropa; 2]) -> (u64, tempfile::TempDir) {
+    let (bot, plaza) = (e.bot("bot-1"), e.plaza);
+    e.permanente(bot);
+    for tropa in tropas {
+        mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa, cantidad: completa(tropa) });
+    }
+    let (n, dir) = mc::retocado(m, &e.n, |s| s.militar.heroes.get_mut(&bot).unwrap().heroe.escuadras.iter_mut().for_each(|x| x.en_guarnicion = true));
+    e.n = n;
+    assert_eq!(e.n.heroe(bot).unwrap().heroe.escuadras.iter().filter(|x| x.en_guarnicion).count(), 2);
+    assert_ne!(e.n.heroe(bot).unwrap().heroe.presencia.ubicacion, Ubicacion::Asentamiento(plaza as u32), "no está allí");
+    (bot, dir)
+}
+
+#[test]
+fn la_guarnicion_de_un_mercenario_ausente_que_gana_le_cobra_la_victoria_una_vez_y_solo_renombre() {
+    let m = con_mundo!();
+    let fuertes = [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::MiliciaLanceros];
+    for (unity, resiste) in [(false, true), (true, true), (false, false), (true, false)] {
+        let mut e = E::sobre(m, mc::nucleo_con(m, |r| r.batallas_en_unity = unity));
+        let (plaza, d) = (e.plaza, e.datos());
+        e.n.avanzar_hasta(e.n.protegida_hasta(plaza).expect("la fundación la protege"));
+        let (bot, _registro) = guarnicion_ausente(&mut e, m, [Tropa::MiliciaLanceros; 2]);
+        mc::ok(&mut e.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Trigo, cantidad: 500_000 });
+        let antes = e.n.heroe(bot).unwrap().heroe.clone();
+        let ataque: &[Tropa] = if resiste { &[Tropa::MiliciaLanceros] } else { &fuertes };
+        if unity {
+            let pos = e.n.estado().asentamientos[&plaza].posicion;
+            let atacante = e.n.crear_ejercito(e.n.ahora(), "otro", 2, Punto::new(pos.x + 1_000, pos.y), 500, 350_000).unwrap();
+            let lider = e.n.ejercito(atacante).unwrap().columna.lider;
+            for &tropa in ataque {
+                mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa, cantidad: completa(tropa) });
+            }
+            mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: lider, controlador: Controlador::Humano });
+            mc::ok(&mut e.n, "otro", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
+            let id = e.n.batallas().next().expect("un asedio convoca").id;
+            let empieza = e.n.batalla(id).unwrap().convocatoria_hasta.unwrap();
+            e.n.avanzar_hasta(empieza);
+            let t = empieza + MIN;
+            let revision = e.n.batalla(id).unwrap().ticket.revision;
+            assert!(msg(&mut e.n, t, "as", Comando::RegistrarAsignacion { batalla: id, asignacion: asignacion(revision, &[lider]) }).aceptada());
+            assert!(msg(&mut e.n, t, "in", Comando::ConfirmarInicio { batalla: id, intento: "a1".into(), revision }).aceptada());
+            let res = resultado(&e.n, id, if resiste { Lado::Defensor } else { Lado::Atacante });
+            assert!(msg(&mut e.n, t + MIN, "res", Comando::AplicarResultado { batalla: id, resultado: res }).aceptada());
+        } else {
+            asediar_la_plaza(&mut e, ataque);
+            assert_eq!(e.n.estado().asentamientos[&plaza].faccion == 1, resiste);
+        }
+        let f = e.ficha(bot);
+        let ganado = if resiste { d.renombre.victoria } else { 0 };
+        assert_eq!((f.renombre, f.contadores.is_empty()), (ganado, true), "con Unity: {unity}, resiste: {resiste}");
+        let h = &e.n.heroe(bot).unwrap().heroe;
+        assert_eq!((h.herido_hasta, h.experiencia), (antes.herido_hasta, antes.experiencia));
+    }
+}
+
+#[test]
+fn un_levantamiento_sofocado_solo_por_la_guarnicion_cobra_la_victoria_al_mercenario_ausente() {
+    let m = con_mundo!();
+    for unity in [false, true] {
+        let mut e = E::sobre(m, mc::nucleo_con(m, |r| r.batallas_en_unity = unity));
+        let (plaza, d) = (e.plaza, e.datos());
+        let (bot, _registro) = guarnicion_ausente(&mut e, m, [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
+        let (n, _plaza_llena) = mc::retocado(m, &e.n, |s| s.asentamientos.get_mut(&plaza).unwrap().economia.poblacion.pesants = 400);
+        e.n = n;
+        for recurso in asentamiento::recurso::TODOS {
+            mc::dar(&mut e.n, "admin", Comando::PausarConsumo { asentamiento: plaza, recurso, pausado: true });
+        }
+        while e.n.estado().combate.levantamientos.get(&plaza).is_none_or(|l| l.batalla_en.is_none()) {
+            e.n.avanzar_hasta(e.n.ahora() + HORA);
+            assert!(e.n.ahora() < 72 * HORA, "no se convoca: {:?}", e.n.economia(plaza).unwrap().orden);
+        }
+        for recurso in asentamiento::recurso::TODOS {
+            mc::dar(&mut e.n, "admin", Comando::PausarConsumo { asentamiento: plaza, recurso, pausado: false });
+        }
+        mc::ok(&mut e.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Trigo, cantidad: 500_000 });
+        let (n, _guarnicion_completa) = mc::retocado(m, &e.n, |s| s.militar.heroes.get_mut(&bot).unwrap().heroe.escuadras.iter_mut().for_each(|x| x.cantidad = completa(x.tropa)));
+        e.n = n;
+        let en = e.n.estado().combate.levantamientos[&plaza].batalla_en.unwrap();
+        assert_eq!(e.ficha(bot).renombre, 0);
+        e.n.avanzar_hasta(en + HORA);
+        assert_eq!(mc::hechos(&e.n, "orden.levantamiento_sofocado").len(), 1, "con Unity: {unity}");
+        assert_eq!(e.ficha(bot).renombre, d.renombre.victoria, "con Unity: {unity}");
+    }
+}

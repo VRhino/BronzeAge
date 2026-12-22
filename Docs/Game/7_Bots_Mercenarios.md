@@ -86,7 +86,7 @@ campamento sin perder el contrato.
 ## 7.6 Progresión
 
 El mercenario tiene experiencia propia, el **renombre**, que solo gana bajo contrato: al terminar un temporal sin despido, al **ganar una batalla en la que está su tropa** (5 × nivel contra bandidos, 10 en cualquier
-otra; con cualquier orden o sin ella, también «Contigo») y con cada medalla nueva. Un empate no da nada, ni escoltar, defender o acompañar sin batalla, y el que entra herido en una batalla con números no gana; en una jugada gana aunque caiga. El de las batallas y las medallas se
+otra; con cualquier orden o sin ella, también «Contigo») y con cada medalla nueva. Un empate no da nada, ni escoltar, defender o acompañar sin batalla, y el que entra herido en una batalla con números no gana; en una jugada gana aunque caiga. Si su bando gana defendiendo y tiene tropa en la guarnición, lo gana aunque él no esté allí (solo el renombre). El de las batallas y las medallas se
 apunta en el momento y no se pierde con el despido; el del plazo de un temporal se apunta al acabar (con despido lo pierde). Quien lo firmó o el Rey lo **valora** al acabar: buena suma la mitad otra vez, mala se lo quita.
 
 | Rango | Le da |

@@ -713,7 +713,7 @@ impl Nucleo {
                 self.experiencia_de_bando(t, &mut escolta, &a.bajas_escolta, &unidos.heroes, !a.gana_el_bandido);
                 let columnas = self.columnas_de(&escolta);
                 self.participacion_de_batalla(t, &[origen], &defensores, &[]);
-                self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(idk)], atacantes: &[], defensores: &defensores, gana_atacante: a.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: Some(nivel) });
+                self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(idk)], atacantes: &[], defensores: &defensores, tropa_defensora: &[], gana_atacante: a.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: Some(nivel) });
                 self.volcar_escuadras(&escolta);
                 self.recomponer_tras_bajas(&columnas, t);
                 let avisados = std::mem::take(&mut self.tr.duenos_de_cedidas);
@@ -733,7 +733,7 @@ impl Nucleo {
                 self.participacion_de_batalla(t, &origenes, &participantes, &[]);
                 self.avance_de_heroes(t, &participantes, "batallas", 1);
                 let atacados: Vec<Objetivo> = caravanas.iter().map(|&k| Objetivo::Caravana(k)).collect();
-                self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &[], defensores: &participantes, gana_atacante: e.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: Some(nivel) });
+                self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &[], defensores: &participantes, tropa_defensora: &[], gana_atacante: e.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: Some(nivel) });
                 let faccion = self.estado.ejercitos[&columna].columna.faccion;
                 Decision { gana_el_bandido: e.gana_el_bandido, directo: false, poder_bandido: e.poder_bandido, defensa: e.defensa, bajas: caidos(&e.bajas), defensores: tropa.heroes, botin: Botin::Columna(columna), faccion, avisados: vec![] }
             }
