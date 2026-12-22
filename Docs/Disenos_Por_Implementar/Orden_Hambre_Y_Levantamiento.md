@@ -257,7 +257,7 @@ El autor quiere que la barra del contrato de una orden separe con otro color lo 
 
 El cambio: `OrdenMercado` acumula la comisión cobrada en cada toma (la diferencia entre `oro_movido` y `valor` en `servir`, `crates/comercio/src/mostrador.rs`). Viaja en el contrato solo para su Facción, como `apartado`, y va en la foto: suben `contrato` y el formato de foto. Cuando exista, el cliente pinta el segmento en las ventas (`shortcut:` en `src/ui/panelMercado.ts`).
 
-Por decidir: una sola cifra o dos, la comisión de su propia Facción y la de otras (propuesta: dos).
+Son **dos cifras**: la comisión cobrada a su propia Facción y la cobrada a las demás.
 
 ### B.10 Mirado y sin cambio en el motor
 
