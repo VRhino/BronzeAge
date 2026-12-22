@@ -131,7 +131,7 @@ impl Nucleo {
         self.volcar_escuadras(&escuadras);
         self.recomponer_tras_bajas(&columnas, t);
         if !heroes.is_empty() {
-            self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &[], defensores: &heroes, gana_atacante: e.gana_el_bandido, nivel_bandidos: None });
+            self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &[], defensores: &heroes, gana_atacante: e.gana_el_bandido, empate: false, nivel_bandidos: None });
         }
         e.gana_el_bandido
     }

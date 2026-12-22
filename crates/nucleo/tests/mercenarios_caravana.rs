@@ -378,6 +378,27 @@ fn una_caravana_con_mercenario_cuenta_como_escoltada_para_el_acoso_de_bandidos_y
 }
 
 #[test]
+fn vencer_a_los_bandidos_que_acosan_su_caravana_da_al_mercenario_el_renombre_de_su_nivel() {
+    let m = con_mundo!();
+    let radio = combate::Reglas::cargar().bandidos.radio_ataque_caravana;
+    let mut e = E::con(m, mc::nucleo_con(m, |r| Arc::make_mut(&mut r.economia.combate).bandidos.radio_ataque_caravana = radio));
+    let k = e.caravana();
+    let bot = e.escolta("bot-a", k);
+    for tropa in [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto] {
+        mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa, cantidad: 15 });
+    }
+    e.hasta(|n| matches!(n.heroe(bot).unwrap().heroe.presencia.ubicacion, Ubicacion::Caravana(_)));
+    e.sale(k);
+    let plan = e.n.estado().comercio.caravana(k).unwrap().plan.clone().unwrap();
+    let (ini, fin) = (plan.inicio().unwrap(), plan.fin().unwrap());
+    let donde = plan.posicion_en(ini + (fin - ini) * 4 / 10).unwrap();
+    mc::ok(&mut e.n, "admin", Comando::ColocarBandidos { posicion: donde, nivel: 2 });
+    e.hasta(|n| !mc::hechos(n, "bandidos.saqueo_rechazado").is_empty());
+    let por_nivel = e.n.estado().reglas.economia.contratos.renombre.victoria_bandidos_por_nivel;
+    assert_eq!(e.n.estado().contratos.fichas[&bot].renombre, 2 * por_nivel);
+}
+
+#[test]
 fn si_la_caravana_se_destruye_el_mercenario_sale_al_mapa_donde_estaba() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);

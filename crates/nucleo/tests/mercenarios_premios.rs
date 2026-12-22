@@ -150,6 +150,8 @@ fn con_la_escuadra_ya_en_su_poder_el_premio_se_la_completa_y_con_ella_completa_n
     mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: 10 });
     e.con_rango(m, bot, 3);
     let id = e.n.heroe(bot).unwrap().heroe.escuadras[0].id;
+    let elegibles = heroe_de(&e.n, Espectador::Heroe(Some(cmd)), cmd).sequito[0].tropas_de_premio.clone();
+    assert!(elegibles.contains(&Tropa::Granjeros.nombre().to_owned()) && !elegibles.contains(&Tropa::MiliciaLanceros.nombre().to_owned()), "no ofrece la que ya tiene: {elegibles:?}");
 
     let r = e.elegir("cmd", cmd, bot, Tropa::MiliciaLanceros);
     assert!(r.aceptada() && r.creadas.is_empty(), "{r:?}");

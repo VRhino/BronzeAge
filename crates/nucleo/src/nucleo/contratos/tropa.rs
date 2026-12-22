@@ -105,7 +105,10 @@ impl Nucleo {
     pub(super) fn tropas_de_premio_de(&self, mercenario: u64) -> Vec<Tropa> {
         let Some(c) = self.estado.contratos.contratos.get(&mercenario) else { return Vec::new() };
         match self.plaza_de_premio(c) {
-            Some(plaza) if self.estado.contratos.fichas.get(&mercenario).is_some_and(|f| f.premios > 0) => self.tropas_entrenables(plaza, self.escalon_de_licencia(mercenario)),
+            Some(plaza) if self.estado.contratos.fichas.get(&mercenario).is_some_and(|f| f.premios > 0) => {
+                let h = &self.heroe(mercenario).expect("tiene contrato").heroe;
+                self.tropas_entrenables(plaza, self.escalon_de_licencia(mercenario)).into_iter().filter(|&tropa| h.escuadra_de(tropa).is_none()).collect()
+            }
             _ => Vec::new(),
         }
     }
