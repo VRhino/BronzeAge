@@ -1,0 +1,963 @@
+// Guion de la línea p (fase 7). Se copia a crates/servicio/tests/ para lanzarlo; no va a git.
+// F7_EXE=<bronzeage-servidor release> F7_DATOS=<carpeta> cargo test --release -p servicio --test zz_f7p -- --test-threads=1 --nocapture
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    io::{BufRead, BufReader, Write},
+    net::SocketAddr,
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::{Arc, Mutex},
+    time::{Duration, Instant},
+};
+
+use contrato::v1::{self as pb, mensaje_de_cliente as mc, mensaje_de_servidor as ms, orden::Cuerpo as O, TipoCliente, TipoEntidad};
+use serde_json::{json, Value};
+use servidor::prueba::{hola, ClientePrueba};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+fn exe() -> String {
+    std::env::var("F7_EXE").unwrap()
+}
+fn base(nombre: &str) -> PathBuf {
+    let d = PathBuf::from(std::env::var("F7_DATOS").unwrap()).join(nombre);
+    if d.exists() {
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+    std::fs::create_dir_all(&d).unwrap();
+    d
+}
+fn mundo_real() -> PathBuf {
+    let g = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
+    let f = g.join(format!("salida/mundo/mundo-{}.bin", mundo::hash_acordado(&g).unwrap()));
+    assert!(f.is_file(), "falta el mundo acordado");
+    f
+}
+
+struct Srv {
+    hijo: Child,
+    dir: SocketAddr,
+    salida: Arc<Mutex<Vec<String>>>,
+}
+
+struct Cfg<'a> {
+    datos: &'a Path,
+    puerto: u16,
+    mundo: PathBuf,
+    env: Vec<(&'static str, String)>,
+}
+
+fn cfg(datos: &Path, puerto: u16) -> Cfg<'_> {
+    Cfg { datos, puerto, mundo: mundo_real(), env: vec![] }
+}
+
+fn lanzar(c: &Cfg) -> Result<Srv, (Option<i32>, String)> {
+    let mut hijo = Command::new(exe())
+        .env("BRONZEAGE_DATOS", c.datos)
+        .env("BRONZEAGE_MUNDO", &c.mundo)
+        .env("BRONZEAGE_DIRECCION", format!("127.0.0.1:{}", c.puerto))
+        .env("BRONZEAGE_BATALLAS_EN_UNITY", "0")
+        .env("CODIGO_REGISTRO_BOTS", "bots")
+        .env_remove("BRONZEAGE_SEMILLA")
+        .envs(c.env.iter().map(|(k, v)| (*k, v.clone())))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let salida = Arc::new(Mutex::new(Vec::new()));
+    let leer = |r: Box<dyn std::io::Read + Send>, s: Arc<Mutex<Vec<String>>>| {
+        std::thread::spawn(move || {
+            for l in BufReader::new(r).lines().map_while(Result::ok) {
+                s.lock().unwrap().push(l);
+            }
+        })
+    };
+    let h1 = leer(Box::new(hijo.stdout.take().unwrap()), salida.clone());
+    let h2 = leer(Box::new(hijo.stderr.take().unwrap()), salida.clone());
+    let inicio = Instant::now();
+    loop {
+        let dir = salida.lock().unwrap().iter().find_map(|l| l.strip_prefix("escuchando en ").and_then(|r| r.split(' ').next()).map(|d| d.parse().unwrap()));
+        if let Some(dir) = dir {
+            return Ok(Srv { hijo, dir, salida });
+        }
+        if let Some(e) = hijo.try_wait().unwrap() {
+            h1.join().ok();
+            h2.join().ok();
+            return Err((e.code(), salida.lock().unwrap().join("\n")));
+        }
+        if inicio.elapsed() > Duration::from_secs(300) {
+            hijo.kill().ok();
+            panic!("no arranca en 300 s: {:?}", salida.lock().unwrap());
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+impl Srv {
+    fn matar(mut self) {
+        self.hijo.kill().unwrap();
+        self.hijo.wait().unwrap();
+    }
+    fn pedir_parar(&mut self) {
+        let mut i = self.hijo.stdin.take().unwrap();
+        i.write_all(b"parar\n").unwrap();
+    }
+    fn parar(mut self) -> (bool, String) {
+        if self.hijo.stdin.is_some() {
+            self.pedir_parar();
+        }
+        let inicio = Instant::now();
+        loop {
+            if let Some(e) = self.hijo.try_wait().unwrap() {
+                std::thread::sleep(Duration::from_millis(100));
+                return (e.success(), self.salida.lock().unwrap().join("\n"));
+            }
+            if inicio.elapsed() > Duration::from_secs(60) {
+                self.hijo.kill().ok();
+                panic!("no para en 60 s: {:?}", self.salida.lock().unwrap());
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+    fn texto(&self) -> String {
+        self.salida.lock().unwrap().join("\n")
+    }
+}
+
+impl Drop for Srv {
+    fn drop(&mut self) {
+        self.hijo.kill().ok();
+        self.hijo.wait().ok();
+    }
+}
+
+async fn http(dir: SocketAddr, metodo: &str, ruta: &str, token: Option<&str>, cuerpo: Option<Value>) -> std::io::Result<(u16, Value)> {
+    let mut tcp = tokio::net::TcpStream::connect(dir).await?;
+    let cuerpo = cuerpo.map(|v| v.to_string()).unwrap_or_default();
+    let auth = token.map(|t| format!("Authorization: sesion {t}\r\n")).unwrap_or_default();
+    tcp.write_all(format!("{metodo} {ruta} HTTP/1.1\r\nHost: prueba\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\n\r\n{cuerpo}", cuerpo.len()).as_bytes()).await?;
+    let mut r = String::new();
+    tcp.read_to_string(&mut r).await?;
+    let (cabecera, cuerpo) = r.split_once("\r\n\r\n").ok_or(std::io::ErrorKind::UnexpectedEof)?;
+    Ok((cabecera.split(' ').nth(1).unwrap().parse().unwrap(), serde_json::from_str(cuerpo).unwrap_or(Value::Null)))
+}
+
+async fn sesion(dir: SocketAddr, nick: &str, clave: &str) -> String {
+    let (e, r) = http(dir, "POST", "/v1/sesiones", None, Some(json!({ "nick": nick, "clave": clave }))).await.unwrap();
+    assert_eq!(e, 200, "sesión de {nick}: {r}");
+    r["token"].as_str().unwrap().to_owned()
+}
+
+struct Partida {
+    admins: Vec<(String, String)>,
+    heroes: Vec<String>,
+    campamento: String,
+    lugares: Vec<pb::Punto>,
+    cuentas_por_nick: BTreeMap<String, String>,
+}
+
+async fn entrar(dir: SocketAddr, token: &str, rol: TipoCliente) -> (ClientePrueba, pb::Bienvenida) {
+    let mut c = ClientePrueba::conectar(dir).await;
+    c.enviar(mc::Cuerpo::Hola(hola(token, rol))).await;
+    match c.esperar().await.cuerpo {
+        Some(ms::Cuerpo::Bienvenida(b)) => (c, b),
+        o => panic!("sin Bienvenida: {o:?}"),
+    }
+}
+
+async fn resultado(c: &mut ClientePrueba) -> Option<pb::ResultadoOrden> {
+    loop {
+        match c.recibir().await?.cuerpo? {
+            ms::Cuerpo::Resultado(r) => return Some(r),
+            _ => {}
+        }
+    }
+}
+
+async fn ordenar(c: &mut ClientePrueba, id: &str, cuerpo: O) -> pb::ResultadoOrden {
+    c.enviar(mc::Cuerpo::Orden(pb::Orden { peticion_id: id.into(), cuerpo: Some(cuerpo), ..Default::default() })).await;
+    let r = resultado(c).await.expect("resultado");
+    assert_eq!(r.peticion_id, id);
+    r
+}
+
+async fn crear_heroe(dir: SocketAddr, nick: &str) -> Option<(String, String, String, Vec<pb::Punto>)> {
+    let cred = json!({ "nick": nick, "clave": "clave de bot", "codigo": "bots" });
+    let (e, r) = http(dir, "POST", "/v1/registro", None, Some(cred.clone())).await.ok()?;
+    assert_eq!(e, 201, "{r}");
+    let (e, s) = http(dir, "POST", "/v1/sesiones", None, Some(cred)).await.ok()?;
+    assert_eq!(e, 200, "{s}");
+    let (mut c, b) = entrar(dir, s["token"].as_str().unwrap(), TipoCliente::ClienteBot).await;
+    let camp = b.campamentos_para_elegir.first().expect("campamento").campamento_id.clone();
+    let puntos = b.campamentos_para_elegir.iter().filter_map(|c| c.posicion).collect();
+    let r = ordenar(&mut c, &format!("nace-{nick}"), O::CrearHeroe(pb::OrdenCrearHeroe { display_name: nick.into(), campamento_id: camp.clone(), class_definition_id: "dagas".into(), ..Default::default() })).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+    let h = r.creadas.iter().find(|c| c.entidad == TipoEntidad::Heroe as i32).unwrap().id.clone();
+    c.cerrar().await;
+    Some((h, camp, s["token"].as_str().unwrap().to_owned(), puntos))
+}
+
+async fn montar(s: &Srv) -> Partida {
+    let dir = s.dir;
+    let codigo = s.texto().lines().find_map(|l| l.strip_prefix("código de administrador (un solo uso, regístrate con él): ").map(str::to_owned)).expect("código de admin");
+    let mut admins: Vec<(String, String)> = vec![];
+    for i in 0..6 {
+        let nick = format!("jefe{i}");
+        let (e, r) = http(dir, "POST", "/v1/registro", None, Some(json!({ "nick": nick, "clave": "clave larga", "codigo": if i == 0 { Some(codigo.clone()) } else { None } }))).await.unwrap();
+        assert_eq!(e, 201, "{r}");
+        let t = sesion(dir, &nick, "clave larga").await;
+        if i > 0 {
+            let (e, r) = http(dir, "PUT", "/v1/admin/administradores", Some(&admins[0].1), Some(json!({ "nick": nick, "admin": true }))).await.unwrap();
+            assert_eq!(e, 200, "{r}");
+        }
+        admins.push((nick, t));
+    }
+    let (mut heroes, mut lugares, mut campamento) = (vec![], vec![], String::new());
+    let mut cuentas = BTreeMap::new();
+    for i in 0..24 {
+        let nick = format!("bot-{i}");
+        let (h, camp, _, p) = crear_heroe(dir, &nick).await.unwrap();
+        heroes.push(h);
+        campamento = camp;
+        lugares = p;
+        cuentas.insert(nick, "clave de bot".into());
+    }
+    let (mut c, _) = entrar(dir, &admins[0].1, TipoCliente::ClienteAdminWeb).await;
+    for (i, h) in heroes.iter().enumerate() {
+        let r = ordenar(&mut c, &format!("sale-{i}"), O::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: campamento.clone(), heroe_id: h.clone(), ..Default::default() })).await;
+        if i == 0 {
+            println!("salir del campamento: {r:?}");
+        }
+    }
+    let r = ordenar(&mut c, "factor", O::ControlarReloj(pb::OrdenControlarReloj { accion: "fijar_factor".into(), factor_milesimas: Some(600_000), ..Default::default() })).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+    c.cerrar().await;
+    Partida { admins, heroes, campamento, lugares, cuentas_por_nick: cuentas }
+}
+
+#[derive(Default)]
+struct Apuntado {
+    enviadas: u64,
+    rechazadas: BTreeMap<String, u64>,
+    aceptadas: Vec<(String, pb::Orden, pb::ResultadoOrden)>,
+    cuentas: Vec<(String, String)>,
+}
+
+struct Azar(u64);
+impl Azar {
+    fn n(&mut self, m: u64) -> u64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (self.0 >> 33) % m
+    }
+}
+
+fn orden_al_azar(a: &mut Azar, p: &Partida) -> O {
+    let h = p.heroes[a.n(p.heroes.len() as u64) as usize].clone();
+    let base = p.lugares[a.n(p.lugares.len() as u64) as usize];
+    let punto = pb::Punto { x: (base.x + a.n(60_000) as i64 - 30_000).max(0), y: (base.y + a.n(60_000) as i64 - 30_000).max(0) };
+    let marcha = |h: String, punto| O::MarcharA(pb::OrdenMarcharA { heroe_id: h, objetivo: Some(pb::orden_marchar_a::Objetivo { tipo: Some(pb::orden_marchar_a::objetivo::Tipo::Punto(punto)) }) });
+    match a.n(20) {
+        0 => O::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: p.campamento.clone(), heroe_id: h, ..Default::default() }),
+        1 => O::EntrarEnCampamento(pb::OrdenEntrarEnCampamento { campamento_id: p.campamento.clone(), heroe_id: h }),
+        _ => marcha(h, punto),
+    }
+}
+
+async fn tormenta(dir: SocketAddr, p: Arc<Partida>, ap: Arc<Mutex<Apuntado>>, tanda: u64) -> Vec<tokio::task::JoinHandle<()>> {
+    let mut tareas = vec![];
+    for (k, (nick, token)) in p.admins.iter().enumerate() {
+        let (mut c, b) = entrar(dir, token, TipoCliente::ClienteAdminWeb).await;
+        let (p, ap, nick) = (p.clone(), ap.clone(), nick.clone());
+        tareas.push(tokio::spawn(async move {
+            let mut a = Azar(tanda * 100 + k as u64 + 7);
+            let mut vuelo = std::collections::VecDeque::<pb::Orden>::new();
+            let max = b.maximo_ordenes_pendientes.min(4) as usize;
+            let mut n = 0;
+            loop {
+                while vuelo.len() < max {
+                    n += 1;
+                    let o = pb::Orden { peticion_id: format!("t{tanda}-{k}-{n}"), cuerpo: Some(orden_al_azar(&mut a, &p)), ..Default::default() };
+                    c.enviar(mc::Cuerpo::Orden(o.clone())).await;
+                    ap.lock().unwrap().enviadas += 1;
+                    vuelo.push_back(o);
+                }
+                let Some(r) = resultado(&mut c).await else { return };
+                let o = vuelo.pop_front().unwrap();
+                assert_eq!(o.peticion_id, r.peticion_id);
+                let mut ap = ap.lock().unwrap();
+                if r.resultado == pb::Resultado::OrdenAceptada as i32 {
+                    ap.aceptadas.push((nick.clone(), o, r));
+                } else {
+                    let c = r.rechazo.map_or_else(|| format!("resultado {}", r.resultado), |x| x.codigo);
+                    *ap.rechazadas.entry(c).or_default() += 1;
+                }
+            }
+        }));
+    }
+    let ap2 = ap.clone();
+    tareas.push(tokio::spawn(async move {
+        for i in 0.. {
+            let nick = format!("n{tanda}-{i}");
+            if crear_heroe(dir, &nick).await.is_none() {
+                return;
+            }
+            ap2.lock().unwrap().cuentas.push((nick, "clave de bot".into()));
+        }
+    }));
+    tareas
+}
+
+fn copiar(de: &Path, a: &Path) {
+    std::fs::create_dir_all(a).unwrap();
+    for e in std::fs::read_dir(de).unwrap().flatten() {
+        if e.path().is_dir() {
+            copiar(&e.path(), &a.join(e.file_name()));
+        } else if e.file_name() != persistencia::CERROJO {
+            std::fs::copy(e.path(), a.join(e.file_name())).unwrap();
+        }
+    }
+}
+
+fn todo(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
+    let mut m = BTreeMap::new();
+    fn ver(d: &Path, base: &Path, m: &mut BTreeMap<PathBuf, Vec<u8>>) {
+        for e in std::fs::read_dir(d).unwrap().flatten() {
+            if e.path().is_dir() {
+                m.insert(e.path().strip_prefix(base).unwrap().to_owned(), b"<carpeta>".to_vec());
+                ver(&e.path(), base, m);
+            } else if e.file_name() != persistencia::CERROJO {
+                m.insert(e.path().strip_prefix(base).unwrap().to_owned(), std::fs::read(e.path()).unwrap());
+            }
+        }
+    }
+    ver(dir, dir, &mut m);
+    m
+}
+
+fn fotos(mundo: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<_> = std::fs::read_dir(mundo).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "zst")).collect();
+    v.sort();
+    v
+}
+fn registros(mundo: &Path) -> Vec<PathBuf> {
+    let mut v: Vec<_> = std::fs::read_dir(mundo).unwrap().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == "log") && p.is_file()).collect();
+    v.sort();
+    v
+}
+
+/// (desplazamiento, secuencia, tipo, datos) de cada registro entero del fichero
+fn leer_log(f: &Path) -> Vec<(usize, u64, u16, Vec<u8>)> {
+    let b = std::fs::read(f).unwrap();
+    let (mut off, mut v) = (0, vec![]);
+    while off + 8 <= b.len() {
+        let len = u32::from_le_bytes(b[off..off + 4].try_into().unwrap()) as usize;
+        if off + 8 + len > b.len() {
+            break;
+        }
+        let c = &b[off + 8..off + 8 + len];
+        v.push((off, u64::from_le_bytes(c[0..8].try_into().unwrap()), u16::from_le_bytes(c[16..18].try_into().unwrap()), c[18..].to_vec()));
+        off += 8 + len;
+    }
+    v
+}
+
+/// (cuenta, peticion_id) de cada orden del registro; falla si alguna está dos veces o hay huecos
+fn ordenes_del_registro(mundo: &Path) -> Vec<(String, String)> {
+    let mut v = vec![];
+    let mut sec = 0;
+    for f in registros(mundo) {
+        for (_, s, tipo, d) in leer_log(&f) {
+            sec += 1;
+            assert_eq!(s, sec, "hueco o repetición en {}", f.display());
+            if tipo == 1 {
+                let n = u32::from_le_bytes(d[0..4].try_into().unwrap()) as usize;
+                let actor = String::from_utf8(d[4..4 + n].to_vec()).unwrap();
+                let m = u32::from_le_bytes(d[5 + n..9 + n].try_into().unwrap()) as usize;
+                v.push((actor, String::from_utf8(d[9 + n..9 + n + m].to_vec()).unwrap()));
+            }
+        }
+    }
+    let unicas: BTreeSet<_> = v.iter().collect();
+    assert_eq!(unicas.len(), v.len(), "orden repetida en el registro");
+    v
+}
+
+/// Abre una copia de la carpeta del mundo con la biblioteca: (versión, instante, hash, avisos)
+fn abrir(datos: &Path, con_fotos: bool) -> (u64, i64, [u8; 32], String) {
+    abrir_hasta(datos, con_fotos, None)
+}
+
+/// `hasta`: la foto de un respaldo lleva tiempo de mundo posterior a la última entrada del registro
+fn abrir_hasta(datos: &Path, con_fotos: bool, hasta: Option<i64>) -> (u64, i64, [u8; 32], String) {
+    let t = tempfile::tempdir().unwrap();
+    let m = t.path().join("mundo");
+    copiar(&datos.join("mundo"), &m);
+    if !con_fotos {
+        fotos(&m).iter().for_each(|f| std::fs::remove_file(f).unwrap());
+    }
+    let f = mundo_real();
+    let a = servicio::arranque_de(&f, 42).unwrap();
+    let relieve = servicio::relieve_junto_a(&f, &a.arranque).unwrap();
+    if let Some(r) = &relieve {
+        a.arranque.mundo.as_ref().unwrap().poner_relieve(mundo::RelieveFino::desde(r.bytes()).unwrap());
+    }
+    let id = std::fs::read_to_string(datos.join("partida.id")).unwrap();
+    let vision: Vec<Box<dyn nucleo::GeneradorDeEventos>> = vec![Box::new(nucleo::espacial::GeneradorVision::nuevo())];
+    let mut n = nucleo::Nucleo::abrir_partida(a.arranque, &m, Default::default(), vision, Some(id.trim()), relieve.as_ref().map_or("", |r| r.hash())).unwrap();
+    if let Some(t) = hasta {
+        n.avanzar_hasta(t);
+    }
+    (n.version(), n.ahora(), n.hash_estado(), format!("{:?}", n.avisos_de_recuperacion()))
+}
+
+fn hex(h: &[u8; 32]) -> String {
+    h.iter().take(8).map(|b| format!("{b:02x}")).collect()
+}
+
+fn id_de_cuentas(datos: &Path) -> BTreeMap<String, String> {
+    std::fs::read_to_string(datos.join("acceso/cuentas.jsonl"))
+        .unwrap()
+        .lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .map(|v| (v["id"].as_str().unwrap().to_owned(), v["nick"].as_str().unwrap().to_owned()))
+        .collect()
+}
+
+/// Todo lo confirmado está en el registro, una sola vez
+fn comprobar_registro(datos: &Path, ap: &Apuntado) -> usize {
+    let log = ordenes_del_registro(&datos.join("mundo"));
+    let ids = id_de_cuentas(datos);
+    let en: BTreeSet<(String, String)> = log.iter().map(|(a, p)| (ids.get(a).cloned().unwrap_or(a.clone()), p.clone())).collect();
+    for (nick, o, _) in &ap.aceptadas {
+        assert!(en.contains(&(nick.clone(), o.peticion_id.clone())), "PERDIDA la orden confirmada {nick} {}", o.peticion_id);
+    }
+    for (nick, _) in &ap.cuentas {
+        assert!(en.contains(&(nick.clone(), format!("nace-{nick}"))), "PERDIDO el héroe confirmado de {nick}");
+    }
+    log.len()
+}
+
+/// Reenvía confirmadas que siguen en la ventana de 64 de su cuenta: nunca se vuelven a aplicar y deben salir DUPLICADA
+async fn reenviar(dir: SocketAddr, datos: &Path, p: &Partida, ap: &Apuntado) -> (usize, BTreeMap<String, usize>) {
+    let ids = id_de_cuentas(datos);
+    let log = ordenes_del_registro(&datos.join("mundo"));
+    let (mut n, mut otras) = (0, BTreeMap::new());
+    for (nick, token) in &p.admins {
+        let ventana: BTreeSet<&String> = log.iter().rev().filter(|x| ids.get(&x.0) == Some(nick)).take(64).map(|x| &x.1).collect();
+        let suyas: Vec<_> = ap.aceptadas.iter().filter(|x| &x.0 == nick && ventana.contains(&x.1.peticion_id)).rev().take(20).collect();
+        let (mut c, _) = entrar(dir, token, TipoCliente::ClienteAdminWeb).await;
+        for (_, o, antes) in suyas {
+            c.enviar(mc::Cuerpo::Orden(o.clone())).await;
+            let r = resultado(&mut c).await.unwrap();
+            assert_ne!(r.resultado, pb::Resultado::OrdenAceptada as i32, "APLICADA DOS VECES {}: {r:?}", o.peticion_id);
+            if r.resultado == pb::Resultado::OrdenDuplicada as i32 {
+                assert_eq!(r.creadas, antes.creadas);
+                n += 1;
+            } else {
+                *otras.entry(r.rechazo.map_or_else(|| format!("resultado {}", r.resultado), |x| x.codigo)).or_default() += 1;
+            }
+        }
+        c.cerrar().await;
+    }
+    (n, otras)
+}
+
+async fn siguen_las_cuentas(dir: SocketAddr, p: &Partida, ap: &Apuntado) {
+    for (nick, _) in ap.cuentas.iter().rev().take(5) {
+        sesion(dir, nick, "clave de bot").await;
+    }
+    for (nick, clave) in p.cuentas_por_nick.iter().take(2) {
+        sesion(dir, nick, clave).await;
+    }
+    for (_, token) in &p.admins {
+        let (e, r) = http(dir, "GET", "/v1/admin/partida", Some(token), None).await.unwrap();
+        assert_eq!(e, 200, "el token anterior al corte ya no vale: {r}");
+        assert_eq!(r["solo_consulta"], json!(false));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn e1_matar_veinte_veces() {
+    let datos = base("e1");
+    let puerto = 4710;
+    let s = lanzar(&cfg(&datos, puerto)).unwrap();
+    let p = Arc::new(montar(&s).await);
+    s.matar();
+    let ap = Arc::new(Mutex::new(Apuntado::default()));
+    let mut a = Azar(99);
+    for i in 0..20u64 {
+        let reloj = Instant::now();
+        let mut s = lanzar(&cfg(&datos, puerto)).unwrap_or_else(|e| panic!("vuelta {i}: no arranca tras matar: {e:?}"));
+        println!("  arranque {:?}: {}", reloj.elapsed(), s.texto().lines().find(|l| l.starts_with("escuchando")).unwrap().split("; ").nth(2).unwrap_or(""));
+        {
+            let previas = std::mem::take(&mut *ap.lock().unwrap());
+            siguen_las_cuentas(s.dir, &p, &previas).await;
+            let d = reenviar(s.dir, &datos, &p, &previas).await;
+            println!("  reenviadas: {} duplicadas, otras respuestas {:?}", d.0, d.1);
+            *ap.lock().unwrap() = previas;
+        }
+        let tareas = tormenta(s.dir, p.clone(), ap.clone(), i).await;
+        let modo = match i {
+            4 | 9 | 14 => "parar y matar a media parada",
+            _ => "matar",
+        };
+        let espera = [1, 5, 20, 60, 120, 250, 400, 700, 1000, 1500][i as usize % 10] + a.n(200) + if i >= 10 { 1500 } else { 0 };
+        tokio::time::sleep(Duration::from_millis(espera)).await;
+        if modo != "matar" {
+            s.pedir_parar();
+            tokio::time::sleep(Duration::from_millis(a.n(150))).await;
+        }
+        s.matar();
+        for t in tareas {
+            t.abort();
+            t.await.ok();
+        }
+        // una de cada cinco, además, matar durante el arranque
+        if i % 5 == 2 {
+            let mut h = Command::new(exe()).env("BRONZEAGE_DATOS", &datos).env("BRONZEAGE_MUNDO", mundo_real()).env("BRONZEAGE_DIRECCION", "127.0.0.1:4711").stdin(Stdio::piped()).stdout(Stdio::null()).stderr(Stdio::null()).spawn().unwrap();
+            std::thread::sleep(Duration::from_millis(100 + a.n(900)));
+            h.kill().ok();
+            h.wait().unwrap();
+        }
+        let ap = ap.lock().unwrap();
+        let en_log = comprobar_registro(&datos, &ap);
+        let reloj = Instant::now();
+        let (v1, t1, h1, avisos) = abrir(&datos, true);
+        let (v2, t2, h2, _) = abrir(&datos, false);
+        println!("  dos aperturas {:?}", reloj.elapsed());
+        println!(
+            "vuelta {i} ({modo}, {espera} ms): enviadas {}, confirmadas {} + {} héroes, en el registro {en_log} órdenes, fotos {}, v{v1} t{t1} hash {} avisos {avisos}",
+            ap.enviadas, ap.aceptadas.len(), ap.cuentas.len(), fotos(&datos.join("mundo")).len(), hex(&h1)
+        );
+        if i % 5 == 0 {
+            println!("  rechazos: {:?}", ap.rechazadas);
+        }
+        assert_eq!((v1, t1, h1), (v2, t2, h2), "vuelta {i}: la foto y el registro entero no dan lo mismo");
+    }
+    let s = lanzar(&cfg(&datos, puerto)).unwrap();
+    let previas = std::mem::take(&mut *ap.lock().unwrap());
+    siguen_las_cuentas(s.dir, &p, &previas).await;
+    let d = reenviar(s.dir, &datos, &p, &previas).await;
+    println!("  reenviadas al final: {} duplicadas, otras respuestas {:?}", d.0, d.1);
+    let (ok, t) = s.parar();
+    assert!(ok, "{t}");
+}
+
+async fn pausar(dir: SocketAddr, token: &str) {
+    let (mut c, _) = entrar(dir, token, TipoCliente::ClienteAdminWeb).await;
+    ordenar(&mut c, "pausa", O::ControlarReloj(pb::OrdenControlarReloj { accion: "pausar".into(), ..Default::default() })).await;
+    c.cerrar().await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn e3_respaldo_en_caliente_y_e4_dos_servidores_y_e5_apagado() {
+    let datos = base("e3");
+    let s = lanzar(&cfg(&datos, 4712)).unwrap();
+    let p = Arc::new(montar(&s).await);
+    let ap = Arc::new(Mutex::new(Apuntado::default()));
+
+    // e3: respaldo en plena actividad
+    let tareas = tormenta(s.dir, p.clone(), ap.clone(), 100).await;
+    let mut respaldos = vec![];
+    for _ in 0..3 {
+        tokio::time::sleep(Duration::from_millis(900)).await;
+        let antes = ap.lock().unwrap().aceptadas.len();
+        let (e, r) = http(s.dir, "POST", "/v1/admin/respaldos", Some(&p.admins[0].1), None).await.unwrap();
+        assert_eq!(e, 201, "{r}");
+        respaldos.push((antes, ap.lock().unwrap().aceptadas.len(), r));
+    }
+    tokio::time::sleep(Duration::from_millis(500)).await;
+
+    // e5: apagado normal con órdenes en la cola
+    let mut s = s;
+    let inicio = Instant::now();
+    s.pedir_parar();
+    let (ok, texto) = tokio::task::spawn_blocking(move || s.parar()).await.unwrap();
+    for t in tareas {
+        t.abort();
+        t.await.ok();
+    }
+    assert!(ok, "el apagado con cola falla: {texto}");
+    println!("e5: {} en {:?}", texto.lines().last().unwrap(), inicio.elapsed());
+    let ap = std::mem::take(&mut *ap.lock().unwrap());
+    let en_log = comprobar_registro(&datos, &ap);
+    let (v1, t1, h1, av1) = abrir(&datos, true);
+    let (v2, t2, h2, av2) = abrir(&datos, false);
+    println!("e5/e6: enviadas {}, confirmadas {}, en registro {en_log}; foto v{v1} t{t1} {} {av1}; entero v{v2} t{t2} {} {av2}", ap.enviadas, ap.aceptadas.len(), hex(&h1), hex(&h2));
+    assert!(texto.contains(&format!("parado en la versión {v1}, instante {t1} ms")), "la foto no es el estado con el que paró");
+    assert_eq!((v1, t1, h1), (v2, t2, h2));
+
+    // e3: restaurar cada respaldo en una carpeta vacía y seguir
+    for (i, (antes, despues, r)) in respaldos.iter().enumerate() {
+        let copia = datos.join("respaldos").join(r["id"].as_str().unwrap());
+        let destino = base(&format!("e3-restaurada-{i}"));
+        copiar(&copia, &destino);
+        let (bv, bt, bh, _) = abrir(&destino, true);
+        let sin = abrir(&destino, false);
+        println!("e3 respaldo {i}: la foto va {} ms por delante de la última entrada; sin avanzar v{}", bt - sin.1, sin.0);
+        let (cv, ct, ch, _) = abrir_hasta(&destino, false, Some(bt));
+        assert_eq!((bv, bt, bh), (cv, ct, ch), "respaldo {i}: foto distinta del registro");
+        assert_eq!((json!(bv), json!(bt)), (r["version"].clone(), r["instante"].clone()), "respaldo.json no coincide");
+        // el registro del respaldo es un prefijo del original y lleva lo confirmado antes de pedirlo
+        let (orig, cop) = (ordenes_del_registro(&datos.join("mundo")), ordenes_del_registro(&destino.join("mundo")));
+        assert_eq!(cop[..], orig[..cop.len()]);
+        let en: BTreeSet<&String> = cop.iter().map(|x| &x.1).collect();
+        for (_, o, _) in &ap.aceptadas[..*antes] {
+            assert!(en.contains(&o.peticion_id), "respaldo {i}: falta {}", o.peticion_id);
+        }
+        // mismo estado que el original cortado en ese punto
+        let cortada = base(&format!("e3-cortada-{i}"));
+        copiar(&datos, &cortada);
+        fotos(&cortada.join("mundo")).iter().for_each(|f| std::fs::remove_file(f).unwrap());
+        let cuantos = leer_log(&registros(&destino.join("mundo"))[0]).len();
+        let f = registros(&cortada.join("mundo"))[0].clone();
+        let corte = leer_log(&f).get(cuantos).map(|x| x.0);
+        if let Some(c) = corte {
+            std::fs::OpenOptions::new().write(true).open(&f).unwrap().set_len(c as u64).unwrap();
+        }
+        let (ov, ot, oh, _) = abrir_hasta(&cortada, false, Some(bt));
+        assert_eq!((bv, bt, bh), (ov, ot, oh), "respaldo {i}: no es el estado del original en ese punto");
+        let s = lanzar(&cfg(&destino, 4713)).unwrap_or_else(|e| panic!("respaldo {i} no arranca: {e:?}"));
+        assert!(s.texto().contains(&format!("versión {bv}, instante {bt} ms, recuperado")), "{}", s.texto());
+        let (mut c, _) = entrar(s.dir, &p.admins[1].1, TipoCliente::ClienteAdminWeb).await;
+        let r = ordenar(&mut c, &format!("tras-restaurar-{i}"), O::ControlarReloj(pb::OrdenControlarReloj { accion: "fijar_factor".into(), factor_milesimas: Some(500_000), ..Default::default() })).await;
+        assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+        c.cerrar().await;
+        let ap2 = Arc::new(Mutex::new(Apuntado::default()));
+        let t = tormenta(s.dir, p.clone(), ap2.clone(), 200 + i as u64).await;
+        tokio::time::sleep(Duration::from_millis(700)).await;
+        let (ok, texto) = tokio::task::spawn_blocking(move || s.parar()).await.unwrap();
+        for t in t {
+            t.abort();
+            t.await.ok();
+        }
+        assert!(ok, "{texto}");
+        let ap2 = std::mem::take(&mut *ap2.lock().unwrap());
+        comprobar_registro(&destino, &ap2);
+        let (x, y) = (abrir(&destino, true), abrir(&destino, false));
+        assert_eq!((x.0, x.1, x.2), (y.0, y.1, y.2), "restaurada {i} tras seguir jugando");
+        println!("e3 respaldo {i}: v{bv} hash {} ({antes}..{despues} confirmadas al pedirlo); restaurada siguió a v{} con {} confirmadas", hex(&bh), x.0, ap2.aceptadas.len());
+    }
+
+    // e4: dos servidores sobre la misma carpeta
+    let s = lanzar(&cfg(&datos, 4714)).unwrap();
+    pausar(s.dir, &p.admins[0].1).await;
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    let antes = todo(&datos);
+    for puerto in [4715, 4714] {
+        let Err((codigo, texto)) = lanzar(&cfg(&datos, puerto)) else { panic!("el segundo servidor arranca") };
+        println!("e4 (puerto {puerto}): código {codigo:?}: {}", texto.lines().last().unwrap());
+        assert_eq!(codigo, Some(1));
+        let ahora = todo(&datos);
+        let dif: Vec<_> = antes.keys().chain(ahora.keys()).filter(|k| antes.get(*k) != ahora.get(*k)).collect();
+        assert!(dif.is_empty(), "el segundo tocó {dif:?}");
+    }
+    let (e, _) = http(s.dir, "GET", "/v1/admin/partida", Some(&p.admins[0].1), None).await.unwrap();
+    assert_eq!(e, 200, "el primero sigue en pie");
+    assert!(s.parar().0);
+}
+
+/// Una partida con dos fotos válidas y registro entero
+async fn partida_base() -> (PathBuf, Arc<Partida>) {
+    let datos = base("e2-base");
+    let s = lanzar(&cfg(&datos, 4716)).unwrap();
+    let p = Arc::new(montar(&s).await);
+    assert!(s.parar().0);
+    let s = lanzar(&cfg(&datos, 4716)).unwrap();
+    let ap = Arc::new(Mutex::new(Apuntado::default()));
+    let t = tormenta(s.dir, p.clone(), ap.clone(), 300).await;
+    tokio::time::sleep(Duration::from_millis(400)).await;
+    for t in t {
+        t.abort();
+        t.await.ok();
+    }
+    pausar(s.dir, &p.admins[0].1).await;
+    let (ok, texto) = tokio::task::spawn_blocking(move || s.parar()).await.unwrap();
+    assert!(ok, "{texto}");
+    assert!(fotos(&datos.join("mundo")).len() >= 2);
+    (datos, p)
+}
+
+fn voltear(f: &Path, donde: usize) {
+    let mut b = std::fs::read(f).unwrap();
+    let i = donde.min(b.len() - 1);
+    b[i] ^= 0x40;
+    std::fs::write(f, b).unwrap();
+}
+
+fn probar(nombre: &str, datos: &Path, cambiar: impl Fn(&Path), c: impl Fn(&mut Cfg)) -> (bool, String) {
+    let d = base(&format!("e2-{nombre}"));
+    copiar(datos, &d);
+    cambiar(&d);
+    let antes = todo(&d);
+    let mut k = cfg(&d, 4717);
+    c(&mut k);
+    match lanzar(&k) {
+        Ok(s) => {
+            let texto = s.texto();
+            let (ok, fin) = s.parar();
+            println!("e2 {nombre}: ARRANCA (parada {ok})\n    {}", fin.lines().filter(|l| !l.starts_with("mundo:") && !l.starts_with("relieve:")).collect::<Vec<_>>().join("\n    "));
+            (true, texto)
+        }
+        Err((codigo, texto)) => {
+            let ahora = todo(&d);
+            let dif: Vec<_> = antes.keys().chain(ahora.keys()).filter(|k| antes.get(*k) != ahora.get(*k)).map(|k| k.display().to_string()).collect::<BTreeSet<_>>().into_iter().collect();
+            println!("e2 {nombre}: NO arranca (código {codigo:?}); cambiados {dif:?}\n    {}", texto.lines().last().unwrap());
+            assert_eq!(codigo, Some(1), "{nombre}: {texto}");
+            (false, texto)
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn e2_danos() {
+    let (datos, p) = partida_base().await;
+    let (v, t, h, _) = abrir(&datos, true);
+    let limpio = abrir(&datos, false);
+    assert_eq!((v, t, h), (limpio.0, limpio.1, limpio.2));
+    println!("base: v{v} t{t} {} fotos {} órdenes {}", hex(&h), fotos(&datos.join("mundo")).len(), ordenes_del_registro(&datos.join("mundo")).len());
+    let mundo = |d: &Path| d.join("mundo");
+    let log = |d: &Path| registros(&d.join("mundo")).pop().unwrap();
+    let nada = |_: &mut Cfg| {};
+    let igual = |nombre: &str, d: &str| {
+        let d = PathBuf::from(std::env::var("F7_DATOS").unwrap()).join(d);
+        let (v2, t2, h2, avisos) = abrir(&d, true);
+        println!("    {nombre}: v{v2} t{t2} {} {avisos}", hex(&h2));
+        assert_eq!((v2, t2, h2), (v, t, h), "{nombre}: estado distinto");
+    };
+
+    // registro dañado: bloquea siempre
+    let truncar = |f: PathBuf, n: u64| {
+        let l = std::fs::metadata(&f).unwrap().len();
+        std::fs::OpenOptions::new().write(true).open(&f).unwrap().set_len(l - n).unwrap();
+    };
+    assert!(!probar("registro-cortado", &datos, |d| truncar(log(d), 5), nada).0);
+    assert!(!probar("registro-cola-basura", &datos, |d| std::fs::OpenOptions::new().append(true).open(log(d)).unwrap().write_all(b"abc").unwrap(), nada).0);
+    for (n, parte) in [("cuerpo", 1usize), ("longitud", 0), ("crc", 2)] {
+        assert!(!probar(&format!("byte-{n}"), &datos, |d| {
+            let f = log(d);
+            let off = leer_log(&f)[3].0;
+            voltear(&f, off + [0, 20, 5][parte]);
+        }, nada).0);
+    }
+    assert!(!probar("byte-ultimo", &datos, |d| voltear(&log(d), usize::MAX), nada).0);
+    // registro cortado justo en el límite de un registro: falta la cola, pero la foto la tiene
+    assert!(probar("registro-sin-ultima-entrada", &datos, |d| {
+        let f = log(d);
+        let off = leer_log(&f).last().unwrap().0;
+        std::fs::OpenOptions::new().write(true).open(&f).unwrap().set_len(off as u64).unwrap();
+    }, nada).0);
+    igual("registro-sin-ultima-entrada", "e2-registro-sin-ultima-entrada");
+
+    // foto dañada o ausente con registro entero: se reconstruye
+    for (n, f) in [
+        ("foto-ultima-danada", Box::new(|d: &Path| voltear(fotos(&d.join("mundo")).last().unwrap(), 60)) as Box<dyn Fn(&Path)>),
+        ("foto-cabecera", Box::new(|d: &Path| voltear(fotos(&d.join("mundo")).last().unwrap(), 1))),
+        ("foto-instante", Box::new(|d: &Path| voltear(fotos(&d.join("mundo")).last().unwrap(), 13))),
+        ("foto-vacia", Box::new(|d: &Path| std::fs::write(fotos(&d.join("mundo")).pop().unwrap(), b"").unwrap())),
+        ("fotos-todas-danadas", Box::new(|d: &Path| fotos(&d.join("mundo")).iter().for_each(|f| voltear(f, 60)))),
+        ("fotos-ausentes", Box::new(|d: &Path| fotos(&d.join("mundo")).iter().for_each(|f| std::fs::remove_file(f).unwrap()))),
+    ] {
+        assert!(probar(n, &datos, |d| f(d), nada).0, "{n}");
+        igual(n, &format!("e2-{n}"));
+    }
+    // foto ausente y falta historia
+    let sin_log = |d: &Path| registros(&d.join("mundo")).iter().for_each(|f| std::fs::remove_file(f).unwrap());
+    let r = probar("foto-ultima-danada-y-sin-registro", &datos, |d| {
+        sin_log(d);
+        voltear(fotos(&mundo(d)).last().unwrap(), 60);
+    }, nada);
+    assert!(r.0 && r.1.contains("Solo consulta"), "{}", r.1);
+    assert!(!probar("fotos-danadas-y-sin-registro", &datos, |d| {
+        sin_log(d);
+        fotos(&mundo(d)).iter().for_each(|f| voltear(f, 60));
+    }, nada).0);
+    // registro sin su principio y sin fotos
+    let sin_principio = |d: &Path| {
+        let f = log(d);
+        let off = leer_log(&f)[5].0;
+        let b = std::fs::read(&f).unwrap();
+        std::fs::write(&f, &b[off..]).unwrap();
+    };
+    assert!(!probar("sin-fotos-y-registro-sin-principio", &datos, |d| {
+        sin_principio(d);
+        fotos(&mundo(d)).iter().for_each(|f| std::fs::remove_file(f).unwrap());
+    }, nada).0);
+    // sin fotos ni registro: la carpeta mundo perdió todo, pero queda partida.id y las cuentas
+    let r = probar("sin-fotos-ni-registro", &datos, |d| {
+        sin_log(d);
+        fotos(&mundo(d)).iter().for_each(|f| std::fs::remove_file(f).unwrap());
+    }, nada);
+    println!("    sin-fotos-ni-registro arranca={} {}", r.0, r.1.lines().find(|l| l.starts_with("escuchando")).unwrap_or(""));
+    let r = probar("sin-carpeta-mundo", &datos, |d| std::fs::remove_dir_all(mundo(d)).unwrap(), nada);
+    println!("    sin-carpeta-mundo arranca={}", r.0);
+
+    // identidad: con foto y solo con registro
+    let otro = PathBuf::from(r"C:\Users\VRINO\Desarrollo\f7\p-datos\otro-mundo");
+    for sin_fotos in [false, true] {
+        let s = if sin_fotos { "-solo-registro" } else { "" };
+        let prep = |d: &Path| {
+            if sin_fotos {
+                fotos(&mundo(d)).iter().for_each(|f| std::fs::remove_file(f).unwrap());
+            }
+        };
+        assert!(!probar(&format!("otra-semilla{s}"), &datos, prep, |c| c.env.push(("BRONZEAGE_SEMILLA", "7".into()))).0);
+        assert!(!probar(&format!("batallas-en-unity{s}"), &datos, prep, |c| c.env.push(("BRONZEAGE_BATALLAS_EN_UNITY", "1".into()))).0);
+        assert!(!probar(&format!("otro-partida-id{s}"), &datos, |d| {
+            prep(d);
+            std::fs::write(d.join("partida.id"), "p-otra").unwrap();
+        }, nada).0);
+        assert!(!probar(&format!("partida-id-vacio{s}"), &datos, |d| {
+            prep(d);
+            std::fs::write(d.join("partida.id"), "").unwrap();
+        }, nada).0);
+        if otro.is_dir() {
+            let f = servicio::buscar_mundo(&otro).unwrap();
+            assert!(!probar(&format!("otro-mundo{s}"), &datos, prep, |c| c.mundo = f.clone()).0);
+        } else {
+            panic!("falta el otro mundo");
+        }
+        // relieve
+        let m = base(&format!("e2-mundo-relieve{s}"));
+        let real = mundo_real();
+        let rel = format!("relieve-{}.bin", mundo::hash_acordado(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador")).unwrap());
+        let mc = m.join(real.file_name().unwrap());
+        std::fs::copy(&real, &mc).unwrap();
+        assert!(!probar(&format!("relieve-ausente{s}"), &datos, prep, |c| c.mundo = mc.clone()).0);
+        std::fs::copy(real.with_file_name(&rel), m.join(&rel)).unwrap();
+        voltear(&m.join(&rel), 100_000);
+        assert!(!probar(&format!("relieve-un-byte-cambiado{s}"), &datos, prep, |c| c.mundo = mc.clone()).0);
+        std::fs::write(m.join(&rel), b"basura").unwrap();
+        assert!(!probar(&format!("relieve-corrupto{s}"), &datos, prep, |c| c.mundo = mc.clone()).0);
+        std::fs::copy(real.with_file_name(&rel), m.join(&rel)).unwrap();
+        assert!(probar(&format!("relieve-corregido{s}"), &datos, prep, |c| c.mundo = mc.clone()).0);
+    }
+    // partida nacida sin relieve: sigue sin él, y si aparece uno se bloquea
+    let m = base("e2-mundo-sin-relieve");
+    let real = mundo_real();
+    let mc = m.join(real.file_name().unwrap());
+    std::fs::copy(&real, &mc).unwrap();
+    let d = base("e2-nacida-sin-relieve");
+    let mut k = cfg(&d, 4717);
+    k.mundo = mc.clone();
+    assert!(lanzar(&k).unwrap().parar().0);
+    assert!(lanzar(&k).unwrap().parar().0);
+    k.mundo = real.clone();
+    let r = lanzar(&k);
+    println!("e2 nacida-sin-relieve con relieve: {:?}", r.as_ref().map(|_| "arranca").map_err(|e| e.1.lines().last().unwrap().to_owned()));
+    assert!(r.is_err());
+
+    // respaldo dañado
+    let s = lanzar(&cfg(&datos, 4716)).unwrap();
+    let token = &p.admins[0].1;
+    let mut ids = vec![];
+    for _ in 0..4 {
+        let (e, r) = http(s.dir, "POST", "/v1/admin/respaldos", Some(token), None).await.unwrap();
+        assert_eq!(e, 201, "{r}");
+        ids.push(r["id"].as_str().unwrap().to_owned());
+    }
+    let r = datos.join("respaldos");
+    std::fs::write(r.join(&ids[0]).join("respaldo.json"), "{\"id\":").unwrap();
+    std::fs::remove_file(r.join(&ids[1]).join("respaldo.json")).unwrap();
+    let (e, l) = http(s.dir, "GET", "/v1/admin/respaldos", Some(token), None).await.unwrap();
+    println!("e2 respaldos: {e} {l}");
+    for i in 0..2 {
+        assert!(l["respaldos"].as_array().unwrap().iter().any(|x| x["id"] == json!(ids[i]) && x["danado"] == json!(true)));
+    }
+    assert!(s.parar().0);
+    let copia = r.join(&ids[2]);
+    let (bv, bt, bh, _) = abrir(&copia, true);
+    assert!(!probar("respaldo-registro-danado", &copia, |d| voltear(&log(d), 60), nada).0);
+    assert!(probar("respaldo-foto-danada", &copia, |d| fotos(&mundo(d)).iter().for_each(|f| voltear(f, 60)), nada).0);
+    let x = abrir_hasta(&PathBuf::from(std::env::var("F7_DATOS").unwrap()).join("e2-respaldo-foto-danada"), true, Some(bt));
+    assert_eq!((x.0, x.1, x.2), (bv, bt, bh));
+    let r = probar("respaldo-sin-partida-id", &copia, |d| std::fs::remove_file(d.join("partida.id")).unwrap(), nada);
+    assert!(r.0);
+    assert!(!probar("respaldo-cuentas-danadas", &copia, |d| voltear(&d.join("acceso/cuentas.jsonl"), 1), nada).0);
+    let r = probar("respaldo-sin-acceso", &copia, |d| std::fs::remove_dir_all(d.join("acceso")).unwrap(), nada);
+    println!("    respaldo-sin-acceso arranca={}", r.0);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn e7_reenvio_de_una_confirmada_cuyo_heroe_ya_no_tiene_columna() {
+    let datos = base("e7");
+    let s = lanzar(&cfg(&datos, 4718)).unwrap();
+    let cred = json!({ "nick": "bot-r", "clave": "clave de bot", "codigo": "bots" });
+    let (h, camp, token, puntos) = crear_heroe(s.dir, "bot-r").await.unwrap();
+    drop(cred);
+    let (mut c, _) = entrar(s.dir, &token, TipoCliente::ClienteBot).await;
+    let r = ordenar(&mut c, "sale", O::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: camp.clone(), heroe_id: h.clone(), ..Default::default() })).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+    let marcha = |p: pb::Punto| O::MarcharA(pb::OrdenMarcharA { heroe_id: h.clone(), objetivo: Some(pb::orden_marchar_a::Objetivo { tipo: Some(pb::orden_marchar_a::objetivo::Tipo::Punto(p)) }) });
+    let mut destino = None;
+    for (i, p) in puntos.iter().enumerate().skip(1) {
+        let r = ordenar(&mut c, &format!("marcha-{i}"), marcha(*p)).await;
+        if r.resultado == pb::Resultado::OrdenAceptada as i32 {
+            destino = Some((format!("marcha-{i}"), *p));
+            break;
+        }
+    }
+    let (id, p) = destino.expect("alguna marcha vale");
+    let r = ordenar(&mut c, &id, marcha(p)).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenDuplicada as i32, "con columna: {r:?}");
+    // vuelve al campamento: parado, aún a su lado
+    let r = ordenar(&mut c, "vuelve", marcha(puntos_de(&puntos))).await;
+    println!("e7 vuelve: {:?} {:?}", r.resultado, r.rechazo);
+    let r = ordenar(&mut c, "entra", O::EntrarEnCampamento(pb::OrdenEntrarEnCampamento { campamento_id: camp, heroe_id: h.clone() })).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+    let r = ordenar(&mut c, &id, marcha(p)).await;
+    println!("e7 reenvío de {id} (ya confirmada): resultado {} {:?}", r.resultado, r.rechazo);
+    assert_eq!(r.resultado, pb::Resultado::OrdenDuplicada as i32, "una orden ya confirmada se contesta como rechazada");
+}
+
+fn puntos_de(p: &[pb::Punto]) -> pb::Punto {
+    p[0]
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn sonda_latencia() {
+    let datos = base("sonda");
+    let s = lanzar(&cfg(&datos, 4719)).unwrap();
+    let p = Arc::new(montar(&s).await);
+    let (mut c, _) = entrar(s.dir, &p.admins[0].1, TipoCliente::ClienteAdminWeb).await;
+    let mut a = Azar(5);
+    for i in 0..300 {
+        let t = Instant::now();
+        let o = orden_al_azar(&mut a, &p);
+        c.enviar(mc::Cuerpo::Orden(pb::Orden { peticion_id: format!("s{i}"), cuerpo: Some(o), ..Default::default() })).await;
+        let mut r = None;
+        let mut mensajes = 0;
+        while r.is_none() {
+            let m = c.esperar().await;
+            mensajes += 1;
+            if let Some(ms::Cuerpo::Resultado(x)) = m.cuerpo {
+                r = Some(x);
+            }
+        }
+        if i % 25 == 0 || t.elapsed() > Duration::from_millis(500) {
+            println!("orden {i}: {:?}, {mensajes} mensajes, v{}", t.elapsed(), r.unwrap().version_tras);
+        }
+    }
+    assert!(s.parar().0);
+}
+
+/// Mismo registro y foto, arrancados contra otro hash de mundo (no hay un segundo artefacto válido a mano para el binario)
+#[test]
+fn e8_otro_hash_de_mundo() {
+    let origen = PathBuf::from(std::env::var("F7_DATOS").unwrap()).join("e2-base");
+    for con_fotos in [true, false] {
+        let t = base("e8");
+        copiar(&origen, &t);
+        if !con_fotos {
+            fotos(&t.join("mundo")).iter().for_each(|f| std::fs::remove_file(f).unwrap());
+        }
+        let antes = todo(&t);
+        let f = mundo_real();
+        let mut a = servicio::arranque_de(&f, 42).unwrap();
+        a.arranque.mundo_hash = "otro".into();
+        let e = nucleo::Nucleo::abrir_partida(a.arranque, &t.join("mundo"), Default::default(), vec![], None, "").err().expect("se niega");
+        println!("e8 con_fotos={con_fotos}: {e}");
+        let ahora = todo(&t);
+        assert!(antes == ahora, "tocó la carpeta");
+    }
+}

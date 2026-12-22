@@ -1,0 +1,30 @@
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reenviar_una_orden_confirmada_contesta_duplicada_aunque_el_heroe_ya_no_vaya_en_columna() {
+    let Some(f) = mundo_real() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    let datos = tempfile::tempdir().unwrap();
+    let a = servicio::arranque_de(&f, 42).unwrap();
+    let relieve = servicio::relieve_junto_a(&f, &a.arranque).unwrap();
+    let (s, _) = servicio::arrancar(a.arranque, Some(a.bytes), relieve, datos.path(), libre(), acceso()).await.unwrap();
+    let token = token_de_bot(s.direccion, "bot-1", true).await;
+    let mut bot = ClienteDeEjemplo::entrar(s.direccion, hola(&token, TipoCliente::ClienteBot), Almacen::default()).await;
+    let camps = bot.bienvenida.campamentos_para_elegir.clone();
+    let camp = camps[0].campamento_id.clone();
+    let r = bot.aceptada(O::CrearHeroe(pb::OrdenCrearHeroe { display_name: "Bot 1".into(), campamento_id: camp.clone(), class_definition_id: "dagas".into(), ..Default::default() })).await;
+    let heroe = r.creadas.iter().find(|c| c.entidad == TipoEntidad::Heroe as i32).unwrap().id.clone();
+    bot.aceptada(O::SalirDelCampamento(pb::OrdenSalirDelCampamento { campamento_id: camp.clone(), heroe_id: heroe.clone(), ..Default::default() })).await;
+    let marcha = |p: Option<pb::Punto>| O::MarcharA(pb::OrdenMarcharA { heroe_id: heroe.clone(), objetivo: Some(pb::orden_marchar_a::Objetivo { tipo: Some(pb::orden_marchar_a::objetivo::Tipo::Punto(p.unwrap())) }) });
+    let primera = marcha(camps[1].posicion);
+    let id = format!("{}-{}", bot.bienvenida.sesion_id, 3);
+    bot.aceptada(primera.clone()).await;
+    bot.aceptada(marcha(camps[0].posicion)).await;
+    bot.aceptada(O::EntrarEnCampamento(pb::OrdenEntrarEnCampamento { campamento_id: camp, heroe_id: heroe.clone() })).await;
+    bot.sesion.enviar(mc::Cuerpo::Orden(pb::Orden { peticion_id: id, cuerpo: Some(primera), ..Default::default() })).await;
+    let r = loop {
+        if let Some(ms::Cuerpo::Resultado(r)) = bot.sesion.esperar().await.cuerpo {
+            break r;
+        }
+    };
+    assert_eq!(r.resultado, pb::Resultado::OrdenDuplicada as i32, "{r:?}");
+    s.parar().await.unwrap();
+}
