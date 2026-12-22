@@ -240,7 +240,16 @@ Una orden que saca las tropas propias de la escolta de una caravana, esté donde
 - Cuenta como el resto de objetos: solo en las 8 primeras destrucciones de la ventana de 24 h.
 - Los niveles 4 y 5 dan los planos con las mismas probabilidades que el 3.
 
-Por decidir: el reparto por sorteo de los niveles junto a las plazas (`peso`; hoy 50 / 30 / 20 %; propuesta con los cinco: 40 / 28 / 18 / 10 / 4 %). Por concretar al implementar: la probabilidad de crisoles y medallas, el trigo y el intervalo entre saqueos de los niveles 4 y 5.
+**Con qué frecuencia sale cada nivel** (`peso`, el sorteo al nacer un campamento junto a una plaza):
+
+| Nivel | 1 | 2 | 3 | 4 | 5 |
+|---|---|---|---|---|---|
+| Era I, y siempre en el anillo de mercenarios (como hoy) | 50 % | 30 % | 20 % | | |
+| Desde la Era III, con los cinco activos | 40 % | 28 % | 18 % | 10 % | 4 % |
+
+En la Era II, sin el 5 todavía, los mismos pesos entre los cuatro primeros.
+
+Por concretar al implementar: la probabilidad de crisoles y medallas, el trigo y el intervalo entre saqueos de los niveles 4 y 5.
 
 ### B.9 Mirado y sin cambio en el motor
 
