@@ -42,7 +42,7 @@ impl GeneradorDeEventos for GeneradorVision {
         let (mut ojos, mut moviles) = (Vec::new(), Vec::new());
         for e in estado.ejercitos.values() {
             let en_el_mapa = e.columna.participantes.iter().any(|p| estado.militar.heroes.get(&p.heroe).is_some_and(|h| h.heroe.presencia.ubicacion == militar::presencia::Ubicacion::Columna(e.id)));
-            if !en_el_mapa {
+            if !en_el_mapa || e.columna.faccion.is_none() {
                 continue;
             }
             let donde = if e.marchando() { Donde::Plan(&e.plan) } else { Donde::Fijo(e.posicion) };

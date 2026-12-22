@@ -2201,3 +2201,30 @@ fn el_incidente_del_pueblo_viaja_en_su_proyeccion_propia_y_en_la_ajena() {
     let _b = con_incidente(m, &mut e, pueblo, Some(asentamiento::orden::Incidente::Ocupacion { desde: 7 * MIN, gravedad: 3, nivel_plaza: 2 }));
     assert_eq!((propio(&e), desde_dentro(&e), avistado(&e)), (Some(ocupado), Some(ocupado), Some(ocupado)), "la ocupación, con su gravedad y el nivel de la plaza");
 }
+
+#[test]
+fn el_recuerdo_de_un_pueblo_destruido_no_lo_borra_la_mirada_de_un_aliado() {
+    use contrato::v1::{entidad::Cuerpo::FichaConocida, TipoEntidad};
+    use nucleo::proyeccion::vista::{Mirada, Perspectiva};
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let pueblo = e.pueblo_levantado();
+    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
+    let beto = e.columna("beto", 2, sitio);
+    e.avanzar(MIN);
+    assert!((0..36).map(|g| comun::real::hacia(sitio, 60_000, g * 10)).any(|destino| m.0.transitable_en(destino.x, destino.y) && e.ord("beto", Comando::MarcharA { ejercito: beto, destino }).aceptada()));
+    let fin = e.n.ejercito(beto).unwrap().plan.fin().unwrap();
+    e.n.avanzar_hasta(fin + 1_000);
+    assert!(e.n.ejercito(beto).unwrap().posicion_en(e.n.ahora()).dist(sitio) > 20_000);
+    e.columna("gus", 3, sitio);
+    e.ok("admin", Comando::DestruirPueblo { pueblo });
+    let lo_recuerda = |n: &Nucleo| {
+        let todo = vision::Rect { min: Punto::new(0, 0), max: Punto::new(9_000_000, 9_000_000) };
+        Mirada::de(n, Perspectiva::Faccion(2)).contenido(None, todo, &Default::default()).iter().any(|v| matches!(v.cuerpo(), Some(FichaConocida(f)) if f.tipo == TipoEntidad::Pueblo as i32))
+    };
+    assert!(lo_recuerda(&e.n));
+    e.ok("admin", Comando::FijarRelacion { a: 2, b: 3, relacion: Some(nucleo::Relacion::Alianza) });
+    assert!(lo_recuerda(&e.n), "lo mira un aliado");
+    e.columna("bea", 2, sitio);
+    assert!(!lo_recuerda(&e.n), "lo mira uno de los suyos");
+}

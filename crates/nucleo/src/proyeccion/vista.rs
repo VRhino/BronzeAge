@@ -197,12 +197,18 @@ impl<'n> Mirada<'n> {
         let mut miran: Vec<usize> = mias.iter().copied().chain(grupo.iter().filter(|&&f| Some(f) != faccion).filter_map(|f| de_todas.de_faccion.get(f)).flat_map(|c| de_todas.indices(c))).collect();
         miran.sort_unstable();
         miran.dedup();
-        let mut ojos: Vec<Ojo> = miran.iter().filter(|&&i| de_todas.en_el_mapa[i]).map(|&i| (columnas[i].1, n.radio_de_vista(columnas[i].0))).collect();
-        for a in e.asentamientos.values().filter(|a| grupo.contains(&a.faccion)) {
-            ojos.push((a.posicion, a.radio));
-            ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada)));
+        let mut ojos: Vec<Ojo> = Vec::new();
+        let mut propios = 0;
+        for mios in [true, false] {
+            ojos.extend(miran.iter().filter(|&&i| de_todas.en_el_mapa[i] && propias.contains(&columnas[i].0.id) == mios).map(|&i| (columnas[i].1, n.radio_de_vista(columnas[i].0))));
+            for a in e.asentamientos.values().filter(|a| grupo.contains(&a.faccion) && (Some(a.faccion) == faccion) == mios) {
+                ojos.push((a.posicion, a.radio));
+                ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada)));
+            }
+            if mios {
+                propios = ojos.len();
+            }
         }
-        let prestados = ojos.len();
         ojos.extend(mem.miradas.iter().filter(|m| grupo.contains(&m.faccion) && m.activa(t)).map(|m| (m.centro, m.radio)));
         if let Some(h) = en_grupo {
             let suyas: Vec<u64> = e.grupos.de_heroe(h).into_iter().flat_map(|g| &g.miembros).filter(|&&m| m != h).filter_map(|&m| e.ejercito_de_heroe(m)).collect();
@@ -242,7 +248,7 @@ impl<'n> Mirada<'n> {
                 fichas.retain(|&s, x| !olvidado(s, x.datos.posicion, x.conocido_en, &r, radio));
                 informes.retain(|&id, i| !olvidado(Sitio::Plaza(id), i.posicion, i.conocido_en, &r, radio));
             }
-            let propios_ojos = &ojos[..prestados];
+            let propios_ojos = &ojos[..propios];
             let a_la_vista = |p: Punto| propios_ojos.iter().any(|&(c, r)| crate::nucleo::cerca(c, p, r));
             fichas.retain(|&s, x| n.existe_sitio(s) || !a_la_vista(x.datos.posicion));
             informes.retain(|&id, i| n.existe_sitio(Sitio::Plaza(id)) || !a_la_vista(i.posicion));
@@ -358,9 +364,17 @@ impl<'n> Mirada<'n> {
                 v.push(visible(pb::TipoEntidad::Caravana, id, Sello(version, 0), move || Some(Cuerpo::Caravana(propios::caravana(n, c)))));
                 continue;
             }
+            let columna = n.columna_de_caravana(c);
+            if columna.is_some_and(|x| !n.en_el_mapa(x.id)) {
+                continue;
+            }
+            let version = columna.map_or(version, |x| version.max(x.version));
             let atencion = c.es_grande(flota) && matches!(c.estado, EstadoCaravana::Preparando | EstadoCaravana::EnTransito) && self.ojos.iter().any(|&(o, _)| crate::nucleo::cerca(o, p, radios::CARAVANA_GRANDE));
             if self.ve(p) || atencion {
-                let plan = c.plan.clone().filter(|_| matches!(c.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando)).unwrap_or_default();
+                let plan = match columna {
+                    Some(x) => x.plan.clone(),
+                    None => c.plan.clone().filter(|_| matches!(c.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando)).unwrap_or_default(),
+                };
                 let grande: Option<Vec<Ojo>> = atencion.then(|| self.ojos.iter().map(|&(o, r)| (o, r.max(radios::CARAVANA_GRANDE))).collect());
                 let tramo = self.tramo(&plan, version, tiene.get(&(pb::TipoEntidad::Caravana as i32, id)), grande.as_deref().unwrap_or(&self.ojos));
                 let sello = Sello(version, tramo.as_ref().map_or_else(|v| *v, |t| t.last().map_or(0, |v| v.en)));
@@ -531,7 +545,8 @@ impl<'n> Mirada<'n> {
             let huella = *huella;
             let aristas: Vec<&Arista> = exploradas.iter().copied().filter(|a| arista_en(a, |p| rect.contiene(p))).collect();
             if !aristas.is_empty() {
-                v.push(visible(pb::TipoEntidad::RedCaminos, 0, Sello(huella, aristas.len() as i64), move || Some(Cuerpo::RedCaminos(red_caminos(n, &aristas, propia)))));
+                let cuales = aristas.iter().fold(0, |h, ((ax, ay), (bx, by))| [ax, ay, bx, by].iter().fold(h, |h, x| mezclar(h, x.cast_unsigned())));
+                v.push(visible(pb::TipoEntidad::RedCaminos, 0, Sello(huella, cuales.cast_signed()), move || Some(Cuerpo::RedCaminos(red_caminos(n, &aristas, propia)))));
             }
         }
 

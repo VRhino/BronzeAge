@@ -52,9 +52,9 @@ fn entidad(cuerpo: u32, campos: &BTreeMap<u32, Vec<u8>>) -> Entidad {
 pub fn envio(antes: Option<&Huella>, e: &Entidad) -> (Huella, Envio) {
     let Some((cuerpo, campos)) = por_campo(e) else { return (Huella::default(), Envio::Entera) };
     let ahora = Huella(campos.iter().map(|(&n, b)| (n, resumen(b))).collect());
-    let Some(antes) = antes else { return (ahora, Envio::Entera) };
     let (id, version) = (numero(cuerpo, "id"), numero(cuerpo, "version"));
     let de = |h: &Huella, n: u32| h.0.iter().find(|(x, _)| *x == n).map(|&(_, r)| r);
+    let Some(antes) = antes.filter(|h| id.is_none_or(|n| de(&ahora, n) == de(h, n))) else { return (ahora, Envio::Entera) };
     let mut cambiados: Vec<u32> = ahora.0.iter().chain(&antes.0).map(|&(n, _)| n).filter(|&n| Some(n) != id && Some(n) != version && de(&ahora, n) != de(antes, n)).collect();
     cambiados.sort_unstable();
     cambiados.dedup();
@@ -68,14 +68,14 @@ pub fn envio(antes: Option<&Huella>, e: &Entidad) -> (Huella, Envio) {
 }
 
 pub fn aplicar(destino: &mut Cuerpo, datos: &Cuerpo, campos: &[String]) -> bool {
-    let (Some((cuerpo, mut tiene)), Some((de_datos, mut nuevos))) = (por_campo(&Entidad { cuerpo: Some(destino.clone()) }), por_campo(&Entidad { cuerpo: Some(datos.clone()) })) else { return false };
+    let (Some((cuerpo, mut tiene)), Some((de_datos, nuevos))) = (por_campo(&Entidad { cuerpo: Some(destino.clone()) }), por_campo(&Entidad { cuerpo: Some(datos.clone()) })) else { return false };
     if cuerpo != de_datos {
         return false;
     }
     for c in campos.iter().filter(|c| c.as_str() != "id") {
         let Some(n) = numero(cuerpo, c) else { continue };
-        match nuevos.remove(&n) {
-            Some(b) => drop(tiene.insert(n, b)),
+        match nuevos.get(&n) {
+            Some(b) => drop(tiene.insert(n, b.clone())),
             None => drop(tiene.remove(&n)),
         }
     }
@@ -115,6 +115,23 @@ mod pruebas {
         assert!(aplicar(&mut tiene, datos.cuerpo.as_ref().unwrap(), &campos));
         assert_eq!(Some(tiene), ahora.cuerpo);
         assert_eq!(envio(Some(&h2), &ahora).1, Envio::Nada);
+    }
+
+    #[test]
+    fn un_campo_repetido_en_la_mascara_no_se_borra() {
+        let ahora = heroe(2, None);
+        let mut tiene = heroe(1, None).cuerpo.unwrap();
+        aplicar(&mut tiene, ahora.cuerpo.as_ref().unwrap(), &["version", "nivel", "nivel"].map(String::from));
+        assert_eq!(Some(tiene), ahora.cuerpo);
+    }
+
+    #[test]
+    fn la_huella_de_otra_entidad_obliga_a_mandarla_entera() {
+        let (h, _) = envio(None, &heroe(1, None));
+        let mut otro = heroe(1, None);
+        let Some(Cuerpo::Heroe(x)) = &mut otro.cuerpo else { panic!("heroe") };
+        x.id = "heroe-2".into();
+        assert_eq!(envio(Some(&h), &otro).1, Envio::Entera);
     }
 
     #[test]

@@ -923,9 +923,14 @@ impl Nucleo {
         r
     }
 
+    pub(crate) fn duplicada(&mut self, actor: &str, peticion_id: &str) -> Option<Respuesta> {
+        let r = self.estado.duplicada(actor, peticion_id)?;
+        self.metricas.ordenes_duplicadas += 1;
+        Some(r)
+    }
+
     fn aplicar_interno(&mut self, t: Instante, p: Peticion, precalculado: Option<Option<Camino>>) -> Respuesta {
-        if let Some(r) = self.estado.duplicada(&p.actor, &p.peticion_id) {
-            self.metricas.ordenes_duplicadas += 1;
+        if let Some(r) = self.duplicada(&p.actor, &p.peticion_id) {
             return r;
         }
         let t = t.max(self.estado.ahora);

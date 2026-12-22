@@ -378,8 +378,7 @@ impl Ciudad {
         let p = self.params;
         let destino = if afueras { CAMINO } else { CALLE };
         if !self.suelo.tiene_frente(&rect) {
-            let cap = if afueras { p.cap_corredor_afueras } else { p.cap_corredor_urbano };
-            if let Some(camino) = self.suelo.corredor(&rect, cap) {
+            if let Some(camino) = self.suelo.corredor(&rect, u16::MAX) {
                 for c in camino {
                     if let Some(i) = idx(c) {
                         self.suelo.poner(i, destino);

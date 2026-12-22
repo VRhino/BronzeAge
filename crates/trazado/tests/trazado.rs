@@ -313,3 +313,15 @@ fn un_id_repetido_se_rechaza_con_su_motivo_y_no_altera_la_ciudad() {
     assert_eq!(s.c.piezas(), antes.piezas());
     assert_eq!(s.c.calles(), antes.calles());
 }
+
+#[test]
+fn anular_una_obra_no_deja_otro_edificio_sin_calle() {
+    let mut s = Sim::nueva(896, Perfil::TODOS[0], 5);
+    for t in [T_CARPINTERIA, T_BARRACON, T_GRANJA, T_BARRACON, T_CORRAL, T_MERCADO] {
+        s.construir(t);
+    }
+    assert_eq!(sin_frente(&s.c), Vec::<u32>::new(), "antes de anular");
+    let corral = s.c.piezas().iter().find(|p| p.tipo == T_CORRAL.tipo).unwrap().id;
+    s.c.quitar(corral);
+    assert_eq!(sin_frente(&s.c), Vec::<u32>::new(), "tras anular el corral");
+}

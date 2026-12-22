@@ -738,3 +738,41 @@ fn desechar_en_marcha_exige_cargo_y_respeta_la_batalla_y_el_plan() {
     assert_eq!(e.n.ejercito(ej).unwrap().plan, plan);
     assert_eq!(e.n.caravana(k).unwrap().estado, EstadoCaravana::Adjunta);
 }
+
+#[test]
+fn la_caravana_adjunta_ajena_sigue_a_su_columna_y_entra_con_ella() {
+    use contrato::v1::entidad::Cuerpo;
+    use nucleo::proyeccion::vista::{Mirada, Perspectiva};
+    use std::collections::BTreeMap;
+    let m = con_mundo!();
+    let ConCaravana { mut e, a, ej, k, .. } = con_caravana(m);
+    e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
+    let aqui = e.n.ejercito(ej).unwrap().posicion_en(e.n.ahora());
+    let t = e.n.ahora();
+    e.n.crear_ejercito(t, "gus", 2, en_tierra(&m.0, aqui, 8_000, 0), 500, 100_000).unwrap();
+    let ver = |n: &Nucleo| {
+        let mirada = Mirada::de(n, Perspectiva::Faccion(2));
+        let todo = vision::Rect { min: Punto::new(0, 0), max: Punto::new(9_000_000, 9_000_000) };
+        let r = mirada.contenido(None, todo, &BTreeMap::new()).into_iter().find(|x| x.clave == (pb::TipoEntidad::Caravana as i32, k)).map(|x| (x.sello, match x.cuerpo() { Some(Cuerpo::Caravana(c)) => c.posicion, _ => None }));
+        r
+    };
+    let primero = ver(&e.n).expect("gus la ve");
+    e.ok("ana", Comando::MarcharA { ejercito: ej, destino: en_tierra(&m.0, aqui, 0, 20_000) });
+    let fin = e.n.ejercito(ej).unwrap().plan.fin().unwrap();
+    let medio = e.n.ahora() + (fin - e.n.ahora()) / 2;
+    e.n.avanzar_hasta(medio);
+    let despues = ver(&e.n).expect("gus la sigue viendo");
+    let otra = e.n.estado().asentamientos.values().map(|p| (p.id, p.posicion)).find(|p| p.0 != a).unwrap();
+    e.ok("ana", Comando::MarcharA { ejercito: ej, destino: otra.1 });
+    let fin = e.n.ejercito(ej).unwrap().plan.fin().unwrap();
+    e.n.avanzar_hasta(fin + 1_000);
+    let heroe = e.n.ejercito(ej).unwrap().columna.lider;
+    e.ok("ana", Comando::Guarnecer { asentamiento: otra.0, heroe });
+    assert!(!e.n.en_el_mapa(ej));
+    let t = e.n.ahora();
+    let p = e.n.posicion_de_caravana(k, t).unwrap();
+    e.n.crear_ejercito(t, "gus2", 2, en_tierra(&m.0, p, 8_000, 0), 500, 100_000).unwrap();
+    let dentro = ver(&e.n);
+    assert_ne!(primero.1, despues.1);
+    assert_eq!((primero.0 == despues.0, dentro.is_some()), (false, false), "(sello igual con otra posición: el cliente no la mueve; visible con su columna dentro)");
+}

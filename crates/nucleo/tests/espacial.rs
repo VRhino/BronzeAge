@@ -102,3 +102,16 @@ fn un_reinicio_no_repite_los_primeros_contactos_y_deja_la_misma_version() {
         assert_eq!(nuevos, 0, "tras el reinicio no se repite ningún contacto (parada limpia: {limpia})");
     }
 }
+
+#[test]
+fn una_columna_sin_faccion_no_es_una_faccion_vista() {
+    use nucleo::{Comando, Peticion};
+    let mut n = Nucleo::nuevo(Arranque { ajustes: Ajustes { muestreo_ms: 250, ..Ajustes::default() }, reglas: Reglas::default(), ..comun::arranque(comun::reticula(40, 5)) });
+    n.agregar_generador(Box::new(GeneradorVision::nuevo()));
+    n.crear_ejercito(0, "ana", 1, c(0, 2), 500, 350_000).unwrap();
+    let b = n.crear_ejercito(0, "beto", 2, c(1, 2), 500, 350_000).unwrap();
+    let heroe = n.estado().ejercitos[&b].columna.lider;
+    n.aplicar_en(0, Peticion::nueva("admin", "s", Comando::FijarFaccionDeHeroe { heroe, faccion: None }).de_admin());
+    n.avanzar_hasta(10_000);
+    assert!(n.estado().contactos_vision.is_empty(), "{:?}", n.estado().contactos_vision);
+}
