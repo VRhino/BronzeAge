@@ -30,7 +30,7 @@ Separación limpia:
 - **Cola de eventos** con instante absoluto (montículo o rueda de temporizadores jerárquica). Cada evento lleva la
   **generación** de su entidad: si la entidad cambia de plan, sube la generación y los eventos viejos se descartan
   al salir de la cola (invalidación perezosa, sin buscar ni borrar).
-- **Orden total y determinista:** los eventos se aplican por `(instante, secuencia)`; a igual entrada, igual mundo.
+- **Orden total y determinista:** los eventos se aplican por `(instante, prioridad, secuencia)`; a igual entrada, igual mundo.
 
 ### 2.1 Estado analítico
 

@@ -60,8 +60,9 @@ impl Nucleo {
 
     pub(super) fn volcar_cronica(&mut self) {
         if let (Some(p), Some(c)) = (&self.persist, &mut self.cronica) {
-            if !c.is_empty() {
-                p.fotos.send(MsgFoto::Cronica(std::mem::take(c))).ok();
+            if !c.is_empty() && p.fotos.send(MsgFoto::Cronica(std::mem::take(c))).is_err() {
+                eprintln!("nucleo: AVISO el hilo de fotos terminó: la crónica no se guarda hasta reiniciar el servidor");
+                self.cronica = None;
             }
         }
     }
@@ -105,4 +106,24 @@ fn entrada(h: &EventoNucleo, facciones: Vec<u32>, plaza: Option<u64>) -> EventoN
         _ => Vec::new(),
     };
     EventoNucleo { valores, publico: true, ..EventoNucleo::nuevo("cronica.entrada", h.en, datos) }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn sin_hilo_de_fotos_la_cronica_deja_de_apuntarse() {
+        let reglas = Reglas::default();
+        let rutas = Arc::new(Rutas::desde_grafo(&Default::default()));
+        let dir = tempfile::tempdir().unwrap();
+        let a = Arranque { reglas, ajustes: Ajustes::default(), semilla: 1, inicio: 0, rutas, mundo_hash: "h".into(), mundo: None };
+        let mut n = Nucleo::con_persistencia(a, dir.path(), persistencia::Config::default()).unwrap();
+        let (sin_hilo, _) = mpsc::channel();
+        let vivo = std::mem::replace(&mut n.persist.as_mut().unwrap().fotos, sin_hilo);
+        n.cronica.as_mut().unwrap().push((1, 0, vec![1]));
+        n.volcar_cronica();
+        assert!(n.cronica.is_none());
+        n.persist.as_mut().unwrap().fotos = vivo;
+    }
 }

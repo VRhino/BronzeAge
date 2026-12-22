@@ -274,23 +274,11 @@ Diseño: `Docs/Design/Campo_De_Batalla_Del_Lugar.md` del repositorio de Conquest
 - **Va:** el recorte (alturas cada 0,5 u con el agua en 2 bits: tierra, lago o mar; bosque, humedad y fertilidad por celda de 4 u; ríos con sus vados y anchos), el `centro` apartado del agua y de un río sin vado, y la procedencia de cada bando (guardada al abrir la batalla, a 2 u hacia atrás sobre su plan).
 - **No va, porque se deduce:** `punto` (el defensor quieto lleva su posición en su procedencia), la clase de terreno (es la altura por los umbrales del mundo) y `solitarios` en la caravana. El tamaño sale de lo que trae cada bando: grande con 6 héroes o más en un bando, o con un defensor sin héroes y una caravana de 5 carros o más. El motor lo usa para saber cuánto recortar, y Conquest, con la misma regla, para el campo.
 - **El mar no se deduce de la altura:** en el mundo de prueba, el 37 % de las muestras de lago están por debajo del nivel del mar.
-- **Falta:** los caminos (van vacíos, como en la mesa) y los asedios.
+- **Falta:** los caminos (van vacíos, como en la mesa) y los asedios (`centro` y el mismo recorte en `SettlementBattleSnapshot`).
+
+La regla vigente (tamaño, tierra firme, ríos sin vado) está en [`Batalla_Unity_Ciclo.md`](Mechanics/Batalla_Unity_Ciclo.md) §3.4.
 
 Unos 8 KB el recorte de la pequeña y 11 KB la grande. Sin paquete de relieve, el ticket va sin recorte. `cargo run -p nucleo --example ticket_del_lugar -- <x> <y> [grande]` saca el recorte en el JSON de la mesa para cargarlo allí.
-
-Lo que toca al motor:
-
-- `BattleMapReference` gana un `RecorteDelLugar` alrededor de `centro` (unas 27 u de lado la batalla pequeña y 32 u la grande, abajo): alturas del relieve cada 0,5 u (el u16 del paquete de relieve tal cual, sin zoom) con su agua, las celdas de terreno, bosque y humedad, los trozos de río con sus vados, los tramos de camino con su escalón y la `procedencia` de cada bando.
-- **El agua va por muestra con tres valores: tierra, lago o mar** (mesa, 2026-11-23). Un bit de agua solo no basta: Conquest distingue el campo de costa del de orilla de lago.
-- **`ContextoCaravana` gana `solitarios`, como `ContextoCampoAbierto`** (autor, 2026-11-23): verdadero si ningún bando es un ejército (caravana suelta o de un héroe contra una columna). Con `solitarios` falso (un ejército escolta la caravana, o un ejército la ataca) la batalla es grande. El tamaño decide el recorte, siempre a 75 m por u y con un anillo de 700 m alrededor del área jugable: unas 27 u la pequeña (600 m jugables) y 32 u la grande (1000 m).
-- **Cada río lleva si es navegable** (mesa, 2026-11-23): el campo dibuja el río con el ancho del mapa de mundo a escala (decisión del autor), y el navegable es el doble de ancho.
-- **Las celdas del recorte llevan también la fertilidad** (mesa, 2026-11-23), junto a terreno, bosque y humedad: da el verdor del suelo del campo, como en el mapa de mundo, y la usa la vegetación de Conquest.
-- **El ticket lleva `punto`, el `Batalla.punto`** (la posición del defensor), aparte de `centro` (mesa, 2026-11-23). Hace falta cuando el recorte se desplaza (punto siguiente) y `centro` deja de ser el punto.
-- **El campo abierto es siempre terrestre** (autor, 2026-11-23). Si más de la mitad del área jugable (las 8 u centrales) es agua, el motor desplaza el recorte hacia donde haya más tierra hasta que la tierra pase de la mitad. `centro` es el del recorte desplazado.
-- **Tampoco pegado a un río sin vado** (autor, 2026-11-26): si el `punto` está tan cerca de un río sin vado del área jugable que los dos spawns (cada uno a la distancia del centro de su tamaño, 275 o 450 m, con su placa de 25 m) no caben en la orilla del defensor, el motor aparta el `centro` tierra adentro, hacia esa orilla, lo justo para que quepan. El defensor sigue en `punto`.
-- **La procedencia solo da la dirección.** Dónde van los spawns, el suministro y los objetivos lo decide Conquest; nada de eso va en el ticket (autor, 2026-11-23). Un bando quieto lleva su posición; la mesa lo marca además con `quieto`.
-- Esta versión es solo de campo abierto. Para más adelante: `centro` y el mismo recorte en `SettlementBattleSnapshot`, cuando los asedios entren.
-- **Formato de referencia:** el ticket en JSON que hace y lee la mesa del campo de BronzeAgeClient (`npm run campo3d`; `TicketDelLugar` en `pruebas/campo3d/generador.ts`). Con el anillo de 700 m, unos 7,4 KB en protobuf la pequeña y 11 KB la grande (medido en la mesa; §10 del diseño de Conquest). La mesa puede cargar un ticket de fichero, así que se podrá probar con los que saque el motor.
 
 ## 81. Conquista programada: Facciones, guerra abierta y campañas de asedio (propuesta del autor, 2026-11-28)
 

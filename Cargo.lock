@@ -635,7 +635,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.127.1"
+version = "0.127.2"
 dependencies = [
  "asentamiento",
  "base",
@@ -974,7 +974,7 @@ dependencies = [
 
 [[package]]
 name = "rutas"
-version = "0.6.2"
+version = "0.6.3"
 dependencies = [
  "base",
  "contrato",

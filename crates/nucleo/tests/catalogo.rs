@@ -82,9 +82,8 @@ fn lo_que_el_catalogo_tiene_y_el_nucleo_no_emite_es_paridad_pendiente() {
 }
 
 fn rechazos_del_codigo() -> Vec<(String, String)> {
-    let fuente = std::fs::read_to_string(raiz().join("src/comando.rs")).unwrap().replace("\r\n", "\n");
-    let modulo = fuente.split("pub mod rechazos {").nth(1).and_then(|m| m.split("\n}").next()).expect("el módulo de rechazos");
-    modulo
+    let fuente = std::fs::read_to_string(raiz().join("src/comando/rechazos.rs")).unwrap();
+    fuente
         .lines()
         .filter_map(|l| l.trim().strip_prefix("pub const "))
         .map(|c| {

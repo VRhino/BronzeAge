@@ -84,7 +84,7 @@ Cómo avanza el mundo en la reconstrucción: sin tick global (la economía de ca
 
 ## 2. La cola de eventos
 
-- Cada evento lleva `(instante, secuencia, entidad, generación, tipo)`. Se aplican por `(instante, secuencia)`; con igual entrada, igual mundo.
+- Cada evento lleva `(instante, prioridad, secuencia, entidad, generación, tipo)`. Se aplican por `(instante, prioridad, secuencia)`; con igual entrada, igual mundo.
 - **Invalidación perezosa**: cuando una entidad cambia de plan o de ritmo sube su generación y los eventos viejos se descartan al salir de la cola.
 - **Desempate del mismo instante**: la antigua cadena fijaba un orden de pasos dentro del minuto y varias reglas dependen de él. Se conserva como **prioridad de tipo** para eventos con el mismo instante, de menor a mayor número:
 

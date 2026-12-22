@@ -118,7 +118,7 @@ mod pruebas {
     }
 
     #[test]
-    fn una_zona_recortada_deja_hueco() {
+    fn donde_el_rival_recorta_sigue_siendo_dentro_de_zona() {
         let plazas = [plaza(0, 0, 30_000, 1), plaza(40_000, 0, 30_000, 2)];
         assert_eq!(validar(Punto::new(25_000, 0), Terreno::Firme, &plazas, [], [], &D), Err(Motivo::DentroDeZona));
     }
