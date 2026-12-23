@@ -8,3 +8,4 @@ Diseños **cerrados con el autor pero sin implementar**. Aquí viven mientras no
 |---|---|---|
 | [`Informes_De_Taberna.md`](Informes_De_Taberna.md) | 2026-10-31 | `Mecanicas a desarrollar.md` 65 |
 | [`Redundancia_De_Batallas.md`](Redundancia_De_Batallas.md) | 2026-12-20 | `Mecanicas a desarrollar.md` 95 |
+| [`Cerco_Arrasar_Y_Tablon.md`](Cerco_Arrasar_Y_Tablon.md) | 2026-12-23 | `Mecanicas a desarrollar.md` 96 |

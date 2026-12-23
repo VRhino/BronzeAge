@@ -35,6 +35,7 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
 | 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07), por diseñar. Sección «88» | `porPlaza × N` con todas las plazas vivas |
 | 93 | SOCIAL / CLIENTES | Grupos, amigos y chat (2026-12-16, implementado en `Mechanics/Grupos_Y_Chat.md`), lo que queda fuera del motor: el cliente de jugador, Conquest, el AdminClient, BotsBrain y la moderación. Sección «93» | el motor lo tiene todo; faltan los clientes y la moderación |
+| 96 | GUERRA | El cerco, segunda parte (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md`): arrasar en vez de saquear, reconquista, tablón del cerco con clasificación y ataques a jugadores sin guerra. Sección «96» | el cerco acaba en quedársela, saquearla o vasalla; toda agresión entre Facciones exige guerra o la declara |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -286,7 +287,7 @@ Unos 8 KB el recorte de la pequeña y 11 KB la grande. Sin paquete de relieve, e
 De aquella propuesta quedan aquí, sin cerrar, las dos piezas que el cerco no toca:
 
 - **Ciudades fundables de 1 a 10.** El nivel de Facción daría tantas ciudades fundables como su número (hoy `CAP_FUNDACION_POR_NIVEL` es `[1,2,3,3,4,5,5,6,6,7]`), con los cupos de nivel 2 a 5 (`CUPO_NIVEL_ASENTAMIENTO`) recalibrados. Conquistar no tiene límite fijo ni da miembros o capacidad de fundación, y perder ciudades no quita plazas de miembro (establecido por el autor). El máximo de miembros por nivel ya está hecho (2026-12-02). Falta decidir cómo cuenta la capacidad de fundación al perder, transferir o recuperar una ciudad.
-- **Arrasar pueblos, aldeas y avanzadas.** Hoy un pueblo o una aldea solo se saquean y la ciudadela queda en ruinas sin destruirse (`Combate.md` §7.3 y §7.4). La propuesta deja arrasarlos en la guerra abierta; las ciudades no se arrasan nunca.
+- **Arrasar pueblos, aldeas y avanzadas.** Hoy un pueblo o una aldea solo se saquean y la ciudadela queda en ruinas sin destruirse (`Combate.md` §7.3 y §7.4). La propuesta deja arrasarlos en la guerra abierta; las ciudades se arrasan solo con un cerco (decisión del autor del 2026-12-23, que cambia la de entonces; entrada 96).
 
 Del cerco, lo que queda fuera del motor:
 
@@ -369,3 +370,7 @@ El motor ya lo tiene todo (`Mechanics/Grupos_Y_Chat.md`, contrato 0.76.0, foto `
 ## 95. Redundancia de servidores de batalla (2026-12-20)
 
 Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Redundancia_De_Batallas.md`](Disenos_Por_Implementar/Redundancia_De_Batallas.md). Varios servidores de batalla a la vez: si cae uno, sus batallas pasan a otro desde el principio; si caen todos, la partida se guarda y se cierra de forma ordenada.
+
+## 96. El cerco, segunda parte (2026-12-23)
+
+Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md`](Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md). Arrasar sustituye a saquear, quien pierde su ciudad tiene 7 días para reconquistarla con ventaja, el campamento tiene tablón de encargos y clasificación, y atacar a un jugador neutral deja de declarar la guerra. Es la primera tanda del rediseño del 2026-12-23. **Pide partida nueva.**
