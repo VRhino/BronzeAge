@@ -38,8 +38,8 @@ En este orden, para que un Tesoro destruido no deje de proteger antes de tiempo:
 
 1. **Oro.** El saqueo del oro de hoy (`Combate.md` §8.1), igual que al quedársela. Los demás recursos no se tocan, al revés que en el saqueo de hoy **(propuesto)**.
 2. **Nivel.** Bajan el nivel alcanzado y el operativo. La obra de ascenso en curso se pierde.
-3. **Edificios.** Todos quedan dañados y esperan reparación a `OCUPACION.fraccionCosteReconstruccion`, como tras una conquista. Quedan en pie el Centro Urbano, las viviendas, las granjas, las leñeras, los almacenes y los graneros **(propuesto)**.
-4. **Muralla.** Todos los recintos caen y se levantan de nuevo **(propuesto)**.
+3. **Edificios.** Todos quedan dañados. Quedan en pie el Centro Urbano, las viviendas, las granjas, las leñeras, los almacenes y los graneros **(propuesto)**. Repararlos cuesta y tarda la mitad de **todo lo invertido, mejoras incluidas** **(propuesto)**: la reparación de hoy cobra solo la mitad del edificio básico y devuelve gratis su nivel interno (`Economia_Construccion.md` §8), así que un Palacio de nivel 3 se rehace con 300 de madera, 200 de piedra y 50 de oro. Tras una conquista sigue la regla de hoy.
+4. **Muralla.** Todos los recintos caen y se levantan de nuevo a mitad de coste y de tiempo **(propuesto)**.
 5. **Población.** Se va la que no cabe en el techo del nivel nuevo **(propuesto)**.
 6. **Mantenimiento.** El medidor vuelve a 100 y no cobra durante un día **(propuesto)**.
 
@@ -71,15 +71,19 @@ Una ciudad arrasada descansa **7 días y frena a cualquiera**, pese lo que pese 
 
 ### 1.7 Lo que cuesta
 
-| Arrasada | Volver a subir | Obra | El cerco costó |
-|---|---|---|---|
-| De 5 a 3 | 7.500 madera, 7.500 piedra, 3.500 oro, 150 lingotes de bronce y 1.000 de vino, cerveza, aceite y aceite de sésamo | 4 días | 3.750 madera, 1.500 oro |
-| De 4 a 2 | 3.700 madera, 3.500 piedra, 1.400 oro, 250 lingotes de bronce | 30 h | 3.000 madera, 1.200 oro |
-| De 3 a 2 | 1.200 madera, 1.000 piedra, 400 oro, 100 lingotes de bronce | 6 h | 2.250 madera, 900 oro |
-| De 2 a 1 | 600 madera, 400 piedra, 150 oro | 30 min | 1.500 madera, 600 oro |
-| De 1 a ruinas | Fundar otra: 116 madera, 24 piedra, 4 trigo | Empezar de cero | 750 madera, 300 oro |
+El freno está en los edificios y la muralla más que en el ascenso: cuantos más tiene la ciudad, más hay que reparar (el autor, 2026-12-23). La tabla cuenta una ciudad con un edificio de cada tipo, mejorado al máximo de su nivel, y la muralla entera (75, 96, 110 y 120 celdas en los niveles 2 a 5; el anillo medido en una ciudad de 150 edificios es de 96, los demás son estimaciones).
 
-Falta sumar la reparación de los edificios, que depende de la ciudad.
+| Arrasada | Subir de nivel | Edificios | Muralla | Total | Como antes en | El cerco costó |
+|---|---|---|---|---|---|---|
+| De 5 a 3 | 7.500 madera, 7.500 piedra, 3.500 oro, 150 bronce y 1.000 de vino, cerveza, aceite y aceite de sésamo | 7.300 madera, 7.100 piedra, 1.900 oro, 190 bronce, 60 hierro | 3.200 madera, 4.300 piedra, 5.500 oro | 18.000 madera, 18.900 piedra, 10.900 oro, 340 bronce | 12 días | 3.750 madera, 1.500 oro |
+| De 4 a 2 | 3.700 madera, 3.500 piedra, 1.400 oro, 250 bronce | 7.300 madera, 7.100 piedra, 1.900 oro, 190 bronce, 60 hierro | 2.900 madera, 3.900 piedra, 5.000 oro | 14.000 madera, 14.600 piedra, 8.400 oro, 440 bronce | 9,5 días | 3.000 madera, 1.200 oro |
+| De 3 a 2 | 1.200 madera, 1.000 piedra, 400 oro, 100 bronce | 4.600 madera, 3.200 piedra, 500 oro, 40 bronce | 1.700 madera, 1.800 piedra, 1.400 oro | 7.500 madera, 6.100 piedra, 2.300 oro, 140 bronce | 3,5 días | 2.250 madera, 900 oro |
+| De 2 a 1 | 600 madera, 400 piedra, 150 oro | 1.200 madera, 500 piedra | 900 madera, 100 piedra, 200 oro | 2.700 madera, 1.000 piedra, 340 oro | 10 h | 1.500 madera, 600 oro |
+| De 1 a ruinas | Fundar otra: 116 madera, 24 piedra, 4 trigo | | | | Empezar de cero | 750 madera, 300 oro |
+
+- El bronce y el hierro son lingotes.
+- Repetir un edificio suma: otra Armería de nivel 3 son 340 de madera y 165 de piedra.
+- El plazo lo marca el Palacio: volver al nivel interno 3 son 9 días de obra, y el nivel 5 de la ciudad lo exige.
 
 ## 2. Reconquista
 
@@ -171,6 +175,7 @@ Con los rangos de Facción, que son otra tanda, un Recluta no podrá atacar nada
 
 - **`ElegirFinDeCerco`**: `FIN_ARRASARLA` sustituye a `FIN_SAQUEARLA`. `opciones_de_fin` cambia el saqueo por el nivel en que quedaría la ciudad, y mantiene el oro.
 - **Bajar de nivel** es nuevo: `nivel` nunca baja hoy (invariante de `Economia_Construccion.md` §15). Hay que revisar los contadores de tecnología que miran cuántas plazas hay de un nivel, el cupo de nivel de la Facción y los cultivos que dependen de él.
+- **Reparar lo arrasado** cobra también las mejoras (hoy `obras.rs` cobra solo `costo`), sin cambiar la reparación tras una conquista.
 - **Ruina por arrasar**: la misma cascada que la de mantenimiento, con otro motivo y con ganador.
 - **Reconquista** por ciudad: Facción y hasta cuándo.
 - **Turno**: fuera `CERCO.esperaMaxima` y su recorte en el peso.
@@ -185,6 +190,7 @@ Con los rangos de Facción, que son otra tanda, un Recluta no podrá atacar nada
 | Descanso tras arrasar | 7 días |
 | Plazo de la reconquista | 7 días |
 | Coste de la reconquista | ×0,5 |
+| Reparar lo arrasado | ×0,5 del coste y del tiempo, mejoras y muralla incluidas |
 | Reputación por ataque sin guerra | −2 |
 | Puntos y cantidades del tablón | los de §3.1 |
 
@@ -197,6 +203,7 @@ Con los rangos de Facción, que son otra tanda, un Recluta no podrá atacar nada
 ## 7. Cómo se sabrá que está hecho
 
 - Arrasar una ciudad de cada nivel la deja en el que dice §1.2, y la de nivel 1 desaparece con sus residentes reubicados.
+- Reparar un Palacio de nivel interno 3 tras arrasar cobra la mitad de lo que costaron los tres niveles; tras una conquista, lo de hoy.
 - Una ciudad arrasada a la que nadie da órdenes no cae en ruinas en 30 días.
 - Arrasada, nadie la asalta durante 7 días, tampoco quien pesa más.
 - Quien estaba en el campamento a la hora suma aunque el bando estuviera lleno.
