@@ -31,7 +31,7 @@ Hoy no ocurre. En una simulación de 120 días sin órdenes, con el motor real, 
 
 ## 3. La tierra
 
-Con las fronteras nuevas ([`Fronteras_Y_Vision.md`](Fronteras_Y_Vision.md)), una ciudad abandonada o tomada deja de empujar: conserva sus 15 u y nada más hasta que alguien vuelva o la recupere **(propuesto)**. Es la misma regla que ya vale para un pueblo ocupado, «lo que no funciona no empuja», y evita que una ciudad muerta bloquee dos semanas la tierra de sus vecinos. En ruinas la suelta toda.
+Con las fronteras nuevas ([`Fronteras_Y_Vision.md`](Fronteras_Y_Vision.md) §2.1), una ciudad abandonada o tomada **deja de empujar**: conserva solo sus 15 u hasta que alguien vuelva o la recupere (el autor, 2026-12-23). Sus pueblos, aldeas y avanzadas tampoco empujan ni ven, y guardan solo sus 4 u. Así una ciudad muerta no bloquea dos semanas la tierra de sus vecinos. En ruinas la suelta toda.
 
 ## 4. Qué cambia en el motor
 

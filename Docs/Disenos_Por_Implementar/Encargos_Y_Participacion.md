@@ -70,12 +70,12 @@ Detalles **(propuestos)**:
 | Ayudar en un cerco | Los de su tablón (entrada 98) |
 
 - La guarnición **siempre** da puntos, porque es defensa preventiva (el autor, 2026-12-23).
+- La de avanzadas, pueblos y aldeas también, **dentro del mismo tope de 5** (el autor, 2026-12-23): con las fronteras nuevas, perderlos es perder tierra y vista.
 - **Dejar material que nadie ha pedido no da nada.**
 
 Detalles **(propuestos)**:
 
 - La parte del cupo es la media del día, para que no baste con llenarlo a última hora. Los puntos se redondean hacia abajo.
-- Lo que se deja en avanzadas, pueblos y aldeas cuenta en el mismo tope de 5: con las fronteras nuevas, perderlas es perder tierra y vista.
 - Una batalla que ya da `defensa` por la escolta cedida no se cuenta dos veces.
 
 ## 5. Crónica y relevo
