@@ -14,7 +14,6 @@ de `Mecanicas a desarrollar.md`. Aparcadas el 2026-10-05 (la cultura y las entra
 | 32 | Cabos políticos aparcados: re-voto en federación, voz exterior, cupo de nivel 4-5, redistribución de Vivienda, política que suma un Aeda residente |
 | 33 | Comercio: caravanas militar y de contrabando, intercambio directo, retirada del almacén por el Tesorero |
 | 43 | Cultura del asentamiento (y audio) |
-| 52 | Misiones que un humano coloca para otros humanos |
 | 96 | Carros capturados por una Facción sin plaza |
 | 97 | Las rutas del reino en un solo sitio |
 
@@ -168,10 +167,6 @@ Salen de los documentos de decisión que se retiran. Ninguno tiene código.
   sueldos de tropa en oro (upkeep continuo) y recaudación reducida en un asentamiento degradado.
 - **Progresión de imperio**: qué diferencia mecánicamente a un imperio de una alianza grande, qué pasa cuando se fragmenta y la lista
   completa de títulos disponibles (antes `Preguntas_Abiertas` §6).
-
-## 52. Misiones que un humano coloca para otros humanos
-
-**Estado: idea, sin diseñar.** Salió del diseño de las misiones (`Docs/Mechanics/Misiones.md`, diseñado el 2026-10-26): el catálogo de misiones es del juego; que un jugador cree misiones para otros jugadores es otra idea. Hay que decidir quién puede crearlas, qué paga el creador (la recompensa saldría de su bolsillo), cómo se comprueba el cumplimiento y cómo se evita el abuso (misiones entre cuentas del mismo dueño).
 
 ## 96. Carros capturados por una Facción sin plaza
 
