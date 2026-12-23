@@ -67,6 +67,8 @@ A **cualquier otra Facción**: enemiga, neutral, vasalla, señora o aliada. No h
 
 También se muerde a una ciudad **en su día de protección** (el autor, 2026-12-23): no se la puede atacar, pero solo se salvan sus 15 u y las 4 u de cada cosa que haya construido (§2.1).
 
+**No hay tope** a lo que varias Facciones pueden morderle a una misma ciudad (el autor, 2026-12-24, con la medida de §6): le quedan siempre esas 15 u y esas 4 u.
+
 ### 2.3 Dónde se pone una avanzada
 
 Además de lo de hoy (cupo por nivel, suelo, separación):
@@ -218,5 +220,4 @@ Con un prototipo sobre el mundo acordado (`c52c4bc4`) y ciudades inventadas, col
 
 ## 10. Por mirar
 
-- **Varias contra una.** Medido en un solo caso (§6). Falta que el autor diga si le vale lo que pierde.
 - **Nodos.** Las ciudades llegan a menos nodos que hoy. Si aprieta demasiado, se ajusta la cantidad de tierra por nivel.
