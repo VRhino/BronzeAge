@@ -38,8 +38,8 @@ En este orden, para que un Tesoro destruido no deje de proteger antes de tiempo:
 
 1. **Oro.** El saqueo del oro de hoy (`Combate.md` §8.1), igual que al quedársela. Los demás recursos no se tocan, al revés que en el saqueo de hoy **(propuesto)**.
 2. **Nivel.** Bajan el nivel alcanzado y el operativo. La obra de ascenso en curso se pierde.
-3. **Edificios.** Todos quedan dañados. Quedan en pie el Centro Urbano, las viviendas, las granjas, las leñeras, los almacenes y los graneros **(propuesto)**. Repararlos cuesta y tarda la mitad de **todo lo invertido, mejoras incluidas** **(propuesto)**: la reparación de hoy cobra solo la mitad del edificio básico y devuelve gratis su nivel interno (`Economia_Construccion.md` §8), así que un Palacio de nivel 3 se rehace con 300 de madera, 200 de piedra y 50 de oro. Tras una conquista sigue la regla de hoy.
-4. **Muralla.** Todos los recintos caen y se levantan de nuevo a mitad de coste y de tiempo **(propuesto)**.
+3. **Edificios.** Todos quedan dañados. Quedan en pie el Centro Urbano, las viviendas, las granjas, las leñeras, los almacenes y los graneros **(propuesto)**. Repararlos cuesta y tarda la mitad de **todo lo invertido, mejoras incluidas** (el autor, 2026-12-23): la reparación de hoy cobra solo la mitad del edificio básico y devuelve gratis su nivel interno (`Economia_Construccion.md` §8), así que un Palacio de nivel 3 se rehace con 300 de madera, 200 de piedra y 50 de oro. Tras una conquista sigue la regla de hoy.
+4. **Muralla.** Todos los recintos caen y se levantan de nuevo a mitad de coste y de tiempo (el autor, 2026-12-23).
 5. **Población.** Se va la que no cabe en el techo del nivel nuevo **(propuesto)**.
 6. **Mantenimiento.** El medidor vuelve a 100 y no cobra durante un día **(propuesto)**.
 
