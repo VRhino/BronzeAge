@@ -62,6 +62,9 @@ message Faccion {
   optional CapacidadDeFaccion capacidad = 27;
   // Sus acuerdos comerciales firmados (Diseño de comercio y caravanas §4), por Facción: no caducan y conviven con la alianza o el vasallaje. Públicos.
   repeated AcuerdoComercial acuerdos_comerciales = 28;
+  uint32 hora_de_asalto = 29;
+  optional uint32 hora_de_asalto_nueva = 30;
+  optional int64 hora_nueva_en_ms = 31;
 }
 
 message AcuerdoComercial {
@@ -749,6 +752,8 @@ message Asentamiento {
   // Hasta cuándo no se puede celebrar otra fiesta: lo que queda de la en curso más su descanso; ausente si ya se puede. Interior y plaza propia.
   optional int64 fiesta_descanso_hasta_ms = 97;
   repeated ContornoZona zona = 98;       // zona real recortada por fronteras: bordes exteriores antihorarios y huecos horarios (derivado, solo lectura)
+  repeated Brecha brechas = 99;
+  optional DescansoDeAsalto descanso_de_asalto = 100;
 }
 
 // La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Orden_Publico §11): `id` es `banquete`, `festival` o `juegos`.
@@ -1036,6 +1041,7 @@ message UbicacionHeroe {
     string pueblo_id = 5;                // dentro de un pueblo extractor (entrar con todo: su columna queda fuera del mapa)
     string avanzada_id = 6;              // dentro de una avanzada
     string caravana_id = 7;              // dentro de una caravana como escolta de mercenarios (2026-12-07): con su columna fuera del mapa; su posición es la de la caravana
+    string cerco_id = 8;
   }
 }
 
@@ -1231,6 +1237,7 @@ message ContenedorEscuadron {
     string avanzada_id = 5;              // en la guarnición de una avanzada (`guarnecer_avanzada`), fuera del campamento de su plaza
     string pueblo_id = 6;                // en la guarnición de un pueblo o una aldea (`guarnecer_pueblo`), fuera del campamento de su plaza
     string asentamiento_id = 7;          // en la guarnición de una plaza de su Facción donde no reside (`asignar_guarnicion` de visita, 2026-11-04)
+    string cerco_id = 8;
   }
 }
 
@@ -1730,6 +1737,9 @@ message FaccionDelDirectorio {
   bool derrotada = 6;
   bool es_bot = 7;                       // su Rey es un bot (2026-11-01), como `Faccion.es_bot`
   uint32 ciudadanos_maximo = 8;          // cuántos admite su nivel (Diplomacia_Facciones §3.5): con `ciudadanos >= ciudadanos_maximo` no acepta más ingresos
+  uint32 hora_de_asalto = 9;
+  optional uint32 hora_de_asalto_nueva = 10;
+  optional int64 hora_nueva_en_ms = 11;
 }
 
 // Estado global de tecnología (Eras I a V).
@@ -1970,4 +1980,49 @@ message ZonaFaccion {
 
 message ContornoZona {
   repeated Punto puntos = 1;
+}
+
+message CitaDeAsalto {
+  int64 en_ms = 1;
+  uint32 fase = 2;
+  uint32 fases = 3;
+  sint64 peso = 4;
+}
+
+message Brecha {
+  uint32 id = 1;
+  string recinto_id = 2;
+  uint32 desde = 3;
+  uint32 celdas = 4;
+  int64 abierta_en_ms = 5;
+  optional int64 cierra_en_ms = 6;
+}
+
+message DescansoDeAsalto {
+  int64 hasta_ms = 1;
+  sint64 peso = 2;
+}
+
+message Cerco {
+  string id = 1;
+  uint64 version = 2;
+  string asentamiento_id = 3;
+  string faccion_atacante_id = 4;
+  string faccion_defensora_id = 5;
+  string lider_id = 6;
+  Punto posicion = 7;
+  int64 plantado_en_ms = 8;
+  uint32 hora = 9;
+  int64 primera_hora_ms = 10;
+  optional CitaDeAsalto cita = 11;
+  sint64 peso = 12;
+  sint64 peso_de_turno = 13;
+  bool lazo_roto = 14;
+  optional int64 eleccion_hasta_ms = 15;
+  optional int64 sin_salidas_hasta_ms = 16;
+  optional string batalla_id = 17;
+  Cantidades almacen = 18;
+  sint64 consumo_por_minuto = 19;
+  optional int64 sin_viveres_desde_ms = 20;
+  repeated string guarnicion_ids = 21;
 }

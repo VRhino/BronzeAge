@@ -519,6 +519,8 @@ fn al_arruinarse_la_plaza_el_visitante_sale_al_mapa_con_su_columna_y_su_carga_si
     let a = e.a;
     let centro = e.plaza();
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
+    let zoe = e.residente("zoe");
+    e.ok("zoe", Comando::CerrarSesion { heroe: zoe });
     let ana = e.residente("ana");
     let (b, ids) = e.con_levas("beto", 1);
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: b, recurso: Oro, cantidad: 30_000 });
@@ -547,6 +549,7 @@ fn al_arruinarse_la_plaza_el_visitante_sale_al_mapa_con_su_columna_y_su_carga_si
     let ha = e.n.heroe(ana).unwrap();
     let Ubicacion::Columna(nueva) = ha.heroe.presencia.ubicacion else { panic!("«ana» sale al mapa") };
     assert_eq!((ha.heroe.residencia, e.ejercito(nueva).columna.carga.get(&Madera).copied(), e.ejercito(nueva).posicion, ha.carro.is_empty()), (Some(Residencia::Asentamiento(c as u32)), Some(40_000), centro, true));
+    assert_eq!(e.n.heroe(zoe).unwrap().heroe.presencia.ubicacion, Ubicacion::Desconectado(centro), "la que no estaba en el mundo no sale al mapa");
     let reubicados = hechos(&e.n, "heroe.reubicado");
     assert!(reubicados.iter().all(|r| r.0 == ruina));
     assert!([ana, b].iter().all(|&h| reubicados.iter().any(|r| dato(r, "heroe") == h as i64 && dato(r, "alMapa") == 1)));
@@ -745,6 +748,27 @@ fn cerrar_la_puerta_saca_al_mapa_al_instante_y_con_todo_lo_suyo_a_quien_ya_no_pu
     assert_eq!((hechos(&e.n, "heroe.expulsado").len(), dentro(&e, ci), dentro(&e, res)), (4, true, true));
 }
 
+#[test]
+fn si_la_puerta_se_cierra_con_el_visitante_desconectado_no_sale_al_mapa_y_al_volver_aparece_fuera_con_lo_suyo() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let a = e.a;
+    let (ne, ids) = e.con_levas("ne", 4);
+    e.ok("admin", Comando::DarAlmacenPersonal { heroe: ne, recurso: Oro, cantidad: 30_000 });
+    let col = e.viaja_a_la_plaza("ne", ne, &ids, &[(Oro, 20_000)], Politica::Rechazar);
+    let punto = e.ejercito(col).posicion;
+    e.ok("ne", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: ne });
+    e.ok("ne", Comando::CerrarSesion { heroe: ne });
+    e.ok("admin", comun::acceso(a, true, false, false));
+    assert_eq!(e.n.heroe(ne).unwrap().heroe.presencia.ubicacion, Ubicacion::Desconectado(punto));
+    assert!(e.n.ejercito(col).is_none());
+    e.ok("ne", Comando::Conectarse { heroe: ne });
+    let Ubicacion::Columna(nueva) = e.n.heroe(ne).unwrap().heroe.presencia.ubicacion else { panic!("aparece en el mapa") };
+    let c = e.ejercito(nueva);
+    assert_eq!((c.posicion, c.columna.escuadras.clone(), c.columna.carga.get(&Oro).copied()), (punto, ids, Some(20_000)));
+}
+
 impl Escenario {
     fn atacante(&mut self, tropas: &[Tropa]) -> (u64, u64) {
         let (t, p) = (self.n.ahora(), self.plaza());
@@ -798,6 +822,7 @@ fn el_desalojo_de_una_conquista_cumple_el_canon_el_defensor_sale_con_lo_que_uso_
     e.con_carro("ana", ana, &[(Madera, 41_000), (Piedra, 10_000)]);
     let bea = e.residente("bea");
     let mb = e.ok("admin", Comando::DarEscuadra { heroe: bea, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    e.dar(a, Trigo, 100_000);
     let cb = e.ok("bea", Comando::SalirAlMundo { asentamiento: a, heroe: bea, escuadras: vec![mb], carga: vec![] }).creadas[0];
     let cai = e.residente("cai");
     let mc = e.ok("admin", Comando::DarEscuadra { heroe: cai, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
@@ -807,7 +832,6 @@ fn el_desalojo_de_una_conquista_cumple_el_canon_el_defensor_sale_con_lo_que_uso_
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: vis, recurso: Oro, cantidad: 30_000 });
     let cv = e.viaja_a_la_plaza("vis", vis, &ids, &[(Oro, 20_000)], Politica::Rechazar);
     e.ok("vis", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: vis });
-    e.ok("admin", Comando::HerirHeroe { heroe: cai });
     let personal = e.n.heroe(ana).unwrap().almacen_personal.clone();
     let (carro_ana, carro_cai, carga_vis) = (e.n.heroe(ana).unwrap().carro.clone(), e.n.heroe(cai).unwrap().carro.clone(), e.ejercito(cv).columna.carga.clone());
     assert_eq!(carro_ana.get(&Madera), Some(&41_000));
@@ -815,17 +839,22 @@ fn el_desalojo_de_una_conquista_cumple_el_canon_el_defensor_sale_con_lo_que_uso_
     let (cg, gus) = e.atacante(&[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
     e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
     let t = e.n.ahora();
-    e.ok("gus", Comando::Atacar { heroe: gus, objetivo: nucleo::ObjetivoAtaque::Asentamiento(a), declara_guerra: false });
-    tras_la_convocatoria(&mut e.n);
+    comun::cerco::asaltar(&mut e.n, "gus", gus, a);
+    let sitiado = e.n.cercos_de(a).next().unwrap().clone();
+    let en = sitiado.cita.unwrap().en;
+    e.n.avanzar_hasta(en - MIN);
+    e.ok("admin", Comando::HerirHeroe { heroe: cai });
+    e.n.avanzar_hasta(en);
+    assert!(e.n.heroe_herido(ana), "los defensores en persona quedan heridos");
+    comun::cerco::quedarsela(&mut e.n, a);
     let conquista = &hechos(&e.n, "asentamiento.conquistada")[0];
-    assert_eq!((conquista.0, dato(conquista, "faccion")), (t + 30_000, 2), "la plaza cae al acabar la convocatoria");
+    assert_eq!((conquista.0, dato(conquista, "faccion")), (t + e.n.estado().reglas.economia.combate.cerco.convocatoria, 2), "la plaza cae al quedársela, en cuanto se gana el asalto citado");
 
     let ha = e.n.heroe(ana).unwrap();
     let Ubicacion::Columna(sale) = ha.heroe.presencia.ubicacion else { panic!("«ana» queda fuera: {:?}", ha.heroe.presencia.ubicacion) };
     assert_eq!((e.ejercito(sale).columna.escuadras.clone(), e.ejercito(sale).posicion, e.ejercito(sale).columna.faccion), (vec![milicia], e.n.al_borde(e.plaza()), Some(1)));
     let usada = e.escuadra(ana, milicia);
     assert!(usada.cantidad > 0 && usada.cantidad < 25 && usada.contenedor == Contenedor::Ejercito(sale), "sobrevivió con bajas y va en su columna: {usada:?}");
-    assert!(e.n.heroe_herido(ana), "los defensores en persona quedan heridos");
     assert_eq!(ha.heroe.residencia, Some(Residencia::Asentamiento(c as u32)), "el asentamiento más cercano de su Facción");
     for (id, que) in [(peltastas, "los peltastas del campamento"), (lenadores, "los leñadores de la guarnición")] {
         let s = e.escuadra(ana, id);
@@ -931,8 +960,7 @@ fn un_residente_que_conservaba_su_columna_para_las_caravanas_y_defiende_sale_con
 
     let (_, gus) = e.atacante(&[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
     e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
-    e.ok("gus", Comando::Atacar { heroe: gus, objetivo: nucleo::ObjetivoAtaque::Asentamiento(a), declara_guerra: false });
-    tras_la_convocatoria(&mut e.n);
+    comun::cerco::conquistar(&mut e.n, "gus", gus, a);
     assert_eq!(e.n.estado().asentamientos[&a].faccion, 2, "la plaza cae");
     let ha = e.n.heroe(ana).unwrap();
     assert_eq!((ha.heroe.presencia.ubicacion, ha.columna, ha.heroe.residencia), (Ubicacion::Columna(ej), Some(ej), Some(Residencia::Asentamiento(c as u32))));
@@ -943,13 +971,6 @@ fn un_residente_que_conservaba_su_columna_para_las_caravanas_y_defiende_sale_con
     assert_eq!(e.ejercito(ej).columna.escuadras, vec![milicia]);
     assert_eq!(e.ejercito(ej).columna.carga.get(&Madera).copied(), Some(15_000), "la mitad de los 30 000 del carro");
     assert!(e.n.heroe(ana).unwrap().carro.is_empty());
-}
-
-fn tras_la_convocatoria(n: &mut Nucleo) {
-    let fin = n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max();
-    if let Some(h) = fin {
-        n.avanzar_hasta(h);
-    }
 }
 
 #[test]

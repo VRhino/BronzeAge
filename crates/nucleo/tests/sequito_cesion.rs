@@ -416,7 +416,7 @@ fn en_batalla(e: &mut E, m: &M, perm: u64) -> u64 {
             mc::ok(&mut e.n, "admin", Comando::MarcharA { ejercito: columna, destino: lejos });
             let llegada = e.n.ejercito(columna).unwrap().plan.fin().expect("marcha");
             e.n.avanzar_hasta(llegada);
-            (ObjetivoAtaque::Ejercito(columna), lejos)
+            (Some(ObjetivoAtaque::Ejercito(columna)), lejos)
         }
         None => {
             let plaza = e.plaza;
@@ -424,7 +424,7 @@ fn en_batalla(e: &mut E, m: &M, perm: u64) -> u64 {
             mc::ok(&mut e.n, "admin", Comando::ColocarHeroe { heroe: perm, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
             let loadout = e.n.heroe(perm).unwrap().heroe.loadouts[0].id;
             mc::ok(&mut e.n, "admin", Comando::GuardarLoadout { heroe: perm, loadout: Some(loadout), nombre: "Default".into(), escuadras: vec![escuadra], activo: Some(true) });
-            (ObjetivoAtaque::Asentamiento(plaza), e.n.estado().asentamientos[&plaza].posicion)
+            (None, e.n.estado().asentamientos[&plaza].posicion)
         }
     };
     let t = e.n.ahora();
@@ -433,8 +433,17 @@ fn en_batalla(e: &mut E, m: &M, perm: u64) -> u64 {
     let espadas = militar::Reglas::cargar().tropas.tropa(Tropa::EspadachinesBronce).unidades;
     mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa: Tropa::EspadachinesBronce, cantidad: espadas });
     e.n.avanzar_hasta(t + 10 * MS_POR_MINUTO);
-    mc::ok(&mut e.n, "otro", Comando::Atacar { heroe: lider, objetivo, declara_guerra: true });
-    let batalla = e.n.batallas().next().expect("se abrió una batalla").id;
+    let batalla = match objetivo {
+        Some(objetivo) => {
+            mc::ok(&mut e.n, "otro", Comando::Atacar { heroe: lider, objetivo, declara_guerra: true });
+            e.n.batallas().next().expect("se abrió una batalla").id
+        }
+        None => {
+            let plaza = e.plaza;
+            comun::cerco::coronar(&mut e.n, lider);
+            comun::cerco::asaltar(&mut e.n, "otro", lider, plaza)
+        }
+    };
     if let Some(convocatoria) = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max() {
         e.n.avanzar_hasta(convocatoria);
     }

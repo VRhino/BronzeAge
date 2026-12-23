@@ -4,7 +4,7 @@ use crate::resultado::{Razon, ResultadoEscuadra, ResultadoHeroe};
 use base::MS_POR_MINUTO;
 
 const MIN: i64 = MS_POR_MINUTO;
-const ASEDIO: Contexto = Contexto::Asedio { asentamiento: 9 };
+const ASEDIO: Contexto = Contexto::Asedio { asentamiento: 9, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false };
 const SAQUEO: Contexto = Contexto::SaqueoCaravana { campamento: 3, nivel: 2, caravanas: Vec::new(), punto: Punto { x: 0, y: 0 }, modalidad: Modalidad::Disputa };
 const INTENTO: Contexto = Contexto::IntentoOcupacion { estructura: EstructuraOcupable::Atalaya(4), nivel: 1, nivel_plaza: 3, gravedad: 2, punto: Punto { x: 0, y: 0 } };
 const RECUPERAR: Contexto = Contexto::ContraRebeldes { estructura: EstructuraOcupable::Atalaya(4), nivel: 1, nivel_plaza: 3, gravedad: 2, punto: Punto { x: 0, y: 0 }, recuperacion: true };
@@ -75,11 +75,23 @@ fn resultado(b: &Batalla) -> Resultado {
 
 #[test]
 fn la_bandera_del_tesoro_es_el_objetivo_tesoro_capturado_por_el_atacante() {
-    let b = en_curso(Contexto::Asedio { asentamiento: 3 });
+    let b = en_curso(Contexto::Asedio { asentamiento: 3, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false });
     let con = |objetivos: Vec<(String, Option<Lado>)>| Resultado { objetivos, ..resultado(&b) }.bandera_del_tesoro();
     assert!(!con(vec![("bandera".into(), Some(Lado::Atacante))]), "la bandera final no es la del Tesoro");
     assert!(con(vec![("bandera".into(), Some(Lado::Defensor)), ("tesoro".into(), Some(Lado::Atacante))]));
     assert!(!con(vec![("tesoro".into(), Some(Lado::Defensor))]) && !con(vec![("tesoro".into(), None)]), "en manos del defensor o de nadie no se toma");
+}
+
+#[test]
+fn el_asalto_dura_45_minutos_con_muralla_o_por_fases_y_la_salida_contra_el_campamento_es_de_asedio() {
+    let r = r();
+    let asalto = |fase, con_muralla| Contexto::Asedio { asentamiento: 1, cerco: 1, fase, con_muralla, puerta_abierta: false };
+    assert_eq!(asalto(FaseDeAsalto::Unica, false).duracion(r), 30 * MIN);
+    for c in [asalto(FaseDeAsalto::Unica, true), asalto(FaseDeAsalto::Murallas, false), asalto(FaseDeAsalto::Interior, false)] {
+        assert_eq!((c.capacidad(r), c.duracion(r)), (15, 45 * MIN), "{c:?}");
+    }
+    let salida = Contexto::Cerco { cerco: 1, asentamiento: 1, punto: Punto::default() };
+    assert_eq!((salida.capacidad(r), salida.duracion(r), salida.tiene_convocatoria()), (15, 30 * MIN, false));
 }
 
 #[test]
@@ -246,7 +258,7 @@ fn un_saqueo_tiene_convocatoria_de_30_s_y_quien_se_une_y_se_baja_no_lo_cancela()
     }
     assert_eq!((b.estado, b.humanos()), (EstadoBatalla::Convocando, 0));
     let mut a = saqueo_con_un_humano(ASEDIO);
-    assert!(a.bajarse(r(), 1_020, 3).unwrap().cancelada, "el asedio sí se cancela");
+    assert!(!a.bajarse(r(), 1_020, 3).unwrap().cancelada, "el asalto tampoco: a la hora se resuelve como no presentado");
 }
 
 #[test]

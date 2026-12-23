@@ -3,7 +3,7 @@ use crate::estado::{Dato, EventoNucleo, SIN_BANDERA};
 use crate::nucleo::Nucleo;
 use asentamiento::recurso::TODOS as RECURSOS;
 use combate::caravana::Modalidad;
-use combate::ciclo::{CaravanaEnBatalla, ClaseCaravana, Contexto, EstadoBatalla, EstructuraOcupable};
+use combate::ciclo::{CaravanaEnBatalla, ClaseCaravana, Contexto, EstadoBatalla, EstructuraOcupable, FaseDeAsalto};
 use combate::resolucion::Lado;
 use contrato::v1 as pb;
 use pb::evento_dominio::Tipado;
@@ -64,6 +64,7 @@ fn id_del_contrato(n: &Nucleo, ev: &EventoNucleo, clave: &str, v: i64) -> Option
         "capital" => ids::asentamiento(u),
         "pueblo" => ids::pueblo(u),
         "avanzada" => ids::avanzada(u),
+        "cerco" => ids::cerco(u),
         "convocatoria" => ids::convocatoria(u),
         "acuerdo" => ids::acuerdo(u),
         "orden" if !matches!(ev.codigo.as_ref(), "era.comienza" | "cronica.entrada") => ids::orden_de_mercado(u),
@@ -88,6 +89,7 @@ fn lugar_expulsado(ev: &EventoNucleo, id: u64) -> Option<String> {
     Some(match ev.dato("lugar")? {
         0 => ids::asentamiento(id),
         1 => ids::pueblo(id),
+        3 => ids::cerco(id),
         _ => ids::avanzada(id),
     })
 }
@@ -95,7 +97,18 @@ fn lugar_expulsado(ev: &EventoNucleo, id: u64) -> Option<String> {
 fn contexto_del_hecho(n: &Nucleo, ev: &EventoNucleo) -> Option<Contexto> {
     let (punto, dato) = (ev.punto?, |k: &str| ev.dato(k));
     Some(match dato("contexto")? {
-        0 => Contexto::Asedio { asentamiento: u32::try_from(dato("plaza")?).ok()? },
+        0 => Contexto::Asedio {
+            asentamiento: u32::try_from(dato("plaza")?).ok()?,
+            cerco: u64::try_from(dato("cerco").unwrap_or(0)).ok()?,
+            fase: match dato("fase").unwrap_or(0) {
+                1 => FaseDeAsalto::Murallas,
+                2 => FaseDeAsalto::Interior,
+                _ => FaseDeAsalto::Unica,
+            },
+            con_muralla: dato("conMuralla") == Some(1),
+            puerta_abierta: dato("puertaAbierta") == Some(1),
+        },
+        11 => Contexto::Cerco { cerco: u64::try_from(dato("cerco")?).ok()?, asentamiento: u32::try_from(dato("plaza")?).ok()?, punto },
         1 => Contexto::CampoAbierto { punto, solitarios: dato("solitarios")? == 1 },
         2 => {
             let Some(Dato::Lista(lista)) = ev.valores.iter().find(|(k, _)| *k == "caravanasIds").map(|(_, d)| d) else { return None };
@@ -239,6 +252,7 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
                 1 => "ruina",
                 2 => "conquista",
                 4 => "ocupado",
+                5 => "cerco_levantado",
                 _ => "destruido",
             };
             Tipado::HeroeExpulsado(pb::HeroeExpulsado { heroe_id: heroe("heroe"), lugar_id: lugar_expulsado(ev, id("sitio")?)?, motivo: motivo.into(), ejercito_id: id("ejercito").map(ids::ejercito) })

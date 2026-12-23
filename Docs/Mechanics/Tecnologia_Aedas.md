@@ -70,7 +70,7 @@ Todos los contadores se **suman** salvo `plazasEnNivel.N`, que es un **récord**
 | `batallas.libradas` | 1 por evento `combate.resuelto`; 1 por batalla de Unity aplicada |
 | `batallas.conHoplitas` | 1 si el `combate.resuelto` lleva la tropa `hoplitas_ciudadanos` (`payload.tropaIds`); en Unity, si alguna escuadra de la batalla es de esa tropa |
 | `batallas.campoAbierto` | 1 por `combate.encuentro`; 1 por batalla de Unity de contexto `campo_abierto` |
-| `asedios.resistidosEnCombate` | 1 por `combate.asedio_resistido` con `enCombate` (no un rebote por protección ni una plaza sin defensores); en Unity, ganador defensor de un asedio |
+| `asedios.resistidosEnCombate` | 1 por `combate.asedio_resistido` con `enCombate` (no una plaza sin defensores); en Unity, ganador defensor de un asedio |
 | `asedios.resistidosConResidentes` | lo anterior si además `conResidentes`; en Unity, si hubo algún héroe defensor |
 | `asedios.contraMurallaCompleta` | 1 por asedio `enCombate` contra una plaza con muralla completa (integridad ≥ 1) |
 | `conquistas.conMurallaCompleta` | 1 por `combate.asedio_conquista` contra una plaza con muralla completa; en Unity, ganador atacante con muralla completa |

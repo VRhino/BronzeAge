@@ -63,7 +63,7 @@ fn come_de_la_plaza(e: &militar::escuadra::Escuadra, plaza: u64, reside: bool, e
         Contenedor::Plaza(x) => x == plaza,
         Contenedor::Pueblo(p) => eco.pueblo(p).is_some(),
         Contenedor::Avanzada(v) => eco.avanzadas.iter().any(|a| a.id == v),
-        Contenedor::Ejercito(_) | Contenedor::Escolta(_) | Contenedor::Fuera => false,
+        Contenedor::Ejercito(_) | Contenedor::Escolta(_) | Contenedor::Cerco(_) | Contenedor::Fuera => false,
     }
 }
 
@@ -162,7 +162,7 @@ impl Nucleo {
             Ubicacion::Columna(c) => return Some(c),
             Ubicacion::Mercenarios(c) => h.residencia != Some(Residencia::Campamento(c)),
             Ubicacion::Asentamiento(a) => h.residencia != Some(Residencia::Asentamiento(a)),
-            Ubicacion::Pueblo(_) | Ubicacion::Avanzada(_) => true,
+            Ubicacion::Pueblo(_) | Ubicacion::Avanzada(_) | Ubicacion::Cerco(_) => true,
             Ubicacion::Caravana(_) => true,
             Ubicacion::Desconectado(_) => false,
         };
@@ -377,7 +377,11 @@ impl Nucleo {
                     Conexion::CancelaLaSalida => {
                         self.estado.generaciones.subir(*heroe);
                     }
-                    Conexion::Vuelve => return Ok(self.volver_al_mundo(t, *heroe)),
+                    Conexion::Vuelve => {
+                        let creadas = self.volver_al_mundo(t, *heroe);
+                        self.volver_al_campamento(t, p, *heroe);
+                        return Ok(creadas);
+                    }
                 }
                 Ok(vec![])
             }
@@ -429,7 +433,7 @@ impl Nucleo {
                         }
                     }
                     Ubicacion::Desconectado(_) => return Err(rechazo(rechazos::HEROE_UBICACION_INVALIDA, "se sale del mundo desconectándose".into())),
-                    Ubicacion::Pueblo(_) | Ubicacion::Avanzada(_) => return Err(rechazo(rechazos::HEROE_UBICACION_INVALIDA, "en un pueblo o una avanzada se entra con `entrarEnPueblo` o `entrarEnAvanzada`".into())),
+                    Ubicacion::Pueblo(_) | Ubicacion::Avanzada(_) | Ubicacion::Cerco(_) => return Err(rechazo(rechazos::HEROE_UBICACION_INVALIDA, "en un pueblo, una avanzada o un campamento de cerco se entra con `entrarEnPueblo`, `entrarEnAvanzada` o `entrarEnCerco`".into())),
                     Ubicacion::Caravana(_) => return Err(rechazo(rechazos::HEROE_UBICACION_INVALIDA, "en una caravana se entra con `anadirMercenarioACaravana`".into())),
                 }
                 let h = self.heroe_mut(*heroe);
@@ -1072,6 +1076,7 @@ impl Nucleo {
                         self.columna_de_salida(t, id, posicion, residia.then_some(faccion).flatten(), &[]);
                     }
                 }
+                self.si_esta_fuera_sale_del_mundo(id, t);
             }
             let acoge = match (residia, nueva) {
                 (true, Some(Residencia::Asentamiento(a))) => vec![u64::from(a)],

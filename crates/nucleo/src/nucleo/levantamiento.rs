@@ -27,7 +27,7 @@ impl Nucleo {
         let Some(antes) = self.estado.combate.levantamientos.get(&plaza).cloned().or_else(|| en_colapso.then(PlazosDeLevantamiento::default)) else { return };
         let mut d = antes.clone();
         d.en_calma_hasta = d.en_calma_hasta.filter(|&h| t < h);
-        let convoca = en_colapso && d.batalla_en.is_none() && !recien_conquistada && d.en_calma_hasta.is_none();
+        let convoca = en_colapso && d.batalla_en.is_none() && !recien_conquistada && d.en_calma_hasta.is_none() && self.cercos_de(plaza).next().is_none();
         if convoca {
             d.batalla_en = Some(t + l.aviso);
         }
@@ -42,7 +42,7 @@ impl Nucleo {
         if convoca {
             self.avisar_a_la_duena(t, "orden.levantamiento_convocado", plaza, punto, faccion, vec![("plaza", plaza as i64), ("batallaEn", t + l.aviso)]);
         }
-        if d.batalla_en.is_some_and(|en| t >= en) && !self.bloqueos().asentamientos.contains(&(plaza as u32)) {
+        if d.batalla_en.is_some_and(|en| t >= en) && !self.bloqueos().asentamientos.contains(&(plaza as u32)) && !self.asalto_inminente(plaza, t) {
             self.abrir_levantamiento(plaza, t);
         }
     }
@@ -65,6 +65,9 @@ impl Nucleo {
         }
         if self.bloqueos().asentamientos.contains(&id) {
             return Err(rechazo(rechazos::BATALLA_BLOQUEADO, "esa plaza ya está en una batalla"));
+        }
+        if self.asalto_inminente(plaza, t) {
+            return Err(rechazo(rechazos::CERCO_ASALTO_INMINENTE, "el asalto a la plaza es inminente: no se sofoca"));
         }
         if !hay_alguien(&self.defensa_de_plaza(plaza, t)) {
             return Err(rechazo(rechazos::ORDEN_SIN_DEFENSORES, "no hay nadie que defienda: abrirla sería perder la plaza sin luchar"));

@@ -30,7 +30,7 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 75 | MILITAR / HÉROE | Estandartes y aspecto de las escuadras (D20, 2026-11-12): un tipo de objeto `estandarte`, su sitio en la escuadra y una orden para elegirlo, cuando haya estandartes en el catálogo y arte. Sección «75» | `SquadSnapshot.estandarte` y `aspecto` viajan vacíos |
 | 76 | BOTS / ADMIN | Lo que piden la clase y los objetos del héroe a BotsBrain y al AdminClient (D21, 2026-11-12). Sección «76» | el motor rechaza un héroe sin clase |
 | 78 | BATALLA / MUNDO | Campo de batalla del lugar (diseño de Conquest del 2026-11-22, en `Docs/Design/Campo_De_Batalla_Del_Lugar.md` de Conquest; aquí solo lo que toca al motor): el mapa interior de la batalla sale del punto del mundo (relieve, río y vado, costa, bosque, caminos), con escala interna de 8 u por 600 m. El vado es el único paso y el único efecto nuevo. Sección «78» | el ticket trae `mapa_referencia{mapa_id, centro}`, pero Conquest lo ignora y carga siempre el mismo campo plano |
-| 81 | MILITAR / POLÍTICA | El cerco (diseño cerrado, sin implementar: `Disenos_Por_Implementar/Cerco.md`): una ciudad solo se asedia plantando un cerco, con el asalto a la hora del defensor pasadas 48 h y un turno por prestigio y reputación. Aparte y sin cerrar: ciudades fundables de 1 a 10 y arrasar pueblos y avanzadas. Sección «81» | el asedio es un clic de `atacar`, 30 s de convocatoria y una batalla de 30 min a cualquier hora |
+| 81 | GUERRA | Lo que queda junto al cerco: ciudades fundables de 1 a 10, arrasar pueblos y avanzadas, y clientes, bots y Conquest. Sección «81» | cerco en el motor desde el 2026-12-22 (`Mechanics/Cerco.md`) |
 | 82 | MERCENARIOS / CLIENTES | Séquito, lo que queda fuera del motor (el motor se implementó el 2026-12-02 y la conducta del mercenario, el 2026-12-03, entrada 85: Doc 7.8 y `Mechanics/Mercenarios_Por_Contrato.md`): las órdenes tácticas al Séquito en la batalla de Conquest y las pantallas del Séquito y de los permanentes en el cliente y en Unity. Sección «82» | el motor guarda el Séquito, el Mando, la cesión, la lealtad y lo fijado del equipo, da los permisos y mueve a los mercenarios; faltan Conquest y pantallas |
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
 | 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07), por diseñar. Sección «88» | `porPlaza × N` con todas las plazas vivas |
@@ -281,12 +281,22 @@ Unos 8 KB el recorte de la pequeña y 11 KB la grande. Sin paquete de relieve, e
 
 ## 81. El cerco y la guerra entre Facciones
 
-**La conquista de ciudades tiene su diseño cerrado en [`Disenos_Por_Implementar/Cerco.md`](Disenos_Por_Implementar/Cerco.md) (2026-12-22, reglas y cifras aprobadas por el autor), sin implementar.** Una ciudad solo se asedia plantando un cerco; el asalto es a la hora del defensor pasadas 48 h; entre varios enemigos, el turno va por prestigio corregido por la reputación. El orden de implementación está en su §11. Sustituye a la «conquista programada» que el autor propuso el 2026-11-28 y ocupaba esta entrada (campamento, declaración, calendario semanal, colas y contraataques); aquel texto, con su contraste con el motor, está en git (`ab92b00b`).
+**El cerco está en el motor** (2026-12-22; canon: Doc 5.6; reglas: `Mechanics/Cerco.md`). Es la única forma de asediar una ciudad. Sustituye a la «conquista programada» que el autor propuso el 2026-11-28 (en git, `ab92b00b`). **Pide partida nueva.**
 
 De aquella propuesta quedan aquí, sin cerrar, las dos piezas que el cerco no toca:
 
 - **Ciudades fundables de 1 a 10.** El nivel de Facción daría tantas ciudades fundables como su número (hoy `CAP_FUNDACION_POR_NIVEL` es `[1,2,3,3,4,5,5,6,6,7]`), con los cupos de nivel 2 a 5 (`CUPO_NIVEL_ASENTAMIENTO`) recalibrados. Conquistar no tiene límite fijo ni da miembros o capacidad de fundación, y perder ciudades no quita plazas de miembro (establecido por el autor). El máximo de miembros por nivel ya está hecho (2026-12-02). Falta decidir cómo cuenta la capacidad de fundación al perder, transferir o recuperar una ciudad.
 - **Arrasar pueblos, aldeas y avanzadas.** Hoy un pueblo o una aldea solo se saquean y la ciudadela queda en ruinas sin destruirse (`Combate.md` §7.3 y §7.4). La propuesta deja arrasarlos en la guerra abierta; las ciudades no se arrasan nunca.
+
+Del cerco, lo que queda fuera del motor:
+
+- **Contrato que hay que consumir.** Quitado `asentamiento_id` del objetivo de `atacar`. Órdenes 276 a 285 (`plantar_cerco`, `levantar_cerco`, `entrar_en_cerco`, `salir_de_cerco`, `guarnecer_cerco`, `retirar_de_cerco`, `depositar_en_cerco`, `fijar_hora_de_asalto`, `elegir_fin_de_cerco`, `reparar_brecha`), el repostaje en el campamento y `atacar` con `cerco_id` (salida); la entidad `Cerco`; `hora_de_asalto` y `hora_de_asalto_nueva`; `Asentamiento.brechas` y `descanso_de_asalto`; la ubicación del héroe en un cerco; los hechos `cerco.*` y los rechazos `cerco.*` (`07_Catalogo_de_Rechazos.md`).
+- **Cliente de jugador (TypeScript).** Plantar y levantar (con la confirmación de guerra), el campamento en el mapa y por dentro (almacén, guarnición, víveres, consumo), la hora de asalto de la Facción y su cambio pendiente, el turno y la cita, las brechas y su reparación, el descanso, la elección de fin (con su plazo y el tributo) y los textos de los rechazos y los hechos. Quitar el «Atacar» a una ciudad.
+- **Batallas del navegador.** El asalto se juega como un campo llano: falta dibujar la ciudad, la muralla con sus brechas, la puerta abierta y el mapa del Interior.
+- **Conquest.** El asalto y la salida contra el campamento (`Coordinacion/Trabajo_En_Conquest.md` §1, punto 13).
+- **BotsBrain.** Hoy asedia con `atacar` contra una plaza, que ya no existe: tiene que plantar cercos (con carros que traigan su coste), alimentarlos, presentarse al asalto, elegir el fin, fijar su hora de asalto, salir contra los cercos que sufra y reparar brechas.
+- **AdminClient.** Ver los cercos, la hora de asalto de cada Facción y las brechas; la orden de administración `abrir_asalto` abre un asalto sin esperar la cita.
+- **Batch militar.** Comprobar que sus bots asedian por cerco y calibrar las cifras de `CERCO`.
 
 ## 82. Séquito: lo que queda fuera del motor
 

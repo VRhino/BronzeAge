@@ -628,11 +628,8 @@ fn asediar(x: &mut X, m: &M, b: u64, ataque: &[Tropa], defensa: &[Tropa]) {
         x.ok("admin", Comando::DarEscuadra { heroe: ana, tropa: t, cantidad: unidades(t) });
     }
     let _ = m;
-    x.ok("ana", Comando::Atacar { heroe: ana, objetivo: ObjetivoAtaque::Asentamiento(b), declara_guerra: true });
-    let fin = x.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max();
-    if let Some(fin) = fin {
-        x.n.avanzar_hasta(fin);
-    }
+    comun::cerco::coronar(&mut x.n, ana);
+    comun::cerco::conquistar(&mut x.n, "ana", ana, b);
 }
 
 #[test]

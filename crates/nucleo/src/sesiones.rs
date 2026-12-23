@@ -10,7 +10,8 @@ use crate::proyeccion::batalla::{incorporacion, ticket, SCHEMA_VERSION};
 use crate::proyeccion::ids::{self, parse_escuadra, parse_heroe};
 use crate::proyeccion::{detalle_de_rechazo, referencia_creada};
 use ambitos::{cambia_derechos, delta, derechos, es_jugador, foto, heroe_de_cuenta, plazas_de, reanudable, Entrega, Mesa, Reanuda, Sesion};
-use base::Punto;
+use base::{Punto, MS_POR_MINUTO};
+use combate::cerco::horario_de_madrid;
 use combate::ciclo::{Asignacion, Batalla, EscuadraDeSalida, EstadoBatalla, Instancia, MotivoSalida, SalidaBatalla, Token};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado as ResultadoDeBatalla, ResultadoEscuadra, ResultadoHeroe};
@@ -23,7 +24,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant as Pared};
-use carga::Medidor;
+use carga::{utc_ms, Medidor};
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::JoinHandle;
 
@@ -95,6 +96,8 @@ struct Principal {
     presentes: BTreeMap<SesionId, String>,
     carga: Medidor,
     tandas: u64,
+    pone_la_hora: bool,
+    hora_mirada: Option<Pared>,
 }
 
 struct Repartidor {
@@ -137,12 +140,13 @@ pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Rece
     nucleo.conectar_reloj(reloj.clone());
     nucleo.seguir_pertenencias();
     nucleo.publicar_pasos(true);
+    let pone_la_hora = nucleo.carpeta().is_some();
     let historial = nucleo.carpeta().and_then(|d| d.parent()).map(|p| p.join(carga::HISTORIAL_DE_CARGA));
     let cuantos = cuantos_repartidores();
     let carga = Medidor::nuevo(red, historial, cuantos);
     let (tx_avisos, avisos) = mpsc::unbounded_channel();
     let con_vistas = Arc::new(AtomicUsize::new(0));
-    let mut principal = Principal { nucleo, reloj, repartidores: Vec::new(), cuantos, tx_avisos, centralita, con_vistas, sesiones: BTreeMap::new(), por_cliente: BTreeMap::new(), presentes: BTreeMap::new(), carga, tandas: 0 };
+    let mut principal = Principal { nucleo, reloj, repartidores: Vec::new(), cuantos, tx_avisos, centralita, con_vistas, sesiones: BTreeMap::new(), por_cliente: BTreeMap::new(), presentes: BTreeMap::new(), carga, tandas: 0, pone_la_hora, hora_mirada: None };
     principal.repartidores = (0..cuantos).map(|i| principal.nueva_fila(i)).collect();
     tokio::task::spawn_blocking(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("el runtime del actor");
@@ -210,8 +214,22 @@ impl Principal {
     fn avanzar(&mut self) {
         let inicio = self.carga.inicio_detalle();
         self.nucleo.pulso();
+        self.ajustar_hora();
         self.carga.fase("mundo", inicio);
         self.publicar(None);
+    }
+
+    fn ajustar_hora(&mut self) {
+        let a_su_ritmo = self.reloj.con(|r, _| !r.pausado() && r.factor_milesimas() == 1000);
+        if !self.pone_la_hora || !a_su_ritmo || self.hora_mirada.is_some_and(|m| m.elapsed() < Duration::from_secs(60)) {
+            return;
+        }
+        self.hora_mirada = Some(Pared::now());
+        let utc = utc_ms();
+        let desfase = utc + horario_de_madrid(utc) - self.reloj.mundo_ahora();
+        if (desfase - self.nucleo.estado().desfase_local).abs() >= MS_POR_MINUTO {
+            self.nucleo.aplicar(Peticion::nueva("servidor", &format!("hora:{utc}"), Comando::AjustarHora { desfase }).de_admin());
+        }
     }
 
     fn nueva_fila(&self, indice: usize) -> Fila {
@@ -1091,9 +1109,22 @@ mod pruebas {
             repartidores: vec![Fila { tx, hilo: std::thread::spawn(|| {}), recuperar: false, pendientes: VecDeque::new() }],
             con_vistas: Arc::new(AtomicUsize::new(0)),
             sesiones: BTreeMap::new(), por_cliente: BTreeMap::new(), presentes: BTreeMap::new(),
-            carga: Medidor::nuevo(None, None, 1), tandas: 0,
+            carga: Medidor::nuevo(None, None, 1), tandas: 0, pone_la_hora: true, hora_mirada: None,
         };
         (principal, rx)
+    }
+
+    #[test]
+    fn el_servidor_pone_la_hora_de_madrid_solo_con_el_reloj_a_su_ritmo() {
+        let (mut p, _rx) = principal_de_prueba();
+        p.reloj.con(|r, pared| r.pausar(pared));
+        p.ajustar_hora();
+        assert_eq!(p.nucleo.estado().desfase_local, 0, "en pausa no se toca");
+        p.reloj.con(|r, pared| r.reanudar(pared));
+        p.ajustar_hora();
+        let utc = utc_ms();
+        let madrid = utc + horario_de_madrid(utc) - p.reloj.mundo_ahora();
+        assert!((p.nucleo.estado().desfase_local - madrid).abs() < MS_POR_MINUTO);
     }
 
     #[test]

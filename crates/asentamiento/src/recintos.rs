@@ -195,13 +195,17 @@ pub fn de_referencia(recintos: &[Recinto]) -> Option<&Recinto> {
 }
 
 pub fn multiplicador_defensivo(r: &ReglasMuralla, recintos: &[Recinto]) -> i64 {
+    multiplicador_con_caidas(r, recintos, 0)
+}
+
+pub fn multiplicador_con_caidas(r: &ReglasMuralla, recintos: &[Recinto], caidas: usize) -> i64 {
     let Some(rec) = de_referencia(recintos) else { return UNO };
     let puertas = rec.puertas() as i128;
     if puertas == 0 || !r.existe(rec.nivel) {
         return UNO;
     }
     let extra = (r.bono_defensa[rec.nivel as usize - 1] - UNO).max(0) as i128;
-    UNO + (extra * rec.levantadas() as i128 / (rec.celdas.len() as i128 * puertas)) as i64
+    UNO + (extra * rec.levantadas().saturating_sub(caidas) as i128 / (rec.celdas.len() as i128 * puertas)) as i64
 }
 
 pub fn nivel_del_mejor_completo(recintos: &[Recinto]) -> u32 {
@@ -308,6 +312,14 @@ impl Asentamiento {
         Ok(())
     }
 
+    fn factor_de_muralla(&self, r: &crate::datos::Reglas) -> i64 {
+        por(self.politicas.factor(&r.politicas, "factorTiempoMuralla"), self.politicas.factor(&r.politicas, "factorTiempoConstruccion"))
+    }
+
+    pub fn tiempo_de_celdas(&self, r: &crate::datos::Reglas, nivel: u8, celdas: u32) -> i64 {
+        i64::from(celdas) * r.muralla.duracion_de_celda(nivel, self.factor_de_muralla(r))
+    }
+
     pub(crate) fn fines_de_recintos(&self) -> impl Iterator<Item = Instante> + '_ {
         self.recintos.iter().filter_map(|r| r.siguiente_celda_en)
     }
@@ -321,7 +333,7 @@ impl Asentamiento {
 
     pub fn avanzar_recintos(&mut self, t: Instante, x: &mut Exterior, reserva: &[Mil; N], ev: &mut Vec<Evento>) {
         let r = x.reglas;
-        let factor = por(self.politicas.factor(&r.politicas, "factorTiempoMuralla"), self.politicas.factor(&r.politicas, "factorTiempoConstruccion"));
+        let factor = self.factor_de_muralla(r);
         for i in 0..self.recintos.len() {
             let rec = &self.recintos[i];
             let Some((pagado, clase, mejorando)) = rec.siguiente().filter(|_| rec.vence(t)) else { continue };

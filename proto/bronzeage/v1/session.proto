@@ -244,6 +244,7 @@ message Entidad {
     FichaConocida ficha_conocida = 31;   // VISTA: lo que se recuerda de un sitio ajeno que ya no se ve
     FaccionDelDirectorio faccion_del_directorio = 33;  // VISTA: cada Facción del mundo, en ligero (id `f-N`)
     Grupo grupo = 34;                    // HEROE de cada miembro: su grupo (id `grupo-N`)
+    Cerco cerco = 35;
   }
   reserved 32;                           // antes `directorio_facciones`, todas las Facciones en una entidad: desde el 2026-12-08, una por Facción
 }

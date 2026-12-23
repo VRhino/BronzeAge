@@ -368,6 +368,7 @@ impl Nucleo {
             hn.columna = None;
             self.baja_de_columna(columna);
         }
+        self.tocar_batallas_del_lugar(ubicacion);
         (en_el_carro, sigue)
     }
 

@@ -188,6 +188,10 @@ pub(crate) fn ubicacion_escribir(w: &mut Escritor, u: &Ubicacion) {
             w.u8(6);
             w.u64(*x);
         }
+        Ubicacion::Cerco(x) => {
+            w.u8(7);
+            w.u64(*x);
+        }
     }
 }
 
@@ -200,6 +204,7 @@ pub(crate) fn ubicacion_leer(r: &mut Lector) -> Result<Ubicacion, ErrorFormato> 
         4 => Ubicacion::Pueblo(r.u64()?),
         5 => Ubicacion::Avanzada(r.u64()?),
         6 => Ubicacion::Caravana(r.u64()?),
+        7 => Ubicacion::Cerco(r.u64()?),
         _ => return Err(ErrorFormato("ubicación desconocida")),
     })
 }
@@ -257,6 +262,7 @@ fn contenedor_escribir(w: &mut Escritor, c: &Contenedor) {
         Contenedor::Avanzada(a) => (4, *a),
         Contenedor::Pueblo(x) => (5, *x),
         Contenedor::Plaza(x) => (6, *x),
+        Contenedor::Cerco(x) => (7, *x),
     };
     w.u8(tag);
     w.u64(id);
@@ -272,6 +278,7 @@ fn contenedor_leer(r: &mut Lector) -> Result<Contenedor, ErrorFormato> {
         4 => Contenedor::Avanzada(id),
         5 => Contenedor::Pueblo(id),
         6 => Contenedor::Plaza(id),
+        7 => Contenedor::Cerco(id),
         _ => return Err(ErrorFormato("contenedor de escuadra desconocido")),
     })
 }

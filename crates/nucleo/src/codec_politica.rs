@@ -124,7 +124,7 @@ fn tributo_leer(r: &mut Lector) -> Result<Option<Tributo>, ErrorFormato> {
 }
 
 fn relacion_escribir(w: &mut Escritor, x: &RelacionPolitica) {
-    let RelacionPolitica { id, tipo, a, b, tributo, creada_en, estado, rota_por, rota_en, paz_propuesta_por } = x;
+    let RelacionPolitica { id, tipo, a, b, tributo, creada_en, estado, rota_por, rota_en, paz_propuesta_por, sin_rebelion_hasta } = x;
     w.u64(*id);
     w.u8(match tipo {
         TipoRelacion::Vasallaje => 0,
@@ -142,6 +142,7 @@ fn relacion_escribir(w: &mut Escritor, x: &RelacionPolitica) {
     w.opt_u64(rota_por.map(u64::from));
     w.opt_i64(*rota_en);
     w.opt_u64(paz_propuesta_por.map(u64::from));
+    w.opt_i64(*sin_rebelion_hasta);
 }
 
 fn relacion_leer(r: &mut Lector) -> Result<RelacionPolitica, ErrorFormato> {
@@ -165,6 +166,7 @@ fn relacion_leer(r: &mut Lector) -> Result<RelacionPolitica, ErrorFormato> {
         rota_por: opt_u32_leer(r)?,
         rota_en: r.opt_i64()?,
         paz_propuesta_por: opt_u32_leer(r)?,
+        sin_rebelion_hasta: r.opt_i64()?,
     })
 }
 
@@ -290,8 +292,8 @@ mod pruebas {
         fs.dejar(40, 77, false).unwrap();
         let tributo = Some(Tributo { recurso: Recurso::Trigo, cantidad_por_minuto: 2_500 });
         let mut relaciones = Relaciones::desde([
-            RelacionPolitica { id: 50, tipo: TipoRelacion::Vasallaje, a: 1, b: 2, tributo, creada_en: 9, estado: EstadoRelacion::Activa, rota_por: None, rota_en: None, paz_propuesta_por: None },
-            RelacionPolitica { id: 51, tipo: TipoRelacion::Alianza, a: 1, b: 3, tributo: None, creada_en: 9, estado: EstadoRelacion::Rota, rota_por: Some(3), rota_en: Some(12), paz_propuesta_por: Some(1) },
+            RelacionPolitica { id: 50, tipo: TipoRelacion::Vasallaje, a: 1, b: 2, tributo, creada_en: 9, estado: EstadoRelacion::Activa, rota_por: None, rota_en: None, paz_propuesta_por: None, sin_rebelion_hasta: Some(20) },
+            RelacionPolitica { id: 51, tipo: TipoRelacion::Alianza, a: 1, b: 3, tributo: None, creada_en: 9, estado: EstadoRelacion::Rota, rota_por: Some(3), rota_en: Some(12), paz_propuesta_por: Some(1), sin_rebelion_hasta: None },
         ]);
         relaciones.firmar_acuerdo(3, 2, 33);
         let propuestas = Propuestas::desde([

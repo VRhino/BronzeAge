@@ -4,15 +4,16 @@ use ::mercenarios::Orden;
 use combate::resolucion::Lado;
 use militar::inspeccion::Objetivo as Perseguido;
 
-fn objetivo_de_ataque(o: ObjetivoAtaque) -> Objetivo {
-    match o {
+fn objetivo_de_ataque(o: ObjetivoAtaque) -> Option<Objetivo> {
+    Some(match o {
         ObjetivoAtaque::Ejercito(x) => Objetivo::Ejercito(x),
         ObjetivoAtaque::Caravana(x) => Objetivo::Caravana(x),
         ObjetivoAtaque::Campamento(x) => Objetivo::Bandidos(x),
         ObjetivoAtaque::Asentamiento(x) => Objetivo::Plaza(x),
         ObjetivoAtaque::Pueblo(x) => Objetivo::Pueblo(x),
         ObjetivoAtaque::Avanzada(x) => Objetivo::Avanzada(x),
-    }
+        ObjetivoAtaque::Cerco(_) => return None,
+    })
 }
 
 fn objetivo_de_persecucion(o: Perseguido) -> Objetivo {
@@ -72,7 +73,10 @@ impl Nucleo {
             return None;
         }
         match &p.comando {
-            Comando::Atacar { heroe, objetivo, declara_guerra: false } | Comando::RecuperarEstructura { heroe, objetivo } => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo_de_ataque(*objetivo)),
+            Comando::Atacar { heroe, objetivo, declara_guerra: false } | Comando::RecuperarEstructura { heroe, objetivo } => match objetivo_de_ataque(*objetivo) {
+                Some(objetivo) => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo),
+                None => self.estado.contratos.contratos.contains_key(heroe).then(|| self.rechazo_sin_orden()),
+            },
             Comando::Perseguir { heroe, objetivo } => self.pide_orden(*heroe, TipoOrden::Atacar, objetivo_de_persecucion(*objetivo)),
             Comando::UnirseAEjercito { heroe, ejercito, .. } | Comando::UnirseEnCampo { heroe, ejercito } => self.pide_orden(*heroe, TipoOrden::Unirse, Objetivo::Ejercito(*ejercito)),
             Comando::UnirseAConvocatoria { heroe, convocatoria, .. } if self.es_marcado(*heroe) => self.pide_orden(*heroe, TipoOrden::Unirse, Objetivo::Convocatoria(*convocatoria)),
@@ -104,6 +108,13 @@ impl Nucleo {
             | Comando::CargarCaravana { .. }
             | Comando::DescargarCaravana { .. }
             | Comando::DepositarEnAvanzada { .. }
+            | Comando::PlantarCerco { .. }
+            | Comando::LevantarCerco { .. }
+            | Comando::GuarnecerCerco { .. }
+            | Comando::RepostarEnCerco { .. }
+            | Comando::DepositarEnCerco { .. }
+            | Comando::FijarHoraDeAsalto { .. }
+            | Comando::ElegirFinDeCerco { .. }
             | Comando::AceptarMision { .. }
             | Comando::EquiparObjeto { .. }
             | Comando::DesequiparObjeto { .. }
@@ -246,6 +257,12 @@ impl Nucleo {
             | Comando::EntrarEnPueblo { .. }
             | Comando::SalirDePueblo { .. }
             | Comando::EntrarEnAvanzada { .. }
+            | Comando::EntrarEnCerco { .. }
+            | Comando::SalirDeCerco { .. }
+            | Comando::RetirarDeCerco { .. }
+            | Comando::RepararBrecha { .. }
+            | Comando::AbrirAsalto { .. }
+            | Comando::AjustarHora { .. }
             | Comando::SalirDeAvanzada { .. }
             | Comando::ComprometerRecinto { .. }
             | Comando::MejorarRecinto { .. }

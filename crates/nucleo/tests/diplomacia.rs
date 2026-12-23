@@ -308,8 +308,7 @@ fn conquistar(e: &mut E, plaza: u64, cuenta: &str, f: u32) {
     let (_, h) = e.columna(cuenta, f, Punto::new(p.x + 1_000, p.y));
     let arqueros = Tropa::ArquerosCompuesto;
     e.ok("admin", Comando::DarEscuadra { heroe: h, tropa: arqueros, cantidad: militar::Reglas::cargar().tropas.tropa(arqueros).unidades });
-    e.ok(cuenta, Comando::Atacar { heroe: h, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    e.avanzar(MIN);
+    comun::cerco::conquistar(&mut e.n, cuenta, h, plaza);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, f, "la plaza cayó");
 }
 

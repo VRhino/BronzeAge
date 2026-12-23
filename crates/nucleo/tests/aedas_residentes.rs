@@ -478,9 +478,7 @@ fn la_conquista_pasa_los_residentes_a_la_conquistadora_y_pierden_la_epica() {
         let cantidad = militar::Reglas::cargar().tropas.tropa(tropa).unidades;
         e.ok("admin", Comando::DarEscuadra { heroe: h, tropa, cantidad });
     }
-    e.ok("beto", Comando::Atacar { heroe: h, objetivo: nucleo::ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    let fin = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("la convocatoria del asedio");
-    e.n.avanzar_hasta(fin);
+    comun::cerco::conquistar(&mut e.n, "beto", h, plaza);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2, "conquistada");
     assert!(e.n.residentes().aedas.iter().all(|a| a.faccion == 2 && a.epica.is_none()));
     let ab = hechos(&e.n, "aedas.epica_abandonada");

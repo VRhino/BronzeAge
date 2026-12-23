@@ -220,13 +220,14 @@ message OrdenAsignarRey {
 
 message OrdenAtacar {
   message Objetivo {
+    reserved 4;
     oneof tipo {
     string ejercito_id = 1;
     string caravana_id = 2;
     string campamento_id = 3;
-    string asentamiento_id = 4;
     string pueblo_id = 5;
     string avanzada_id = 6;
+    string cerco_id = 7;
     }
   }
   string heroe_id = 1;
@@ -1903,6 +1904,16 @@ message Orden {
     OrdenRecuperarEscolta recuperar_escolta = 274;
     OrdenDesbloquear desbloquear = 269;
     OrdenComprarCabezas comprar_cabezas = 275;
+    OrdenPlantarCerco plantar_cerco = 276;
+    OrdenLevantarCerco levantar_cerco = 277;
+    OrdenEntrarEnCerco entrar_en_cerco = 278;
+    OrdenSalirDeCerco salir_de_cerco = 279;
+    OrdenGuarnecerCerco guarnecer_cerco = 280;
+    OrdenRetirarDeCerco retirar_de_cerco = 281;
+    OrdenDepositarEnCerco depositar_en_cerco = 282;
+    OrdenFijarHoraDeAsalto fijar_hora_de_asalto = 283;
+    OrdenElegirFinDeCerco elegir_fin_de_cerco = 284;
+    OrdenRepararBrecha reparar_brecha = 285;
   }
   reserved 146;
   reserved "aparcar_caravana";
@@ -1914,4 +1925,71 @@ message Orden {
   reserved "ofrecerse_como_mercenario", "retirar_oferta";
   reserved 95, 114;                      // antes `pedir_prestamo` y `reponer_prestamo`: desde el 2026-12-16 el héroe nace con sus levas y las repone reclutando en su campamento
   reserved "pedir_prestamo", "reponer_prestamo";
+}
+
+message OrdenPlantarCerco {
+  string heroe_id = 1;
+  string asentamiento_id = 2;
+  optional bool declara_guerra = 3;
+}
+
+message OrdenLevantarCerco {
+  string heroe_id = 1;
+  string cerco_id = 2;
+}
+
+message OrdenEntrarEnCerco {
+  string cerco_id = 1;
+  string heroe_id = 2;
+}
+
+message OrdenSalirDeCerco {
+  string cerco_id = 1;
+  string heroe_id = 2;
+}
+
+message OrdenGuarnecerCerco {
+  string heroe_id = 1;
+  string cerco_id = 2;
+  repeated string escuadron_ids = 3;
+}
+
+message OrdenRetirarDeCerco {
+  string heroe_id = 1;
+  string cerco_id = 2;
+  repeated string escuadron_ids = 3;
+}
+
+message OrdenDepositarEnCerco {
+  string ejercito_id = 1;
+  string cerco_id = 2;
+  string recurso = 3;
+  sint64 cantidad = 4;
+}
+
+message OrdenFijarHoraDeAsalto {
+  string heroe_id = 1;
+  string faccion_id = 2;
+  uint32 hora = 3;
+}
+
+enum FinDeAsalto {
+  FIN_NO_ESPECIFICADO = 0;
+  FIN_QUEDARSELA = 1;
+  FIN_SAQUEARLA = 2;
+  FIN_VASALLA = 3;
+}
+
+message OrdenElegirFinDeCerco {
+  string heroe_id = 1;
+  string cerco_id = 2;
+  FinDeAsalto fin = 3;
+  optional string tributo_recurso = 4;
+  optional sint64 tributo_por_minuto = 5;
+}
+
+message OrdenRepararBrecha {
+  string asentamiento_id = 1;
+  string cargo = 2;
+  uint32 brecha = 3;
 }

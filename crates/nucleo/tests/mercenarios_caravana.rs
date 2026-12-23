@@ -437,9 +437,8 @@ fn si_la_plaza_se_conquista_el_mercenario_de_su_caravana_sale_al_mapa_y_no_pasa_
     for tropa in [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto] {
         mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa, cantidad: militar::Reglas::cargar().tropas.tropa(tropa).unidades });
     }
-    mc::ok(&mut e.n, "beto", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    let convocatoria = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("un asedio convoca");
-    e.n.avanzar_hasta(convocatoria);
+    comun::cerco::coronar(&mut e.n, lider);
+    comun::cerco::conquistar(&mut e.n, "beto", lider, plaza);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2, "la plaza cambió de dueño");
     assert!(e.lleva(k).is_empty(), "la caravana traspasada ya no lleva al mercenario");
     assert!(matches!(e.donde(bot), Ubicacion::Columna(_)), "sale al mapa, ni en la plaza enemiga ni en la caravana: {:?}", e.donde(bot));

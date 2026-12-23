@@ -1,5 +1,6 @@
 use crate::comando::{Detalle, TipoCreado};
 use crate::estado::{Asentamiento, Ejercito};
+use crate::nucleo::Nucleo;
 use contrato::v1 as pb;
 use militar::columna::{Politica, TipoColumna};
 use asentamiento::edificio::Edificios;
@@ -88,6 +89,14 @@ pub fn ficha_de_asentamiento(a: &Asentamiento, zona: &[Vec<base::Punto>], batall
     }
 }
 
+fn con_brechas_y_descanso(n: &Nucleo, plaza: u64, ficha: pb::Asentamiento) -> pb::Asentamiento {
+    pb::Asentamiento {
+        brechas: n.brechas_abiertas(plaza).iter().map(|b| pb::Brecha { id: b.id, recinto_id: ids::recinto(plaza, b.recinto), desde: b.desde, celdas: b.celdas, abierta_en_ms: b.abierta_en, cierra_en_ms: b.cierra_en }).collect(),
+        descanso_de_asalto: n.estado().cercos.plazas.get(&plaza).and_then(|p| p.descanso).map(|d| pb::DescansoDeAsalto { hasta_ms: d.hasta, peso: d.peso }),
+        ..ficha
+    }
+}
+
 pub fn estilo_epoca(e: tecnologia::estilo::Estilo) -> pb::EstiloEpoca {
     pb::EstiloEpoca { era: u32::from(e.era), grado: u32::from(e.grado) }
 }
@@ -129,6 +138,7 @@ pub fn referencia_creada(tipo: TipoCreado, id: u64, uuid_de_batalla: &dyn Fn(u64
         TipoCreado::Acuerdo => (T::AcuerdoTrueque, ids::acuerdo(id)),
         TipoCreado::OrdenMercado => (T::OrdenMercado, ids::orden_de_mercado(id)),
         TipoCreado::Pueblo | TipoCreado::Avanzada => (T::ObraDeMapa, ids::obra(id)),
+        TipoCreado::Cerco => (T::Cerco, ids::cerco(id)),
         TipoCreado::Loadout => (T::Loadout, ids::loadout(id)),
         TipoCreado::Edificio { plaza } => (T::Edificio, ids::edificio(plaza, u32::try_from(id).ok()?)),
         TipoCreado::Recinto { plaza } => (T::Recinto, ids::recinto(plaza, u32::try_from(id).ok()?)),

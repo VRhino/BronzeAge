@@ -1,6 +1,7 @@
 use super::*;
 use crate::estado::{Forja, SucesoCombate, PRIO_ASENTAMIENTO};
 use crate::estado_combate::entidad_conquista;
+use crate::misiones::Dueno;
 use asentamiento::Recurso;
 use combate::conquista::{aplicar_conquista, aplicar_desalojo, faccion_derrotada, planear_desalojo, refugio, residencia_tras_desalojo, Afectado, Salida};
 use comercio::ruina::Motivo as MotivoDeCierre;
@@ -107,6 +108,9 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Faccion, [u64::from(vieja), u64::from(conquistador)]);
         self.dar_experiencia_por(t, conquistador, politica::nivel::Hecho::Conquista, super::experiencia::motivo::CONQUISTA);
         self.dar_prestigio(t, conquistador, self.estado.reglas.economia.politica.prestigio.conquista, super::prestigio::motivo::CONQUISTA);
+        self.avance(t, Dueno::Faccion(conquistador), "conquistas", 1);
+        self.mirar_misiones(t, Dueno::Faccion(conquistador));
+        self.misiones_con_plaza_de_faccion(t, conquistador);
         self.avanzadas_de_la_madre_conquistada(plaza, t);
         self.contactos_nuevos(plaza, t);
         self.vaciar_tras_conquista(t, plaza);
@@ -138,6 +142,7 @@ impl Nucleo {
                 }
             }
             self.emitir_propio(t, "heroe.desalojado", vec![plaza], vec![("heroe", d.heroe as i64), ("residente", d.residencia.is_some() as i64), ("dentro", d.salida.is_some() as i64)]);
+            self.si_esta_fuera_sale_del_mundo(d.heroe, t);
         }
 
         self.cerrar_comercio(plaza, MotivoDeCierre::Conquista, t);

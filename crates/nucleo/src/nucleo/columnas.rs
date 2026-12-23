@@ -161,7 +161,7 @@ impl Nucleo {
     }
 
     pub(super) fn reanclar_consumo(&mut self, id: u64, t: Instante) {
-        let solos = self.va_solo_un_mercenario(id);
+        let solos = self.va_solo_un_mercenario(id) || self.acampa_en_cerco(id);
         let Estado { ejercitos, militar, reglas, .. } = &mut self.estado;
         let Some(e) = ejercitos.get_mut(&id) else { return };
         let heroes = Self::participantes_de(e);
@@ -169,6 +169,11 @@ impl Nucleo {
         if solos {
             racion::anotar_consumo(&mut e.columna.viveres, t, 0);
         }
+    }
+
+    fn acampa_en_cerco(&self, id: u64) -> bool {
+        let en_cerco = |h| self.heroe(h).is_some_and(|x| matches!(x.heroe.presencia.ubicacion, Ubicacion::Cerco(_)));
+        self.estado.ejercitos.get(&id).is_some_and(|e| !e.columna.participantes.is_empty() && e.columna.participantes.iter().all(|p| en_cerco(p.heroe)))
     }
 
     fn va_solo_un_mercenario(&self, id: u64) -> bool {
@@ -187,6 +192,9 @@ impl Nucleo {
     }
 
     pub(super) fn sincronizar_hambre(&mut self, id: u64, t: Instante) {
+        if self.acampa_en_cerco(id) {
+            return;
+        }
         let Estado { ejercitos, militar, reglas, .. } = &mut self.estado;
         let Some(e) = ejercitos.get(&id) else { return };
         let come = e.columna.viveres.valor_en(t) > 0;
@@ -200,7 +208,7 @@ impl Nucleo {
     }
 
     fn proxima_desercion(&self, e: &Ejercito, t: Instante) -> Option<Instante> {
-        if e.columna.viveres.valor_en(t) > 0 {
+        if e.columna.viveres.valor_en(t) > 0 || self.acampa_en_cerco(e.id) {
             return None;
         }
         e.columna.participantes.iter().filter_map(|p| self.heroe(p.heroe)).flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.contenedor == Contenedor::Ejercito(e.id)).filter_map(|s| s.desercion_a_partir_de(t + 1)).min()
@@ -250,6 +258,9 @@ impl Nucleo {
     }
 
     pub(super) fn ubicar_en_columna(&mut self, heroe: u64, columna: u64) {
+        if let Some(antes) = self.heroe(heroe).map(|h| h.heroe.presencia.ubicacion) {
+            self.tocar_batallas_del_lugar(antes);
+        }
         if let Some(h) = self.estado.militar.heroes.get_mut(&heroe) {
             self.tr.tocar(Clase::Heroe, heroe);
             h.columna = Some(columna);
@@ -362,12 +373,18 @@ impl Nucleo {
             Some(militar::heroe::Residencia::Asentamiento(a)) => Some(a as u64),
             _ => None,
         });
-        let Some(Ubicacion::Columna(c)) = self.heroe(id).map(|h| h.heroe.presencia.ubicacion) else {
-            self.heroe_mut(id).heroe.presencia.salir_del_mundo(Punto::default());
-            self.emitir_propio(t, "heroe.sale_del_mundo", residencia.into_iter().collect(), vec![("heroe", id as i64)]);
-            return;
+        let ubicacion = self.heroe(id).expect("existe").heroe.presencia.ubicacion;
+        let campamento = if let Ubicacion::Cerco(x) = ubicacion { self.cerco(x).map(|c| c.posicion) } else { None };
+        let c = match (ubicacion, campamento) {
+            (Ubicacion::Columna(c), _) => c,
+            (_, Some(puerta)) => self.salir_al_mapa(t, id, puerta),
+            _ => {
+                self.heroe_mut(id).heroe.presencia.salir_del_mundo(Punto::default());
+                self.emitir_propio(t, "heroe.sale_del_mundo", residencia.into_iter().collect(), vec![("heroe", id as i64)]);
+                return;
+            }
         };
-        let sequito: Vec<u64> = self.sequito_de(id).into_iter().filter(|&m| self.heroe(m).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Columna(c))).collect();
+        let sequito: Vec<u64> = self.sequito_de(id).into_iter().filter(|&m| self.heroe(m).is_some_and(|h| h.heroe.presencia.ubicacion == ubicacion) && !self.heroe_en_batalla(m)).collect();
         let e = &self.estado.ejercitos[&c];
         let todos_suyos = e.columna.participantes.iter().all(|p| p.heroe == id || sequito.contains(&p.heroe));
         let politica = (!sequito.is_empty() && todos_suyos).then_some(e.columna.politica);
@@ -376,7 +393,7 @@ impl Nucleo {
             self.sale_del_mundo(m, t);
         }
         let e = &self.estado.ejercitos[&c];
-        let (posicion, suyas, antes) = (e.posicion_en(t), self.escuadras_de_heroe_en(id, c), self.velocidad_de_columna(e));
+        let (posicion, suyas, antes) = (campamento.unwrap_or(e.posicion_en(t)), self.escuadras_de_heroe_en(id, c), self.velocidad_de_columna(e));
         let solo = e.columna.participantes.len() <= 1;
         let (carro, viveres) = if !solo {
             let sucesor = self.sucesor_automatico(&e.columna, id);
@@ -446,6 +463,20 @@ impl Nucleo {
             self.estado.ejercitos.get_mut(&columna_id).expect("la acaba de crear").columna.politica = politica;
         }
         vec![columna_id]
+    }
+
+    pub(super) fn volver_al_campamento(&mut self, t: Instante, p: &Peticion, heroe: u64) {
+        let Some(punto) = self.columna_de(heroe).map(|c| self.estado.ejercitos[&c].posicion) else { return };
+        let cerco = self.estado.cercos.cercos.values().find(|c| c.posicion == punto && self.cerco_admite(c, heroe)).map(|c| c.id);
+        if let Some(cerco) = cerco {
+            drop(self.meter_en_cerco(t, p, cerco, heroe));
+        }
+    }
+
+    pub(super) fn si_esta_fuera_sale_del_mundo(&mut self, id: u64, t: Instante) {
+        if self.heroe(id).is_some_and(|h| h.heroe.presencia.fuera) {
+            self.sale_del_mundo(id, t);
+        }
     }
 
     pub(super) fn reconectar_mercenario(&mut self, t: Instante, mercenario: u64) -> Vec<u64> {

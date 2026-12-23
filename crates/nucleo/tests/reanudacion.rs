@@ -115,6 +115,8 @@ fn escenario(m: &'static M, semilla: u64, ajustes: Ajustes, dir: Option<&std::pa
     x.ok("admin", Comando::DarAlmacenPersonal { heroe: x.dora, recurso: asentamiento::Recurso::Oro, cantidad: 1_000_000 });
     x.nora = x.columna_junto_a_b(m, "nora", 3, 0);
     x.fede = x.columna_junto_a_b(m, "fede", 1, 2 * U);
+    let nora = x.n.ejercito(x.nora).unwrap().columna.lider;
+    comun::cerco::coronar(&mut x.n, nora);
     let t = x.n.protegida_hasta(x.b).unwrap_or(0).max(x.n.ahora());
     x.n.avanzar_hasta((t / MS_POR_MINUTO + 1) * MS_POR_MINUTO + 1_000);
     x.ok("admin", Comando::Reloj(AccionReloj::Pausar));
@@ -138,9 +140,8 @@ fn marchar(heroe: u64, p: Punto) -> orden::Cuerpo {
     orden::Cuerpo::MarcharA(pb::OrdenMarcharA { heroe_id: ids::heroe(heroe), objetivo: Some(Objetivo { tipo: Some(Tipo::Punto(pb::Punto { x: p.x, y: p.y })) }) })
 }
 
-fn atacar(heroe: u64, plaza: u64) -> orden::Cuerpo {
-    use pb::orden_atacar::{objetivo::Tipo, Objetivo};
-    orden::Cuerpo::Atacar(pb::OrdenAtacar { heroe_id: ids::heroe(heroe), objetivo: Some(Objetivo { tipo: Some(Tipo::AsentamientoId(ids::asentamiento(plaza))) }), declara_guerra: Some(true) })
+fn asaltar(heroe: u64, plaza: u64) -> orden::Cuerpo {
+    de_admin("abrir_asalto", &[("heroe_id", texto(&ids::heroe(heroe))), ("asentamiento_id", texto(&ids::asentamiento(plaza)))])
 }
 
 fn vista(r: (Punto, Punto)) -> mc::Cuerpo {
@@ -342,6 +343,8 @@ async fn caso(m: &'static M, semilla: u64) -> Cuenta {
     let (nora_col, fede_col) = (x.nora, x.fede);
     let (nora, fede) = (x.n.ejercito(nora_col).unwrap().columna.lider, x.n.ejercito(fede_col).unwrap().columna.lider);
     let todo = (Punto::new(0, 0), Punto::new(2_667_000, 2_000_000));
+    let reglas_cerco = &x.n.estado().reglas.economia.combate.cerco;
+    let plazo_del_asalto = reglas_cerco.convocatoria + reglas_cerco.eleccion + MS_POR_MINUTO;
     let mut t = x.n.ahora();
     let w = arrancar_con(x.n).await;
     let mut cuenta = Cuenta::new();
@@ -417,14 +420,23 @@ async fn caso(m: &'static M, semilla: u64) -> Cuenta {
             }
             11 => {
                 let cuerpo = match rng.por_debajo(3) {
-                    _ if paso == 0 => atacar(nora, b),
-                    0 => atacar(nora, b),
+                    _ if paso == 0 => asaltar(nora, b),
+                    0 => asaltar(nora, b),
                     1 => marchar(nora, cerca(&mut rng, pos_b)),
                     _ => orden::Cuerpo::EstacionarEjercito(pb::OrdenEstacionarEjercito { ejercito_id: ids::ejercito(nora_col) }),
                 };
-                let r = jugadores[3].dar(&id, cuerpo, &mut cuenta).await;
+                let r = if matches!(cuerpo, orden::Cuerpo::Administracion(_)) { admin.dar(&id, cuerpo, &mut cuenta).await } else { jugadores[3].dar(&id, cuerpo, &mut cuenta).await };
                 if paso == 0 {
                     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "nora asedia B: {r:?}");
+                    jugadores[3].comprobar(&w, "con el asalto convocado", &mut cuenta).await;
+                    let batalla = jugadores[3].almacen.contenido().values().flat_map(|x| x.0.keys()).find(|k| k.0 == pb::TipoEntidad::Batalla as i32).map(|k| k.1.clone()).expect("nora ve su asalto");
+                    let unirse = orden::Cuerpo::UnirseABatalla(pb::OrdenUnirseABatalla { heroe_id: ids::heroe(nora), battle_id: batalla, lado: None, escuadron_ids: vec![] });
+                    let r = jugadores[3].dar("al-asalto", unirse, &mut cuenta).await;
+                    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
+                    jugadores[3].comprobar(&w, "unida al asalto", &mut cuenta).await;
+                    t += plazo_del_asalto;
+                    let r = admin.dar("fin-del-asalto", reloj_hasta(t), &mut cuenta).await;
+                    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
                 }
             }
             12 => {

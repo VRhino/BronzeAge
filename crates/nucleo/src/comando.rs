@@ -40,6 +40,14 @@ pub enum ObjetivoAtaque {
     Asentamiento(u64),
     Pueblo(u64),
     Avanzada(u64),
+    Cerco(u64),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FinDeAsalto {
+    Quedarsela,
+    Saquearla,
+    Vasalla,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -228,6 +236,19 @@ pub enum Comando {
     SalirDePueblo { pueblo: u64, heroe: u64 },
     EntrarEnAvanzada { avanzada: u64, heroe: u64 },
     SalirDeAvanzada { avanzada: u64, heroe: u64 },
+    PlantarCerco { heroe: u64, asentamiento: u64, declara_guerra: bool },
+    LevantarCerco { heroe: u64, cerco: u64 },
+    EntrarEnCerco { cerco: u64, heroe: u64 },
+    SalirDeCerco { cerco: u64, heroe: u64 },
+    GuarnecerCerco { heroe: u64, cerco: u64, escuadras: Vec<u64> },
+    RetirarDeCerco { heroe: u64, cerco: u64, escuadras: Vec<u64> },
+    DepositarEnCerco { ejercito: u64, cerco: u64, recurso: Recurso, cantidad: Mil },
+    RepostarEnCerco { heroe: u64, cerco: u64 },
+    FijarHoraDeAsalto { heroe: u64, faccion: u32, hora: u8 },
+    ElegirFinDeCerco { heroe: u64, cerco: u64, fin: FinDeAsalto, tributo: Option<(Recurso, Mil)> },
+    RepararBrecha { asentamiento: u64, cargo: Cargo, brecha: u32 },
+    AbrirAsalto { heroe: u64, asentamiento: u64 },
+    AjustarHora { desfase: i64 },
     ComprometerRecinto { asentamiento: u64, cargo: Cargo, nivel: u8 },
     MejorarRecinto { asentamiento: u64, cargo: Cargo, recinto: u32 },
     AbandonarRecinto { asentamiento: u64, recinto: u32 },

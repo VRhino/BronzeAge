@@ -13,18 +13,6 @@ use nucleo::{Clase, Comando, Nucleo};
 
 const MIN: Instante = MS_POR_MINUTO;
 
-macro_rules! con_mundo {
-    () => {
-        match comun::real::mundo() {
-            Some(m) => m,
-            None => {
-                eprintln!("sin artefacto de mundo real: se omite");
-                return;
-            }
-        }
-    };
-}
-
 fn con_rey_y_mercenario(m: &M) -> (Nucleo, u64, u64) {
     let mut n = mc::nucleo_con_aparicion(m, |_| {});
     let rey = mc::firmante(&mut n, "rey", 1, 0, mc::ORO, Controlador::Humano);

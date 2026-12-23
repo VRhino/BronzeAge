@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 const DOCUMENTOS: &[(&str, &str)] = &[
     ("Batalla_Unity_Ciclo", include_str!("../../../Docs/Mechanics/Batalla_Unity_Ciclo.md")),
     ("Campamentos_Mercenarios", include_str!("../../../Docs/Mechanics/Campamentos_Mercenarios.md")),
+    ("Cerco", include_str!("../../../Docs/Mechanics/Cerco.md")),
     ("Combate", include_str!("../../../Docs/Mechanics/Combate.md")),
     ("Comercio_Caravanas", include_str!("../../../Docs/Mechanics/Comercio_Caravanas.md")),
     ("Diplomacia_Facciones", include_str!("../../../Docs/Mechanics/Diplomacia_Facciones.md")),

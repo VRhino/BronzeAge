@@ -28,6 +28,7 @@ pub enum TipoCreado {
     OrdenMercado,
     Pueblo,
     Avanzada,
+    Cerco,
     Loadout,
     Parcela,
     Edificio { plaza: u64 },
@@ -54,6 +55,7 @@ impl TipoCreado {
             TipoCreado::OrdenMercado => de(Clase::OrdenMercado),
             TipoCreado::Pueblo => de(Clase::Pueblo),
             TipoCreado::Avanzada => de(Clase::Avanzada),
+            TipoCreado::Cerco => de(Clase::Cerco),
             TipoCreado::Faccion => de(Clase::Faccion),
 
             TipoCreado::Incorporacion { batalla } => vec![(Clase::Batalla, batalla)],

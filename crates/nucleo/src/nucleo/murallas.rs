@@ -75,7 +75,14 @@ impl Nucleo {
     }
 
     pub fn multiplicador_de_plaza(&self, plaza: u64) -> i64 {
-        self.estado.asentamientos.get(&plaza).map_or(asedio::SIN_RECINTO, |a| recintos::multiplicador_defensivo(&self.estado.reglas.economia.datos.muralla, &a.economia.recintos))
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return asedio::SIN_RECINTO };
+        let referencia = recintos::de_referencia(&a.economia.recintos);
+        let en_pie = |b: &crate::estado_cercos::Brecha| referencia.filter(|r| r.id == b.recinto).map_or(0, |r| (b.celdas as usize).min(r.levantadas().saturating_sub(b.desde as usize)));
+        let mut caidas: usize = self.brechas_abiertas(plaza).iter().map(en_pie).sum();
+        if self.puerta_abierta(plaza) {
+            caidas += self.estado.reglas.economia.combate.cerco.brecha_celdas as usize;
+        }
+        recintos::multiplicador_con_caidas(&self.estado.reglas.economia.datos.muralla, &a.economia.recintos, caidas)
     }
 
     pub fn recintos_en_pie(&self, plaza: u64) -> Vec<RecintoEnPie> {
@@ -143,6 +150,9 @@ impl Nucleo {
             Comando::AbandonarRecinto { recinto, .. } => {
                 let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;
                 eco.abandonar_recinto(*recinto, &mut sucesos).map_err(de_recinto)?;
+                if let Some(x) = self.estado.cercos.plazas.get_mut(&id) {
+                    x.brechas.retain(|b| b.recinto != *recinto);
+                }
                 false
             }
             _ => unreachable!("solo se llama con órdenes de murallas"),

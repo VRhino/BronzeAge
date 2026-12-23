@@ -30,6 +30,7 @@ pub enum Sitio {
     Campamento(u64),
     Pueblo(u64),
     Avanzada(u64),
+    Cerco(u64),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

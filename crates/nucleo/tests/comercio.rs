@@ -1197,8 +1197,7 @@ fn la_conquista_pasa_la_flota_anula_los_trueques_devuelve_las_caravanas_y_destru
     let heroe_gus = e.n.ejercito(gus).unwrap().columna.lider;
     let arqueros = militar::catalogo::Tropa::ArquerosCompuesto;
     e.ok("admin", Comando::DarEscuadra { heroe: heroe_gus, tropa: arqueros, cantidad: militar::Reglas::cargar().tropas.tropa(arqueros).unidades });
-    e.ok("gus", Comando::Atacar { heroe: heroe_gus, objetivo: nucleo::ObjetivoAtaque::Asentamiento(a), declara_guerra: true });
-    tras_la_convocatoria(&mut e.n);
+    comun::cerco::conquistar(&mut e.n, "gus", heroe_gus, a);
     assert_eq!(e.n.estado().asentamientos[&a].faccion, 2, "la plaza cambió de dueño");
     assert!(e.n.economia(a).is_some());
     assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Expirado);
@@ -1573,13 +1572,6 @@ fn los_pasos_de_las_plazas_no_tocan_el_estado_de_comercio_ni_programan_eventos()
     assert!(e.n.metricas().eventos - eventos0 >= 2 * 3 * 1440 - 4, "corren los pasos de minuto de las dos plazas");
     assert_eq!(e.n.estado().comercio, antes);
     assert!(e.n.estado().cola.volcar().iter().all(|ev| !matches!(ev.carga, nucleo::Carga::Comercio { .. } | nucleo::Carga::Reputacion(_))));
-}
-
-fn tras_la_convocatoria(n: &mut Nucleo) {
-    let fin = n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max();
-    if let Some(h) = fin {
-        n.avanzar_hasta(h);
-    }
 }
 
 #[test]

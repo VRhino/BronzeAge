@@ -522,6 +522,38 @@ async fn la_plaza_propia_en_faccion_llega_parcial_tras_la_primera_vez_y_sin_dive
     assert!(n.estado().asentamientos.contains_key(&plaza));
 }
 
+#[tokio::test]
+async fn una_plaza_tocada_sin_cambio_visible_deja_a_quien_la_tiene_abierta_en_la_version_de_la_foto() {
+    let m = con_mundo!();
+    let x = aldea(m, Ajustes::default(), true);
+    let as_ = ids::asentamiento(x.plaza);
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _, fotos_admin) = w.conectar(hola_con("admin", TipoCliente::ClienteAdminWeb, &[])).await;
+    let (mut dora, _, fotos_dora) = w.conectar(hola_con("dora", TipoCliente::ClienteBot, &[])).await;
+    let mut de_admin = contrato::almacen::Almacen::default();
+    de_admin.aplicar_todo(&fotos_admin);
+    let mut de_dora = contrato::almacen::Almacen::default();
+    de_dora.aplicar_todo(&fotos_dora);
+    let campos = [("asentamiento_id", texto(&as_)), ("residente", Value { kind: Some(Kind::BoolValue(true)) })];
+    let colocar_aeda = orden::Cuerpo::Administracion(pb::OrdenDeAdministracion { codigo: "colocar_aeda".into(), parametros: Some(Struct { fields: campos.into_iter().map(|(k, v)| (k.to_owned(), v)).collect() }) });
+    let (previos, r) = dar_todo(&mut admin_c, "a", colocar_aeda).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    de_admin.aplicar_todo(&previos);
+    de_admin.aplicar_todo(&pendiente(&mut admin_c).await);
+    de_dora.aplicar_todo(&pendiente(&mut dora).await);
+    let version = |a: &contrato::almacen::Almacen, ambito: &str| {
+        let v = a.ambitos.iter().find(|(k, _)| k.starts_with(ambito)).expect("el ambito").1;
+        v.entidades.values().find_map(|c| match c { pb::entidad::Cuerpo::Asentamiento(x) if x.id == as_ => Some(x.version), _ => None }).expect("la plaza")
+    };
+    for (quien, cuenta, tipo, ambito, tiene) in [("dora", "dora", TipoCliente::ClienteBot, "ASENTAMIENTO", &de_dora), ("admin", "admin", TipoCliente::ClienteAdminWeb, "ADMIN", &de_admin)] {
+        let (_c, _, fotos) = w.conectar(hola_con(cuenta, tipo, &[])).await;
+        let mut nuevo = contrato::almacen::Almacen::default();
+        nuevo.aplicar_todo(&fotos);
+        assert_eq!(version(tiene, ambito), version(&nuevo, ambito), "{quien}");
+    }
+    w.parar().await;
+}
+
 fn rect(a: Punto, b: Punto) -> mc::Cuerpo {
     mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: a.x, y: a.y }), max: Some(pb::Punto { x: b.x, y: b.y }) }), ..Default::default() })
 }

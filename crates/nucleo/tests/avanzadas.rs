@@ -1345,8 +1345,7 @@ fn si_la_madre_es_conquistada_sus_avanzadas_pasan_con_ella_y_su_guarnicion_y_ele
     if let Some(fin) = e.n.protegida_hasta(plaza) {
         e.hasta(fin.max(e.n.ahora()));
     }
-    e.ok("beto", Comando::Atacar { heroe: beto, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    tras_la_convocatoria(&mut e.n);
+    comun::cerco::conquistar(&mut e.n, "beto", beto, plaza);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2);
     let (madre, a) = e.n.avanzada(av).unwrap();
     assert_eq!((madre, a.etapa, a.estado), (Some(plaza), Etapa::Fuerte, EstadoAvanzada::Operativa));
@@ -1866,14 +1865,14 @@ fn si_la_madre_es_conquistada_solo_sale_de_su_avanzada_quien_el_acceso_heredado_
     if let Some(fin) = e.n.protegida_hasta(plaza) {
         e.hasta(fin.max(e.n.ahora()));
     }
-    e.ok("beto", Comando::Atacar { heroe: beto, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    tras_la_convocatoria(&mut e.n);
+    comun::cerco::conquistar(&mut e.n, "beto", beto, plaza);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2);
     assert_eq!(e.ubicacion(aliado), Ubicacion::Avanzada(av), "el aliado del conquistador se queda dentro");
     assert!(!e.n.en_el_mapa(cn_alia));
     assert_eq!((e.ubicacion(enemigo), e.n.en_el_mapa(cn_ene)), (Ubicacion::Columna(cn_ene), true), "el enemigo del conquistador sale al mapa con la columna con la que entró");
     assert_eq!((e.ubicacion(neutral), e.n.en_el_mapa(cn_neu)), (Ubicacion::Columna(cn_neu), true), "y el neutral, con la puerta de por defecto");
-    let echados = hechos(&e.n, "heroe.expulsado");
+    let mut echados = hechos(&e.n, "heroe.expulsado");
+    echados.retain(|x| dato(x, "heroe") != beto as i64);
     assert_eq!(echados.len(), 2);
     for x in &echados {
         assert_eq!((dato(x, "motivo"), dato(x, "lugar"), x.2.clone()), (2, 2, vec![plaza]));
@@ -2163,13 +2162,6 @@ fn la_avanzada_operativa_ve_24_explora_su_disco_y_deja_de_ver_al_destruirla() {
     assert_eq!(ve(&e), (true, false), "a 23,5 de la avanzada se ve; a 25, no");
     e.ok("ana", Comando::DestruirAvanzada { heroe, avanzada: av });
     assert_eq!(ve(&e), (false, false), "destruida, no ve");
-}
-
-fn tras_la_convocatoria(n: &mut Nucleo) {
-    let fin = n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max();
-    if let Some(h) = fin {
-        n.avanzar_hasta(h);
-    }
 }
 
 #[test]

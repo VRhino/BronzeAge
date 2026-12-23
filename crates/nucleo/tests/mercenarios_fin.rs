@@ -13,7 +13,7 @@ use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use nucleo::{rechazos, Comando, Dato, EventoNucleo, Nucleo, ObjetivoAtaque, Peticion, Relacion};
+use nucleo::{rechazos, Comando, Dato, EventoNucleo, Nucleo, Peticion, Relacion};
 use politica::Marca;
 
 const MIN: Instante = MS_POR_MINUTO;
@@ -304,9 +304,9 @@ fn despedir_a_quien_combate_se_acepta_y_el_contrato_acaba_al_cerrarse_su_batalla
     let atacante = e.n.crear_ejercito(t, "otro", 2, Punto::new(pos.x + 1_000, pos.y), 500, 350_000).unwrap();
     let lider = e.n.ejercito(atacante).unwrap().columna.lider;
     mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa: Tropa::EspadachinesBronce, cantidad: completa(Tropa::EspadachinesBronce) });
-    mc::ok(&mut e.n, "otro", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    let batalla = e.n.batallas().next().expect("se abrió una batalla").id;
-    let convocatoria = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("un asedio convoca");
+    comun::cerco::coronar(&mut e.n, lider);
+    let batalla = comun::cerco::asaltar(&mut e.n, "otro", lider, plaza);
+    let convocatoria = e.n.batalla(batalla).and_then(|b| b.convocatoria_hasta).expect("un asalto convoca");
     e.n.avanzar_hasta(convocatoria);
     assert!(e.n.heroe_en_batalla(bot));
 
@@ -336,12 +336,12 @@ fn conquistar(e: &mut E, plaza: u64) -> Instante {
     for tropa in [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto] {
         mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: lider, tropa, cantidad: completa(tropa) });
     }
-    mc::ok(&mut e.n, "otro", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    let convocatoria = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("un asedio convoca");
+    comun::cerco::coronar(&mut e.n, lider);
+    let batalla = comun::cerco::asaltar(&mut e.n, "otro", lider, plaza);
     assert!(e.n.estado().asentamientos[&plaza].faccion == 1, "mientras se asedia, sigue");
-    e.n.avanzar_hasta(convocatoria);
+    let conquista = comun::cerco::acabar(&mut e.n, batalla);
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, 2, "la plaza cambió de dueño");
-    convocatoria
+    conquista
 }
 
 #[test]
