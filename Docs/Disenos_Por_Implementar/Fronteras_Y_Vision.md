@@ -65,7 +65,7 @@ En unidades de mapa. Las columnas de guardar y empujar son **(propuesto)**.
 
 A **cualquier otra Facción**: enemiga, neutral, vasalla, señora o aliada. No hace falta guerra, no rompe la alianza y no cuesta reputación. Es la guerra silenciosa por el territorio. Para tirar la avanzada de otro se siguen las reglas de agresión de siempre; quien no quiera romper solo puede responder construyendo.
 
-También se muerde a una ciudad **en su día de protección** (el autor, 2026-12-23): no se la puede atacar, pero sus 15 u son lo único que no se toca.
+También se muerde a una ciudad **en su día de protección** (el autor, 2026-12-23): no se la puede atacar, pero solo se salvan sus 15 u y las 4 u de cada cosa que haya construido (§2.1).
 
 ### 2.3 Dónde se pone una avanzada
 
