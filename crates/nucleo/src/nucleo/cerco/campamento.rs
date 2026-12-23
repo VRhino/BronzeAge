@@ -16,6 +16,7 @@ impl Nucleo {
             Comando::RetirarDeCerco { heroe, cerco, escuadras } => self.retirar_de_cerco(t, p, *heroe, *cerco, escuadras),
             Comando::DepositarEnCerco { ejercito, cerco, recurso, cantidad } => self.depositar_en_cerco(t, p, *ejercito, *cerco, *recurso, *cantidad),
             Comando::RepostarEnCerco { heroe, cerco } => self.repostar_en_cerco(t, p, *heroe, *cerco),
+            Comando::AmpliarAlmacenDeCerco { heroe, cerco } => self.ampliar_almacen_de_cerco(t, p, *heroe, *cerco),
             _ => unreachable!("solo se llama con órdenes del campamento de cerco"),
         }
     }
@@ -122,10 +123,41 @@ impl Nucleo {
         if lleva == 0 {
             return Err(rechazo(rechazos::CERCO_NADA_QUE_DEPOSITAR, format!("la columna no lleva {}", recurso.nombre())));
         }
-        let metido = cantidad.min(lleva);
+        let sitio = self.sitio_en_cerco(self.cerco(cerco).expect("existe"), recurso);
+        if sitio == 0 {
+            return Err(rechazo(rechazos::CERCO_ALMACEN_LLENO, format!("en el almacén del campamento no cabe más {}", recurso.nombre())));
+        }
+        let metido = cantidad.min(lleva).min(sitio);
         self.quitar_de_columna(ejercito, &vec![(recurso, metido)]);
         *self.cerco_mut(cerco).expect("existe").almacen.entry(recurso).or_insert(0) += metido;
         self.tr.tocar(Clase::Ejercito, ejercito);
+        Ok(vec![])
+    }
+
+    pub fn sitio_en_cerco(&self, c: &Cerco, recurso: Recurso) -> Mil {
+        let tope = self.estado.reglas.economia.combate.cerco.tope_de_almacen(c.ampliaciones);
+        base::entero((tope - c.almacen.get(&recurso).copied().unwrap_or(0)).max(0))
+    }
+
+    fn ampliar_almacen_de_cerco(&mut self, t: Instante, p: &Peticion, heroe: u64, cerco: u64) -> Result<Vec<u64>, Respuesta> {
+        let v = self.estado.version;
+        let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
+        self.autorizar_heroe(p, heroe, false)?;
+        self.exigir_mando(heroe, self.cerco_o_rechazo(cerco)?)?;
+        self.columna_en_cerco(p, t, heroe, cerco)?;
+        let c = self.cerco(cerco).expect("existe");
+        let Some(coste) = self.estado.reglas.economia.combate.cerco.almacen_ampliaciones.get(usize::from(c.ampliaciones)).map(|a| a.coste.clone()) else {
+            return Err(rechazo(rechazos::CERCO_ALMACEN_AL_MAXIMO, "el almacén del campamento ya no se amplía más"));
+        };
+        if coste.iter().any(|(r, n)| c.almacen.get(r).copied().unwrap_or(0) < *n) {
+            return Err(rechazo(rechazos::CERCO_SIN_MATERIALES, "el almacén del campamento no tiene la madera y la piedra que cuesta ampliarlo"));
+        }
+        let c = self.cerco_mut(cerco).expect("existe");
+        for (r, n) in coste {
+            *c.almacen.get_mut(&r).expect("tiene lo que cuesta") -= n;
+        }
+        c.almacen.retain(|_, n| *n > 0);
+        c.ampliaciones += 1;
         Ok(vec![])
     }
 

@@ -2025,4 +2025,13 @@ message Cerco {
   sint64 consumo_por_minuto = 19;
   optional int64 sin_viveres_desde_ms = 20;
   repeated string guarnicion_ids = 21;
+  uint32 ampliaciones_de_almacen = 22;
+  optional OpcionesDeFin opciones_de_fin = 23;
+}
+
+message OpcionesDeFin {
+  sint64 oro = 1;
+  Cantidades saqueo = 2;
+  optional string sin_vasallaje = 3;
+  Cantidades tributo_maximo_por_minuto = 4;
 }

@@ -2,11 +2,12 @@ use super::*;
 use crate::comando::FinDeAsalto;
 use crate::estado_cercos::Eleccion;
 use asentamiento::datos::por;
+use asentamiento::recurso::TODOS;
 use asentamiento::Recurso;
 use base::Mil;
 use comercio::reputacion::Suceso;
+use militar::Carga as Mercancia;
 use politica::relaciones::{TipoRelacion, Tributo};
-use std::collections::BTreeMap;
 
 const MOTIVO_SIN_CASTIGO: i64 = 1;
 const MOTIVO_ASALTO_PERDIDO: i64 = 3;
@@ -14,6 +15,13 @@ const MOTIVO_NO_PRESENTADO: i64 = 4;
 const MOTIVO_QUEDARSELA: i64 = 5;
 const MOTIVO_SAQUEARLA: i64 = 6;
 const MOTIVO_VASALLA: i64 = 7;
+
+pub struct OpcionesDeFin {
+    pub oro: Mil,
+    pub saqueo: Mercancia,
+    pub sin_vasallaje: Option<&'static str>,
+    pub tributo_maximo: Mercancia,
+}
 
 impl Nucleo {
     pub(super) fn ejecutar_finales(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
@@ -34,17 +42,15 @@ impl Nucleo {
             FinDeAsalto::Saquearla => self.saquearla(t, cerco),
             FinDeAsalto::Vasalla => {
                 let defensor = c.defensor;
-                if self.estado.politica.relaciones.senora_de(defensor).is_some() {
-                    return Err(rechazo(rechazos::CERCO_VASALLAJE_IMPOSIBLE, "esa Facción ya es vasalla de otra"));
+                if let Some(codigo) = self.sin_vasallaje(c) {
+                    return Err(rechazo(codigo, "esa Facción ya es vasalla de otra o su capital es otra ciudad"));
                 }
                 let tributo = tributo.map(|(recurso, cantidad_por_minuto)| Tributo { recurso, cantidad_por_minuto });
                 if let Some(x) = tributo {
                     if x.cantidad_por_minuto < 0 {
                         return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "el tributo no puede ser negativo"));
                     }
-                    let i = x.recurso.indice();
-                    let producido: Mil = self.plazas_de(defensor).map(|a| a.economia.tendencia.produccion[i].max(a.economia.tendencia.producido[i])).sum();
-                    if x.cantidad_por_minuto > por(producido, self.estado.reglas.economia.combate.cerco.tributo_maximo) {
+                    if x.cantidad_por_minuto > self.tributo_maximo(defensor, x.recurso) {
                         return Err(rechazo(rechazos::CERCO_TRIBUTO_EXCESIVO, "el tributo pasa del máximo de lo que produce la vasalla"));
                     }
                 }
@@ -52,6 +58,41 @@ impl Nucleo {
             }
         }
         Ok(vec![])
+    }
+
+    fn sin_vasallaje(&self, c: &Cerco) -> Option<&'static str> {
+        if self.estado.politica.relaciones.senora_de(c.defensor).is_some() {
+            Some(rechazos::CERCO_VASALLAJE_IMPOSIBLE)
+        } else {
+            (self.capital_de(c.defensor) != Some(c.plaza)).then_some(rechazos::CERCO_NO_ES_LA_CAPITAL)
+        }
+    }
+
+    fn tributo_maximo(&self, vasalla: u32, recurso: Recurso) -> Mil {
+        let i = recurso.indice();
+        let producido: Mil = self.plazas_de(vasalla).map(|a| a.economia.tendencia.produccion[i].max(a.economia.tendencia.producido[i])).sum();
+        por(producido, self.estado.reglas.economia.combate.cerco.tributo_maximo)
+    }
+
+    fn saqueable(&self, plaza: u64) -> Mercancia {
+        let protegido = self.estado.reglas.economia.combate.cerco.saqueo_almacen_protegido;
+        let a = &self.estado.asentamientos[&plaza].economia.almacen;
+        TODOS.into_iter().filter(|&r| r != Recurso::Oro).map(|r| (r, a.cantidad(r) - por(a.capacidad(r), protegido))).filter(|&(_, n)| n > 0).collect()
+    }
+
+    pub fn opciones_de_fin(&self, c: &Cerco) -> Option<OpcionesDeFin> {
+        c.eleccion.as_ref()?;
+        let a = self.estado.asentamientos.get(&c.plaza).filter(|a| a.faccion == c.defensor)?;
+        let (columnas, heroes) = self.vencedores(c);
+        let r = &self.estado.reglas.economia;
+        let oro = if self.casas_de(&heroes).is_empty() { 0 } else { combate::conquista::oro_saqueable(&r.combate, &r.datos, &a.economia, self.ahora()) };
+        let sin_vasallaje = self.sin_vasallaje(c);
+        Some(OpcionesDeFin {
+            oro,
+            saqueo: self.reparto_en_columnas(&columnas, &self.saqueable(c.plaza)).1,
+            sin_vasallaje,
+            tributo_maximo: if sin_vasallaje.is_some() { Mercancia::new() } else { TODOS.into_iter().map(|r| (r, self.tributo_maximo(c.defensor, r))).filter(|&(_, n)| n > 0).collect() },
+        })
     }
 
     fn elige_el_final(&self, heroe: u64, atacante: u32, lider: u64) -> bool {
@@ -103,6 +144,8 @@ impl Nucleo {
         for id in vencidas {
             self.quedarsela(t, id);
         }
+        let eligiendo: Vec<u64> = self.cercos_de(plaza).filter(|c| c.eleccion.is_some()).map(|c| c.id).collect();
+        self.tr.tocar_todos(Clase::Cerco, eligiendo);
     }
 
     pub fn abrir_eleccion(&mut self, t: Instante, cerco: u64, columnas: Vec<u64>, lucharon: Vec<(u64, Vec<u64>)>) {
@@ -156,10 +199,7 @@ impl Nucleo {
         let c = self.estado.cercos.cercos[&id].clone();
         let (columnas, heroes) = self.vencedores(&c);
         self.saquear_oro(t, c.plaza, &heroes);
-        let protegido = self.estado.reglas.economia.combate.cerco.saqueo_almacen_protegido;
-        let a = &self.estado.asentamientos[&c.plaza].economia.almacen;
-        let sobrante: BTreeMap<Recurso, Mil> = asentamiento::recurso::TODOS.into_iter().filter(|&r| r != Recurso::Oro).map(|r| (r, a.cantidad(r) - por(a.capacidad(r), protegido))).filter(|&(_, n)| n > 0).collect();
-        let cogido = self.repartir_en_columnas(&columnas, &sobrante);
+        let cogido = self.repartir_en_columnas(&columnas, &self.saqueable(c.plaza));
         let a = &mut self.estado.asentamientos.get_mut(&c.plaza).expect("existe").economia.almacen;
         for (&r, &n) in &cogido {
             a.quitar(r, n);

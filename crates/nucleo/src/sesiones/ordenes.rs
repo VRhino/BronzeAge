@@ -664,6 +664,7 @@ impl Ctx<'_> {
                 faccion: self.faccion(&o.faccion_id)?,
                 hora: u8::try_from(o.hora).map_or_else(|_| self.forma(format!("hora fuera de rango: {}", o.hora)), Ok)?,
             },
+            Cuerpo::AmpliarAlmacenDeCerco(o) => Comando::AmpliarAlmacenDeCerco { heroe: self.heroe(&o.heroe_id)?, cerco: self.cerco(&o.cerco_id)? },
             Cuerpo::ElegirFinDeCerco(o) => {
                 let fin = match o.fin() {
                     pb::FinDeAsalto::FinQuedarsela => FinDeAsalto::Quedarsela,

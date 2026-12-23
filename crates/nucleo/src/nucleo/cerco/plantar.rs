@@ -21,6 +21,13 @@ impl Nucleo {
         self.faccion(faccion).is_some_and(|f| f.rey == Some(heroe)) || self.plazas_de(faccion).any(|a| a.cargos.es_titular(politica::Cargo::General, heroe))
     }
 
+    pub(super) fn exigir_mando(&self, heroe: u64, c: &Cerco) -> Result<(), Respuesta> {
+        if self.heroe(heroe).and_then(|h| h.faccion) != Some(c.atacante) || (c.lider != heroe && !self.manda_cercos(heroe, c.atacante)) {
+            return Err(Respuesta::rechazo(rechazos::CERCO_SOLO_REY_O_GENERAL, "eso es del Rey, de un General o del Líder que plantó el cerco", self.estado.version));
+        }
+        Ok(())
+    }
+
     fn plantar_cerco(&mut self, t: Instante, p: &Peticion, heroe: u64, plaza: u64, declara_guerra: bool) -> Result<Vec<u64>, Respuesta> {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
@@ -94,6 +101,7 @@ impl Nucleo {
             pagado: coste.clone(),
             dotacion,
             almacen: BTreeMap::new(),
+            ampliaciones: 0,
             sin_viveres_desde: None,
             ultima_salida_ganada: None,
             cita: None,
@@ -120,10 +128,8 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
         let c = self.cerco_o_rechazo(cerco)?;
-        let (atacante, lider, en_asalto, citado) = (c.atacante, c.lider, !c.libre(), c.cita.is_some());
-        if self.heroe(heroe).and_then(|h| h.faccion) != Some(atacante) || (lider != heroe && !self.manda_cercos(heroe, atacante)) {
-            return Err(rechazo(rechazos::CERCO_SOLO_REY_O_GENERAL, "solo el Rey, un General o el Líder que lo plantó levanta el cerco"));
-        }
+        let (en_asalto, citado) = (!c.libre(), c.cita.is_some());
+        self.exigir_mando(heroe, c)?;
         self.columna_en_cerco(p, t, heroe, cerco)?;
         if en_asalto {
             return Err(rechazo(rechazos::CERCO_EN_ASALTO, "el asalto está en curso o por elegir su fin"));

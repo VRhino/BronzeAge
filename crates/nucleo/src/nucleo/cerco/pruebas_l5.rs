@@ -51,6 +51,10 @@ fn elegir_el_final(e: &mut Esc, cuenta: &str, cerco: u64, fin: FinDeAsalto, trib
     e.pedir(cuenta, Comando::ElegirFinDeCerco { heroe, cerco, fin, tributo })
 }
 
+fn que_daria(e: &Esc, cerco: u64) -> finales::OpcionesDeFin {
+    e.n.opciones_de_fin(e.n.cerco(cerco).unwrap()).expect("hay elección")
+}
+
 fn rechazada(r: &Respuesta, codigo: &str) {
     assert!(matches!(&r.resultado, Resultado::Rechazada { codigo: c, .. } if *c == codigo), "{r:?}");
 }
@@ -169,6 +173,8 @@ fn hacerla_vasalla_acaba_la_guerra_y_no_se_rebela_en_siete_dias() {
     (t.produccion[trigo], t.producido[trigo]) = (50_000, 0);
     let (id, _) = ganado(&mut e, |_| {});
     let tendencia = e.n.estado().asentamientos[&plaza].economia.tendencia.produccion[trigo];
+    let o = que_daria(&e, id);
+    assert_eq!((o.sin_vasallaje, o.tributo_maximo[&Recurso::Trigo]), (None, tendencia / 10));
     rechazada(&elegir_el_final(&mut e, "ana", id, FinDeAsalto::Vasalla, Some((Recurso::Trigo, tendencia / 10 + 1))), rechazos::CERCO_TRIBUTO_EXCESIVO);
     let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Vasalla, Some((Recurso::Trigo, tendencia / 10)));
     assert!(r.aceptada(), "{r:?}");
@@ -189,7 +195,29 @@ fn una_vasalla_de_otra_no_se_puede_hacer_vasalla() {
     let t = e.n.ahora();
     e.n.fijar_relacion(t, 3, DEFENSOR, Some(crate::estado_militar::Relacion::Vasallaje)).unwrap();
     let (id, _) = ganado(&mut e, |_| {});
+    let o = que_daria(&e, id);
+    assert_eq!((o.sin_vasallaje, o.tributo_maximo.len()), (Some(rechazos::CERCO_VASALLAJE_IMPOSIBLE), 0));
     rechazada(&elegir_el_final(&mut e, "ana", id, FinDeAsalto::Vasalla, None), rechazos::CERCO_VASALLAJE_IMPOSIBLE);
+}
+
+#[test]
+fn solo_la_capital_hace_vasalla_a_su_faccion() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let plaza = e.plaza;
+    let (vieja, _) = e.fundar(m, "cid", 3);
+    let desde = e.n.estado().asentamientos[&plaza].de_la_faccion_desde;
+    let a = e.n.estado.asentamientos.get_mut(&vieja).unwrap();
+    (a.faccion, a.de_la_faccion_desde) = (DEFENSOR, desde - 1);
+    e.n.cambiar_plaza_de_faccion(vieja, 3, Some(DEFENSOR));
+    assert_eq!(e.n.capital_de(DEFENSOR), Some(vieja));
+    let (id, _) = ganado(&mut e, |_| {});
+    assert_eq!(que_daria(&e, id).sin_vasallaje, Some(rechazos::CERCO_NO_ES_LA_CAPITAL));
+    rechazada(&elegir_el_final(&mut e, "ana", id, FinDeAsalto::Vasalla, None), rechazos::CERCO_NO_ES_LA_CAPITAL);
+    e.n.estado.asentamientos.get_mut(&vieja).unwrap().de_la_faccion_desde = desde + 1;
+    assert_eq!(que_daria(&e, id).sin_vasallaje, None);
+    let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Vasalla, None);
+    assert!(r.aceptada(), "{r:?}");
 }
 
 #[test]
@@ -367,6 +395,8 @@ fn saquear_se_lleva_el_treinta_por_ciento_del_oro_y_lo_que_pasa_de_la_mitad_de_c
     assert!(robable > 0);
     let carga = |e: &Esc, r| e.n.ejercito(columna).unwrap().columna.carga.get(&r).copied().unwrap_or(0);
     let antes = llenos.map(|r| carga(&e, r));
+    let o = que_daria(&e, id);
+    assert_eq!((o.oro, o.saqueo), (robable * 3 / 10, llenos.map(|r| (r, 5_000)).into()), "lo que se enseña antes de elegir es lo que se lleva");
     let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Saquearla, None);
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(oro - hay(&e, Recurso::Oro), robable * 3 / 10);

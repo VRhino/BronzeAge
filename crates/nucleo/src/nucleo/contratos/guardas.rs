@@ -113,6 +113,7 @@ impl Nucleo {
             | Comando::GuarnecerCerco { .. }
             | Comando::RepostarEnCerco { .. }
             | Comando::DepositarEnCerco { .. }
+            | Comando::AmpliarAlmacenDeCerco { .. }
             | Comando::FijarHoraDeAsalto { .. }
             | Comando::ElegirFinDeCerco { .. }
             | Comando::AceptarMision { .. }

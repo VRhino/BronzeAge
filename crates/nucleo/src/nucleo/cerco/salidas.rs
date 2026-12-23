@@ -93,12 +93,10 @@ impl Nucleo {
     }
 
     pub(in crate::nucleo) fn guardar_en_campamento(&mut self, cerco: u64, botin: &Mercancia) {
-        if botin.is_empty() {
-            return;
-        }
-        if let Some(c) = self.cerco_mut(cerco) {
-            for (&r, &n) in botin {
-                *c.almacen.entry(r).or_insert(0) += n;
+        for (&r, &n) in botin {
+            let cabe = n.min(self.cerco(cerco).map_or(0, |c| self.sitio_en_cerco(c, r)));
+            if cabe > 0 {
+                *self.cerco_mut(cerco).expect("existe").almacen.entry(r).or_insert(0) += cabe;
             }
         }
     }

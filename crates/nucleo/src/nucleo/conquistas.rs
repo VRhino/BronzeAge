@@ -20,6 +20,17 @@ impl Nucleo {
         self.estado.asentamientos.get(&plaza)?.ocupada_hasta
     }
 
+    pub(super) fn casas_de(&self, heroes: &[u64]) -> Vec<u64> {
+        heroes
+            .iter()
+            .filter_map(|&h| match self.heroe(h)?.heroe.residencia {
+                Some(Residencia::Asentamiento(casa)) => Some(u64::from(casa)),
+                _ => None,
+            })
+            .filter(|casa| self.estado.asentamientos.contains_key(casa))
+            .collect()
+    }
+
     pub(super) fn saquear_oro(&mut self, t: Instante, plaza: u64, atacantes: &[u64]) {
         if atacantes.is_empty() {
             return;
@@ -30,14 +41,7 @@ impl Nucleo {
             return;
         }
         self.tr.tocar(Clase::Asentamiento, plaza);
-        let casas: Vec<u64> = atacantes
-            .iter()
-            .filter_map(|&h| match self.heroe(h)?.heroe.residencia {
-                Some(Residencia::Asentamiento(casa)) => Some(u64::from(casa)),
-                _ => None,
-            })
-            .filter(|casa| self.estado.asentamientos.contains_key(casa))
-            .collect();
+        let casas = self.casas_de(atacantes);
         if casas.is_empty() {
             return;
         }

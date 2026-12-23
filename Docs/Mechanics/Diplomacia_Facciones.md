@@ -658,6 +658,7 @@ Queda **una `RelacionPolitica` por Facción alcanzada**, todas con el mismo cont
 
 ### 5.5b Vasallaje por asalto (2026-12-22)
 Uno de los tres finales de un asalto ganado (`ElegirFinDeCerco` con `fin: Vasalla`; los finales y quién elige, en [`Cerco.md`](Cerco.md)). No pasa por las propuestas de §5.3 ni mira la reputación ni el tope de alianzas.
+- Pide haber ganado la **capital** de la defensora (`capital_de`, §3.7; decisión del autor, 2026-12-23): con otra ciudad se rechaza (`cerco.no_es_la_capital`).
 - Si la defensora ya es vasalla de alguien, se rechaza (`cerco.vasallaje_imposible`).
 - El tributo lo pone quien gana. Negativo: `cantidad_no_positiva`. Por encima de `CERCO.tributoMaximo` veces la producción por minuto de las plazas de la defensora: `cerco.tributo_excesivo`. Sin tributo, el de por defecto.
 - Se acaba la relación activa del par (la guerra) y nace el vasallaje atacante (señora) → defensora.

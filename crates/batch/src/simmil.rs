@@ -1198,6 +1198,12 @@ impl Sim<'_> {
         let mut pedido = coste.clone();
         pedido.iter_mut().filter(|x| x.0 == Recurso::Madera).for_each(|x| x.1 += brecha);
         pedido.sort_by_key(|x| x.0 != Recurso::Oro);
+        for (recurso, cantidad) in self.coste_de_ampliar(0) {
+            match pedido.iter_mut().find(|x| x.0 == recurso) {
+                Some(x) => x.1 += cantidad,
+                None => pedido.push((recurso, cantidad)),
+            }
+        }
         pedido.push((Recurso::Trigo, TRIGO_DE_CERCO));
         let (heroe, escuadras) = (self.bots[i].heroe, self.del_campamento(i));
         let carga = self.cabe(p, &pedido, self.libre_en_el_carro(i));
@@ -1254,7 +1260,10 @@ impl Sim<'_> {
         if let Some(e) = esperado {
             self.pol_tras_guerra_obligada(version, Some(e));
         }
-        for recurso in [Recurso::Trigo, Recurso::Madera] {
+        for recurso in [Recurso::Madera, Recurso::Piedra, Recurso::Trigo] {
+            if recurso == Recurso::Trigo && self.puede_ampliar(cerco) {
+                self.suya(t, i, "AmpliarAlmacenDeCerco", Comando::AmpliarAlmacenDeCerco { heroe, cerco });
+            }
             let cantidad = self.lo_que_lleva(c, recurso);
             if cantidad > 0 {
                 self.suya(t, i, "DepositarEnCerco", Comando::DepositarEnCerco { ejercito: c, cerco, recurso, cantidad });
@@ -1262,10 +1271,21 @@ impl Sim<'_> {
         }
     }
 
+    fn coste_de_ampliar(&self, ampliaciones: u8) -> Vec<(Recurso, i64)> {
+        self.n.estado().reglas.economia.combate.cerco.almacen_ampliaciones.get(usize::from(ampliaciones)).map(|a| a.coste.clone()).unwrap_or_default()
+    }
+
+    fn puede_ampliar(&self, cerco: u64) -> bool {
+        let Some(c) = self.n.cerco(cerco) else { return false };
+        let coste = self.coste_de_ampliar(c.ampliaciones);
+        !coste.is_empty() && coste.iter().all(|(r, q)| c.almacen.get(r).is_some_and(|hay| hay >= q))
+    }
+
     fn trigo_que_falta(&self, t: Instante, c: &Cerco) -> i64 {
         let hasta = c.cita.map_or(c.primera_hora.max(t), |x| x.en) + MARGEN_DE_VIVERES_H * HORA;
         let en_camino: i64 = self.bots.iter().filter(|b| b.tarea == Tarea::Ir(Meta::Abastecer(c.id))).filter_map(|b| self.n.estado().ejercito_de_heroe(b.heroe)).map(|x| self.lo_que_lleva(x, Recurso::Trigo)).sum();
-        self.n.consumo_de_cerco(c) * ((hasta - t) / MIN) - c.almacen.get(&Recurso::Trigo).copied().unwrap_or(0) - en_camino
+        let tope = self.n.estado().reglas.economia.combate.cerco.tope_de_almacen(c.ampliaciones);
+        (self.n.consumo_de_cerco(c) * ((hasta - t) / MIN)).min(tope) - c.almacen.get(&Recurso::Trigo).copied().unwrap_or(0) - en_camino
     }
 
     fn abastecer(&mut self, t: Instante, i: usize, p: u64) -> bool {

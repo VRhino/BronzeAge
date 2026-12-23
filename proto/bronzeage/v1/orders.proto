@@ -1914,6 +1914,7 @@ message Orden {
     OrdenFijarHoraDeAsalto fijar_hora_de_asalto = 283;
     OrdenElegirFinDeCerco elegir_fin_de_cerco = 284;
     OrdenRepararBrecha reparar_brecha = 285;
+    OrdenAmpliarAlmacenDeCerco ampliar_almacen_de_cerco = 286;
   }
   reserved 146;
   reserved "aparcar_caravana";
@@ -1965,6 +1966,11 @@ message OrdenDepositarEnCerco {
   string cerco_id = 2;
   string recurso = 3;
   sint64 cantidad = 4;
+}
+
+message OrdenAmpliarAlmacenDeCerco {
+  string heroe_id = 1;
+  string cerco_id = 2;
 }
 
 message OrdenFijarHoraDeAsalto {

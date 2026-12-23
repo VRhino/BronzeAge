@@ -84,7 +84,7 @@ Lo planta el **Líder de un ejército** a la puerta de una ciudad enemiga, si ad
 - con un Líder herido, o con un héroe en el ejército al que el campamento no admite.
 
 ### El campamento de cerco
-Es un lugar del mapa junto a la ciudad, donde se entra como en una avanzada. Tiene almacén (se deposita lo que traen los carros y el ejército reposta de él) y guarnición (se deja y se recoge tropa). Entra la Facción atacante; otras, solo si su Rey **admite otras en sus ataques** (2.2) y no son amigas del defensor. Quien está desconectado no cuenta dentro (1.10.6). Come `CERCO.comidaDelCampamento` veces lo que una columna acampada. Sin víveres no abre brechas y su tropa deserta, pero sigue en pie; solo el que ya pasó su primera hora y **espera turno** se levanta tras `CERCO.hambreEsperandoTurnoMinutos` sin víveres. El cerco no cierra la puerta de la ciudad: sus dueños pueden entrar a defenderla con las reglas de siempre.
+Es un lugar del mapa junto a la ciudad, donde se entra como en una avanzada. Tiene almacén (se deposita lo que traen los carros y el ejército reposta de él), con un **tope por recurso** (2026-12-23): `CERCO.almacenInicial` al plantar. El Rey, un General o el Líder que plantó lo **amplía** hasta un máximo pagando la madera y la piedra de cada `CERCO.almacenAmpliaciones` con lo guardado en el propio campamento; es al momento y no se devuelve. Tiene también guarnición (se deja y se recoge tropa). Entra la Facción atacante; otras, solo si su Rey **admite otras en sus ataques** (2.2) y no son amigas del defensor. Quien está desconectado no cuenta dentro (1.10.6). Come `CERCO.comidaDelCampamento` veces lo que una columna acampada. Sin víveres no abre brechas y su tropa deserta, pero sigue en pie; solo el que ya pasó su primera hora y **espera turno** se levanta tras `CERCO.hambreEsperandoTurnoMinutos` sin víveres. El cerco no cierra la puerta de la ciudad: sus dueños pueden entrar a defenderla con las reglas de siempre.
 
 ### Cuándo es el asalto: el turno
 La **primera hora** de un cerco es la primera hora de asalto del defensor pasado `CERCO.avisoMinimoMinutos` desde que se planta. Cada Facción defensora sufre **como mucho un asalto al día**, sea cual sea la ciudad. El turno se cierra `CERCO.cierreDeTurnoMinutos` antes, con aviso a todos: el defensor sabe quién viene y a dónde. Si varios cercos compiten:
@@ -110,7 +110,9 @@ La convocatoria se abre `CERCO.convocatoriaMinutos` antes de la hora. Atacan qui
 |---|---|
 | **Quedársela** | La conquista (5.12.9, 5.15.5); lo del campamento pasa al almacén de la ciudad |
 | **Saquearla** | Se lleva el oro como en una conquista y, del resto, lo que pase de `CERCO.fraccionAlmacenProtegido` de cada almacén y le quepa en los carros. La ciudad sigue siendo de su dueño y descansa |
-| **Hacer vasalla a la Facción** | Nace el vasallaje y acaba la guerra entre las dos, con un tributo de hasta `CERCO.tributoMaximo` de lo que la vasalla produce de un recurso. No puede rebelarse durante `CERCO.sinRebelionMinutos`. No se ofrece si ya es vasalla de otra |
+| **Hacer vasalla a la Facción** | Solo si la ciudad ganada es su **capital** (2026-12-23). Nace el vasallaje y acaba la guerra entre las dos, con un tributo de hasta `CERCO.tributoMaximo` de lo que la vasalla produce de un recurso. No puede rebelarse durante `CERCO.sinRebelionMinutos`. No se ofrece si ya es vasalla de otra |
+
+Antes de elegir, quien elige ve lo que daría cada opción: el oro, lo que cabría en los carros y el tributo máximo.
 
 **Si el atacante pierde**, pierde el campamento: `CERCO.fraccionBotinDelDefensor` de lo que guardaba pasa a la ciudad y el resto se destruye; no puede cercarla en `CERCO.vetoMinutos`. **Si no se presenta**, lo mismo y además `CERCO.noPresentarseReputacion` de reputación. **Retirarse** (Rey, General o el Líder que plantó) antes de cerrarse el turno devuelve `CERCO.fraccionReembolso` del coste y lo guardado, sin castigo; después cuenta como no presentarse.
 

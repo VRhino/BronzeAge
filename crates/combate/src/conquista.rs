@@ -6,7 +6,7 @@ use asentamiento::edificio::Estado;
 use asentamiento::recintos;
 use asentamiento::recurso::N;
 use asentamiento::Recurso;
-use base::{Instante, Mil};
+use base::{entero, Instante, Mil};
 use militar::escuadra::Contenedor;
 use militar::heroe::{Heroe, Residencia};
 use militar::{AsentamientoId, CampamentoId, ColumnaId, EscuadraId, HeroeId};
@@ -73,11 +73,16 @@ pub fn aplicar_conquista(r: &Reglas, economia: &asentamiento::Reglas, a: &mut As
     }
 }
 
-pub fn saquear_oro(r: &Reglas, economia: &asentamiento::Reglas, a: &mut Asentamiento, ahora: Instante) -> Mil {
+pub fn oro_saqueable(r: &Reglas, economia: &asentamiento::Reglas, a: &Asentamiento, ahora: Instante) -> Mil {
     if a.tesoro_sin_saqueo_hasta.is_some_and(|h| ahora < h) {
         return 0;
     }
-    let robado = a.almacen.quitar(Recurso::Oro, por(a.oro_robable(economia), r.ocupacion.saqueo_oro));
+    entero(por(a.oro_robable(economia), r.ocupacion.saqueo_oro))
+}
+
+pub fn saquear_oro(r: &Reglas, economia: &asentamiento::Reglas, a: &mut Asentamiento, ahora: Instante) -> Mil {
+    let botin = oro_saqueable(r, economia, a, ahora);
+    let robado = a.almacen.quitar(Recurso::Oro, botin);
     if robado > 0 {
         a.tesoro_sin_saqueo_hasta = Some(ahora + r.ocupacion.tesoro_sin_saqueo);
     }

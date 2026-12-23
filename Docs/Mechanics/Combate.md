@@ -190,7 +190,7 @@ Validaciones (`validarAtaqueAColumna`, compartidas con la apertura de batalla Un
 - **Batalla:** `BATALLA.capacidad.asedio` héroes por bando. Dura `CERCO.duracionSinMurallaMinutos` sin recinto en pie y `CERCO.duracionConMurallaMinutos` con él.
 - **Fases:** una sola. Una ciudad de nivel 5 tiene dos, Murallas e Interior, en dos días y a la misma hora. La segunda solo se juega si el atacante gana la primera.
 - **Quién:** atacan los de dentro del campamento; defienden la guarnición y quien esté dentro de la ciudad (§3.2). Fuera quien cambió de Facción después de plantarse el cerco.
-- **Fin:** si gana el atacante, elige entre quedársela, saquearla o hacer vasalla a la Facción. Ganar ya no conquista por sí solo. Si pierde o no se presenta, pierde el campamento ([`Cerco.md`](Cerco.md) §3.8).
+- **Fin:** si gana el atacante, elige entre quedársela, saquearla o, si es la capital, hacer vasalla a la Facción. Ganar ya no conquista por sí solo. Si pierde o no se presenta, pierde el campamento ([`Cerco.md`](Cerco.md) §3.8).
 
 Con números (`Nucleo::resolver_asalto_con_numeros`), a la hora atacan todos los héroes de dentro del campamento, sin unirse:
 

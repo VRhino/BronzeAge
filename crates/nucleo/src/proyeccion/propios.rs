@@ -1279,6 +1279,13 @@ pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool) -> pb::Cerco {
         consumo_por_minuto: n.consumo_de_cerco(c),
         sin_viveres_desde_ms: c.sin_viveres_desde,
         guarnicion_ids: n.guarnicion_de_jugadores_de_cerco(c.id).iter().map(|s| ids::escuadra(s.id)).collect(),
+        ampliaciones_de_almacen: u32::from(c.ampliaciones),
+        opciones_de_fin: n.opciones_de_fin(c).map(|o| pb::OpcionesDeFin {
+            oro: o.oro,
+            saqueo: Some(cantidades(o.saqueo)),
+            sin_vasallaje: o.sin_vasallaje.map(Into::into),
+            tributo_maximo_por_minuto: Some(cantidades(o.tributo_maximo)),
+        }),
         ..publico
     }
 }

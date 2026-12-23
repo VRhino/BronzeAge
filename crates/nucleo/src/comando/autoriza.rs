@@ -253,6 +253,7 @@ impl Comando {
             | Comando::GuarnecerCerco { .. }
             | Comando::RetirarDeCerco { .. }
             | Comando::RepostarEnCerco { .. }
+            | Comando::AmpliarAlmacenDeCerco { .. }
             | Comando::ElegirFinDeCerco { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. }
             | Comando::AsignarEmbajador { .. }
@@ -501,6 +502,7 @@ impl Comando {
             | Comando::GuarnecerCerco { heroe, cerco, .. }
             | Comando::RetirarDeCerco { heroe, cerco, .. }
             | Comando::RepostarEnCerco { heroe, cerco }
+            | Comando::AmpliarAlmacenDeCerco { heroe, cerco }
             | Comando::ElegirFinDeCerco { heroe, cerco, .. } => {
                 i.heroes.push(*heroe);
                 i.cercos.push(*cerco);

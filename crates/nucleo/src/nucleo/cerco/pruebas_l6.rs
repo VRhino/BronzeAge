@@ -65,6 +65,27 @@ fn el_almacen_el_consumo_y_la_guarnicion_solo_los_ve_el_atacante_y_quien_esta_de
 }
 
 #[test]
+fn lo_que_daria_cada_final_lo_ve_solo_el_atacante_y_se_rehace_cada_minuto_mientras_elige() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let (suyo, defensor) = (e.lider, columna(&mut e, "def", DEFENSOR, 4_000));
+    let id = e.con_cerco(|c| c.ampliaciones = 1);
+    let c = como(&e, suyo, id);
+    assert_eq!((c.ampliaciones_de_almacen, c.opciones_de_fin), (1, None), "sin elección no hay nada que enseñar");
+    let (t, mia, plaza) = (e.n.ahora(), e.n.heroe(suyo).unwrap().columna.unwrap(), e.plaza);
+    e.n.abrir_eleccion(t, id, vec![mia], vec![]);
+    e.n.cerrar_version(t, false);
+    let o = como(&e, suyo, id).opciones_de_fin.expect("elige");
+    assert_eq!((o.sin_vasallaje, o.saqueo.is_some(), o.tributo_maximo_por_minuto.is_some()), (None, true, true));
+    let c = como(&e, defensor, id);
+    assert_eq!((c.ampliaciones_de_almacen, c.opciones_de_fin), (0, None));
+    let antes = e.n.version_de(Clase::Cerco, id);
+    e.n.mirar_elecciones(plaza, t);
+    e.n.cerrar_version(t, false);
+    assert!(e.n.version_de(Clase::Cerco, id) > antes);
+}
+
+#[test]
 fn el_cerco_llega_a_las_dos_facciones_y_desaparece_al_acabar() {
     let m = con_mundo!();
     let mut e = montar(m);
