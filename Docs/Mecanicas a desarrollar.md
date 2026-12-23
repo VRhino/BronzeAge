@@ -393,3 +393,7 @@ Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Redunda
 ## 98. El cerco, segunda parte (2026-12-23)
 
 Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md`](Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md). Arrasar sustituye a saquear, quien pierde su ciudad tiene 7 días para reconquistarla con ventaja, la espera del turno suma sin tope, el campamento tiene tablón de encargos y clasificación, y atacar a un jugador neutral deja de declarar la guerra. Es la primera tanda del rediseño del 2026-12-23. **Pide partida nueva.**
+
+## 99. Fronteras según el terreno y visión desde lo construido (2026-12-23)
+
+Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Fronteras_Y_Vision.md`](Disenos_Por_Implementar/Fronteras_Y_Vision.md). La tierra es de quien mejor llega por el terreno, las ciudades de una Facción se la reparten, las avanzadas muerden tierra ajena sin guerra, los pueblos y aldeas sujetan la suya, y la visión sale de lo construido en vez de toda la zona. **Pide partida nueva.**
