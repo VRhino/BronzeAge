@@ -38,6 +38,7 @@ impl Nucleo {
     }
 
     pub(in crate::nucleo) fn tras_batalla(&mut self, t: Instante, d: &Desenlace) {
+        self.medir_batalla(d);
         self.renombre_tras_batalla(t, d);
         self.mando_de_batalla(t, d);
         self.cumplir_ordenes_tras_batalla(t, d);

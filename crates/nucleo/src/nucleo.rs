@@ -14,7 +14,8 @@ use rutas::{Camino, Escritorio, Opciones, Peticion as PeticionRuta, Rutas};
 use servidor::RelojCompartido;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
-use std::io;
+use std::fs::File;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use std::sync::Arc;
@@ -75,6 +76,7 @@ mod sequito;
 mod taberna;
 mod logros;
 mod lugar;
+mod medidas;
 mod misiones;
 mod participacion;
 pub use participacion::Miembro;
@@ -109,11 +111,12 @@ pub struct Ajustes {
     pub latido_ms: i64,
     pub foto_cada: u64,
     pub auditar_cambios: bool,
+    pub medidas: bool,
 }
 
 impl Default for Ajustes {
     fn default() -> Self {
-        Self { retencion_cambios: 65_536, muestreo_ms: 0, latido_ms: 10_000, foto_cada: 1_000, auditar_cambios: cfg!(debug_assertions) && std::env::var_os("BRONZEAGE_AUDITAR_CAMBIOS").is_some() }
+        Self { retencion_cambios: 65_536, muestreo_ms: 0, latido_ms: 10_000, foto_cada: 1_000, auditar_cambios: cfg!(debug_assertions) && std::env::var_os("BRONZEAGE_AUDITAR_CAMBIOS").is_some(), medidas: false }
     }
 }
 
@@ -141,6 +144,7 @@ enum MsgFoto {
     Foto { secuencia: u64, instante: Instante, datos: Vec<u8>, confirmar: Option<mpsc::Sender<io::Result<()>>> },
     Esperar(mpsc::Sender<()>),
     Cronica(Vec<cronica::Apunte>),
+    Medidas(String),
     PedirCronica { pedir: contrato::v1::PedirCronica, version: u64, responder: cronica::Responder },
 }
 
@@ -167,7 +171,7 @@ struct Persistencia {
     ultimo_instante_log: Instante,
 }
 
-fn hilo_de_persistencia(fotos: Fotos, mut diario: Option<Diario>, rx: mpsc::Receiver<MsgFoto>) {
+fn hilo_de_persistencia(fotos: Fotos, mut diario: Option<Diario>, mut medidas: Option<File>, rx: mpsc::Receiver<MsgFoto>) {
     fn con(diario: &mut Option<Diario>, op: impl FnOnce(&mut Diario) -> io::Result<()>) -> bool {
         let Some(d) = diario else { return false };
         let Err(e) = op(d) else { return true };
@@ -180,6 +184,12 @@ fn hilo_de_persistencia(fotos: Fotos, mut diario: Option<Diario>, rx: mpsc::Rece
             match m {
                 MsgFoto::Cronica(lote) => {
                     con(&mut diario, |d| lote.iter().try_for_each(|(v, t, b)| d.anadir(*v, *t, b)));
+                }
+                MsgFoto::Medidas(lineas) => {
+                    if let Some(Err(e)) = medidas.as_mut().map(|f| f.write_all(lineas.as_bytes())) {
+                        eprintln!("nucleo: AVISO no se pueden escribir las medidas de la partida ({e}): no habrá más hasta reiniciar el servidor");
+                        medidas = None;
+                    }
                 }
                 MsgFoto::Foto { secuencia, instante, datos, confirmar } => {
                     let resultado = if con(&mut diario, Diario::sincronizar) {
@@ -251,6 +261,7 @@ pub struct Nucleo {
     motor_manda: bool,
     revelar_pendiente: std::collections::BTreeSet<u64>,
     cronica: Option<Vec<cronica::Apunte>>,
+    medidas: Option<medidas::Medidas>,
     pasos: Option<Vec<Paso>>,
 }
 
@@ -305,6 +316,7 @@ impl Nucleo {
             motor_manda: false,
             revelar_pendiente: self.revelar_pendiente.clone(),
             cronica: None,
+            medidas: None,
             pasos: None,
         };
         n.reconstruir_espacio();
@@ -396,6 +408,7 @@ impl Nucleo {
             n.agregar_generador(g);
         }
         n.cronica = (!almacen.solo_consulta()).then(Vec::new);
+        n.medidas = (n.ajustes.medidas && !almacen.solo_consulta()).then(Default::default);
         if rec.foto.is_none() {
             n.sembrar_el_mundo();
         }
@@ -427,10 +440,11 @@ impl Nucleo {
         }
         let (diario, avisos_cronica) = Diario::abrir(&dir.join(cronica::DIRECTORIO), config.max_segmento, version_foto)?;
         n.avisos.extend(avisos_cronica);
+        let medidas = n.medidas.is_some().then(|| File::options().create(true).append(true).open(dir.join(medidas::FICHERO))).transpose()?;
         let nuevo = !n.recuperado;
         let (fotos, rx) = mpsc::channel();
         let escritor = almacen.fotos();
-        let hilo = std::thread::Builder::new().name("nucleo-persistencia".into()).spawn(move || hilo_de_persistencia(escritor, Some(diario), rx))?;
+        let hilo = std::thread::Builder::new().name("nucleo-persistencia".into()).spawn(move || hilo_de_persistencia(escritor, Some(diario), medidas, rx))?;
         n.persist = Some(Persistencia { dir: dir.to_owned(), almacen, fotos, hilo: Some(hilo), pendiente: Vec::new(), desde_foto: repetidas, ultimo_instante_log: ultimo });
         if nuevo {
             n.registrar(n.estado.ahora, ENTRADA_INICIO, n.datos_de_inicio(n.estado.ahora));
@@ -490,6 +504,7 @@ impl Nucleo {
             motor_manda: false,
             revelar_pendiente: Default::default(),
             cronica: None,
+            medidas: None,
             pasos: None,
         };
         n.reconstruir_espacio();
@@ -747,6 +762,7 @@ impl Nucleo {
         self.tr.duenos_de_cedidas.clear();
         let cronica = self.cronica(&eventos);
         self.apuntar_cronica(v, &cronica);
+        self.apuntar_medidas(v, t, &eventos);
         eventos.extend(cronica);
         self.registro.push_back(CambioVersion { version: v, en: t, tocados, pertenencias, eventos });
         if self.registro.len() > self.ajustes.retencion_cambios {
@@ -943,6 +959,7 @@ impl Nucleo {
         if self.ajustes.auditar_cambios {
             self.causa_auditada = format!("la orden {:?}", p.comando);
         }
+        self.medir_orden(&p);
         let r = match p.version_esperada {
             Some(v) if self.estado.version > v => Respuesta::rechazo(
                 rechazos::VERSION_OBSOLETA,
@@ -953,6 +970,7 @@ impl Nucleo {
         };
         if r.resultado != Resultado::Aceptada {
             self.tr.tocados = Tocados::default();
+            self.olvidar_medida();
             self.aparicion_pendiente.clear();
             self.hechos_epicos.clear();
             self.revelar_pendiente.clear();
@@ -1555,6 +1573,7 @@ impl Nucleo {
 
     fn volcar_log(&mut self) {
         self.volcar_cronica();
+        self.volcar_medidas();
         let Some(p) = &mut self.persist else { return };
         if p.pendiente.is_empty() {
             return;

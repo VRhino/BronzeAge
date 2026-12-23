@@ -51,7 +51,7 @@ pub fn arranque_de(ruta: &Path, semilla: u64) -> io::Result<Artefacto> {
     let rutas = Arc::new(Rutas::desde_mundo(&m));
     let arranque = Arranque {
         reglas: Reglas::default(),
-        ajustes: Ajustes { muestreo_ms: 250, ..Ajustes::default() },
+        ajustes: Ajustes { muestreo_ms: 250, medidas: true, ..Ajustes::default() },
         semilla,
         inicio: 0,
         rutas,

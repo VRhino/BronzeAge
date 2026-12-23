@@ -214,6 +214,15 @@ Actualizar primero el motor y después el lanzador. Un motor antiguo no devuelve
   (`<partida>/cronica/`, `persistencia::Diario`), fuera de la foto y del hash. Las escribe por lotes el hilo de la persistencia (el de las fotos), siempre antes que la foto que las cubre; al arrancar
   se trunca a la versión de la foto y la repetición del log las vuelve a escribir. Si el diario falta habiendo foto (`Aviso::DiarioPerdido`) lo anterior no se recompone sin repetir desde el
   principio; si no se puede escribir, el hilo deja de hacer fotos (al reiniciar se vuelve a una anterior y la repetición rehace lo que falte; sin huecos en la crónica, decisión del autor confirmada el 2026-11-29) y avisa en el registro del servidor de que hay que reiniciarlo. Detalle en `Docs/Mechanics/Tecnologia_Aedas.md` §8.
+- **Las medidas de la partida, aparte** (2026-12-23, pedido del autor para la prueba del cerco): el registro de órdenes se compacta tras cada foto, así que lo que hace falta para saber cómo juega la
+  gente se apunta en `<partida>/mundo/medidas.jsonl`, una línea JSON por versión que traiga algo de esto: la orden de un jugador (nombre de la orden, héroe, Facción, residencia, si tiene cargo y a qué
+  cerco o plaza cercada ayuda; nunca los argumentos ni la cuenta), los héroes de cada bando de una batalla y los hechos de `heroe.creado`, `mision.cumplida`, `mercado.`, `cerco.`, `batalla.aplicada` y
+  `combate.asedio_*`. Las órdenes de los bots no se apuntan. Queda fuera de la foto y del hash, no se compacta y va en los respaldos. Lo escribe el hilo de la persistencia; si no puede, avisa y sigue sin
+  medir hasta reiniciar. Tras un corte la repetición del registro vuelve a escribir las mismas versiones: quien lo lea se queda con la última copia. Lo enciende `Ajustes::medidas` (el servicio, siempre;
+  las pruebas y los demás usos del núcleo, no). `node scripts/medidas.mjs <partida>/mundo` saca las diez medidas del análisis de diseño y marca con «OJO» las que pasan de su señal de alarma: ayuda en cada
+  cerco, jugadores por bando en los asaltos, sin mercenarios, cómo acaban los cercos, derrotados que siguen a los tres días, ciudadanos sin cargo que siguen a la semana, tiempo de juego hasta tener plaza, quién se va en cada
+  paso del tutorial (H14 a H18), quién vuelve al día siguiente, duración de la sesión y órdenes del Mercado con trato o caducadas. Una sesión acaba al desconectarse, o en la última orden si pasan dos
+  horas sin ninguna (un apagado del servidor no desconecta a nadie).
 
 ### Historial de formatos de la foto
 
