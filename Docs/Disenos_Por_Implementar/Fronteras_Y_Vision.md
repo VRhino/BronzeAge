@@ -19,7 +19,7 @@ Las fronteras dejan de ser arcos y rectas: siguen el terreno, avanzan y retroced
 ### 1.1 La base de la ciudad
 
 - El radio de hoy (`radioInicial`, crecimiento por edificio, `radioMaximoPorNivel`) deja de ser una distancia y pasa a ser una **cantidad de tierra**: sin vecinos ni agua, una ciudad de radio `r` tiene π·r².
-- Esa tierra es la que menos cuesta alcanzar andando desde la ciudad. El coste por unidad es `coste³ + 1,2 × bosque`, con `coste` y `bosque` del mundo, más 30 al cruzar un río. El agua no se pasa **(propuesto: las cifras)**.
+- Esa tierra es la que menos cuesta alcanzar andando desde la ciudad. El coste por unidad es `coste³ + 1,2 × bosque`, con `coste` y `bosque` del mundo, más 30 al cruzar un río. El agua no se pasa. El autor vio estas cifras en el mapa y las dio por buenas (2026-12-23).
 - El **alcance** de la ciudad es el coste de la última tierra que entra. Un punto se mide por su **proporción**: lo que cuesta llegar a él partido por el alcance. Hasta 1 está dentro.
 - La base solo crece, como hoy.
 
@@ -75,7 +75,23 @@ Además de lo de hoy (cupo por nivel, suelo, separación):
 - Donde llegaría la base de su ciudad si no tuviera rivales. Impide avanzar encadenando avanzadas.
 - A **8 u o más** de todo lo construido por otra Facción.
 
-### 2.4 El aviso
+### 2.4 Dónde se pone una aldea
+
+Los anillos de hoy se quedan, pero **se miden por el terreno, como la frontera, y no por distancia** (el autor, 2026-12-23: poder colocar aldeas es muy importante). Cada aldea va en la tierra que la ciudad gana con el primer nivel cuyo cupo llega a ella:
+
+| Aldea | Va en la tierra que la ciudad | Entre estas cantidades de tierra |
+|---|---|---|
+| 1.ª y 2.ª | tiene en el nivel 1 | Hasta π·30² |
+| 3.ª | gana en el nivel 2 | De π·30² a π·50² |
+| 4.ª | gana en el nivel 3 | De π·50² a π·70² |
+| 5.ª | gana en el nivel 4 | De π·70² a π·80² |
+| 6.ª | gana en el nivel 5 | De π·80² a π·90² |
+
+- La tierra se cuenta desde la que menos cuesta alcanzar (§1.1), sin rivales y con el techo de radio de cada nivel (`TERRITORIO.techos`).
+- Además ha de ser tierra de la ciudad en ese momento. Lo demás sigue como hoy: fertilidad, separaciones, orilla y ruta.
+- Por distancia, en la sierra parte del anillo caía en tierra que la ciudad no alcanza, y quedaba fuera tierra fértil que sí es suya.
+
+### 2.5 El aviso
 
 Al **empezar** una avanzada cuyo empuje alcanzará tierra de otra Facción, esa Facción recibe un aviso **solo si alguno de sus ojos ve la obra**. Si no la ve, se entera cuando se mueve la línea.
 
@@ -131,6 +147,7 @@ Cada avanzada ve 12 u más allá de lo que empuja. La atalaya ve menos que un ej
 
 - **Un ejército que llega.** La ciudad lo ve a 20 u: unos 40 segundos si viene a pie a 30 u por minuto. Hoy una de nivel 3 puede verlo a 70, más de dos minutos antes. Ese margen pasa a depender de las avanzadas.
 - **Bandidos en la zona ciega.** Un campamento de descontento resta orden desde que aparece, se vea o no. La ciudad avisa de que lo hay, **sin decir dónde**. Hoy el hecho lleva el punto y el cliente solo avisa si el campamento está a la vista. Los fundacionales nacen a 18 u o menos y se ven siempre.
+- **Caravanas.** El radio sin bandidos de las avanzadas (5, 7 y 10 u, [`Combate.md`](../Mechanics/Combate.md) §7.2) no cambia y sigue protegiendo a las de cualquier Facción (el autor, 2026-12-23). Los bandidos de fuera siguen sin actuar en la tierra de una ciudad, y ahora la avanzada la agranda.
 - **La ciudad vecina.** Hoy una ciudad grande ve en directo a sus vecinas. Quedará como recuerdo, salvo que otro ojo la alcance.
 
 ## 5. Lo que nunca puede pasar
@@ -149,7 +166,9 @@ Con un prototipo sobre el mundo acordado (`c52c4bc4`) y ciudades inventadas, col
 | Frontera exterior que corre junto a un río | 9 %, frente al 2,5 % de hoy |
 | Nodos por ciudad | 4,2, frente a 5,6 |
 | Tierra que gana una avanzada en un sitio normal | Atalaya 56 u², fuerte 188, ciudadela 344 |
-| Una ciudad de nivel 1 a la que la enemiga más cercana dedica todas sus avanzadas | Pierde un 10 % de mediana y un 31 % en el peor caso. Con varias enemigas a la vez no se ha probado |
+| Una ciudad de nivel 1 a la que la enemiga más cercana dedica todas sus avanzadas | Pierde un 10 % de mediana y un 31 % en el peor caso |
+| Una ciudad de nivel 3 en llano con tres enemigas de nivel 3 a unas 70 u | Pierde el 45 % sin avanzadas enemigas y el 64 % con tres ciudadelas de cada una |
+| Sitio para la última aldea de cada nivel, en 21 ciudades de ejemplo con rivales (105 casos) | Queda siempre. Por el terreno hay más que por distancia en 98; la mediana pasa de 1.633 a 1.975 u², y el caso más justo, de 14 a 25 |
 | Construcciones en suelo ajeno | 0 de 593, con una de cada cinco sin funcionar |
 | Provincia que se ve sin construir pensando en ello | 72 % a nivel 1, 63 % a nivel 2 y 55 % a nivel 3 |
 | La misma ciudad de nivel 3 con cuatro aldeas y tres atalayas | Ve el 59 % si están amontonadas y el 92 % si están repartidas |
@@ -167,6 +186,7 @@ Con un prototipo sobre el mundo acordado (`c52c4bc4`) y ciudades inventadas, col
 ## 7. Lo que cambia en el motor
 
 - **`territorio`**: `en_zona`, `zona` y `contornos` dejan de trabajar con discos. Los usan pueblos, aldeas, avanzadas, parcelas, fundación, bandidos, caravanas, repostaje, tecnologías y combate.
+- **`pueblos`**: `anillo_de_aldea` compara la proporción del punto, no su distancia. `pueblo.fuera_de_su_anillo` sigue.
 - **Reglas que se van**: «las zonas nunca se encogen», «una avanzada no genera zona» y el solape entre ciudades de una misma Facción. El contacto (`zona.frontera`) puede deshacerse; se sigue anunciando una sola vez por pareja **(propuesto)**.
 - **Cálculo entero y determinista**, como el resto del núcleo. El campo de coste de una ciudad o una construcción solo depende del terreno y de su sitio: se calcula una vez y se guarda fuera de la foto. Al cambiar algo se rehace solo la tierra a su alcance.
 - **`vision` y `nucleo`**: pueblos y aldeas entran como ojos en `GeneradorVision`, `Mirada` y la memoria (`fijos_de`); la ciudad deja de usar su radio; `VISION.avanzada` pasa a ser por etapa.
@@ -188,6 +208,7 @@ Con un prototipo sobre el mundo acordado (`c52c4bc4`) y ciudades inventadas, col
 - En partidas de simulación, ninguna construcción está nunca en suelo de otra Facción y ninguna ciudad pierde sus 15 u.
 - Una avanzada muerde a una aliada y la alianza sigue en pie.
 - Una aldea saqueada no sujeta ni ve durante 12 horas, y después sí.
+- La tercera aldea de una ciudad entra en un punto a más de 50 u que por el terreno gana en el nivel 2, y se rechaza en uno a menos de 50 u que no gana hasta el nivel 3.
 - Una columna ajena dentro de una provincia y fuera del alcance de todo ojo no viaja a su dueño.
 - Una ciudad tomada se queda en sus 15 u; al recuperarla sin que nadie haya construido, la frontera vuelve a donde estaba.
 - Una avanzada muerde a una ciudad en su día de protección y no le quita sus 15 u.
@@ -197,5 +218,5 @@ Con un prototipo sobre el mundo acordado (`c52c4bc4`) y ciudades inventadas, col
 
 ## 10. Por mirar
 
-- **Varias contra una.** Falta probar a varias Facciones mordiendo la misma ciudad.
+- **Varias contra una.** Medido en un solo caso (§6). Falta que el autor diga si le vale lo que pierde.
 - **Nodos.** Las ciudades llegan a menos nodos que hoy. Si aprieta demasiado, se ajusta la cantidad de tierra por nivel.
