@@ -59,10 +59,13 @@ En unidades de mapa. Las columnas de guardar y empujar son **(propuesto)**.
 - **Guarda su sitio** desde que se marca hasta que desaparece, funcione o no. Donde se pisan dos sitios, cada punto es del más cercano.
 - **Empuja o sujeta** solo si funciona. Es la misma cuenta de §1: su alcance es el que daría π·r² con esa cifra, y compite con su proporción.
 - **Funciona** lo que está terminado, no está en ruinas, no lo ocupan los rebeldes y no ha sido saqueado en las últimas **12 horas**. Durante una mejora sigue funcionando con la etapa anterior.
+- **Una ciudad abandonada o tomada por los rebeldes no funciona** (el autor, 2026-12-23): conserva solo sus 15 u, y sus pueblos, aldeas y avanzadas solo sus 4 u, sin empujar, sujetar ni ver. La ciudad tampoco ve **(propuesto)**. Abandonada es desde que se cumplen los 10 días de [`Ciudad_Abandonada_Y_Relevo.md`](Ciudad_Abandonada_Y_Relevo.md) hasta que vuelve alguien; tomada, hasta que la recuperan o la conquistan. Entonces vuelve a contar todo lo que esté en pie, y lo que un vecino haya construido mientras tanto guarda su sitio.
 
 ### 2.2 A quién se muerde
 
 A **cualquier otra Facción**: enemiga, neutral, vasalla, señora o aliada. No hace falta guerra, no rompe la alianza y no cuesta reputación. Es la guerra silenciosa por el territorio. Para tirar la avanzada de otro se siguen las reglas de agresión de siempre; quien no quiera romper solo puede responder construyendo.
+
+También se muerde a una ciudad **en su día de protección** (el autor, 2026-12-23): no se la puede atacar, pero sus 15 u son lo único que no se toca.
 
 ### 2.3 Dónde se pone una avanzada
 
@@ -120,6 +123,7 @@ Cada avanzada ve 12 u más allá de lo que empuja. La atalaya ve menos que un ej
 | Pierdes tierra con una parcela de bosque en uso | La Leñera la conserva; nadie más puede tomarla mientras la mantengas | – |
 | Pierdes tierra vacía | Pasa al rival o queda sin dueño, y quien la tenga puede construir | – |
 | Arrasan tu ciudad (entrada 98) | La base no se encoge. Lo construido sigue contando | Igual |
+| Tu ciudad queda abandonada o tomada | Se queda en 15 u y sus construcciones en 4 u, hasta que vuelve alguien o se recupera | Dejan de ver |
 | Tu ciudad cae en ruinas | Se suelta toda la provincia y los vecinos crecen sobre ella | Se pierde todo |
 | Dejas de ver un sitio | – | Lo ajeno construido queda como recuerdo con su fecha; columnas, caravanas y bandidos desaparecen |
 
@@ -185,12 +189,13 @@ Con un prototipo sobre el mundo acordado (`c52c4bc4`) y ciudades inventadas, col
 - Una avanzada muerde a una aliada y la alianza sigue en pie.
 - Una aldea saqueada no sujeta ni ve durante 12 horas, y después sí.
 - Una columna ajena dentro de una provincia y fuera del alcance de todo ojo no viaja a su dueño.
+- Una ciudad tomada se queda en sus 15 u; al recuperarla sin que nadie haya construido, la frontera vuelve a donde estaba.
+- Una avanzada muerde a una ciudad en su día de protección y no le quita sus 15 u.
 - El aviso de avanzada llega a quien ve la obra y no a quien no la ve.
 - La vista con rejilla de ojos es idéntica a la de comparar uno a uno, y no cuesta más que hoy.
 - Medida en el servidor con las ciudades de una partida llena, una construcción que mueve la línea no retrasa las órdenes.
 
 ## 10. Por mirar
 
-- **Recién fundada.** Durante el día de protección no se la puede atacar, pero sí morder.
 - **Varias contra una.** Falta probar a varias Facciones mordiendo la misma ciudad.
 - **Nodos.** Las ciudades llegan a menos nodos que hoy. Si aprieta demasiado, se ajusta la cantidad de tierra por nivel.
