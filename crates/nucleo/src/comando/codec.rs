@@ -1056,6 +1056,12 @@ impl Peticion {
                 w.u64(*heroe);
                 w.u64(*cerco);
             }
+            Comando::AmpliarAlmacenDeCerco { heroe, cerco } => {
+                w.u8(EXTENDIDO);
+                w.u8(103);
+                w.u64(*heroe);
+                w.u64(*cerco);
+            }
             Comando::FijarHoraDeAsalto { heroe, faccion, hora } => {
                 w.u8(EXTENDIDO);
                 w.u8(98);
@@ -2189,6 +2195,7 @@ impl Peticion {
                 100 => Comando::RepararBrecha { asentamiento: r.u64()?, cargo: cargo_de_u8(r.u8()?)?, brecha: r.u32()? },
                 101 => Comando::AbrirAsalto { heroe: r.u64()?, asentamiento: r.u64()? },
                 102 => Comando::AjustarHora { desfase: r.i64()? },
+                103 => Comando::AmpliarAlmacenDeCerco { heroe: r.u64()?, cerco: r.u64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),

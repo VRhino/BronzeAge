@@ -244,6 +244,7 @@ pub enum Comando {
     RetirarDeCerco { heroe: u64, cerco: u64, escuadras: Vec<u64> },
     DepositarEnCerco { ejercito: u64, cerco: u64, recurso: Recurso, cantidad: Mil },
     RepostarEnCerco { heroe: u64, cerco: u64 },
+    AmpliarAlmacenDeCerco { heroe: u64, cerco: u64 },
     FijarHoraDeAsalto { heroe: u64, faccion: u32, hora: u8 },
     ElegirFinDeCerco { heroe: u64, cerco: u64, fin: FinDeAsalto, tributo: Option<(Recurso, Mil)> },
     RepararBrecha { asentamiento: u64, cargo: Cargo, brecha: u32 },

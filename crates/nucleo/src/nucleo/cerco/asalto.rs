@@ -66,6 +66,7 @@ impl Nucleo {
             pagado: Default::default(),
             dotacion: (soldados, heroes.len()),
             almacen: Default::default(),
+            ampliaciones: 0,
             sin_viveres_desde: None,
             ultima_salida_ganada: None,
             cita: Some(Cita { en, fase: 0, fases: if nivel >= 5 { 2 } else { 1 }, peso: self.peso_de(yo, t) }),

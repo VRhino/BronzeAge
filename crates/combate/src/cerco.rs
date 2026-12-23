@@ -47,6 +47,14 @@ pub struct ReglasCerco {
     pub convocatoria: i64,
     pub eleccion: i64,
     pub hambre_esperando_turno: i64,
+    pub almacen_inicial: Mil,
+    pub almacen_ampliaciones: Vec<Ampliacion>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Ampliacion {
+    pub tope: Mil,
+    pub coste: Costo,
 }
 
 impl ReglasCerco {
@@ -91,7 +99,18 @@ impl ReglasCerco {
             convocatoria: minutos("convocatoriaMinutos"),
             eleccion: minutos("eleccionMinutos"),
             hambre_esperando_turno: minutos("hambreEsperandoTurnoMinutos"),
+            almacen_inicial: mil(num(&v, "almacenInicial")),
+            almacen_ampliaciones: v["almacenAmpliaciones"]
+                .as_array()
+                .expect("CERCO.almacenAmpliaciones")
+                .iter()
+                .map(|x| Ampliacion { tope: mil(num(x, "tope")), coste: vec![(Recurso::Madera, mil(num(x, "madera"))), (Recurso::Piedra, mil(num(x, "piedra")))] })
+                .collect(),
         }
+    }
+
+    pub fn tope_de_almacen(&self, ampliaciones: u8) -> Mil {
+        self.almacen_ampliaciones.iter().take(usize::from(ampliaciones)).next_back().map_or(self.almacen_inicial, |a| a.tope)
     }
 }
 
@@ -208,6 +227,7 @@ mod pruebas {
         assert_eq!((r.tributo_maximo, r.sin_rebelion, r.saqueo_almacen_protegido), (100_000, 7 * DIA, 500_000));
         assert_eq!((r.duracion_sin_muralla, r.duracion_con_muralla), (30 * MS_POR_MINUTO, 45 * MS_POR_MINUTO));
         assert_eq!((r.bloqueo, r.convocatoria, r.eleccion, r.hambre_esperando_turno), (HORA, 10 * MS_POR_MINUTO, 10 * MS_POR_MINUTO, DIA));
+        assert_eq!([0, 1, 2, 3, 9].map(|n| r.tope_de_almacen(n)), [1_500_000, 3_000_000, 4_500_000, 6_000_000, 6_000_000]);
     }
 
     #[test]

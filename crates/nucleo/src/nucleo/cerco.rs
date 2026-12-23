@@ -29,7 +29,7 @@ impl Nucleo {
     pub(super) fn ejecutar_cerco(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
             Comando::PlantarCerco { .. } | Comando::LevantarCerco { .. } => self.ejecutar_plantar(t, p),
-            Comando::GuarnecerCerco { .. } | Comando::RetirarDeCerco { .. } | Comando::DepositarEnCerco { .. } | Comando::RepostarEnCerco { .. } => self.ejecutar_campamento(t, p),
+            Comando::GuarnecerCerco { .. } | Comando::RetirarDeCerco { .. } | Comando::DepositarEnCerco { .. } | Comando::RepostarEnCerco { .. } | Comando::AmpliarAlmacenDeCerco { .. } => self.ejecutar_campamento(t, p),
             Comando::FijarHoraDeAsalto { .. } | Comando::AjustarHora { .. } => self.ejecutar_turno(t, p),
             Comando::AbrirAsalto { .. } => self.ejecutar_asalto(t, p),
             Comando::ElegirFinDeCerco { .. } => self.ejecutar_finales(t, p),

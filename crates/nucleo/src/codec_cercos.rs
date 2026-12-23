@@ -6,7 +6,7 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCercos) {
     let EstadoCercos { cercos, plazas, vetos, horas, dias_cerrados } = c;
     w.u64(cercos.len() as u64);
     for x in cercos.values() {
-        let Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion } = x;
+        let Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, ampliaciones, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion } = x;
         [id, plaza].iter().for_each(|&&v| w.u64(v));
         w.u32(*atacante);
         w.u32(*defensor);
@@ -28,6 +28,7 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCercos) {
             w.u8(recurso_a_u8(recurso));
             w.i64(n);
         }
+        w.u8(*ampliaciones);
         w.opt_i64(*sin_viveres_desde);
         w.opt_i64(*ultima_salida_ganada);
         w.bool(cita.is_some());
@@ -104,7 +105,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoCercos, ErrorFormato> {
         for _ in 0..r.cuenta()? {
             almacen.insert(recurso_de_u8(r.u8()?)?, r.i64()?);
         }
-        let (sin_viveres_desde, ultima_salida_ganada) = (r.opt_i64()?, r.opt_i64()?);
+        let (ampliaciones, sin_viveres_desde, ultima_salida_ganada) = (r.u8()?, r.opt_i64()?, r.opt_i64()?);
         let cita = if r.bool()? { Some(Cita { en: r.i64()?, fase: r.u8()?, fases: r.u8()?, peso: r.i64()? }) } else { None };
         let batalla = r.opt_u64()?;
         let eleccion = if r.bool()? {
@@ -117,7 +118,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoCercos, ErrorFormato> {
         } else {
             None
         };
-        c.cercos.insert(id, Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion });
+        c.cercos.insert(id, Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, ampliaciones, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion });
     }
     for _ in 0..r.cuenta()? {
         let plaza = r.u64()?;

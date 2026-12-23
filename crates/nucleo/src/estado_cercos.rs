@@ -36,6 +36,7 @@ pub struct Cerco {
     pub pagado: Costo,
     pub dotacion: (i64, usize),
     pub almacen: BTreeMap<Recurso, Mil>,
+    pub ampliaciones: u8,
     pub sin_viveres_desde: Option<Instante>,
     pub ultima_salida_ganada: Option<Instante>,
     pub cita: Option<Cita>,

@@ -131,6 +131,7 @@ impl Esc {
             pagado: Costo::default(),
             dotacion: (0, 0),
             almacen: Default::default(),
+            ampliaciones: 0,
             sin_viveres_desde: None,
             ultima_salida_ganada: None,
             cita: None,
@@ -171,6 +172,7 @@ fn un_cerco_completo_sobrevive_a_la_foto() {
         c.pagado = Costo::default();
         c.dotacion = (500, 3);
         c.almacen.insert(Recurso::Trigo, 12_000);
+        c.ampliaciones = 2;
         c.sin_viveres_desde = Some(5);
         c.ultima_salida_ganada = Some(6);
         c.cita = Some(Cita { en: 9, fase: 1, fases: 2, peso: 150 });

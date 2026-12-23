@@ -245,6 +245,41 @@ fn guarnecer_retirar_depositar_y_repostar_en_el_campamento() {
 }
 
 #[test]
+fn el_almacen_del_campamento_tiene_tope_y_se_amplia_con_la_madera_y_la_piedra_que_guarda() {
+    let m = con_mundo!();
+    let mut e = listo(m);
+    let id = e.con_cerco(|_| {});
+    let lider = e.lider;
+    let columna = columna_de(&e, lider);
+    let almacen = |e: &Esc, r| e.n.cerco(id).unwrap().almacen.get(&r).copied().unwrap_or(0);
+    let depositar = Comando::DepositarEnCerco { ejercito: columna, cerco: id, recurso: Recurso::Trigo, cantidad: 9_000_000 };
+    let ampliar = Comando::AmpliarAlmacenDeCerco { heroe: lider, cerco: id };
+
+    e.n.guardar_en_campamento(id, &[(Recurso::ChatarraBronce, 1_600_000)].into());
+    assert_eq!(almacen(&e, Recurso::ChatarraBronce), 1_500_000, "la chatarra que no cabe se pierde");
+    meter_en_carro(&mut e, Recurso::Trigo, 9_000_000);
+    e.ok("leo", depositar.clone());
+    assert_eq!((almacen(&e, Recurso::Trigo), carga(&e, Recurso::Trigo)), (1_500_000, 7_500_000), "lo que no cabe se queda en el carro");
+    rechaza(&mut e, depositar.clone(), rechazos::CERCO_ALMACEN_LLENO);
+    e.n.cerco_mut(id).unwrap().almacen.insert(Recurso::Trigo, 1_499_001);
+    rechaza(&mut e, depositar.clone(), rechazos::CERCO_ALMACEN_LLENO);
+
+    for (madera, piedra, tope) in [(300_000, 150_000, 3_000_000), (600_000, 300_000, 4_500_000), (900_000, 450_000, 6_000_000)] {
+        e.n.cerco_mut(id).unwrap().almacen.extend([(Recurso::Madera, madera), (Recurso::Piedra, piedra - 1_000)]);
+        rechaza(&mut e, ampliar.clone(), rechazos::CERCO_SIN_MATERIALES);
+        e.n.cerco_mut(id).unwrap().almacen.insert(Recurso::Piedra, piedra);
+        e.ok("leo", ampliar.clone());
+        assert_eq!((almacen(&e, Recurso::Madera), almacen(&e, Recurso::Piedra)), (0, 0));
+        e.n.cerco_mut(id).unwrap().almacen.insert(Recurso::Trigo, 0);
+        e.ok("leo", depositar.clone());
+        assert_eq!(almacen(&e, Recurso::Trigo), tope.min(almacen(&e, Recurso::Trigo) + carga(&e, Recurso::Trigo)));
+        meter_en_carro(&mut e, Recurso::Trigo, 9_000_000);
+    }
+    assert_eq!(almacen(&e, Recurso::Trigo), 6_000_000);
+    rechaza(&mut e, ampliar, rechazos::CERCO_ALMACEN_AL_MAXIMO);
+}
+
+#[test]
 fn en_el_campamento_no_opera_quien_no_entra_ni_desde_lejos() {
     let m = con_mundo!();
     let mut e = listo(m);
@@ -295,7 +330,7 @@ fn levantar_antes_del_cierre_devuelve_la_mitad_y_el_almacen_y_despues_cuenta_com
 }
 
 #[test]
-fn levantar_es_del_rey_un_general_o_quien_lo_planto() {
+fn levantar_y_ampliar_son_del_rey_un_general_o_quien_lo_planto() {
     let m = con_mundo!();
     let mut e = listo(m);
     general(&mut e, false);
@@ -303,6 +338,7 @@ fn levantar_es_del_rey_un_general_o_quien_lo_planto() {
     let id = e.con_cerco(|c| c.lider = 999_999);
     let c = Comando::LevantarCerco { heroe: lider, cerco: id };
     rechaza(&mut e, c.clone(), rechazos::CERCO_SOLO_REY_O_GENERAL);
+    rechaza(&mut e, Comando::AmpliarAlmacenDeCerco { heroe: lider, cerco: id }, rechazos::CERCO_SOLO_REY_O_GENERAL);
     e.n.cerco_mut(id).unwrap().lider = lider;
     e.ok("leo", c);
 }

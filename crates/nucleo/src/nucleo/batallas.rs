@@ -875,21 +875,26 @@ impl Nucleo {
         b.bloqueo.ejercitos.iter().copied().filter(|c| self.estado.ejercitos.get(c).is_some_and(|e| e.columna.participantes.iter().any(|p| b.lado_de(p.heroe) == Some(lado)))).collect()
     }
 
-    pub(super) fn repartir_en_columnas(&mut self, columnas: &[u64], botin: &Mercancia) -> Mercancia {
-        if columnas.is_empty() || botin.is_empty() {
-            return Mercancia::new();
-        }
+    pub(super) fn reparto_en_columnas(&self, columnas: &[u64], botin: &Mercancia) -> (Vec<CarroDeColumna>, Mercancia) {
         let mut carros: Vec<CarroDeColumna> = columnas.iter().map(|&c| CarroDeColumna { carga: self.estado.ejercitos[&c].columna.carga.clone(), capacidad: self.capacidad_de_carga(c).unwrap_or(0) }).collect();
         let perdido = repartir_botin(&mut carros, botin);
-        for (&c, carro) in columnas.iter().zip(carros) {
-            self.estado.ejercitos.get_mut(&c).expect("existe").columna.carga = carro.carga;
-            self.tr.tocar(Clase::Ejercito, c);
-        }
         let mut cogido = Mercancia::new();
         for (&r, &n) in botin {
             sumar(&mut cogido, r, n - perdido.get(&r).copied().unwrap_or(0));
         }
         cogido.retain(|_, n| *n > 0);
+        (carros, cogido)
+    }
+
+    pub(super) fn repartir_en_columnas(&mut self, columnas: &[u64], botin: &Mercancia) -> Mercancia {
+        if columnas.is_empty() || botin.is_empty() {
+            return Mercancia::new();
+        }
+        let (carros, cogido) = self.reparto_en_columnas(columnas, botin);
+        for (&c, carro) in columnas.iter().zip(carros) {
+            self.estado.ejercitos.get_mut(&c).expect("existe").columna.carga = carro.carga;
+            self.tr.tocar(Clase::Ejercito, c);
+        }
         cogido
     }
 
