@@ -6,7 +6,7 @@ Manda `Docs/Disenos_Por_Implementar/Fronteras_Y_Vision.md` (cerrado por Víctor)
 
 **Está hecho cuando** las doce pruebas del §9 del diseño existen con nombre propio y pasan, la suite entera pasa y no queda nada de la regla de los discos.
 
-**Fuera de este PR:** cliente, Conquest, BotsBrain, la «ciudad abandonada 10 días» (entrada 101, no existe en el motor; la ciudad **tomada** sí existe y entra), y cualquier otra cosa del rediseño. Pide partida nueva: no hay migración de fotos.
+**Fuera de este encargo:** cliente, Conquest y BotsBrain. El resto del rediseño, también la ciudad abandonada (entrada 101), va en `ENCARGO-REDISENO.md`. Pide partida nueva: no hay migración de fotos.
 
 ## 1. Cómo se trabaja
 
