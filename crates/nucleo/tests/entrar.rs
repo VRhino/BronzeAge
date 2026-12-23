@@ -519,6 +519,8 @@ fn al_arruinarse_la_plaza_el_visitante_sale_al_mapa_con_su_columna_y_su_carga_si
     let a = e.a;
     let centro = e.plaza();
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
+    let zoe = e.residente("zoe");
+    e.ok("zoe", Comando::CerrarSesion { heroe: zoe });
     let ana = e.residente("ana");
     let (b, ids) = e.con_levas("beto", 1);
     e.ok("admin", Comando::DarAlmacenPersonal { heroe: b, recurso: Oro, cantidad: 30_000 });
@@ -547,6 +549,7 @@ fn al_arruinarse_la_plaza_el_visitante_sale_al_mapa_con_su_columna_y_su_carga_si
     let ha = e.n.heroe(ana).unwrap();
     let Ubicacion::Columna(nueva) = ha.heroe.presencia.ubicacion else { panic!("«ana» sale al mapa") };
     assert_eq!((ha.heroe.residencia, e.ejercito(nueva).columna.carga.get(&Madera).copied(), e.ejercito(nueva).posicion, ha.carro.is_empty()), (Some(Residencia::Asentamiento(c as u32)), Some(40_000), centro, true));
+    assert_eq!(e.n.heroe(zoe).unwrap().heroe.presencia.ubicacion, Ubicacion::Desconectado(centro), "la que no estaba en el mundo no sale al mapa");
     let reubicados = hechos(&e.n, "heroe.reubicado");
     assert!(reubicados.iter().all(|r| r.0 == ruina));
     assert!([ana, b].iter().all(|&h| reubicados.iter().any(|r| dato(r, "heroe") == h as i64 && dato(r, "alMapa") == 1)));
@@ -743,6 +746,27 @@ fn cerrar_la_puerta_saca_al_mapa_al_instante_y_con_todo_lo_suyo_a_quien_ya_no_pu
     e.ok("admin", comun::acceso(a, true, true, true));
     assert_eq!(e.ord("admin", comun::acceso(a, true, true, true)).resultado, Resultado::SinCambios);
     assert_eq!((hechos(&e.n, "heroe.expulsado").len(), dentro(&e, ci), dentro(&e, res)), (4, true, true));
+}
+
+#[test]
+fn si_la_puerta_se_cierra_con_el_visitante_desconectado_no_sale_al_mapa_y_al_volver_aparece_fuera_con_lo_suyo() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let a = e.a;
+    let (ne, ids) = e.con_levas("ne", 4);
+    e.ok("admin", Comando::DarAlmacenPersonal { heroe: ne, recurso: Oro, cantidad: 30_000 });
+    let col = e.viaja_a_la_plaza("ne", ne, &ids, &[(Oro, 20_000)], Politica::Rechazar);
+    let punto = e.ejercito(col).posicion;
+    e.ok("ne", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: ne });
+    e.ok("ne", Comando::CerrarSesion { heroe: ne });
+    e.ok("admin", comun::acceso(a, true, false, false));
+    assert_eq!(e.n.heroe(ne).unwrap().heroe.presencia.ubicacion, Ubicacion::Desconectado(punto));
+    assert!(e.n.ejercito(col).is_none());
+    e.ok("ne", Comando::Conectarse { heroe: ne });
+    let Ubicacion::Columna(nueva) = e.n.heroe(ne).unwrap().heroe.presencia.ubicacion else { panic!("aparece en el mapa") };
+    let c = e.ejercito(nueva);
+    assert_eq!((c.posicion, c.columna.escuadras.clone(), c.columna.carga.get(&Oro).copied()), (punto, ids, Some(20_000)));
 }
 
 impl Escenario {

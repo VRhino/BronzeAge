@@ -84,6 +84,22 @@ fn quedarsela_conquista_y_pasa_el_almacen_del_campamento() {
 }
 
 #[test]
+fn al_caer_la_ciudad_quien_estaba_dentro_desconectado_no_sale_al_mapa_hasta_que_vuelve() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let bea = heroe_de(&e, "bea");
+    let ubicacion = |e: &Esc| e.n.heroe(bea).unwrap().heroe.presencia.ubicacion;
+    assert!(matches!(ubicacion(&e), Ubicacion::Asentamiento(_)));
+    e.ok("bea", Comando::CerrarSesion { heroe: bea });
+    let (id, _) = ganado(&mut e, |_| {});
+    let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Quedarsela, None);
+    assert!(r.aceptada(), "{r:?}");
+    assert!(matches!(ubicacion(&e), Ubicacion::Desconectado(_)));
+    e.ok("bea", Comando::Conectarse { heroe: bea });
+    assert!(matches!(ubicacion(&e), Ubicacion::Columna(_)));
+}
+
+#[test]
 fn sin_respuesta_en_diez_minutos_se_queda_la_ciudad() {
     let m = con_mundo!();
     let mut e = montar(m);

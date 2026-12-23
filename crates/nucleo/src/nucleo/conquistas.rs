@@ -142,6 +142,7 @@ impl Nucleo {
                 }
             }
             self.emitir_propio(t, "heroe.desalojado", vec![plaza], vec![("heroe", d.heroe as i64), ("residente", d.residencia.is_some() as i64), ("dentro", d.salida.is_some() as i64)]);
+            self.si_esta_fuera_sale_del_mundo(d.heroe, t);
         }
 
         self.cerrar_comercio(plaza, MotivoDeCierre::Conquista, t);

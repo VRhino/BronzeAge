@@ -242,6 +242,7 @@ impl Nucleo {
         for h in heroes {
             let columna = self.salir_al_mapa(t, h, puerta);
             self.emitir_propio(t, "heroe.expulsado", plazas.clone(), vec![("heroe", h as i64), ("lugar", clase), ("sitio", id as i64), ("ejercito", columna as i64), ("motivo", motivo)]);
+            self.si_esta_fuera_sale_del_mundo(h, t);
         }
     }
 

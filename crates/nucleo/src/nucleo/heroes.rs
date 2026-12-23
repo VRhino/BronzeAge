@@ -377,7 +377,11 @@ impl Nucleo {
                     Conexion::CancelaLaSalida => {
                         self.estado.generaciones.subir(*heroe);
                     }
-                    Conexion::Vuelve => return Ok(self.volver_al_mundo(t, *heroe)),
+                    Conexion::Vuelve => {
+                        let creadas = self.volver_al_mundo(t, *heroe);
+                        self.volver_al_campamento(t, p, *heroe);
+                        return Ok(creadas);
+                    }
                 }
                 Ok(vec![])
             }
@@ -1072,6 +1076,7 @@ impl Nucleo {
                         self.columna_de_salida(t, id, posicion, residia.then_some(faccion).flatten(), &[]);
                     }
                 }
+                self.si_esta_fuera_sale_del_mundo(id, t);
             }
             let acoge = match (residia, nueva) {
                 (true, Some(Residencia::Asentamiento(a))) => vec![u64::from(a)],

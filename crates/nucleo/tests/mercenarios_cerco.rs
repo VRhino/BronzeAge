@@ -162,6 +162,37 @@ fn el_contigo_que_estaba_fuera_entra_en_el_campamento_de_su_comandante() {
 }
 
 #[test]
+fn el_sequito_sale_del_mundo_con_su_comandante_y_vuelve_con_el_al_campamento() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let (cmd, bot, cerco) = (e.cmd, e.bot, e.cerco);
+    e.entra_al_campamento(cmd);
+    let donde = |e: &E| [cmd, bot].map(|h| e.n.heroe(h).unwrap().heroe.presencia.ubicacion);
+    mc::ok(&mut e.n, "cmd", Comando::CerrarSesion { heroe: cmd });
+    e.n.avanzar_hasta(e.n.ahora() + MIN);
+    assert_eq!(donde(&e), [Ubicacion::Desconectado(e.n.cerco(cerco).unwrap().posicion); 2]);
+    mc::ok(&mut e.n, "cmd", Comando::Conectarse { heroe: cmd });
+    assert_eq!(donde(&e), [Ubicacion::Cerco(cerco); 2]);
+    e.unir("cmd", cmd);
+    e.cerrar_convocatoria();
+    assert!(e.en_el_ataque(bot));
+}
+
+#[test]
+fn el_mercenario_que_combate_no_sale_del_mundo_con_su_comandante() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let (cmd, bot, batalla) = (e.cmd, e.bot, e.batalla);
+    e.entra_al_campamento(cmd);
+    e.unir("cmd", cmd);
+    e.cerrar_convocatoria();
+    mc::ok(&mut e.n, "cmd", Comando::BajarseDeBatalla { heroe: cmd, batalla });
+    mc::ok(&mut e.n, "cmd", Comando::CerrarSesion { heroe: cmd });
+    assert!(matches!(e.n.heroe(cmd).unwrap().heroe.presencia.ubicacion, Ubicacion::Desconectado(_)));
+    assert!(e.en_el_ataque(bot) && e.n.heroe(bot).unwrap().heroe.presencia.ubicacion == Ubicacion::Cerco(e.cerco));
+}
+
+#[test]
 fn un_mercenario_de_la_faccion_no_ataca_la_plaza() {
     let m = con_mundo!();
     let mut e = montar(m);

@@ -58,6 +58,7 @@ Plantar es la declaración de guerra: sin guerra, se rechaza con `guerra.confirm
 - Al entrar en el campamento el ejército se deshace, como al entrar en una avanzada (`dentro.rs::entrar_en_sitio` → `desarmar_columna`).
 - Al salir, cada héroe sale con su columna personal, y vuelven a juntarse con `OrganizarEjercito` y `UnirseEnCampo` (`salir_de_sitio`; prueba `al_salir_del_campamento_cada_heroe_va_en_su_columna_y_se_vuelven_a_juntar`).
 - **Guarnecer y retirar** (`GuarnecerCerco`, `RetirarDeCerco`): desde dentro o a la puerta. Retirar respeta el Liderazgo. Quien cambia a una Facción que el campamento no admite recupera su guarnición en su campamento base.
+- **Desconectarse** dentro es salir del mundo, como en el mapa (decisión del autor, 2026-12-23: quien está desconectado no está en el mundo, ni dentro ni fuera del campamento). Se va con su columna y con los de su Séquito que estén en el campamento y no combatan; no come, no ataca, no defiende y nadie puede atacarle. La guarnición que dejó se queda. Al volver aparece en el sitio del campamento: si sigue en pie y le admite, dentro (`volver_al_campamento`); si no, en el mapa ([`Presencia_Y_Convocatoria.md`](Presencia_Y_Convocatoria.md) §7).
 - **Depositar** (`DepositarEnCerco`): cualquier recurso de los carros, sin tope de almacén. **Repostar** (`RepostarEnCerco`): el Líder llena sus víveres con trigo del almacén.
 
 **La comida** (`alimentar_cercos`):
@@ -304,7 +305,8 @@ Pruebas en `crates/nucleo/src/nucleo/cerco/pruebas*.rs`.
 | Finales | `quedarsela_conquista_y_pasa_el_almacen_del_campamento`, `saquear_deja_la_ciudad_a_su_duenyo_con_la_mitad_del_almacen_y_descanso`, `hacerla_vasalla_acaba_la_guerra_y_no_se_rebela_en_siete_dias`, `mientras_se_elige_la_ciudad_y_el_campamento_no_se_tocan`, `saquear_se_lleva_el_treinta_por_ciento_del_oro_y_lo_que_pasa_de_la_mitad_de_cada_almacen` |
 | Castigos | `perder_el_asalto_reparte_el_almacen_veta_y_descansa`, `no_presentarse_cuesta_reputacion_y_no_da_descanso` |
 | Cambio de dueño | `dejarse_conquistar_por_un_amigo_no_levanta_los_cercos_de_los_demas`, `anexionada_la_atacante_el_cerco_pasa_a_la_que_queda`, `anexionada_o_fusionada_la_defensora_los_cercos_siguen_contra_la_que_queda`, `el_dueno_retoma_la_ciudad_tomada_y_el_cerco_sigue` |
-| Entrar y salir del campamento | `un_tercero_entra_en_el_campamento_si_el_rey_admite_otras_y_no_es_amigo_del_defensor`, `quien_se_desconecta_en_el_campamento_sigue_dentro_y_al_volver_se_une_al_asalto`, `si_el_cerco_se_levanta_con_un_heroe_desconectado_sale_al_mapa_con_lo_suyo`, `al_levantarse_el_cerco_los_de_dentro_salen_con_el_motivo_cerco_levantado` |
+| Entrar y salir del campamento | `un_tercero_entra_en_el_campamento_si_el_rey_admite_otras_y_no_es_amigo_del_defensor`, `al_levantarse_el_cerco_los_de_dentro_salen_con_el_motivo_cerco_levantado` |
+| Quien está desconectado no está en el campamento | `quien_se_desconecta_en_el_campamento_sale_del_mundo_y_al_volver_esta_dentro_y_se_une_al_asalto`, `si_el_cerco_se_levanta_con_un_heroe_desconectado_no_sale_al_mapa_hasta_que_vuelve_y_con_lo_suyo`, `quien_esta_desconectado_ni_come_en_el_campamento_ni_se_presenta_al_asalto`, `al_caer_la_ciudad_quien_estaba_dentro_desconectado_no_sale_al_mapa_hasta_que_vuelve`; `mercenarios_cerco.rs`: `el_sequito_sale_del_mundo_con_su_comandante_y_vuelve_con_el_al_campamento`, `el_mercenario_que_combate_no_sale_del_mundo_con_su_comandante` |
 | Lo que corta y lo que no | `con_la_ciudad_cercada_su_dueno_se_muda_a_ella_y_vuelve_a_la_base`, `con_un_cerco_puesto_se_atacan_las_caravanas_y_columnas_de_la_sitiadora` (`crates/nucleo/tests/combate.rs`), `con_un_cerco_puesto_la_plaza_no_manda_carros` (`crates/nucleo/tests/pueblos.rs`) |
 | Unirse durante la convocatoria | `entrar_o_salir_durante_la_convocatoria_reenvia_el_lado_para_unirse` (`crates/nucleo/tests/batalla_unity.rs`) |
 | Lo que se ve | `el_almacen_el_consumo_y_la_guarnicion_solo_los_ve_el_atacante_y_quien_esta_dentro` |
@@ -315,6 +317,8 @@ Pruebas en `crates/nucleo/src/nucleo/cerco/pruebas*.rs`.
 - Saquearla da descanso aunque el asalto no llegara a «jugado de verdad».
 - Al retirarse solo vuelve lo que cabe en el carro de quien da la orden. El ejército ya está deshecho dentro del campamento.
 - Con números atacan todos los de dentro del campamento, también un «Contigo» cuyo comandante no esté.
+- Quien estaba en el mapa justo en el punto del campamento y se desconecta, al volver aparece dentro si el campamento le admite.
+- Las caravanas adjuntas de quien se desconecta en el campamento vuelven solas a su origen, como en el mapa.
 
 ## 10. Divergencias
 

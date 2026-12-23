@@ -363,7 +363,7 @@ fn con_la_eleccion_pendiente_no_se_vuelve_a_convocar() {
 }
 
 #[test]
-fn quien_se_desconecta_en_el_campamento_sigue_dentro_y_al_volver_se_une_al_asalto() {
+fn quien_se_desconecta_en_el_campamento_sale_del_mundo_y_al_volver_esta_dentro_y_se_une_al_asalto() {
     let m = con_mundo!();
     let mut e = montar(m);
     preparar(&mut e);
@@ -372,15 +372,16 @@ fn quien_se_desconecta_en_el_campamento_sigue_dentro_y_al_volver_se_une_al_asalt
     e.ok("leo", Comando::Desconectarse { heroe: lider });
     let t = e.n.ahora();
     e.n.avanzar_hasta(t + 3 * MIN);
-    let p = e.n.heroe(lider).unwrap().heroe.presencia;
-    assert_eq!((p.fuera, p.ubicacion), (true, Ubicacion::Cerco(cerco)));
+    let h = e.n.heroe(lider).unwrap();
+    assert_eq!((h.heroe.presencia.ubicacion, h.columna), (Ubicacion::Desconectado(e.n.cerco(cerco).unwrap().posicion), None));
     e.ok("leo", Comando::Conectarse { heroe: lider });
+    assert_eq!(e.n.heroe(lider).unwrap().heroe.presencia.ubicacion, Ubicacion::Cerco(cerco));
     e.ok("leo", Comando::UnirseABatalla { heroe: lider, batalla, lado: None, escuadras: vec![] });
     assert!(e.n.batalla(batalla).unwrap().heroes_que_combaten().any(|h| h == lider));
 }
 
 #[test]
-fn si_el_cerco_se_levanta_con_un_heroe_desconectado_sale_al_mapa_con_lo_suyo() {
+fn si_el_cerco_se_levanta_con_un_heroe_desconectado_no_sale_al_mapa_hasta_que_vuelve_y_con_lo_suyo() {
     let m = con_mundo!();
     let mut e = montar(m);
     let lider = e.lider;
@@ -391,26 +392,42 @@ fn si_el_cerco_se_levanta_con_un_heroe_desconectado_sale_al_mapa_con_lo_suyo() {
     let cerco = e.con_cerco(|c| {
         c.almacen.insert(asentamiento::Recurso::Trigo, 100_000);
     });
+    let punto = e.n.cerco(cerco).unwrap().posicion;
     e.ok("leo", Comando::EntrarEnCerco { cerco, heroe: lider });
     let lo_suyo = |e: &Esc| {
         let h = e.n.heroe(lider).unwrap();
         let c = e.n.ejercito(e.n.columna_que_lleva(lider).unwrap()).unwrap();
-        let tropa: Vec<_> = h.heroe.escuadras.iter().map(|s| (s.id, s.tropa, s.cantidad, s.contenedor)).collect();
+        let tropa: Vec<_> = h.heroe.escuadras.iter().map(|s| (s.id, s.tropa, s.cantidad, s.contenedor == Contenedor::Ejercito(c.id))).collect();
         (tropa, c.columna.carga.clone(), c.columna.viveres.valor_en(e.n.ahora()))
     };
-    e.ok("leo", Comando::Desconectarse { heroe: lider });
-    let t = e.n.ahora();
-    e.n.avanzar_hasta(t + 3 * MIN);
-    let p = e.n.heroe(lider).unwrap().heroe.presencia;
-    assert_eq!((p.fuera, p.ubicacion), (true, Ubicacion::Cerco(cerco)));
     let antes = lo_suyo(&e);
+    e.ok("leo", Comando::CerrarSesion { heroe: lider });
     let t = e.n.ahora();
     e.n.desmontar_cerco(t, cerco, 0);
-    assert!(matches!(e.n.heroe(lider).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(_)));
+    e.n.cerrar_version(t, false);
+    assert_eq!(e.n.heroe(lider).unwrap().heroe.presencia.ubicacion, Ubicacion::Desconectado(punto));
+    assert!(e.hechos("heroe.expulsado").is_empty());
     e.ok("leo", Comando::Conectarse { heroe: lider });
-    let despues = lo_suyo(&e);
-    assert_eq!((despues.0, despues.1), (antes.0, antes.1));
-    assert!(despues.2 > 0 && despues.2 <= antes.2);
+    let nueva = e.n.columna_de(lider).expect("aparece en el mapa");
+    assert_eq!((lo_suyo(&e), e.n.ejercito(nueva).unwrap().posicion), (antes, punto));
+}
+
+#[test]
+fn quien_esta_desconectado_ni_come_en_el_campamento_ni_se_presenta_al_asalto() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    preparar(&mut e);
+    let lider = e.lider;
+    let (cerco, _) = abrir_asalto(&mut e);
+    e.n.cerco_mut(cerco).unwrap().dotacion = (0, 0);
+    let come = |e: &Esc| e.n.consumo_de_cerco(e.n.cerco(cerco).unwrap());
+    assert!(come(&e) > 0);
+    e.ok("leo", Comando::CerrarSesion { heroe: lider });
+    assert_eq!(come(&e), 0);
+    let en = e.n.cerco(cerco).unwrap().cita.unwrap().en;
+    e.n.avanzar_hasta(en);
+    assert_eq!(e.hechos("cerco.acabado")[0].dato("motivo"), Some(4));
+    assert!(e.hechos("combate.asedio_conquista").is_empty());
 }
 
 #[test]
