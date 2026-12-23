@@ -35,15 +35,35 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
 | 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07), por diseñar. Sección «88» | `porPlaza × N` con todas las plazas vivas |
 | 93 | SOCIAL / CLIENTES | Grupos, amigos y chat (2026-12-16, implementado en `Mechanics/Grupos_Y_Chat.md`), lo que queda fuera del motor: el cliente de jugador, Conquest, el AdminClient, BotsBrain y la moderación. Sección «93» | el motor lo tiene todo; faltan los clientes y la moderación |
+| 24 | SERVIDOR | Final de temporada (ciclo de 12 meses, Maravilla y legado). **Hay que diseñarlo** después de la prueba del cerco (decisión del autor, 2026-12-23). Sección «24» | solo el edificio Maravilla: terminarla no cierra la partida |
+| 98 | GUERRA | El cerco, segunda parte (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md`): arrasar en vez de saquear, reconquista, espera sin tope en el turno, tablón del cerco con clasificación y ataques a jugadores sin guerra. Sección «98» | el cerco acaba en quedársela, saquearla o vasalla; toda agresión entre Facciones exige guerra o la declara |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
 
 **Descartado** (decisión del usuario): los **landmarks** (antes §10, 2026-10-05), la **curva de progresión inicial gradual** (antes §29, 2026-10-06), el **bloqueo de la explotación del bosque por los campamentos de bandidos** y el **catálogo ampliado de políticas** (los dos, antes en los cabos sueltos §32/§35, 2026-10-06), y también, de los cabos sueltos §33/§35 (2026-10-06): la **riqueza acumulada** por comisiones, el **bonus por distancia en el mostrador**, **cortar rutas como guerra económica**, la **cola de prioridad de reclutamiento** y las **armas de asedio** como mecánica aparte (y, el 2026-10-19, todo efecto del equipo de asedio en el combate con números).
 
-**Pospuesto explícitamente, fuera de esta lista:** el **ciclo de servidor de 12 meses + Maravilla + legado NPC** (antiguo §24, 2026-10-06; su texto está en `Docs/Ideas a diseñar.md`), el **Attack Timer** (Doc 5.6, decidido y aplazado a
+**Pospuesto explícitamente, fuera de esta lista:** el **Attack Timer** (Doc 5.6, decidido y aplazado a
 fase posterior a Fase 0; el cerco de la entrada 81 ocupa su sitio) y el **comercio marítimo / unidades navales** (fuera del alcance de Fase 0 por
 diseño).
+
+## 24. Final de temporada
+
+**Estado: el EDIFICIO Maravilla implementado (único, nivel de asentamiento máximo, vía cola manual, coste
+placeholder); el CICLO no.** Diseño cerrado en `typescript-final:Consideraciones/Roadmap_Escalado.md` Eje 4 y
+`typescript-final:Consideraciones/Preguntas_Abiertas.md` §14d: 12 meses de servidor, cierre anticipado por la primera Facción que complete la
+Maravilla, y la Facción ganadora persiste como Facción-legado NPC de solo mantenimiento y comercio.
+
+Requiere infraestructura de servidor / multi-instancia (reset, generación del nuevo mapa, destino de las
+Facciones no ganadoras, si la legado es atacable). Nada de eso tiene código. Ver la lista completa en el
+Roadmap.
+
+**Se diseña después de la prueba del cerco** (decisión del autor, 2026-12-23). Lo que hay que decidir:
+
+- Cuándo acaba la partida y qué la cierra. Hoy terminar la Maravilla no cierra nada.
+- Cómo se anuncia el final con tiempo, para que ordene lo anterior: alianzas, ciudades que tomar, cuándo pelear.
+- Qué gana la Facción que vence y qué conserva cada jugador en la partida siguiente.
+- El calendario: la quinta Era dura 26 de las 52 semanas, sin una Era nueva que esperar.
 
 ## 20. Tecnología por Eras: lo que falta tras las Eras I-V
 
@@ -286,7 +306,7 @@ Unos 8 KB el recorte de la pequeña y 11 KB la grande. Sin paquete de relieve, e
 De aquella propuesta quedan aquí, sin cerrar, las dos piezas que el cerco no toca:
 
 - **Ciudades fundables de 1 a 10.** El nivel de Facción daría tantas ciudades fundables como su número (hoy `CAP_FUNDACION_POR_NIVEL` es `[1,2,3,3,4,5,5,6,6,7]`), con los cupos de nivel 2 a 5 (`CUPO_NIVEL_ASENTAMIENTO`) recalibrados. Conquistar no tiene límite fijo ni da miembros o capacidad de fundación, y perder ciudades no quita plazas de miembro (establecido por el autor). El máximo de miembros por nivel ya está hecho (2026-12-02). Falta decidir cómo cuenta la capacidad de fundación al perder, transferir o recuperar una ciudad.
-- **Arrasar pueblos, aldeas y avanzadas.** Hoy un pueblo o una aldea solo se saquean y la ciudadela queda en ruinas sin destruirse (`Combate.md` §7.3 y §7.4). La propuesta deja arrasarlos en la guerra abierta; las ciudades no se arrasan nunca.
+- **Arrasar pueblos, aldeas y avanzadas.** Hoy un pueblo o una aldea solo se saquean y la ciudadela queda en ruinas sin destruirse (`Combate.md` §7.3 y §7.4). La propuesta deja arrasarlos en la guerra abierta; las ciudades se arrasan solo con un cerco (decisión del autor del 2026-12-23, que cambia la de entonces; entrada 98).
 
 Del cerco, lo que queda fuera del motor:
 
@@ -369,3 +389,7 @@ El motor ya lo tiene todo (`Mechanics/Grupos_Y_Chat.md`, contrato 0.76.0, foto `
 ## 95. Redundancia de servidores de batalla (2026-12-20)
 
 Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Redundancia_De_Batallas.md`](Disenos_Por_Implementar/Redundancia_De_Batallas.md). Varios servidores de batalla a la vez: si cae uno, sus batallas pasan a otro desde el principio; si caen todos, la partida se guarda y se cierra de forma ordenada.
+
+## 98. El cerco, segunda parte (2026-12-23)
+
+Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md`](Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md). Arrasar sustituye a saquear, quien pierde su ciudad tiene 7 días para reconquistarla con ventaja, la espera del turno suma sin tope, el campamento tiene tablón de encargos y clasificación, y atacar a un jugador neutral deja de declarar la guerra. Es la primera tanda del rediseño del 2026-12-23. **Pide partida nueva.**

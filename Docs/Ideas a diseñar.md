@@ -13,7 +13,6 @@ de `Mecanicas a desarrollar.md`. Aparcadas el 2026-10-05 (la cultura y las entra
 | 23 | Materiales exóticos |
 | 32 | Cabos políticos aparcados: re-voto en federación, voz exterior, cupo de nivel 4-5, redistribución de Vivienda, política que suma un Aeda residente |
 | 33 | Comercio: caravanas militar y de contrabando, intercambio directo, retirada del almacén por el Tesorero |
-| 24 | Ciclo de servidor de 12 meses + Maravilla + legado NPC (pospuesto con las Eras IV-V) |
 | 43 | Cultura del asentamiento (y audio) |
 | 52 | Misiones que un humano coloca para otros humanos |
 | 96 | Carros capturados por una Facción sin plaza |
@@ -110,21 +109,10 @@ margen de gracia antes de perder el gremio.
 
 ## 23. Materiales exóticos
 
-**Estado: `código: ✘` — no existe ese tipo de recurso.** Los pide el diseño de la Maravilla (Doc 6 / §24) y
+**Estado: `código: ✘` — no existe ese tipo de recurso.** Los pide el diseño de la Maravilla (Doc 6 / entrada 24 de `Mecanicas a desarrollar.md`) y
 posiblemente el catálogo de commodities de Nobleza. Hoy la Maravilla se paga con un coste placeholder de
 recursos ya existentes. Falta: qué materiales son, de dónde salen (¿nodos raros? ¿bioma? ¿solo comercio de
 larga distancia?), y qué los consume además de la Maravilla.
-
-## 24. Ciclo de servidor de 12 meses + Maravilla + legado NPC
-
-**Estado: el EDIFICIO Maravilla implementado (único, nivel de asentamiento máximo, vía cola manual, coste
-placeholder); el CICLO no.** Diseño cerrado en `typescript-final:Consideraciones/Roadmap_Escalado.md` Eje 4 y
-`typescript-final:Consideraciones/Preguntas_Abiertas.md` §14d: 12 meses de servidor, cierre anticipado por la primera Facción que complete la
-Maravilla, y la Facción ganadora persiste como Facción-legado NPC de solo mantenimiento y comercio.
-
-Requiere infraestructura de servidor / multi-instancia (reset, generación del nuevo mapa, destino de las
-Facciones no ganadoras, si la legado es atacable). Nada de eso tiene código. Ver la lista completa en el
-Roadmap.
 
 ## 32. Cabos políticos aparcados
 
