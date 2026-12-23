@@ -136,8 +136,8 @@ message ConvocatoriaPartio {
 // Un héroe dejó de estar donde estaba sin querer: cerraron la puerta, cayó el lugar o se le echó.
 message HeroeExpulsado {
   string heroe_id = 1;
-  string lugar_id = 2;                   // `as-N`, `pueblo-N`, `av-N` o `camp-N`
-  string motivo = 3;                     // puerta_cerrada | conquista | ruina | desalojo
+  string lugar_id = 2;                   // `as-N`, `pueblo-N`, `av-N`, `cerco-N` o `camp-N`
+  string motivo = 3;                     // puerta_cerrada | ruina | conquista | destruido | ocupado | cerco_levantado | desalojo
   optional string ejercito_id = 4;       // la columna con la que salió al mapa, si salió
 }
 

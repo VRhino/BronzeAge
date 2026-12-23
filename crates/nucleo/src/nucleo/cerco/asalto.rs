@@ -94,7 +94,7 @@ impl Nucleo {
             let en = c.cita.expect("con cita").en;
             if self.bloqueos().asentamientos.contains(&id32(plaza)) {
                 if t >= en {
-                    self.aplazar_cita(id);
+                    self.aplazar_cita(id, t);
                 }
                 continue;
             }

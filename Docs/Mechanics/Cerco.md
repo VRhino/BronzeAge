@@ -93,7 +93,7 @@ El elegido recibe la cita con su peso de ese momento (`cerco.turno_cerrado`). El
 
 ### 3.5 El asalto
 
-- La convocatoria se abre `convocatoriaMinutos` antes de la cita y cierra a la hora en punto (`mirar_asaltos`, `cerco.asalto_convocado`). Si la ciudad está bloqueada por otra batalla o una elección, espera. Si el bloqueo acaba dentro de la convocatoria, se abre recortada; si a la hora sigue (p. ej. un levantamiento o una retoma alargados por reasignaciones), la cita pasa al siguiente día libre a la misma hora, como con el servidor parado, sin hecho propio (`turno.rs::aplazar_cita`).
+- La convocatoria se abre `convocatoriaMinutos` antes de la cita y cierra a la hora en punto (`mirar_asaltos`, `cerco.asalto_convocado`). Si la ciudad está bloqueada por otra batalla o una elección, espera. Si el bloqueo acaba dentro de la convocatoria, se abre recortada; si a la hora sigue (p. ej. un levantamiento o una retoma alargados por reasignaciones), la cita pasa al siguiente día libre a la misma hora, como con el servidor parado, y las dos Facciones reciben `cerco.asalto_aplazado` con la hora nueva (`turno.rs::aplazar_cita`).
 - Es una batalla `Contexto::Asedio`, con `BATALLA.capacidad.asedio` héroes por bando. Dura `duracionSinMurallaMinutos` sin ningún recinto en pie y `duracionConMurallaMinutos` con alguno, aunque esté dañado. Las dos fases del nivel 5 (Murallas e Interior) usan la duración con muralla.
 - Se abre sin héroes. La guarnición de la ciudad entra sola. El atacante se une (`UnirseABatalla`) desde **dentro del campamento**; el defensor, desde dentro de la ciudad. Durante la convocatoria se puede entrar en la ciudad y en el campamento.
 - Quien cambió de Facción después de `plantado_en` no entra en ningún bando (`cerco.recien_llegado`), ni él ni su guarnición.
@@ -188,7 +188,7 @@ Para probar en vivo y en las pruebas. Planta sin prestigio, coste ni veto, mete 
 - **Público:** atacante, defensor, líder, posición, hora, `primera_hora`, cita, peso, peso de turno, lazo roto, elección, salidas vetadas y batalla.
 - **Solo la Facción atacante y quien está dentro:** almacén, consumo, `sin_viveres_desde` y guarnición.
 - La ciudad muestra brechas y descanso a quien la ve. La hora de asalto y su cambio pendiente van en la Facción y en el directorio.
-- La crónica cuenta a las dos Facciones: plantado, turno cerrado, asalto convocado, brecha abierta, elección y acabado.
+- La crónica cuenta a las dos Facciones: plantado, turno cerrado, asalto convocado, asalto aplazado, brecha abierta, elección y acabado.
 - El peso, el peso de turno y el lazo roto se rehacen al tocarse el cerco, no con el paso del tiempo (`shortcut:` en `proyeccion/propios.rs`).
 
 ## 5. Rechazos
@@ -278,7 +278,7 @@ Entrar y salir usan además `jugador.entra_en_cerco`, `ejercito.entra_en_cerco` 
 ```json
 [
   "cerco.plantado", "cerco.acabado", "jugador.entra_en_cerco", "ejercito.entra_en_cerco", "jugador.sale_de_cerco",
-  "cerco.sin_viveres", "cerco.turno_cerrado", "cerco.hora_cambiada", "cerco.asalto_convocado", "cerco.fase_ganada",
+  "cerco.sin_viveres", "cerco.turno_cerrado", "cerco.hora_cambiada", "cerco.asalto_convocado", "cerco.asalto_aplazado", "cerco.fase_ganada",
   "cerco.brecha_abierta", "cerco.brecha_en_obra", "cerco.brecha_cerrada", "cerco.salida",
   "cerco.eleccion", "cerco.saqueo", "cerco.vasallaje", "cerco.cambia_de_defensor"
 ]

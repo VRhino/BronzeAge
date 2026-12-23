@@ -69,7 +69,7 @@ impl Nucleo {
             }
             ocupados.extend(dias_de_cita(cita, desfase).map(|d| (c.defensor, d)));
         }
-        for (defensor, id) in aplazados {
+        for &(defensor, id) in &aplazados {
             let cita = cercos.iter_mut().find(|c| c.id == id).and_then(|c| c.cita.as_mut()).expect("tiene cita");
             correr_hasta_libre(cita, desfase, |d| ocupados.contains(&(defensor, d)));
             ocupados.extend(dias_de_cita(cita, desfase).map(|d| (defensor, d)));
@@ -86,9 +86,18 @@ impl Nucleo {
                 *self.cerco_mut(id).expect("existe") = c;
             }
         }
+        for (_, id) in aplazados {
+            self.avisar_del_aplazamiento(t, id);
+        }
     }
 
-    pub(super) fn aplazar_cita(&mut self, id: u64) {
+    fn avisar_del_aplazamiento(&mut self, t: Instante, id: u64) {
+        let c = self.cerco(id).expect("aplazado").clone();
+        let datos = vec![("siguiente", c.cita.expect("con cita").en)];
+        self.avisar_de_cerco(t, "cerco.asalto_aplazado", &c, datos);
+    }
+
+    pub(super) fn aplazar_cita(&mut self, id: u64, t: Instante) {
         let desfase = self.estado.desfase_local;
         let c = self.cerco(id).expect("con cita");
         let (defensor, mut cita) = (c.defensor, c.cita.expect("con cita"));
@@ -97,6 +106,7 @@ impl Nucleo {
         correr_hasta_libre(&mut cita, desfase, |d| ocupados.contains(&d));
         self.cerrar_dia(defensor, dias_de_cita(&cita, desfase)[1]);
         self.cerco_mut(id).expect("existe").cita = Some(cita);
+        self.avisar_del_aplazamiento(t, id);
     }
 
     fn cerrar_dia(&mut self, defensor: u32, dia: i64) {

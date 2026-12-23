@@ -242,6 +242,7 @@ fn con_el_servidor_parado_a_la_hora_del_asalto_pasa_al_siguiente_dia_libre() {
     let c = e.n.cerco(parado).unwrap();
     assert_eq!(c.primera_hora, en - desfase + DIA);
     assert_eq!(c.cita.unwrap().en, en - desfase + 2 * DIA, "el día de mañana ya tiene asalto");
+    assert_eq!(e.hechos("cerco.asalto_aplazado").iter().map(|h| h.dato("cerco")).collect::<Vec<_>>(), vec![Some(parado as i64)], "solo se avisa del que se mueve de día");
     assert_eq!(hora_local(c.cita.unwrap().en, desfase), 21);
     assert_eq!(cita(&e, siguiente).unwrap().en, en + DIA - desfase);
     assert_eq!(cita(&e, convocado).unwrap().en, en, "lo convocado no se toca");
@@ -273,6 +274,7 @@ fn si_otra_batalla_tiene_la_ciudad_a_la_hora_el_asalto_pasa_al_siguiente_dia_lib
     assert_eq!(cita(&e, id), Some(citado(nueva, 2)), "ni el día siguiente ni el otro dejan sitio a dos fases");
     assert_eq!(e.n.cerco(id).unwrap().batalla, None);
     assert_eq!(e.n.estado.cercos.dias_cerrados[&DEFENSOR], 7);
+    assert_eq!(e.hechos("cerco.asalto_aplazado").iter().map(|h| (h.dato("cerco"), h.dato("siguiente"))).collect::<Vec<_>>(), vec![(Some(id as i64), Some(nueva))]);
     e.n.estado.batallas.batallas.remove(&ajena);
     mirar(&mut e, nueva - 10 * MS_POR_MINUTO);
     let batalla = e.n.cerco(id).unwrap().batalla.expect("convocado");
