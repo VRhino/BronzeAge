@@ -276,7 +276,7 @@ pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, c
             match (a, ahora) {
                 (Ambito::Faccion(_), Some(ahora)) if propia => {
                     match s.faccion.get(&id) {
-                        Some(antes) => cambios.extend(contrato::plaza::mascara(antes, ahora).map(|(campos, datos)| pb::Cambio {
+                        Some(antes) => cambios.extend(interior::mascara_o_version(antes, ahora).map(|(campos, datos)| pb::Cambio {
                             tipo: pb::TipoCambio::CambioActualiza as i32,
                             entidad: pb::TipoEntidad::Asentamiento as i32,
                             id: crate::proyeccion::ids::asentamiento(id),

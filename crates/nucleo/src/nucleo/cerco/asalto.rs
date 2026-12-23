@@ -90,11 +90,14 @@ impl Nucleo {
         let convocatoria = self.estado.reglas.economia.combate.cerco.convocatoria;
         let listos: Vec<u64> = self.cercos_de(plaza).filter(|c| c.libre() && c.cita.is_some_and(|x| t >= x.en - convocatoria)).map(|c| c.id).collect();
         for id in listos {
-            if self.bloqueos().asentamientos.contains(&id32(plaza)) {
-                return;
-            }
             let c = self.cerco(id).expect("recién listado").clone();
             let en = c.cita.expect("con cita").en;
+            if self.bloqueos().asentamientos.contains(&id32(plaza)) {
+                if t >= en {
+                    self.aplazar_cita(id);
+                }
+                continue;
+            }
             let batalla = self.abrir_batalla_hasta(t, self.apertura_de_asalto(&c, t), Some(en.max(t + 1)));
             self.cerco_mut(id).expect("existe").batalla = Some(batalla);
             let datos = vec![("batalla", batalla as i64), ("empiezaEn", en)];

@@ -40,7 +40,7 @@ impl Nucleo {
         if self.estado.cercos.plazas.get(&plaza).is_some_and(|x| x.brechas.len() >= tope || x.ultima_brecha_en.is_some_and(|u| t < u + cada)) {
             return;
         }
-        let puede = |c: &Cerco| t >= c.desde + cada && c.almacen.get(&Recurso::Madera).copied().unwrap_or(0) >= madera && c.sin_viveres_desde.is_none() && c.almacen.get(&Recurso::Trigo).copied().unwrap_or(0) > 0 && c.ultima_salida_ganada.is_none_or(|u| t >= u + salida);
+        let puede = |c: &Cerco| t >= c.desde + cada && c.almacen.get(&Recurso::Madera).copied().unwrap_or(0) >= madera && c.sin_viveres_desde.is_none() && c.ultima_salida_ganada.is_none_or(|u| t >= u + salida);
         let Some(cerco) = self.orden_de_turno(plaza, t).into_iter().find(|&c| self.cerco(c).is_some_and(puede)) else { return };
         let abiertas = self.brechas_abiertas(plaza);
         let Some(rec) = self.estado.asentamientos.get(&plaza).and_then(|a| recintos::de_referencia(&a.economia.recintos)) else { return };

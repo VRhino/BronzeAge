@@ -17,7 +17,7 @@ use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::inspeccion::{Contenido, Objetivo};
 use militar::presencia::Ubicacion;
-use nucleo::{Ajustes, Arranque, Carga, Comando, FinDeAsalto, Nucleo, ObjetivoAtaque, Peticion, Reglas, Relacion, Resultado, SucesoMilitar};
+use nucleo::{Ajustes, Arranque, Carga, Cerco, Comando, FinDeAsalto, Nucleo, ObjetivoAtaque, Peticion, Reglas, Relacion, Resultado, SucesoMilitar};
 use std::cmp::Reverse;
 use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 use std::path::PathBuf;
@@ -58,6 +58,8 @@ pub const CORREDOR_CARAVANA: i64 = 20_000;
 pub const TRIGO_DE_CERCO: i64 = 2_000_000;
 pub const BRECHAS_DE_RESERVA: i64 = 2;
 pub const VOLVER_AL_ASALTO_H: i64 = 12;
+pub const MARGEN_DE_VIVERES_H: i64 = 24;
+pub const VIAJE_MINIMO_H: i64 = 6;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rol {
@@ -127,6 +129,7 @@ enum Accion {
     Foto,
     AntesDelAsedio { cerco: u64 },
     FinDelAsedio { cerco: u64 },
+    Elegir { bot: usize, columna: u64, plaza: u64, cerco: u64 },
     Diplomacia { faccion: u32 },
     Colonos,
     Refundar { tarea: usize },
@@ -136,9 +139,9 @@ enum Accion {
 
 struct AsedioAbierto {
     bot: usize,
-    columnas: Vec<u64>,
     plaza: u64,
-    antes: Antes,
+    antes: Option<Antes>,
+    recursos: auditmil::Asalto,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -254,7 +257,7 @@ struct Sim<'a> {
     semilla: u64,
     rng: Rng,
     fin: Instante,
-    cola: BinaryHeap<Reverse<(Instante, usize)>>,
+    cola: BinaryHeap<Reverse<(Instante, bool, usize)>>,
     acciones: Vec<Accion>,
     bots: Vec<Bot>,
     de_plaza: BTreeMap<u64, Vec<usize>>,
@@ -398,7 +401,7 @@ impl Sim<'_> {
     fn programar(&mut self, t: Instante, a: Accion) {
         if t <= self.fin {
             self.acciones.push(a);
-            self.cola.push(Reverse((t, self.acciones.len() - 1)));
+            self.cola.push(Reverse((t, !matches!(a, Accion::FinDelAsedio { .. }), self.acciones.len() - 1)));
         }
     }
 
@@ -581,7 +584,7 @@ impl Sim<'_> {
     }
 
     fn correr(&mut self) {
-        while let Some(Reverse((t, i))) = self.cola.pop() {
+        while let Some(Reverse((t, _, i))) = self.cola.pop() {
             self.n.avanzar_hasta(t);
             match self.acciones[i] {
                 Accion::Turno { bot, cita } => {
@@ -596,6 +599,7 @@ impl Sim<'_> {
                 Accion::Foto => self.ida_y_vuelta(),
                 Accion::AntesDelAsedio { cerco } => self.antes_del_asedio(cerco),
                 Accion::FinDelAsedio { cerco } => self.fin_del_asedio(t, cerco),
+                Accion::Elegir { bot, columna, plaza, cerco } => self.quedarsela(t, bot, columna, plaza, cerco),
                 Accion::Diplomacia { faccion } => self.pol_diplomacia(t, faccion),
                 Accion::Colonos => self.pol_colonos(t),
                 Accion::Refundar { tarea } => self.pol_llega_a_refundar(t, tarea),
@@ -852,7 +856,7 @@ impl Sim<'_> {
             }
             return;
         }
-        if !sano || !libre || self.salir_contra_el_cerco(t, i, p) || self.asalto_cerca(t, p) {
+        if !sano || !libre || self.salir_contra_el_cerco(t, i, p) || self.asalto_cerca(t, p) || self.bots[i].rol != Rol::Guardian && self.abastecer(t, i, p) {
             return;
         }
         match self.bots[i].rol {
@@ -1258,6 +1262,12 @@ impl Sim<'_> {
         }
     }
 
+    fn trigo_que_falta(&self, t: Instante, c: &Cerco) -> i64 {
+        let hasta = c.cita.map_or(c.primera_hora.max(t), |x| x.en) + MARGEN_DE_VIVERES_H * HORA;
+        let en_camino: i64 = self.bots.iter().filter(|b| b.tarea == Tarea::Ir(Meta::Abastecer(c.id))).filter_map(|b| self.n.estado().ejercito_de_heroe(b.heroe)).map(|x| self.lo_que_lleva(x, Recurso::Trigo)).sum();
+        self.n.consumo_de_cerco(c) * ((hasta - t) / MIN) - c.almacen.get(&Recurso::Trigo).copied().unwrap_or(0) - en_camino
+    }
+
     fn abastecer(&mut self, t: Instante, i: usize, p: u64) -> bool {
         let f = self.faccion_bot(i);
         let posicion = self.n.estado().asentamientos[&p].posicion;
@@ -1267,15 +1277,19 @@ impl Sim<'_> {
             .cercos
             .cercos
             .values()
-            .filter(|c| c.atacante == f && posicion.dist(c.posicion) <= RADIO_CAMPANA)
-            .find(|c| c.almacen.get(&Recurso::Trigo).copied().unwrap_or(0) < self.n.consumo_de_cerco(c) * (DIA / MIN))
-            .map(|c| (c.id, c.posicion));
-        let Some((cerco, destino)) = hambriento else { return false };
-        let carga = self.cabe(p, &[(Recurso::Trigo, TRIGO_DE_CERCO)], self.libre_en_el_carro(i));
+            .filter(|c| c.atacante == f && c.batalla.is_none() && c.eleccion.is_none() && posicion.dist(c.posicion) <= RADIO_CAMPANA)
+            .map(|c| (c.id, c.posicion, self.trigo_que_falta(t, c), self.n.consumo_de_cerco(c)))
+            .find(|&(_, _, falta, consumo)| falta > consumo * (VIAJE_MINIMO_H * HORA / MIN))
+            .map(|(cerco, destino, falta, _)| (cerco, destino, falta));
+        let Some((cerco, destino, falta)) = hambriento else { return false };
+        let heroe = self.bots[i].heroe;
+        for (recurso, cantidad) in self.heroe(i).map(|h| h.carro.clone()).unwrap_or_default() {
+            self.suya(t, i, "DejarEnPlaza", Comando::DejarEnPlaza { heroe, asentamiento: p, recurso, cantidad });
+        }
+        let carga = self.cabe(p, &[(Recurso::Trigo, falta)], self.libre_en_el_carro(i));
         if carga.is_empty() {
             return false;
         }
-        let heroe = self.bots[i].heroe;
         let r = self.con_gasto(t, i, p, "SalirAlMundo", Comando::SalirAlMundo { asentamiento: p, heroe, escuadras: vec![], carga });
         let Some(&c) = r.creadas.first().filter(|_| r.aceptada()) else { return false };
         self.ir(t, i, c, destino, Meta::Abastecer(cerco));
@@ -1364,9 +1378,6 @@ impl Sim<'_> {
         let posicion = self.n.estado().asentamientos[&p].posicion;
         let capacidad = self.libre_en_el_carro(i);
         self.escoltar_carros(t, i, p);
-        if self.abastecer(t, i, p) {
-            return;
-        }
         let obra = self.n.pueblos_de(p).iter().find(|x| !x.falta().is_empty()).map(|x| (x.id, x.falta()));
         if let Some((pueblo, falta)) = obra {
             let carga = self.cabe(p, &falta, capacidad);
@@ -1799,29 +1810,31 @@ impl Sim<'_> {
         let Some(x) = self.n.cerco(cerco) else { return };
         let (plaza, lider) = (x.plaza, x.lider);
         let Some(bot) = self.bots.iter().position(|b| b.heroe == lider) else { return };
-        let mut columnas: Vec<u64> = self.n.heroes().filter(|h| h.heroe.presencia.ubicacion == Ubicacion::Cerco(cerco)).filter_map(|h| self.n.estado().ejercito_de_heroe(h.heroe.id)).collect();
-        columnas.sort_unstable();
-        columnas.dedup();
-        let Some(&primera) = columnas.first() else { return };
-        let antes = Antes::de(&self.n, primera, ObjetivoAtaque::Asentamiento(plaza));
-        self.asedios.insert(cerco, AsedioAbierto { bot, columnas, plaza, antes });
+        let Some(recursos) = auditmil::Asalto::antes(&self.n, cerco) else { return };
+        let antes = recursos.columnas().first().map(|&c| Antes::de(&self.n, c, ObjetivoAtaque::Asentamiento(plaza)));
+        self.asedios.insert(cerco, AsedioAbierto { bot, plaza, antes, recursos });
     }
 
     fn fin_del_asedio(&mut self, t: Instante, cerco: u64) {
-        let Some(AsedioAbierto { bot, columnas, plaza, antes }) = self.asedios.remove(&cerco) else { return };
+        let Some(AsedioAbierto { bot, plaza, antes, recursos }) = self.asedios.remove(&cerco) else { return };
+        self.combate.conservacion += recursos.creado(&self.n, cerco);
+        let Some(antes) = antes else { return };
+        let columnas = recursos.columnas();
         let obj = ObjetivoAtaque::Asentamiento(plaza);
-        let ef = auditmil::comparar(&self.n, &antes, t, &columnas, obj);
+        let ef = auditmil::comparar(&self.n, &antes, t, columnas, obj);
         self.apuntar_combate(t, columnas[0], obj, &ef);
-        self.quedarsela(t, bot, columnas[0], plaza, cerco);
+        self.programar(t, Accion::Elegir { bot, columna: columnas[0], plaza, cerco });
     }
 
     fn quedarsela(&mut self, t: Instante, i: usize, c: u64, p: u64, cerco: u64) {
         let Some((atacante, contra)) = self.n.cerco(cerco).filter(|x| x.eleccion.is_some()).map(|x| (x.atacante, x.defensor)) else { return };
         let Some((rey, cuenta)) = self.n.faccion(atacante).and_then(|x| x.rey).and_then(|h| self.n.heroe(h).map(|x| (h, x.cuenta.clone()))) else { return };
         let antes = Antes::de(&self.n, c, ObjetivoAtaque::Asentamiento(p));
+        let habia = auditmil::recursos(&self.n);
         if !self.segura(t, &cuenta, "ElegirFinDeCerco", Comando::ElegirFinDeCerco { heroe: rey, cerco, fin: FinDeAsalto::Quedarsela, tributo: None }).aceptada() {
             return;
         }
+        self.combate.conservacion += auditmil::recursos(&self.n).iter().zip(habia).filter(|(&hay, habia)| hay > *habia).count() as u64;
         let (bien, danada) = auditmil::conquista(&self.n, &antes, t, p, atacante);
         self.combate.cascada += (!bien) as u64;
         self.medidas.conquistas.push((t, p, contra, atacante, danada));

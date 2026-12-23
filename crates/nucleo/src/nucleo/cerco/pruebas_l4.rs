@@ -152,10 +152,10 @@ fn una_brecha_pide_un_dia_de_cerco_madera_viveres_sitio_y_como_mucho_tres_abiert
     let t0 = e.n.ahora();
     en(&mut e, t0 + DIA - 1);
     assert_eq!(abiertas(&e), 0, "antes de 24 h");
-    e.n.cerco_mut(cerco).unwrap().almacen.insert(Trigo, 0);
+    e.n.cerco_mut(cerco).unwrap().sin_viveres_desde = Some(t0);
     en(&mut e, t0 + DIA);
     assert_eq!(abiertas(&e), 0, "sin víveres");
-    e.n.cerco_mut(cerco).unwrap().almacen.insert(Trigo, 1);
+    e.n.cerco_mut(cerco).unwrap().sin_viveres_desde = None;
     e.n.cerco_mut(cerco).unwrap().almacen.insert(Madera, 199_999);
     en(&mut e, t0 + DIA);
     assert_eq!(abiertas(&e), 0, "sin 200 de madera");
@@ -430,4 +430,56 @@ fn con_el_asalto_inminente_la_plaza_tomada_no_se_retoma() {
     e.con_cerco(|c| c.cita = Some(Cita { en: t + HORA / 2, fase: 0, fases: 1, peso: 1 }));
     let r = e.pedir("eva", Comando::RecuperarEstructura { heroe, objetivo: ObjetivoAtaque::Asentamiento(plaza) });
     assert_eq!(codigo(&r), CERCO_ASALTO_INMINENTE);
+}
+
+#[test]
+fn la_brecha_no_exige_trigo_en_el_almacen_solo_no_estar_sin_viveres() {
+    let m = con_mundo!();
+    for (viveres, brechas) in [(100_000, 1), (0, 0)] {
+        let mut e = montar(m);
+        muralla(&mut e, 2, 60, &[0]);
+        let cerco = cerco_abastecido(&mut e);
+        let c = e.n.cerco_mut(cerco).unwrap();
+        c.almacen.remove(&Trigo);
+        c.dotacion = (100, 1);
+        let lider = e.lider;
+        e.ok("leo", Comando::EntrarEnCerco { cerco, heroe: lider });
+        let columna = e.n.heroe(lider).unwrap().columna.unwrap();
+        let t = e.n.ahora() + DIA;
+        let v = &mut e.n.estado.ejercitos.get_mut(&columna).unwrap().columna.viveres;
+        *v = base::Ritmo { valor_en_t0: viveres, t0: t, ..*v };
+        e.n.estado.ahora = t;
+        let plaza = e.plaza;
+        e.n.alimentar_cercos(plaza, t);
+        assert_eq!(e.n.cerco(cerco).unwrap().sin_viveres_desde.is_none(), viveres > 0);
+        en(&mut e, t);
+        assert_eq!(abiertas(&e), brechas, "víveres en las columnas: {viveres}");
+    }
+}
+
+#[test]
+fn en_una_salida_defiende_el_campamento_quien_este_dentro() {
+    let m = con_mundo!();
+    for en_unity in [false, true] {
+        let mut e = montar(m);
+        e.n.estado.reglas.batallas_en_unity = en_unity;
+        let cerco = cerco_abastecido(&mut e);
+        let lider = e.lider;
+        let columna = e.n.heroe(lider).unwrap().columna.unwrap();
+        dar_tropa(&mut e, columna, 400);
+        e.ok("leo", Comando::EntrarEnCerco { cerco, heroe: lider });
+        assert!(e.n.guarnicion_de_jugadores_de_cerco(cerco).is_empty());
+        let heroe = sitiador(&mut e, cerco);
+        let r = salida(&mut e, heroe, cerco);
+        assert!(r.aceptada(), "{r:?}");
+        if en_unity {
+            let id = e.n.batallas().next().expect("con alguien dentro hay batalla").id;
+            e.ok("leo", Comando::UnirseABatalla { heroe: lider, batalla: id, lado: None, escuadras: vec![] });
+            let b = e.n.batalla(id).unwrap();
+            assert!(b.heroes_que_combaten().any(|h| h == lider));
+        } else {
+            let h = e.hechos("cerco.salida");
+            assert_eq!((h[0].dato("gana"), h[0].dato("viveres")), (Some(0), Some(0)));
+        }
+    }
 }

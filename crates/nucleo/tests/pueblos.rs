@@ -2239,4 +2239,9 @@ fn con_un_cerco_puesto_la_plaza_no_manda_carros() {
     cercada.avanzar_hasta(ahora + 2 * HORA);
     assert!(!cercada.cambios_desde(v).unwrap().flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "acarreo.sale"), "cercada, no sale");
     assert!(cercada.pueblo(id).unwrap().1.carro.is_some());
+    let v = cercada.version();
+    comun::mercenarios::dar(&mut cercada, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: None });
+    cercada.avanzar_hasta(ahora + 4 * HORA);
+    assert!(cercada.cercos_de(plaza).next().is_none());
+    assert!(cercada.cambios_desde(v).unwrap().flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "acarreo.sale"), "levantado el cerco, vuelve");
 }

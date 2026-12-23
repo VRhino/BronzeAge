@@ -4,6 +4,17 @@ use combate::cerco::{dia_local, dias_de_espera, elegir_turno, frena_el_descanso,
 use combate::conquista::esta_protegida;
 use std::collections::BTreeSet;
 
+fn dias_de_cita(c: &Cita, desfase: i64) -> [i64; 2] {
+    let dia = dia_local(c.en, desfase);
+    [dia, dia + i64::from(c.fases == 2 && c.fase == 0)]
+}
+
+fn correr_hasta_libre(cita: &mut Cita, desfase: i64, ocupado: impl Fn(i64) -> bool) {
+    while dias_de_cita(cita, desfase).into_iter().any(&ocupado) {
+        cita.en += DIA;
+    }
+}
+
 impl Nucleo {
     pub(super) fn ejecutar_turno(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match p.comando {
@@ -39,7 +50,6 @@ impl Nucleo {
         let viejo = std::mem::replace(&mut self.estado.desfase_local, desfase);
         let cierre = self.estado.reglas.economia.combate.cerco.cierre_de_turno;
         let dia = |en: Instante| dia_local(en, desfase);
-        let reserva = |c: &Cita, en: Instante| (dia(en), dia(en) + i64::from(c.fases == 2 && c.fase == 1));
         let mut cercos: Vec<Cerco> = self.estado.cercos.cercos.values().cloned().collect();
         cercos.sort_by_key(|c| c.cita.map(|x| x.en));
         let mut ocupados: BTreeSet<(u32, i64)> = BTreeSet::new();
@@ -57,23 +67,18 @@ impl Nucleo {
                     continue;
                 }
             }
-            let (desde, hasta) = reserva(cita, cita.en);
-            ocupados.extend([(c.defensor, desde), (c.defensor, hasta)]);
+            ocupados.extend(dias_de_cita(cita, desfase).map(|d| (c.defensor, d)));
         }
         for (defensor, id) in aplazados {
             let cita = cercos.iter_mut().find(|c| c.id == id).and_then(|c| c.cita.as_mut()).expect("tiene cita");
-            while ocupados.contains(&(defensor, reserva(cita, cita.en).0)) || ocupados.contains(&(defensor, reserva(cita, cita.en).1)) {
-                cita.en += DIA;
-            }
-            let (desde, hasta) = reserva(cita, cita.en);
-            ocupados.extend([(defensor, desde), (defensor, hasta)]);
+            correr_hasta_libre(cita, desfase, |d| ocupados.contains(&(defensor, d)));
+            ocupados.extend(dias_de_cita(cita, desfase).map(|d| (defensor, d)));
         }
         for cerrado in self.estado.cercos.dias_cerrados.values_mut() {
             *cerrado = (*cerrado).min(dia(t + cierre) + 1);
         }
         for &(defensor, ocupado) in &ocupados {
-            let cerrado = self.estado.cercos.dias_cerrados.entry(defensor).or_insert(ocupado);
-            *cerrado = (*cerrado).max(ocupado);
+            self.cerrar_dia(defensor, ocupado);
         }
         for c in cercos {
             if self.cerco(c.id) != Some(&c) {
@@ -81,6 +86,22 @@ impl Nucleo {
                 *self.cerco_mut(id).expect("existe") = c;
             }
         }
+    }
+
+    pub(super) fn aplazar_cita(&mut self, id: u64) {
+        let desfase = self.estado.desfase_local;
+        let c = self.cerco(id).expect("con cita");
+        let (defensor, mut cita) = (c.defensor, c.cita.expect("con cita"));
+        let ocupados: BTreeSet<i64> = self.cercos_contra(defensor).filter(|c| c.id != id).filter_map(|c| c.cita).flat_map(|x| dias_de_cita(&x, desfase)).collect();
+        cita.en += DIA;
+        correr_hasta_libre(&mut cita, desfase, |d| ocupados.contains(&d));
+        self.cerrar_dia(defensor, dias_de_cita(&cita, desfase)[1]);
+        self.cerco_mut(id).expect("existe").cita = Some(cita);
+    }
+
+    fn cerrar_dia(&mut self, defensor: u32, dia: i64) {
+        let cerrado = self.estado.cercos.dias_cerrados.entry(defensor).or_insert(dia);
+        *cerrado = (*cerrado).max(dia);
     }
 
     pub(super) fn cerrar_turno(&mut self, defensor: u32, t: Instante) {

@@ -252,6 +252,7 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
                 1 => "ruina",
                 2 => "conquista",
                 4 => "ocupado",
+                5 => "cerco_levantado",
                 _ => "destruido",
             };
             Tipado::HeroeExpulsado(pb::HeroeExpulsado { heroe_id: heroe("heroe"), lugar_id: lugar_expulsado(ev, id("sitio")?)?, motivo: motivo.into(), ejercito_id: id("ejercito").map(ids::ejercito) })

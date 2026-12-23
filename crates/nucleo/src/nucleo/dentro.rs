@@ -14,6 +14,7 @@ pub(super) const MOTIVO_RUINA: i64 = 1;
 pub(super) const MOTIVO_CAMBIA_DE_DUENO: i64 = 2;
 pub(super) const MOTIVO_DESTRUIDO: i64 = 3;
 pub(super) const MOTIVO_OCUPADO: i64 = 4;
+pub(super) const MOTIVO_CERCO_LEVANTADO: i64 = 5;
 
 struct Sitio {
     lugar: Ubicacion,
@@ -204,6 +205,7 @@ impl Nucleo {
             self.detener(columna, t);
         }
         self.heroe_mut(heroe).heroe.presencia.ubicacion = dentro;
+        self.tocar_batallas_del_lugar(dentro);
         if matches!(dentro, Ubicacion::Cerco(_)) {
             self.reanclar_consumo(columna, t);
             self.reprogramar_columna(columna, t);

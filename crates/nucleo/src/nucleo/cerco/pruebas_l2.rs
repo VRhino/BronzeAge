@@ -247,3 +247,92 @@ fn con_el_servidor_parado_a_la_hora_del_asalto_pasa_al_siguiente_dia_libre() {
     assert_eq!(cita(&e, convocado).unwrap().en, en, "lo convocado no se toca");
     assert_eq!(e.n.estado.cercos.dias_cerrados[&DEFENSOR], 2);
 }
+
+#[test]
+fn si_otra_batalla_tiene_la_ciudad_a_la_hora_el_asalto_pasa_al_siguiente_dia_libre() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let plaza = e.plaza;
+    en_guerra(&mut e, ATACANTE);
+    let en = instante_de(3, 21, 0);
+    let citado = |en, fases| Cita { en, fase: 0, fases, peso: 1 };
+    let id = e.con_cerco(|c| c.cita = Some(citado(en, 2)));
+    e.con_cerco(|c| c.cita = Some(citado(en + 2 * DIA, 1)));
+    let ap = e.n.apertura_de_levantamiento(e.n.ahora(), plaza);
+    let ajena = e.n.abrir_batalla(e.n.ahora(), ap);
+    e.n.estado.batallas.batallas.get_mut(&ajena).unwrap().expira_en = en + HORA;
+    let mirar = |e: &mut Esc, t| {
+        e.n.estado.ahora = t;
+        e.n.mirar_asaltos(plaza, t);
+        e.n.cerrar_version(t, false);
+    };
+    mirar(&mut e, en - 10 * MS_POR_MINUTO);
+    assert_eq!(cita(&e, id), Some(citado(en, 2)), "antes de la hora espera");
+    mirar(&mut e, en);
+    let nueva = en + 3 * DIA;
+    assert_eq!(cita(&e, id), Some(citado(nueva, 2)), "ni el día siguiente ni el otro dejan sitio a dos fases");
+    assert_eq!(e.n.cerco(id).unwrap().batalla, None);
+    assert_eq!(e.n.estado.cercos.dias_cerrados[&DEFENSOR], 7);
+    e.n.estado.batallas.batallas.remove(&ajena);
+    mirar(&mut e, nueva - 10 * MS_POR_MINUTO);
+    let batalla = e.n.cerco(id).unwrap().batalla.expect("convocado");
+    assert_eq!(e.n.batalla(batalla).unwrap().convocatoria_hasta, Some(nueva));
+}
+
+#[test]
+fn al_ajustar_la_hora_el_nivel_5_sin_jugar_reserva_tambien_su_segundo_dia() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let en = instante_de(0, 21, 0);
+    en_guerra(&mut e, ATACANTE);
+    let parado = e.con_cerco(|c| {
+        c.primera_hora = en;
+        c.cita = Some(Cita { en, fase: 0, fases: 1, peso: 1 });
+    });
+    let desfase = 5 * HORA;
+    e.con_cerco(|c| {
+        c.cita = Some(Cita { en: en - desfase + DIA, fase: 0, fases: 2, peso: 1 });
+        c.batalla = Some(7);
+    });
+    e.n.avanzar_hasta(en - 30 * MS_POR_MINUTO);
+    ajustar(&mut e, desfase);
+    assert_eq!(cita(&e, parado).unwrap().en, en - desfase + 3 * DIA, "mañana son las Murallas y pasado el Interior");
+}
+
+#[test]
+fn cambiar_la_hora_de_asalto_no_mueve_un_cerco_ya_plantado() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let a = cercar(&mut e, ATACANTE, 0);
+    let rey = e.n.faccion(DEFENSOR).unwrap().rey.unwrap();
+    e.ok("bea", Comando::FijarHoraDeAsalto { heroe: rey, faccion: DEFENSOR, hora: 19 });
+    let t = cierre(&e, a) + 8 * DIA;
+    assert_eq!(e.n.hora_de(DEFENSOR, t), 19);
+    cerrar_dia(&mut e, t);
+    let c = e.n.cerco(a).unwrap();
+    assert_eq!((c.hora, hora_local(c.cita.unwrap().en, 0)), (21, 21));
+}
+
+#[test]
+fn el_descanso_es_por_ciudad_la_otra_de_la_misma_faccion_se_puede_asaltar() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let plaza = e.plaza;
+    e.ok("admin", Comando::FijarNivelFaccion { faccion: DEFENSOR, nivel: 2 });
+    let (otra, _) = e.fundar(m, "dos", DEFENSOR);
+    let primero = faccion(&mut e, ATACANTE, 500, 0);
+    let a = cercar(&mut e, primero, 0);
+    e.n.cerco_mut(a).unwrap().cita = Some(Cita { en: 1, fase: 0, fases: 1, peso: 500_000 });
+    let t = e.n.ahora();
+    e.n.perder_asalto(t, a, true, true);
+    assert!(e.n.estado.cercos.plazas[&plaza].descanso.is_some());
+    let medio = faccion(&mut e, 3, 400, 0);
+    let chico = faccion(&mut e, 4, 100, 0);
+    let frenado = cercar(&mut e, medio, 0);
+    let libre = cercar(&mut e, chico, 0);
+    e.n.cerco_mut(libre).unwrap().plaza = otra;
+    let t = cierre(&e, frenado);
+    cerrar_dia(&mut e, t);
+    assert!(cita(&e, libre).is_some(), "la otra ciudad no descansa");
+    assert_eq!(cita(&e, frenado), None, "la asaltada sí, aunque pese más");
+}

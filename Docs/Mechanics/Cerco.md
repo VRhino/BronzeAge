@@ -35,7 +35,7 @@ Todo lo mueve el paso de minuto de la plaza (`sincronizar_cercos`), sin citas pr
 - Cada Facción tiene una hora en punto entre `horaMinima` y `horaMaxima`, la misma para todas sus ciudades. Nace con `horaDePartida`. Es pública.
 - La cambia solo el Rey (`FijarHoraDeAsalto`). Vale pasados `cambioDeHoraMinutos`. Pedir la vigente cancela el cambio pendiente.
 - Un cerco guarda la hora del defensor al plantarse. Un cambio posterior no la mueve.
-- Es hora de Madrid. El servidor manda `AjustarHora` y los asaltos ya citados conservan su hora de reloj ([`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md)). Sin servidor (pruebas, batch) el desfase es 0.
+- Es hora de Madrid. El servidor manda `AjustarHora` y los asaltos ya citados conservan su hora de reloj ([`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md)). Un nivel 5 sin jugar reserva también al ajustar sus dos días. Sin servidor (pruebas, batch) el desfase es 0.
 
 ### 3.2 Plantar
 
@@ -93,7 +93,7 @@ El elegido recibe la cita con su peso de ese momento (`cerco.turno_cerrado`). El
 
 ### 3.5 El asalto
 
-- La convocatoria se abre `convocatoriaMinutos` antes de la cita y cierra a la hora en punto (`mirar_asaltos`, `cerco.asalto_convocado`). Si la ciudad está bloqueada por otra batalla o una elección, espera.
+- La convocatoria se abre `convocatoriaMinutos` antes de la cita y cierra a la hora en punto (`mirar_asaltos`, `cerco.asalto_convocado`). Si la ciudad está bloqueada por otra batalla o una elección, espera. Si el bloqueo acaba dentro de la convocatoria, se abre recortada; si a la hora sigue (p. ej. un levantamiento o una retoma alargados por reasignaciones), la cita pasa al siguiente día libre a la misma hora, como con el servidor parado, sin hecho propio (`turno.rs::aplazar_cita`).
 - Es una batalla `Contexto::Asedio`, con `BATALLA.capacidad.asedio` héroes por bando. Dura `duracionSinMurallaMinutos` sin ningún recinto en pie y `duracionConMurallaMinutos` con alguno, aunque esté dañado. Las dos fases del nivel 5 (Murallas e Interior) usan la duración con muralla.
 - Se abre sin héroes. La guarnición de la ciudad entra sola. El atacante se une (`UnirseABatalla`) desde **dentro del campamento**; el defensor, desde dentro de la ciudad. Durante la convocatoria se puede entrar en la ciudad y en el campamento.
 - Quien cambió de Facción después de `plantado_en` no entra en ningún bando (`cerco.recien_llegado`), ni él ni su guarnición.
@@ -121,7 +121,7 @@ El elegido recibe la cita con su peso de ese momento (`cerco.turno_cerrado`). El
 `mirar_brechas`:
 
 - Como mucho una brecha cada `brechaCadaMinutos` por ciudad, la cerquen cuantos la cerquen, y `brechasAbiertas` a la vez.
-- La abre el primer cerco del turno que lleve `brechaCadaMinutos` puesto, tenga `brechaMadera` y trigo en su almacén, no esté sin víveres y no haya sufrido una salida ganada en `salidaCadaMinutos`.
+- La abre el primer cerco del turno que lleve `brechaCadaMinutos` puesto, tenga `brechaMadera` en su almacén, no esté sin víveres (no hace falta trigo en el almacén: el campamento come también de las columnas de dentro) y no haya sufrido una salida ganada en `salidaCadaMinutos`.
 - Son `brechaCeldas` celdas de muro seguidas (sin puertas) y levantadas del recinto de referencia, elegidas con el generador. Sin sitio, ni se abre ni se cobra.
 
 `RepararBrecha` (Gobernador o Maestro de Obras) paga esas celdas a su precio. Tarda `brechaObraMinutos` con algún cerco puesto y, sin cerco, lo que tarden en levantarse. Las brechas no se cierran solas, tampoco al irse el cerco. Abandonar el recinto las borra.
@@ -170,6 +170,8 @@ El oro saqueado es `OCUPACION.fraccionSaqueoOro` del robable, directo a las plaz
 ### 3.9 Cuándo se levanta solo o cambia de defensor
 
 `reconciliar_cercos`, en el paso de minuto y tras una conquista. Un cerco con batalla no se toca hasta que acaba.
+
+Cuando un cerco se levanta, por lo que sea, quien estaba dentro del campamento sale al mapa con lo suyo (`heroe.expulsado`, `motivo` 5, `cerco_levantado`).
 
 - **Se levanta sin castigo ni devolución:** la ciudad desaparece (ruinas), la Facción atacante desaparece, deja de haber guerra con el defensor (paz, alianza, vasallaje) o la ciudad pasa a una Facción amiga de la atacante.
 - **La ciudad cambia de dueño** (conquista, anexión, fusión) a una no amiga: el cerco sigue contra el nuevo, con guerra declarada si no la había, su hora, `primera_hora` nueva, sin cita ni elección y sin la espera acumulada (`cerco.cambia_de_defensor`).
@@ -292,16 +294,19 @@ Pruebas en `crates/nucleo/src/nucleo/cerco/pruebas*.rs`.
 | Regla | Prueba |
 |---|---|
 | Solo el cerco asalta una ciudad | `atacar_una_ciudad_se_rechaza_y_solo_el_cerco_la_asalta` |
-| Plantar y sus rechazos | `plantar_cobra_declara_la_guerra_mete_al_ejercito_y_guarda_la_dotacion`, `plantar_rechaza_cada_condicion_que_no_se_cumple` |
-| Comida y mínimo de la dotación | `el_campamento_come_cuatro_veces_una_columna_acampada_y_no_baja_de_su_dotacion`, `sin_viveres_la_guarnicion_deserta_y_el_cerco_que_espera_turno_se_levanta_a_las_24_horas` |
-| Turno, un asalto al día, descanso | `el_turno_se_cierra_24_horas_antes_y_lo_gana_el_de_mas_peso`, `un_asalto_al_dia_por_faccion_aunque_le_cerquen_dos_ciudades`, `el_descanso_frena_a_quien_pesa_igual_pero_no_a_quien_pesa_mas_y_esperar_no_lo_salta` |
-| Hora de reloj | `al_cambiar_la_hora_de_verano_los_asaltos_conservan_la_hora_de_reloj`, `con_el_servidor_parado_a_la_hora_del_asalto_pasa_al_siguiente_dia_libre` |
-| Asalto | `solo_quien_esta_en_el_campamento_ataca`, `nadie_en_el_campamento_a_la_hora_es_no_presentado`, `si_ningun_servidor_la_coge_se_resuelve_con_numeros_al_vencer`, `el_nivel_5_se_juega_en_dos_dias_y_solo_la_segunda_decide` |
+| Plantar y sus rechazos | `plantar_cobra_declara_la_guerra_mete_al_ejercito_y_guarda_la_dotacion`, `plantar_rechaza_cada_condicion_que_no_se_cumple`, `planta_el_lider_del_ejercito_y_no_otro_general_que_va_en_el`, `dos_vasallas_de_la_misma_senyora_no_se_cercan` |
+| Comida y mínimo de la dotación | `el_campamento_come_cuatro_veces_una_columna_acampada_y_no_baja_de_su_dotacion`, `sin_viveres_la_guarnicion_deserta_y_el_cerco_que_espera_turno_se_levanta_a_las_24_horas`, `con_el_carro_y_los_viveres_llenos_el_campamento_aguanta_casi_tres_dias` |
+| Turno, un asalto al día, descanso | `el_turno_se_cierra_24_horas_antes_y_lo_gana_el_de_mas_peso`, `un_asalto_al_dia_por_faccion_aunque_le_cerquen_dos_ciudades`, `el_descanso_frena_a_quien_pesa_igual_pero_no_a_quien_pesa_mas_y_esperar_no_lo_salta`, `el_descanso_es_por_ciudad_la_otra_de_la_misma_faccion_se_puede_asaltar`, `jugado_de_verdad_pide_cinco_heroes_y_diez_minutos_de_batalla`, `con_numeros_el_descanso_pide_cinco_heroes` |
+| Hora de reloj | `al_cambiar_la_hora_de_verano_los_asaltos_conservan_la_hora_de_reloj`, `con_el_servidor_parado_a_la_hora_del_asalto_pasa_al_siguiente_dia_libre`, `al_ajustar_la_hora_el_nivel_5_sin_jugar_reserva_tambien_su_segundo_dia`, `cambiar_la_hora_de_asalto_no_mueve_un_cerco_ya_plantado`, `si_otra_batalla_tiene_la_ciudad_a_la_hora_el_asalto_pasa_al_siguiente_dia_libre` |
+| Asalto | `solo_quien_esta_en_el_campamento_ataca`, `nadie_en_el_campamento_a_la_hora_es_no_presentado`, `si_ningun_servidor_la_coge_se_resuelve_con_numeros_al_vencer`, `el_nivel_5_se_juega_en_dos_dias_y_solo_la_segunda_decide`, `perder_las_murallas_no_lleva_al_interior`, `con_numeros_quien_cambio_de_faccion_no_pelea_en_ningun_bando` |
 | Mercenarios | `crates/nucleo/tests/mercenarios_cerco.rs` |
-| Brechas y salidas | `sin_hacer_nada_llegan_varias_brechas_reparando_solo_la_ultima_y_ganando_salidas_ninguna`, `diez_cercos_abren_una_sola_brecha_al_dia_y_la_abre_el_primero_que_puede`, `una_salida_ganada_se_lleva_el_treinta_por_ciento_y_no_se_repite_en_un_dia` |
-| Finales | `quedarsela_conquista_y_pasa_el_almacen_del_campamento`, `saquear_deja_la_ciudad_a_su_duenyo_con_la_mitad_del_almacen_y_descanso`, `hacerla_vasalla_acaba_la_guerra_y_no_se_rebela_en_siete_dias`, `mientras_se_elige_la_ciudad_y_el_campamento_no_se_tocan` |
+| Brechas y salidas | `sin_hacer_nada_llegan_varias_brechas_reparando_solo_la_ultima_y_ganando_salidas_ninguna`, `diez_cercos_abren_una_sola_brecha_al_dia_y_la_abre_el_primero_que_puede`, `una_salida_ganada_se_lleva_el_treinta_por_ciento_y_no_se_repite_en_un_dia`, `la_brecha_no_exige_trigo_en_el_almacen_solo_no_estar_sin_viveres`, `en_una_salida_defiende_el_campamento_quien_este_dentro` |
+| Finales | `quedarsela_conquista_y_pasa_el_almacen_del_campamento`, `saquear_deja_la_ciudad_a_su_duenyo_con_la_mitad_del_almacen_y_descanso`, `hacerla_vasalla_acaba_la_guerra_y_no_se_rebela_en_siete_dias`, `mientras_se_elige_la_ciudad_y_el_campamento_no_se_tocan`, `saquear_se_lleva_el_treinta_por_ciento_del_oro_y_lo_que_pasa_de_la_mitad_de_cada_almacen` |
 | Castigos | `perder_el_asalto_reparte_el_almacen_veta_y_descansa`, `no_presentarse_cuesta_reputacion_y_no_da_descanso` |
-| Cambio de dueño | `dejarse_conquistar_por_un_amigo_no_levanta_los_cercos_de_los_demas`, `anexionada_la_atacante_el_cerco_pasa_a_la_que_queda` |
+| Cambio de dueño | `dejarse_conquistar_por_un_amigo_no_levanta_los_cercos_de_los_demas`, `anexionada_la_atacante_el_cerco_pasa_a_la_que_queda`, `anexionada_o_fusionada_la_defensora_los_cercos_siguen_contra_la_que_queda`, `el_dueno_retoma_la_ciudad_tomada_y_el_cerco_sigue` |
+| Entrar y salir del campamento | `un_tercero_entra_en_el_campamento_si_el_rey_admite_otras_y_no_es_amigo_del_defensor`, `quien_se_desconecta_en_el_campamento_sigue_dentro_y_al_volver_se_une_al_asalto`, `si_el_cerco_se_levanta_con_un_heroe_desconectado_sale_al_mapa_con_lo_suyo`, `al_levantarse_el_cerco_los_de_dentro_salen_con_el_motivo_cerco_levantado` |
+| Lo que corta y lo que no | `con_la_ciudad_cercada_su_dueno_se_muda_a_ella_y_vuelve_a_la_base`, `con_un_cerco_puesto_se_atacan_las_caravanas_y_columnas_de_la_sitiadora` (`crates/nucleo/tests/combate.rs`), `con_un_cerco_puesto_la_plaza_no_manda_carros` (`crates/nucleo/tests/pueblos.rs`) |
+| Unirse durante la convocatoria | `entrar_o_salir_durante_la_convocatoria_reenvia_el_lado_para_unirse` (`crates/nucleo/tests/batalla_unity.rs`) |
 | Lo que se ve | `el_almacen_el_consumo_y_la_guarnicion_solo_los_ve_el_atacante_y_quien_esta_dentro` |
 
 ## 9. Casos límite

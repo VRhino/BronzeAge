@@ -312,3 +312,84 @@ fn con_cinco_heroes_el_vasallaje_da_descanso() {
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(e.n.estado().cercos.plazas[&plaza].descanso.unwrap().peso, 100);
 }
+
+#[test]
+fn al_levantarse_el_cerco_los_de_dentro_salen_con_el_motivo_cerco_levantado() {
+    use contrato::v1::evento_dominio::Tipado;
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let (id, _) = ganado(&mut e, |_| {});
+    let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Quedarsela, None);
+    assert!(r.aceptada(), "{r:?}");
+    let h = e.hechos("heroe.expulsado");
+    assert!(!h.is_empty());
+    for x in &h {
+        let Some(Tipado::HeroeExpulsado(t)) = crate::proyeccion::eventos::evento_dominio(&e.n, x, 1).tipado else { panic!("sin tipar") };
+        assert_eq!(t.motivo, "cerco_levantado");
+    }
+}
+
+#[test]
+fn saquear_se_lleva_el_treinta_por_ciento_del_oro_y_lo_que_pasa_de_la_mitad_de_cada_almacen() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let plaza = e.plaza;
+    let casa = *e.n.estado().asentamientos.iter().find(|(_, a)| a.faccion == ATACANTE).unwrap().0;
+    let lider = e.lider;
+    e.n.heroe_mut(lider).heroe.residencia = Some(militar::heroe::Residencia::Asentamiento(u32::try_from(casa).unwrap()));
+    let capacidad = |e: &Esc, r| e.n.estado().asentamientos[&plaza].economia.almacen.capacidad(r);
+    let llenos = [Recurso::Madera, Recurso::Piedra, Recurso::Trigo];
+    for r in llenos {
+        let mitad = capacidad(&e, r) / 2;
+        con_almacen(&mut e, plaza, r, mitad + 5_000);
+    }
+    con_almacen(&mut e, plaza, Recurso::Oro, 1_000_000);
+    con_almacen(&mut e, casa, Recurso::Oro, 0);
+    let (id, columna) = ganado(&mut e, |_| {});
+    let robable = e.n.estado().asentamientos[&plaza].economia.oro_robable(&e.n.estado().reglas.economia.datos);
+    let oro = hay(&e, Recurso::Oro);
+    assert!(robable > 0);
+    let carga = |e: &Esc, r| e.n.ejercito(columna).unwrap().columna.carga.get(&r).copied().unwrap_or(0);
+    let antes = llenos.map(|r| carga(&e, r));
+    let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Saquearla, None);
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!(oro - hay(&e, Recurso::Oro), robable * 3 / 10);
+    assert_eq!(e.n.estado().asentamientos[&casa].economia.almacen.cantidad(Recurso::Oro), robable * 3 / 10);
+    for (i, r) in llenos.into_iter().enumerate() {
+        assert_eq!(hay(&e, r), capacidad(&e, r) / 2, "{r:?}");
+        assert_eq!(carga(&e, r) - antes[i], 5_000, "{r:?}");
+    }
+}
+
+#[test]
+fn anexionada_o_fusionada_la_defensora_los_cercos_siguen_contra_la_que_queda() {
+    let m = con_mundo!();
+    for fusion in [false, true] {
+        let mut e = montar(m);
+        vecina(m, &mut e);
+        e.ok("admin", Comando::FijarNivelFaccion { faccion: 4, nivel: 2 });
+        let t = e.n.ahora();
+        e.n.fijar_relacion(t, 3, 4, Some(crate::estado_militar::Relacion::Vasallaje)).unwrap();
+        en_guerra(&mut e, ATACANTE, DEFENSOR);
+        en_guerra(&mut e, 4, DEFENSOR);
+        let enemigo = e.con_cerco(|c| c.cita = Some(Cita { en: c.desde + DIA, fase: 0, fases: 1, peso: 1 }));
+        let amigo = e.con_cerco(|c| c.atacante = 4);
+        let (rey_2, rey_3) = (heroe_de(&e, "bea"), heroe_de(&e, "cid"));
+        let queda = if fusion {
+            let p = e.ok("cid", Comando::ProponerFusion { heroe: rey_3, a: 3, b: DEFENSOR, nombre: "Nueva".into(), rey: rey_3 }).creadas[0];
+            u32::try_from(e.ok("bea", Comando::ResponderFusion { heroe: rey_2, propuesta: p, aceptar: true }).creadas[0]).unwrap()
+        } else {
+            let p = e.ok("cid", Comando::ProponerAnexion { heroe: rey_3, absorbente: 3, absorbida: DEFENSOR }).creadas[0];
+            e.ok("bea", Comando::ResponderAnexion { heroe: rey_2, propuesta: p, aceptar: true });
+            3
+        };
+        e.n.avanzar_hasta(e.n.ahora() + 2 * MS_POR_MINUTO);
+        let c = e.n.cerco(enemigo).expect("sigue").clone();
+        assert_eq!((c.defensor, c.cita), (queda, None), "fusión {fusion}");
+        assert!(e.n.estado().politica.relaciones.en_guerra(ATACANTE, queda), "fusión {fusion}");
+        assert_eq!(e.hechos("cerco.cambia_de_defensor").len(), 1, "fusión {fusion}");
+        assert!(e.n.cerco(amigo).is_none(), "fusión {fusion}");
+        assert_eq!(e.hechos("cerco.acabado")[0].dato("motivo"), Some(1));
+        assert!(e.n.estado().cercos.vetos.is_empty());
+    }
+}

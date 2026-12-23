@@ -1,4 +1,4 @@
-use asentamiento::datos::UNO;
+use asentamiento::datos::{por, UNO};
 use asentamiento::recintos::Recinto;
 use asentamiento::recurso::{N, TODOS};
 use asentamiento::Recurso;
@@ -183,6 +183,80 @@ fn perdida(antes: &BTreeMap<u64, Esc>, despues: &BTreeMap<u64, Esc>, ids: &[u64]
     ids.iter().map(|id| antes[id].cantidad - despues.get(id).map_or(0, |e| e.cantidad)).sum()
 }
 
+pub struct Asalto {
+    version: u64,
+    plaza: u64,
+    columnas: Vec<u64>,
+    heroes: Vec<u64>,
+    campamento: [i64; N],
+    atacante: [i64; N],
+    defensor: [i64; N],
+    margen: [i64; N],
+}
+
+fn de_los_atacantes(n: &Nucleo, columnas: &[u64], heroes: &[u64]) -> [i64; N] {
+    let mut v = [0i64; N];
+    let cargas = columnas.iter().filter_map(|&c| n.estado().ejercitos.get(&c)).map(|c| &c.columna.carga);
+    let suyos = heroes.iter().filter_map(|&h| n.heroe(h)).flat_map(|h| [&h.almacen_personal, &h.carro]);
+    cargas.chain(suyos).flat_map(|x| x.iter()).for_each(|(&r, &q)| v[r.indice()] += q);
+    v
+}
+
+fn de_la_plaza(n: &Nucleo, plaza: u64) -> [i64; N] {
+    n.estado().asentamientos.get(&plaza).map_or([0; N], |a| std::array::from_fn(|i| a.economia.almacen.disponible(TODOS[i])))
+}
+
+pub fn creado_en_el_asalto(campamento: &[i64; N], atacante: [&[i64; N]; 2], defensor: [&[i64; N]; 2], margen: &[i64; N], botin: Mil, chatarra: i64, gana: bool) -> u64 {
+    let (mut violaciones, mut metal_a, mut metal_d) = (0, 0, 0);
+    for r in TODOS {
+        let i = r.indice();
+        let de_mas_a = atacante[1][i] - atacante[0][i] - campamento[i];
+        let parte = if gana { 0 } else { por(campamento[i], botin) };
+        let de_mas_d = defensor[1][i] - defensor[0][i] - margen[i] - parte;
+        if CHATARRA.contains(&r) {
+            (metal_a, metal_d) = (metal_a + de_mas_a.max(0), metal_d + de_mas_d.max(0));
+        } else {
+            violaciones += (de_mas_a > 0) as u64 + (campamento[i] > 0 && de_mas_d > 0) as u64;
+        }
+    }
+    violaciones + (metal_a > if gana { chatarra } else { 0 }) as u64 + (metal_d > if gana { 0 } else { chatarra }) as u64
+}
+
+impl Asalto {
+    pub fn antes(n: &Nucleo, cerco: u64) -> Option<Asalto> {
+        let c = n.cerco(cerco)?;
+        let heroes: Vec<u64> = n.heroes().filter(|h| h.heroe.presencia.ubicacion == Ubicacion::Cerco(cerco)).map(|h| h.heroe.id).collect();
+        let mut columnas: Vec<u64> = heroes.iter().filter_map(|&h| n.estado().ejercito_de_heroe(h)).collect();
+        columnas.sort_unstable();
+        columnas.dedup();
+        let mut campamento = [0i64; N];
+        c.almacen.iter().for_each(|(&r, &q)| campamento[r.indice()] += q);
+        // shortcut: al defensor solo se le miran los recursos que había en el campamento, con margen de un minuto de producción y lo que lleven sus caravanas; apretarlo cuando el núcleo publique lo que cambia de manos en un asalto
+        let mut margen = n.estado().asentamientos.get(&c.plaza).map_or([0; N], |a| a.economia.tendencia.produccion);
+        let de_la_ruta = n.estado().comercio.flota.iter().filter(|k| u64::from(k.origen) == c.plaza || k.destino.map(u64::from) == Some(c.plaza));
+        de_la_ruta.flat_map(|k| k.contenido.iter()).for_each(|(&r, &q)| margen[r.indice()] += q);
+        let atacante = de_los_atacantes(n, &columnas, &heroes);
+        Some(Asalto { version: n.version(), plaza: c.plaza, campamento, atacante, defensor: de_la_plaza(n, c.plaza), margen, columnas, heroes })
+    }
+
+    pub fn columnas(&self) -> &[u64] {
+        &self.columnas
+    }
+
+    pub fn creado(&self, n: &Nucleo, cerco: u64) -> u64 {
+        let de_este = |e: &&nucleo::EventoNucleo| e.codigo.starts_with("combate.asedio") && self.columnas.iter().any(|c| e.ejercitos.contains(c));
+        let hecho = n.cambios_desde(self.version).and_then(|c| c.flat_map(|c| c.eventos.iter()).find(de_este));
+        let chatarra = hecho.and_then(|e| e.datos.iter().find(|x| x.0 == "chatarra")).map_or(0, |x| x.1);
+        let gana = hecho.is_some_and(|e| e.codigo == "combate.asedio_conquista");
+        let mut despues = de_los_atacantes(n, &self.columnas, &self.heroes);
+        if let Some(c) = n.cerco(cerco) {
+            c.almacen.iter().for_each(|(&r, &q)| despues[r.indice()] += q);
+        }
+        let botin = n.estado().reglas.economia.combate.cerco.botin_del_defensor;
+        creado_en_el_asalto(&self.campamento, [&self.atacante, &despues], [&self.defensor, &de_la_plaza(n, self.plaza)], &self.margen, botin, chatarra, gana)
+    }
+}
+
 pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: ObjetivoAtaque) -> Efecto {
     let columna = columnas[0];
     let asalto = match objetivo {
@@ -252,7 +326,8 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
     v.conservacion += TODOS.iter().filter(|&&rc| !CHATARRA.contains(&rc) && crece(rc) > permitido(rc)).count() as u64;
     v.conservacion += (crece(Recurso::Piel).max(0) + crece(Recurso::Carne).max(0) > del_rebano) as u64;
     let salida = combate.is_some_and(|h| h.codigo == "cerco.salida");
-    v.conservacion += (!salida && CHATARRA.iter().map(|&c| crece(c)).sum::<i64>() > suma("chatarra")) as u64;
+    let chatarra = if salida { chatarra_de_los_caidos(n, a, &despues) } else { suma("chatarra") };
+    v.conservacion += (CHATARRA.iter().map(|&c| crece(c)).sum::<i64>() > chatarra) as u64;
 
     if let Some(c) = e.ejercitos.get(&columna) {
         let carga: i64 = c.columna.carga.values().sum();
@@ -286,6 +361,17 @@ pub fn comparar(n: &Nucleo, a: &Antes, t: Instante, columnas: &[u64], objetivo: 
     Efecto { v, bajas_por_tropa, heridos, serie: (a.serie, serie(n, objetivo)), hechos }
 }
 
+fn chatarra_de_los_caidos(n: &Nucleo, a: &Antes, despues: &BTreeMap<u64, Esc>) -> i64 {
+    let r = &n.estado().reglas.economia.combate.chatarra;
+    let mut suma = BTreeMap::new();
+    for (id, s) in &a.escuadras {
+        for (rec, q) in r.de_muertos(s.tropa, s.cantidad - despues.get(id).map_or(0, |d| d.cantidad)) {
+            *suma.entry(rec).or_insert(0) += q;
+        }
+    }
+    suma.into_values().map(base::entero).sum()
+}
+
 pub fn conquista(n: &Nucleo, a: &Antes, t: Instante, p: u64, faccion: u32) -> (bool, bool) {
     let e = n.estado();
     let oc = &e.reglas.economia.combate.ocupacion;
@@ -303,4 +389,29 @@ pub fn conquista(n: &Nucleo, a: &Antes, t: Instante, p: u64, faccion: u32) -> (b
     }
     let danada = n.cambios_desde(a.version).is_some_and(|c| c.flat_map(|c| c.eventos.iter()).any(|x| x.codigo == "asentamiento.conquistada" && x.datos.contains(&("murallaDanada", 1))));
     (ok, danada)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    fn con(r: Recurso, q: i64) -> [i64; N] {
+        let mut v = [0; N];
+        v[r.indice()] = q;
+        v
+    }
+
+    #[test]
+    fn el_asalto_no_crea_recursos() {
+        let (nada, camp) = ([0; N], con(Recurso::Trigo, 100));
+        let mal = |atacante: [i64; N], defensor: [i64; N], chatarra, gana| creado_en_el_asalto(&camp, [&nada, &atacante], [&nada, &defensor], &nada, UNO / 2, chatarra, gana);
+        assert_eq!(mal(nada, con(Recurso::Trigo, 50), 0, false), 0, "perdido: el defensor coge la mitad");
+        assert_eq!(mal(nada, con(Recurso::Trigo, 51), 0, false), 1, "perdido: coge más de la mitad");
+        assert_eq!(mal(camp, nada, 0, true), 0, "lo del campamento vuelve a los carros");
+        assert_eq!(mal(con(Recurso::Trigo, 101), nada, 0, true), 1, "aparece trigo en los carros");
+        assert_eq!(mal(nada, con(Recurso::Trigo, 1), 0, true), 1, "ganado: el defensor no cobra nada");
+        assert_eq!(mal(con(Recurso::ChatarraCobre, 3), nada, 3, true), 0);
+        assert_eq!(mal(con(Recurso::ChatarraCobre, 4), nada, 3, true), 1);
+        assert_eq!(mal(nada, con(Recurso::ChatarraCobre, 4), 3, false), 1);
+    }
 }

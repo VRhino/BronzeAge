@@ -1,5 +1,7 @@
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
+#[macro_use]
+mod pruebas;
 mod codec;
 mod codec_batallas;
 mod codec_cercos;

@@ -258,6 +258,9 @@ impl Nucleo {
     }
 
     pub(super) fn ubicar_en_columna(&mut self, heroe: u64, columna: u64) {
+        if let Some(antes) = self.heroe(heroe).map(|h| h.heroe.presencia.ubicacion) {
+            self.tocar_batallas_del_lugar(antes);
+        }
         if let Some(h) = self.estado.militar.heroes.get_mut(&heroe) {
             self.tr.tocar(Clase::Heroe, heroe);
             h.columna = Some(columna);

@@ -319,3 +319,107 @@ fn quien_cambia_de_faccion_recupera_su_guarnicion_del_campamento() {
     e.ok("leo", Comando::DejarFaccion { heroe: lider });
     assert_eq!(e.n.heroe(lider).unwrap().heroe.escuadra(tropa).unwrap().contenedor, Contenedor::Campamento);
 }
+
+#[test]
+fn planta_el_lider_del_ejercito_y_no_otro_general_que_va_en_el() {
+    let m = con_mundo!();
+    let mut e = listo(m);
+    let (plaza, lider) = (e.plaza, e.lider);
+    let ejercito = columna_de(&e, lider);
+    let posicion = e.n.ejercito(ejercito).unwrap().posicion_en(e.n.ahora());
+    let col = e.n.crear_ejercito(e.n.ahora(), "eli", ATACANTE, posicion, 500, 100_000).unwrap();
+    let eli = e.n.ejercito(col).unwrap().columna.lider;
+    e.n.estado.ejercitos.get_mut(&ejercito).unwrap().columna.politica = militar::columna::Politica::Aceptar;
+    e.ok("eli", Comando::UnirseEnCampo { heroe: eli, ejercito });
+    let casa = e.n.plazas_de(ATACANTE).next().unwrap().id;
+    e.n.estado.asentamientos.get_mut(&casa).unwrap().cargos.fijar(politica::Cargo::General, Some(eli));
+    let r = e.pedir("eli", Comando::PlantarCerco { heroe: eli, asentamiento: plaza, declara_guerra: true });
+    assert_eq!(codigo(&r), rechazos::COLUMNA_SOLO_EL_LIDER, "{r:?}");
+    assert!(e.n.cercos_de(plaza).next().is_none());
+    general(&mut e, true);
+    let c = plantar(&e, true);
+    e.ok("leo", c);
+}
+
+#[test]
+fn dos_vasallas_de_la_misma_senyora_no_se_cercan() {
+    let m = con_mundo!();
+    let mut e = listo(m);
+    e.ok("admin", Comando::FijarNivelFaccion { faccion: 3, nivel: 2 });
+    let t = e.n.ahora();
+    for (id, vasalla) in [(900_001, ATACANTE), (900_002, DEFENSOR)] {
+        let politica = &mut e.n.estado.politica;
+        politica.relaciones.crear(&politica.facciones, id, politica::relaciones::TipoRelacion::Vasallaje, 3, vasalla, None, t).unwrap();
+    }
+    let rs = &e.n.estado.politica.relaciones;
+    assert_eq!((rs.senora_de(ATACANTE), rs.senora_de(DEFENSOR), e.n.estado().relacion(ATACANTE, DEFENSOR)), (Some(3), Some(3), None));
+    let c = plantar(&e, true);
+    rechaza(&mut e, c, rechazos::CERCO_AMIGOS);
+}
+
+#[test]
+fn un_tercero_entra_en_el_campamento_si_el_rey_admite_otras_y_no_es_amigo_del_defensor() {
+    let m = con_mundo!();
+    let mut e = listo(m);
+    for f in [3, 4] {
+        e.ok("admin", Comando::FijarNivelFaccion { faccion: f, nivel: 2 });
+    }
+    let id = e.con_cerco(|_| {});
+    let posicion = e.n.cerco(id).unwrap().posicion;
+    let tercero = |e: &mut Esc, cuenta: &str, f| {
+        let col = e.n.crear_ejercito(e.n.ahora(), cuenta, f, posicion, 500, 100_000).unwrap();
+        e.n.ejercito(col).unwrap().columna.lider
+    };
+    let neutral = tercero(&mut e, "tia", 3);
+    let amigo = tercero(&mut e, "ugo", 4);
+    e.ok("admin", Comando::FijarRelacion { a: 4, b: DEFENSOR, relacion: Some(crate::Relacion::Alianza) });
+    let r = e.pedir("tia", Comando::EntrarEnCerco { cerco: id, heroe: neutral });
+    assert_eq!(codigo(&r), rechazos::CERCO_FACCION_AJENA, "sin el Rey no: {r:?}");
+    let rey = e.n.faccion(ATACANTE).unwrap().rey.unwrap();
+    e.ok("ana", Comando::AdmitirOtrasFacciones { heroe: rey, faccion: ATACANTE, admitir: true });
+    e.ok("tia", Comando::EntrarEnCerco { cerco: id, heroe: neutral });
+    let r = e.pedir("ugo", Comando::EntrarEnCerco { cerco: id, heroe: amigo });
+    assert_eq!(codigo(&r), rechazos::CERCO_FACCION_AJENA, "amigo del defensor: {r:?}");
+}
+
+#[test]
+fn con_el_carro_y_los_viveres_llenos_el_campamento_aguanta_casi_tres_dias() {
+    let m = con_mundo!();
+    let mut e = listo(m);
+    let id = e.con_cerco(|c| c.dotacion = (85, 1));
+    let (plaza, lider) = (e.plaza, e.lider);
+    let columna = columna_de(&e, lider);
+    let lg = e.n.estado().reglas.economia.militar.logistica.clone();
+    e.n.estado.ejercitos.get_mut(&columna).unwrap().columna.carga.clear();
+    meter_en_carro(&mut e, Recurso::Trigo, lg.capacidad_carro);
+    let t = e.n.ahora();
+    let viveres = &mut e.n.estado.ejercitos.get_mut(&columna).unwrap().columna.viveres;
+    assert_eq!(viveres.maximo, Some(lg.capacidad_viveres));
+    (viveres.valor_en_t0, viveres.t0) = (lg.capacidad_viveres, t);
+    e.ok("leo", Comando::DepositarEnCerco { ejercito: columna, cerco: id, recurso: Recurso::Trigo, cantidad: lg.capacidad_carro });
+    e.ok("leo", Comando::EntrarEnCerco { cerco: id, heroe: lider });
+    let minutos = (0..6 * 1_440)
+        .find(|&k| {
+            e.n.alimentar_cercos(plaza, t + k * base::MS_POR_MINUTO);
+            e.n.cerco(id).unwrap().sin_viveres_desde.is_some()
+        })
+        .expect("se le acaba la comida");
+    assert!((5 * 720..3 * 1_440).contains(&minutos), "entre dos días y medio y tres: {minutos} min");
+}
+
+#[test]
+fn con_la_ciudad_cercada_su_dueno_se_muda_a_ella_y_vuelve_a_la_base() {
+    let m = con_mundo!();
+    let mut e = listo(m);
+    let plaza = e.plaza;
+    e.ok("admin", Comando::FijarRelacion { a: ATACANTE, b: DEFENSOR, relacion: Some(crate::Relacion::Guerra) });
+    e.con_cerco(|_| {});
+    let lejos = e.n.plazas_de(ATACANTE).next().unwrap().posicion;
+    let col = e.n.crear_ejercito(e.n.ahora(), "eva", DEFENSOR, lejos, 500, 100_000).unwrap();
+    let eva = e.n.ejercito(col).unwrap().columna.lider;
+    e.ok("eva", Comando::CambiarResidencia { heroe: eva, asentamiento: plaza });
+    assert_eq!(e.n.heroe(eva).unwrap().heroe.residencia, Some(militar::heroe::Residencia::Asentamiento(u32::try_from(plaza).unwrap())));
+    e.n.estado.ejercitos.get_mut(&col).unwrap().columna.tipo = militar::columna::TipoColumna::Personal;
+    e.ok("eva", Comando::VolverABase { heroe: eva });
+    assert_eq!(e.n.heroe(eva).unwrap().heroe.presencia.ubicacion, Ubicacion::Asentamiento(u32::try_from(plaza).unwrap()));
+}

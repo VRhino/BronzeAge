@@ -361,3 +361,219 @@ fn con_la_eleccion_pendiente_no_se_vuelve_a_convocar() {
     e.n.mirar_asaltos(plaza, t);
     assert!(e.n.cerco(cerco).unwrap().batalla.is_none());
 }
+
+#[test]
+fn quien_se_desconecta_en_el_campamento_sigue_dentro_y_al_volver_se_une_al_asalto() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    preparar(&mut e);
+    let lider = e.lider;
+    let (cerco, batalla) = abrir_asalto(&mut e);
+    e.ok("leo", Comando::Desconectarse { heroe: lider });
+    let t = e.n.ahora();
+    e.n.avanzar_hasta(t + 3 * MIN);
+    let p = e.n.heroe(lider).unwrap().heroe.presencia;
+    assert_eq!((p.fuera, p.ubicacion), (true, Ubicacion::Cerco(cerco)));
+    e.ok("leo", Comando::Conectarse { heroe: lider });
+    e.ok("leo", Comando::UnirseABatalla { heroe: lider, batalla, lado: None, escuadras: vec![] });
+    assert!(e.n.batalla(batalla).unwrap().heroes_que_combaten().any(|h| h == lider));
+}
+
+#[test]
+fn si_el_cerco_se_levanta_con_un_heroe_desconectado_sale_al_mapa_con_lo_suyo() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let lider = e.lider;
+    dotar(&mut e, lider, Tropa::MiliciaLanceros);
+    let columna = e.n.heroe(lider).unwrap().columna.unwrap();
+    e.n.estado.ejercitos.get_mut(&columna).unwrap().columna.carga.insert(asentamiento::Recurso::Oro, 7_000);
+    guerra(&mut e);
+    let cerco = e.con_cerco(|c| {
+        c.almacen.insert(asentamiento::Recurso::Trigo, 100_000);
+    });
+    e.ok("leo", Comando::EntrarEnCerco { cerco, heroe: lider });
+    let lo_suyo = |e: &Esc| {
+        let h = e.n.heroe(lider).unwrap();
+        let c = e.n.ejercito(e.n.columna_que_lleva(lider).unwrap()).unwrap();
+        let tropa: Vec<_> = h.heroe.escuadras.iter().map(|s| (s.id, s.tropa, s.cantidad, s.contenedor)).collect();
+        (tropa, c.columna.carga.clone(), c.columna.viveres.valor_en(e.n.ahora()))
+    };
+    e.ok("leo", Comando::Desconectarse { heroe: lider });
+    let t = e.n.ahora();
+    e.n.avanzar_hasta(t + 3 * MIN);
+    let p = e.n.heroe(lider).unwrap().heroe.presencia;
+    assert_eq!((p.fuera, p.ubicacion), (true, Ubicacion::Cerco(cerco)));
+    let antes = lo_suyo(&e);
+    let t = e.n.ahora();
+    e.n.desmontar_cerco(t, cerco, 0);
+    assert!(matches!(e.n.heroe(lider).unwrap().heroe.presencia.ubicacion, Ubicacion::Columna(_)));
+    e.ok("leo", Comando::Conectarse { heroe: lider });
+    let despues = lo_suyo(&e);
+    assert_eq!((despues.0, despues.1), (antes.0, antes.1));
+    assert!(despues.2 > 0 && despues.2 <= antes.2);
+}
+
+#[test]
+fn el_dueno_retoma_la_ciudad_tomada_y_el_cerco_sigue() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let plaza = e.plaza;
+    guerra(&mut e);
+    let cerco = e.con_cerco(|_| {});
+    let h = otro(&mut e, "bea2", DEFENSOR);
+    for tropa in [Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto] {
+        dotar(&mut e, h, tropa);
+    }
+    e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.tomada = Some(asentamiento::asentamiento::Tomada { desde: 0, suelo_poblacion: 0, nivel_reservado: 1 });
+    e.ok("bea2", Comando::RecuperarEstructura { heroe: h, objetivo: ObjetivoAtaque::Asentamiento(plaza) });
+    e.n.avanzar_hasta(e.n.ahora() + HORA);
+    assert!(e.n.estado().asentamientos[&plaza].economia.tomada.is_none());
+    assert_eq!(e.hechos("orden.plaza_retomada").len(), 1);
+    assert_eq!(e.n.cerco(cerco).map(|c| (c.atacante, c.defensor)), Some((ATACANTE, DEFENSOR)));
+    assert!(e.hechos("cerco.acabado").is_empty());
+}
+
+fn atacantes(e: &mut Esc, cuantos: usize, batalla: Option<(u64, u64)>, cantidad: i64) {
+    for i in 0..cuantos {
+        let (cuenta, pos) = (format!("a{i}"), junto_a(e, 3_000));
+        let c = e.n.crear_ejercito(e.n.ahora(), &cuenta, ATACANTE, pos, 500, 100_000).unwrap();
+        let h = e.n.ejercito(c).unwrap().columna.lider;
+        e.ok("admin", Comando::DarEscuadra { heroe: h, tropa: Tropa::MiliciaLanceros, cantidad });
+        if let Some((cerco, batalla)) = batalla {
+            e.ok(&cuenta, Comando::EntrarEnCerco { cerco, heroe: h });
+            e.ok(&cuenta, Comando::UnirseABatalla { heroe: h, batalla, lado: None, escuadras: vec![] });
+        }
+    }
+}
+
+fn hay_descanso_tras_perder(m: &super::pruebas::M, heroes: usize, dura: Instante) -> bool {
+    use combate::resultado::{Razon, Resultado, ResultadoEscuadra, ResultadoHeroe};
+    let mut e = montar(m);
+    let plaza = e.plaza;
+    let (cerco, batalla) = en_unity(&mut e);
+    atacantes(&mut e, heroes - 1, Some((cerco, batalla)), 10);
+    let en = e.n.cerco(cerco).unwrap().cita.unwrap().en;
+    e.n.avanzar_hasta(en);
+    let revision = e.n.batalla(batalla).unwrap().ticket.revision;
+    let asignacion = combate::ciclo::Asignacion { intento: "a1".into(), servidor: "srv".into(), revision, instancia: Instancia { host: "h".into(), puerto: 1, protocolo: "udp".into() }, tokens: vec![] };
+    for (id, c) in [("as", Comando::RegistrarAsignacion { batalla, asignacion }), ("in", Comando::ConfirmarInicio { batalla, intento: "a1".into(), revision })] {
+        let r = e.n.aplicar_en(en, Peticion::de_servidor_de_batalla("srv", id, c));
+        assert!(r.aceptada(), "{r:?}");
+    }
+    e.n.avanzar_hasta(en + dura);
+    let b = e.n.batalla(batalla).unwrap();
+    let resultado = Resultado {
+        resultado_id: "res".into(),
+        revision,
+        intento: "a1".into(),
+        inicio: 1_000,
+        fin: 61_000,
+        ganador: combate::resolucion::Lado::Defensor,
+        razon: Razon::ObjetivosCapturados,
+        objetivos: vec![],
+        por_escuadra: b.escuadras_de().map(|x| ResultadoEscuadra { escuadra: x.id, desplegados: x.efectivos, supervivientes_al_cierre: x.efectivos, muertos: 0 }).collect(),
+        por_heroe: b.heroes_que_combaten().map(|h| ResultadoHeroe { heroe: h, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
+        version_servidor: "v1".into(),
+        carros_perdidos: vec![],
+        empate: false,
+    };
+    let r = e.n.aplicar_en(en + dura, Peticion::de_servidor_de_batalla("srv", "res", Comando::AplicarResultado { batalla, resultado }));
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!(e.hechos("cerco.acabado")[0].dato("motivo"), Some(3));
+    e.n.estado().cercos.plazas.get(&plaza).is_some_and(|p| p.descanso.is_some())
+}
+
+#[test]
+fn jugado_de_verdad_pide_cinco_heroes_y_diez_minutos_de_batalla() {
+    let m = con_mundo!();
+    assert!(!hay_descanso_tras_perder(m, 4, 15 * MIN), "cuatro héroes no bastan");
+    assert!(!hay_descanso_tras_perder(m, 5, 10 * MIN - 1), "antes de diez minutos no");
+    assert!(hay_descanso_tras_perder(m, 5, 10 * MIN));
+}
+
+fn asalto_debil(e: &mut Esc, heroes: usize, fases: u8) -> (u64, Instante) {
+    sin_proteccion(e);
+    amurallar(e);
+    guerra(e);
+    let posicion = junto_a(e, 3_000);
+    let en = e.n.ahora() + 30 * MIN;
+    let cerco = e.con_cerco(|c| {
+        c.posicion = posicion;
+        c.cita = Some(Cita { en, fase: 0, fases, peso: 1 });
+        c.almacen.insert(asentamiento::Recurso::Trigo, 100_000);
+    });
+    let lider = e.lider;
+    e.ok("admin", Comando::DarEscuadra { heroe: lider, tropa: Tropa::MiliciaLanceros, cantidad: 1 });
+    e.ok("leo", Comando::EntrarEnCerco { cerco, heroe: lider });
+    for i in 0..heroes - 1 {
+        let (cuenta, pos) = (format!("a{i}"), junto_a(e, 3_000));
+        let c = e.n.crear_ejercito(e.n.ahora(), &cuenta, ATACANTE, pos, 500, 100_000).unwrap();
+        let h = e.n.ejercito(c).unwrap().columna.lider;
+        e.ok("admin", Comando::DarEscuadra { heroe: h, tropa: Tropa::MiliciaLanceros, cantidad: 1 });
+        e.ok(&cuenta, Comando::EntrarEnCerco { cerco, heroe: h });
+    }
+    let plaza = e.plaza;
+    let puerta = e.n.estado().asentamientos[&plaza].posicion;
+    for i in 0..5 {
+        let cuenta = format!("d{i}");
+        let h = otro(e, &cuenta, DEFENSOR);
+        dotar(e, h, Tropa::EspadachinesBronce);
+        let columna = e.n.estado.ejercito_de_heroe(h).unwrap();
+        let c = e.n.estado.ejercitos.get_mut(&columna).unwrap();
+        (c.columna.tipo, c.posicion) = (militar::columna::TipoColumna::Personal, puerta);
+        e.ok(&cuenta, Comando::EntrarEnAsentamiento { asentamiento: plaza, heroe: h });
+    }
+    (cerco, en)
+}
+
+#[test]
+fn con_numeros_el_descanso_pide_cinco_heroes() {
+    let m = con_mundo!();
+    for (heroes, descansa) in [(4, false), (5, true)] {
+        let mut e = montar(m);
+        let plaza = e.plaza;
+        let (_, en) = asalto_debil(&mut e, heroes, 1);
+        e.n.avanzar_hasta(en);
+        assert_eq!(e.hechos("cerco.acabado")[0].dato("motivo"), Some(3));
+        assert_eq!(e.n.estado().cercos.plazas.get(&plaza).is_some_and(|p| p.descanso.is_some()), descansa, "{heroes} héroes");
+    }
+}
+
+#[test]
+fn perder_las_murallas_no_lleva_al_interior() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let (cerco, en) = asalto_debil(&mut e, 1, 2);
+    e.n.avanzar_hasta(en + 25 * HORA);
+    assert!(e.n.cerco(cerco).is_none());
+    assert_eq!(e.hechos("cerco.acabado")[0].dato("motivo"), Some(3));
+    assert!(e.hechos("cerco.fase_ganada").is_empty());
+    assert_eq!(e.hechos("cerco.asalto_convocado").len(), 1, "no hay segunda convocatoria");
+}
+
+#[test]
+fn con_numeros_quien_cambio_de_faccion_no_pelea_en_ningun_bando() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    preparar(&mut e);
+    let tim = otro(&mut e, "tim", ATACANTE);
+    let dueno = otro(&mut e, "bea2", DEFENSOR);
+    let plaza = e.plaza;
+    let columna = e.n.estado.ejercito_de_heroe(dueno).unwrap();
+    let puerta = e.n.estado().asentamientos[&plaza].posicion;
+    let c = e.n.estado.ejercitos.get_mut(&columna).unwrap();
+    (c.columna.tipo, c.posicion) = (militar::columna::TipoColumna::Personal, puerta);
+    e.ok("bea2", Comando::EntrarEnAsentamiento { asentamiento: plaza, heroe: dueno });
+    let (cerco, _) = abrir_asalto(&mut e);
+    e.ok("tim", Comando::EntrarEnCerco { cerco, heroe: tim });
+    let salidas = [(tim, e.n.ahora() + 1), (dueno, e.n.ahora() + 1)].into();
+    let facciones: Vec<_> = e.n.estado.politica.facciones.iter().cloned().collect();
+    e.n.estado.politica.facciones = politica::faccion::Facciones::desde(facciones, salidas);
+    let tropa = |e: &Esc, h| e.n.heroe(h).unwrap().heroe.escuadras.iter().map(|s| (s.cantidad, s.experiencia)).collect::<Vec<_>>();
+    let antes = (tropa(&e, tim), tropa(&e, dueno));
+    let en = e.n.cerco(cerco).unwrap().cita.unwrap().en;
+    e.n.avanzar_hasta(en);
+    assert_eq!((tropa(&e, tim), tropa(&e, dueno)), antes);
+    assert_eq!(e.hechos("combate.asedio_conquista")[0].dato("columnas"), Some(1));
+    assert!(e.n.cerco(cerco).unwrap().eleccion.as_ref().unwrap().lucharon.iter().all(|&(h, _)| h != dueno));
+}

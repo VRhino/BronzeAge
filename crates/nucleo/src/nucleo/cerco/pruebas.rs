@@ -23,18 +23,6 @@ pub(super) fn mundo() -> Option<&'static M> {
     .as_ref()
 }
 
-macro_rules! con_mundo {
-    () => {
-        match mundo() {
-            Some(m) => m,
-            None => {
-                eprintln!("sin artefacto de mundo real: se omite");
-                return;
-            }
-        }
-    };
-}
-
 fn arranque(m: &M, reglas: Reglas) -> Arranque {
     Arranque { reglas, ajustes: Ajustes::default(), semilla: 48, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) }
 }

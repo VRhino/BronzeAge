@@ -151,7 +151,7 @@ extractores): hoy solo `canteria`, que se pensó para la piedra del nivel 3 (Doc
 | `bronce_calidad_militar` | Arma de Bronce de Calidad y Armadura de Bronce (Armería 3); Shardana | X piezas de equipo de bronce fabricadas (Dendra) | `aleacion_bronce` + Armería 3 |
 | `forja_hierro_temprana` | Mina de hierro, Lingote de Hierro (Fundición 2), Arma de Hierro (Armería 2); guerreros filisteos | X caravanas destruidas o capturadas (colapso del estaño) | Fundición 2 + yacimiento de hierro en su territorio |
 | `panoplia_bronce` | lanceros pesados micénicos, Hequetai | X escuadrones reclutados (Vaso de los Guerreros) | `armamento_palacial` + `bronce_calidad_militar` + Barracón 3 |
-| `disciplina_formacion` | formaciones cerradas (táctico, en la batalla): muro de escudos, testudo, cuadro y cuña (desde el 2026-11-11, Doc 5.3) | X asedios resistidos en combate (Batalla del Delta); no cuentan los rebotes por protección ni las plazas sin defensores | Barracón 2 |
+| `disciplina_formacion` | formaciones cerradas (táctico, en la batalla): muro de escudos, testudo, cuadro y cuña (desde el 2026-11-11, Doc 5.3) | X asedios resistidos en combate (Batalla del Delta); no cuentan las plazas sin defensores | Barracón 2 |
 | `arco_compuesto` | arqueros con arco compuesto | X arqueros reclutados | `arqueria_palacial` + `aleacion_bronce` + Carpintería 2 + Galería 3 |
 | `equitacion_militar` | jinetes asirios | X soldados de caballería reclutados, **cada soldado de carro de guerra vale por 5 de jinete** (Assurnasirpal) | `cria_caballar` + Caballerizas activas |
 | `carpinteria_militar` | escalas y defensas de campaña (equipo) | primera conquista de una plaza con muralla completa (Dapur) | Carpintería 2 |
@@ -258,7 +258,7 @@ logro del servidor—. El Rey o el Gobernador de la plaza, presente, elige una t
 
 | Hecho inspirador | Cuenta cuando | De quién |
 |---|---|---|
-| Defensa | se resiste un asedio **en combate** (no un rebote por protección ni una plaza sin defensores) | de **su plaza** |
+| Defensa | se resiste un asedio **en combate** (no una plaza sin defensores) | de **su plaza** |
 | Batalla | su Facción gana una batalla a campo abierto contra **otra Facción** | de su Facción |
 | Conquista | su Facción conquista una plaza **en combate** | de su Facción |
 | Obra | se completa o mejora en su plaza el **edificio** que pide el capítulo | de **su plaza** |

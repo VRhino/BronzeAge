@@ -418,6 +418,47 @@ async fn asedio_listo(m: &'static M) -> Asedio {
 }
 
 #[tokio::test]
+async fn entrar_o_salir_durante_la_convocatoria_reenvia_el_lado_para_unirse() {
+    let m = con_mundo!();
+    let mut e = montar(m, false);
+    let b = e.b;
+    let carla = ids::heroe(e.residente(&m.0, "carla"));
+    let ana = e.ejercito("ana", 1, &[Tropa::EspadachinesBronce], Controlador::Humano).1;
+    let fede = ids::heroe(e.ejercito("fede", 1, &[Tropa::MiliciaLanceros], Controlador::Humano).1);
+    comun::cerco::con_mando(&mut e.n, ana);
+    let w = arrancar_con(e.n).await;
+    let (mut admin, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let (mut carla_c, ..) = w.conectar(hola("ok:carla", TipoCliente::ClienteUnity)).await;
+    let (mut fede_c, ..) = w.conectar(hola("ok:fede", TipoCliente::ClienteUnity)).await;
+    let plaza = ids::asentamiento(b);
+    let salir = orden::Cuerpo::SalirAlMundo(pb::OrdenSalirAlMundo { asentamiento_id: plaza.clone(), heroe_id: carla.clone(), escuadron_ids: vec![], carga: None });
+    aceptada(&dar_todo(&mut carla_c, "fuera", salir.clone()).await.1);
+
+    let campos = [("heroe_id", ids::heroe(ana)), ("asentamiento_id", plaza.clone())].map(|(k, v)| (k.to_owned(), prost_types::Value { kind: Some(prost_types::value::Kind::StringValue(v)) }));
+    let asalto = orden::Cuerpo::Administracion(pb::OrdenDeAdministracion { codigo: "abrir_asalto".into(), parametros: Some(prost_types::Struct { fields: campos.into() }) });
+    let r = dar_todo(&mut admin, "asedio", asalto).await.1;
+    aceptada(&r);
+    let cerco = r.creadas[0].id.clone();
+    pendiente(&mut carla_c).await;
+    pendiente(&mut fede_c).await;
+
+    async fn lado(c: &mut ClientePrueba, faccion: &str, peticion: &str, cuerpo: orden::Cuerpo) -> Option<i32> {
+        let (mut msgs, r) = dar_todo(c, peticion, cuerpo).await;
+        aceptada(&r);
+        msgs.extend(pendiente(c).await);
+        batallas_de(&msgs, &format!("FACCION:{faccion}")).last().unwrap_or_else(|| panic!("{peticion}: la batalla no se reenvía")).lado_para_unirse
+    }
+    let entrar = orden::Cuerpo::EntrarEnAsentamiento(pb::OrdenEntrarEnAsentamiento { asentamiento_id: plaza.clone(), heroe_id: carla.clone() });
+    assert_eq!(lado(&mut carla_c, "f-2", "entra", entrar).await, Some(pb::LadoId::Defensor as i32));
+    assert_eq!(lado(&mut carla_c, "f-2", "sale", salir).await, None);
+    let al_cerco = orden::Cuerpo::EntrarEnCerco(pb::OrdenEntrarEnCerco { cerco_id: cerco.clone(), heroe_id: fede.clone() });
+    assert_eq!(lado(&mut fede_c, "f-1", "acampa", al_cerco).await, Some(pb::LadoId::Atacante as i32));
+    let del_cerco = orden::Cuerpo::SalirDeCerco(pb::OrdenSalirDeCerco { cerco_id: cerco.clone(), heroe_id: fede.clone() });
+    assert_eq!(lado(&mut fede_c, "f-1", "levanta", del_cerco).await, None);
+    w.parar().await;
+}
+
+#[tokio::test]
 async fn el_ticket_del_asedio_es_completo_congelado_y_va_a_todos_los_servidores_de_batalla() {
     let m = con_mundo!();
     let mut x = asedio_listo(m).await;

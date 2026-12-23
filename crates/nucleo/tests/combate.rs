@@ -2350,3 +2350,30 @@ fn las_cabezas_de_una_ganadera_saqueada_se_reponen_con_el_oro_de_la_plaza() {
     e.ok("ana", Comando::ComprarCabezas { asentamiento: plaza, pueblo: aldea, cantidad: 2_000 });
     assert_eq!((cabezas(&e), e.n.economia(plaza).unwrap().almacen.cantidad(Oro)), (antes + 2_000, habia - 24_000));
 }
+
+#[test]
+fn con_un_cerco_puesto_se_atacan_las_caravanas_y_columnas_de_la_sitiadora() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas(m, 7, true);
+    let a = e.a;
+    let (sitio, ahora) = (sitio_rico(&e.n, &m.0, 3, 2), e.n.ahora());
+    let c = fundar(&mut e.n, ahora, "c", "dario", 2, sitio);
+    let ca = e.caravana("ana", a, 2);
+    let t0 = e.lanzar(ca);
+    e.n.avanzar_hasta(t0);
+    let (posicion, ahora) = (e.pos(c), e.n.ahora());
+    let (cercada, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        let cerco = nucleo::Cerco { id: 9_000_001, plaza: c, atacante: 1, defensor: 2, lider: 0, posicion, plantado_en: ahora, desde: ahora, hora: 21, primera_hora: ahora + 48 * HORA, pagado: Default::default(), dotacion: (0, 0), almacen: Default::default(), sin_viveres_desde: None, ultima_salida_ganada: None, cita: None, batalla: None, eleccion: None };
+        s.cercos.cercos.insert(cerco.id, cerco);
+    });
+    e.n = cercada;
+    let cazador = e.ejercito("elia", 2, e.pos(a), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    let r = e.atacar("elia", cazador.1, ObjetivoAtaque::Caravana(ca), true);
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!(e.n.caravana(ca).unwrap().carros.len(), 1, "la interceptan");
+    let suya = e.ejercito("carla", 1, e.pos(a), &[Tropa::MiliciaLanceros]);
+    let cazador = e.ejercito("fran", 2, e.pos(a), &[Tropa::EspadachinesBronce]);
+    let r = e.atacar("fran", cazador.1, ObjetivoAtaque::Ejercito(suya.0), true);
+    assert!(r.aceptada(), "{r:?}");
+    assert!(e.n.cercos_de(c).next().is_some());
+}

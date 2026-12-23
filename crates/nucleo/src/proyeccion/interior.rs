@@ -286,6 +286,10 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
 
 pub use contrato::plaza::{aplicar, mascara, todos_los_campos};
 
+pub fn mascara_o_version(antes: &pb::Asentamiento, ahora: &pb::Asentamiento) -> Option<(Vec<String>, pb::Asentamiento)> {
+    mascara(antes, ahora).or_else(|| (antes.version != ahora.version).then(|| (vec!["version".to_owned()], pb::Asentamiento { id: ahora.id.clone(), version: ahora.version, ..Default::default() })))
+}
+
 pub fn cambio_de_plaza(n: &Nucleo, id: u64, antes: Option<&pb::Asentamiento>) -> (Option<pb::Cambio>, Option<pb::Asentamiento>) {
     let cambio = |datos: pb::Asentamiento, reemplaza: bool, campos: Vec<String>| pb::Cambio {
         tipo: pb::TipoCambio::CambioActualiza as i32,
@@ -299,7 +303,7 @@ pub fn cambio_de_plaza(n: &Nucleo, id: u64, antes: Option<&pb::Asentamiento>) ->
     match (asentamiento(n, id), antes) {
         (None, _) => (Some(super::cambio_quita(pb::TipoEntidad::Asentamiento, ids::asentamiento(id))), None),
         (Some(ahora), None) => (Some(cambio(ahora.clone(), true, Vec::new())), Some(ahora)),
-        (Some(ahora), Some(antes)) => (mascara(antes, &ahora).map(|(campos, datos)| cambio(datos, false, campos)), Some(ahora)),
+        (Some(ahora), Some(antes)) => (mascara_o_version(antes, &ahora).map(|(campos, datos)| cambio(datos, false, campos)), Some(ahora)),
     }
 }
 
@@ -473,7 +477,7 @@ impl CampamentosRepartidos {
         let ahora = CampamentoVisto { comun, suyo: self.suyo(n, c, quien) };
         let Some(antes) = antes else { return (Some(cambio(ahora.entero(), true, Vec::new())), Some(ahora)) };
         let parcial = match (self.mascara(&antes.comun, &ahora.comun), self.mascara(&antes.suyo, &ahora.suyo)) {
-            (None, None) => None,
+            (None, None) => (antes.comun.version != ahora.comun.version).then(|| cambio(pb::CampamentoMercenarios { id: ids::campamento(c), version: ahora.comun.version, ..Default::default() }, false, vec!["version".to_owned()])),
             (Some((campos, datos)), None) | (None, Some((campos, datos))) => Some(cambio(datos, false, campos)),
             (Some((comunes, mut datos)), Some((suyos, de_suyo))) => {
                 contrato::campamento::aplicar(&mut datos, &de_suyo, &suyos);

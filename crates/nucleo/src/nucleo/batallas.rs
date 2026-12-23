@@ -234,6 +234,14 @@ impl Nucleo {
         self.batallas().filter(move |b| b.activa(t))
     }
 
+    pub(super) fn tocar_batallas_del_lugar(&mut self, lugar: Ubicacion) {
+        if matches!(lugar, Ubicacion::Columna(_)) {
+            return;
+        }
+        let suyas: Vec<u64> = self.batallas_activas().filter(|b| donde_esta(lugar, &b.ticket.contexto) != Donde::EnOtroLugar).map(|b| b.id).collect();
+        self.tr.tocar_todos(Clase::Batalla, suyas);
+    }
+
     pub fn batallas_pendientes(&self) -> Vec<u64> {
         let t = self.estado.ahora;
         self.batallas().filter(|b| b.pendiente_de_asignar(t)).map(|b| b.id).collect()

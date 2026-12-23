@@ -14,18 +14,6 @@ use nucleo::{rechazos, Comando, Nucleo, Peticion, Relacion};
 
 const MIN: Instante = MS_POR_MINUTO;
 
-macro_rules! con_mundo {
-    () => {
-        match comun::real::mundo() {
-            Some(m) => m,
-            None => {
-                eprintln!("sin artefacto de mundo real: se omite");
-                return;
-            }
-        }
-    };
-}
-
 struct E {
     n: Nucleo,
     plaza: u64,

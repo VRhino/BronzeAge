@@ -4,7 +4,6 @@ mod campamento;
 mod finales;
 mod plantar;
 #[cfg(test)]
-#[macro_use]
 mod pruebas;
 #[cfg(test)]
 mod pruebas_l1;
@@ -99,7 +98,7 @@ impl Nucleo {
 
     pub fn desmontar_cerco(&mut self, t: Instante, id: u64, motivo: i64) -> Cerco {
         let cerco = self.estado.cercos.cercos.get(&id).expect("se desmonta un cerco puesto").clone();
-        self.vaciar_lugar(t, Ubicacion::Cerco(id), cerco.posicion, cerco.plaza, super::dentro::MOTIVO_DESTRUIDO);
+        self.vaciar_lugar(t, Ubicacion::Cerco(id), cerco.posicion, cerco.plaza, super::dentro::MOTIVO_CERCO_LEVANTADO);
         self.liberar_guarnicion_de_jugadores(Contenedor::Cerco(id), false);
         self.estado.cercos.cercos.remove(&id);
         self.apartar(entidad_cerco(id));

@@ -83,18 +83,6 @@ fn fundar_sin_gobernador(n: &mut Nucleo, dueno: &str, faccion: u32, p: Punto) ->
     (r.creadas[0], lider)
 }
 
-macro_rules! con_mundo {
-    () => {
-        match mundo() {
-            Some(m) => m,
-            None => {
-                eprintln!("sin artefacto de mundo real: se omite");
-                return;
-            }
-        }
-    };
-}
-
 struct Esc {
     n: Nucleo,
     plaza: u64,

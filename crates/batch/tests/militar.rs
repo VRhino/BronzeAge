@@ -62,14 +62,17 @@ fn la_misma_semilla_da_el_mismo_informe_y_otra_otro() {
 }
 
 #[test]
-#[ignore = "mide: los bots plantan y asaltan cercos; 60 plazas y 4 días, con --profile suite"]
+#[ignore = "mide: los bots plantan y asaltan cercos; 60 plazas y 14 días, con --profile suite"]
 fn los_bots_plantan_cercos_y_los_asaltan() {
     let c = con_mundo!();
-    let i = militar(c, &EscenarioMilitar { plazas: 60, dias: 4, semilla: 42, verificar_determinismo: false });
+    let i = militar(c, &EscenarioMilitar { plazas: 60, dias: 14, semilla: 42, verificar_determinismo: false });
     for m in i.metricas.iter().filter(|m| m.id.starts_with("inv_")) {
         assert_eq!(semaforo(m), Semaforo::Verde, "{}: {:?}", m.id, m.medido);
     }
     for id in ["cercos_plantados", "cercos_asaltos"] {
         assert!(medida(&i, id) > 0.0, "«{id}» a 0");
+    }
+    for id in ["cercos_sin_viveres", "cercos_no_presentados"] {
+        assert_eq!(medida(&i, id), 0.0, "«{id}»");
     }
 }
