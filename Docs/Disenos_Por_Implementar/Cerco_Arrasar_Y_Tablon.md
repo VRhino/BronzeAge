@@ -1,6 +1,6 @@
-# El cerco, segunda parte: arrasar, reconquista, tablón y ataques sin guerra
+# El cerco, segunda parte: arrasar, reconquista, turno, tablón y ataques sin guerra
 
-> **Diseño cerrado con el autor el 2026-12-23. Sin implementar** (vive en `Docs/Disenos_Por_Implementar/` hasta que se implemente; ver su README). Entrada 96 de `Docs/Mecanicas a desarrollar.md`. Lo marcado **(propuesto)** es de quien lo escribe, para que las piezas encajen, y falta que el autor lo mire. Las cifras son placeholders por calibrar; no hay bloque `parametros` hasta implementarlo.
+> **Diseño cerrado con el autor el 2026-12-23. Sin implementar** (vive en `Docs/Disenos_Por_Implementar/` hasta que se implemente; ver su README). Entrada 98 de `Docs/Mecanicas a desarrollar.md`. Lo marcado **(propuesto)** es de quien lo escribe, para que las piezas encajen, y falta que el autor lo mire. Las cifras son placeholders por calibrar; no hay bloque `parametros` hasta implementarlo.
 
 Es la primera tanda del rediseño del 2026-12-23, la que se nota en la próxima prueba del cerco. Parte de [`Cerco.md`](../Mechanics/Cerco.md), que ya está en el motor.
 
@@ -8,6 +8,7 @@ Es la primera tanda del rediseño del 2026-12-23, la que se nota en la próxima 
 |---|---|
 | Arrasar | Sustituye a saquear como final del cerco |
 | Reconquista | Quien pierde una ciudad la puede cercar con ventaja durante 7 días |
+| Turno | La espera suma sin tope |
 | Tablón del cerco | El campamento tiene encargos y una clasificación de quién ayuda |
 | Ataques sin guerra | Atacar a un jugador ya no declara la guerra; atacar algo de su Facción, sí |
 
@@ -98,6 +99,18 @@ Cuenta el momento de plantar, no el del asalto. Como toda ciudad conquistada tie
 - Si entre medias otra Facción arrasa la ciudad, el descanso de 7 días también frena a quien reconquista. El plazo no se alarga.
 - Se gasta al plantar. Si pierde ese asalto, vale el veto de siempre.
 
+### 2.1 La espera ya no tiene tope
+
+El peso en el turno sigue siendo el prestigio corregido por la reputación, y cada día entero esperando suma `esperaPorDia`. Desaparece `esperaMaxima` (decidido por el autor el 2026-12-23): con él, quien pesaba menos de la mitad que otro iba siempre detrás, por mucho que esperara.
+
+| El rival pesa | Le adelantas tras esperar |
+|---|---|
+| El doble | 4 días |
+| El triple | 8 días |
+| Cinco veces más | 16 días |
+
+La cuenta es contra un rival que acaba de llegar al turno, y a igual peso pasa quien plantó antes; si él también espera, su peso crece igual. Esperar cuesta trigo cada día, y un campamento 24 horas sin víveres se levanta. El descanso y el lazo roto siguen mandando sobre la espera.
+
 ## 3. El tablón del cerco
 
 ### 3.1 Los encargos que salen solos
@@ -160,6 +173,7 @@ Con los rangos de Facción, que son otra tanda, un Recluta no podrá atacar nada
 - **Bajar de nivel** es nuevo: `nivel` nunca baja hoy (invariante de `Economia_Construccion.md` §15). Hay que revisar los contadores de tecnología que miran cuántas plazas hay de un nivel, el cupo de nivel de la Facción y los cultivos que dependen de él.
 - **Ruina por arrasar**: la misma cascada que la de mantenimiento, con otro motivo y con ganador.
 - **Reconquista** por ciudad: Facción y hasta cuándo.
+- **Turno**: fuera `CERCO.esperaMaxima` y su recorte en el peso.
 - **Tablón del cerco**, en el campamento y en la ciudad cercada: puntos por héroe y tipo, restos de lo depositado, ayudas del día y encargos del mando, con sus órdenes de colgar y quitar.
 - **`comprobar_agresion`** distingue la columna sin caravanas. `REPUTACION` gana `penalizacionAtaqueSinGuerra`.
 - **Hechos**: `cerco.arrasada` sustituye a `cerco.saqueo`; nuevos para la ayuda apuntada y el encargo del mando. `cerco.acabado` lleva un motivo nuevo para arrasar y los tres primeros.
@@ -187,6 +201,7 @@ Con los rangos de Facción, que son otra tanda, un Recluta no podrá atacar nada
 - Arrasada, nadie la asalta durante 7 días, tampoco quien pesa más.
 - Quien estaba en el campamento a la hora suma aunque el bando estuviera lleno.
 - Quien la perdió la cerca a mitad de precio y asalta antes que uno de más peso. Al octavo día, no.
+- Con el triple de peso enfrente, un cerco que lleva 9 días esperando se lleva el turno.
 - Depositar 150 y luego 50 de trigo suma 10 puntos, y la madera que no hace falta no suma nada.
 - La clasificación y la Participación de la plaza cuadran al acabar el cerco.
 - Atacar una columna neutral no crea ninguna guerra y quita 2 de reputación. Con una caravana adjunta pide confirmación.
