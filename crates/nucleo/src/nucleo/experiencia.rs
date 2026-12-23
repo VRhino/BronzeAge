@@ -164,6 +164,9 @@ impl Nucleo {
                 }
                 self.plaza_o_rechazo(*asentamiento)?;
                 self.rechazar_si_tomada(p, *asentamiento)?;
+                if self.cercos_contra(*faccion).next().is_some() {
+                    return Err(rechazo(rechazos::CERCO_CAPITAL_CERCADA, "no se traslada la capital con una ciudad cercada".into()));
+                }
                 let (r, plazas) = (self.estado.reglas.economia.politica.clone(), self.plazas_de_capital(*faccion, true).collect::<Vec<_>>());
                 let quitar = self.estado.politica.facciones.designar_capital(&r, *faccion, &plazas, *asentamiento as u32, t).expect("la Facción existe").map_err(|e| {
                     let (c, m) = rechazo_de_capital(e);

@@ -372,10 +372,11 @@ Lo mira el paso de minuto de la plaza, sin citas en la cola (`PlazosDeLevantamie
 
 - En las horas que siguen a una **conquista** (`conquistada_hasta`). La protección de fundar no lo frena.
 - En la calma de §9.4.
+- Con un **cerco puesto** sobre la plaza, de cualquier Facción (decisión del autor, 2026-12-22; [`Cerco.md`](Cerco.md)). En su lugar, los rebeldes abren una puerta (§9.6). Al levantarse el cerco, con la plaza aún en −100, se convoca en el minuto siguiente.
 
 Al convocar: `batalla_en` pasa a ahora + `levantamiento.avisoMinutos` y se emite `orden.levantamiento_convocado`. Con el levantamiento convocado **no se vuelve a la base** a la plaza (rechazo `orden.levantamiento_convocado`).
 
-**Sofocar el levantamiento** (`SofocarLevantamiento`): con el levantamiento convocado y su batalla sin abrir, un héroe de la Facción dueña que esté dentro de la plaza (el Gobernador incluido) abre la batalla ya, con la convocatoria de siempre. Rechazos: `orden.no_es_tuya`, `no_autorizado` (no está dentro), `orden.sin_levantamiento`, `batalla.bloqueado` (la plaza está en otra batalla, o la suya ya abrió) y `orden.sin_defensores` (nadie en pie: abrirla sería perder la plaza sin luchar).
+**Sofocar el levantamiento** (`SofocarLevantamiento`): con el levantamiento convocado y su batalla sin abrir, un héroe de la Facción dueña que esté dentro de la plaza (el Gobernador incluido) abre la batalla ya, con la convocatoria de siempre. Rechazos: `orden.no_es_tuya`, `no_autorizado` (no está dentro), `orden.sin_levantamiento`, `batalla.bloqueado` (la plaza está en otra batalla, la suya ya abrió o hay una elección de final de cerco pendiente), `cerco.asalto_inminente` (§9.3) y `orden.sin_defensores` (nadie en pie: abrirla sería perder la plaza sin luchar).
 
 ### 9.2 Cuándo se cancela
 
@@ -384,6 +385,7 @@ Una vez convocado, la batalla llega aunque el orden suba o se destruyan los camp
 ### 9.3 La batalla
 
 - **A su hora** (`batalla_en`) abre, salvo que la plaza esté en otra batalla (`bloqueos().asentamientos`): entonces lo vuelve a mirar al minuto siguiente, sin límite (el aplazo).
+- **Uno convocado antes de plantarse un cerco sigue su curso**, pero **espera** si el asalto es inminente (`asalto_inminente`, `nucleo/cerco.rs`: desde `CERCO.bloqueoMinutos` antes de la cita hasta que se abre la batalla del asalto; desde ahí lo frenan los bloqueos de la batalla y de la elección). Sofocarlo se rechaza entonces con `cerco.asalto_inminente`.
 - **Atacan los rebeldes**, sin héroes ni escuadras. **Defienden** de oficio la guarnición de la plaza y, si se unen, los héroes de dentro de la Facción dueña y sus aliadas.
 - **Sin nadie en pie** (ni escuadras con soldados ni héroes): la plaza queda tomada al momento, sin tirada.
 - **Sin `batallas_en_unity`**: con números, ahora. Una sola tirada del poder fijo de los rebeldes, `rebeldes.poderDePlazaPorNivel` por el nivel operativo de la plaza al abrir y con la tirada de ±15 % de los bandidos (`resolver_ataque_fijo`), contra la defensa de la plaza **sin el multiplicador de muralla** (los rebeldes salen de dentro). Bajas del 25 % al que pierde y del 5 % al que gana.
@@ -406,6 +408,12 @@ Una vez convocado, la batalla llega aunque el orden suba o se destruyan los camp
 - `orden.levantamiento_sofocado`: `plaza`. Gana el defensor. A la Facción dueña y a quien está dentro.
 
 Los hechos de la batalla llevan `contexto` 9 y, en `campamentos`, el nivel de cada campamento (§10.8).
+
+### 9.6 La puerta abierta (decisión del autor, 2026-12-22)
+
+- La plaza tiene la **puerta abierta** mientras haya algún cerco puesto sobre ella **y** esté en `colapso` (−100). Se mira en el momento (`Nucleo::puerta_abierta`): no se guarda, no tiene hecho propio y se cierra en cuanto el orden sube o se levantan los cercos. La calma de §9.4 no la cierra. Una plaza tomada está fija en −100, así que cercada la tiene abierta.
+- Con números resta `CERCO.brechaCeldas` celdas al multiplicador de muralla, como una brecha más ([`Murallas.md`](Murallas.md) §9.7). El ticket del asalto la lleva en `puerta_abierta`, fijada al abrirse la convocatoria.
+- Pruebas: `crates/nucleo/src/nucleo/cerco/pruebas_l4.rs` (`con_cerco_no_se_convoca_un_levantamiento_y_el_convocado_antes_solo_espera_al_asalto`, `una_brecha_y_la_puerta_abierta_restan_celdas_con_numeros_y_van_al_ticket`).
 
 ## 10. Plaza tomada y retoma
 
@@ -437,7 +445,7 @@ Si los rebeldes ganan el levantamiento, la plaza queda **tomada**. No cambia el 
 
 Con `orden.plaza_tomada` (no se rechaza la administración del servidor):
 
-- **Toda la administración de la plaza**: lo que autorizan un cargo, residir y estar dentro, fijar la puerta, designar cargos o dirigir Aedas (obras, ascenso, políticas y política alimentaria, recintos, reservas, pausas, auto-construcción, recetas, marcar pueblos y avanzadas, puerta, vetos, almacén cerrado, crear y editar caravanas, renombrar), las órdenes de mercado y los trueques desde o hacia ella, y comprar a un Aeda.
+- **Toda la administración de la plaza**: lo que autorizan un cargo, residir y estar dentro, fijar la puerta, designar cargos o dirigir Aedas (obras, ascenso, políticas y política alimentaria, recintos y el cierre de sus brechas, reservas, pausas, auto-construcción, recetas, marcar pueblos y avanzadas, puerta, vetos, almacén cerrado, crear y editar caravanas, renombrar), las órdenes de mercado y los trueques desde o hacia ella, y comprar a un Aeda.
 - **Sacar algo de su almacén**: cargarlo en una columna o una caravana, repostar y salir al mundo con carga del almacén (salir con lo propio vale). **Dejar** solo vale para un bien de consumo de la población (la comida).
 - **Reclutar** en ella y **reponer una escuadra cedida** con su gente (quien reside en ella).
 - **Su Taberna**: comprar miradas, informes o rumores y contratar mercenarios desde ella, se pague con lo que se pague.
@@ -453,7 +461,7 @@ Siguen valiendo: entrar por la puerta y salir, guarnecerla desde la puerta, deja
 
 - «Retomar» es `recuperar_estructura` con `asentamiento_id` (§8.4): un héroe sano de la Facción dueña (no de una aliada), con su **ejército con soldados** a la puerta de la plaza tomada y sin batalla sobre ella, abre la convocatoria de `BATALLA.convocatoria` (30 s) con el contexto `Retoma` (`ContextoEstrategico.retoma`: plaza, nivel fijado al quedar tomada y punto). El ticket lleva la plaza congelada (edificios y recintos), como un asedio: el servidor de batalla monta el asalto con sus murallas. Hecho `orden.retoma_convocada`.
 - Se unen como atacantes, desde el mapa, héroes de la Facción dueña y de sus aliadas; nadie defiende a los rebeldes ni los ayuda. Quien la lanzó la cancela con `cancelar_batalla` mientras no empiece. Capacidad y duración de asedio: 15 héroes por bando y 30 minutos; si se agota el tiempo ganan los rebeldes.
-- Rechazos propios: `orden.no_tomada` (la plaza no está tomada) y `orden.no_es_tuya`; el resto, los de atacar y los de «Recuperar» (`combate.lejos`, `combate.proteccion_de_campamento`, `columna.en_batalla`, `columna.en_formacion`, `heroe.herido`, `combate.sin_faccion`, `combate.solo_un_ejercito`, `combate.sin_atacantes`, `batalla.bloqueado`).
+- Rechazos propios: `orden.no_tomada` (la plaza no está tomada) y `orden.no_es_tuya`; el resto, los de atacar y los de «Recuperar» (`combate.lejos`, `combate.proteccion_de_campamento`, `columna.en_batalla`, `columna.en_formacion`, `heroe.herido`, `combate.sin_faccion`, `combate.solo_un_ejercito`, `combate.sin_atacantes`, `batalla.bloqueado`) y `cerco.asalto_inminente` (la plaza tiene un asalto de cerco inminente, §9.3).
 - Al acabar la convocatoria: con `batallas_en_unity` y héroes atacantes, batalla en Unity; si no, con números (`resolver_contra_poder_fijo`: los atacantes con la tirada contra el poder fijo `rebeldes.poderDePlazaPorNivel` por **`nivel_reservado`**, el nivel que tenía al quedar tomada y no el operativo de ahora), con bajas del 25/5 %. **La muralla no cuenta** con números.
 - **Nadie queda herido**: se puede repetir enseguida; el precio son las bajas. **Solo experiencia**, igual que al defender un levantamiento.
 - Si vencen los atacantes, la plaza se retoma (§10.6). Si no, sigue tomada y se emite `orden.retoma_fallida`.
@@ -468,7 +476,7 @@ Siguen valiendo: entrar por la puerta y salir, guarnecerla desde la puerta, deja
 
 ### 10.7 Conquista de una tomada
 
-Cualquier enemigo puede asediarla y conquistarla con las reglas normales (§6 y §8 de `Combate.md`): no tiene protección y defienden la guarnición y los héroes de dentro. Al conquistarla se borran `tomada` y `retomada_hasta`, el efectivo queda en `conquista.minimo` (§4) con el factor `conquista` y se cancela su levantamiento (§9.2). El nivel operativo que haya perdido no se restaura.
+También se conquista **solo con un cerco** ([`Cerco.md`](Cerco.md); decisión del autor, 2026-12-22): defienden la guarnición y los héroes de dentro. Mientras tanto su dueño puede retomarla (§10.5) y el cerco sigue contra él. Al conquistarla se borran `tomada` y `retomada_hasta`, el efectivo queda en `conquista.minimo` (§4) con el factor `conquista` y se cancela su levantamiento (§9.2). El nivel operativo que haya perdido no se restaura.
 
 ### 10.8 Hechos y contrato
 

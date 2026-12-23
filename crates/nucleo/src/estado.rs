@@ -1,5 +1,6 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_batallas;
+use crate::codec_cercos;
 use crate::codec_ciudad;
 use crate::codec_columna;
 use crate::codec_combate;
@@ -11,6 +12,7 @@ use crate::codec_tecnologia;
 use crate::economia::StockNodo;
 use crate::memoria::{self, Memoria};
 use crate::estado_batallas::EstadoBatallas;
+use crate::estado_cercos::EstadoCercos;
 use crate::estado_combate::EstadoCombate;
 use crate::estado_comercio::EstadoComercio;
 use crate::estado_fundacion::{self, EstadoFundacion};
@@ -93,7 +95,7 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 
 macro_rules! formato {
     () => {
-        "BAN94"
+        "BAN95"
     };
 }
 
@@ -669,10 +671,11 @@ pub enum Clase {
     Residente,
     Tecnologia,
     Grupo,
+    Cerco,
 }
 
 impl Clase {
-    pub const TODAS: [Clase; 21] = [
+    pub const TODAS: [Clase; 22] = [
         Clase::Ejercito,
         Clase::Asentamiento,
         Clase::Interior,
@@ -694,11 +697,12 @@ impl Clase {
         Clase::Residente,
         Clase::Tecnologia,
         Clase::Grupo,
+        Clase::Cerco,
     ];
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Tocados([Vec<u64>; 21]);
+pub struct Tocados([Vec<u64>; 22]);
 
 impl Tocados {
     pub fn marcar(&mut self, clase: Clase, id: u64) {
@@ -765,6 +769,8 @@ pub struct Estado {
     pub residentes: tecnologia::Residentes,
     pub residentes_citas: BTreeMap<u64, Instante>,
     pub combate: EstadoCombate,
+    pub cercos: EstadoCercos,
+    pub desfase_local: i64,
     pub batallas: EstadoBatallas,
     pub memoria: Memoria,
     pub politica: politica::Politica,
@@ -818,6 +824,8 @@ impl Estado {
             residentes: tecnologia::Residentes::default(),
             residentes_citas: BTreeMap::new(),
             combate: EstadoCombate::default(),
+            cercos: EstadoCercos::default(),
+            desfase_local: 0,
             batallas: EstadoBatallas::default(),
             memoria: Memoria::default(),
             politica: politica::Politica::default(),
@@ -992,6 +1000,8 @@ impl Estado {
         codec_comercio::escribir(&mut w, &self.comercio);
         codec_militar::escribir(&mut w, &self.militar);
         codec_combate::escribir(&mut w, &self.combate);
+        codec_cercos::escribir(&mut w, &self.cercos);
+        w.i64(self.desfase_local);
         codec_batallas::escribir(&mut w, &self.batallas);
         memoria::escribir(&mut w, &self.memoria);
         codec_politica::escribir(&mut w, &self.politica);
@@ -1255,6 +1265,8 @@ impl Estado {
         s.comercio = codec_comercio::leer(&mut r, &s.reglas.economia.comercio)?;
         s.militar = codec_militar::leer(&mut r)?;
         s.combate = codec_combate::leer(&mut r)?;
+        s.cercos = codec_cercos::leer(&mut r)?;
+        s.desfase_local = r.i64()?;
         s.batallas = codec_batallas::leer(&mut r)?;
         s.memoria = memoria::leer(&mut r)?;
         s.politica = codec_politica::leer(&mut r)?;
@@ -1391,6 +1403,7 @@ impl Recordada {
             Some(Faccion) => w.u8(18),
             Some(Propuesta) => w.u8(19),
             Some(Aeda) => w.u8(20),
+            Some(Cerco) => w.u8(21),
         }
         if self.tipo.is_some() {
             w.lista_u64(&self.creadas);
@@ -1422,6 +1435,7 @@ impl Recordada {
             18 => Some(Faccion),
             19 => Some(Propuesta),
             20 => Some(Aeda),
+            21 => Some(Cerco),
             _ => return Err(ErrorFormato("tipo de creación desconocido")),
         };
         let creadas = if tipo.is_some() { r.lista_u64()? } else { Vec::new() };

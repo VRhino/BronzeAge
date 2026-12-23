@@ -276,7 +276,7 @@ pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, c
             match (a, ahora) {
                 (Ambito::Faccion(_), Some(ahora)) if propia => {
                     match s.faccion.get(&id) {
-                        Some(antes) => cambios.extend(contrato::plaza::mascara(antes, ahora).map(|(campos, datos)| pb::Cambio {
+                        Some(antes) => cambios.extend(interior::mascara_o_version(antes, ahora).map(|(campos, datos)| pb::Cambio {
                             tipo: pb::TipoCambio::CambioActualiza as i32,
                             entidad: pb::TipoEntidad::Asentamiento as i32,
                             id: crate::proyeccion::ids::asentamiento(id),
@@ -1086,6 +1086,7 @@ fn posicion_de(n: &Nucleo, heroe: u64) -> Option<Punto> {
         Ubicacion::Columna(c) => e.ejercitos.get(&c).map(|x| x.posicion_en(n.ahora())),
         Ubicacion::Pueblo(p) => n.posicion_de_pueblo(p),
         Ubicacion::Avanzada(x) => n.posicion_de_avanzada(x),
+        Ubicacion::Cerco(x) => n.cerco(x).map(|c| c.posicion),
         Ubicacion::Caravana(c) => n.posicion_de_caravana(c, n.ahora()),
         Ubicacion::Desconectado(_) => None,
     })
@@ -1099,6 +1100,7 @@ fn ficha_de_chat(n: &Nucleo, h: u64, grupos: &BTreeMap<u64, u64>, combatientes: 
         (None, Ubicacion::Mercenarios(c)) => Lugar::Dentro(Sitio::Campamento(u64::from(c))),
         (None, Ubicacion::Pueblo(p)) => Lugar::Dentro(Sitio::Pueblo(p)),
         (None, Ubicacion::Avanzada(a)) => Lugar::Dentro(Sitio::Avanzada(a)),
+        (None, Ubicacion::Cerco(c)) => Lugar::Dentro(Sitio::Cerco(c)),
         // shortcut: sin mundo o fuera de él cae en la región 255 y oye a quien esté igual, darle canal propio si hace falta.
         (None, _) => Lugar::Region(posicion_de(n, h).and_then(|p| n.region_en(p)).unwrap_or(u8::MAX)),
     };

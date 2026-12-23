@@ -34,9 +34,17 @@ pub enum EstructuraOcupable {
     Atalaya(u64),
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FaseDeAsalto {
+    Unica,
+    Murallas,
+    Interior,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Contexto {
-    Asedio { asentamiento: AsentamientoId },
+    Asedio { asentamiento: AsentamientoId, cerco: u64, fase: FaseDeAsalto, con_muralla: bool, puerta_abierta: bool },
+    Cerco { cerco: u64, asentamiento: AsentamientoId, punto: Punto },
     CampoAbierto { punto: Punto, solitarios: bool },
     Caravana { caravanas: Vec<CaravanaEnBatalla>, punto: Punto, modalidad: Modalidad },
     CampamentoBandidos { campamento: CampamentoId, punto: Punto },
@@ -51,7 +59,7 @@ pub enum Contexto {
 
 impl Contexto {
     fn es_de_asedio(&self) -> bool {
-        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. } | Contexto::Caravana { .. })
+        matches!(self, Contexto::Asedio { .. } | Contexto::Avanzada { .. } | Contexto::Levantamiento { .. } | Contexto::Retoma { .. } | Contexto::Caravana { .. } | Contexto::Cerco { .. })
     }
 
     pub fn capacidad(&self, r: &Reglas) -> usize {
@@ -63,10 +71,11 @@ impl Contexto {
     }
 
     pub fn duracion(&self, r: &Reglas) -> i64 {
-        if self.es_de_asedio() {
-            r.batalla.duracion_asedio
-        } else {
-            r.batalla.duracion_resto
+        match self {
+            Contexto::Asedio { fase: FaseDeAsalto::Unica, con_muralla: false, .. } => r.cerco.duracion_sin_muralla,
+            Contexto::Asedio { .. } => r.cerco.duracion_con_muralla,
+            _ if self.es_de_asedio() => r.batalla.duracion_asedio,
+            _ => r.batalla.duracion_resto,
         }
     }
 
@@ -141,6 +150,7 @@ pub struct RecintoCongelado {
     pub id: u32,
     pub nivel: u8,
     pub celdas: Vec<CeldaMuro>,
+    pub brechas: Vec<(u32, u32)>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -233,6 +243,7 @@ pub struct Bloqueo {
     pub campamento: Option<CampamentoId>,
     pub pueblo: Option<u64>,
     pub avanzada: Option<u64>,
+    pub cerco: Option<u64>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -685,8 +696,9 @@ impl Batalla {
             self.ticket.atacante.participantes.retain(|p| p.heroe != heroe);
             self.ticket.defensor.participantes.retain(|p| p.heroe != heroe);
             self.incorporaciones.retain(|i| i.participante.heroe != heroe);
-            let sin_humanos = self.humanos() == 0 && !matches!(self.ticket.contexto, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::Levantamiento { .. });
-            if sin_humanos || (atacaba && self.en_el_lado(Lado::Atacante) == 0) {
+            let del_asalto = matches!(self.ticket.contexto, Contexto::Asedio { .. });
+            let sin_humanos = self.humanos() == 0 && !del_asalto && !matches!(self.ticket.contexto, Contexto::SaqueoCaravana { .. } | Contexto::IntentoOcupacion { .. } | Contexto::Levantamiento { .. });
+            if sin_humanos || (!del_asalto && atacaba && self.en_el_lado(Lado::Atacante) == 0) {
                 aplicada.cancelada = true;
                 aplicada.liberar = self.escuadras_con_candado();
                 aplicada.liberar.extend(suyas.iter().map(|e| e.id));
@@ -732,6 +744,7 @@ pub struct Bloqueos {
     pub campamentos: BTreeSet<CampamentoId>,
     pub pueblos: BTreeSet<u64>,
     pub avanzadas: BTreeSet<u64>,
+    pub cercos: BTreeSet<u64>,
 }
 
 impl Bloqueos {
@@ -750,6 +763,7 @@ pub fn bloqueos_de<'a>(batallas: impl IntoIterator<Item = &'a Batalla>, ahora: I
         b.campamentos.extend(x.bloqueo.campamento);
         b.pueblos.extend(x.bloqueo.pueblo);
         b.avanzadas.extend(x.bloqueo.avanzada);
+        b.cercos.extend(x.bloqueo.cerco);
     }
     b
 }

@@ -467,6 +467,9 @@ impl Nucleo {
 
     pub(super) fn salir_acarreo(&mut self, plaza: u64, pueblo: u64, t: Instante) {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        if self.cercos_de(plaza).next().is_some() {
+            return;
+        }
         let Some(pu) = a.economia.pueblo(pueblo) else { return };
         let Some(carro) = pu.carro.filter(|_| !pu.ocupado()) else { return };
         let flota = self.estado.reglas.economia.comercio.flota.clone();

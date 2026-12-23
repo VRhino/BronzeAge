@@ -4,7 +4,7 @@ use crate::estado_militar::HeroeNucleo;
 use ::mercenarios::Objetivo;
 use std::collections::BTreeSet;
 
-pub const CLASES: [Clase; 16] = [
+pub const CLASES: [Clase; 17] = [
     Clase::Ejercito,
     Clase::Asentamiento,
     Clase::Faccion,
@@ -21,6 +21,7 @@ pub const CLASES: [Clase; 16] = [
     Clase::Propuesta,
     Clase::Residente,
     Clase::Grupo,
+    Clase::Cerco,
 ];
 
 pub fn heroe_de_sesion(e: &Estado, cuenta: &str) -> Option<u64> {
@@ -121,6 +122,7 @@ pub fn de(e: &Estado, clase: Clase, id: u64) -> Vec<Ambito> {
         })),
         Clase::Residente => v.extend(e.residentes.get(id as u32).map(|a| Ambito::Faccion(a.faccion))),
         Clase::Grupo => v = heroes_de(e, e.grupos.grupos.get(&id).into_iter().flat_map(|g| g.miembros.iter().copied())),
+        Clase::Cerco => v.extend(e.cercos.cercos.get(&id).into_iter().flat_map(|c| [Ambito::Faccion(c.atacante), Ambito::Faccion(c.defensor)])),
         Clase::Campamento | Clase::Bandidos | Clase::Interior | Clase::Titulo | Clase::Tecnologia => {}
     }
     v.sort_unstable();
@@ -169,6 +171,7 @@ pub fn todas(e: &Estado, clase: Clase) -> Vec<u64> {
         Clase::Propuesta => e.politica.propuestas.iter().map(|p| p.id).collect(),
         Clase::Residente => e.residentes.aedas.iter().map(|a| u64::from(a.id)).collect(),
         Clase::Grupo => e.grupos.grupos.keys().copied().collect(),
+        Clase::Cerco => e.cercos.cercos.keys().copied().collect(),
         Clase::Campamento | Clase::Bandidos | Clase::Interior | Clase::Titulo | Clase::Tecnologia => Vec::new(),
     }
 }

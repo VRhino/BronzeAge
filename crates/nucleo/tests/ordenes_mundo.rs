@@ -438,10 +438,8 @@ async fn quien_esta_dentro_de_una_plaza_asediada_se_une_a_la_batalla_de_unity_po
         p.ok("admin", Comando::DarEscuadra { heroe: ana, tropa: t, cantidad: cantidad(t) });
     }
     p.ok("admin", Comando::FijarControlador { heroe: ana, controlador: Controlador::Humano });
-    let t = p.n.ahora();
-    let r = p.n.aplicar_en(t, Peticion::nueva("ana", "asedio", Comando::Atacar { heroe: ana, objetivo: nucleo::ObjetivoAtaque::Asentamiento(b), declara_guerra: true }));
-    assert!(r.aceptada(), "{r:?}");
-    let uuid = p.n.uuid_de_batalla(p.n.batallas().next().expect("se abrió la batalla del asedio").id);
+    let batalla = comun::cerco::asaltar(&mut p.n, "ana", ana, b);
+    let uuid = p.n.uuid_de_batalla(batalla);
     let w = arrancar_con(p.n).await;
     let (mut c_beto, _) = w.entrar("beto", TipoCliente::ClienteUnity).await;
 

@@ -203,6 +203,7 @@ enum TipoEntidad {
   FACCION_DEL_DIRECTORIO = 36;
   // El grupo de un héroe (Grupos_Y_Chat §3, ámbito `HEROE` de cada miembro): id `grupo-N`. Es el 37 y no el 35 que se pensó: el 35 está reservado (antes `DIRECTORIO_FACCIONES`).
   GRUPO = 37;
+  CERCO = 38;
 }
 
 // Ámbito de suscripción de una sesión. El servidor suscribe solo lo que corresponde al héroe (jamás lo pide el cliente):

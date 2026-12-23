@@ -161,7 +161,7 @@ impl Nucleo {
     }
 
     pub(super) fn reanclar_consumo(&mut self, id: u64, t: Instante) {
-        let solos = self.va_solo_un_mercenario(id);
+        let solos = self.va_solo_un_mercenario(id) || self.acampa_en_cerco(id);
         let Estado { ejercitos, militar, reglas, .. } = &mut self.estado;
         let Some(e) = ejercitos.get_mut(&id) else { return };
         let heroes = Self::participantes_de(e);
@@ -169,6 +169,11 @@ impl Nucleo {
         if solos {
             racion::anotar_consumo(&mut e.columna.viveres, t, 0);
         }
+    }
+
+    fn acampa_en_cerco(&self, id: u64) -> bool {
+        let en_cerco = |h| self.heroe(h).is_some_and(|x| matches!(x.heroe.presencia.ubicacion, Ubicacion::Cerco(_)));
+        self.estado.ejercitos.get(&id).is_some_and(|e| !e.columna.participantes.is_empty() && e.columna.participantes.iter().all(|p| en_cerco(p.heroe)))
     }
 
     fn va_solo_un_mercenario(&self, id: u64) -> bool {
@@ -187,6 +192,9 @@ impl Nucleo {
     }
 
     pub(super) fn sincronizar_hambre(&mut self, id: u64, t: Instante) {
+        if self.acampa_en_cerco(id) {
+            return;
+        }
         let Estado { ejercitos, militar, reglas, .. } = &mut self.estado;
         let Some(e) = ejercitos.get(&id) else { return };
         let come = e.columna.viveres.valor_en(t) > 0;
@@ -200,7 +208,7 @@ impl Nucleo {
     }
 
     fn proxima_desercion(&self, e: &Ejercito, t: Instante) -> Option<Instante> {
-        if e.columna.viveres.valor_en(t) > 0 {
+        if e.columna.viveres.valor_en(t) > 0 || self.acampa_en_cerco(e.id) {
             return None;
         }
         e.columna.participantes.iter().filter_map(|p| self.heroe(p.heroe)).flat_map(|h| h.heroe.escuadras.iter()).filter(|s| s.contenedor == Contenedor::Ejercito(e.id)).filter_map(|s| s.desercion_a_partir_de(t + 1)).min()
@@ -250,6 +258,9 @@ impl Nucleo {
     }
 
     pub(super) fn ubicar_en_columna(&mut self, heroe: u64, columna: u64) {
+        if let Some(antes) = self.heroe(heroe).map(|h| h.heroe.presencia.ubicacion) {
+            self.tocar_batallas_del_lugar(antes);
+        }
         if let Some(h) = self.estado.militar.heroes.get_mut(&heroe) {
             self.tr.tocar(Clase::Heroe, heroe);
             h.columna = Some(columna);

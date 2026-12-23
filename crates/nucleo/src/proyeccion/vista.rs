@@ -1,5 +1,5 @@
 use super::propios;
-use super::{ficha_de_asentamiento, ids, interior, mercenarios, plan, punto, sin_signo};
+use super::{con_brechas_y_descanso, ficha_de_asentamiento, ids, interior, mercenarios, plan, punto, sin_signo};
 use crate::estado::{Clase, Ejercito};
 
 use crate::memoria::{DatosSitio, EstadoSitio, Ficha, InformeDePlaza, Mirada as MiradaIntel, OrigenIntel, Sitio};
@@ -467,6 +467,18 @@ impl<'n> Mirada<'n> {
             }
         }
         v.extend(self.ordenes_activas(con_ordenes));
+        for c in e.cercos.cercos.values() {
+            let quien = propios::Espectador::Heroe(viewer);
+            let dentro = viewer.and_then(|h| n.heroe(h)).is_some_and(|h| h.heroe.presencia.ubicacion == Ubicacion::Cerco(c.id));
+            let parte = self.faccion.is_some_and(|f| f == c.atacante || f == c.defensor);
+            let ve_la_plaza = dentro_de == Some(c.plaza) || e.asentamientos.get(&c.plaza).is_some_and(|a| self.ve(a.posicion));
+            if dentro || (rect.contiene(c.posicion) && (parte || self.ve(c.posicion) || ve_la_plaza)) {
+                nombradas.extend([c.atacante, c.defensor]);
+                let id = c.id;
+                let sello = Sello(n.version_de(Clase::Cerco, id), n.peso_de_turno(c, t) << 1 | i64::from(propios::del_cerco(n, quien, c)));
+                v.push(visible(pb::TipoEntidad::Cerco, id, sello, move || Some(Cuerpo::Cerco(propios::cerco(n, c, propios::del_cerco(n, quien, c))))));
+            }
+        }
         for x in n.avanzadas_huerfanas().filter(|x| rect.contiene(x.posicion) && self.ve(x.posicion)) {
             vistos.insert(Sitio::Avanzada(x.id));
             v.extend(self.avanzada_avistada(None, x, n.version_de(Clase::Avanzada, x.id), None));
@@ -777,7 +789,7 @@ fn propias_adjunta(e: &crate::estado::Estado, c: &Caravana, propias: &BTreeSet<u
 
 pub fn plaza_avistada(n: &Nucleo, id: u64) -> pb::Asentamiento {
     let a = &n.estado().asentamientos[&id];
-    let mut p = ficha_de_asentamiento(a, &n.lazos_zona(id), propios::batalla_sobre(n, Ubicacion::Asentamiento(id as u32)));
+    let mut p = con_brechas_y_descanso(n, id, ficha_de_asentamiento(a, &n.lazos_zona(id), propios::batalla_sobre(n, Ubicacion::Asentamiento(id as u32))));
     p.pueblos_ids.clear();
     p.avanzadas_ids.clear();
     p.levantamiento = propios::levantamiento(n, id, false);

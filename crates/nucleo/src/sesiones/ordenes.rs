@@ -1,4 +1,4 @@
-use crate::comando::{rechazos, AccionReloj, Comando, LadoDelFondo, ObjetivoAtaque, OrigenIntel, PagarCon, Peticion, Respuesta, TipoInformeRegion, TipoRumor, PETICION_ID_MAX};
+use crate::comando::{rechazos, AccionReloj, Comando, FinDeAsalto, LadoDelFondo, ObjetivoAtaque, OrigenIntel, PagarCon, Peticion, Respuesta, TipoInformeRegion, TipoRumor, PETICION_ID_MAX};
 use crate::estado_militar::{Aspecto, Relacion};
 use crate::nucleo::Nucleo;
 use crate::proyeccion::ids;
@@ -187,6 +187,9 @@ impl Ctx<'_> {
     }
     fn avanzada(&self, s: &str) -> R<u64> {
         self.id(ids::parse_avanzada, rechazos::AVANZADA_DESCONOCIDA, s)
+    }
+    fn cerco(&self, s: &str) -> R<u64> {
+        self.id(ids::parse_cerco, rechazos::CERCO_DESCONOCIDO, s)
     }
     fn convocatoria(&self, s: &str) -> R<u64> {
         self.id(ids::parse_convocatoria, rechazos::CONVOCATORIA_DESCONOCIDA, s)
@@ -549,10 +552,12 @@ impl Ctx<'_> {
                 let heroe = self.heroe(&o.heroe_id)?;
                 match o.lugar_id.as_deref() {
                     Some(s) if ids::parse_avanzada(s).is_some() => Comando::RepostarEnAvanzada { heroe, avanzada: self.avanzada(s)? },
+                    Some(s) if ids::parse_cerco(s).is_some() => Comando::RepostarEnCerco { heroe, cerco: self.cerco(s)? },
                     Some(s) => Comando::Repostar { heroe, asentamiento: self.plaza(s)? },
                     None => match self.mundo.lugar_de_repostar(heroe) {
                         Some(Ubicacion::Asentamiento(a)) => Comando::Repostar { heroe, asentamiento: u64::from(a) },
                         Some(Ubicacion::Avanzada(avanzada)) => Comando::RepostarEnAvanzada { heroe, avanzada },
+                        Some(Ubicacion::Cerco(cerco)) => Comando::RepostarEnCerco { heroe, cerco },
                         _ => return Err(self.no(rechazos::REPOSTAR_SIN_LUGAR, "no hay ninguna plaza ni avanzada operativa a la puerta de la columna")),
                     },
                 }
@@ -604,9 +609,9 @@ impl Ctx<'_> {
                     Some(Tipo::EjercitoId(s)) => ObjetivoAtaque::Ejercito(self.ejercito(s)?),
                     Some(Tipo::CaravanaId(s)) => ObjetivoAtaque::Caravana(self.caravana(s)?),
                     Some(Tipo::CampamentoId(s)) => ObjetivoAtaque::Campamento(self.bandidos(s)?),
-                    Some(Tipo::AsentamientoId(s)) => ObjetivoAtaque::Asentamiento(self.plaza(s)?),
                     Some(Tipo::PuebloId(s)) => ObjetivoAtaque::Pueblo(self.pueblo(s)?),
                     Some(Tipo::AvanzadaId(s)) => ObjetivoAtaque::Avanzada(self.avanzada(s)?),
+                    Some(Tipo::CercoId(s)) => ObjetivoAtaque::Cerco(self.cerco(s)?),
                     None => return self.forma("el ataque no trae objetivo"),
                 };
                 Comando::Atacar { heroe: self.heroe(&o.heroe_id)?, objetivo, declara_guerra: o.declara_guerra.unwrap_or(false) }
@@ -645,6 +650,35 @@ impl Ctx<'_> {
             Cuerpo::DepositarEnAvanzada(o) => {
                 Comando::DepositarEnAvanzada { ejercito: self.ejercito(&o.ejercito_id)?, avanzada: self.avanzada(&o.avanzada_id)?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad }
             }
+            Cuerpo::PlantarCerco(o) => Comando::PlantarCerco { heroe: self.heroe(&o.heroe_id)?, asentamiento: self.plaza(&o.asentamiento_id)?, declara_guerra: o.declara_guerra.unwrap_or(false) },
+            Cuerpo::LevantarCerco(o) => Comando::LevantarCerco { heroe: self.heroe(&o.heroe_id)?, cerco: self.cerco(&o.cerco_id)? },
+            Cuerpo::EntrarEnCerco(o) => Comando::EntrarEnCerco { cerco: self.cerco(&o.cerco_id)?, heroe: self.heroe(&o.heroe_id)? },
+            Cuerpo::SalirDeCerco(o) => Comando::SalirDeCerco { cerco: self.cerco(&o.cerco_id)?, heroe: self.heroe(&o.heroe_id)? },
+            Cuerpo::GuarnecerCerco(o) => Comando::GuarnecerCerco { heroe: self.heroe(&o.heroe_id)?, cerco: self.cerco(&o.cerco_id)?, escuadras: self.escuadras(&o.escuadron_ids)? },
+            Cuerpo::RetirarDeCerco(o) => Comando::RetirarDeCerco { heroe: self.heroe(&o.heroe_id)?, cerco: self.cerco(&o.cerco_id)?, escuadras: self.escuadras(&o.escuadron_ids)? },
+            Cuerpo::DepositarEnCerco(o) => {
+                Comando::DepositarEnCerco { ejercito: self.ejercito(&o.ejercito_id)?, cerco: self.cerco(&o.cerco_id)?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad }
+            }
+            Cuerpo::FijarHoraDeAsalto(o) => Comando::FijarHoraDeAsalto {
+                heroe: self.heroe(&o.heroe_id)?,
+                faccion: self.faccion(&o.faccion_id)?,
+                hora: u8::try_from(o.hora).map_or_else(|_| self.forma(format!("hora fuera de rango: {}", o.hora)), Ok)?,
+            },
+            Cuerpo::ElegirFinDeCerco(o) => {
+                let fin = match o.fin() {
+                    pb::FinDeAsalto::FinQuedarsela => FinDeAsalto::Quedarsela,
+                    pb::FinDeAsalto::FinSaquearla => FinDeAsalto::Saquearla,
+                    pb::FinDeAsalto::FinVasalla => FinDeAsalto::Vasalla,
+                    pb::FinDeAsalto::FinNoEspecificado => return self.forma("falta qué hacer con la plaza"),
+                };
+                let tributo = match (o.tributo_recurso.as_deref(), o.tributo_por_minuto) {
+                    (Some(r), Some(n)) => Some((self.recurso(r)?, n)),
+                    (None, None) => None,
+                    _ => return self.forma("el tributo lleva recurso y cantidad"),
+                };
+                Comando::ElegirFinDeCerco { heroe: self.heroe(&o.heroe_id)?, cerco: self.cerco(&o.cerco_id)?, fin, tributo }
+            }
+            Cuerpo::RepararBrecha(o) => Comando::RepararBrecha { asentamiento: self.plaza(&o.asentamiento_id)?, cargo: self.cargo(&o.cargo)?, brecha: o.brecha },
             Cuerpo::EntrarEnAvanzada(o) => Comando::EntrarEnAvanzada { avanzada: self.avanzada(&o.avanzada_id)?, heroe: self.heroe(&o.heroe_id)? },
             Cuerpo::SalirDeAvanzada(o) => Comando::SalirDeAvanzada { avanzada: self.avanzada(&o.avanzada_id)?, heroe: self.heroe(&o.heroe_id)? },
 
@@ -1074,6 +1108,7 @@ impl Ctx<'_> {
         let ejercito = || self.ejercito(t("ejercito_id")?);
         let recurso = || self.recurso(t("recurso")?);
         Ok(match codigo {
+            "abrir_asalto" => Comando::AbrirAsalto { heroe: heroe()?, asentamiento: plaza()? },
             "crear_ejercito" => Comando::CrearEjercito { cuenta: t("cuenta")?.into(), faccion: self.faccion(t("faccion_id")?)?, posicion: self.punto_de(p, "posicion")?, velocidad: n("velocidad")?, viveres: n("viveres")? },
             "fijar_nivel_faccion" => Comando::FijarNivelFaccion { faccion: self.faccion(t("faccion_id")?)?, nivel: self.entero_u32(n("nivel")?, "nivel")? },
             "dar_caravana_fundacion" => Comando::DarCaravanaFundacion { ejercito: ejercito()? },

@@ -77,7 +77,7 @@ pub fn lado_para_unirse(rep: &Reparto, faccion: Option<FaccionId>, columna_perso
             Lado::Atacante
         }
         Contexto::Caravana { .. } => return Err(ErrorUnion::NoCombateAqui),
-        Contexto::Asedio { .. } | Contexto::SaqueoPueblo { .. } | Contexto::Avanzada { .. } => {
+        Contexto::Asedio { .. } | Contexto::SaqueoPueblo { .. } | Contexto::Avanzada { .. } | Contexto::Cerco { .. } => {
             let f = faccion.ok_or(ErrorUnion::SinFaccion)?;
             let del_defensor = rep.defensor.is_some_and(|d| d == f || (rep.aliadas_en_batalla)(f, d));
             if del_defensor {
@@ -111,7 +111,7 @@ mod pruebas {
     use super::*;
     use crate::avanzada::Etapa;
     use crate::caravana::Modalidad;
-    use crate::ciclo::{CaravanaEnBatalla, ClaseCaravana, EstructuraOcupable};
+    use crate::ciclo::{CaravanaEnBatalla, ClaseCaravana, EstructuraOcupable, FaseDeAsalto};
     use base::Punto;
 
     const ATACANTE: FaccionId = 1;
@@ -140,7 +140,7 @@ mod pruebas {
         Reparto { donde: Donde::Dentro, ..rep(contexto) }
     }
 
-    const ASEDIO: Contexto = Contexto::Asedio { asentamiento: 1 };
+    const ASEDIO: Contexto = Contexto::Asedio { asentamiento: 1, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false };
 
     #[test]
     fn la_batalla_campal_no_admite_a_nadie_de_fuera() {

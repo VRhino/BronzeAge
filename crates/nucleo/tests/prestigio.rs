@@ -342,11 +342,8 @@ fn conquistar_una_plaza_defendida_suma_la_conquista_y_una_sola_victoria_aunque_g
     e.ok("admin", Comando::ColocarHeroe { heroe: luis, ubicacion: Ubicacion::Columna(ana.0) });
     dar(&mut e.n, "d-luis", luis, Tropa::EspadachinesBronce);
     let monedas0 = (e.n.heroe(ana.1).unwrap().heroe.monedas, e.n.heroe(luis).unwrap().heroe.monedas);
-    let t = e.n.ahora();
-    let r = e.n.aplicar_en(t, Peticion::nueva("ana", "asedio", Comando::Atacar { heroe: ana.1, objetivo: ObjetivoAtaque::Asentamiento(b), declara_guerra: true }));
-    assert!(r.aceptada(), "{r:?}");
-    let fin = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max();
-    e.n.avanzar_hasta(fin.expect("hay convocatoria"));
+    comun::cerco::coronar(&mut e.n, ana.1);
+    comun::cerco::conquistar(&mut e.n, "ana", ana.1, b);
     assert_eq!(e.n.estado().asentamientos[&b].faccion, 1, "la plaza cambió de dueño");
     assert!(e.n.heroe(ana.1).unwrap().heroe.monedas > monedas0.0 && e.n.heroe(luis).unwrap().heroe.monedas > monedas0.1, "los dos héroes ganaron el combate (las monedas de combate los cuentan a los dos)");
     let p = prestigio();

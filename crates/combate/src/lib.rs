@@ -3,6 +3,7 @@ pub mod avanzada;
 pub mod bandidos;
 pub mod botin;
 pub mod caravana;
+pub mod cerco;
 pub mod ciclo;
 pub mod conquista;
 pub mod datos;

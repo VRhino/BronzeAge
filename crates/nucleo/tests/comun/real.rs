@@ -23,6 +23,19 @@ pub fn mundo() -> Option<&'static M> {
     .as_ref()
 }
 
+#[macro_export]
+macro_rules! con_mundo {
+    () => {
+        match $crate::comun::real::mundo() {
+            Some(m) => m,
+            None => {
+                eprintln!("sin artefacto de mundo real: se omite");
+                return;
+            }
+        }
+    };
+}
+
 pub fn hash_acordado() -> String {
     mundo::hash_acordado(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador")).expect("generador/mundo-acordado.json")
 }

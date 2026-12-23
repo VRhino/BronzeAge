@@ -243,6 +243,7 @@ impl Nucleo {
             Ubicacion::Asentamiento(a) => Comando::SalirDeAsentamiento { asentamiento: u64::from(a), heroe },
             Ubicacion::Pueblo(pueblo) => Comando::SalirDePueblo { pueblo, heroe },
             Ubicacion::Avanzada(avanzada) => Comando::SalirDeAvanzada { avanzada, heroe },
+            Ubicacion::Cerco(cerco) => Comando::SalirDeCerco { cerco, heroe },
             Ubicacion::Columna(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => return None,
         })
     }

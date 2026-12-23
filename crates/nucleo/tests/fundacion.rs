@@ -728,11 +728,7 @@ fn decision_5gb11_la_caravana_suelta_en_una_plaza_conquistada_se_destruye_con_el
     assert!(e.caravana(k).is_some());
     let pos = e.n.estado().asentamientos[&a].posicion;
     let (_, zed) = enemigo(&mut e, Punto::new(pos.x + 1_000, pos.y));
-    e.ok("zed", Comando::Atacar { heroe: zed, objetivo: ObjetivoAtaque::Asentamiento(a), declara_guerra: true });
-    let fin = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max();
-    if let Some(h) = fin {
-        e.n.avanzar_hasta(h);
-    }
+    comun::cerco::conquistar(&mut e.n, "zed", zed, a);
     assert_eq!(e.n.estado().asentamientos[&a].faccion, 2, "conquistada");
     assert!(e.caravana(k).is_none(), "la suelta se destruye con la plaza");
     let h = hechos(&e.n, "fundacion.caravana_perdida");
@@ -975,10 +971,7 @@ fn la_caravana_cuyo_origen_conquistan_no_vuelve_a_el_y_se_pierde() {
     e.llevar("beto", ej, en_tierra(&m.0, pos, 60_000, 0));
     e.avanzar(25 * HORA);
     let (_, zed) = enemigo(&mut e, Punto::new(pos.x + 1_000, pos.y));
-    e.ok("zed", Comando::Atacar { heroe: zed, objetivo: ObjetivoAtaque::Asentamiento(a), declara_guerra: true });
-    if let Some(h) = e.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max() {
-        e.n.avanzar_hasta(h);
-    }
+    comun::cerco::conquistar(&mut e.n, "zed", zed, a);
     assert_eq!(e.n.estado().asentamientos[&a].faccion, 2, "conquistada");
     assert!(e.caravana(k).is_some(), "la enganchada sigue con su columna");
     e.ok("ana", Comando::SepararseDelEjercito { heroe: ana });

@@ -7,7 +7,7 @@ use comun::mercenarios::retocado;
 use comun::real::{fundar, sitio_rico, M};
 use militar::catalogo::Tropa;
 use militar::heroe::Controlador;
-use nucleo::{rechazos, Ajustes, Arranque, Comando, Estado, Nucleo, ObjetivoAtaque, Peticion, PlazosDeLevantamiento, Reglas, Relacion, Resultado};
+use nucleo::{rechazos, Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, PlazosDeLevantamiento, Reglas, Relacion, Resultado};
 use politica::Grupos;
 
 macro_rules! con_mundo {
@@ -229,10 +229,7 @@ fn asedio(m: &M, retocar: impl FnOnce(&mut Estado, u64)) -> (Nucleo, u64, u64, t
     }
     assert!(n.aplicar_en(n.ahora(), Peticion::nueva("admin", "guerra", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) }).de_admin()).aceptada());
     let (mut n, dir) = retocado(m, &n, |e| retocar(e, b));
-    let r = n.aplicar_en(n.ahora(), Peticion::nueva("ana", "asedio", Comando::Atacar { heroe: h, objetivo: ObjetivoAtaque::Asentamiento(b), declara_guerra: true }));
-    assert!(r.aceptada(), "un enemigo asedia la plaza tomada: {r:?}");
-    let fin = n.batallas_activas().filter_map(|x| x.convocatoria_hasta).max().expect("el asedio tiene su convocatoria");
-    n.avanzar_hasta(fin);
+    comun::cerco::conquistar(&mut n, "ana", h, b);
     (n, b, h, dir)
 }
 

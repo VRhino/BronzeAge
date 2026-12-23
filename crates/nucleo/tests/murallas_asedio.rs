@@ -156,6 +156,10 @@ impl Esc {
     fn atacar(&mut self, actor: &str, heroe: u64, objetivo: ObjetivoAtaque) -> Respuesta {
         self.ord(actor, Comando::Atacar { heroe, objetivo, declara_guerra: true })
     }
+    fn asaltar(&mut self, heroe: u64, plaza: u64) {
+        comun::cerco::coronar(&mut self.n, heroe);
+        comun::cerco::asaltar(&mut self.n, "ana", heroe, plaza);
+    }
     fn las_citas_cuadran(&self) {
         let (e, ahora) = (self.n.estado(), self.n.ahora());
         let eco = self.n.economia(self.b).unwrap();
@@ -238,8 +242,7 @@ fn el_asedio_con_numeros_multiplica_al_defensor_con_su_recinto_y_sin_recinto_es_
         e.beto_dentro(&m.0, &[Tropa::MiliciaLanceros]);
         let ana = e.ejercito("ana", 1, e.pos(b), &ATAQUE);
         let rng0 = e.n.estado().rng.estado();
-        let r = e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b));
-        assert!(r.aceptada(), "{r:?}");
+        e.asaltar(ana.1, b);
         tras_la_convocatoria(&mut e.n);
         let h = e.hecho_de_asedio();
         assert_eq!((dato(&h, "multiplicadorMuralla"), dato(&h, "murallaCompleta")), (esperado, i64::from(esperado > UNO)));
@@ -274,7 +277,7 @@ fn durante_una_mejora_defiende_el_anillo_en_pie_con_su_nivel_de_antes() {
     assert_eq!(e.n.multiplicador_de_plaza(b), antes, "el anillo en pie sigue valiendo lo de antes (Q1), no la integridad 0 del TypeScript");
     e.beto_dentro(&m.0, &[Tropa::MiliciaLanceros]);
     let ana = e.ejercito("ana", 1, e.pos(b), &ATAQUE);
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b)).aceptada());
+    e.asaltar(ana.1, b);
     tras_la_convocatoria(&mut e.n);
     let h = e.hecho_de_asedio();
     assert_eq!((dato(&h, "multiplicadorMuralla"), dato(&h, "murallaCompleta")), (antes, 1), "en pleno asedio defiende la empalizada y la plaza sigue teniendo muralla completa");
@@ -313,8 +316,8 @@ fn la_conquista_daña_un_30_por_ciento_el_anillo_completo_y_se_repara_sola_a_cos
     assert_eq!(recintos::nivel_del_mejor_completo(e.recintos_de_b()), 1);
     e.beto_dentro(&m.0, &[]);
     let ana = e.ejercito("ana", 1, e.pos(b), &ATAQUE);
-    let t = e.n.ahora();
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b)).aceptada());
+    let t = e.n.ahora() + 10 * MIN;
+    e.asaltar(ana.1, b);
     tras_la_convocatoria(&mut e.n);
     let a = &e.n.estado().asentamientos[&b];
     assert_eq!((a.faccion, a.economia.ocupado), (1, true));
@@ -329,7 +332,7 @@ fn la_conquista_daña_un_30_por_ciento_el_anillo_completo_y_se_repara_sola_a_cos
     let rec = &e.recintos_de_b()[0];
     assert_eq!(rec.levantadas(), n - perdidas + 1, "se dañaron {perdidas} de {n} y se repara una celda en el instante de la conquista");
     assert!(!rec.completo() && rec.danado() && rec.completado_en == completado_en, "dañado: no vuelve a estar «sin cerrar nunca»");
-    assert_eq!(rec.siguiente_celda_en, Some(t + 30_000 + 15 * MIN), "desde la conquista, al acabar la convocatoria");
+    assert_eq!(rec.siguiente_celda_en, Some(t + 15 * MIN), "desde la conquista, al acabar la convocatoria");
     e.las_citas_cuadran();
     assert!(!recintos::muralla_completa(e.recintos_de_b()) && recintos::nivel_del_mejor_completo(e.recintos_de_b()) == 0);
     assert!(!e.n.ciudad(b).unwrap().recintos()[0].completo, "la ciudad se rehízo con la muralla incompleta");
@@ -340,13 +343,13 @@ fn la_conquista_daña_un_30_por_ciento_el_anillo_completo_y_se_repara_sola_a_cos
     assert_eq!(casa, 1);
     assert_eq!(codigo_de(&e.ord("ana", Comando::AbandonarRecinto { asentamiento: b, recinto: 1 })), rechazos::MURALLAS_YA_CERRADO);
     assert_eq!(codigo_de(&e.ord("ana", Comando::MejorarRecinto { asentamiento: b, cargo: Cargo::MaestroObras, recinto: 1 })), rechazos::MURALLAS_INCOMPLETO);
-    e.hasta(t + 30_000 + 14 * MIN - 1);
+    e.hasta(t + 14 * MIN - 1);
     let paso_antes = e.n.economia(b).unwrap().almacen.cantidad(Recurso::Madera);
-    e.hasta(t + 30_000 + 14 * MIN);
+    e.hasta(t + 14 * MIN);
     let produce = e.n.economia(b).unwrap().almacen.cantidad(Recurso::Madera) - paso_antes;
-    e.hasta(t + 30_000 + 15 * MIN - 1);
+    e.hasta(t + 15 * MIN - 1);
     let madera = e.n.economia(b).unwrap().almacen.cantidad(Recurso::Madera);
-    e.hasta(t + 30_000 + 15 * MIN);
+    e.hasta(t + 15 * MIN);
     assert_eq!(e.recintos_de_b()[0].levantadas(), n - perdidas + 2, "la siguiente celda sale en su cita");
     assert!(e.n.economia(b).unwrap().almacen.cantidad(Recurso::Madera) < madera + produce, "la reparación cuesta materiales de la plaza");
     e.terminar(0);
@@ -377,7 +380,7 @@ fn una_mejora_en_curso_no_recibe_dano_y_la_sigue_el_nuevo_dueno() {
     assert!(antes.completo() && mejora.avance >= 1);
     e.beto_dentro(&m.0, &[]);
     let ana = e.ejercito("ana", 1, e.pos(b), &ATAQUE);
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b)).aceptada());
+    e.asaltar(ana.1, b);
     tras_la_convocatoria(&mut e.n);
     assert_eq!(e.n.estado().asentamientos[&b].faccion, 1);
     let c = &hechos(&e.n, "asentamiento.conquistada")[0];
@@ -402,7 +405,7 @@ fn un_recinto_que_nunca_se_cerro_no_recibe_dano_ni_cuenta_como_muralla_completa(
     assert!(!antes.completo() && antes.levantadas() >= 4);
     e.beto_dentro(&m.0, &[]);
     let ana = e.ejercito("ana", 1, e.pos(b), &ATAQUE);
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b)).aceptada());
+    e.asaltar(ana.1, b);
     tras_la_convocatoria(&mut e.n);
     let c = &hechos(&e.n, "asentamiento.conquistada")[0];
     assert_eq!((dato(c, "murallaCompleta"), dato(c, "murallaDanada")), (0, 0));
@@ -418,7 +421,7 @@ fn una_plaza_sin_recintos_se_conquista_como_siempre() {
     let b = e.b;
     e.beto_dentro(&m.0, &[]);
     let ana = e.ejercito("ana", 1, e.pos(b), &ATAQUE);
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b)).aceptada());
+    e.asaltar(ana.1, b);
     tras_la_convocatoria(&mut e.n);
     let c = &hechos(&e.n, "asentamiento.conquistada")[0];
     assert_eq!((dato(c, "murallaCompleta"), dato(c, "murallaDanada")), (0, 0));
@@ -570,8 +573,8 @@ fn guion(m: &M, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> Nucleo {
     for tropa in ATAQUE {
         ord(&mut n, "admin", &format!("e-{tropa:?}"), Comando::DarEscuadra { heroe: lider, tropa, cantidad: completa(tropa) });
     }
-    let r = ord(&mut n, "ana", "asedio", Comando::Atacar { heroe: lider, objetivo: ObjetivoAtaque::Asentamiento(ib), declara_guerra: true });
-    assert!(r.aceptada(), "{r:?}");
+    comun::cerco::coronar(&mut n, lider);
+    comun::cerco::asaltar(&mut n, "ana", lider, ib);
     avanzar(&mut n, ataque + 4 * HORA);
     n.avanzar_hasta(ataque + 4 * HORA + 1);
     n
@@ -604,4 +607,5 @@ fn tras_la_convocatoria(n: &mut Nucleo) {
     if let Some(h) = fin {
         n.avanzar_hasta(h);
     }
+    comun::cerco::quedarsela_ya(n);
 }

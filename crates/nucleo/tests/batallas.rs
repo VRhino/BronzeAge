@@ -1,7 +1,7 @@
 mod comun;
 
 use base::{Instante, Punto, MS_POR_MINUTO};
-use combate::ciclo::{Asignacion, CaravanaEnBatalla, EscuadraDeSalida, EstadoBatalla, Instancia, MotivoSalida, SalidaBatalla, Token};
+use combate::ciclo::{Asignacion, CaravanaEnBatalla, Contexto, EscuadraDeSalida, EstadoBatalla, Instancia, MotivoSalida, SalidaBatalla, Token};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado as ResultadoDeBatalla, ResultadoEscuadra, ResultadoHeroe};
 use comun::c;
@@ -1265,6 +1265,13 @@ impl Esc {
         let t = self.n.ahora();
         atacar(&mut self.n, t, actor, &format!("o{}", self.cuenta), heroe, objetivo, guerra)
     }
+    fn asaltar(&mut self, actor: &str, heroe: u64, plaza: u64) -> u64 {
+        comun::cerco::asaltar(&mut self.n, actor, heroe, plaza)
+    }
+    fn acampar(&mut self, actor: &str, heroe: u64, batalla: u64) {
+        let Contexto::Asedio { cerco, .. } = self.n.batalla(batalla).unwrap().ticket.contexto else { panic!("un asalto") };
+        self.ok(actor, Comando::EntrarEnCerco { cerco, heroe });
+    }
     fn carga(&self, columna: u64, r: Recurso) -> i64 {
         self.n.ejercito(columna).unwrap().columna.carga.get(&r).copied().unwrap_or(0)
     }
@@ -1330,8 +1337,7 @@ fn en_la_convocatoria_defienden_los_aliados_y_los_vasallos_que_estan_dentro_y_lo
         e.ok(cuenta, Comando::Guarnecer { asentamiento: b, heroe: col.1 });
         assert_eq!(e.n.heroe(col.1).unwrap().heroe.presencia.ubicacion, Ubicacion::Asentamiento(b as u32), "{cuenta} está dentro");
     }
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
-    let id = e.n.batallas().next().unwrap().id;
+    let id = e.asaltar("ana", ana.1, b);
     let t = e.n.ahora();
     assert!(e.n.batalla(id).unwrap().ticket.defensor.participantes.is_empty());
     let r = e.n.aplicar_en(t + 500, Peticion::nueva("beto", "ub", Comando::UnirseABatalla { heroe: beto, batalla: id, lado: None, escuadras: vec![] }));
@@ -1351,7 +1357,7 @@ fn en_la_convocatoria_defienden_los_aliados_y_los_vasallos_que_estan_dentro_y_lo
 }
 
 #[test]
-fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y_si_gana_el_atacante_hay_conquista() {
+fn un_asedio_tiene_convocatoria_de_10_minutos_quien_se_une_entra_en_el_ticket_y_si_gana_el_atacante_hay_conquista() {
     let m = con_mundo!();
     let Asedio { mut e, beto, ana } = asedio(m, 7);
     let b = e.b;
@@ -1367,24 +1373,23 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     let orden = e.ok("admin", Comando::ColocarOrdenMercado { asentamiento: b, venta: true, recurso: Recurso::Madera, cantidad: 1_000, precio: Some(1_000) }).creadas[0];
     let trueque = e.ok("admin", Comando::ProponerTrueque { a: e.a, b, lineas_a: vec![(Recurso::Madera, 1_000)], lineas_b: vec![(Recurso::Madera, 1_000)] }).creadas[0];
     e.n.avanzar_hasta(e.n.ahora() + MIN);
+    let otro = e.ejercito("gus", 3, e.pos(b), &[Tropa::EspadachinesBronce]);
+    comun::cerco::con_mando(&mut e.n, otro.1);
     let t = e.n.ahora();
     let rng0 = e.n.estado().rng.estado();
-    let r = e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true);
-    assert!(r.aceptada(), "{r:?}");
+    let id = e.asaltar("ana", ana.1, b);
     assert_eq!(e.n.estado().rng.estado(), rng0);
     assert!(hechos(&e.n, "combate.asedio_conquista").is_empty() && hechos(&e.n, "combate.asedio_resistido").is_empty());
     assert_eq!(e.n.relacion(1, 2), Some(Relacion::Guerra));
-    let id = e.n.batallas().next().unwrap().id;
     let bt = e.n.batalla(id).unwrap();
-    assert_eq!((bt.convocatoria_hasta, bt.expira_en), (Some(t + 30_000), t + 30_000 + 5 * MIN));
+    assert_eq!((bt.convocatoria_hasta, bt.expira_en), (Some(t + 10 * MIN), t + 15 * MIN));
     assert_eq!((bt.ticket.duracion_maxima, bt.ticket.atacante.capacidad), (30 * MIN, 15), "asedio de 15 contra 15, 30 minutos");
     assert_eq!(bt.ticket.defensor.faccion, Some(2));
     assert!(bt.ticket.defensor.participantes.is_empty(), "al abrir no entra nadie de oficio, ni el residente que está dentro: solo la guarnición");
     assert_eq!(bt.bloqueo.asentamiento, Some(e.b as u32));
-    assert_eq!(citas_de_batalla(&e.n), vec![(t + 30_000, nucleo::PRIO_BATALLA, SucesoBatalla::FinConvocatoria), (t + 30_000 + 5 * MIN, nucleo::PRIO_BATALLA, SucesoBatalla::Vence)]);
+    assert_eq!(citas_de_batalla(&e.n), vec![(t + 10 * MIN, nucleo::PRIO_BATALLA, SucesoBatalla::FinConvocatoria), (t + 15 * MIN, nucleo::PRIO_BATALLA, SucesoBatalla::Vence)]);
     assert_eq!(codigo(&e.ord("beto", Comando::PasarAViveres { heroe: beto, cantidad: 1 })), rechazos::BATALLA_BLOQUEADO, "quien está dentro de la plaza asediada no da órdenes");
-    let otro = e.ejercito("gus", 3, e.pos(b), &[Tropa::EspadachinesBronce]);
-    assert_eq!(codigo(&e.atacar("gus", otro.1, ObjetivoAtaque::Asentamiento(b), true)), rechazos::BATALLA_BLOQUEADO, "una plaza que ya está en una batalla no se asedia otra vez");
+    assert_eq!(codigo(&e.ord("admin", Comando::AbrirAsalto { heroe: otro.1, asentamiento: b })), rechazos::BATALLA_BLOQUEADO, "una plaza que ya está en una batalla no se asedia otra vez");
     assert_eq!(codigo(&e.ord("ana", Comando::MarcharA { ejercito: ana.0, destino: e.pos(b) })), rechazos::BATALLA_BLOQUEADO);
     for c in [Comando::CancelarOrdenMercado { orden }, Comando::AceptarTrueque { acuerdo: trueque }, Comando::RechazarTrueque { acuerdo: trueque }] {
         assert_eq!(codigo(&e.ord("gus", c.clone())), rechazos::BATALLA_BLOQUEADO, "{c:?} toca la plaza asediada");
@@ -1402,7 +1407,7 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     assert!(r.creadas.is_empty(), "sin secuencia: no es una incorporación");
     let bt = e.n.batalla(id).unwrap();
     assert_eq!((bt.ticket.revision, bt.incorporaciones.len(), bt.ticket.defensor.participantes.len()), (0, 0, 2));
-    assert_eq!(hechos(&e.n, "batalla.refuerzos").len(), 2, "beto y carla");
+    assert_eq!(hechos(&e.n, "batalla.refuerzos").len(), 3, "ana, beto y carla");
     let ticket_antes = e.n.batalla(id).unwrap().ticket.clone();
     let r = e.n.aplicar_en(t + 10_500, Peticion::nueva("fede", "u1b", Comando::UnirseABatalla { heroe: a_la_puerta.1, batalla: id, lado: None, escuadras: vec![] }));
     assert_eq!(codigo(&r), rechazos::BATALLA_INVALIDA);
@@ -1413,21 +1418,21 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     let r = e.n.aplicar_en(t + 11_000, Peticion::nueva("nora", "u2", Comando::UnirseABatalla { heroe: neutral.1, batalla: id, lado: None, escuadras: vec![] }));
     assert_eq!(codigo(&r), rechazos::BATALLA_INVALIDA);
     assert!(matches!(&r.resultado, Resultado::Rechazada { mensaje, .. } if mensaje.contains("hay que estar fuera")), "{r:?}");
-    e.n.avanzar_hasta(t + 30_000 - 1);
+    e.n.avanzar_hasta(t + 10 * MIN - 1);
     assert!(e.n.batallas_pendientes().is_empty() && hechos(&e.n, "batalla.convocatoria_cerrada").is_empty());
-    e.n.avanzar_hasta(t + 30_000);
+    e.n.avanzar_hasta(t + 10 * MIN);
     assert_eq!(e.n.batallas_pendientes(), vec![id]);
     assert!(e.n.ticket_publicado(id).is_some());
-    assert_eq!(hechos(&e.n, "batalla.convocatoria_cerrada")[0].0, t + 30_000);
+    assert_eq!(hechos(&e.n, "batalla.convocatoria_cerrada")[0].0, t + 10 * MIN);
     let ticket0 = e.n.batalla(id).unwrap().ticket.clone();
-    let r = e.n.aplicar_en(t + 40_000, Peticion::nueva("dora", "u3", Comando::UnirseABatalla { heroe: tarde.1, batalla: id, lado: None, escuadras: vec![] }));
+    let r = e.n.aplicar_en(t + 10 * MIN + 10_000, Peticion::nueva("dora", "u3", Comando::UnirseABatalla { heroe: tarde.1, batalla: id, lado: None, escuadras: vec![] }));
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(r.creadas, vec![1]);
     let bt = e.n.batalla(id).unwrap();
     assert_eq!((bt.ticket == ticket0, bt.incorporaciones.len(), bt.incorporaciones[0].lado), (true, 1, Lado::Defensor));
 
     let defensores = [beto, visitante.1, tarde.1];
-    en_curso(&mut e.n, id, t + 50_000, &[ana.1, beto]);
+    en_curso(&mut e.n, id, t + 10 * MIN + 20_000, &[ana.1, beto]);
     let en_batalla: Vec<u64> = e.n.batalla(id).unwrap().escuadras_de().map(|s| s.id).collect();
     let vivos0 = defensores.map(|h| {
         let x = &e.n.heroe(h).unwrap().heroe.escuadras;
@@ -1436,11 +1441,12 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
     let res = resultado(&e.n, id, Lado::Atacante, 4);
     assert_eq!(res.por_heroe.len(), 4, "ana, beto, carla (en el ticket) y dora (incorporada)");
     let faccion_vieja = e.n.estado().asentamientos[&b].faccion;
-    let r = aplicar(&mut e.n, t + 5 * MIN, "res", id, res);
+    let r = aplicar(&mut e.n, t + 15 * MIN, "res", id, res);
     assert!(r.aceptada(), "{r:?}");
+    comun::cerco::quedarsela(&mut e.n, b);
     let a = &e.n.estado().asentamientos[&b];
     assert_eq!((faccion_vieja, a.faccion), (2, 1), "la plaza pasa a la Facción atacante");
-    assert_eq!((a.protegida_hasta, a.ocupada_hasta), (Some(t + 5 * MIN + 24 * HORA), Some(t + 5 * MIN + 90 * MIN)));
+    assert_eq!((a.protegida_hasta, a.ocupada_hasta), (Some(t + 15 * MIN + 24 * HORA), Some(t + 15 * MIN + 90 * MIN)));
     assert!(a.economia.ocupado);
     let c = &hechos(&e.n, "asentamiento.conquistada")[0];
     assert_eq!((c.2.clone(), dato(c, "faccion"), dato(c, "faccionAnterior"), dato(c, "ejercito")), (vec![b], 1, 2, ana.0 as i64));
@@ -1451,9 +1457,9 @@ fn un_asedio_tiene_convocatoria_de_30_segundos_quien_se_une_entra_en_el_ticket_y
         let ahora: i64 = e.n.heroe(h).unwrap().heroe.escuadras.iter().filter(|s| en_batalla.contains(&s.id)).map(|s| s.cantidad).sum();
         assert!(k > 0 && ahora == antes - 4 * k, "héroe {h}: {antes} − 4 × {k} ≠ {ahora}");
     }
-    assert_eq!(hechos(&e.n, "batalla.aplicada")[0].0, t + 5 * MIN);
+    assert_eq!(hechos(&e.n, "batalla.aplicada")[0].0, t + 15 * MIN);
     assert!(e.n.bloqueos().asentamientos.is_empty() && !e.n.ejercito(ana.0).unwrap().en_batalla && !e.n.ejercito(visitante.0).unwrap().en_batalla);
-    assert_eq!(codigo(&e.atacar("gus", otro.1, ObjetivoAtaque::Asentamiento(b), true)), rechazos::COMBATE_PLAZA_PROTEGIDA);
+    assert_eq!(codigo(&e.ord("admin", Comando::AbrirAsalto { heroe: otro.1, asentamiento: b })), rechazos::COMBATE_PLAZA_PROTEGIDA);
 }
 
 #[test]
@@ -1463,13 +1469,12 @@ fn un_asedio_que_gana_el_defensor_no_conquista_hiere_al_atacante_y_la_chatarra_s
     let b = e.b;
     let metal0: i64 = [ChatarraCobre, ChatarraBronce, ChatarraHierro].iter().map(|&r| e.n.economia(b).unwrap().almacen.cantidad(r)).sum();
     let t = e.n.ahora();
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
-    let id = e.n.batallas().next().unwrap().id;
+    let id = e.asaltar("ana", ana.1, b);
     assert!(e.n.aplicar_en(t + 1_000, Peticion::nueva("beto", "ub", Comando::UnirseABatalla { heroe: beto, batalla: id, lado: None, escuadras: vec![] })).aceptada());
-    e.n.avanzar_hasta(t + 40_000);
-    en_curso(&mut e.n, id, t + 40_000, &[ana.1, beto]);
+    e.n.avanzar_hasta(t + 10 * MIN + 10_000);
+    en_curso(&mut e.n, id, t + 10 * MIN + 10_000, &[ana.1, beto]);
     let res = resultado(&e.n, id, Lado::Defensor, 6);
-    assert!(aplicar(&mut e.n, t + 10 * MIN, "res", id, res).aceptada());
+    assert!(aplicar(&mut e.n, t + 15 * MIN, "res", id, res).aceptada());
     let a = &e.n.estado().asentamientos[&b];
     assert_eq!((a.faccion, a.protegida_hasta, a.ocupada_hasta, a.economia.ocupado), (2, None, None, false));
     assert!(e.n.heroe_herido(ana.1) && !e.n.heroe_herido(beto));
@@ -1523,24 +1528,40 @@ impl Saqueo {
         [self.e.a, self.e.b, self.c].map(|p| self.e.n.economia(p).unwrap_or_else(|| panic!("as-{p} no existe; hay {:?}", self.e.n.estado().asentamientos.keys().collect::<Vec<_>>())).almacen.cantidad(Oro))
     }
 
+    fn rearmar(&mut self) {
+        let pos = self.e.pos(self.e.b);
+        for (cuenta, col, tropas) in [("ana", &mut self.ana, &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto][..]), ("gus", &mut self.gus, &[Tropa::EspadachinesBronce][..])] {
+            if self.e.n.ejercito(col.0).is_some_and(|x| x.columna.tipo == militar::columna::TipoColumna::Ejercito) {
+                continue;
+            }
+            let casa = self.e.n.heroe(col.1).unwrap().heroe.residencia;
+            *col = self.e.ejercito(cuenta, 1, pos, tropas);
+            self.e.ord("admin", Comando::FijarResidencia { heroe: col.1, residencia: casa });
+            assert_eq!(self.e.n.heroe(col.1).unwrap().heroe.residencia, casa);
+        }
+    }
+
     fn asediar(&mut self, ganador: Lado, tesoro: Option<Lado>) -> (Instante, [i64; 3]) {
+        self.rearmar();
         let (b, ana, gus, beto) = (self.e.b, self.ana, self.gus, self.beto);
         let t = self.e.n.ahora();
-        let r = self.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true);
-        assert!(r.aceptada(), "{r:?}");
-        let id = self.e.n.batallas().map(|x| x.id).max().unwrap();
+        let id = self.e.asaltar("ana", ana.1, b);
+        self.e.acampar("gus", gus.1, id);
         assert!(self.e.n.aplicar_en(t + 1_000, Peticion::nueva("beto", &format!("ub{t}"), Comando::UnirseABatalla { heroe: beto, batalla: id, lado: None, escuadras: vec![] })).aceptada());
         assert!(self.e.n.aplicar_en(t + 2_000, Peticion::nueva("gus", &format!("ug{t}"), Comando::UnirseABatalla { heroe: gus.1, batalla: id, lado: None, escuadras: vec![] })).aceptada());
-        self.e.n.avanzar_hasta(t + 40_000);
-        en_curso(&mut self.e.n, id, t + 40_000, &[ana.1, gus.1, beto]);
+        self.e.n.avanzar_hasta(t + 10 * MIN + 10_000);
+        en_curso(&mut self.e.n, id, t + 10 * MIN + 10_000, &[ana.1, gus.1, beto]);
         let mut res = resultado(&self.e.n, id, ganador, 4);
         res.objetivos = vec![("bandera".into(), Some(ganador))];
         res.objetivos.extend(tesoro.map(|l| ("tesoro".to_string(), Some(l))));
-        let ahora = t + 5 * MIN;
+        let ahora = t + 15 * MIN;
         self.e.n.avanzar_hasta(ahora);
         let antes = self.oro();
         let r = aplicar(&mut self.e.n, ahora, &format!("res{t}"), id, res);
         assert!(r.aceptada(), "{r:?}");
+        if ganador == Lado::Atacante {
+            comun::cerco::quedarsela(&mut self.e.n, b);
+        }
         (ahora, antes)
     }
 
@@ -1661,15 +1682,15 @@ fn por_unity_la_conquista_daña_la_muralla_un_30_por_ciento_igual_que_con_numero
     e.defensor(beto, &[Tropa::MiliciaLanceros]);
     let ana = e.ejercito("ana", 1, e.pos(b), &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
     let t = e.n.ahora();
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
-    let id = e.n.batallas().next().unwrap().id;
+    let id = e.asaltar("ana", ana.1, b);
     assert!(e.n.aplicar_en(t + 1_000, Peticion::nueva("beto", "ub", Comando::UnirseABatalla { heroe: beto, batalla: id, lado: None, escuadras: vec![] })).aceptada());
-    e.n.avanzar_hasta(t + 40_000);
-    en_curso(&mut e.n, id, t + 40_000, &[ana.1, beto]);
+    e.n.avanzar_hasta(t + 10 * MIN + 10_000);
+    en_curso(&mut e.n, id, t + 10 * MIN + 10_000, &[ana.1, beto]);
     assert_eq!(e.n.economia(b).unwrap().recintos[0], antes);
     let res = resultado(&e.n, id, Lado::Atacante, 4);
-    let ahora = t + 5 * MIN;
+    let ahora = t + 15 * MIN;
     assert!(aplicar(&mut e.n, ahora, "res", id, res).aceptada());
+    comun::cerco::quedarsela(&mut e.n, b);
     let a = &e.n.estado().asentamientos[&b];
     assert_eq!(a.faccion, 1, "la plaza cae");
     let c = &hechos(&e.n, "asentamiento.conquistada")[0];
@@ -1695,8 +1716,7 @@ fn el_visitante_amigo_que_se_une_a_defender_y_pierde_deja_la_mitad_del_carro_y_q
         e.ok(cuenta, Comando::Guarnecer { asentamiento: b, heroe: h });
     }
     let t = e.n.ahora();
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
-    let id = e.n.batallas().next().unwrap().id;
+    let id = e.asaltar("ana", ana.1, b);
     let bt = e.n.batalla(id).unwrap();
     assert!(bt.ticket.defensor.participantes.is_empty() && bt.lado_de(beto).is_none() && bt.lado_de(carla.1).is_none(), "nadie de dentro está en el ticket al abrir");
     let r = e.n.aplicar_en(t + 1_000, Peticion::nueva("carla", "uc", Comando::UnirseABatalla { heroe: carla.1, batalla: id, lado: None, escuadras: vec![] }));
@@ -1704,10 +1724,11 @@ fn el_visitante_amigo_que_se_une_a_defender_y_pierde_deja_la_mitad_del_carro_y_q
     let bt = e.n.batalla(id).unwrap();
     assert_eq!((bt.lado_de(carla.1), bt.lado_de(dora.1), bt.lado_de(beto)), (Some(Lado::Defensor), None, None));
     assert_eq!(bt.participante(carla.1).unwrap().escuadras.len(), 1);
-    en_curso(&mut e.n, id, t + 40_000, &[ana.1, carla.1]);
+    en_curso(&mut e.n, id, t + 10 * MIN + 10_000, &[ana.1, carla.1]);
     let res = resultado(&e.n, id, Lado::Atacante, 4);
-    let r = aplicar(&mut e.n, t + 5 * MIN, "res", id, res);
+    let r = aplicar(&mut e.n, t + 15 * MIN, "res", id, res);
     assert!(r.aceptada(), "{r:?}");
+    comun::cerco::quedarsela(&mut e.n, b);
     assert_eq!(e.n.estado().asentamientos[&b].faccion, 1);
     let Ubicacion::Columna(sale) = e.n.heroe(carla.1).unwrap().heroe.presencia.ubicacion else { panic!("«carla» sale a la calle") };
     assert_eq!(e.carga(sale, Madera), 31_000 - 15_000);
@@ -1730,8 +1751,7 @@ fn durante_un_asedio_quien_esta_dentro_y_no_se_unio_solo_puede_salir_y_el_defens
         e.ok(cuenta, Comando::Guarnecer { asentamiento: b, heroe: h });
     }
     let t = e.n.ahora();
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
-    let id = e.n.batallas().next().unwrap().id;
+    let id = e.asaltar("ana", ana.1, b);
     assert!(e.n.aplicar_en(t + 500, Peticion::nueva("carla", "uc", Comando::UnirseABatalla { heroe: carla.1, batalla: id, lado: None, escuadras: vec![] })).aceptada());
     let antes = rastro(&e.n);
     let r = e.ord("carla", Comando::SalirDeAsentamiento { asentamiento: b, heroe: carla.1 });
@@ -1743,6 +1763,7 @@ fn durante_un_asedio_quien_esta_dentro_y_no_se_unio_solo_puede_salir_y_el_defens
     }
     e.ok("nora", Comando::SalirDeAsentamiento { asentamiento: b, heroe: nora.1 });
     assert_eq!((e.n.heroe(nora.1).unwrap().heroe.presencia.ubicacion, e.n.en_el_mapa(nora.0)), (Ubicacion::Columna(nora.0), true));
+    e.acampar("nora", nora.1, id);
     let r = e.n.aplicar_en(t + 1_000, Peticion::nueva("nora", "un", Comando::UnirseABatalla { heroe: nora.1, batalla: id, lado: None, escuadras: vec![] }));
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(e.n.batalla(id).unwrap().lado_de(nora.1), Some(Lado::Atacante));
@@ -1759,8 +1780,9 @@ fn nadie_se_muda_de_una_plaza_en_batalla_aunque_ya_este_fuera() {
     let m = con_mundo!();
     let Asedio { mut e, beto, ana } = asedio(m, 7);
     let b = e.b;
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    e.asaltar("ana", ana.1, b);
     e.ok("beto", Comando::SalirAlMundo { asentamiento: b, heroe: beto, escuadras: vec![], carga: vec![] });
+    e.n.avanzar_hasta(e.n.ahora());
     for c in [Comando::ResidirEnCampamento { heroe: beto, campamento: 0 }, Comando::DejarResidencia { heroe: beto }, Comando::DejarFaccion { heroe: beto }] {
         let antes = rastro(&e.n);
         let r = e.ord("beto", c.clone());
@@ -1802,15 +1824,16 @@ fn con_servidores_de_batalla_un_bot_que_asedia_abre_batalla_en_unity_haya_o_no_u
             e.ok("admin", Comando::FijarControlador { heroe: beto, controlador: Controlador::Bot });
         }
         let t = e.n.ahora();
-        let r = e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true);
-        assert!(r.aceptada(), "{r:?}");
+        e.asaltar("ana", ana.1, b);
         assert_eq!(e.n.batallas().count(), 1, "toda batalla va a Unity, también bot contra bot (humano dentro: {humano_dentro})");
         assert_eq!(hechos(&e.n, "combate.asedio_conquista").len() + hechos(&e.n, "combate.asedio_resistido").len(), 0, "BronzeAge no la resuelve con números");
         let id = e.n.batallas().next().unwrap().id;
         assert!(e.n.batalla(id).unwrap().ticket.atacante.participantes.iter().all(|p| p.controlador == Controlador::Bot));
-        en_curso(&mut e.n, id, t + MIN, &[]);
+        e.n.avanzar_hasta(t + 10 * MIN);
+        en_curso(&mut e.n, id, t + 10 * MIN + 10_000, &[]);
         let res = resultado(&e.n, id, Lado::Atacante, 4);
-        assert!(aplicar(&mut e.n, t + 2 * MIN, "res", id, res).aceptada());
+        assert!(aplicar(&mut e.n, t + 11 * MIN, "res", id, res).aceptada());
+        comun::cerco::quedarsela(&mut e.n, b);
         assert_eq!(hechos(&e.n, "asentamiento.conquistada").len(), 1);
     }
 }
@@ -1827,21 +1850,27 @@ fn guion_de_asedio(m: &'static M, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> Nu
     e.ok("beto", comun::acceso(b, true, true, true));
     let t = e.n.ahora();
     avanzar(&mut e.n, t + MIN);
-    assert!(atacar(&mut e.n, t + MIN, "ana", "g1", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    comun::cerco::con_mando(&mut e.n, ana.1);
+    let r = e.n.aplicar_en(t + MIN, admin("g1", Comando::AbrirAsalto { heroe: ana.1, asentamiento: b }));
+    assert!(r.aceptada(), "{r:?}");
+    let cerco = r.creadas[0];
     let id = e.n.batallas().next().unwrap().id;
+    assert!(e.n.aplicar_en(t + MIN, Peticion::nueva("ana", "g1b", Comando::UnirseABatalla { heroe: ana.1, batalla: id, lado: None, escuadras: vec![] })).aceptada());
     avanzar(&mut e.n, t + MIN + 10_000);
     assert!(e.n.aplicar_en(t + MIN + 10_000, Peticion::nueva("beto", "g2", Comando::UnirseABatalla { heroe: beto, batalla: id, lado: None, escuadras: vec![] })).aceptada());
     avanzar(&mut e.n, t + MIN + 20_000);
     assert!(e.n.aplicar_en(t + MIN + 20_000, Peticion::nueva("nora", "g4", Comando::SalirDeAsentamiento { asentamiento: b, heroe: nora.1 })).aceptada());
     avanzar(&mut e.n, t + MIN + 25_000);
+    assert!(e.n.aplicar_en(t + MIN + 25_000, Peticion::nueva("nora", "g4b", Comando::EntrarEnCerco { cerco, heroe: nora.1 })).aceptada());
     assert!(e.n.aplicar_en(t + MIN + 25_000, Peticion::nueva("nora", "g5", Comando::UnirseABatalla { heroe: nora.1, batalla: id, lado: None, escuadras: vec![] })).aceptada());
     avanzar(&mut e.n, t + 2 * MIN);
     assert!(e.n.aplicar_en(t + 2 * MIN, Peticion::nueva("carla", "g3", Comando::UnirseABatalla { heroe: carla.1, batalla: id, lado: None, escuadras: vec![] })).aceptada());
-    avanzar(&mut e.n, t + 3 * MIN);
-    en_curso(&mut e.n, id, t + 3 * MIN, &[ana.1, beto, nora.1]);
-    avanzar(&mut e.n, t + 8 * MIN);
+    avanzar(&mut e.n, t + 12 * MIN);
+    en_curso(&mut e.n, id, t + 12 * MIN, &[ana.1, beto, nora.1]);
+    avanzar(&mut e.n, t + 17 * MIN);
     let res = resultado(&e.n, id, Lado::Atacante, 4);
-    assert!(aplicar(&mut e.n, t + 8 * MIN, "res", id, res).aceptada());
+    assert!(aplicar(&mut e.n, t + 17 * MIN, "res", id, res).aceptada());
+    comun::cerco::quedarsela(&mut e.n, b);
     e.n.avanzar_hasta(t + 3 * HORA);
     e.n
 }
@@ -1859,7 +1888,7 @@ fn unirse_a_la_defensa_desde_dentro_da_el_mismo_hash_normal_acelerado_y_a_trozos
         }
     });
     assert_eq!(normal.hash_estado(), a_trozos.hash_estado(), "en pasos pequeños e irregulares, como el modo en vivo");
-    assert_eq!(hechos(&normal, "batalla.refuerzos").len(), 3);
+    assert_eq!(hechos(&normal, "batalla.refuerzos").len(), 4);
     assert_eq!(hechos(&normal, "asentamiento.conquistada").len(), 1);
     let b = hechos(&normal, "asentamiento.conquistada")[0].2[0];
     let p = &normal.estado().asentamientos[&b];
@@ -2481,8 +2510,7 @@ fn al_ataque_solo_se_une_quien_esta_fuera_y_el_residente_que_defiende_y_pierde_e
     e.ok("ana", Comando::AdmitirOtrasFacciones { heroe: rey, faccion: 1, admitir: true });
     assert!(!e.n.en_el_mapa(intruso.0) && e.n.en_el_mapa(refuerzo.0));
     let soldados_intruso = e.n.soldados_de_columna(intruso.0).unwrap();
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
-    let id = e.n.batallas().next().unwrap().id;
+    let id = e.asaltar("ana", ana.1, b);
     let t = e.n.ahora();
     assert!(e.n.aplicar_en(t + 500, Peticion::nueva("beto", "ub", Comando::UnirseABatalla { heroe: beto, batalla: id, lado: None, escuadras: vec![] })).aceptada());
 
@@ -2493,10 +2521,12 @@ fn al_ataque_solo_se_une_quien_esta_fuera_y_el_residente_que_defiende_y_pierde_e
         assert!(matches!(&r.resultado, Resultado::Rechazada { mensaje, .. } if mensaje.contains("hay que estar fuera")), "{r:?}");
     }
     assert!(e.n.batalla(id).unwrap().ticket == ticket_antes && !e.n.ejercito(intruso.0).unwrap().en_batalla, "su columna sigue libre y el ticket no cambió");
+    e.acampar("pablo", refuerzo.1, id);
     let r = e.n.aplicar_en(t + 3_000, Peticion::nueva("pablo", "p1", Comando::UnirseABatalla { heroe: refuerzo.1, batalla: id, lado: None, escuadras: vec![] }));
     assert!(r.aceptada(), "{r:?}");
     assert!(e.n.batalla(id).unwrap().ticket.atacante.participantes.iter().any(|p| p.heroe == refuerzo.1), "«pablo» entra en el bando atacante");
     for (k, (cuenta, col)) in [("neus", neutral), ("enri", enemigo)].into_iter().enumerate() {
+        e.acampar(cuenta, col.1, id);
         let r = e.n.aplicar_en(t + 3_500 + 100 * k as i64, Peticion::nueva(cuenta, &format!("n{k}"), Comando::UnirseABatalla { heroe: col.1, batalla: id, lado: None, escuadras: vec![] }));
         assert!(r.aceptada(), "{cuenta} es neutral o enemigo del dueño y está fuera: {r:?}");
         assert_eq!(e.n.batalla(id).unwrap().lado_de(col.1), Some(Lado::Atacante));
@@ -2507,10 +2537,11 @@ fn al_ataque_solo_se_une_quien_esta_fuera_y_el_residente_que_defiende_y_pierde_e
     assert_eq!(e.n.batalla(id).unwrap().lado_de(amigo.1), None);
     assert_eq!(e.n.batalla_sobre(Ubicacion::Asentamiento(b as u32)).map(|x| x.id), Some(id));
 
-    en_curso(&mut e.n, id, t + 50_000, &[ana.1, beto]);
+    en_curso(&mut e.n, id, t + 10 * MIN + 10_000, &[ana.1, beto]);
     let res = resultado(&e.n, id, Lado::Atacante, 4);
-    let r = aplicar(&mut e.n, t + 5 * MIN, "res", id, res);
+    let r = aplicar(&mut e.n, t + 15 * MIN, "res", id, res);
     assert!(r.aceptada(), "{r:?}");
+    comun::cerco::quedarsela(&mut e.n, b);
     assert_eq!(e.n.estado().asentamientos[&b].faccion, 1);
     let Ubicacion::Columna(sale) = e.n.heroe(beto).unwrap().heroe.presencia.ubicacion else { panic!("«beto» sale a la calle") };
     assert_eq!(e.carga(sale, Madera), 41_000 - 20_000, "la mitad, hacia abajo");
@@ -2565,16 +2596,17 @@ fn ganar_el_saqueo_de_un_pueblo_cuya_madre_ya_es_tuya_no_saquea_nada() {
     e.defensor(guardia, &[Tropa::MiliciaLanceros]);
     let convocatoria = e.ok("guardia", Comando::ConvocarEjercito { heroe: guardia, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Aceptar }).creadas[0];
     let saqueador = e.ejercito("beto", 2, sitio, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    let sitiador = e.ejercito("gus", 2, e.pos(madre), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    let asedio = e.asaltar("gus", sitiador.1, madre);
+    e.n.avanzar_hasta(e.n.ahora() + 10 * MIN);
     let t = e.n.ahora();
     assert!(e.atacar("beto", saqueador.1, ObjetivoAtaque::Pueblo(pueblo), true).aceptada());
-    let saqueo = e.n.batallas().next().unwrap().id;
-    let sitiador = e.ejercito("gus", 2, e.pos(madre), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
-    let r = e.atacar("gus", sitiador.1, ObjetivoAtaque::Asentamiento(madre), false);
-    assert!(r.aceptada(), "{r:?}");
-    let asedio = e.n.batallas().map(|b| b.id).find(|&b| b != saqueo).expect("el asedio");
+    let saqueo = e.n.batallas().map(|b| b.id).find(|&b| b != asedio).expect("el saqueo");
     en_curso(&mut e.n, asedio, t + MIN, &[]);
     let r = resultado(&e.n, asedio, Lado::Atacante, 4);
     assert!(aplicar(&mut e.n, t + 2 * MIN, "res", asedio, r).aceptada());
+    assert!(e.n.estado().militar.convocatorias.contains_key(&convocatoria));
+    comun::cerco::quedarsela(&mut e.n, madre);
     assert_eq!(e.n.estado().asentamientos[&madre].faccion, 2, "la madre ya es de la Facción del saqueador");
     assert!(!e.n.estado().militar.convocatorias.contains_key(&convocatoria), "la convocatoria de la plaza conquistada se disuelve");
     let almacen = e.n.pueblo(pueblo).unwrap().1.almacen.clone();
@@ -2767,8 +2799,8 @@ fn en_su_base_el_heroe_elige_que_escuadras_de_su_campamento_lleva_y_fuera_de_ell
     let de_ana = e.n.ejercito(ana.0).unwrap().columna.escuadras[0];
     let pablo = e.ejercito("pablo", 1, e.pos(b), &[Tropa::MiliciaLanceros]);
     let de_pablo = e.n.ejercito(pablo.0).unwrap().columna.escuadras[0];
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
-    let id = e.n.batallas().next().unwrap().id;
+    let id = e.asaltar("ana", ana.1, b);
+    e.acampar("pablo", pablo.1, id);
     let t = e.n.ahora();
     let une = |e: &mut Esc, k: &str, cuenta: &str, heroe: u64, escuadras: Vec<u64>| e.n.aplicar_en(t, Peticion::nueva(cuenta, k, Comando::UnirseABatalla { heroe, batalla: id, lado: None, escuadras }));
     let antes = rastro(&e.n);
@@ -2796,8 +2828,7 @@ fn quien_ya_defiende_cambia_sus_escuadras_elegidas_antes_de_empezar_y_con_la_par
     let segunda = e.ok("admin", Comando::DarEscuadra { heroe: beto, tropa: Tropa::MiliciaLanceros, cantidad: completa(Tropa::MiliciaLanceros) }).creadas[0];
     let primera = e.n.heroe(beto).unwrap().heroe.loadouts[0].escuadras[0];
     let de_ana = e.n.ejercito(ana.0).unwrap().columna.escuadras[0];
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
-    let id = e.n.batallas().next().unwrap().id;
+    let id = e.asaltar("ana", ana.1, b);
     let t = e.n.ahora();
     let elige = |e: &mut Esc, k: &str, cuenta: &str, heroe: u64, escuadras: Vec<u64>, en: Instante| e.n.aplicar_en(en, Peticion::nueva(cuenta, k, Comando::ElegirEscuadrasDeBatalla { heroe, batalla: id, escuadras }));
     assert_eq!(codigo(&elige(&mut e, "e0", "beto", beto, vec![segunda], t)), rechazos::BATALLA_NO_COMBATE, "aún no combate");
@@ -3182,16 +3213,16 @@ fn bat_02_dos_duenos_del_tesoro_no_permiten_saquear() {
     let mut s = saqueo(m);
     let (b, ana, gus, beto) = (s.e.b, s.ana.1, s.gus.1, s.beto);
     let t = s.e.n.ahora();
-    assert!(s.e.atacar("ana", ana, ObjetivoAtaque::Asentamiento(b), true).aceptada());
-    let id = s.e.n.batallas().map(|x| x.id).max().unwrap();
+    let id = s.e.asaltar("ana", ana, b);
+    s.e.acampar("gus", gus, id);
     for (nombre, heroe, dt) in [("beto", beto, 1_000), ("gus", gus, 2_000)] {
         assert!(s.e.n.aplicar_en(t + dt, Peticion::nueva(nombre, "unir", Comando::UnirseABatalla { heroe, batalla: id, lado: None, escuadras: vec![] })).aceptada());
     }
-    s.e.n.avanzar_hasta(t + 40_000);
-    en_curso(&mut s.e.n, id, t + 40_000, &[ana, gus, beto]);
+    s.e.n.avanzar_hasta(t + 10 * MIN + 10_000);
+    en_curso(&mut s.e.n, id, t + 10 * MIN + 10_000, &[ana, gus, beto]);
     let mut res = resultado(&s.e.n, id, Lado::Defensor, 4);
     res.objetivos = vec![("bandera".into(), Some(Lado::Defensor)), ("tesoro".into(), Some(Lado::Defensor)), ("tesoro".into(), Some(Lado::Atacante))];
-    let ahora = t + 5 * MIN;
+    let ahora = t + 15 * MIN;
     s.e.n.avanzar_hasta(ahora);
     let antes = s.oro();
     let resp = aplicar(&mut s.e.n, ahora, "tesoro", id, res);

@@ -83,18 +83,6 @@ fn fundar_sin_gobernador(n: &mut Nucleo, dueno: &str, faccion: u32, p: Punto) ->
     (r.creadas[0], lider)
 }
 
-macro_rules! con_mundo {
-    () => {
-        match mundo() {
-            Some(m) => m,
-            None => {
-                eprintln!("sin artefacto de mundo real: se omite");
-                return;
-            }
-        }
-    };
-}
-
 struct Esc {
     n: Nucleo,
     plaza: u64,
@@ -777,10 +765,12 @@ fn retomar_se_rechaza_si_no_esta_tomada_no_es_tuya_o_esta_en_batalla_y_un_enemig
     let (lejos, _) = e.heroe_en("eva", 1, Punto::new(p.x + 90_000, p.y));
     assert_eq!(codigo(&e.retomar("eva", lejos)), rechazos::COMBATE_LEJOS);
     assert_eq!(e.n.batallas().count(), 0, "nada de eso abrió una batalla");
-    let r = e.ord("dan", Comando::Atacar { heroe: ajeno, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-    assert!(r.aceptada(), "{r:?}");
+    e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(crate::Relacion::Guerra) });
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ajeno, faccion: None });
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ajeno, faccion: Some(2) });
+    let cerco = e.ok("admin", Comando::AbrirAsalto { heroe: ajeno, asentamiento: plaza }).creadas[0];
     let b = e.n.batalla(e.batalla()).unwrap();
-    assert_eq!((&b.ticket.contexto, b.bloqueo.asentamiento), (&Contexto::Asedio { asentamiento: plaza as u32 }, Some(plaza as u32)));
+    assert_eq!((&b.ticket.contexto, b.bloqueo.asentamiento), (&Contexto::Asedio { asentamiento: plaza as u32, cerco, fase: combate::ciclo::FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false }, Some(plaza as u32)));
     assert_eq!(codigo(&e.retomar("bea", h)), rechazos::BATALLA_BLOQUEADO);
 }
 

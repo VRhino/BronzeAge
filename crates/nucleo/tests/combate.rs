@@ -252,7 +252,7 @@ fn las_ordenes_que_no_valen_se_rechazan_sin_rastro_y_en_su_orden() {
     assert_eq!(con(&mut x, "ana", "r8", ataque(ObjetivoAtaque::Avanzada(1), ana.1)), rechazos::COMBATE_AVANZADA_NO_EXISTE);
     assert_eq!(con(&mut x, "ana", "r9", ataque(ObjetivoAtaque::Caravana(7), ana.1)), rechazos::CARAVANA_DESCONOCIDA);
     assert_eq!(con(&mut x, "ana", "r10", ataque(ObjetivoAtaque::Campamento(7), ana.1)), rechazos::CAMPAMENTO_DE_BANDIDOS_DESCONOCIDO);
-    assert_eq!(con(&mut x, "ana", "r11", ataque(ObjetivoAtaque::Asentamiento(7), ana.1)), rechazos::ASENTAMIENTO_DESCONOCIDO);
+    assert_eq!(con(&mut x, "ana", "r11", Comando::PlantarCerco { heroe: ana.1, asentamiento: 7, declara_guerra: false }), rechazos::ASENTAMIENTO_DESCONOCIDO);
     assert_eq!(con(&mut x, "ana", "r12", ataque(ObjetivoAtaque::Pueblo(7), ana.1)), rechazos::PUEBLO_DESCONOCIDO);
     assert!(x.n.columna_entra_en_batalla(20 * MIN, beto.0));
     assert_eq!(con(&mut x, "ana", "r13", ataque(ObjetivoAtaque::Ejercito(beto.0), ana.1)), rechazos::COMBATE_A_CUBIERTO);
@@ -635,6 +635,23 @@ impl Esc {
         self.cuenta += 1;
         atacar(&mut self.n, t, actor, &format!("o{}", self.cuenta), heroe, objetivo, guerra)
     }
+    fn abrir_asalto(&mut self, heroe: u64, plaza: u64) -> Respuesta {
+        self.ord("admin", Comando::AbrirAsalto { heroe, asentamiento: plaza })
+    }
+    fn plantar(&mut self, actor: &str, heroe: u64, plaza: u64) -> Respuesta {
+        self.ord(actor, Comando::PlantarCerco { heroe, asentamiento: plaza, declara_guerra: false })
+    }
+    fn rey(&mut self, heroe: u64) {
+        comun::cerco::coronar(&mut self.n, heroe);
+    }
+    fn rey_de_otra(&mut self, m: &Mundo, cuenta: &str, faccion: u32, heroe: u64) {
+        if self.n.faccion(faccion).is_none() {
+            let p = sitio_rico(&self.n, m, 3, faccion);
+            let t = self.t();
+            fundar(&mut self.n, t, &format!("de-{cuenta}"), cuenta, faccion, p);
+        }
+        self.rey(heroe);
+    }
 }
 
 fn montar(m: &M, semilla: u64, con_mercado: bool) -> Esc {
@@ -694,6 +711,7 @@ fn asedio(m: &'static M, semilla: u64, defensa: &[Tropa], ataque: &[Tropa]) -> A
     let mut reglas = Reglas::default();
     let combate = Arc::make_mut(&mut reglas.economia.combate);
     combate.bandidos.anillo_maximo = combate.bandidos.anillo_minimo;
+    (combate.cerco.prestigio_minimo, combate.cerco.coste_por_nivel) = (0, vec![]);
     let mut e = montar_sobre(Nucleo::nuevo(Arranque { reglas: comun::con_liderazgo_de_tope(reglas), ..arranque(m, semilla) }), m, false);
     e.sin_proteccion();
     let b = e.b;
@@ -702,6 +720,7 @@ fn asedio(m: &'static M, semilla: u64, defensa: &[Tropa], ataque: &[Tropa]) -> A
         e.defensor(beto, defensa);
     }
     let ana = e.ejercito("ana", 1, e.pos(b), ataque);
+    e.rey(ana.1);
     Asedio { e, beto, ana }
 }
 
@@ -716,15 +735,15 @@ fn un_asedio_que_gana_conquista_la_plaza_la_deja_protegida_y_ocupada_y_desaloja_
     let t = s.e.n.ahora();
     let (v0, rastro0) = (s.e.n.version(), rastro(&s.e.n));
 
-    assert_eq!(codigo(&s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), false)), rechazos::GUERRA_CONFIRMAR);
+    assert_eq!(codigo(&s.e.plantar("ana", ana.1, b)), rechazos::GUERRA_CONFIRMAR);
     assert_eq!(rastro(&s.e.n), rastro0, "el rechazo no dejó rastro");
     let rng_antes = s.e.n.estado().rng.estado();
-    let r = s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true);
+    let r = s.e.abrir_asalto(ana.1, b);
     assert!(r.aceptada(), "{r:?}");
     assert_eq!(s.e.n.version(), v0 + 1);
     assert_eq!((s.e.n.estado().rng.estado(), s.e.n.estado().asentamientos[&b].faccion), (rng_antes, 2));
     tras_la_convocatoria(&mut s.e.n);
-    let t = t + 30_000;
+    let t = t + 10 * MIN;
     let mut espejo = Rng::nuevo(rng_antes);
     (0..2).for_each(|_| {
         espejo.siguiente();
@@ -770,15 +789,17 @@ fn un_asedio_que_gana_conquista_la_plaza_la_deja_protegida_y_ocupada_y_desaloja_
     assert_eq!(hechos(&s.e.n, "asentamiento.ocupacion_terminada")[0].0, t + 90 * MIN);
     let gus = s.e.ejercito("gus", 3, s.e.pos(b), &[Tropa::EspadachinesBronce]);
     s.e.ok("admin", Comando::FijarRelacion { a: 1, b: 3, relacion: Some(Relacion::Guerra) });
+    s.e.rey_de_otra(&m.0, "gus", 3, gus.1);
     let rastro1 = rastro(&s.e.n);
-    assert_eq!(codigo(&s.e.atacar("gus", gus.1, ObjetivoAtaque::Asentamiento(b), false)), rechazos::COMBATE_PLAZA_PROTEGIDA);
+    assert_eq!(codigo(&s.e.abrir_asalto(gus.1, b)), rechazos::COMBATE_PLAZA_PROTEGIDA);
     assert_eq!(rastro(&s.e.n), rastro1);
     s.e.n.avanzar_hasta(t + 24 * HORA - 1);
     assert!(s.e.n.plaza_protegida(b));
     s.e.n.avanzar_hasta(t + 24 * HORA);
     assert!(!s.e.n.plaza_protegida(b) && s.e.n.estado().asentamientos[&b].protegida_hasta.is_none());
     assert_eq!(hechos(&s.e.n, "asentamiento.proteccion_terminada").iter().filter(|h| h.2 == vec![b]).map(|h| h.0).collect::<Vec<_>>(), vec![DIA, t + 24 * HORA], "la de la fundación y la de la conquista");
-    assert_eq!(codigo(&s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), false)), rechazos::COMBATE_PLAZA_PROPIA);
+    let ivo = s.e.ejercito("ivo", 1, s.e.pos(b), &[Tropa::EspadachinesBronce]);
+    assert_eq!(codigo(&s.e.abrir_asalto(ivo.1, b)), rechazos::COMBATE_PLAZA_PROPIA);
 }
 
 #[test]
@@ -790,15 +811,16 @@ fn una_plaza_recien_fundada_nace_protegida_un_dia_y_luego_se_la_puede_asediar() 
     assert!(e.n.plaza_protegida(b) && e.n.ocupada_hasta(b).is_none(), "protegida, sin ventana de ocupación");
     let ana = e.ejercito("ana", 1, e.pos(b), &[Tropa::EspadachinesBronce]);
     e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
+    e.rey(ana.1);
     let rastro0 = rastro(&e.n);
-    assert_eq!(codigo(&e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), false)), rechazos::COMBATE_PLAZA_PROTEGIDA);
+    assert_eq!(codigo(&e.abrir_asalto(ana.1, b)), rechazos::COMBATE_PLAZA_PROTEGIDA);
     assert_eq!(rastro(&e.n), rastro0, "rebota sin rastro ni tirada");
     e.n.avanzar_hasta(DIA - 1);
     assert!(e.n.plaza_protegida(b));
     e.n.avanzar_hasta(DIA);
     assert!(!e.n.plaza_protegida(b) && e.n.protegida_hasta(b).is_none());
     assert_eq!(hechos(&e.n, "asentamiento.proteccion_terminada").iter().filter(|h| h.2 == vec![b]).map(|h| h.0).collect::<Vec<_>>(), vec![DIA]);
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), false).aceptada(), "pasado el día, sí");
+    assert!(e.abrir_asalto(ana.1, b).aceptada(), "pasado el día, sí");
     tras_la_convocatoria(&mut e.n);
 }
 
@@ -810,7 +832,7 @@ fn la_conquista_con_numeros_se_lleva_el_30_por_ciento_del_oro_a_la_plaza_de_resi
     s.e.dar(b, Oro, 800_000);
     s.e.ok("admin", Comando::FijarResidencia { heroe: ana.1, residencia: Some(Residencia::Asentamiento(a as u32)) });
     let (oro_a, oro_b) = (almacen(&s.e.n, a, Oro), almacen(&s.e.n, b, Oro));
-    assert!(s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    comun::cerco::asaltar(&mut s.e.n, "ana", ana.1, b);
     tras_la_convocatoria(&mut s.e.n);
     assert_eq!(s.e.n.estado().asentamientos[&b].faccion, 1, "la plaza cae");
     let robado = oro_b * 3 / 10 / 1_000 * 1_000;
@@ -833,8 +855,7 @@ fn un_asedio_que_pierde_hiere_a_todo_el_ejercito_y_la_chatarra_se_queda_en_la_pl
         h
     };
     let metal0: i64 = [ChatarraCobre, ChatarraBronce, ChatarraHierro].iter().map(|&r| almacen(&s.e.n, b, r)).sum();
-    let r = s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true);
-    assert!(r.aceptada(), "{r:?}");
+    comun::cerco::asaltar(&mut s.e.n, "ana", ana.1, b);
     tras_la_convocatoria(&mut s.e.n);
     let h = &hechos(&s.e.n, "combate.asedio_resistido")[0];
     assert!(dato(h, "poderDefensor") > dato(h, "poderAtacante"), "{h:?}");
@@ -851,24 +872,26 @@ fn un_asedio_que_pierde_hiere_a_todo_el_ejercito_y_la_chatarra_se_queda_en_la_pl
 }
 
 #[test]
-fn un_asedio_con_numeros_abre_30_s_de_convocatoria_y_cae_con_todas_las_columnas_que_se_unen() {
+fn un_asedio_con_numeros_convoca_10_minutos_y_cae_con_todas_las_columnas_del_campamento() {
     let m = con_mundo!();
     let mut s = asedio(m, 7, &[Tropa::ArquerosCompuesto], &[Tropa::EspadachinesBronce]);
     let (b, ana) = (s.e.b, s.ana);
     let carla = s.e.ejercito("carla", 1, s.e.pos(b), &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
     let t = s.e.n.ahora();
-    assert!(s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
-    let id = s.e.n.batallas_activas().next().expect("el asedio abre su batalla").id;
-    assert_eq!(s.e.n.batalla(id).unwrap().convocatoria_hasta, Some(t + 30_000));
+    let id = comun::cerco::asaltar(&mut s.e.n, "ana", ana.1, b);
+    let cerco = s.e.n.cercos_de(b).next().expect("el asalto lleva su cerco").id;
+    assert_eq!(s.e.n.batalla(id).unwrap().convocatoria_hasta, Some(t + 10 * MIN));
     assert!(s.e.n.estado().ejercitos[&ana.0].en_batalla, "la columna queda apartada mientras dura la convocatoria");
     assert_eq!(s.e.n.estado().asentamientos[&b].faccion, 2, "abrir no resuelve");
     s.e.n.avanzar_hasta(t + 10_000);
+    s.e.ok("carla", Comando::EntrarEnCerco { cerco, heroe: carla.1 });
     s.e.ok("carla", Comando::UnirseABatalla { heroe: carla.1, batalla: id, lado: None, escuadras: vec![] });
-    s.e.n.avanzar_hasta(t + 30_000 - 1);
+    s.e.n.avanzar_hasta(t + 10 * MIN - 1);
     assert!(hechos(&s.e.n, "combate.asedio_conquista").is_empty() && hechos(&s.e.n, "combate.asedio_resistido").is_empty());
-    s.e.n.avanzar_hasta(t + 30_000);
+    s.e.n.avanzar_hasta(t + 10 * MIN);
     let h = &hechos(&s.e.n, "combate.asedio_conquista")[0];
-    assert_eq!((h.0, dato(h, "columnas"), h.1.clone()), (t + 30_000, 2, vec![ana.0, carla.0]), "cae con las dos columnas");
+    assert_eq!((h.0, dato(h, "columnas"), h.1.clone()), (t + 10 * MIN, 2, vec![ana.0, carla.0]), "cae con las dos columnas");
+    tras_la_convocatoria(&mut s.e.n);
     assert_eq!(s.e.n.estado().asentamientos[&b].faccion, 1);
     let batalla = s.e.n.batalla(id).unwrap();
     assert_eq!((batalla.estado, batalla.resultado.is_none()), (combate::ciclo::EstadoBatalla::Aplicada, true), "aplicada sin resultado de Unity");
@@ -884,9 +907,11 @@ fn una_plaza_sin_defensores_con_soldados_cae_sin_combate_ni_tirada_y_sin_heridos
     let mut s = asedio(m, 7, &[], &[Tropa::EspadachinesBronce]);
     let (b, beto, ana) = (s.e.b, s.beto, s.ana);
     let sin_soldados = s.e.ejercito("ivan", 1, s.e.pos(b), &[]);
-    assert_eq!(codigo(&s.e.atacar("ivan", sin_soldados.1, ObjetivoAtaque::Asentamiento(b), true)), rechazos::COMBATE_SIN_ATACANTES);
+    s.e.rey(sin_soldados.1);
+    assert_eq!(codigo(&s.e.abrir_asalto(sin_soldados.1, b)), rechazos::COMBATE_SIN_ATACANTES);
+    s.e.rey(ana.1);
     let rng0 = s.e.n.estado().rng.estado();
-    assert!(s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    comun::cerco::asaltar(&mut s.e.n, "ana", ana.1, b);
     tras_la_convocatoria(&mut s.e.n);
     assert_eq!(s.e.n.estado().rng.estado(), rng0, "sin defensores no hay tirada");
     assert_eq!(s.e.n.estado().asentamientos[&b].faccion, 1);
@@ -1153,7 +1178,7 @@ fn una_columna_personal_no_asedia_ni_saquea_ni_combate_con_un_ejercito() {
     let ejercito = e.ejercito("beto", 2, sitio, &[Tropa::MiliciaLanceros]);
     let (_, ivan) = columna_personal(&mut e.n, "ivan", 3);
     let rastro0 = rastro(&e.n);
-    assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Asentamiento(plaza), true)), rechazos::COMBATE_SOLO_UN_EJERCITO);
+    assert_eq!(codigo(&e.plantar("ivan", ivan, plaza)), rechazos::COMBATE_SOLO_UN_EJERCITO);
     assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Pueblo(pueblo), true)), rechazos::COMBATE_SOLO_UN_EJERCITO);
     assert_eq!(codigo(&e.atacar("ivan", ivan, ObjetivoAtaque::Ejercito(ejercito.0), true)), rechazos::COMBATE_CLASE_DISTINTA);
     assert_eq!(rastro(&e.n), rastro0);
@@ -1871,7 +1896,7 @@ fn solo_defiende_quien_esta_dentro_el_visitante_con_su_columna_si_y_la_de_la_mis
     let hf = s.e.n.heroe(a_la_puerta.1).unwrap().heroe.escuadras[0].id;
     let antes_fuera = s.e.n.heroe(a_la_puerta.1).unwrap().heroe.escuadra(hf).unwrap().cantidad;
 
-    assert!(s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    comun::cerco::asaltar(&mut s.e.n, "ana", ana.1, b);
     tras_la_convocatoria(&mut s.e.n);
     let h = &hechos(&s.e.n, "combate.asedio_conquista");
     assert_eq!(h.len(), 1, "la plaza cae pese a la ayuda");
@@ -1909,7 +1934,7 @@ fn dentro_defienden_la_misma_faccion_los_aliados_y_los_vasallos_y_los_neutrales_
     let a_la_puerta = s.e.ejercito("fede", 4, s.e.pos(b), &[Tropa::MiliciaLanceros]);
     let hf = s.e.n.heroe(a_la_puerta.1).unwrap().heroe.escuadras[0].id;
 
-    assert!(s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    comun::cerco::asaltar(&mut s.e.n, "ana", ana.1, b);
     tras_la_convocatoria(&mut s.e.n);
     assert_eq!(hechos(&s.e.n, "combate.asedio_conquista").len(), 1, "la plaza cae pese a la ayuda de los suyos");
     for (cuenta, faccion, col, escuadra, antes) in dentro {
@@ -1939,7 +1964,9 @@ fn primera_mitad(e: &mut Esc, m: &'static M) -> (u64, (u64, u64)) {
     e.defensor(beto, &[Tropa::MiliciaLanceros]);
     let ana = e.ejercito("ana", 1, e.pos(b), &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
     e.en(base + 10 * MIN);
-    assert!(e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    e.n.avanzar_hasta(base + 10 * MIN);
+    e.rey(ana.1);
+    comun::cerco::asaltar(&mut e.n, "ana", ana.1, b);
     tras_la_convocatoria(&mut e.n);
     e.fijo = None;
     let _ = a;
@@ -1948,7 +1975,7 @@ fn primera_mitad(e: &mut Esc, m: &'static M) -> (u64, (u64, u64)) {
 
 fn segunda_mitad(e: &mut Esc, m: &'static M, beto: u64, avanzar: &dyn Fn(&mut Esc, Instante)) {
     let a = e.a;
-    let _ = (m, beto);
+    let _ = beto;
     let base = DIA;
     avanzar(e, base + 2 * HORA);
     let suyo = e.n.campamentos_de_bandidos().find(|c| c.origen == nucleo::OrigenBandidos::Plaza(a)).cloned().expect("la plaza A tiene su campamento");
@@ -1959,7 +1986,8 @@ fn segunda_mitad(e: &mut Esc, m: &'static M, beto: u64, avanzar: &dyn Fn(&mut Es
     e.en(base + 4 * HORA);
     let hugo = e.ejercito("hugo", 3, e.pos(e.b), &[Tropa::EspadachinesBronce]);
     e.ok("admin", Comando::FijarRelacion { a: 3, b: 1, relacion: Some(Relacion::Guerra) });
-    assert_eq!(codigo(&e.atacar("hugo", hugo.1, ObjetivoAtaque::Asentamiento(e.b), false)), rechazos::COMBATE_PLAZA_PROTEGIDA);
+    e.rey_de_otra(&m.0, "hugo", 3, hugo.1);
+    assert_eq!(codigo(&e.abrir_asalto(hugo.1, e.b)), rechazos::COMBATE_PLAZA_PROTEGIDA);
     avanzar(e, base + 30 * HORA);
     e.fijo = None;
     e.n.avanzar_hasta(base + 30 * HORA);
@@ -2132,7 +2160,7 @@ fn quien_esta_dentro_de_la_plaza_asediada_no_se_une_al_ataque_aunque_sea_de_la_f
     s.e.ok("olga", Comando::Guarnecer { asentamiento: b, heroe: dentro.1 });
     assert!(!s.e.n.en_el_mapa(dentro.0));
     let soldados0 = s.e.n.soldados_de_columna(dentro.0).unwrap();
-    assert!(s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    comun::cerco::asaltar(&mut s.e.n, "ana", ana.1, b);
     tras_la_convocatoria(&mut s.e.n);
     assert_eq!(hechos(&s.e.n, "combate.asedio_conquista").len(), 1);
     assert_eq!((s.e.n.soldados_de_columna(dentro.0).unwrap(), s.e.n.heroe_herido(dentro.1), s.e.n.en_el_mapa(dentro.0)), (soldados0, false, true));
@@ -2145,6 +2173,7 @@ fn tras_la_convocatoria(n: &mut Nucleo) {
     if let Some(h) = fin {
         n.avanzar_hasta(h);
     }
+    comun::cerco::quedarsela_ya(n);
 }
 
 #[test]
@@ -2157,8 +2186,10 @@ fn a_una_plaza_se_la_ataca_desde_su_borde() {
     assert!(radio > 0);
     let junto = s.e.ejercito("cai", 1, Punto::new(centro.x + radio + alcance - 1_000, centro.y), &[Tropa::EspadachinesBronce]);
     let lejos = s.e.ejercito("dan", 1, Punto::new(centro.x + radio + alcance - 1_000 + 10, centro.y), &[Tropa::EspadachinesBronce]);
-    assert_eq!(codigo(&s.e.atacar("cai", junto.1, ObjetivoAtaque::Asentamiento(b), false)), rechazos::GUERRA_CONFIRMAR, "a su alcance del borde: solo falta la guerra");
-    assert_eq!(codigo(&s.e.atacar("dan", lejos.1, ObjetivoAtaque::Asentamiento(b), false)), rechazos::COMBATE_LEJOS, "un poco más allá, lejos");
+    s.e.rey(junto.1);
+    assert_eq!(codigo(&s.e.plantar("cai", junto.1, b)), rechazos::GUERRA_CONFIRMAR, "a su alcance del borde: solo falta la guerra");
+    s.e.rey(lejos.1);
+    assert_eq!(codigo(&s.e.plantar("dan", lejos.1, b)), rechazos::COMBATE_LEJOS, "un poco más allá, lejos");
 }
 
 fn eventos(n: &Nucleo, codigo: &str) -> Vec<nucleo::EventoNucleo> {
@@ -2226,7 +2257,8 @@ fn la_guarnicion_cedida_de_una_plaza_asediada_avisa_a_su_dueno_que_no_combatia_e
     let lanceros = s.e.ok("admin", Comando::DarEscuadra { heroe: carla, tropa: Tropa::Lenadores, cantidad: completa(Tropa::Lenadores) }).creadas[0];
     s.e.ok("carla", Comando::AsignarGuarnicion { heroe: carla, escuadra: lanceros });
     s.e.ok("admin", Comando::ColocarHeroe { heroe: carla, ubicacion: Ubicacion::Mercenarios(0) });
-    assert!(s.e.atacar("ana", ana.1, ObjetivoAtaque::Asentamiento(b), true).aceptada());
+    s.e.dar(b, Trigo, 1_000_000);
+    comun::cerco::asaltar(&mut s.e.n, "ana", ana.1, b);
     tras_la_convocatoria(&mut s.e.n);
     let (gana, bajas, xp, aniquilada) = aviso(&s.e.n, lanceros, carla, 1, b);
     let esc = s.e.n.heroe(carla).unwrap().heroe.escuadra(lanceros).unwrap();
@@ -2317,4 +2349,31 @@ fn las_cabezas_de_una_ganadera_saqueada_se_reponen_con_el_oro_de_la_plaza() {
     let habia = e.n.economia(plaza).unwrap().almacen.cantidad(Oro);
     e.ok("ana", Comando::ComprarCabezas { asentamiento: plaza, pueblo: aldea, cantidad: 2_000 });
     assert_eq!((cabezas(&e), e.n.economia(plaza).unwrap().almacen.cantidad(Oro)), (antes + 2_000, habia - 24_000));
+}
+
+#[test]
+fn con_un_cerco_puesto_se_atacan_las_caravanas_y_columnas_de_la_sitiadora() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas(m, 7, true);
+    let a = e.a;
+    let (sitio, ahora) = (sitio_rico(&e.n, &m.0, 3, 2), e.n.ahora());
+    let c = fundar(&mut e.n, ahora, "c", "dario", 2, sitio);
+    let ca = e.caravana("ana", a, 2);
+    let t0 = e.lanzar(ca);
+    e.n.avanzar_hasta(t0);
+    let (posicion, ahora) = (e.pos(c), e.n.ahora());
+    let (cercada, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        let cerco = nucleo::Cerco { id: 9_000_001, plaza: c, atacante: 1, defensor: 2, lider: 0, posicion, plantado_en: ahora, desde: ahora, hora: 21, primera_hora: ahora + 48 * HORA, pagado: Default::default(), dotacion: (0, 0), almacen: Default::default(), sin_viveres_desde: None, ultima_salida_ganada: None, cita: None, batalla: None, eleccion: None };
+        s.cercos.cercos.insert(cerco.id, cerco);
+    });
+    e.n = cercada;
+    let cazador = e.ejercito("elia", 2, e.pos(a), &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce]);
+    let r = e.atacar("elia", cazador.1, ObjetivoAtaque::Caravana(ca), true);
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!(e.n.caravana(ca).unwrap().carros.len(), 1, "la interceptan");
+    let suya = e.ejercito("carla", 1, e.pos(a), &[Tropa::MiliciaLanceros]);
+    let cazador = e.ejercito("fran", 2, e.pos(a), &[Tropa::EspadachinesBronce]);
+    let r = e.atacar("fran", cazador.1, ObjetivoAtaque::Ejercito(suya.0), true);
+    assert!(r.aceptada(), "{r:?}");
+    assert!(e.n.cercos_de(c).next().is_some());
 }

@@ -1,5 +1,6 @@
 use super::*;
 use crate::estado::{Asentamiento, SIN_BANDERA};
+use crate::estado_cercos::{entidad_cerco, es_entidad_cerco, Cerco};
 use crate::estado_combate::{entidad_avanzada, entidad_bandidos, es_entidad_avanzada, es_entidad_bandidos};
 use crate::estado_comercio::{entidad_caravana, es_entidad_caravana, id_de_entidad};
 use super::persecuciones::Fin;
@@ -38,6 +39,7 @@ pub(super) enum Cosa<'a> {
     Fundacion(&'a crate::estado_fundacion::CaravanaFundacion),
     Plaza(&'a Asentamiento),
     Avanzada(&'a Avanzada, &'a Asentamiento),
+    Cerco(&'a Cerco),
 }
 
 impl Nucleo {
@@ -68,6 +70,9 @@ impl Nucleo {
             let id = id_de_entidad(entidad);
             return self.estado.asentamientos.values().find_map(|a| a.economia.avanzada(id).map(|v| Cosa::Avanzada(v, a)));
         }
+        if es_entidad_cerco(entidad) {
+            return self.cerco(id_de_entidad(entidad)).map(Cosa::Cerco);
+        }
         self.estado.ejercitos.get(&entidad).map(Cosa::Columna).or_else(|| self.estado.asentamientos.get(&entidad).map(Cosa::Plaza))
     }
 
@@ -77,6 +82,7 @@ impl Nucleo {
             Cosa::Plaza(a) | Cosa::Avanzada(_, a) => Some(a.faccion),
             Cosa::Caravana(k) => self.estado.asentamientos.get(&(k.origen as u64)).map(|a| a.faccion),
             Cosa::Fundacion(k) => k.faccion,
+            Cosa::Cerco(c) => Some(c.atacante),
         }
     }
 
@@ -85,6 +91,7 @@ impl Nucleo {
             Cosa::Columna(e) => e.posicion_en(t),
             Cosa::Plaza(a) => a.posicion,
             Cosa::Avanzada(v, _) => v.posicion,
+            Cosa::Cerco(c) => c.posicion,
             Cosa::Caravana(k) => self.posicion_de_caravana(k.id, t).unwrap_or(k.posicion),
             Cosa::Fundacion(k) => k.posicion_en(t),
         }
@@ -107,6 +114,7 @@ impl Nucleo {
         puestos.extend(self.estado.asentamientos.values().map(|a| (a.id, plan_quieto(a.posicion, t, 0), self.radio_de_plaza(a))));
         let puestos_de_mapa = self.estado.asentamientos.values().flat_map(|a| a.economia.avanzadas.iter()).filter(|v| v.estado != EstadoAvanzada::EnConstruccion);
         puestos.extend(puestos_de_mapa.map(|v| (entidad_avanzada(v.id), plan_quieto(v.posicion, t, 0), self.radio_de_avanzada(v))));
+        puestos.extend(self.estado.cercos.cercos.values().map(|c| (entidad_cerco(c.id), plan_quieto(c.posicion, t, 0), 0)));
         puestos.extend(self.estado.combate.bandidos.values().map(|b| (entidad_bandidos(b.id), plan_quieto(b.posicion, t, 0), 0)));
         for (entidad, plan, huella) in puestos {
             let g = if self.estado.asentamientos.contains_key(&entidad) { 0 } else { self.estado.generaciones.actual(entidad) };
@@ -235,7 +243,7 @@ impl Nucleo {
 
     fn interesa(&self, entidad: u64, otra: u64) -> bool {
         let (Some(a), Some(b)) = (self.cosa(entidad), self.cosa(otra)) else { return false };
-        if matches!((&a, &b), (Cosa::Caravana(_) | Cosa::Fundacion(_), Cosa::Plaza(_) | Cosa::Avanzada(..))) {
+        if matches!((&a, &b), (Cosa::Caravana(_) | Cosa::Fundacion(_), Cosa::Plaza(_) | Cosa::Avanzada(..) | Cosa::Cerco(_))) {
             return false;
         }
         let (fa, fb) = (self.faccion_de(&a), self.faccion_de(&b));
@@ -303,7 +311,7 @@ impl Nucleo {
             Cosa::Columna(e) => self.columna_en_el_mapa(e) && self.tiene_heroe_sano(e, t),
             Cosa::Caravana(k) => Nucleo::caravana_en_el_mapa(k, t),
             Cosa::Fundacion(k) => matches!(k.situacion, crate::estado_fundacion::Situacion::Retornando(_)),
-            Cosa::Plaza(_) => true,
+            Cosa::Plaza(_) | Cosa::Cerco(_) => true,
             Cosa::Avanzada(v, _) => atacable(v.estado, t),
         }
     }

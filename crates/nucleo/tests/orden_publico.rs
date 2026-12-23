@@ -6,7 +6,7 @@ use comun::real::{fundar_sin_gobernador, sitio_rico};
 use militar::catalogo::Tropa;
 use militar::escuadra::Escuadra;
 use militar::heroe::Residencia;
-use nucleo::{Ajustes, Arranque, Comando, Estado, Nucleo, ObjetivoAtaque, Peticion, Reglas, Relacion};
+use nucleo::{Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, Reglas, Relacion};
 
 const MIN: Instante = MS_POR_MINUTO;
 const HORA: Instante = 60 * MIN;
@@ -150,11 +150,12 @@ fn asedio_con(m: &comun::real::M, efectivo_b: i64, retocar: impl FnOnce(&mut Est
         e.asentamientos.get_mut(&b).unwrap().economia.orden.efectivo = efectivo_b;
         retocar(e, b);
     });
-    let r = n.aplicar_en(n.ahora(), Peticion::nueva("ana", "asedio", Comando::Atacar { heroe: h, objetivo: ObjetivoAtaque::Asentamiento(b), declara_guerra: true }));
-    assert!(r.aceptada(), "{r:?}");
-    let fin = n.batallas_activas().filter_map(|x| x.convocatoria_hasta).max().expect("el asedio tiene su convocatoria");
-    n.avanzar_hasta(fin);
-    (n, b, h, fin as u64, dir)
+    comun::cerco::ganar(&mut n, "ana", h, b);
+    let (mut n, dir_b) = retocado(m, &n, |e| e.asentamientos.get_mut(&b).unwrap().economia.orden.efectivo = efectivo_b);
+    comun::cerco::quedarsela(&mut n, b);
+    drop(dir);
+    let fin = n.ahora();
+    (n, b, h, fin as u64, dir_b)
 }
 
 #[test]

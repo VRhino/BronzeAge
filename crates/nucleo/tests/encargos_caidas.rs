@@ -10,7 +10,7 @@ use militar::catalogo::Tropa;
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use nucleo::{Ajustes, Arranque, Comando, Nucleo, ObjetivoAtaque, Peticion, Reglas, Resultado, Respuesta};
+use nucleo::{Ajustes, Arranque, Comando, Nucleo, Peticion, Reglas, Resultado, Respuesta};
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
@@ -153,9 +153,7 @@ impl Escenario {
         let heroe = self.n.ejercito(gus).unwrap().columna.lider;
         let arqueros = Tropa::ArquerosCompuesto;
         self.admin(Comando::DarEscuadra { heroe, tropa: arqueros, cantidad: militar::Reglas::cargar().tropas.tropa(arqueros).unidades });
-        self.ok("gus", Comando::Atacar { heroe, objetivo: ObjetivoAtaque::Asentamiento(plaza), declara_guerra: true });
-        let fin = self.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max().expect("hay convocatoria");
-        self.n.avanzar_hasta(fin);
+        comun::cerco::conquistar(&mut self.n, "gus", heroe, plaza);
         assert_eq!(self.n.estado().asentamientos[&plaza].faccion, 2, "la plaza cambió de dueño");
         hechos(&self.n, "asentamiento.conquistada")[0].0
     }

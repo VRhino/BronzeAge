@@ -55,6 +55,10 @@ Conquest tiene dos papeles:
    - **Componer bandidos y rebeldes por nivel:** hacen falta las tablas de composición (tropas, número y capitanes) de cada nivel de campamento (1 a 3) y de cada gravedad (1 a 4) y nivel de plaza, con la dificultad que ya se mide con los números del motor (`rebeldes.poder`, `rebeldes.poderDePlazaPorNivel` y el poder del nivel del campamento). Sin esto un cliente solo puede resolverlas con números.
    - **Solo experiencia:** las cuatro contra los rebeldes pagan experiencia (héroes, escuadras y Facción) y cuentan para las misiones de batallas; sin monedas, botín, chatarra, prestigio ni participación. Quien pierde no queda herido: paga con sus bajas. El resultado sigue el ciclo de siempre (`BattleResult`); el motor aplica la ocupación, la toma o la liberación según quién gane.
 
+13. **El cerco** (2026-12-22; [`Cerco.md`](../Mechanics/Cerco.md)). Una ciudad solo se asalta por cerco. El motor ya lo publica:
+   - **Asalto** (`asedio`): `ContextoAsedio` trae `cerco_id`, `fase` (única, Murallas o Interior; dos fases solo en el nivel 5, cada una con su ticket), `con_muralla` y `puerta_abierta`. La plaza congelada trae en cada `RecintoEnBatalla` sus `brechas` (`TramoDeBrecha`: `desde` y `celdas`), que son huecos de verdad en la muralla. Con `puerta_abierta`, los rebeldes han abierto una puerta. La duración va en el ticket. Faltan el mapa del Interior y decidir qué puerta se abre.
+   - **Salida contra el campamento** (`cerco`): `ContextoCerco` (`cerco_id`, `asentamiento_id`, `punto`). Atacan los de la columna y defienden la tropa dejada en el campamento y los héroes de dentro, con capacidad y duración de asedio. Falta el mapa del campamento.
+
 ## 2. Las tropas
 
 **Estado:**

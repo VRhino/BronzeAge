@@ -15,13 +15,6 @@ enum Junto {
 }
 
 impl Nucleo {
-    fn comandante_contigo(&self, mercenario: u64) -> Option<u64> {
-        let c = self.estado.contratos.contratos.get(&mercenario)?;
-        let comandante = c.comandante()?;
-        let contigo = c.orden.is_some_and(|o| o.tipo == TipoOrden::Unirse && o.objetivo == Objetivo::Heroe(comandante));
-        contigo.then_some(comandante)
-    }
-
     fn ubicacion_de(&self, heroe: u64) -> Option<Ubicacion> {
         Some(self.heroe(heroe)?.heroe.presencia.ubicacion)
     }
@@ -32,6 +25,7 @@ impl Nucleo {
             Ubicacion::Mercenarios(c) => self.huella_de(Lugar::Campamento(c)),
             Ubicacion::Pueblo(x) => Some((self.posicion_de_pueblo(x)?, self.radio_de_pueblo(self.pueblo(x)?.1))),
             Ubicacion::Avanzada(x) => Some((self.posicion_de_avanzada(x)?, self.radio_de_avanzada(self.avanzada(x)?.1))),
+            Ubicacion::Cerco(x) => Some((self.cerco(x)?.posicion, 0)),
             Ubicacion::Columna(_) | Ubicacion::Caravana(_) | Ubicacion::Desconectado(_) => None,
         }
     }
@@ -196,6 +190,10 @@ impl Nucleo {
                 true
             }
             Ubicacion::Avanzada(x) if self.avanzada(x).is_some_and(|(_, v)| v.funciona()) && self.puede_entrar_en_avanzada(mercenario, x) == Some(true) => {
+                self.quedar_dentro_de_visita(t, mercenario, propia, sitio);
+                true
+            }
+            Ubicacion::Cerco(x) if self.cerco(x).is_some_and(|c| self.cerco_admite(c, mercenario)) => {
                 self.quedar_dentro_de_visita(t, mercenario, propia, sitio);
                 true
             }

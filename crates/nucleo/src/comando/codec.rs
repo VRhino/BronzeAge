@@ -17,6 +17,7 @@ fn objetivo_de_ataque_escribir(w: &mut Escritor, o: &ObjetivoAtaque) {
         ObjetivoAtaque::Asentamiento(x) => (3, x),
         ObjetivoAtaque::Pueblo(x) => (4, x),
         ObjetivoAtaque::Avanzada(x) => (5, x),
+        ObjetivoAtaque::Cerco(x) => (6, x),
     };
     w.u8(tag);
     w.u64(id);
@@ -31,6 +32,7 @@ fn objetivo_de_ataque_leer(r: &mut Lector) -> Result<ObjetivoAtaque, ErrorFormat
         3 => ObjetivoAtaque::Asentamiento(id),
         4 => ObjetivoAtaque::Pueblo(id),
         5 => ObjetivoAtaque::Avanzada(id),
+        6 => ObjetivoAtaque::Cerco(id),
         _ => return Err(ErrorFormato("objetivo de ataque desconocido")),
     })
 }
@@ -1000,6 +1002,100 @@ impl Peticion {
                 w.u8(122);
                 w.u64(*avanzada);
                 w.u64(*heroe);
+            }
+            Comando::PlantarCerco { heroe, asentamiento, declara_guerra } => {
+                w.u8(EXTENDIDO);
+                w.u8(90);
+                w.u64(*heroe);
+                w.u64(*asentamiento);
+                w.bool(*declara_guerra);
+            }
+            Comando::LevantarCerco { heroe, cerco } => {
+                w.u8(EXTENDIDO);
+                w.u8(91);
+                w.u64(*heroe);
+                w.u64(*cerco);
+            }
+            Comando::EntrarEnCerco { cerco, heroe } => {
+                w.u8(EXTENDIDO);
+                w.u8(92);
+                w.u64(*cerco);
+                w.u64(*heroe);
+            }
+            Comando::SalirDeCerco { cerco, heroe } => {
+                w.u8(EXTENDIDO);
+                w.u8(93);
+                w.u64(*cerco);
+                w.u64(*heroe);
+            }
+            Comando::GuarnecerCerco { heroe, cerco, escuadras } => {
+                w.u8(EXTENDIDO);
+                w.u8(94);
+                w.u64(*heroe);
+                w.u64(*cerco);
+                w.lista_u64(escuadras);
+            }
+            Comando::RetirarDeCerco { heroe, cerco, escuadras } => {
+                w.u8(EXTENDIDO);
+                w.u8(95);
+                w.u64(*heroe);
+                w.u64(*cerco);
+                w.lista_u64(escuadras);
+            }
+            Comando::DepositarEnCerco { ejercito, cerco, recurso, cantidad } => {
+                w.u8(EXTENDIDO);
+                w.u8(96);
+                w.u64(*ejercito);
+                w.u64(*cerco);
+                w.u8(recurso_a_u8(*recurso));
+                w.i64(*cantidad);
+            }
+            Comando::RepostarEnCerco { heroe, cerco } => {
+                w.u8(EXTENDIDO);
+                w.u8(97);
+                w.u64(*heroe);
+                w.u64(*cerco);
+            }
+            Comando::FijarHoraDeAsalto { heroe, faccion, hora } => {
+                w.u8(EXTENDIDO);
+                w.u8(98);
+                w.u64(*heroe);
+                w.u32(*faccion);
+                w.u8(*hora);
+            }
+            Comando::ElegirFinDeCerco { heroe, cerco, fin, tributo } => {
+                w.u8(EXTENDIDO);
+                w.u8(99);
+                w.u64(*heroe);
+                w.u64(*cerco);
+                w.u8(match fin {
+                    FinDeAsalto::Quedarsela => 0,
+                    FinDeAsalto::Saquearla => 1,
+                    FinDeAsalto::Vasalla => 2,
+                });
+                w.bool(tributo.is_some());
+                if let Some((recurso, cantidad)) = tributo {
+                    w.u8(recurso_a_u8(*recurso));
+                    w.i64(*cantidad);
+                }
+            }
+            Comando::RepararBrecha { asentamiento, cargo, brecha } => {
+                w.u8(EXTENDIDO);
+                w.u8(100);
+                w.u64(*asentamiento);
+                w.u8(cargo_a_u8(*cargo));
+                w.u32(*brecha);
+            }
+            Comando::AbrirAsalto { heroe, asentamiento } => {
+                w.u8(EXTENDIDO);
+                w.u8(101);
+                w.u64(*heroe);
+                w.u64(*asentamiento);
+            }
+            Comando::AjustarHora { desfase } => {
+                w.u8(EXTENDIDO);
+                w.u8(102);
+                w.i64(*desfase);
             }
             Comando::VaciarCarro { heroe } => {
                 w.u8(118);
@@ -2070,6 +2166,29 @@ impl Peticion {
                 71 => Comando::ExpulsarDelGrupo { heroe: r.u64()?, miembro: r.u64()? },
                 72 => Comando::PasarMandoDelGrupo { heroe: r.u64()?, miembro: r.u64()? },
                 83 => Comando::ComprarCabezas { asentamiento: r.u64()?, pueblo: r.u64()?, cantidad: r.i64()? },
+                90 => Comando::PlantarCerco { heroe: r.u64()?, asentamiento: r.u64()?, declara_guerra: r.bool()? },
+                91 => Comando::LevantarCerco { heroe: r.u64()?, cerco: r.u64()? },
+                92 => Comando::EntrarEnCerco { cerco: r.u64()?, heroe: r.u64()? },
+                93 => Comando::SalirDeCerco { cerco: r.u64()?, heroe: r.u64()? },
+                94 => Comando::GuarnecerCerco { heroe: r.u64()?, cerco: r.u64()?, escuadras: r.lista_u64()? },
+                95 => Comando::RetirarDeCerco { heroe: r.u64()?, cerco: r.u64()?, escuadras: r.lista_u64()? },
+                96 => Comando::DepositarEnCerco { ejercito: r.u64()?, cerco: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
+                97 => Comando::RepostarEnCerco { heroe: r.u64()?, cerco: r.u64()? },
+                98 => Comando::FijarHoraDeAsalto { heroe: r.u64()?, faccion: r.u32()?, hora: r.u8()? },
+                99 => Comando::ElegirFinDeCerco {
+                    heroe: r.u64()?,
+                    cerco: r.u64()?,
+                    fin: match r.u8()? {
+                        0 => FinDeAsalto::Quedarsela,
+                        1 => FinDeAsalto::Saquearla,
+                        2 => FinDeAsalto::Vasalla,
+                        _ => return Err(ErrorFormato("fin de asalto desconocido")),
+                    },
+                    tributo: if r.bool()? { Some((recurso_de_u8(r.u8()?)?, r.i64()?)) } else { None },
+                },
+                100 => Comando::RepararBrecha { asentamiento: r.u64()?, cargo: cargo_de_u8(r.u8()?)?, brecha: r.u32()? },
+                101 => Comando::AbrirAsalto { heroe: r.u64()?, asentamiento: r.u64()? },
+                102 => Comando::AjustarHora { desfase: r.i64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),

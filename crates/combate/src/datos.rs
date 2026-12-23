@@ -3,6 +3,7 @@ use asentamiento::Recurso;
 use base::{Mil, MS_POR_MINUTO};
 use militar::datos::{bloque, entero, entero_como, num};
 use asentamiento::Costo;
+use crate::cerco::ReglasCerco;
 use militar::Tropa;
 use serde_json::Value;
 
@@ -19,6 +20,7 @@ pub fn texto_de_parametros() -> String {
         + &suelto(militar::datos::MOVIMIENTO, "MOVIMIENTO")
         + &suelto(MUNDO, "CAMPAMENTOS_BANDIDOS")
         + &suelto(MUNDO, "ALIJOS_MONEDAS")
+        + &suelto(crate::cerco::CERCO, "CERCO")
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -215,6 +217,7 @@ pub struct Reglas {
     pub alijo_de_un_trigo: i64,
     pub pueblos: ReglasPueblos,
     pub avanzada: ReglasAvanzada,
+    pub cerco: ReglasCerco,
 }
 
 fn nivel_de_bandidos(b: &Value, nivel: &str) -> NivelBandidos {
@@ -321,6 +324,7 @@ impl Reglas {
                 tropa_por_defecto: Tropa::desde_nombre(av["tropaPorDefecto"].as_str().expect("tropaPorDefecto")).expect("tropa por defecto de la guarnición de serie"),
                 reposicion: minutos(&av, "reposicionMinutos"),
             },
+            cerco: ReglasCerco::cargar(),
             militar,
         }
     }
@@ -402,7 +406,7 @@ mod pruebas {
     #[test]
     fn la_identidad_son_los_bloques_que_lee_el_crate() {
         let t = texto_de_parametros();
-        for nombre in ["COMBATE_NUMERICO", "AVANZADA", "BATALLA", "OCUPACION", "CAMPAMENTOS_BANDIDOS", "MOVIMIENTO", "CHATARRA"] {
+        for nombre in ["COMBATE_NUMERICO", "AVANZADA", "BATALLA", "OCUPACION", "CAMPAMENTOS_BANDIDOS", "MOVIMIENTO", "CHATARRA", "CERCO"] {
             assert!(t.contains(&format!("<!-- parametros:{nombre} -->")), "falta {nombre}");
         }
         assert!(!t.contains("worldgen") && !t.contains("RECURSO_RAREZA"), "no arrastra el resto del documento del mundo");

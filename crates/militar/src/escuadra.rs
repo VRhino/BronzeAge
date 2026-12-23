@@ -16,6 +16,7 @@ pub enum Contenedor {
     Avanzada(AvanzadaId),
     Pueblo(u64),
     Plaza(u64),
+    Cerco(u64),
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

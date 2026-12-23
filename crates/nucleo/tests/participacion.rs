@@ -115,10 +115,8 @@ fn asediar(x: &mut X, b: u64, ataque: &[Tropa], reside_en: Option<u64>) -> u64 {
     if let Some(a) = reside_en {
         x.residir(ana, a);
     }
-    x.ok("ana", Comando::Atacar { heroe: ana, objetivo: ObjetivoAtaque::Asentamiento(b), declara_guerra: true });
-    if let Some(fin) = x.n.batallas_activas().filter_map(|b| b.convocatoria_hasta).max() {
-        x.n.avanzar_hasta(fin);
-    }
+    comun::cerco::coronar(&mut x.n, ana);
+    comun::cerco::conquistar(&mut x.n, "ana", ana, b);
     ana
 }
 

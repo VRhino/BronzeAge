@@ -126,6 +126,7 @@ impl Nucleo {
         self.guarnicion_de_pueblos_tras_cambiar_de_faccion(heroe);
         self.guarnicion_de_visita_tras_cambiar_de_faccion(heroe);
         self.guarnicion_de_avanzadas_tras_cambiar_de_faccion(heroe);
+        self.guarnicion_de_cercos_tras_cambiar_de_faccion(heroe);
         self.escolta_tras_cambiar_de_faccion(heroe);
         match residencia {
             Some(Residencia::Campamento(c)) => self.reprogramar_anillo(c, t),

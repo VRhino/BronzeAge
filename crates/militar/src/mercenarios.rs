@@ -121,7 +121,7 @@ pub fn reclutar(r: &Reglas, campamento: Campamento, pedido: Pedido, nuevo_id: im
         let aqui = match e.contenedor {
             Contenedor::Campamento => true,
             Contenedor::Ejercito(c) => distancia_de_columna(c).is_some_and(|d| d <= r.movimiento.radio_puerta),
-            Contenedor::Escolta(_) | Contenedor::Fuera | Contenedor::Avanzada(_) | Contenedor::Pueblo(_) | Contenedor::Plaza(_) => false,
+            Contenedor::Escolta(_) | Contenedor::Fuera | Contenedor::Avanzada(_) | Contenedor::Cerco(_) | Contenedor::Pueblo(_) | Contenedor::Plaza(_) => false,
         };
         if !aqui {
             return Err(ErrorMercenarios::YaLaTienesFuera(e.contenedor));

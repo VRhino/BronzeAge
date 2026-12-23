@@ -140,7 +140,7 @@ pub fn reclutar(r: &Reglas, plaza: Plaza, pedido: Pedido, nuevo_id: impl FnOnce(
         let aqui = match e.contenedor {
             Contenedor::Campamento => reside,
             Contenedor::Ejercito(c) => distancia_de_columna(c).is_some_and(|d| d <= r.movimiento.radio_puerta),
-            Contenedor::Escolta(_) | Contenedor::Fuera | Contenedor::Avanzada(_) | Contenedor::Pueblo(_) | Contenedor::Plaza(_) => false,
+            Contenedor::Escolta(_) | Contenedor::Fuera | Contenedor::Avanzada(_) | Contenedor::Cerco(_) | Contenedor::Pueblo(_) | Contenedor::Plaza(_) => false,
         };
         if !aqui {
             return Err(ErrorReclutamiento::YaLaTienesFuera(e.contenedor));
@@ -294,7 +294,7 @@ mod pruebas {
         assert_eq!(reclutar_de(&mut m, Tropa::MiliciaLanceros).map(|x| (x.cantidad, x.nueva, x.columna)), Ok((20, false, None)));
         m.heroe.liderazgo_base = liderazgo::coste(&r, Tropa::MiliciaLanceros) + liderazgo::coste(&r, Tropa::Lenadores) - 1;
         assert_eq!(reclutar_de(&mut m, Tropa::Lenadores), Err(ErrorReclutamiento::SuperaLiderazgo));
-        for prestada in [Contenedor::Plaza(8), Contenedor::Avanzada(3), Contenedor::Pueblo(5), Contenedor::Escolta(2), Contenedor::Plaza(4)] {
+        for prestada in [Contenedor::Plaza(8), Contenedor::Avanzada(3), Contenedor::Cerco(6), Contenedor::Pueblo(5), Contenedor::Escolta(2), Contenedor::Plaza(4)] {
             m.heroe.escuadra_mut(77).unwrap().contenedor = prestada;
             assert!(reclutar_de(&mut m, Tropa::Lenadores).is_ok_and(|x| x.columna == Some(9)), "{prestada:?}");
             m.heroe.escuadras.truncate(1);

@@ -27,6 +27,7 @@ mod andamiaje;
 mod armeria;
 mod auditoria;
 mod avanzadas;
+mod cerco;
 mod bandidos;
 mod botin_de_objetos;
 mod batallas;
@@ -716,6 +717,7 @@ impl Nucleo {
         self.tocar_formaciones();
         self.tocar_grupos();
         self.tocar_plazas_del_pool();
+        self.tocar_cercos();
         self.auditar_cambios();
         if self.tr.tocados.esta_vacio() && self.tr.eventos.is_empty() && !forzar {
             return false;
@@ -1310,7 +1312,21 @@ impl Nucleo {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
-            Comando::EntrarEnPueblo { .. } | Comando::SalirDePueblo { .. } | Comando::EntrarEnAvanzada { .. } | Comando::SalirDeAvanzada { .. } => match self.ejecutar_dentro(t, p) {
+            Comando::EntrarEnPueblo { .. } | Comando::SalirDePueblo { .. } | Comando::EntrarEnAvanzada { .. } | Comando::SalirDeAvanzada { .. } | Comando::EntrarEnCerco { .. } | Comando::SalirDeCerco { .. } => match self.ejecutar_dentro(t, p) {
+                Ok(ids) => creadas.extend(ids),
+                Err(r) => return r,
+            },
+            Comando::PlantarCerco { .. }
+            | Comando::LevantarCerco { .. }
+            | Comando::GuarnecerCerco { .. }
+            | Comando::RetirarDeCerco { .. }
+            | Comando::DepositarEnCerco { .. }
+            | Comando::RepostarEnCerco { .. }
+            | Comando::FijarHoraDeAsalto { .. }
+            | Comando::ElegirFinDeCerco { .. }
+            | Comando::RepararBrecha { .. }
+            | Comando::AbrirAsalto { .. }
+            | Comando::AjustarHora { .. } => match self.ejecutar_cerco(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },

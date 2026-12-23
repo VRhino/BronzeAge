@@ -133,8 +133,12 @@ impl Nucleo {
                 | Comando::EntrarEnCampamento { .. }
                 | Comando::EntrarEnPueblo { .. }
                 | Comando::EntrarEnAvanzada { .. }
+                | Comando::EntrarEnCerco { .. }
+                | Comando::PlantarCerco { .. }
+                | Comando::AbrirAsalto { .. }
                 | Comando::Guarnecer { .. }
                 | Comando::GuarnecerAvanzada { .. }
+                | Comando::GuarnecerCerco { .. }
                 | Comando::UnirseEnCampo { .. }
                 | Comando::ResponderPeticionDeUnion { .. }
                 | Comando::SepararseDelEjercito { .. }

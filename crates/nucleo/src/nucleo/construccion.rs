@@ -346,6 +346,7 @@ impl Nucleo {
         }
         self.sincronizar_descontento(id, t);
         self.sincronizar_incidentes(id, t);
+        self.sincronizar_cercos(id, t);
         self.sincronizar_levantamiento(id, t);
         for s in &sucesos {
             if let EventoEco::PuebloCompletado { id: pueblo } = s {
@@ -502,6 +503,7 @@ impl Nucleo {
         self.estado.generaciones.subir(id);
         self.reubicar_residentes(id, a.posicion, t);
         self.cerrar_comercio(id, comercio::ruina::Motivo::Ruina, t);
+        self.reconciliar_cercos(id, t);
         self.bandidos_de_plaza_arruinada(id, t);
         self.incidentes_de_plaza_arruinada(id, incidentes_de_la_plaza, t);
         self.levantamiento_de_plaza_arruinada(id, a.faccion, a.posicion, t);
