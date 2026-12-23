@@ -69,8 +69,8 @@ A **cualquier otra Facción**: enemiga, neutral, vasalla, señora o aliada. No h
 Además de lo de hoy (cupo por nivel, suelo, separación):
 
 - En tierra de su ciudad en ese momento.
-- Donde llegaría la base de su ciudad si no tuviera rivales. Impide avanzar encadenando avanzadas **(propuesto)**.
-- A **8 u o más** de todo lo construido por otra Facción **(propuesto)**.
+- Donde llegaría la base de su ciudad si no tuviera rivales. Impide avanzar encadenando avanzadas.
+- A **8 u o más** de todo lo construido por otra Facción.
 
 ### 2.4 El aviso
 
@@ -88,7 +88,7 @@ Al **empezar** una avanzada cuyo empuje alcanzará tierra de otra Facción, esa 
 Cada avanzada ve 12 u más allá de lo que empuja. La atalaya ve menos que un ejército, el fuerte lo mismo y la ciudadela más.
 
 - Se puede tener **tierra propia sin ver**. La línea de la provincia se conoce siempre; quién anda dentro, no.
-- La tierra propia cuenta siempre como **explorada**: terreno, nodos y fertilidad. Se puede construir en ella sin verla **(propuesto)**.
+- La tierra propia cuenta siempre como **explorada**: terreno, nodos y fertilidad. Se puede construir en ella sin verla.
 - Lo propio se ve siempre: ciudades, pueblos, avanzadas, caravanas y columnas.
 - Aliados, señor y vasallo comparten ojos como hoy, ahora también los de pueblos y aldeas.
 - Una **caravana grande** se sigue viendo a 60 u desde ciudades, avanzadas, columnas y Miradas, pero **no** desde pueblos ni aldeas: con tantos ojos se vería en todas partes **(propuesto)**.
@@ -126,7 +126,7 @@ Cada avanzada ve 12 u más allá de lo que empuja. La atalaya ve menos que un ej
 ### 4.3 Consecuencias de ver menos
 
 - **Un ejército que llega.** La ciudad lo ve a 20 u: unos 40 segundos si viene a pie a 30 u por minuto. Hoy una de nivel 3 puede verlo a 70, más de dos minutos antes. Ese margen pasa a depender de las avanzadas.
-- **Bandidos en la zona ciega.** Un campamento de descontento resta orden desde que aparece, se vea o no. La ciudad avisa de que lo hay, **sin decir dónde (propuesto)**. Hoy el hecho lleva el punto y el cliente solo avisa si el campamento está a la vista. Los fundacionales nacen a 18 u o menos y se ven siempre.
+- **Bandidos en la zona ciega.** Un campamento de descontento resta orden desde que aparece, se vea o no. La ciudad avisa de que lo hay, **sin decir dónde**. Hoy el hecho lleva el punto y el cliente solo avisa si el campamento está a la vista. Los fundacionales nacen a 18 u o menos y se ven siempre.
 - **La ciudad vecina.** Hoy una ciudad grande ve en directo a sus vecinas. Quedará como recuerdo, salvo que otro ojo la alcance.
 
 ## 5. Lo que nunca puede pasar
