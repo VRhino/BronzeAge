@@ -1443,7 +1443,7 @@ impl Escenario {
 }
 
 #[test]
-fn las_aldeas_van_por_anillos_las_del_cupo_del_nivel_1_hasta_30_u_y_la_siguiente_en_el_anillo_que_suma_el_nivel_2() {
+fn las_aldeas_van_en_la_tierra_que_gana_la_ciudad_las_del_cupo_del_nivel_1_y_la_siguiente_en_la_del_nivel_2() {
     let m = con_mundo!();
     let mut e = montar(m, 7, 2);
     let plaza = e.plaza;
@@ -1457,17 +1457,14 @@ fn las_aldeas_van_por_anillos_las_del_cupo_del_nivel_1_hasta_30_u_y_la_siguiente
     };
     let mut puestas = vec![];
     for k in 1..=2 {
-        let punto = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("hay tierra fértil a 30 u o menos");
-        assert!(centro.dist(punto) <= 30_000, "la aldea {k} va a 30 u o menos: {}", centro.dist(punto));
+        let punto = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).unwrap_or_else(|| panic!("hay tierra fértil del nivel 1 para la aldea {k}"));
         e.ok("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo });
         puestas.push(punto);
     }
     let rastro = e.n.hash_estado();
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: puestas[0], cultivo: Cultivo::Trigo }), rechazos::PUEBLO_FUERA_DE_SU_ANILLO);
     assert_eq!(e.n.hash_estado(), rastro);
-    let punto = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("hay tierra fértil de 30 a 50 u");
-    let d = centro.dist(punto);
-    assert!(d > 30_000 && d <= 50_000, "el panel propone el anillo del nivel 2: {d}");
+    let punto = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("hay tierra fértil que la ciudad gana en el nivel 2");
     e.ok("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo });
     assert_eq!(e.n.pueblos_de(plaza).iter().filter(|p| p.es_aldea()).count(), 3);
     puestas.push(punto);

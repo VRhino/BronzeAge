@@ -1,0 +1,91 @@
+use super::super::pueblos::pruebas::{alrededor, avanzada, ordenar};
+use super::super::tomada::pruebas::dos_plazas;
+use super::*;
+use crate::memoria::OrigenIntel;
+
+fn heroe(n: &Nucleo) -> u64 {
+    n.heroes().find(|h| h.cuenta == "c0").expect("el fundador").heroe.id
+}
+
+fn colocar(n: &mut Nucleo, plaza: u64, posicion: Punto) -> Option<&'static str> {
+    let heroe = heroe(n);
+    ordenar(n, Comando::ColocarAvanzada { asentamiento: plaza, heroe, posicion })
+}
+
+fn subir(n: &mut Nucleo, plaza: u64) {
+    assert_eq!(ordenar(n, Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 5 }), None);
+}
+
+#[test]
+fn la_avanzada_no_pasa_de_donde_llegaria_la_base_de_su_ciudad_sin_rivales() {
+    let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    subir(&mut n, a);
+    let centro = n.estado.asentamientos[&a].posicion;
+    let en_la_base: Vec<bool> = alrededor(centro, 1_000, 60_000).map(|p| n.en_zona(a, p)).collect();
+    let empuja = alrededor(centro, 14_000, 30_000).find(|&p| n.en_zona(a, p)).expect("tierra propia");
+    n.estado.asentamientos.get_mut(&a).expect("existe").economia.avanzadas.push(avanzada(9_001, empuja, EstadoAvanzada::Operativa));
+    n.rehacer_tierra();
+    let ganados: Vec<Punto> = alrededor(centro, 1_000, 60_000).zip(en_la_base).filter(|&(p, antes)| !antes && n.en_zona(a, p)).map(|x| x.0).collect();
+    assert!(!ganados.is_empty(), "la ciudadela gana tierra más allá de la base");
+    let fuera = ganados.into_iter().any(|p| colocar(&mut n, a, p) == Some(rechazos::AVANZADA_FUERA_DE_LA_BASE));
+    assert!(fuera, "en lo ganado por empuje no se encadena otra avanzada");
+}
+
+#[test]
+fn la_avanzada_queda_a_8_u_de_todo_lo_de_otra_faccion_terminado_o_no() {
+    let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    subir(&mut n, a);
+    n.estado.asentamientos.get_mut(&b).expect("existe").faccion = 2;
+    let centro = n.estado.asentamientos[&a].posicion;
+    let sitio = alrededor(centro, 14_000, 30_000)
+        .find(|&p| {
+            let obra = Punto::new(p.x + 6_000, p.y);
+            n.en_zona(a, p) && n.geografia.as_ref().expect("mundo").es_tierra_firme(p) && {
+                n.estado.asentamientos.get_mut(&b).expect("existe").economia.avanzadas = vec![avanzada(9_001, obra, EstadoAvanzada::EnConstruccion)];
+                n.rehacer_tierra();
+                n.en_zona(a, p) && colocar(&mut n, a, p) == Some(rechazos::AVANZADA_CERCA_DE_LO_AJENO)
+            }
+        })
+        .expect("un sitio propio a 6 u de una obra ajena sin terminar");
+    let obra = n.estado.asentamientos[&b].economia.avanzadas[0].clone();
+    n.estado.asentamientos.get_mut(&b).expect("existe").economia.avanzadas.clear();
+    n.estado.combate.huerfanas.insert(obra.id, obra.clone());
+    n.rehacer_tierra();
+    assert_eq!(colocar(&mut n, a, sitio), Some(rechazos::AVANZADA_CERCA_DE_LO_AJENO), "las ruinas sin dueño también cuentan");
+    n.estado.combate.huerfanas.clear();
+    n.estado.asentamientos.get_mut(&b).expect("existe").economia.avanzadas = vec![Avanzada { posicion: Punto::new(sitio.x + 8_000, sitio.y), ..obra }];
+    n.rehacer_tierra();
+    assert_ne!(colocar(&mut n, a, sitio), Some(rechazos::AVANZADA_CERCA_DE_LO_AJENO), "a 8 u ya vale");
+}
+
+#[test]
+fn el_aviso_de_avanzada_llega_a_quien_ve_la_obra_y_no_a_quien_no_la_ve() {
+    let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    subir(&mut n, a);
+    let centro = n.estado.asentamientos[&a].posicion;
+    let vecina = alrededor(centro, 34_000, 34_000).find(|&p| n.geografia.as_ref().expect("mundo").es_tierra_firme(p)).expect("tierra firme");
+    let plaza_b = n.estado.asentamientos.get_mut(&b).expect("existe");
+    (plaza_b.faccion, plaza_b.posicion) = (2, vecina);
+    n.rehacer_tierra();
+    let sitios: Vec<Punto> = alrededor(centro, 13_000, 30_000).filter(|&p| n.en_zona(a, p) && p.dist(vecina) > 21_000).collect();
+    let empuje = n.estado.reglas.territorio.empuje_avanzada[0];
+    let p = sitios
+        .into_iter()
+        .find(|&p| n.tierra.alcanzaria(a, Pieza { pos: p, radio: empuje, techo: empuje, funciona: true }).contains(&2) && colocar(&mut n, a, p).is_none())
+        .expect("un sitio que muerde sin que la vecina lo vea");
+    let avisos = |n: &Nucleo| n.cambios_desde(0).expect("registro").flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == "zona.avanzada_rival").cloned().collect::<Vec<_>>();
+    assert!(avisos(&n).is_empty(), "fuera de sus ojos no se entera");
+    let avanzada = n.avanzadas_de(a)[0].id;
+    let heroe = heroe(&n);
+    assert_eq!(ordenar(&mut n, Comando::DestruirAvanzada { heroe, avanzada }), None);
+    n.estado.memoria.miradas.push(crate::memoria::Mirada { id: 1, faccion: 2, origen: OrigenIntel::Plaza(b), centro: p, radio: 2_000, comprada_en: 0, expira_en: i64::MAX, libre_en: 0 });
+    assert_eq!(colocar(&mut n, a, p), None);
+    let avisos = avisos(&n);
+    assert_eq!(avisos.len(), 1);
+    assert_eq!((&avisos[0].facciones[..], avisos[0].punto), (&[2][..], Some(p)), "solo a la avisada, con la obra");
+    assert!(!avisos[0].facciones.contains(&1) && avisos[0].asentamientos.is_empty() && avisos[0].heroes.is_empty(), "la constructora no lo recibe: {:?}", avisos[0]);
+    let dto = crate::proyeccion::eventos::evento_dominio(&n, &avisos[0], 1);
+    let campos = dto.payload.expect("datos").fields;
+    assert_eq!(campos["faccionId"].kind, Some(prost_types::value::Kind::StringValue("f-1".into())));
+    assert!(campos.contains_key("avanzadaId") && campos.contains_key("etapa"));
+}

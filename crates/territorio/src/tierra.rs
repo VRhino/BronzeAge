@@ -621,10 +621,16 @@ impl Tierra {
         out
     }
 
-    pub fn base_llega(&self, id: u64, p: Punto, radio: Mil) -> bool {
-        let Some(campo) = self.ficha_de(id).and_then(|f| f.piezas[0].campo.as_ref()) else { return false };
-        let (x, y) = celda_del_punto(&self.friccion, p);
-        campo.coste(x, y) <= campo.alcance(radio)
+    pub fn base_gana(&self, id: u64, desde: Option<Mil>, hasta: Mil) -> impl Fn(Punto) -> bool + '_ {
+        let campo = self.ficha_de(id).and_then(|f| f.piezas[0].campo.as_ref());
+        let tramo = campo.map(|c| (c, desde.map(|r| c.alcance(r)), c.alcance(hasta)));
+        move |p| {
+            tramo.is_some_and(|(campo, min, max)| {
+                let (x, y) = celda_del_punto(&self.friccion, p);
+                let coste = campo.coste(x, y);
+                min.is_none_or(|m| coste > m) && coste <= max
+            })
+        }
     }
 
     pub fn alcanzaria(&self, id: u64, obra: Pieza) -> BTreeSet<u32> {

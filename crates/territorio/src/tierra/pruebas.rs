@@ -268,8 +268,10 @@ fn consultas_del_nucleo() {
     let lindero = t.linderos(1);
     assert_eq!(lindero.keys().copied().collect::<Vec<_>>(), [2]);
     assert_eq!(lindero[&2].x, 58_000);
-    assert!(t.base_llega(1, u(58, 40), 20_000), "sin rivales la base llega más allá de la linde");
-    assert!(!t.base_llega(1, u(70, 40), 20_000));
+    assert!(t.base_gana(1, None, 20_000)(u(58, 40)), "sin rivales la base llega más allá de la linde");
+    assert!(!t.base_gana(1, None, 20_000)(u(70, 40)));
+    let corona = t.base_gana(1, Some(10_000), 20_000);
+    assert!(corona(u(55, 40)) && !corona(u(45, 40)) && !corona(u(70, 40)), "solo lo que gana entre los dos radios");
     assert_eq!(t.alcanzaria(1, obra(52, 40, 18)), BTreeSet::from([2]));
     assert!(t.alcanzaria(1, obra(20, 40, 8)).is_empty());
     assert_eq!(t.a_menos_de(u(48, 40), 8_001), BTreeSet::from([1]));

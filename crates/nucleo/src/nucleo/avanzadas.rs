@@ -10,6 +10,8 @@ use ::mercenarios::Objetivo;
 use asentamiento::asentamiento::Evento as EventoEco;
 use asentamiento::avanzadas::{Avanzada, ErrorAvanzada, Estado as EstadoAvanzada, Etapa};
 use asentamiento::Recurso;
+use crate::proyeccion::vista::{Mirada, Perspectiva};
+use territorio::Pieza;
 use combate::asedio::{heridos_del_asedio, Asedio};
 use combate::avanzada as regla;
 use combate::botin::CarroDeColumna;
@@ -83,6 +85,23 @@ impl Nucleo {
             .filter_map(|p| crate::economia::posicion_de_pueblo(nodos, p).map(|pos| (pos, if p.es_aldea() { t.aldea_mayor() } else { t.pueblo })));
         let mercenarios = self.geografia.iter().flat_map(|g| g.mapa.campamentos.iter().map(|&c| (c, t.campamento_mercenarios)));
         avanzadas.chain(pueblos).chain(mercenarios).chain(combate.bandidos.values().map(|b| (b.posicion, t.campamento_bandidos))).collect()
+    }
+
+    pub(super) fn huerfana_a_menos_de(&self, p: Punto, d: Mil) -> bool {
+        self.estado.combate.huerfanas.values().any(|v| v.posicion.dist2(p) < i128::from(d).pow(2))
+    }
+
+    fn avisar_avanzada_rival(&mut self, t: Instante, madre: u64, id: u64, posicion: Punto) {
+        let empuje = self.estado.reglas.territorio.empuje_avanzada[Etapa::Atalaya.indice()];
+        let faccion = self.estado.asentamientos[&madre].faccion;
+        for rival in self.tierra.alcanzaria(madre, Pieza { pos: posicion, radio: empuje, techo: empuje, funciona: true }) {
+            if !Mirada::de(self, Perspectiva::Faccion(rival)).ve(posicion) {
+                continue;
+            }
+            let datos = vec![("avanzada", id as i64), ("etapa", Etapa::Atalaya.indice() as i64)];
+            let valores = vec![("faccionId", crate::estado::Dato::Texto(ids::faccion(faccion)))];
+            self.tr.emitir(&self.estado, EventoNucleo { punto: Some(posicion), facciones: vec![rival], valores, ..EventoNucleo::nuevo("zona.avanzada_rival", t, datos) });
+        }
     }
 
     fn con_madre(&self, id: u64) -> Result<(u64, &Avanzada), Respuesta> {
@@ -253,6 +272,14 @@ impl Nucleo {
                 if !self.en_zona(*asentamiento, *posicion) {
                     return Err(rechazo(rechazos::AVANZADA_FUERA_DE_LA_ZONA, format!("el sitio cae fuera de la zona de as-{asentamiento}")));
                 }
+                let plaza = &self.estado.asentamientos[asentamiento];
+                if !self.tierra.base_gana(*asentamiento, None, plaza.radio)(*posicion) {
+                    return Err(rechazo(rechazos::AVANZADA_FUERA_DE_LA_BASE, format!("la tierra de as-{asentamiento} no llegaría hasta ahí sin sus vecinos")));
+                }
+                let (faccion, separacion) = (plaza.faccion, self.estado.reglas.territorio.separacion_ajena);
+                if self.tierra.a_menos_de(*posicion, separacion).iter().any(|&f| f != faccion) || self.huerfana_a_menos_de(*posicion, separacion) {
+                    return Err(rechazo(rechazos::AVANZADA_CERCA_DE_LO_AJENO, "el sitio está demasiado cerca de algo construido por otra Facción".into()));
+                }
                 datos.avanzadas.comprobar_sitio(centro, *posicion, self.elementos_de_mapa()).map_err(de_avanzada)?;
                 if self.camino_sin_red(*posicion, centro).is_none() {
                     return Err(rechazo(rechazos::AVANZADA_SIN_RUTA, format!("el sitio no tiene ruta por tierra hasta as-{asentamiento}")));
@@ -261,6 +288,7 @@ impl Nucleo {
                 self.estado.asentamientos.get_mut(asentamiento).expect("existe").economia.iniciar_avanzada(&datos, id, *posicion, &mut ev).map_err(de_avanzada)?;
                 self.estado.siguiente_id += 1;
                 self.anotar_sucesos(*asentamiento, t, &ev);
+                self.avisar_avanzada_rival(t, *asentamiento, id, *posicion);
                 Ok(vec![id])
             }
             Comando::EntregarMaterialesAAvanzada { ejercito, avanzada } => {
@@ -794,3 +822,6 @@ impl Nucleo {
 
 const MOTIVO_ATAQUE: i64 = 1;
 const MOTIVO_RUINA_DE_LA_MADRE: i64 = 2;
+
+#[cfg(test)]
+mod pruebas;
