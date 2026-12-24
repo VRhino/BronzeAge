@@ -99,7 +99,7 @@ pub struct ResumenReclutamiento {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Evento {
-    EdificioCompletado { id: u32, tipo: Tipo, nivel: u8 },
+    EdificioCompletado { id: u32, tipo: Tipo, nivel: u8, reparado: bool },
     EdificioGratuito { id: u32, tipo: Tipo, nivel: u8 },
     ObraIniciada { id: u32, tipo: Tipo, completa_en: Instante },
     MejoraIniciada { id: u32, nivel: u8, completa_en: Instante },
@@ -236,6 +236,8 @@ pub struct Asentamiento {
     pub completados_pendientes: u32,
     pub destruido: bool,
     pub ultimo_minuto: Instante,
+    pub sin_cobro_hasta: Instante,
+    pub nivel_record: u32,
     pub tendencia: Tendencia,
     pub aviso_solvencia: AvisoSolvencia,
 }
@@ -282,6 +284,8 @@ impl Asentamiento {
             completados_pendientes: 0,
             destruido: false,
             ultimo_minuto: fundado_en,
+            sin_cobro_hasta: 0,
+            nivel_record: 0,
             tendencia: Tendencia::default(),
             aviso_solvencia: AvisoSolvencia::default(),
         }
@@ -473,9 +477,10 @@ impl Asentamiento {
         let coste = self.coste_mantenimiento(r, x.distancia_capital);
         let vida = (t - self.fundado_en) / MS_POR_MINUTO;
         let antes = self.medidor.valor;
-        self.tesoro_vacio = vida >= r.mantenimiento.gracia_minutos && !self.ocupado && coste.iter().any(|&(rec, n)| rec == Recurso::Oro && self.almacen.disponible(rec) < n);
+        let exento = self.ocupado || t < self.sin_cobro_hasta;
+        self.tesoro_vacio = vida >= r.mantenimiento.gracia_minutos && !exento && coste.iter().any(|&(rec, n)| rec == Recurso::Oro && self.almacen.disponible(rec) < n);
         let techo = if x.cupo_para_recuperar { self.nivel } else { self.nivel.min(self.medidor.nivel_actual) };
-        match mantenimiento::avanzar_minuto(&r.mantenimiento, &mut self.medidor, techo, &coste, &mut self.almacen, vida, self.ocupado) {
+        match mantenimiento::avanzar_minuto(&r.mantenimiento, &mut self.medidor, techo, &coste, &mut self.almacen, vida, exento) {
             mantenimiento::Resultado::Deficit if self.medidor.valor < antes => ev.push(Evento::MantenimientoDeficit),
             mantenimiento::Resultado::Colapsado => ev.push(Evento::MantenimientoColapsado { nivel: self.medidor.nivel_actual }),
             mantenimiento::Resultado::Recuperado => ev.push(Evento::MantenimientoRecuperado { nivel: self.medidor.nivel_actual }),

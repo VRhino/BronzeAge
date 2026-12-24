@@ -42,6 +42,7 @@ pub struct Cerco {
     pub cita: Option<Cita>,
     pub batalla: Option<u64>,
     pub eleccion: Option<Eleccion>,
+    pub reconquista: bool,
 }
 
 impl Cerco {
@@ -71,6 +72,14 @@ pub struct PlazaCercada {
     pub siguiente_brecha: u32,
     pub ultima_brecha_en: Option<Instante>,
     pub descanso: Option<Descanso>,
+    pub arrasada_hasta: Option<Instante>,
+    pub reconquista: Option<Reconquista>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Reconquista {
+    pub faccion: u32,
+    pub hasta: Instante,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

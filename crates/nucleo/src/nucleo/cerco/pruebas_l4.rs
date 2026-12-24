@@ -22,7 +22,7 @@ const DIA: Instante = 24 * HORA;
 fn muralla(e: &mut Esc, nivel: u8, largo: i32, puertas: &[i32]) {
     let celdas: Vec<CeldaMuro> = (0..largo).map(|k| CeldaMuro { celda: Celda::new(k, 0), clase: if puertas.contains(&k) { ClaseCelda::Puerta } else { ClaseCelda::Muro } }).collect();
     let eco = &mut e.n.estado.asentamientos.get_mut(&e.plaza).unwrap().economia;
-    eco.recintos = vec![Recinto { id: 1, nivel, avance: largo - 1, celdas, red_de_puertas: vec![], tras_pieza: 0, mejora: None, siguiente_celda_en: None, comprometido_en: 0, completado_en: Some(0) }];
+    eco.recintos = vec![Recinto { id: 1, nivel, avance: largo - 1, celdas, red_de_puertas: vec![], tras_pieza: 0, mejora: None, siguiente_celda_en: None, comprometido_en: 0, completado_en: Some(0), arrasado: false }];
 }
 
 fn guerra(e: &mut Esc) {

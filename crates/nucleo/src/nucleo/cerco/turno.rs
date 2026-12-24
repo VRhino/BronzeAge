@@ -146,7 +146,10 @@ impl Nucleo {
 
     fn aspirante(&self, c: &Cerco, t: Instante, asalto: Instante) -> Aspirante {
         let peso = self.peso_de(c.atacante, t);
-        let frenado = self.estado.cercos.plazas.get(&c.plaza).and_then(|p| p.descanso).is_some_and(|d| frena_el_descanso(d.hasta, d.peso, peso, asalto, self.estado.desfase_local));
+        let desfase = self.estado.desfase_local;
+        let fila = self.estado.cercos.plazas.get(&c.plaza);
+        let frenado = fila.and_then(|p| p.arrasada_hasta).is_some_and(|h| dia_local(asalto, desfase) < dia_local(h, desfase))
+            || !c.reconquista && fila.and_then(|p| p.descanso).is_some_and(|d| frena_el_descanso(d.hasta, d.peso, peso, asalto, desfase));
         let protegida = self.estado.asentamientos.get(&c.plaza).is_some_and(|a| esta_protegida(a.protegida_hasta, asalto));
         Aspirante {
             cerco: c.id,
@@ -155,6 +158,7 @@ impl Nucleo {
             lazo_roto: self.lazo_roto(c.atacante, c.defensor, t),
             plantado_en: c.plantado_en,
             puede: c.cita.is_none() && c.libre() && !frenado && !protegida,
+            reconquista: c.reconquista,
         }
     }
 

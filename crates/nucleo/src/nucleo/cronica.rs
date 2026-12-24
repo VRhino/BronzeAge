@@ -15,10 +15,9 @@ pub type Responder = Box<dyn FnOnce(pb::Cronica) + Send>;
 const NIVEL_MINIMO_CANTADO: i64 = 3;
 
 impl Nucleo {
-    pub(super) fn cronica(&self, hechos: &[EventoNucleo]) -> Vec<EventoNucleo> {
+    pub(super) fn cronica(&mut self, hechos: &[EventoNucleo]) -> Vec<EventoNucleo> {
         let plaza = |h: &EventoNucleo| h.asentamientos.first().copied();
         let datos = |h: &EventoNucleo, claves: &[&str]| claves.iter().filter_map(|k| h.dato(k)).filter_map(|f| u32::try_from(f).ok()).collect::<Vec<u32>>();
-        let mut cantados = BTreeSet::new();
         let mut entradas = Vec::new();
         for h in hechos {
             let facciones = match h.codigo.as_ref() {
@@ -32,7 +31,7 @@ impl Nucleo {
                 "aedas.canta_descubrimiento" | "aedas.epica_cumplida" => datos(h, &["faccion"]),
                 "asentamiento.ruinas" | "cerco.plantado" | "cerco.turno_cerrado" | "cerco.asalto_convocado" | "cerco.asalto_aplazado" | "cerco.brecha_abierta" | "cerco.eleccion" | "cerco.acabado" => h.facciones.clone(),
                 "asentamiento.nivel_subio" => match h.dato("nivel") {
-                    Some(n) if n >= NIVEL_MINIMO_CANTADO && self.primera_en_llegar(hechos, plaza(h), n) && cantados.insert(n) => h.facciones.clone(),
+                    Some(n) if n >= NIVEL_MINIMO_CANTADO && self.primera_en_llegar(hechos, plaza(h), n) && self.estado.niveles_cantados.insert(n) => h.facciones.clone(),
                     _ => continue,
                 },
                 _ => continue,

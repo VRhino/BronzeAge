@@ -216,6 +216,7 @@ pub struct Reglas {
     pub densidad_bosque_maxima_fundar: Mil,
     pub pendiente_maxima_fundar: Mil,
     pub fraccion_reconstruccion: i64,
+    pub fraccion_reconstruccion_arrasado: i64,
     pub orden: crate::orden::ReglasOrden,
     pub orilla: OrillaRio,
 }
@@ -430,6 +431,7 @@ impl Reglas {
             densidad_bosque_maxima_fundar: mil(num(&fundacion, "densidadBosqueMaximaParaFundar")),
             pendiente_maxima_fundar: mil(num(&fundacion, "pendienteMaximaParaFundar")),
             fraccion_reconstruccion: ppm(num(&b("OCUPACION"), "fraccionCosteReconstruccion")),
+            fraccion_reconstruccion_arrasado: ppm(num(&b("OCUPACION"), "fraccionReconstruccionArrasado")),
             orilla,
             poblacion,
             politicas,

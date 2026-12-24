@@ -789,6 +789,7 @@ pub struct Estado {
     pub residentes_citas: BTreeMap<u64, Instante>,
     pub combate: EstadoCombate,
     pub cercos: EstadoCercos,
+    pub(crate) niveles_cantados: BTreeSet<i64>,
     pub desfase_local: i64,
     pub batallas: EstadoBatallas,
     pub memoria: Memoria,
@@ -844,6 +845,7 @@ impl Estado {
             residentes_citas: BTreeMap::new(),
             combate: EstadoCombate::default(),
             cercos: EstadoCercos::default(),
+            niveles_cantados: BTreeSet::new(),
             desfase_local: 0,
             batallas: EstadoBatallas::default(),
             memoria: Memoria::default(),
@@ -1022,6 +1024,8 @@ impl Estado {
         codec_militar::escribir(&mut w, &self.militar);
         codec_combate::escribir(&mut w, &self.combate);
         codec_cercos::escribir(&mut w, &self.cercos);
+        w.u64(self.niveles_cantados.len() as u64);
+        self.niveles_cantados.iter().for_each(|&n| w.i64(n));
         w.i64(self.desfase_local);
         codec_batallas::escribir(&mut w, &self.batallas);
         memoria::escribir(&mut w, &self.memoria);
@@ -1291,6 +1295,9 @@ impl Estado {
         s.militar = codec_militar::leer(&mut r)?;
         s.combate = codec_combate::leer(&mut r)?;
         s.cercos = codec_cercos::leer(&mut r)?;
+        for _ in 0..r.cuenta()? {
+            s.niveles_cantados.insert(r.i64()?);
+        }
         s.desfase_local = r.i64()?;
         s.batallas = codec_batallas::leer(&mut r)?;
         s.memoria = memoria::leer(&mut r)?;

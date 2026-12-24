@@ -665,7 +665,7 @@ impl Ctx<'_> {
             Cuerpo::ElegirFinDeCerco(o) => {
                 let fin = match o.fin() {
                     pb::FinDeAsalto::FinQuedarsela => FinDeAsalto::Quedarsela,
-                    pb::FinDeAsalto::FinSaquearla => FinDeAsalto::Saquearla,
+                    pb::FinDeAsalto::FinArrasarla => FinDeAsalto::Arrasarla,
                     pb::FinDeAsalto::FinVasalla => FinDeAsalto::Vasalla,
                     pb::FinDeAsalto::FinNoEspecificado => return self.forma("falta qué hacer con la plaza"),
                 };

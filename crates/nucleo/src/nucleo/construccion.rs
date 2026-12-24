@@ -121,7 +121,7 @@ impl MotivoRuina {
 
 fn evento_nucleo(id: u64, t: Instante, punto: Punto, e: &EventoEco, reglas: &asentamiento::Reglas) -> EventoNucleo {
     let (codigo, datos): (&'static str, Vec<(&'static str, i64)>) = match e {
-        EventoEco::EdificioCompletado { id, tipo, nivel } => ("construccion.edificio_completado", vec![("edificio", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("nivel", i64::from(*nivel))]),
+        EventoEco::EdificioCompletado { id, tipo, nivel, .. } => ("construccion.edificio_completado", vec![("edificio", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("nivel", i64::from(*nivel))]),
         EventoEco::EdificioGratuito { id, tipo, nivel } => ("construccion.edificio_gratuito", vec![("edificio", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("nivel", *nivel as i64)]),
         EventoEco::ObraIniciada { id, tipo, completa_en } => ("construccion.obra_iniciada", vec![("edificio", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("completaEn", *completa_en)]),
         EventoEco::MejoraIniciada { id, nivel, completa_en } => ("construccion.mejora_iniciada", vec![("edificio", *id as i64), ("nivel", *nivel as i64), ("completaEn", *completa_en)]),
@@ -455,9 +455,9 @@ impl Nucleo {
         let mut palacio = false;
         for s in sucesos {
             let hecho = match *s {
-                EventoEco::EdificioCompletado { id: e, tipo, .. } => {
+                EventoEco::EdificioCompletado { id: e, tipo, reparado, .. } => {
                     palacio |= tipo == Tipo::Palacio;
-                    Some(tecnologia::epicas::Hecho::obra(id as u32, faccion, e, tipo, None))
+                    (!reparado).then(|| tecnologia::epicas::Hecho::obra(id as u32, faccion, e, tipo, None))
                 }
                 EventoEco::MejoraCompletada { id: e, nivel } => {
                     let tipo = self.estado.asentamientos.get(&id).and_then(|a| a.economia.edificios.iter().find(|x| x.id == e)).map(|x| x.tipo);
@@ -472,13 +472,17 @@ impl Nucleo {
         if palacio {
             self.revisar_residentes(id, t);
         }
+        let record = self.estado.asentamientos.get(&id).map_or(0, |a| a.economia.nivel_record);
         for s in sucesos {
+            if matches!(*s, EventoEco::NivelSubio { nivel } if nivel <= record) {
+                continue;
+            }
             if let &EventoEco::NivelSubio { nivel } = s {
                 let por_nivel = self.estado.reglas.economia.politica.prestigio.ascenso_por_nivel;
                 self.dar_prestigio(t, faccion, por_nivel.saturating_mul(i64::from(nivel)), super::prestigio::motivo::ASCENSO);
             }
             let hecho = match s {
-                EventoEco::EdificioCompletado { .. } => (politica::nivel::Hecho::EdificioCompletado, super::experiencia::motivo::EDIFICIO),
+                EventoEco::EdificioCompletado { reparado: false, .. } => (politica::nivel::Hecho::EdificioCompletado, super::experiencia::motivo::EDIFICIO),
                 &EventoEco::NivelSubio { nivel } => (politica::nivel::Hecho::Ascenso { nivel }, super::experiencia::motivo::ASCENSO),
                 _ => continue,
             };

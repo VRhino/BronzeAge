@@ -72,6 +72,7 @@ impl Nucleo {
             cita: Some(Cita { en, fase: 0, fases: if nivel >= 5 { 2 } else { 1 }, peso: self.peso_de(yo, t) }),
             batalla: None,
             eleccion: None,
+            reconquista: false,
         };
         if let Some(h) = heroes.iter().find(|&&h| !self.cerco_admite(&cerco, h)) {
             return Err(rechazo(rechazos::CERCO_FACCION_AJENA, &format!("el campamento del cerco no admite al héroe {h}")));

@@ -331,6 +331,7 @@ Eventos de la obra: `construccion.recinto_completado` y `construccion.recinto_me
   "fraccionSaqueoPoblacion": 0.25,
   "fraccionEdificiosDanados": 0.25,
   "fraccionCosteReconstruccion": 0.5,
+  "fraccionReconstruccionArrasado": 0.5,
   "fraccionDanoMuralla": 0.3,
   "factorRecaudacion": 0.5,
   "factorCrecimiento": 0.5,

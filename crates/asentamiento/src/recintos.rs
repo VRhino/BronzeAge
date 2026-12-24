@@ -146,6 +146,7 @@ pub struct Recinto {
     pub siguiente_celda_en: Option<Instante>,
     pub comprometido_en: Instante,
     pub completado_en: Option<Instante>,
+    pub arrasado: bool,
 }
 
 impl Recinto {
@@ -239,6 +240,12 @@ pub fn danar_por_conquista(recintos: &mut [Recinto], fraccion: i64) -> bool {
     cambio
 }
 
+pub fn arrasar(recintos: &mut [Recinto]) {
+    for rec in recintos {
+        (rec.avance, rec.mejora, rec.siguiente_celda_en, rec.arrasado) = (-1, None, None, true);
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorRecinto {
     NivelInexistente,
@@ -271,7 +278,7 @@ impl Asentamiento {
     pub fn comprometer_recinto(&mut self, t: Instante, nivel: u8, celdas: Vec<CeldaMuro>, red_de_puertas: Vec<CeldaDeRed>, tras_pieza: u32, ev: &mut Vec<Evento>) -> u32 {
         let id = self.recintos.len() as u32 + 1;
         let (n, puertas) = (celdas.len(), trazado::aberturas(&celdas).len());
-        self.recintos.push(Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance: -1, mejora: None, siguiente_celda_en: None, comprometido_en: t, completado_en: None });
+        self.recintos.push(Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance: -1, mejora: None, siguiente_celda_en: None, comprometido_en: t, completado_en: None, arrasado: false });
         ev.push(Evento::RecintoComprometido { recinto: id, nivel, celdas: n, puertas });
         id
     }
@@ -337,7 +344,9 @@ impl Asentamiento {
         for i in 0..self.recintos.len() {
             let rec = &self.recintos[i];
             let Some((pagado, clase, mejorando)) = rec.siguiente().filter(|_| rec.vence(t)) else { continue };
-            let coste = if mejorando { r.muralla.coste_de_mejora_de_celda(clase, pagado) } else { r.muralla.coste_de_celda(clase, pagado) };
+            let fraccion = if rec.arrasado { r.fraccion_reconstruccion_arrasado } else { UNO };
+            let mut coste = if mejorando { r.muralla.coste_de_mejora_de_celda(clase, pagado) } else { r.muralla.coste_de_celda(clase, pagado) };
+            coste.iter_mut().for_each(|(_, n)| *n = (*n * fraccion + UNO - 1) / UNO);
             let cabe = coste.iter().all(|&(rc, n)| reserva[rc.indice()] <= 0 || self.almacen.cantidad(rc) - n >= reserva[rc.indice()]);
             if !cabe || !self.almacen.pagar(&coste) {
                 continue;
@@ -355,12 +364,12 @@ impl Asentamiento {
                 }
             };
             if levantadas < ultima {
-                let siguiente = t + r.muralla.duracion_de_celda(pagado, factor);
+                let siguiente = t + r.muralla.duracion_de_celda(pagado, por(factor, fraccion));
                 rec.siguiente_celda_en = Some(siguiente);
                 ev.push(Evento::RecintoCelda { recinto: rec.id, levantadas: levantadas as usize + 1, siguiente_en: Some(siguiente) });
                 continue;
             }
-            rec.siguiente_celda_en = None;
+            (rec.siguiente_celda_en, rec.arrasado) = (None, false);
             ev.push(Evento::RecintoCelda { recinto: rec.id, levantadas: levantadas as usize + 1, siguiente_en: None });
             if let Some(m) = rec.mejora.take() {
                 rec.nivel = m.nivel;
@@ -403,7 +412,7 @@ mod pruebas {
     }
 
     fn recinto(id: u32, nivel: u8, celdas: Vec<CeldaMuro>, avance: i32, cerrado: bool) -> Recinto {
-        Recinto { id, nivel, celdas, red_de_puertas: vec![], tras_pieza: 0, avance, mejora: None, siguiente_celda_en: None, comprometido_en: 0, completado_en: cerrado.then_some(1) }
+        Recinto { id, nivel, celdas, red_de_puertas: vec![], tras_pieza: 0, avance, mejora: None, siguiente_celda_en: None, comprometido_en: 0, completado_en: cerrado.then_some(1), arrasado: false }
     }
 
     fn plaza(r: &Reglas, nivel: u32) -> Asentamiento {
@@ -862,5 +871,43 @@ mod pruebas {
         assert_eq!(a[0].muros.len(), 5, "muro y torre ocupan suelo");
         assert_eq!((a[0].completo, a[1].completo), (true, false));
         assert_eq!(a[1].muros.len(), 5, "las celdas sin levantar también ocupan suelo");
+    }
+
+    #[test]
+    fn la_muralla_arrasada_se_vuelve_a_levantar_a_mitad_de_coste_y_de_tiempo_aunque_fuera_por_piezas() {
+        let r = reglas();
+        let mut a = plaza(&r, 5);
+        a.recintos = vec![recinto(1, 1, anillo(4, &[], 0), 3, true), recinto(2, 1, anillo(4, &[], 0), 1, false)];
+        arrasar(&mut a.recintos);
+        assert!(a.recintos.iter().all(|x| x.levantadas() == 0 && x.arrasado));
+        let entera = r.muralla.coste_de_celda(ClaseCelda::Muro, 1);
+        let antes: Vec<_> = entera.iter().map(|&(rc, _)| a.almacen.cantidad(rc)).collect();
+        pasada(&r, &mut a, 0, &[0; N]);
+        for (&(rc, n), antes) in entera.iter().zip(antes) {
+            assert_eq!(antes - a.almacen.cantidad(rc), 2 * ((n + 1) / 2), "una celda a la mitad en cada recinto");
+        }
+        let siguiente = a.recintos[0].siguiente_celda_en.unwrap();
+        assert_eq!(siguiente, a.tiempo_de_celdas(&r, 1, 1) / 2);
+        for k in 1..4 {
+            pasada(&r, &mut a, k * siguiente, &[0; N]);
+        }
+        assert!(a.recintos.iter().all(|x| x.completo() && !x.arrasado));
+    }
+
+    #[test]
+    fn arrasada_no_se_le_cobra_mantenimiento_durante_el_plazo() {
+        let r = reglas();
+        let mut a = Asentamiento::fundar(&r, 0, &[], 0);
+        for rc in crate::recurso::TODOS {
+            a.almacen.poner(rc, 0);
+        }
+        let t = r.mantenimiento.gracia_minutos * base::MS_POR_MINUTO;
+        let lleno = a.medidor.valor;
+        a.sin_cobro_hasta = t + 1;
+        let (mut f, mut s) = (SinMundo, SitiosLibres);
+        a.avanzar_minuto(t, &mut exterior(&r, &mut f, &mut s));
+        assert_eq!(a.medidor.valor, lleno);
+        a.avanzar_minuto(t + base::MS_POR_MINUTO, &mut exterior(&r, &mut f, &mut s));
+        assert!(a.medidor.valor < lleno);
     }
 }

@@ -532,7 +532,7 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     use trazado::{Celda, CeldaMuro, ClaseCelda};
     fn anillo(f: fn(&mut Recinto)) -> Recinto {
         let celdas = [(ClaseCelda::Puerta, 0), (ClaseCelda::Muro, 1), (ClaseCelda::Torre, 2), (ClaseCelda::Muro, 3)].map(|(clase, col)| CeldaMuro { celda: Celda::new(col, -7), clase });
-        let mut r = Recinto { id: 1, nivel: 1, celdas: celdas.to_vec(), red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(3, -2), camino: true }], tras_pieza: 11, avance: 3, mejora: Some(MejoraDeRecinto { nivel: 2, avance: 0 }), siguiente_celda_en: Some(31), comprometido_en: 5, completado_en: Some(9) };
+        let mut r = Recinto { id: 1, nivel: 1, celdas: celdas.to_vec(), red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(3, -2), camino: true }], tras_pieza: 11, avance: 3, mejora: Some(MejoraDeRecinto { nivel: 2, avance: 0 }), siguiente_celda_en: Some(31), comprometido_en: 5, completado_en: Some(9), arrasado: false };
         f(&mut r);
         r
     }

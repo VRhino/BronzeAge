@@ -71,7 +71,7 @@ impl Nucleo {
         let Some(fila) = self.estado.cercos.plazas.get_mut(&plaza) else { return };
         let (cerradas, abiertas): (Vec<Brecha>, Vec<Brecha>) = fila.brechas.iter().partition(|b| b.cierra_en.is_some_and(|en| t >= en));
         fila.brechas = abiertas;
-        if fila.brechas.is_empty() && fila.descanso.is_none() && fila.ultima_brecha_en.is_none_or(|u| t >= u + cada) {
+        if fila.brechas.is_empty() && fila.descanso.is_none() && fila.arrasada_hasta.is_none() && fila.reconquista.is_none() && fila.ultima_brecha_en.is_none_or(|u| t >= u + cada) {
             self.estado.cercos.plazas.remove(&plaza);
         }
         for b in cerradas {
