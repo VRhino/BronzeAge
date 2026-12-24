@@ -431,6 +431,7 @@ message FichaDeHeroe {
   string nombre = 2;
   uint32 nivel = 3;
   string faccion_nombre = 4;
+  string clase = 5;            // el `class_definition_id` de su arma (2026-12-24), solo si es amigo de quien la pide; si no, vacío
 }
 
 // Bajada: qué amigos están conectados (con una sesión de héroe abierta). Al entrar llega la lista entera en `conectados`; después, solo los cambios.

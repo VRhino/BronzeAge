@@ -188,7 +188,7 @@ checksum = "a6ef517f0926dd24a1582492c791b6a4818a4d94e789a334894aa15b0d12f55c"
 
 [[package]]
 name = "contrato"
-version = "0.84.0"
+version = "0.85.0"
 dependencies = [
  "prost",
  "prost-build",
@@ -587,7 +587,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.135.0"
+version = "0.136.0"
 dependencies = [
  "asentamiento",
  "base",
@@ -999,7 +999,7 @@ dependencies = [
 
 [[package]]
 name = "servidor"
-version = "0.16.0"
+version = "0.17.0"
 dependencies = [
  "base",
  "contrato",

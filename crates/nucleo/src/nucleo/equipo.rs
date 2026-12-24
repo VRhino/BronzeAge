@@ -36,8 +36,12 @@ impl Nucleo {
         match &p.comando {
             Comando::EquiparObjeto { heroe, casilla } => {
                 self.exigir_lugar_de_equipar(p, *heroe)?;
-                let h = &mut self.heroe_mut(*heroe).heroe;
-                h.equipo.equipar(&mut h.mochila, &mr.objetos, *casilla).map_err(|e| rechazo(rechazo_de_equipo(e)))?;
+                let h = self.heroe_mut(*heroe);
+                let clase = h.heroe.clase(&mr).to_owned();
+                h.heroe.equipo.equipar(&mut h.heroe.mochila, &mr.objetos, *casilla).map_err(|e| rechazo(rechazo_de_equipo(e)))?;
+                if let Some(f) = h.faccion.filter(|_| h.heroe.clase(&mr) != clase) {
+                    self.tr.tocar(Clase::Faccion, u64::from(f));
+                }
                 self.tocar_tablon_de(*heroe);
                 self.emitir_propio(t, "heroe.equipo_cambiado", vec![], vec![("heroe", *heroe as i64)]);
             }
@@ -169,6 +173,26 @@ mod pruebas {
         heroe(&mut n).mochila = Inventario::vacio(0);
         assert_eq!(orden(&mut n, quitar(Hueco::Montura)), Err(rechazos::MOCHILA_LLENA));
         assert!(heroe(&mut n).equipo.montura.is_some());
+    }
+
+    #[test]
+    fn cambiar_a_un_arma_de_otra_clase_llega_a_su_faccion_y_a_su_grupo() {
+        let mut n = nucleo(&["dagas_cobre", "casco_ligera_cobre"]);
+        let r = n.aplicar_en(0, Peticion::nueva("admin", "f", Comando::FijarFaccionDeHeroe { heroe: HEROE, faccion: Some(1) }).de_admin());
+        assert!(r.aceptada(), "{r:?}");
+        n.estado.grupos.grupos.insert(3, crate::grupos::Grupo { id: 3, jefe: HEROE, miembros: vec![HEROE] });
+        let clases = |n: &Nucleo| {
+            use crate::proyeccion::propios::{faccion, proyectar, Espectador};
+            let Some(contrato::v1::entidad::Cuerpo::Grupo(g)) = proyectar(n, Espectador::Heroe(Some(HEROE)), Clase::Grupo, 3).existen.into_iter().next().map(|x| x.2) else { panic!("sin grupo") };
+            [faccion(n, 1).miembros[0].clase.clone(), g.miembros[0].clase.clone()]
+        };
+        assert_eq!(clases(&n), ["espada_escudo_mediano"; 2]);
+        assert_eq!(orden(&mut n, equipar(0)), Ok(()));
+        assert_eq!(clases(&n), ["dagas"; 2]);
+        let v = n.estado.version;
+        assert_eq!((n.version_de(Clase::Faccion, 1), n.version_de(Clase::Grupo, 3)), (v, v));
+        assert_eq!(orden(&mut n, equipar(1)), Ok(()));
+        assert_eq!(n.version_de(Clase::Faccion, 1), v, "un casco no cambia la clase");
     }
 
     #[test]

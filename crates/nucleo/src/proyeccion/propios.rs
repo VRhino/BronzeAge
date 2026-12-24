@@ -261,6 +261,7 @@ fn grupo(n: &Nucleo, g: &crate::grupos::Grupo, quien: Espectador) -> pb::Grupo {
             plaza_id: plaza,
             batalla_id: n.batallas().find(|b| b.activa(n.ahora()) && b.participante(h.heroe.id).is_some() && !b.salio(h.heroe.id)).map(|b| n.uuid_de_batalla(b.id)),
             mercenarios: n.sequito_de(h.heroe.id).into_iter().filter_map(|m| mercenarios::del_miembro(n, m)).collect(),
+            clase: h.heroe.clase(&e.reglas.economia.militar).to_owned(),
         }
     });
     let es_el_jefe = quien == Espectador::Heroe(Some(g.jefe));
@@ -852,7 +853,7 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         informes_region: informes_de_region(n, f),
         acuerdos_comerciales: e.politica.relaciones.acuerdos_de(f).map(|(con, desde)| pb::AcuerdoComercial { faccion_id: ids::faccion(con), desde_ms: desde }).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Faccion(f)),
-        miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()), rango: x.rango(m.heroe).map(|r| r.nombre().to_owned()) }).collect(),
+        miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()), rango: x.rango(m.heroe).map(|r| r.nombre().to_owned()), clase: m.clase }).collect(),
         tablon: tablon(n, crate::misiones::Dueno::Faccion(f)),
         puerta: x.admision.nombre().to_owned(),
         busca: x.busca.clone(),
