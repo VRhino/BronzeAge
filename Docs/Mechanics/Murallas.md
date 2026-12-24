@@ -215,7 +215,7 @@ y un recinto en reparación paga las celdas que quedan en pie. Se **suma** al co
 
 ### 9.5 Colocación de edificios
 
-Los recintos influyen en dónde caen los edificios: muro y torre ocupan suelo, y con un recinto exterior completo los urbanos se colocan primero intramuros ([`Trazado_Urbano.md`](Trazado_Urbano.md) §6.6).
+Los recintos influyen en dónde caen los edificios: muro y torre ocupan suelo, delante de cada puerta queda una explanada de 5 × 5 celdas sin edificios ([`Trazado_Urbano.md`](Trazado_Urbano.md) §4), y con un recinto exterior completo los urbanos se colocan primero intramuros ([`Trazado_Urbano.md`](Trazado_Urbano.md) §6.6).
 
 ### 9.6 Daño por conquista
 

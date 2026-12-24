@@ -344,3 +344,35 @@ fn ampliar_la_muralla_no_deja_edificios_sin_calle() {
     s.c.set_recintos(vec![primero, Recinto::desde_celdas(&fuera.celdas, &fuera.red_de_puertas, fuera.tras_pieza, false)]);
     assert_eq!(sin_frente(&s.c), Vec::<u32>::new());
 }
+
+#[test]
+fn nada_nuevo_se_construye_en_la_explanada_de_una_puerta() {
+    let (mut nuevas, mut pisadas, mut con_calle) = (0, 0, 0);
+    for k in 0..12u64 {
+        let mut s = ciudad_de(1000 + k, Perfil::TODOS[k as usize % 4], 30 + 4 * k as usize);
+        let Ok(t) = trazar_recinto(&s.c, &P, 2) else { continue };
+        let fuera = alcanzables_desde_fuera(&celdas_de(&t));
+        let puertas: Vec<Celda> = t.celdas.iter().filter(|c| c.clase == ClaseCelda::Puerta).map(|c| c.celda).collect();
+        let mut explanada = HashSet::new();
+        for p in &puertas {
+            for (dc, dr) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
+                if fuera.contains(&Celda::new(p.col + dc, p.row + dr)) {
+                    explanada.extend((1..=5).flat_map(|k| (-2..=2).map(move |l| Celda::new(p.col + dc * k + dr * l, p.row + dr * k + dc * l))).filter(|c| fuera.contains(c)));
+                }
+            }
+        }
+        s.c.set_recintos(vec![Recinto::desde_celdas(&t.celdas, &t.red_de_puertas, t.tras_pieza, false)]);
+        let antes = s.c.piezas().len();
+        for i in 0..60 {
+            s.construir([T_VIVIENDA, T_ALMACEN, T_VIVIENDA, T_FUNDICION, T_BARRACON, T_GRANJA, T_PUESTO][i % 7]);
+        }
+        nuevas += s.c.piezas().len() - antes;
+        pisadas += s.c.piezas()[antes..].iter().filter(|p| p.rect.celdas().any(|c| explanada.contains(&c))).count();
+        con_calle += explanada.iter().filter(|&&c| s.c.es_calle(c) || s.c.es_camino(c)).count();
+        verificar(&s.c, s.radio());
+        assert_eq!(sin_frente(&s.c), Vec::<u32>::new(), "ciudad {k}");
+    }
+    assert_eq!(pisadas, 0, "de {nuevas} edificios nuevos");
+    assert!(nuevas > 400, "la ciudad sigue creciendo: {nuevas}");
+    assert!(con_calle > 0, "las calles y los caminos sí cruzan la explanada");
+}

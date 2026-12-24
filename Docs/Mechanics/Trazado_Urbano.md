@@ -280,6 +280,8 @@ Las sales de texto que se hashean (con `${id}` = id del asentamiento):
 2. una celda de **calle** o de **camino** de la red,
 3. una celda de **muro o torre** de cualquier recinto, **levantada o no** (basta con que el recinto esté comprometido). Las **puertas no ocupan**: son transitables.
 
+**La explanada de las puertas** (decisión del autor, 2026-12-24): delante de cada celda de puerta de cualquier recinto comprometido, por el lado de fuera, un cuadrado de `EXPLANADA_DE_PUERTA` (5) celdas de lado (68 × 68 m) centrado en ella. No cuenta como ocupada, así que calles y caminos la cruzan, pero **ningún edificio se coloca en ella**, tampoco las granjas, las anclas ni el que se muda al crecer (`rect_libre`). Lo que ya estaba construido al trazar la muralla se queda. Es una constante de `crates/trazado/src/tipos.rs`; no cambia cómo se rehace una ciudad guardada, así que no sube `LAYOUT_VERSION`.
+
 Hay una sola definición a propósito: tener dos (una para anclas, otra para la colocación real) ya causó un bloqueo en el que la ciudad dejó de construir viviendas para siempre.
 
 ## 5. La red de calles
@@ -580,6 +582,7 @@ La clave es el contenido exacto, no un hash: una colisión daría una red equivo
 | Invariante | Dónde se vigila |
 |---|---|
 | Un edificio nunca ocupa una celda de otro, de calle, de camino ni de muro/torre | `ocupadasConRed` + `candidatosLibres` |
+| Nada nuevo se construye en la explanada de una puerta, y la ciudad sigue conectada y con salida | `crates/trazado/tests/muralla.rs` (`nada_nuevo_se_construye_en_la_explanada_de_una_puerta`) |
 | Todo sitio válido tiene salida a la red dentro del cap (gate duro) | `escalaRejilla.test.ts`, `trazado*.test.ts` |
 | La red es un único componente conexo (sin islas de calle) | `añadirConectadas`; tests de conectividad |
 | Mismo input → misma red y mismo orden de sitios | caché y tests de determinismo |

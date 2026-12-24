@@ -61,13 +61,14 @@ pub(crate) fn en_ventana(r: &Rect, margen: i32) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Suelo {
     pub ocup: Vec<bool>,
+    pub explanada: Vec<bool>,
     pub red: Vec<u8>,
     pub red_celdas: Vec<u32>,
 }
 
 impl Suelo {
     fn nuevo() -> Self {
-        Self { ocup: vec![false; CELDAS], red: vec![0; CELDAS], red_celdas: Vec::new() }
+        Self { ocup: vec![false; CELDAS], explanada: vec![false; CELDAS], red: vec![0; CELDAS], red_celdas: Vec::new() }
     }
     pub fn libre_i(&self, i: usize) -> bool {
         !self.ocup[i] && self.red[i] == 0
@@ -76,7 +77,7 @@ impl Suelo {
         idx(c).is_some_and(|i| self.libre_i(i))
     }
     pub fn rect_libre(&self, r: &Rect) -> bool {
-        en_ventana(r, 0) && r.celdas().all(|c| self.libre_i(idx(c).unwrap()))
+        en_ventana(r, 0) && r.celdas().filter_map(idx).all(|i| self.libre_i(i) && !self.explanada[i])
     }
     pub fn es_red(&self, c: Celda) -> bool {
         idx(c).is_some_and(|i| self.red[i] != 0)
@@ -338,6 +339,9 @@ impl Ciudad {
                 }
             }
         }
+        for i in self.explanadas() {
+            self.suelo.explanada[i] = true;
+        }
         for p in &self.piezas {
             for c in p.rect.celdas() {
                 if let Some(i) = idx(c) {
@@ -461,7 +465,10 @@ impl Ciudad {
     }
 
     pub(crate) fn interior_de_recinto(&self) -> Option<Vec<bool>> {
-        let recinto = self.recintos.iter().rev().find(|r| r.completo)?;
+        self.interior_de(self.recintos.iter().rev().find(|r| r.completo)?)
+    }
+
+    fn interior_de(&self, recinto: &Recinto) -> Option<Vec<bool>> {
         let cu = self.centro()?.rect;
         let mut anillo = vec![false; CELDAS];
         for c in recinto.muros.iter().chain(&recinto.puertas) {
@@ -471,6 +478,24 @@ impl Ciudad {
         }
         let inicio = idx(Celda::new(cu.col, cu.row))?;
         (!anillo[inicio]).then(|| inundar([inicio], |i| !anillo[i]))
+    }
+
+    fn explanadas(&self) -> Vec<usize> {
+        let medio = EXPLANADA_DE_PUERTA / 2;
+        let mut celdas = Vec::new();
+        for r in &self.recintos {
+            let Some(dentro) = self.interior_de(r) else { continue };
+            let fuera = |c: Celda| idx(c).filter(|&i| !dentro[i] && !r.muros.contains(&c) && !r.puertas.contains(&c));
+            for p in &r.puertas {
+                for (dc, dr) in [(0, -1), (1, 0), (0, 1), (-1, 0)] {
+                    if fuera(Celda::new(p.col + dc, p.row + dr)).is_some() {
+                        let banda = (1..=EXPLANADA_DE_PUERTA).flat_map(|k| (-medio..=medio).map(move |l| Celda::new(p.col + dc * k + dr * l, p.row + dr * k + dc * l)));
+                        celdas.extend(banda.filter_map(fuera));
+                    }
+                }
+            }
+        }
+        celdas
     }
 }
 

@@ -68,6 +68,7 @@ impl Perfil {
 }
 
 pub const LAYOUT_VERSION: u32 = 7;
+pub const EXPLANADA_DE_PUERTA: i32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Parametros {
