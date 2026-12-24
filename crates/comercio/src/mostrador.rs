@@ -113,6 +113,22 @@ pub fn comerciar_a_cambio(
     servir_a_cambio(r, venta, compra, plaza, carro, pedida, c.misma_faccion, c.factor_comision_externa)
 }
 
+fn ultima(desde: Mil, hasta: Mil, vale: impl Fn(Mil) -> bool) -> Mil {
+    if hasta <= desde || vale(hasta) {
+        return hasta;
+    }
+    let (mut si, mut no) = (desde, hasta);
+    while no - si > 1 {
+        let medio = si + (no - si) / 2;
+        if vale(medio) {
+            si = medio;
+        } else {
+            no = medio;
+        }
+    }
+    si
+}
+
 #[allow(clippy::too_many_arguments)]
 fn servir_a_cambio(
     r: &Reglas,
@@ -140,17 +156,22 @@ fn servir_a_cambio(
     let oro_de = |q: Mil, dado: Mil| entero_arriba(por_arriba((q - cubre(dado)).max(0), neto_venta));
     let tope_dado = entero(carro.recurso.min(compra.pendiente()).min(plaza.espacio(compra.recurso)).max(0));
     let dado_para = |q: Mil| entero_arriba(Mil::try_from((i128::from(q) * i128::from(pv) + i128::from(neto_compra) - 1) / i128::from(neto_compra)).unwrap_or(Mil::MAX).min(Mil::MAX - UNIDAD)).min(tope_dado);
+    let limite_oro = carro.oro.min(plaza.espacio(Recurso::Oro));
     let cabe = |q: Mil| {
         let dado = dado_para(q);
         let oro = oro_de(q, dado);
         let pagado = if carro.oro_ocupa { oro } else { 0 };
-        dado > 0 && oro <= carro.oro.min(plaza.espacio(Recurso::Oro)) && q - dado - pagado <= carro.espacio.max(0)
+        dado > 0 && oro <= limite_oro && q - dado - pagado <= carro.espacio.max(0)
     };
-    let mut q = entero(pedida.min(venta.pendiente()).min(venta.apartado));
-    while q > 0 && !cabe(q) {
-        q -= UNIDAD;
+    let pedibles = entero(pedida.min(venta.pendiente()).min(venta.apartado)).max(0) / UNIDAD;
+    let con_oro = ultima(0, pedibles, |n| oro_de(n * UNIDAD, dado_para(n * UNIDAD)) <= limite_oro);
+    let cubierta = cubre(tope_dado) / UNIDAD;
+    let mut n = ultima(cubierta, con_oro, |n| cabe(n * UNIDAD));
+    if n <= cubierta {
+        n = ultima(0, con_oro.min(cubierta), |n| cabe(n * UNIDAD));
     }
-    if q <= 0 {
+    let q = n * UNIDAD;
+    if q <= 0 || !cabe(q) {
         return Err(ErrorMostrador::NadaQueServir);
     }
     let dado = dado_para(q);
@@ -397,6 +418,60 @@ mod pruebas {
 
     fn carro(oro: Mil, recurso: Mil, espacio: Mil) -> Carro {
         Carro { oro, oro_ocupa: true, recurso, espacio }
+    }
+
+    fn de_uno_en_uno(r: &Reglas, venta: &OrdenMercado, compra: &OrdenMercado, plaza: &Almacen, carro: &Carro, pedida: Mil, misma: bool) -> Option<(Mil, Mil, Mil)> {
+        let tasa = tasa(&r.comision, misma, UNO);
+        let (pv, pc) = (venta.precio_unitario, compra.precio_unitario);
+        let (neto_venta, neto_compra) = (por(pv, UNO + tasa), por(pc, UNO - tasa));
+        let tope = entero(carro.recurso.min(compra.pendiente()).min(plaza.espacio(compra.recurso)).max(0));
+        let mut q = entero(pedida.min(venta.pendiente()).min(venta.apartado));
+        while q > 0 {
+            let dado = entero_arriba(((q as i128 * pv as i128 + neto_compra as i128 - 1) / neto_compra as i128) as Mil).min(tope);
+            let cubre = entero((dado as i128 * neto_compra as i128 / pv as i128) as Mil);
+            let oro = entero_arriba(por_arriba((q - cubre).max(0), neto_venta));
+            let pagado = if carro.oro_ocupa { oro } else { 0 };
+            if dado > 0 && oro <= carro.oro.min(plaza.espacio(Recurso::Oro)) && q - dado - pagado <= carro.espacio.max(0) {
+                return Some((q, dado, oro));
+            }
+            q -= UNIDAD;
+        }
+        None
+    }
+
+    #[test]
+    fn el_recorte_del_pago_con_ordenes_es_el_mismo_que_de_uno_en_uno() {
+        let r = reglas();
+        let mut azar = base::Rng::nuevo(7);
+        let mut hasta = |n: u64| azar.por_debajo(n) as i64;
+        let (mut servidos, mut sin_nada, mut recortados) = (0, 0, 0);
+        for caso in 0..5_000 {
+            let mut venta = OrdenMercado::colocar(&r.mercado, 1, PLAZA, TipoOrden::Venta, Recurso::Madera, 400 * UNIDAD, Some(1 + hasta(4_000_000)), 0, 0, true, true, Mil::MAX, Mil::MAX, false, None).unwrap();
+            let mut compra = OrdenMercado::colocar(&r.mercado, 2, PLAZA, TipoOrden::Compra, Recurso::Piedra, 400 * UNIDAD, Some(1 + hasta(4_000_000)), 0, 0, true, true, 0, Mil::MAX, true, None).unwrap();
+            venta.apartado = hasta(401) * UNIDAD;
+            compra.cantidad_cumplida = hasta(400) * UNIDAD;
+            let mut plaza = almacen(0, 10_000_000 - hasta(1_500) * UNIDAD);
+            plaza.poner(Recurso::Piedra, 10_000_000 - hasta(600) * UNIDAD);
+            let mut c = carro(hasta(1_200) * UNIDAD, hasta(600 * UNIDAD as u64), hasta(300 * UNIDAD as u64));
+            c.oro_ocupa = hasta(2) == 0;
+            let pedida = 1 + hasta(500 * UNIDAD as u64);
+            let misma = hasta(2) == 0;
+            let esperado = de_uno_en_uno(&r, &venta, &compra, &plaza, &c, pedida, misma);
+            let salido = servir_a_cambio(&r, &mut venta.clone(), &mut compra, &mut plaza, &c, pedida, misma, UNO);
+            match esperado {
+                Some((q, dado, oro)) => {
+                    let (v, p) = salido.unwrap_or_else(|e| panic!("caso {caso}: {e:?}, se esperaba {q}"));
+                    assert_eq!((v.cantidad, p.cantidad, v.oro_movido), (q, dado, oro), "caso {caso}");
+                    servidos += 1;
+                    recortados += i32::from(q < entero(pedida.min(venta.pendiente()).min(venta.apartado)));
+                }
+                None => {
+                    assert_eq!(salido.unwrap_err(), ErrorMostrador::NadaQueServir, "caso {caso}");
+                    sin_nada += 1;
+                }
+            }
+        }
+        assert!(servidos > 1_000 && sin_nada > 30 && recortados > 500, "{servidos} {sin_nada} {recortados}");
     }
 
     fn oro_total(plaza: &Almacen, carro_oro: Mil, s: Option<&Servido>) -> Mil {

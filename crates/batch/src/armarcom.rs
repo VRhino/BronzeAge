@@ -204,7 +204,7 @@ fn reputacion(x: &Entrada) -> Vec<Metrica> {
         metrica("rep_min_alcanzada", "Reputación más baja alcanzada por una Facción", "puntos", min(-39.9), todas.iter().copied().reduce(f64::min), "Comercio_Caravanas §4.6 (umbral bajo: −40)", "Por encima del umbral que activa el recargo de la comisión."),
         metrica("rep_mediana_final", "Reputación mediana de las Facciones con dato al final", "puntos", INFO, mediana(&finales.iter().copied().filter(|&v| v != 0.0).collect::<Vec<_>>()), "Comercio_Caravanas §4.6", "Sin contar las Facciones a 0."),
         metrica("rep_positivas_final_pct", "Facciones con reputación positiva al final", "%", INFO, pct(positivas, finales.len()), "Doc 2.7 (decae lentamente)", "Con la reputación decayendo hacia 0, solo queda positiva la que comerció hace poco."),
-        metrica("rep_vida_de_un_trueque_dias", "Días que tarda en borrarse el bonus de un primer trato", "días", INFO, (r.decaimiento_por_minuto > 0).then(|| r.bonus_primer_trato_del_dia as f64 / r.decaimiento_por_minuto as f64 / 1440.0), "Comercio_Caravanas §4.6 (decaimiento)", "Bonus entre decaimiento: lo que dura un primer trato si no se suma otro."),
+        metrica("rep_vida_de_un_trato_dias", "Días que tarda en borrarse el bonus de un primer trato", "días", INFO, (r.decaimiento_por_minuto > 0).then(|| r.bonus_primer_trato_del_dia as f64 / r.decaimiento_por_minuto as f64 / 1440.0), "Comercio_Caravanas §4.6 (decaimiento)", "Bonus entre decaimiento: lo que dura un primer trato si no se suma otro."),
     ]
 }
 
