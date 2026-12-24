@@ -1,4 +1,3 @@
-use crate::zona::Disco;
 use base::{Mil, Punto};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -50,7 +49,7 @@ pub struct DistanciasDeFundacion {
     pub distancia_nodo: Mil,
 }
 
-pub fn validar(p: Punto, terreno: Terreno, plazas: &[Disco], campamentos: impl IntoIterator<Item = Punto>, nodos: impl IntoIterator<Item = Punto>, d: &DistanciasDeFundacion) -> Result<(), Motivo> {
+pub fn validar(p: Punto, terreno: Terreno, con_dueno: bool, plazas: &[Punto], campamentos: impl IntoIterator<Item = Punto>, nodos: impl IntoIterator<Item = Punto>, d: &DistanciasDeFundacion) -> Result<(), Motivo> {
     match terreno {
         Terreno::FueraDelMapa => return Err(Motivo::FueraDelMapa),
         Terreno::Agua => return Err(Motivo::SobreAgua),
@@ -60,10 +59,10 @@ pub fn validar(p: Punto, terreno: Terreno, plazas: &[Disco], campamentos: impl I
         Terreno::JuntoAlRio => return Err(Motivo::JuntoAlRio),
         Terreno::Firme => {}
     }
-    if plazas.iter().any(|a| a.contiene(p)) {
+    if con_dueno {
         return Err(Motivo::DentroDeZona);
     }
-    if plazas.iter().any(|a| p.dist2(a.centro) < (d.separacion_plazas as i128).pow(2)) {
+    if plazas.iter().any(|&a| p.dist2(a) < (d.separacion_plazas as i128).pow(2)) {
         return Err(Motivo::CercaDePlaza);
     }
     if campamentos.into_iter().any(|c| p.dist2(c) < (d.exclusion_campamento as i128).pow(2)) {
@@ -96,46 +95,36 @@ mod pruebas {
 
     const D: DistanciasDeFundacion = DistanciasDeFundacion { separacion_plazas: 30_000, exclusion_campamento: 20_000, distancia_nodo: 12_000 };
 
-    fn plaza(x: Mil, y: Mil, r: Mil, f: u32) -> Disco {
-        Disco { centro: Punto::new(x, y), radio: r, faccion: f }
-    }
-
     #[test]
     fn terreno_y_mapa() {
         let p = Punto::new(500_000, 500_000);
         for (t, m) in [(Terreno::FueraDelMapa, Motivo::FueraDelMapa), (Terreno::Agua, Motivo::SobreAgua), (Terreno::Empinado, Motivo::Empinado), (Terreno::NoTransitable, Motivo::NoTransitable), (Terreno::BosqueDenso, Motivo::BosqueDenso), (Terreno::JuntoAlRio, Motivo::JuntoAlRio)] {
-            assert_eq!(validar(p, t, &[], [], [], &D), Err(m));
+            assert_eq!(validar(p, t, false, &[], [], [], &D), Err(m));
         }
-        assert_eq!(validar(p, Terreno::Firme, &[], [], [], &D), Ok(()));
+        assert_eq!(validar(p, Terreno::Firme, false, &[], [], [], &D), Ok(()));
     }
 
     #[test]
     fn zona_y_separacion() {
-        let plazas = [plaza(0, 0, 10_000, 1)];
-        assert_eq!(validar(Punto::new(10_000, 0), Terreno::Firme, &plazas, [], [], &D), Err(Motivo::DentroDeZona));
-        assert_eq!(validar(Punto::new(20_000, 0), Terreno::Firme, &plazas, [], [], &D), Err(Motivo::CercaDePlaza));
-        assert_eq!(validar(Punto::new(30_000, 0), Terreno::Firme, &plazas, [], [], &D), Ok(()));
-    }
-
-    #[test]
-    fn donde_el_rival_recorta_sigue_siendo_dentro_de_zona() {
-        let plazas = [plaza(0, 0, 30_000, 1), plaza(40_000, 0, 30_000, 2)];
-        assert_eq!(validar(Punto::new(25_000, 0), Terreno::Firme, &plazas, [], [], &D), Err(Motivo::DentroDeZona));
+        let plazas = [Punto::new(0, 0)];
+        assert_eq!(validar(Punto::new(10_000, 0), Terreno::Firme, true, &plazas, [], [], &D), Err(Motivo::DentroDeZona));
+        assert_eq!(validar(Punto::new(20_000, 0), Terreno::Firme, false, &plazas, [], [], &D), Err(Motivo::CercaDePlaza));
+        assert_eq!(validar(Punto::new(30_000, 0), Terreno::Firme, false, &plazas, [], [], &D), Ok(()));
     }
 
     #[test]
     fn campamentos_a_veinte() {
         let c = [Punto::new(0, 0)];
-        assert_eq!(validar(Punto::new(19_999, 0), Terreno::Firme, &[], c, [], &D), Err(Motivo::CercaDeCampamento));
-        assert_eq!(validar(Punto::new(20_000, 0), Terreno::Firme, &[], c, [], &D), Ok(()));
+        assert_eq!(validar(Punto::new(19_999, 0), Terreno::Firme, false, &[], c, [], &D), Err(Motivo::CercaDeCampamento));
+        assert_eq!(validar(Punto::new(20_000, 0), Terreno::Firme, false, &[], c, [], &D), Ok(()));
     }
 
     #[test]
     fn ningun_nodo_a_menos_de_doce() {
         let n = [Punto::new(0, 0), Punto::new(500_000, 0)];
-        assert_eq!(validar(Punto::new(0, 11_999), Terreno::Firme, &[], [], n, &D), Err(Motivo::CercaDeNodo));
-        assert_eq!(validar(Punto::new(0, 12_000), Terreno::Firme, &[], [], n, &D), Ok(()));
-        assert_eq!(validar(Punto::new(0, 0), Terreno::Firme, &[], [Punto::new(0, 0)], n, &D), Err(Motivo::CercaDeCampamento));
+        assert_eq!(validar(Punto::new(0, 11_999), Terreno::Firme, false, &[], [], n, &D), Err(Motivo::CercaDeNodo));
+        assert_eq!(validar(Punto::new(0, 12_000), Terreno::Firme, false, &[], [], n, &D), Ok(()));
+        assert_eq!(validar(Punto::new(0, 0), Terreno::Firme, false, &[], [Punto::new(0, 0)], n, &D), Err(Motivo::CercaDeCampamento));
     }
 
     #[test]

@@ -53,7 +53,12 @@ fn frontera(m: &M, invertir: bool) -> (Escenario, u64, Punto, i64, i64) {
         }
         assert_eq!(e.n.radio_zona(id), Some(50000));
     }
-    (e, b, medio, dx, dy)
+    let linea = (0..1000)
+        .map(|i| Punto::new(p.x + i * 100 * dx, p.y + i * 100 * dy))
+        .find(|&q| e.n.faccion_del_suelo(&[q])[0] != Some(1))
+        .expect("la tierra de la primera acaba antes de la segunda");
+    assert!(linea.dist(medio) < p.dist(medio));
+    (e, b, linea, dx, dy)
 }
 
 #[test]
@@ -63,9 +68,9 @@ fn ter_01_03_mismo_suelo_al_invertir_las_altas() {
     let medir = |invertir| {
         let (e, b, p, dx, dy) = frontera(m, invertir);
         let suelo = e.n.faccion_del_suelo(&[
-            Punto::new(p.x - dx, p.y - dy),
+            Punto::new(p.x - 1000 * dx, p.y - 1000 * dy),
             p,
-            Punto::new(p.x + dx, p.y + dy),
+            Punto::new(p.x + 1000 * dx, p.y + 1000 * dy),
         ]);
         println!(
             "a={} b={b} centro={p:?} suelo={suelo:?} zonas={:?}",
@@ -78,7 +83,7 @@ fn ter_01_03_mismo_suelo_al_invertir_las_altas() {
     let primero = medir(false);
     let segundo = medir(true);
     assert_eq!(primero.0, segundo.0);
-    assert_eq!((primero.1, segundo.1), (None, None));
+    assert_eq!(primero.1, segundo.1, "la línea no depende del orden de las altas");
 }
 
 #[test]

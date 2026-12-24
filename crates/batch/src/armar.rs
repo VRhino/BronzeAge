@@ -234,7 +234,7 @@ fn fronteras(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     vec![
         metrica("contactos_media", "Contactos de frontera por plaza (media)", "contactos", INFO, media, "Doc 1.2 (fronteras duras)", "Cada par de plazas de Facciones distintas cuyas zonas se han tocado cuenta un contacto en cada una (informativa). Con techos de zona de 10 y 15 u (niveles 1 y 2) y plazas a 30 u o más no hay contactos: hacen falta plazas de nivel 3."),
         metrica("contactos_max", "Contactos de frontera por plaza (máximo)", "contactos", INFO, Some(maximo as f64), "Doc 1.2", "La plaza con más vecinas de otra Facción en contacto (informativa)."),
-        metrica("area_perdida", "Área de la zona perdida por recortes (media)", "%", max(25.0), perdida, "Doc 1.2 (las zonas no se estrangulan)", "Área de la zona real (`lazos_zona`, huecos descontados) frente al polígono de 48 lados de su radio sin recortar, media sobre todas las plazas al final. Sin contactos (ver «Contactos de frontera») no hay recortes y la métrica sale en verde sin haberse puesto a prueba."),
+        metrica("area_perdida", "Área de la zona perdida por recortes (media)", "%", max(25.0), perdida, "Doc 1.2 (las zonas no se estrangulan)", "Área de la zona real (`lazos_zona`, huecos descontados) frente al círculo de su radio, media sobre todas las plazas al final. Sin contactos (ver «Contactos de frontera») no hay recortes y la métrica sale en verde sin haberse puesto a prueba."),
         metrica("area_perdida_max", "Área de la zona perdida por recortes (máxima)", "%", INFO, perdida_max, "Doc 1.2", "La plaza más recortada (informativa)."),
     ]
 }

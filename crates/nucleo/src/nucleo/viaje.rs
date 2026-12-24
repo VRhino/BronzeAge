@@ -17,7 +17,6 @@ use comercio::total;
 use militar::{sumar, Carga as Mercancia};
 use rutas::{a_plan_por_minuto, clave_arista, Atraccion, Camino};
 use std::collections::{BTreeSet, HashMap};
-use territorio::Disco;
 
 const MAX_CAMINOS_EN_MEMORIA: usize = 4096;
 
@@ -74,8 +73,7 @@ impl Nucleo {
     }
 
     pub fn camino_compartido_abierto(&self) -> bool {
-        let discos: Vec<Disco> = self.discos().into_iter().map(|(_, d)| d).collect();
-        comercio::red_caminos::camino_compartido_abierto(self.rutas_vigentes(), &self.estado.reglas.economia.comercio.red, &|p| discos.iter().any(|d| territorio::en_zona(p, d, discos.iter())))
+        comercio::red_caminos::camino_compartido_abierto(self.rutas_vigentes(), &self.estado.reglas.economia.comercio.red, &|p| self.tierra.dueno_de(p).is_some())
     }
 
     pub(super) fn militar_de(&self, faccion: Option<u32>) -> militar::Reglas {
@@ -167,9 +165,7 @@ impl Nucleo {
             return None;
         }
         let atraccion = self.atraccion_de_red(t);
-        let todos: Vec<(u64, Disco)> = self.discos();
-        let mut pendientes: Vec<(u64, Disco)> = todos.iter().copied().filter(|&(id, d)| id != origen && id != destino && d.faccion != faccion).collect();
-        let discos: Vec<Disco> = todos.iter().map(|&(_, d)| d).collect();
+        let mut pendientes: Vec<(u64, Punto)> = self.estado.asentamientos.values().filter(|a| a.id != origen && a.id != destino && a.faccion != faccion).map(|a| (a.id, a.posicion)).collect();
         let (mut puntos, mut costes, mut paradas, mut actual) = (vec![po], Vec::<i64>::new(), Vec::<(u32, Mil)>::new(), po);
         let extender = |puntos: &mut Vec<Punto>, costes: &mut Vec<i64>, c: &Camino| {
             puntos.extend_from_slice(&c.puntos[1..]);
@@ -184,19 +180,19 @@ impl Nucleo {
                 return None;
             };
             primero = false;
-            let zona = tramo.puntos.iter().skip(1).find_map(|&p| pendientes.iter().position(|(_, d)| territorio::en_zona(p, d, discos.iter())));
+            let zona = tramo.puntos.iter().skip(1).find_map(|&p| pendientes.iter().position(|&(id, _)| self.tierra.dueno_de(p) == Some(id)));
             let Some(zona) = zona else {
                 extender(&mut puntos, &mut costes, &tramo);
                 break;
             };
-            let (ciudad, disco) = pendientes.remove(zona);
-            let Some(hasta) = self.camino(actual, disco.centro, atraccion.as_ref()) else {
+            let (ciudad, centro) = pendientes.remove(zona);
+            let Some(hasta) = self.camino(actual, centro, atraccion.as_ref()) else {
                 extender(&mut puntos, &mut costes, &tramo);
                 break;
             };
             extender(&mut puntos, &mut costes, &hasta);
             paradas.push((id32(ciudad), longitud_ruta(&puntos)));
-            actual = disco.centro;
+            actual = centro;
         }
         if puntos.len() < 2 {
             puntos.push(pd);

@@ -1,9 +1,10 @@
 [package]
 name = "territorio"
-version = "0.6.1"
+version = "0.7.0"
 edition = "2021"
 description = "Reglas puras de mundo y territorio (fase 6): zonas de influencia y fronteras, fundación, parcelas de bosque"
 
 [dependencies]
 base = { path = "../base" }
-i_overlay = "9"
+contrato = { path = "../contrato" }
+mundo = { path = "../mundo" }

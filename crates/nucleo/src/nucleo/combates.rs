@@ -72,11 +72,8 @@ impl Nucleo {
 
     pub(super) fn zona_en(&self, p: Punto, dueno: Option<u32>) -> Zona {
         let mut zona = Zona::Ninguna;
-        for a in self.estado.asentamientos.values().filter(|a| a.posicion.dist(p) <= a.radio) {
-            if !self.en_zona(a.id, p) {
-                continue;
-            }
-            let amiga = dueno.is_some_and(|d| d == a.faccion || matches!(self.estado.relacion(d, a.faccion), Some(Relacion::Alianza | Relacion::Vasallaje)));
+        if let Some(faccion) = self.tierra.faccion_de(p) {
+            let amiga = dueno.is_some_and(|d| d == faccion || matches!(self.estado.relacion(d, faccion), Some(Relacion::Alianza | Relacion::Vasallaje)));
             if amiga {
                 return Zona::DelDuenoOAliado;
             }

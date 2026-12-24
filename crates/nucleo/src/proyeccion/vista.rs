@@ -989,8 +989,7 @@ pub(crate) fn ficha_conocida(s: Sitio, id: String, f: &Ficha) -> pb::FichaConoci
 }
 
 pub(crate) fn zona_faccion(n: &Nucleo, f: u32) -> pb::ZonaFaccion {
-    let zonas: Vec<Vec<Punto>> = n.plazas_de(f).flat_map(|a| n.lazos_zona(a.id)).collect();
-    pb::ZonaFaccion { faccion_id: ids::faccion(f), contornos: territorio::contornos(&zonas).into_iter().map(|l| pb::ContornoZona { puntos: l.into_iter().map(punto).collect() }).collect() }
+    pb::ZonaFaccion { faccion_id: ids::faccion(f), contornos: n.contorno_de_faccion(f).into_iter().map(|l| pb::ContornoZona { puntos: l.into_iter().map(punto).collect() }).collect() }
 }
 
 pub(crate) fn red_caminos(n: &Nucleo, aristas: &[&Arista], ruta: impl Fn(&RutaComercial) -> bool) -> pb::RedCaminos {
