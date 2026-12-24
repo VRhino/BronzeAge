@@ -91,6 +91,7 @@ pub fn desglose(m: &MensajeDeServidor) -> Desglose {
         Some(ms::Cuerpo::ChatRechazado(_)) => ("ChatRechazado", None),
         Some(ms::Cuerpo::Ficha(_)) => ("Ficha", None),
         Some(ms::Cuerpo::AmigosConectados(_)) => ("AmigosConectados", None),
+        Some(ms::Cuerpo::FronteraPrevista(_)) => ("FronteraPrevista", None),
         None => ("vacio", None),
     };
     let dentro: u64 = partes.iter().map(|p| p.bytes).sum();

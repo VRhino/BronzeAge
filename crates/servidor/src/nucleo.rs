@@ -9,7 +9,7 @@ use std::{
 use base::{Instante, RelojMundo};
 use contrato::v1::{
     AmigosConectados, Aviso, Bienvenida, ChatRechazado, Cronica, Delta, Dicho, ErrorSesion, FichaDeHeroe, Foto, Hola, MensajeDeServidorDeBatalla, MensajeParaServidorDeBatalla, Orden,
-    CambiarVista, PedirCronica, Reloj, ResultadoOrden, Revocado, TipoCliente,
+    CambiarVista, FronteraPrevista, PedirCronica, PedirFrontera, Reloj, ResultadoOrden, Revocado, TipoCliente,
 };
 use tokio::sync::{mpsc, oneshot, watch};
 
@@ -69,6 +69,7 @@ pub enum ComandoSesion {
     Vista { sesion: SesionId, vista: CambiarVista },
     Batalla { sesion: SesionId, mensaje: MensajeDeServidorDeBatalla },
     Cronica { sesion: SesionId, pedir: PedirCronica },
+    Frontera { sesion: SesionId, pedir: PedirFrontera },
     Desconecta { sesion: SesionId, fin: FinDeSesion },
     Admin(PeticionAdmin),
 }
@@ -121,6 +122,7 @@ pub enum Difusion {
     ChatRechazado(ChatRechazado),
     Ficha(FichaDeHeroe),
     Amigos(AmigosConectados),
+    Frontera(FronteraPrevista),
 }
 
 #[derive(Clone, Debug)]
@@ -144,6 +146,7 @@ pub struct Config {
     pub origenes: Vec<String>,
     pub ips_admin: Vec<std::net::IpAddr>,
     pub intervalo_vista: Duration,
+    pub intervalo_frontera: Duration,
     pub centralita: Option<crate::Centralita>,
 }
 
@@ -169,6 +172,7 @@ impl Default for Config {
             origenes: Vec::new(),
             ips_admin: Vec::new(),
             intervalo_vista: Duration::from_millis(250),
+            intervalo_frontera: Duration::from_millis(250),
             centralita: None,
         }
     }

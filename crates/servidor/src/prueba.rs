@@ -180,7 +180,7 @@ impl NucleoFalso {
                             s.difusion.try_send(Difusion::Foto(foto)).ok();
                         }
                     }
-                    ComandoSesion::Batalla { .. } => {}
+                    ComandoSesion::Batalla { .. } | ComandoSesion::Frontera { .. } => {}
                     ComandoSesion::Admin(crate::PeticionAdmin::Estado { respuesta }) => {
                         respuesta.send(crate::EstadoNucleo { version: e.version, instante: reloj.reloj().mundo_ms }).ok();
                     }

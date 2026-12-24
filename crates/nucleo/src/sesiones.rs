@@ -57,6 +57,7 @@ enum Encargo {
     Pasos { pasos: Vec<Paso>, version: u64, huella: Option<[u8; 32]>, causante: Option<SesionId>, parado: bool },
     Conecta(Box<Conexion>),
     Vista { sesion: SesionId, vista: pb::CambiarVista },
+    Frontera { sesion: SesionId, pedir: pb::PedirFrontera },
     Resultado { sesion: SesionId, difusion: Box<Difusion>, recibida: Option<Pared>, tipo: Option<String> },
     Desconecta(SesionId),
     AvisoDeReloj,
@@ -367,6 +368,11 @@ impl Principal {
             ComandoSesion::Vista { sesion, vista } => {
                 if let Some(f) = self.sesiones.get(&sesion) {
                     self.encargar(f.repartidor, Encargo::Vista { sesion, vista });
+                }
+            }
+            ComandoSesion::Frontera { sesion, pedir } => {
+                if let Some(f) = self.sesiones.get(&sesion) {
+                    self.encargar(f.repartidor, Encargo::Frontera { sesion, pedir });
                 }
             }
             ComandoSesion::Batalla { sesion, mensaje } => self.batalla(sesion, mensaje),
@@ -683,6 +689,13 @@ impl Repartidor {
             }
             Encargo::Conecta(c) => self.conecta(*c),
             Encargo::Vista { sesion, vista } => self.vista(sesion, vista),
+            Encargo::Frontera { sesion, pedir } => {
+                if let Some(s) = self.mesa.get(sesion) {
+                    if let Some(f) = s.heroe.and_then(|h| self.nucleo.frontera_prevista(h, pedir)) {
+                        depositar(&s.tx, Difusion::Frontera(f));
+                    }
+                }
+            }
             Encargo::Resultado { sesion, difusion, recibida, tipo } => {
                 if self.mesa.get(sesion).is_some_and(|s| !depositar(&s.tx, *difusion)) {
                     self.mesa.quitar(sesion);

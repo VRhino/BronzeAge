@@ -662,8 +662,8 @@ impl Tierra {
         }
     }
 
-    pub fn alcanzaria(&self, id: u64, obra: Pieza) -> BTreeSet<u32> {
-        let mut perdida = BTreeSet::new();
+    pub fn alcanzaria(&self, id: u64, obra: Pieza) -> BTreeMap<u32, u64> {
+        let mut perdida = BTreeMap::new();
         let Some(f) = self.ficha_de(id) else { return perdida };
         let mut plaza = f.plaza.clone();
         plaza.obras.push(obra);
@@ -677,7 +677,7 @@ impl Tierra {
                 let de = |v: Option<&Arc<Tesela>>, quien: &Tierra| quien.faccion_de_ranura(v.map_or(NADIE, |t| t.fin[k]) & !BOLSA);
                 let antes = de(self.teselas[i].as_ref(), self);
                 if let Some(a) = antes.filter(|&a| a != f.plaza.faccion && de(t.as_ref(), &otra) != Some(a)) {
-                    perdida.insert(a);
+                    *perdida.entry(a).or_insert(0) += 1;
                 }
             }
         }
