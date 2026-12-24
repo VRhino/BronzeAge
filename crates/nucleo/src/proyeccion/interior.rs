@@ -85,6 +85,7 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
         prioridad: b.en_cola().then(|| sin_signo(b.prioridad)),
         pausado_por_almacen_lleno: b.pausado_por_almacen,
         danado: b.danado,
+        arrasado: b.arrasado,
         buey: b.buey,
         ancho: pieza.map_or(0, |x| sin_signo(x.rect.ancho)),
         alto: pieza.map_or(0, |x| sin_signo(x.rect.alto)),
@@ -111,6 +112,7 @@ pub(crate) fn recintos(id: u64, eco: &asentamiento::asentamiento::Asentamiento) 
             siguiente_celda_en_ms: r.siguiente_celda_en,
             comprometido_en_ms: r.comprometido_en,
             completado_en_ms: r.completado_en,
+            arrasado: r.arrasado,
         })
         .collect()
 }

@@ -203,7 +203,7 @@ fn los_puestos_del_mercado_nacen_gratis_y_activos_al_completarse_y_al_mejorar() 
     let puestos = |a: &Asentamiento| a.edificios.iter().filter(|e| e.tipo == Tipo::PuestoMercado).map(|e| (e.nivel_interno, e.estado)).collect::<Vec<_>>();
     assert!(puestos(&a).is_empty(), "todavía en obras: sin puestos");
     let ev = avanzar(&re, &mut a, &mut urbe, 0, 481);
-    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1, reparado: false }), "se completó");
+    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1, arrasado: false }), "se completó");
     let nuevos: Vec<_> = ev.iter().filter(|e| matches!(e, Evento::EdificioGratuito { tipo: Tipo::PuestoMercado, .. })).collect();
     assert_eq!(nuevos.len(), 5, "cinco puestos de nivel 1 (1·1·2·2·3): {ev:?}");
     let formas: Vec<u8> = puestos(&a).into_iter().map(|(forma, estado)| {
@@ -243,7 +243,7 @@ fn reparar_un_mercado_danado_no_levanta_otra_vez_sus_puestos() {
     let e = a.edificios.iter_mut().find(|e| e.id == mercado).unwrap();
     (e.estado, e.completa_en, e.danado) = (EstadoEdificio::EnConstruccion, Some(600 * MIN), true);
     let ev = avanzar(&re, &mut a, &mut urbe, 481, 601);
-    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1, reparado: true }), "se reparó");
+    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1, arrasado: false }), "se reparó");
     assert_eq!(puestos(&a), 5, "los mismos puestos: {ev:?}");
     assert!(!a.edificio(mercado).unwrap().danado);
 }
@@ -267,7 +267,7 @@ fn un_puesto_sin_sitio_se_salta_en_silencio() {
     urbe.set_recintos(vec![Recinto { muros, puertas: vec![], completo: false, ..Default::default() }]);
     let antes = a.siguiente_edificio;
     let ev = avanzar(&re, &mut a, &mut urbe, 0, 481);
-    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1, reparado: false }));
+    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1, arrasado: false }));
     assert_eq!(a.edificios.iter().filter(|e| e.tipo == Tipo::PuestoMercado).count(), 0);
     assert_eq!(a.siguiente_edificio, antes, "un puesto sin sitio no gasta ids");
 }

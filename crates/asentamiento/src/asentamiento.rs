@@ -99,7 +99,7 @@ pub struct ResumenReclutamiento {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Evento {
-    EdificioCompletado { id: u32, tipo: Tipo, nivel: u8, reparado: bool },
+    EdificioCompletado { id: u32, tipo: Tipo, nivel: u8, arrasado: bool },
     EdificioGratuito { id: u32, tipo: Tipo, nivel: u8 },
     ObraIniciada { id: u32, tipo: Tipo, completa_en: Instante },
     MejoraIniciada { id: u32, nivel: u8, completa_en: Instante },

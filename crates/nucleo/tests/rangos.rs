@@ -3,10 +3,12 @@ mod comun;
 use asentamiento::Recurso::{Madera, Trigo};
 use base::{Instante, MS_POR_MINUTO};
 use comun::real::{fundar, sitio_rico, M};
+use militar::catalogo::Tropa;
+use militar::columna::{Politica, TipoColumna};
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
 use nucleo::proyeccion::propios;
-use nucleo::{rechazos, Ajustes, Arranque, Comando, Nucleo, Peticion, Reglas, Respuesta, Resultado};
+use nucleo::{rechazos, Ajustes, Arranque, Comando, Nucleo, ObjetivoAtaque, Peticion, Reglas, Respuesta, Resultado};
 use politica::faccion::Rango;
 use politica::Admision;
 
@@ -21,7 +23,10 @@ struct E {
 
 impl E {
     fn nuevo(m: &M) -> Self {
-        let arranque = Arranque { reglas: Reglas::default(), ajustes: Ajustes::default(), semilla: 5, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
+        Self::con(m, Reglas::default())
+    }
+    fn con(m: &M, reglas: Reglas) -> Self {
+        let arranque = Arranque { reglas, ajustes: Ajustes::default(), semilla: 5, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
         let mut n = Nucleo::nuevo(arranque);
         let p = sitio_rico(&n, &m.0, 0, 1);
         let plaza = fundar(&mut n, "rey", 1, p);
@@ -184,4 +189,80 @@ fn echar_el_rey_a_cualquiera_menos_a_si_mismo_y_embajador_y_gobernador_solo_a_re
     e.ok("cai", echar(cai, ana));
     e.ok("rey", echar(rey, cai));
     assert_eq!(e.n.faccion(1).unwrap().embajador, None);
+}
+
+fn convocan(e: &mut E, lider: (&str, u64), resto: &[(&str, u64)]) {
+    let convocatoria = e.ok(lider.0, Comando::ConvocarEjercito { heroe: lider.1, escuadras: vec![], carga: vec![], politica: Politica::Aceptar }).creadas[0];
+    for &(cuenta, heroe) in resto {
+        e.ok(cuenta, Comando::UnirseAConvocatoria { heroe, convocatoria, escuadras: vec![], carga: vec![] });
+    }
+}
+
+fn partir(e: &mut E, cuenta: &str, heroe: u64) -> u64 {
+    e.ok(cuenta, Comando::PartirConvocatoria { heroe, caravana_fundacion: None, caravanas: vec![] });
+    e.n.heroe(heroe).unwrap().columna.unwrap()
+}
+
+fn fuera_de_la_faccion_y_de(e: &E, h: u64, ejercito: u64) {
+    assert_eq!(e.n.heroe(h).unwrap().faccion, None);
+    assert!(e.n.ejercito(ejercito).is_none_or(|x| x.columna.participantes.iter().all(|p| p.heroe != h) || x.columna.tipo == TipoColumna::Personal));
+}
+
+#[test]
+fn echar_saca_del_ejercito_al_que_va_en_uno_ajeno_al_que_lo_lidera_y_al_que_va_solo() {
+    let Some(m) = comun::real::mundo() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    let mut e = E::nuevo(m);
+    let (ana, bea, cai) = (e.recluta("ana", e.plaza), e.recluta("bea", e.plaza), e.recluta("cai", e.plaza));
+    let rey = e.rey;
+    let echar = |expulsado| Comando::ExpulsarDeFaccion { heroe: rey, faccion: 1, expulsado };
+    convocan(&mut e, ("ana", ana), &[("bea", bea), ("cai", cai)]);
+    let ejercito = partir(&mut e, "ana", ana);
+
+    e.ok("rey", echar(bea));
+    fuera_de_la_faccion_y_de(&e, bea, ejercito);
+    assert_eq!(e.n.ejercito(ejercito).unwrap().columna.lider, ana);
+
+    e.ok("rey", echar(ana));
+    fuera_de_la_faccion_y_de(&e, ana, ejercito);
+    assert_eq!(e.n.ejercito(ejercito).unwrap().columna.lider, cai, "le sucede quien queda");
+
+    e.ok("rey", echar(cai));
+    fuera_de_la_faccion_y_de(&e, cai, ejercito);
+    assert_eq!(e.n.ejercito(ejercito).unwrap().columna.tipo, TipoColumna::Personal, "el ejército de uno se deshace");
+}
+
+#[test]
+fn echar_saca_de_la_convocatoria_y_cancela_la_del_que_la_lidera() {
+    let Some(m) = comun::real::mundo() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    let mut e = E::nuevo(m);
+    let (ana, bea) = (e.recluta("ana", e.plaza), e.recluta("bea", e.plaza));
+    let rey = e.rey;
+    let echar = |expulsado| Comando::ExpulsarDeFaccion { heroe: rey, faccion: 1, expulsado };
+    convocan(&mut e, ("ana", ana), &[("bea", bea)]);
+    e.ok("rey", echar(bea));
+    assert_eq!(e.n.heroe(bea).unwrap().faccion, None);
+    assert!(e.n.estado().militar.convocatoria_de(bea).is_none() && e.n.estado().militar.convocatoria_de(ana).is_some());
+    e.ok("rey", echar(ana));
+    assert_eq!(e.n.heroe(ana).unwrap().faccion, None);
+    assert!(e.n.estado().militar.convocatorias.is_empty());
+}
+
+#[test]
+fn con_una_batalla_abierta_no_se_echa_a_quien_combate() {
+    let Some(m) = comun::real::mundo() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    let mut e = E::con(m, Reglas { batallas_en_unity: true, ..Reglas::default() });
+    let punto = comun::real::pisable(&m.0, e.n.estado().asentamientos[&e.plaza].posicion, 20_000, 0);
+    let t = e.n.ahora();
+    let [(ana, de_ana), (zoe, de_zoe)] = [("ana", 1), ("zoe", 2)].map(|(cuenta, faccion)| {
+        let id = e.n.crear_ejercito(t, cuenta, faccion, punto, 500, 350_000).unwrap();
+        (e.n.ejercito(id).unwrap().columna.lider, id)
+    });
+    for h in [ana, zoe] {
+        e.ok("admin", Comando::DarEscuadra { heroe: h, tropa: Tropa::EspadachinesBronce, cantidad: militar::Reglas::cargar().tropas.tropa(Tropa::EspadachinesBronce).unidades });
+    }
+    e.ok("zoe", Comando::Atacar { heroe: zoe, objetivo: ObjetivoAtaque::Ejercito(de_ana), declara_guerra: true });
+    let rey = e.rey;
+    assert_eq!(e.no("rey", Comando::ExpulsarDeFaccion { heroe: rey, faccion: 1, expulsado: ana }), rechazos::BATALLA_BLOQUEADO);
+    assert_eq!(e.n.heroe(ana).unwrap().faccion, Some(1));
+    assert!(e.n.ejercito(de_ana).is_some() && e.n.ejercito(de_zoe).is_some());
 }
