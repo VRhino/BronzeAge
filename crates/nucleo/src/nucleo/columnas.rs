@@ -429,7 +429,7 @@ impl Nucleo {
     }
 
     pub(super) fn volver_al_mundo(&mut self, t: Instante, id: u64) -> Vec<u64> {
-        self.cambia_presencia(t, id);
+        self.cambia_presencia(t, id, true);
         let mr = self.militar_de(self.heroe(id).and_then(|h| h.faccion));
         let hn = self.heroe(id).expect("existe");
         let residencia = match hn.heroe.residencia {

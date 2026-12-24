@@ -520,8 +520,8 @@ fn el_resultado_deja_las_bajas_la_experiencia_el_botin_el_carro_y_la_chatarra_y_
     }
     let monedas = combate::Reglas::cargar().monedas;
     let h = &x.n.heroe(ana.1).unwrap().heroe;
-    assert_eq!((h.experiencia, h.nivel, h.monedas), (4_000, 2, monedas0 + monedas.ganador), "4 de experiencia pasan del 3 que pide el nivel 2");
-    assert_eq!(x.n.heroe(beto.1).unwrap().heroe.experiencia, 2_000);
+    assert_eq!((h.experiencia, h.nivel, h.monedas), (12_000, 3, monedas0 + monedas.ganador), "12 contra jugadores pasan de los 9 que pide el nivel 3");
+    assert_eq!(x.n.heroe(beto.1).unwrap().heroe.experiencia, 1_000, "perder, 1");
     assert_eq!(x.n.heroe(beto.1).unwrap().heroe.monedas, monedas0 + monedas.perdedor, "el perdedor de otra Facción también cobra");
     assert_eq!(x.n.estado().combate.encuentros.get(&(1, 2)).map(Vec::len), Some(1), "y el par anota su encuentro");
     assert!(x.n.heroe_herido(beto.1) && !x.n.heroe_herido(ana.1));
@@ -874,6 +874,7 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     assert_eq!(comun::logros_de_hechos(&x.n), logros, "el campamento destruido por Unity cuenta (6B)");
     assert_eq!((x.n.faccion(1).map(|f| f.experiencia), x.n.faccion(3).map_or(0, |f| f.experiencia)), (Some(1_000), 0));
     assert!(!heridos0 && !x.n.heroe_herido(ana.1), "gana el atacante");
+    assert_eq!(x.n.heroe(ana.1).unwrap().heroe.experiencia, 4_000, "ganar a un campamento de nivel 2 da 4");
     for col in [ana.0, otra.0].into_iter().chain(mas.iter().take(3).map(|m| m.0)) {
         assert!(!x.n.ejercito(col).unwrap().en_batalla);
     }
@@ -2192,6 +2193,7 @@ fn los_bandidos_que_acosan_una_caravana_adjunta_a_una_columna_con_heroes_la_jueg
         assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
         let ej = e.n.ejercito(col.0).unwrap();
         assert!(!ej.en_batalla && ej.marchando(), "la columna retoma su camino");
+        assert_eq!(e.n.heroe(col.1).unwrap().heroe.experiencia, if gana_el_bandido { 1_000 } else { 6_000 }, "bandidos de nivel 3: 6 al ganar y 1 al perder");
         let premio = combate::Reglas::cargar().bandidos.niveles[2].botin_por_heroe;
         assert_eq!(e.carga(col.0, Madera), if gana_el_bandido { 41_000 } else { 41_000 + premio }, "el carro de la columna no se toca: los bandidos solo roban de la caravana");
         if gana_el_bandido {
@@ -2769,7 +2771,7 @@ fn el_cierre_de_la_batalla_cuenta_a_cada_heroe_lo_que_gano_y_perdio_en_un_hecho_
     let d = |e: &nucleo::EventoNucleo, k: &str| e.datos.iter().find(|(c, _)| *c == k).map(|(_, v)| *v);
     let (a, b) = (de(ana.1), de(beto.1));
     assert!(a.facciones.is_empty() && a.asentamientos.is_empty() && !a.publico, "privado del héroe");
-    for (e, gana, herido, mon, xp, col) in [(a, 1, 0, monedas.ganador, 4_000, ana.0), (b, 0, 1, monedas.perdedor, 2_000, beto.0)] {
+    for (e, gana, herido, mon, xp, col) in [(a, 1, 0, monedas.ganador, 12_000, ana.0), (b, 0, 1, monedas.perdedor, 1_000, beto.0)] {
         assert_eq!(
             [d(e, "batalla"), d(e, "ganaSuBando"), d(e, "herido"), d(e, "monedas"), d(e, "experiencia"), d(e, "columna")],
             [Some(id as i64), Some(gana), Some(herido), Some(mon), Some(xp), Some(col as i64)]

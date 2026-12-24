@@ -1,14 +1,13 @@
 use super::a_mano::quitar;
 use super::equipo::rechazo_de_inventario;
 use super::*;
+use crate::estado_militar::MedallaActiva;
 use crate::estado::{AperturaForja, Dato};
 use asentamiento::edificio::Edificios;
 use asentamiento::{Recurso, Tipo as Edificio};
 use base::UNIDAD;
 use comercio::de;
-use militar::heroe::{experiencia_para_subir, Heroe, Residencia};
-#[cfg(test)]
-use militar::heroe::experiencia_para_nivel;
+use militar::heroe::{Heroe, Residencia};
 use militar::presencia::Ubicacion;
 use objetos::consumible::{usar, Efecto, ErrorUso};
 use objetos::datos::{Consumo, Tipo};
@@ -106,7 +105,7 @@ impl Nucleo {
             Comando::ForjarObjeto { heroe, objeto } => {
                 let plaza = self.armeria_donde_esta(p, *heroe)?;
                 let a = &self.estado.asentamientos[&plaza];
-                let (faccion, aqui) = (a.faccion, Residencia::Asentamiento(plaza as u32));
+                let (faccion, aqui) = (a.faccion, Residencia::Asentamiento(u32::try_from(plaza).unwrap_or(u32::MAX)));
                 let recargo = match grupo_de_puerta(&self.estado.politica.relaciones, self.heroe(*heroe).expect("existe").faccion, faccion) {
                     GrupoDePuerta::Propia => 0,
                     GrupoDePuerta::De(g) => match a.forja.de(g) {
@@ -179,7 +178,10 @@ impl Nucleo {
                 let objeto = h.mochila.casillas.get(casilla).map(|c| c.pieza.objeto.clone());
                 let de_tropa = matches!(objeto.as_ref().and_then(|o| cat.objetos.get(o)).map(|f| &f.tipo), Some(Tipo::Consumible(Consumo::ExperienciaTropa(_))));
                 let objetivo = if de_tropa { Some(escuadra_para_medalla(&mr, h, *escuadra).map_err(rechazo)?) } else { None };
-                let nivel = h.nivel;
+                let de_heroe = matches!(objeto.as_ref().and_then(|o| cat.objetos.get(o)).map(|f| &f.tipo), Some(Tipo::Consumible(Consumo::ExperienciaHeroePct(_))));
+                if de_heroe && self.heroe(*heroe).expect("existe").medalla.is_some() {
+                    return Err(rechazo((rechazos::OBJETO_MEDALLA_ACTIVA, "ya tienes una medalla activa")));
+                }
                 self.tr.tocar(Clase::Heroe, *heroe);
                 let Estado { militar, rng, .. } = &mut self.estado;
                 let h = &mut militar.heroes.get_mut(heroe).expect("existe").heroe;
@@ -197,8 +199,10 @@ impl Nucleo {
                         datos.push(("escuadra", id as i64));
                     }
                     Efecto::ExperienciaHeroePct(pct) => {
-                        let pide = experiencia_para_subir(&mr, nivel);
-                        self.experiencia_de_heroe(t, *heroe, pide * pct / 100);
+                        self.heroe_mut(*heroe).medalla = Some(MedallaActiva { pct, queda: mr.heroe.medalla, desde: None });
+                        if !self.heroe(*heroe).expect("existe").heroe.presencia.fuera() {
+                            self.correr_medalla(t, *heroe);
+                        }
                     }
                     Efecto::Montura(montura) => {
                         let destino = entregar(&mut h.mochila, &mut h.almacen_objetos, cat, Pieza::del_catalogo(&montura), 1).expect("las monturas del cofre están en el catálogo (comprobado al cargar)");
@@ -254,6 +258,7 @@ mod pruebas {
     use crate::estado::{Asentamiento, Forja};
     use crate::Relacion;
     use crate::estado_militar::HeroeNucleo;
+    use crate::nucleo::progresion::Rival;
     use crate::{Ajustes, Arranque, Reglas, Resultado};
     use asentamiento::edificio::Estado as EstadoEdificio;
     use contrato::v1::GrafoNavegacion;
@@ -271,6 +276,7 @@ mod pruebas {
     const PLAZA: u64 = 50;
     const FACCION: u32 = 1;
     const ESCUADRA: u64 = 20;
+    const MIN: Instante = base::MS_POR_MINUTO;
 
     fn nucleo(semilla: u64, piezas: &[(&str, u32)]) -> Nucleo {
         let reglas = Reglas::default();
@@ -695,16 +701,39 @@ mod pruebas {
         assert_eq!(heroe(&mut n).heroe.mochila.casillas[&0].cantidad, 1, "tres medallas, dos usadas");
     }
 
+    fn orden_en(n: &mut Nucleo, t: Instante, c: Comando) {
+        static ID: AtomicU64 = AtomicU64::new(0);
+        n.procesar_hasta(t);
+        let r = n.aplicar_en(t, Peticion::nueva("ana", &format!("t{}", ID.fetch_add(1, Ordering::Relaxed)), c));
+        assert!(r.aceptada(), "{r:?}");
+    }
+
     #[test]
-    fn la_medalla_del_heroe_da_su_porcentaje_de_lo_que_pide_su_nivel() {
+    fn usar_una_medalla_del_heroe_la_deja_activa_sin_dar_experiencia_y_con_una_activa_no_se_gasta_otra() {
         let mut n = nucleo(1, &[("medalla_heroe_pequena", 1), ("medalla_heroe_grande", 1)]);
-        assert_eq!(orden(&mut n, usar(0, Some(ESCUADRA))), Ok(()), "la escuadra no la mira");
-        assert_eq!(heroe(&mut n).heroe.experiencia, 300, "el 10 % de los 3 del nivel 1");
-        let mr = n.estado.reglas.economia.militar.clone();
-        let h = &mut heroe(&mut n).heroe;
-        (h.nivel, h.experiencia) = (50, experiencia_para_nivel(&mr, 50));
         assert_eq!(orden(&mut n, usar(1, None)), Ok(()));
-        assert_eq!(heroe(&mut n).heroe.experiencia, experiencia_para_nivel(&mr, 50) + 373_500, "desde el 50, el 50 % de 747");
+        let h = heroe(&mut n);
+        assert_eq!((h.heroe.experiencia, h.medalla.map(|m| (m.pct, m.queda))), (0, Some((50, 120 * MIN))));
+        assert_eq!(orden(&mut n, usar(0, None)), Err(rechazos::OBJETO_MEDALLA_ACTIVA), "y la segunda sigue en la mochila");
+        assert_eq!(objetos_de(&heroe(&mut n).heroe.mochila), vec![(0, "medalla_heroe_pequena", 1)]);
+        n.experiencia_de_batalla_del_heroe(0, HEROE, Rival::Bandidos(5), true, false);
+        assert_eq!(heroe(&mut n).heroe.experiencia, 18_000, "12 y el 50 % más");
+    }
+
+    #[test]
+    fn dos_horas_de_juego_repartidas_en_tres_dias_gastan_la_medalla_y_desconectado_no_baja() {
+        const DIA: Instante = 24 * 60 * MIN;
+        let mut n = nucleo(1, &[("medalla_heroe_grande", 1)]);
+        orden_en(&mut n, 0, usar(0, None));
+        for dia in 0..2 {
+            orden_en(&mut n, dia * DIA + 40 * MIN, Comando::CerrarSesion { heroe: HEROE });
+            assert_eq!(heroe(&mut n).medalla.map(|m| (m.queda, m.desde)), Some(((80 - 40 * dia) * MIN, None)));
+            orden_en(&mut n, (dia + 1) * DIA, Comando::Conectarse { heroe: HEROE });
+        }
+        n.procesar_hasta(2 * DIA + 40 * MIN - 1);
+        assert!(heroe(&mut n).medalla.is_some(), "tercer día: aún le queda");
+        n.procesar_hasta(2 * DIA + 40 * MIN);
+        assert_eq!(heroe(&mut n).medalla, None);
     }
 
     #[test]

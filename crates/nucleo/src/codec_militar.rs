@@ -2,7 +2,7 @@ use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_columna::{politica_a_u8, politica_de_u8, ritmo_escribir, ritmo_leer};
 use crate::codec_comercio::{carga_escribir, carga_leer};
 use crate::codec_economia::{escribir_celdas, leer_celdas, recurso_a_u8, recurso_de_u8, tipo_a_u8, tipo_de_u8};
-use crate::estado_militar::{Aspecto, EdificioRecordado, EstadoMilitar, HeroeNucleo, PlazaRecordada, Relacion};
+use crate::estado_militar::{Aspecto, EdificioRecordado, EstadoMilitar, HeroeNucleo, MedallaActiva, PlazaRecordada, Relacion};
 use comercio::mercenarios::CupoDiario;
 use militar::catalogo::{Origen, Tropa, TROPAS};
 use militar::convocatoria::{Convocatoria, Integrante, Lugar, Peticion, Seleccion};
@@ -315,7 +315,7 @@ fn lista_u32_leer(r: &mut Lector) -> Result<Vec<u32>, ErrorFormato> {
 }
 
 fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
-    let HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en, politica_al_volver } = h;
+    let HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en, politica_al_volver, medalla } = h;
     let Heroe { id, controlador, liderazgo_base, presencia, residencia, nivel, experiencia, puntos_de_atributo, puntos_repartidos, equipo, mochila, almacen_objetos, consigna, loadouts, monedas, herido_hasta, viveres, racion_en, escuadras } = heroe;
     w.u64(*id);
     w.texto(cuenta);
@@ -378,6 +378,12 @@ fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
     if let Some(p) = politica_al_volver {
         w.u8(politica_a_u8(*p));
     }
+    w.bool(medalla.is_some());
+    if let Some(m) = medalla {
+        w.i64(m.pct);
+        w.i64(m.queda);
+        w.opt_i64(m.desde);
+    }
     w.u64(escuadras.len() as u64);
     escuadras.iter().for_each(|e| escuadra_escribir(w, e));
 }
@@ -408,12 +414,13 @@ fn heroe_leer(r: &mut Lector) -> Result<HeroeNucleo, ErrorFormato> {
     let alijos_abiertos = lista_u32_leer(r)?.into_iter().collect();
     let volver_a_base_en = r.opt_i64()?;
     let politica_al_volver = if r.bool()? { Some(politica_de_u8(r.u8()?)?) } else { None };
+    let medalla = if r.bool()? { Some(MedallaActiva { pct: r.i64()?, queda: r.i64()?, desde: r.opt_i64()? }) } else { None };
     let mut escuadras = Vec::new();
     for _ in 0..r.cuenta()? {
         escuadras.push(escuadra_leer(r)?);
     }
     let heroe = Heroe { id, controlador, liderazgo_base, presencia, residencia, nivel, experiencia, puntos_de_atributo, puntos_repartidos, equipo, mochila, almacen_objetos, consigna, loadouts, monedas, herido_hasta, viveres, racion_en, escuadras };
-    Ok(HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en, politica_al_volver })
+    Ok(HeroeNucleo { heroe, cuenta, faccion, almacen_personal, cupo, columna, carro, sintetico, informes, plazas_recordadas, residencia_cambiada_en, alijos_abiertos, volver_a_base_en, politica_al_volver, medalla })
 }
 
 pub(crate) fn relacion_a_u8(r: Relacion) -> u8 {

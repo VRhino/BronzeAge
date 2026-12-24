@@ -477,7 +477,8 @@ Los bloques son los **vigentes de la reconstrucción** (reescritos el 2026-10-19
 {
   "monedasIniciales": 1500,
   "topeAtributo": 100,
-  "heridoMinutos": 2
+  "heridoMinutos": 2,
+  "medallaMinutos": 120
 }
 ```
 <!-- /parametros -->

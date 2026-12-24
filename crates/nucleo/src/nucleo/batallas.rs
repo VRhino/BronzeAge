@@ -1,6 +1,7 @@
 use super::combates::{de_su_columna, loadout_en_el_campamento};
 use super::contratos::puerta::Desenlace;
 use super::*;
+use super::progresion::Rival;
 use super::botin_de_objetos::Fuente;
 use super::rebeldes::Ocupada;
 use crate::comando::Implicados;
@@ -1446,6 +1447,12 @@ impl Nucleo {
         let desde_evento = self.tr.eventos.len();
 
         let xp = |victoria: Option<bool>| victoria.map_or(0, |v| if v { mr.militar.experiencia_unity_victoria } else { mr.militar.experiencia_unity_derrota });
+        let rival = match b.ticket.contexto {
+            Contexto::CampamentoBandidos { campamento, .. } => Rival::Bandidos(self.estado.combate.bandidos.get(&u64::from(campamento)).map_or(1, |c| c.nivel)),
+            Contexto::SaqueoCaravana { nivel, .. } => Rival::Bandidos(nivel),
+            ref c if paga_solo_experiencia(c) => Rival::Rebeldes,
+            _ => Rival::Jugadores,
+        };
         let saqueo = matches!(b.ticket.contexto, Contexto::SaqueoCaravana { .. });
         let contra_bandidos = saqueo || matches!(b.ticket.contexto, Contexto::CampamentoBandidos { .. });
         let solo_xp = paga_solo_experiencia(&b.ticket.contexto);
@@ -1475,7 +1482,9 @@ impl Nucleo {
             }
         }
         for e in &efectos.heroes {
-            self.experiencia_de_heroe(t, e.heroe, self.con_bono_de_grupo(xp(e.victoria), e.heroe));
+            if let Some(gana) = e.victoria {
+                self.experiencia_de_batalla_del_heroe(t, e.heroe, rival, gana, false);
+            }
             if let Some(gana) = e.victoria.filter(|_| !contra_bandidos && !solo_xp) {
                 self.botin_de_objetos(t, e.heroe, Fuente::Unity { gana });
             }

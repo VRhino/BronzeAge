@@ -212,6 +212,9 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         herido_hasta_ms: h.heroe.herido_hasta,
         volver_a_base_desde_ms: h.volver_a_base_en.map(|u| u + n.estado().reglas.economia.militar.movimiento.volver_a_base),
         desconecta_en_ms: h.heroe.presencia.desconecta_en,
+        medalla_experiencia_pct: h.medalla.map(|m| u32::try_from(m.pct).unwrap_or(0)),
+        medalla_queda_ms: h.medalla.and_then(|m| m.desde.is_none().then_some(m.queda)),
+        medalla_vence_en_ms: h.medalla.and_then(|m| Some(m.desde? + m.queda)),
         mudanza_al_fundar: n.estado().fundacion.pendientes.iter().find_map(|(&ej, p)| {
             let respuesta = *p.preguntas.get(&h.heroe.id)?;
             Some(pb::MudanzaAlFundar { ejercito_id: ids::ejercito(ej), punto: Some(punto(n.ejercito(ej)?.posicion_en(n.ahora()))), vence_en_ms: p.vence, ya_contestado: respuesta })
