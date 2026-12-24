@@ -165,7 +165,15 @@ pub(super) fn plazas_de(n: &Nucleo, a: Ambito) -> BTreeMap<u64, pb::Asentamiento
         Ambito::Admin => n.estado().asentamientos.keys().copied().collect(),
         _ => Vec::new(),
     };
-    ids.into_iter().filter_map(|p| Some((p, interior::asentamiento(n, p)?))).collect()
+    ids.into_iter().filter_map(|p| Some((p, plaza_de(n, a, p)?))).collect()
+}
+
+fn plaza_de(n: &Nucleo, a: Ambito, p: u64) -> Option<pb::Asentamiento> {
+    let mut plaza = interior::asentamiento(n, p)?;
+    if a == Ambito::Admin {
+        plaza.base_por_nivel.clear();
+    }
+    Some(plaza)
 }
 
 pub(super) fn foto(n: &Nucleo, s: &Sesion, a: Ambito, version: u64) -> pb::Foto {
@@ -261,7 +269,7 @@ pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, c
             }
         }
         if clase == Clase::Asentamiento && matches!(a, Ambito::Asentamiento(_) | Ambito::Admin) {
-            let (cambio, despues) = interior::cambio_de_plaza(n, id, s.plazas.get(&id));
+            let (cambio, despues) = interior::cambio_de_plaza(id, plaza_de(n, a, id), s.plazas.get(&id));
             cambios.extend(cambio);
             plazas.push((id, despues));
             continue;

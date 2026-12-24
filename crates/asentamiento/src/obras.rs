@@ -128,7 +128,7 @@ impl Asentamiento {
                 continue;
             }
             if self.edificios[i].mejora_en_cola {
-                if !admite_interno(r.catalogo.tipo(tipo), self.edificios[i].nivel_interno + 1, self.nivel_actual()) {
+                if !admite_interno(r.catalogo.tipo(tipo), self.edificios[i].nivel_interno + 1, self.nivel) {
                     continue;
                 }
                 // shortcut: el hueco de una huella que crece se mira al encolar y no al arrancar, mirarlo aquí (pasando `Exterior`) si una mejora se queda sin hueco en partida.
@@ -142,7 +142,8 @@ impl Asentamiento {
             }
             let mut base = r.catalogo.tipo(tipo).tiempo_minutos;
             let mut factor = factor_tiempo;
-            if !self.nivel_alcanza(r, &self.edificios[i], self.nivel_actual()) {
+            let suyo = if self.edificios[i].arrasado { self.nivel_actual() } else { self.nivel };
+            if !self.nivel_alcanza(r, &self.edificios[i], suyo) {
                 continue;
             }
             if self.edificios[i].por_pagar {
@@ -569,6 +570,26 @@ mod pruebas {
             a.arrancar_obras(0, &r, &mut vec![]);
             assert_eq!(a.edificios[1].mejora.is_some(), arranca, "nivel {nivel}");
         }
+    }
+
+    #[test]
+    fn con_el_operativo_bajado_por_mantenimiento_la_cola_y_las_reparaciones_de_conquista_avanzan_y_lo_arrasado_espera() {
+        let r = Reglas::cargar();
+        let a_medias = |edificio: Edificio| {
+            let mut a = palacio(&r, 4, false);
+            a.medidor.nivel_actual = 2;
+            a.edificios[1] = edificio;
+            a.arrancar_obras(0, &r, &mut vec![]);
+            (a.edificios[1].estado, a.edificios[1].mejora.is_some())
+        };
+        let sala = Edificio::nuevo(9, Tipo::SalaConsejo, Estado::EnCola);
+        let barracon = Edificio { nivel_interno: 2, mejora_en_cola: true, ..Edificio::nuevo(9, Tipo::Barracon, Estado::Activo) };
+        let conquistado = Edificio { danado: true, ..Edificio::nuevo(9, Tipo::Palacio, Estado::EnCola) };
+        let arrasado = Edificio { arrasado: true, ..conquistado.clone() };
+        assert_eq!(a_medias(sala), (Estado::EnConstruccion, false), "obra encolada");
+        assert_eq!(a_medias(barracon), (Estado::Activo, true), "mejora encolada");
+        assert_eq!(a_medias(conquistado), (Estado::EnConstruccion, false), "reparación de conquista");
+        assert_eq!(a_medias(arrasado), (Estado::EnCola, false), "lo arrasado sigue mirando el operativo");
     }
 
     #[test]

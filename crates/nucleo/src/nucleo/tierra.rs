@@ -103,7 +103,7 @@ impl Nucleo {
         self.tierra.bases(id)
     }
 
-    pub(crate) fn contorno_de_faccion(&self, faccion: u32) -> Vec<Vec<Punto>> {
+    pub(crate) fn contorno_de_faccion(&self, faccion: u32) -> Arc<Vec<Vec<Punto>>> {
         self.tierra.contorno_de_faccion(faccion)
     }
 
@@ -289,6 +289,24 @@ mod pruebas {
         n.actualizar_tierra(0);
         assert!(!prevista.zona.is_empty());
         assert_eq!(prevista.zona, crate::proyeccion::contornos(&n.lazos_zona(2)));
+    }
+
+    #[test]
+    fn la_base_por_nivel_solo_cambia_al_cambiar_de_nivel_aunque_un_vecino_le_quite_tierra() {
+        let mut n = nucleo(None);
+        poner(&mut n, 1, 1, Punto::new(100_000, 100_000));
+        n.actualizar_tierra(0);
+        let de = |n: &Nucleo| pb::Asentamiento { zona: crate::proyeccion::contornos(&n.lazos_zona(1)), base_por_nivel: (1..).zip(n.bases_de_la_ciudad(1)).map(|(nivel, z)| pb::BaseDeNivel { nivel, zona: crate::proyeccion::contornos(z) }).collect(), ..Default::default() };
+        let cambia = |a: &pb::Asentamiento, b: &pb::Asentamiento| contrato::plaza::mascara(a, b).map_or_else(Vec::new, |(campos, _)| campos);
+        let sola = de(&n);
+        poner(&mut n, 2, 2, Punto::new(132_000, 100_000));
+        n.actualizar_tierra(0);
+        let con_vecino = de(&n);
+        assert!(cambia(&sola, &con_vecino).contains(&"zona".into()) && !cambia(&sola, &con_vecino).contains(&"base_por_nivel".into()), "{:?}", cambia(&sola, &con_vecino));
+        n.estado.asentamientos.get_mut(&1).unwrap().economia.nivel = 2;
+        n.tr.tocar(Clase::Asentamiento, 1);
+        n.actualizar_tierra(0);
+        assert!(cambia(&con_vecino, &de(&n)).contains(&"base_por_nivel".into()), "al subir de nivel");
     }
 
     #[test]

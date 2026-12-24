@@ -279,7 +279,8 @@ async fn la_administracion_ve_todo_el_mundo_sin_niebla_ni_redaccion_y_todo_lo_qu
     let (plaza, as_, centro, radio, gus_col, dora, t0) = (x.plaza, ids::asentamiento(x.plaza), x.centro, x.radio, x.gus, x.dora, x.n.ahora());
     let gus = x.n.ejercito(gus_col).unwrap().columna.lider;
     let ej_gus = ids::ejercito(gus_col);
-    let plaza_entera = interior::asentamiento(&x.n, plaza).unwrap();
+    let mut plaza_entera = interior::asentamiento(&x.n, plaza).unwrap();
+    assert!(!std::mem::take(&mut plaza_entera.base_por_nivel).is_empty(), "la dueña sí la tiene; ADMIN no la recibe");
     let columnas = [gus_col, x.nora].map(|c| propios::ejercito(&x.n, x.n.ejercito(c).unwrap()));
     let heroes = [x.ana, x.dora, gus].map(|h| propios::heroe(&x.n, x.n.heroe(h).unwrap()));
     let escuadra = x.n.heroe(x.ana).unwrap().heroe.escuadras.iter().map(|s| propios::escuadron(&x.n, s)).next().expect("la escuadra de ana");
@@ -575,7 +576,7 @@ fn coste_de_proyectar_admin_con_300_columnas_y_30_facciones() {
         i0.elapsed().as_secs_f64() * 1e6 / f64::from(veces)
     };
     let foto = || {
-        let plazas = n.estado().asentamientos.keys().filter_map(|&p| interior::asentamiento(&n, p)).map(|p| pb::Entidad { cuerpo: Some(Cuerpo::Asentamiento(p)) });
+        let plazas = n.estado().asentamientos.keys().filter_map(|&p| interior::asentamiento(&n, p)).map(|p| pb::Asentamiento { base_por_nivel: Vec::new(), ..p }).map(|p| pb::Entidad { cuerpo: Some(Cuerpo::Asentamiento(p)) });
         let resto = propios::todo_menos_plazas(&n).into_iter().flat_map(|(clase, id)| propios::proyectar(&n, Espectador::Admin, clase, id).existen).map(|(_, _, c)| pb::Entidad { cuerpo: Some(c) });
         pb::Foto { entidades: plazas.chain(resto).collect(), ..Default::default() }
     };

@@ -619,6 +619,49 @@ async fn una_plaza_tocada_sin_cambio_visible_deja_a_quien_la_tiene_abierta_en_la
     w.parar().await;
 }
 
+#[tokio::test]
+async fn la_base_por_nivel_no_la_recibe_admin_y_al_jugador_no_se_le_repite_si_no_cambia() {
+    let m = con_mundo!();
+    let x = aldea(m, Ajustes::default(), true);
+    let as_ = ids::asentamiento(x.plaza);
+    let siguiente = (x.n.ahora() / MS_POR_MINUTO + 1) * MS_POR_MINUTO;
+    let w = arrancar_con(x.n).await;
+    let plaza_en = |a: &contrato::almacen::Almacen, ambito: &str| {
+        let f = a.ambitos.iter().find(|(k, _)| k.starts_with(ambito)).expect("el ambito").1;
+        f.entidades.values().find_map(|c| match c { pb::entidad::Cuerpo::Asentamiento(x) if x.id == as_ => Some(x.clone()), _ => None }).expect("la plaza")
+    };
+    let mut quienes = Vec::new();
+    for (cuenta, tipo, ambito) in [("admin", TipoCliente::ClienteAdminWeb, "ADMIN"), ("ana", TipoCliente::ClienteUnity, "ASENTAMIENTO"), ("beto", TipoCliente::ClienteUnity, "FACCION")] {
+        let (c, _, fotos) = w.conectar(hola_con(cuenta, tipo, &[])).await;
+        let mut almacen = contrato::almacen::Almacen::default();
+        almacen.aplicar_todo(&fotos);
+        assert_eq!(plaza_en(&almacen, ambito).base_por_nivel.is_empty(), cuenta == "admin", "la foto de {cuenta}");
+        quienes.push((c, almacen, ambito));
+    }
+    let mut campos: Vec<Vec<String>> = vec![Vec::new(); quienes.len()];
+    for (i, t) in [siguiente, siguiente + MS_POR_MINUTO].into_iter().enumerate() {
+        let reloj = orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "avanzar_hasta".into(), factor_milesimas: None, hasta_ms: Some(t + 1_000) });
+        let (mut de_admin, r) = dar_todo(&mut quienes[0].0, &format!("m{i}"), reloj).await;
+        assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+        for (k, (c, almacen, _)) in quienes.iter_mut().enumerate() {
+            let mut llegados = std::mem::take(&mut de_admin);
+            llegados.extend(pendiente(c).await);
+            for msj in llegados {
+                if let ms::Cuerpo::Delta(d) = &msj {
+                    campos[k].extend(d.cambios.iter().filter(|c| c.id == as_).flat_map(|c| c.campos.clone()));
+                }
+                almacen.aplicar(&msj);
+            }
+        }
+    }
+    for ((_, almacen, ambito), campos) in quienes.iter().zip(&campos) {
+        assert!(campos.iter().any(|c| c == "almacen"), "{ambito}: el minuto movió el almacén: {campos:?}");
+        assert!(!campos.iter().any(|c| c == "base_por_nivel"), "{ambito}: {campos:?}");
+        assert_eq!(plaza_en(almacen, ambito).base_por_nivel.is_empty(), *ambito == "ADMIN", "{ambito}");
+    }
+    w.parar().await;
+}
+
 fn rect(a: Punto, b: Punto) -> mc::Cuerpo {
     mc::Cuerpo::Vista(pb::CambiarVista { rectangulo: Some(pb::Rectangulo { min: Some(pb::Punto { x: a.x, y: a.y }), max: Some(pb::Punto { x: b.x, y: b.y }) }), ..Default::default() })
 }

@@ -797,7 +797,7 @@ message Asentamiento {
   // Las que su Gobernador puede tomar ya. Interior, plaza propia y `ADMIN`.
   repeated DecisionDeCiudad decisiones_elegibles = 110;
   bool via_rapida = 111;                 // herramienta de administración; interior, plaza propia y `ADMIN`
-  // Hasta dónde llega la ciudad sola, sin rivales, por cada nivel del 1 al alcanzado. Interior, plaza propia y `ADMIN`.
+  // Hasta dónde llega la ciudad sola, sin rivales, por cada nivel del 1 al alcanzado. Interior y plaza propia; el ámbito `ADMIN` no lo lleva.
   repeated BaseDeNivel base_por_nivel = 120;
   // Su tablón de encargos. Interior, plaza propia y `ADMIN`. Los `borradores` son solo de dentro, y el `fondo` que se ve desde fuera es el de la última vez que se tocó el tablón.
   optional TablonDeEncargos encargos = 113;

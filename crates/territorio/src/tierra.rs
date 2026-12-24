@@ -3,13 +3,15 @@ use crate::friccion::{Friccion, ReglasTierra, AGUA, CELDA};
 use crate::linde::lazos;
 use base::{Mil, Punto};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 const NADIE: u16 = 0x7FFF;
 const BOLSA: u16 = 0x8000;
 const FIJA: u16 = 0x8000;
 const LADO: usize = 64;
 const VECINAS: [(isize, isize); 4] = [(0, -1), (-1, 0), (1, 0), (0, 1)];
+
+type Contorno = Arc<Vec<Vec<Punto>>>;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Pieza {
@@ -99,6 +101,7 @@ pub struct Tierra {
     fichas: Vec<Option<Arc<Ficha>>>,
     ranuras: BTreeMap<u64, u16>,
     teselas: Vec<Option<Arc<Tesela>>>,
+    facciones: BTreeMap<u32, Arc<OnceLock<Contorno>>>,
 }
 
 fn idx_de_ranura(n: u16) -> usize {
@@ -112,7 +115,7 @@ fn celdas_de_lado(r: Mil) -> usize {
 impl Tierra {
     pub fn nueva(friccion: Arc<Friccion>, reglas: ReglasTierra) -> Tierra {
         let n = friccion.ancho.div_ceil(LADO) * friccion.alto.div_ceil(LADO);
-        Tierra { friccion, reglas, fichas: Vec::new(), ranuras: BTreeMap::new(), teselas: vec![None; n] }
+        Tierra { friccion, reglas, fichas: Vec::new(), ranuras: BTreeMap::new(), teselas: vec![None; n], facciones: BTreeMap::new() }
     }
 
     fn indice(&self, x: usize, y: usize) -> (usize, usize) {
@@ -543,6 +546,9 @@ impl Tierra {
                 }
             }
         }
+        for f in antes_fichas.iter().chain(&self.fichas).flatten().filter(|f| tocadas.contains(&f.id)) {
+            self.facciones.insert(f.plaza.faccion, Arc::default());
+        }
         for id in &tocadas {
             let Some(&r) = self.ranuras.get(id) else { continue };
             let contorno = Arc::new(self.lazos_de(&[r]));
@@ -584,6 +590,11 @@ impl Tierra {
         Some(self.fin(x, y) & !BOLSA).filter(|&r| r != NADIE)
     }
 
+    pub fn es_agua(&self, p: Punto) -> bool {
+        let dentro = |v: Mil, n: usize| usize::try_from(v.div_euclid(CELDA)).ok().filter(|&c| c < n);
+        dentro(p.x, self.friccion.ancho).zip(dentro(p.y, self.friccion.alto)).is_none_or(|(x, y)| self.agua(x, y))
+    }
+
     pub fn dueno_de(&self, p: Punto) -> Option<u64> {
         self.ranura_en(p).and_then(|r| self.ficha(r)).map(|f| f.id)
     }
@@ -600,9 +611,9 @@ impl Tierra {
         self.ficha_de(id).map_or_else(Arc::default, |f| f.contorno.clone())
     }
 
-    pub fn contorno_de_faccion(&self, faccion: u32) -> Vec<Vec<Punto>> {
-        let ranuras: Vec<u16> = self.ranuras.values().copied().filter(|&r| self.faccion_de_ranura(r) == Some(faccion)).collect();
-        self.lazos_de(&ranuras)
+    pub fn contorno_de_faccion(&self, faccion: u32) -> Arc<Vec<Vec<Punto>>> {
+        let de_cero = || Arc::new(self.lazos_de(&self.ranuras.values().copied().filter(|&r| self.faccion_de_ranura(r) == Some(faccion)).collect::<Vec<_>>()));
+        self.facciones.get(&faccion).map_or_else(Arc::default, |c| c.get_or_init(de_cero).clone())
     }
 
     pub fn celdas_de_plaza(&self, id: u64) -> impl Iterator<Item = Punto> {
