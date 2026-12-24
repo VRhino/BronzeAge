@@ -66,7 +66,7 @@ fn fundar(n: &mut Nucleo, m: &Mundo, dueno: &str, faccion: u32) -> (u64, u64) {
     (r.creadas[0], lider)
 }
 
-fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut crate::Estado)) -> (Nucleo, tempfile::TempDir) {
+pub(super) fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut crate::Estado)) -> (Nucleo, tempfile::TempDir) {
     let reglas = n.estado().reglas.clone();
     let mut estado = crate::Estado::deserializar(&n.estado().serializar(), &reglas, n.mundo_hash()).expect("la foto del estado se lee");
     retocar(&mut estado);
