@@ -1,6 +1,6 @@
 use super::{audiencia, batalla, ids, mercenarios, plan, punto, ritmo, sin_signo};
 use crate::comando::ObjetivoAtaque;
-use crate::estado_encargos::{Aceptacion, DuenoEncargo, EncargoDeTablon, ObjetivoEncargo, CARGOS_DE_ENCARGO};
+use crate::estado_encargos::{Aceptacion, DuenoEncargo, EncargoDeTablon, FilaDeCerco, ObjetivoEncargo, ABASTECER, ASALTO, CARGOS_DE_ENCARGO, CORTAR, ESCOLTAR, MATERIALES, SALIDA};
 use crate::proyeccion::vista::id_de_sitio;
 use crate::estado::{Clase, Ejercito};
 use crate::estado_cercos::Cerco;
@@ -356,6 +356,8 @@ fn objetivo_de_encargo(o: ObjetivoEncargo) -> pb::ObjetivoDeEncargo {
         ObjetivoEncargo::Escolta { caravana } => ("escolta", ids::caravana(caravana), None, None),
         ObjetivoEncargo::Limpieza { campamento } => ("limpieza", ids::bandidos(campamento), None, None),
         ObjetivoEncargo::Guarnicion { sitio } => ("guarnicion", id_de_sitio(sitio), None, None),
+        ObjetivoEncargo::Salida => ("salida", String::new(), None, None),
+        ObjetivoEncargo::Asalto => ("asalto", String::new(), None, None),
         ObjetivoEncargo::Ataque { objetivo } => {
             let id = match objetivo {
                 ObjetivoAtaque::Ejercito(x) => ids::ejercito(x),
@@ -1251,7 +1253,30 @@ pub(super) fn del_cerco(n: &Nucleo, quien: Espectador, c: &Cerco) -> bool {
     }
 }
 
-pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool) -> pb::Cerco {
+pub(crate) fn del_defensor(n: &Nucleo, quien: Espectador, c: &Cerco) -> bool {
+    quien == Espectador::Admin || de_su_faccion(n, quien, c.defensor)
+}
+
+fn clasificacion(n: &Nucleo, cerco: u64, defensor: bool) -> Vec<pb::PuestoDeCerco> {
+    let hoy = n.ahora().div_euclid(crate::estado::DIA);
+    let puesto = |(h, f): (u64, FilaDeCerco)| pb::PuestoDeCerco {
+        heroe_id: ids::heroe(h),
+        puntos: f.puntos,
+        abastecer: f.veces[ABASTECER],
+        materiales: f.veces[MATERIALES],
+        escoltas: f.veces[ESCOLTAR],
+        convoyes: f.veces[CORTAR],
+        salidas: f.veces[SALIDA],
+        asaltos: f.veces[ASALTO],
+        resto_trigo: f.resto[0],
+        resto_materiales: f.resto[1],
+        escoltado_hoy: f.escoltado == Some(hoy),
+        rivales_hoy: if f.dia == hoy { u32::try_from(f.rivales.len()).unwrap_or(u32::MAX) } else { 0 },
+    };
+    n.clasificacion_de_cerco(cerco, defensor).into_iter().map(puesto).collect()
+}
+
+pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool, defiende: bool) -> pb::Cerco {
     let t = n.ahora();
     let publico = pb::Cerco {
         id: ids::cerco(c.id),
@@ -1275,10 +1300,19 @@ pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool) -> pb::Cerco {
         reconquista: c.reconquista,
         ..Default::default()
     };
+    let publico = if defiende {
+        let faltan = n.materiales_que_faltan_en_la_ciudad(c.plaza);
+        pb::Cerco { clasificacion_defensora: clasificacion(n, c.id, true), faltan_en_la_ciudad: Some(cantidades(faltan)), ..publico }
+    } else {
+        publico
+    };
     if !suyo {
         return publico;
     }
     pb::Cerco {
+        clasificacion: clasificacion(n, c.id, false),
+        encargos: Some(tablon(n, DuenoEncargo::Cerco(c.id))),
+        faltan_en_el_campamento: Some(cantidades(n.materiales_que_faltan_en_el_campamento(c))),
         almacen: Some(cantidades(c.almacen.iter().map(|(&r, &x)| (r, x)))),
         consumo_por_minuto: n.consumo_de_cerco(c),
         sin_viveres_desde_ms: c.sin_viveres_desde,
@@ -1571,7 +1605,7 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
         }
         Clase::Campamento => un(T::CampamentoMercenarios, ids::campamento(id as u32), super::interior::campamento_por_dentro(n, id as u32, quien).map(Cuerpo::CampamentoMercenarios)),
         Clase::Bandidos => un(T::CampamentoBandidos, ids::bandidos(id), e.combate.bandidos.get(&id).map(|b| Cuerpo::CampamentoBandidos(campamento_bandidos(n, b)))),
-        Clase::Cerco => un(T::Cerco, ids::cerco(id), n.cerco(id).map(|c| Cuerpo::Cerco(cerco(n, c, del_cerco(n, quien, c))))),
+        Clase::Cerco => un(T::Cerco, ids::cerco(id), n.cerco(id).map(|c| Cuerpo::Cerco(cerco(n, c, del_cerco(n, quien, c), del_defensor(n, quien, c))))),
         Clase::Interior => Proyeccion { existen: Vec::new(), posibles: Vec::new() },
     }
 }

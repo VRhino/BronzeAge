@@ -57,7 +57,8 @@ La participación **se acumula para siempre**: no caduca ni se reinicia. Se suma
   "experienciaFaccion": 2,
   "medallasHeroePorDia": 5,
   "planosIIIDesdeEra": 3,
-  "cupoPorNivel": [[10, 10, 2, 0], [20, 20, 4, 0], [30, 30, 6, 1], [40, 40, 8, 2], [50, 50, 10, 3]]
+  "cupoPorNivel": [[10, 10, 2, 0], [20, 20, 4, 0], [30, 30, 6, 1], [40, 40, 8, 2], [50, 50, 10, 3]],
+  "cerco": { "abastecer": 10, "materiales": 10, "escolta": 10, "convoy": 15, "salida": 10, "asalto": 20, "trigoPorEntrega": 200, "materialesPorEntrega": 100, "cargaDeEscolta": 200, "delMando": 3 }
 }
 ```
 <!-- /parametros -->

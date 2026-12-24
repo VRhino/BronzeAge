@@ -3,7 +3,7 @@ use crate::memoria::Sitio;
 use asentamiento::Recurso;
 use base::{Instante, Mil};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const CARGOS_DE_ENCARGO: [&str; 7] = ["gobernador", "tesorero", "general", "maestroObras", "maestroCaravanas", "rey", "embajador"];
 
@@ -22,6 +22,8 @@ pub enum ObjetivoEncargo {
     Limpieza { campamento: u64 },
     Guarnicion { sitio: Sitio },
     Ataque { objetivo: ObjetivoAtaque },
+    Salida,
+    Asalto,
 }
 
 impl ObjetivoEncargo {
@@ -95,6 +97,25 @@ pub struct DiaDeHeroe {
     pub cumplido: bool,
 }
 
+pub const ABASTECER: usize = 0;
+pub const MATERIALES: usize = 1;
+pub const ESCOLTAR: usize = 2;
+pub const CORTAR: usize = 3;
+pub const SALIDA: usize = 4;
+pub const ASALTO: usize = 5;
+pub const TAREAS_DE_CERCO: [&str; 6] = ["abastecer", "materiales", "escolta", "convoy", "salida", "asalto"];
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct FilaDeCerco {
+    pub puntos: u64,
+    pub veces: [u32; 6],
+    pub resto: [Mil; 2],
+    pub escoltado: Option<i64>,
+    pub dia: i64,
+    pub rivales: BTreeSet<(u8, u64)>,
+    pub asalto: Option<Instante>,
+}
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct EstadoEncargos {
     pub encargos: BTreeMap<u64, EncargoDeTablon>,
@@ -103,6 +124,7 @@ pub struct EstadoEncargos {
     pub dias: BTreeMap<u64, DiaDeHeroe>,
     pub sin_ninguno: BTreeMap<u64, Instante>,
     pub prometido: BTreeMap<u64, Cupo>,
+    pub cercos: BTreeMap<(u64, bool, u64), FilaDeCerco>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,6 +142,15 @@ pub struct Reglas {
     pub medallas_heroe_por_dia: u32,
     pub planos_3_desde_era: u32,
     pub cupo_por_nivel: Vec<[u32; 4]>,
+    pub cerco: ReglasDeCerco,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReglasDeCerco {
+    pub puntos: [u64; 6],
+    pub unidad: [Mil; 2],
+    pub carga_de_escolta: Mil,
+    pub del_mando: usize,
 }
 
 impl Reglas {
@@ -129,7 +160,16 @@ impl Reglas {
         let n32 = |k: &str| u32::try_from(n(k)).unwrap_or_else(|_| panic!("ENCARGOS.{k}"));
         let ms = |k: &str, unidad: i64| i64::from(n32(k)) * unidad;
         let fila = |x: &Value| std::array::from_fn(|i| x[i].as_u64().and_then(|n| u32::try_from(n).ok()).expect("ENCARGOS.cupoPorNivel"));
+        let de_cerco = |k: &str| v["cerco"][k].as_u64().filter(|&n| n > 0).unwrap_or_else(|| panic!("ENCARGOS.cerco.{k}"));
+        let unidades = |k: &str| i64::try_from(de_cerco(k)).ok().and_then(|n| n.checked_mul(base::UNIDAD)).unwrap_or_else(|| panic!("ENCARGOS.cerco.{k}"));
+        let cerco = ReglasDeCerco {
+            puntos: TAREAS_DE_CERCO.map(de_cerco),
+            unidad: [unidades("trigoPorEntrega"), unidades("materialesPorEntrega")],
+            carga_de_escolta: unidades("cargaDeEscolta"),
+            del_mando: usize::try_from(de_cerco("delMando")).expect("ENCARGOS.cerco.delMando"),
+        };
         Reglas {
+            cerco,
             plazo_maximo: ms("plazoMaximoDias", crate::estado::DIA),
             abiertos_ciudad: n32("abiertosCiudad") as usize,
             abiertos_ciudad_con_sala: n32("abiertosCiudadConSala") as usize,

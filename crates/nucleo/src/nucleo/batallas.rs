@@ -979,6 +979,10 @@ impl Nucleo {
 
     fn fin_de_la_convocatoria_del_asalto(&mut self, t: Instante, id: u64) {
         let Some(b) = self.estado.batallas.batallas.get(&id).filter(|b| b.activa(t)) else { return };
+        if let Contexto::Asedio { cerco, .. } = b.ticket.contexto {
+            self.ayuda_de_asalto(t, cerco);
+        }
+        let Some(b) = self.estado.batallas.batallas.get(&id) else { return };
         if self.estado.reglas.batallas_en_unity && !b.ticket.atacante.participantes.is_empty() {
             self.sumar_sequitos_al_asalto(t, id);
             self.hecho_de_batalla(t, id, Hecho::ConvocatoriaCerrada, None);
@@ -1550,6 +1554,10 @@ impl Nucleo {
             Contexto::Avanzada { avanzada, .. } => self.avanzada(avanzada).and_then(|(madre, _)| madre),
             _ => defendidas.first().copied(),
         };
+        let presas = if res.ganador == Lado::Atacante && !res.empate { self.presas_de_cerco(t, &atacados) } else { vec![] };
+        if let (&Contexto::Cerco { cerco, .. }, Some(rival), false) = (&b.ticket.contexto, b.ticket.atacante.participantes.first(), res.empate) {
+            self.ayuda_de_salida(t, cerco, res.ganador == Lado::Atacante, &ganadores, rival.heroe);
+        }
         self.consecuencias_de_batalla(t, &b, &res, &efectos.carros);
         if !solo_xp {
             self.participacion_de_batalla(&defendidas, &defendieron, &ganadores);
@@ -1564,6 +1572,7 @@ impl Nucleo {
             defensores.sort_unstable();
             defensores.dedup();
         }
+        self.cortar_convoyes(t, &presas, &atacantes);
         self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defensores, tropa_defensora: &tropa_defensora, gana_atacante: res.ganador == Lado::Atacante && !res.empate, empate: res.empate, jugada: true, nivel_bandidos });
         self.contar(t, logros);
         let heroes: Vec<u64> = [Lado::Atacante, Lado::Defensor].into_iter().flat_map(|l| self.participantes_del_lado(&b, l)).map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();

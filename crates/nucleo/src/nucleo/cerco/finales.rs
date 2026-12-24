@@ -133,6 +133,7 @@ impl Nucleo {
         }
         let hora = self.hora_de(dueno, t);
         let primera = combate::cerco::primera_hora(t + self.estado.reglas.economia.combate.cerco.aviso_minimo, hora, self.estado.desfase_local);
+        self.estado.encargos.cercos.retain(|&(x, defensor, _), _| x != id || !defensor);
         let c = self.cerco_mut(id).expect("existe");
         (c.defensor, c.desde, c.hora, c.primera_hora, c.cita, c.eleccion) = (dueno, t, hora, primera, None, None);
         let c = c.clone();

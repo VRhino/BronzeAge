@@ -87,6 +87,7 @@ pub use participacion::Miembro;
 
 mod recompensas;
 mod tablon;
+mod tablon_cerco;
 mod social;
 mod tecnologias;
 mod titulos;

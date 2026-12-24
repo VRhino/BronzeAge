@@ -325,7 +325,7 @@ fn la_salida_espera_a_la_cita_y_al_asalto_y_quien_la_pierde_no_se_lleva_nada() {
     assert_eq!((h[0].dato("gana"), h[0].dato("viveres")), (Some(0), Some(0)));
 }
 
-fn jugar(e: &mut Esc, id: u64, ganador: Lado) {
+pub(super) fn jugar(e: &mut Esc, id: u64, ganador: Lado) {
     let t = e.n.ahora();
     let b = e.n.batalla(id).unwrap();
     let (revision, humanos): (u32, Vec<u64>) = (b.ticket.revision, b.heroes_que_combaten().collect());
@@ -339,7 +339,7 @@ fn jugar(e: &mut Esc, id: u64, ganador: Lado) {
         fin: 61_000,
         ganador,
         razon: Razon::ObjetivosCapturados,
-        objetivos: vec![("bandera".into(), Some(ganador))],
+        objetivos: if matches!(b.ticket.contexto, Contexto::Caravana { .. } | Contexto::SaqueoCaravana { .. }) { vec![] } else { vec![("bandera".into(), Some(ganador))] },
         por_escuadra: b.escuadras_de().map(|e| ResultadoEscuadra { escuadra: e.id, desplegados: e.efectivos, supervivientes_al_cierre: e.efectivos, muertos: 0 }).collect(),
         por_heroe: humanos.iter().map(|&h| ResultadoHeroe { heroe: h, participo: true, sobrevivio_al_cierre: true, derrotado: None }).collect(),
         version_servidor: "v1".into(),
@@ -371,6 +371,7 @@ fn con_servidores_la_salida_es_una_batalla_y_su_resultado_reparte_los_viveres() 
         assert_eq!(trigo(&e, cerco), queda, "{ganador:?}");
         assert_eq!(e.n.cerco(cerco).unwrap().ultima_salida_ganada.is_some(), ganador == Lado::Atacante);
         assert_eq!(e.hechos("cerco.salida").len(), 1);
+        assert_eq!(e.n.clasificacion_de_cerco(cerco, true).iter().any(|(h, f)| *h == heroe && f.puntos == 10), ganador == Lado::Atacante, "{ganador:?}");
     }
 }
 

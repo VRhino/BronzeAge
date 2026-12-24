@@ -14,19 +14,27 @@ use politica::faccion::Rango;
 use std::collections::BTreeSet;
 
 const MINUTO: Instante = 60_000;
+const CARGO_GENERAL: u8 = 2;
 const CARGO_REY: u8 = 5;
 const CARGO_EMBAJADOR: u8 = 6;
 
+fn cerco_del_dueno(d: DuenoEncargo) -> Option<u64> {
+    match d {
+        DuenoEncargo::Cerco(x) => Some(x),
+        DuenoEncargo::Ciudad(_) | DuenoEncargo::Faccion(_) => None,
+    }
+}
+
 fn cargo_de_objetivo(o: &ObjetivoEncargo) -> &'static [(u8, Cargo)] {
     const TESORERO: (u8, Cargo) = (1, Cargo::Tesorero);
-    const GENERAL: (u8, Cargo) = (2, Cargo::General);
+    const GENERAL: (u8, Cargo) = (CARGO_GENERAL, Cargo::General);
     const OBRAS: (u8, Cargo) = (3, Cargo::MaestroObras);
     const CARAVANAS: (u8, Cargo) = (4, Cargo::MaestroCaravanas);
     match o {
         ObjetivoEncargo::Porte { .. } => &[TESORERO, CARAVANAS],
         ObjetivoEncargo::Material { .. } => &[OBRAS, TESORERO],
         ObjetivoEncargo::Escolta { .. } => &[CARAVANAS, GENERAL],
-        ObjetivoEncargo::Limpieza { .. } | ObjetivoEncargo::Guarnicion { .. } | ObjetivoEncargo::Ataque { .. } => &[GENERAL],
+        ObjetivoEncargo::Limpieza { .. } | ObjetivoEncargo::Guarnicion { .. } | ObjetivoEncargo::Ataque { .. } | ObjetivoEncargo::Salida | ObjetivoEncargo::Asalto => &[GENERAL],
     }
 }
 
@@ -84,11 +92,14 @@ impl Nucleo {
         match e.dueno {
             DuenoEncargo::Ciudad(x) => self.plaza_de_faccion(x, e.faccion),
             DuenoEncargo::Faccion(f) => self.faccion(f).is_some(),
-            DuenoEncargo::Cerco(_) => false,
+            DuenoEncargo::Cerco(x) => self.cerco(x).is_some_and(|c| c.atacante == e.faccion),
         }
     }
 
     fn vigente(&self, e: &EncargoDeTablon) -> bool {
+        if let DuenoEncargo::Cerco(x) = e.dueno {
+            return self.vigente_en_cerco(x, e);
+        }
         let propio = |s: Sitio| self.ciudad_de_sitio(s).is_some_and(|c| self.plaza_de_faccion(c, e.faccion) && !matches!(e.dueno, DuenoEncargo::Ciudad(x) if x != c));
         match e.objetivo {
             ObjetivoEncargo::Porte { destino, origen, .. } => self.plaza_de_faccion(destino, e.faccion) && origen.is_none_or(|o| o != destino && self.plaza_de_faccion(o, e.faccion)),
@@ -97,6 +108,19 @@ impl Nucleo {
             ObjetivoEncargo::Escolta { caravana } => self.estado.comercio.caravana(caravana).is_some_and(|k| self.plaza_de_faccion(u64::from(k.origen), e.faccion)),
             ObjetivoEncargo::Limpieza { campamento } => self.estado.combate.bandidos.contains_key(&campamento),
             ObjetivoEncargo::Ataque { objetivo } => self.faccion_del_objetivo(objetivo).is_some_and(|f| f != e.faccion && self.estado.relacion(e.faccion, f) == Some(crate::estado_militar::Relacion::Guerra)),
+            ObjetivoEncargo::Salida | ObjetivoEncargo::Asalto => false,
+        }
+    }
+
+    fn vigente_en_cerco(&self, cerco: u64, e: &EncargoDeTablon) -> bool {
+        let Some(c) = self.cerco(cerco).filter(|c| c.atacante == e.faccion) else { return false };
+        let ajeno = |f: Option<u32>| f.is_some_and(|f| f != e.faccion);
+        match e.objetivo {
+            ObjetivoEncargo::Material { recurso: Recurso::Trigo | Recurso::Madera | Recurso::Piedra, sitio } => sitio == Sitio::Plaza(c.plaza),
+            ObjetivoEncargo::Escolta { caravana } => self.estado.comercio.caravana(caravana).is_some_and(|k| self.plaza_de_faccion(u64::from(k.origen), e.faccion)),
+            ObjetivoEncargo::Ataque { objetivo: o @ (ObjetivoAtaque::Ejercito(_) | ObjetivoAtaque::Caravana(_)) } => ajeno(self.faccion_del_objetivo(o)),
+            ObjetivoEncargo::Salida | ObjetivoEncargo::Asalto => true,
+            _ => false,
         }
     }
 
@@ -131,7 +155,7 @@ impl Nucleo {
             && match e.dueno {
                 DuenoEncargo::Ciudad(x) => u32::try_from(x).is_ok_and(|x| self.reside_como_miembro(heroe, x)),
                 DuenoEncargo::Faccion(f) => self.faccion(f).is_some_and(|f| f.rango(heroe).is_some()),
-                DuenoEncargo::Cerco(_) => false,
+                DuenoEncargo::Cerco(x) => self.cerco(x).is_some_and(|c| c.atacante == e.faccion && self.cerco_admite(c, heroe)),
             }
     }
 
@@ -144,7 +168,8 @@ impl Nucleo {
         match d {
             DuenoEncargo::Ciudad(x) if self.estado.asentamientos.get(&x).is_some_and(|a| a.economia.edificios.iter().any(|x| x.tipo == Tipo::SalaConsejo && x.activo())) => r.abiertos_ciudad_con_sala,
             DuenoEncargo::Ciudad(_) => r.abiertos_ciudad,
-            _ => r.abiertos_faccion,
+            DuenoEncargo::Cerco(_) => r.cerco.del_mando,
+            DuenoEncargo::Faccion(_) => r.abiertos_faccion,
         }
     }
 
@@ -223,7 +248,7 @@ impl Nucleo {
         let (plazas, facciones) = match e.dueno {
             DuenoEncargo::Ciudad(x) => (vec![x], vec![]),
             DuenoEncargo::Faccion(f) => (vec![], vec![f]),
-            DuenoEncargo::Cerco(_) => (vec![], vec![]),
+            DuenoEncargo::Cerco(_) => (vec![], vec![e.faccion]),
         };
         let valores = vec![("encargoId", Dato::Texto(ids::encargo(id)))];
         let datos = heroe.map(|h| ("heroe", h as i64)).into_iter().collect();
@@ -261,17 +286,23 @@ impl Nucleo {
                 let capital = self.capital_de(f).ok_or_else(|| self.no_encargo(rechazos::ENCARGO_SIN_FONDOS, "la Facción no tiene capital de la que pagar"))?;
                 (f, capital, cargo)
             }
-            DuenoEncargo::Cerco(_) => return Err(self.no_encargo(rechazos::TABLON_DESCONOCIDO, "no hay ese tablón")),
+            DuenoEncargo::Cerco(x) => {
+                let c = self.cerco(x).ok_or_else(|| self.no_encargo(rechazos::TABLON_DESCONOCIDO, "no hay ese tablón"))?;
+                self.exigir_mando(heroe, c).map_err(|_| sin_cargo())?;
+                let rey = self.faccion(c.atacante).is_some_and(|f| f.rey == Some(heroe));
+                (c.atacante, c.plaza, if rey { CARGO_REY } else { CARGO_GENERAL })
+            }
         };
         if self.es_marcado(heroe) {
             return Err(sin_cargo());
         }
         let r = self.estado.reglas.economia.encargos.clone();
         let cantidad = if objetivo.de_carga() { base::entero(cantidad) } else { cantidad };
-        let de_una_vez = matches!(objetivo, ObjetivoEncargo::Escolta { .. } | ObjetivoEncargo::Limpieza { .. } | ObjetivoEncargo::Ataque { .. });
+        let de_una_vez = matches!(objetivo, ObjetivoEncargo::Escolta { .. } | ObjetivoEncargo::Limpieza { .. } | ObjetivoEncargo::Ataque { .. } | ObjetivoEncargo::Salida | ObjetivoEncargo::Asalto);
         let guardia_larga = matches!(objetivo, ObjetivoEncargo::Guarnicion { .. }) && cantidad > plazo / MINUTO;
         let negativa = paga.monedas < 0;
-        if cantidad <= 0 || puestos == 0 || plazo <= 0 || plazo > r.plazo_maximo || (de_una_vez && cantidad != 1) || guardia_larga || negativa || paga.medallas_heroe > r.medallas_heroe_por_dia {
+        let poca = matches!((dueno, objetivo), (DuenoEncargo::Cerco(_), ObjetivoEncargo::Material { recurso, .. }) if cantidad < r.cerco.unidad[usize::from(recurso != Recurso::Trigo)]);
+        if poca || cantidad <= 0 || puestos == 0 || plazo <= 0 || plazo > r.plazo_maximo || (de_una_vez && cantidad != 1) || guardia_larga || negativa || paga.medallas_heroe > r.medallas_heroe_por_dia {
             return Err(self.no_encargo(rechazos::ENCARGO_CIFRAS_INVALIDAS, "cantidad, puestos, plazo o paga fuera de rango"));
         }
         let maximo = self.estado.reglas.economia.politica.texto_jugador_maximo;
@@ -286,6 +317,9 @@ impl Nucleo {
         }
         let monedas = paga.monedas.checked_mul(i64::from(puestos)).filter(|&n| n <= self.estado.asentamientos[&pagadora].forja.fondo);
         let monedas = monedas.ok_or_else(|| self.no_encargo(rechazos::ENCARGO_SIN_FONDOS, "el fondo no cubre la paga de todos los puestos"))?;
+        if matches!(dueno, DuenoEncargo::Cerco(_)) && paga != Paga::default() {
+            return Err(self.no_encargo(rechazos::ENCARGO_SIN_CUPO, "el tablón del cerco paga solo Participación"));
+        }
         if cargo != 0 && paga != (Paga { monedas: paga.monedas, ..Default::default() }) {
             return Err(self.no_encargo(rechazos::ENCARGO_SIN_CUPO, "medallas y planos solo los promete el Gobernador, y nunca el tablón de la Facción"));
         }
@@ -350,7 +384,7 @@ impl Nucleo {
         let manda = match e.dueno {
             DuenoEncargo::Ciudad(x) => self.estado.asentamientos.get(&x).is_some_and(|a| a.cargos.es_titular(Cargo::Gobernador, heroe)),
             DuenoEncargo::Faccion(f) => self.faccion(f).is_some_and(|f| f.rey == Some(heroe)),
-            DuenoEncargo::Cerco(_) => false,
+            DuenoEncargo::Cerco(_) => self.faccion(e.faccion).is_some_and(|f| f.rey == Some(heroe)),
         };
         if (e.autor != heroe && !manda) || self.es_marcado(heroe) {
             return Err(self.no_encargo(rechazos::ENCARGO_SIN_CARGO, "solo lo retira quien lo colgó o quien manda el tablón"));
@@ -469,13 +503,20 @@ impl Nucleo {
         self.estado.encargos.dias.get(&heroe).copied().filter(|d| d.dia == dia).unwrap_or(DiaDeHeroe { dia, ..Default::default() })
     }
 
-    fn cumplir_encargo(&mut self, t: Instante, id: u64, heroe: u64) {
+    pub(super) fn cumplir_encargo(&mut self, t: Instante, id: u64, heroe: u64) {
         let Some(e) = self.estado.encargos.encargos.get_mut(&id) else { return };
         let cantidad = e.cantidad;
         let Some(a) = e.aceptaciones.get_mut(&heroe) else { return };
         (a.avance, a.cumplida, a.desde) = (cantidad, true, None);
         let (dueno, pagadora, faccion) = (e.dueno, e.pagadora, e.faccion);
         let primero = e.aceptaciones.values().filter(|a| a.cumplida).count() == 1;
+        let objetivo = e.objetivo;
+        if let DuenoEncargo::Cerco(cerco) = dueno {
+            e.aceptaciones.get_mut(&heroe).expect("aceptado").cobrada = true;
+            self.tocar_encargo(dueno, pagadora);
+            self.hecho_de_encargo(t, "encargo.cumplido", id, Some(heroe));
+            return self.puntos_de_encargo_de_cerco(t, cerco, heroe, objetivo);
+        }
         self.tocar_encargo(dueno, pagadora);
         self.hecho_de_encargo(t, "encargo.cumplido", id, Some(heroe));
         let r = self.estado.reglas.economia.encargos.clone();
@@ -500,13 +541,13 @@ impl Nucleo {
         }
     }
 
-    fn en_curso(&self, t: Instante, heroe: u64, vale: impl Fn(&EncargoDeTablon) -> bool) -> Vec<u64> {
+    pub(super) fn en_curso(&self, t: Instante, heroe: u64, cerco: Option<u64>, vale: impl Fn(&EncargoDeTablon) -> bool) -> Vec<u64> {
         let mut v: Vec<(Instante, u64)> = self
             .estado
             .encargos
             .encargos
             .iter()
-            .filter(|(_, e)| !e.cerrado && e.hasta > t && e.aceptaciones.get(&heroe).is_some_and(|a| !a.cumplida) && vale(e) && self.elegible(e, heroe))
+            .filter(|(_, e)| cerco_del_dueno(e.dueno) == cerco && !e.cerrado && e.hasta > t && e.aceptaciones.get(&heroe).is_some_and(|a| !a.cumplida) && vale(e) && self.elegible(e, heroe))
             .map(|(&id, e)| (e.hasta, id))
             .collect();
         v.sort_unstable();
@@ -514,7 +555,7 @@ impl Nucleo {
     }
 
     fn cumplir_el_primero(&mut self, t: Instante, heroe: u64, vale: impl Fn(&EncargoDeTablon) -> bool) {
-        if let Some(&id) = self.en_curso(t, heroe, vale).first() {
+        if let Some(&id) = self.en_curso(t, heroe, None, vale).first() {
             self.cumplir_encargo(t, id, heroe);
         }
     }
@@ -580,13 +621,14 @@ impl Nucleo {
 
     pub(super) fn entregar_a_encargos(&mut self, t: Instante, heroe: u64, sitio: Sitio, recurso: Recurso, n: Mil) {
         let Some(ciudad) = self.ciudad_de_sitio(sitio) else { return };
+        let movido = n;
         let mut n = self.saldar_lo_sacado(t, heroe, ciudad, recurso, n);
         let vale = |e: &EncargoDeTablon| match e.objetivo {
             ObjetivoEncargo::Material { recurso: r, sitio: s } => r == recurso && s == sitio,
             ObjetivoEncargo::Porte { recurso: r, destino, .. } => r == recurso && sitio == Sitio::Plaza(destino),
             _ => false,
         };
-        for id in self.en_curso(t, heroe, vale) {
+        for id in self.en_curso(t, heroe, None, vale) {
             let e = &self.estado.encargos.encargos[&id];
             let (a, dueno, pagadora, cantidad) = (e.aceptaciones[&heroe], e.dueno, e.pagadora, e.cantidad);
             let origen = match e.objetivo {
@@ -606,6 +648,9 @@ impl Nucleo {
             if a.avance + cabe == cantidad {
                 self.cumplir_encargo(t, id, heroe);
             }
+        }
+        if sitio == Sitio::Plaza(ciudad) {
+            self.ayuda_en_la_ciudad(t, ciudad, heroe, recurso, n, movido);
         }
     }
 
@@ -754,6 +799,19 @@ impl Nucleo {
         }
     }
 
+    pub(crate) fn coste_de_las_brechas(&self, plaza: u64) -> std::collections::BTreeMap<Recurso, Mil> {
+        let mut muralla = std::collections::BTreeMap::new();
+        let Some(eco) = self.estado.asentamientos.get(&plaza).map(|a| &a.economia) else { return muralla };
+        let datos = &self.estado.reglas.economia.datos;
+        for b in self.brechas_abiertas(plaza).into_iter().filter(|b| b.cierra_en.is_none()) {
+            let Some(r) = eco.recintos.iter().find(|r| r.id == b.recinto) else { continue };
+            for (recurso, n) in eco.coste_de_muralla(datos, datos.muralla.coste_de_trazo(&r.celdas[b.desde as usize..(b.desde + b.celdas) as usize], r.nivel)) {
+                *muralla.entry(recurso).or_insert(0) += n;
+            }
+        }
+        muralla
+    }
+
     pub(crate) fn borradores(&self, plaza: u64) -> Vec<(ObjetivoEncargo, i64, u32)> {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return vec![] };
         let eco = &a.economia;
@@ -764,15 +822,7 @@ impl Nucleo {
         for v in &eco.avanzadas {
             faltan.extend(v.obra.iter().flat_map(|o| o.falta()).map(|(recurso, n)| (ObjetivoEncargo::Material { recurso, sitio: Sitio::Avanzada(v.id) }, n)));
         }
-        let datos = &self.estado.reglas.economia.datos;
-        let mut muralla = std::collections::BTreeMap::new();
-        for b in self.brechas_abiertas(plaza).into_iter().filter(|b| b.cierra_en.is_none()) {
-            let Some(r) = eco.recintos.iter().find(|r| r.id == b.recinto) else { continue };
-            for (recurso, n) in eco.coste_de_muralla(datos, datos.muralla.coste_de_trazo(&r.celdas[b.desde as usize..(b.desde + b.celdas) as usize], r.nivel)) {
-                *muralla.entry(recurso).or_insert(0) += n;
-            }
-        }
-        faltan.extend(muralla.into_iter().map(|(recurso, n)| (ObjetivoEncargo::Material { recurso, sitio: Sitio::Plaza(plaza) }, n - eco.almacen.cantidad(recurso))));
+        faltan.extend(self.coste_de_las_brechas(plaza).into_iter().map(|(recurso, n)| (ObjetivoEncargo::Material { recurso, sitio: Sitio::Plaza(plaza) }, n - eco.almacen.cantidad(recurso))));
         faltan.extend(asentamiento::recurso::TODOS.iter().map(|&recurso| (ObjetivoEncargo::Porte { recurso, destino: plaza, origen: None }, eco.reserva_manual[recurso.indice()] - eco.almacen.cantidad(recurso))));
         let r = &self.estado.reglas.economia.encargos;
         let ya = |o: &ObjetivoEncargo| self.estado.encargos.encargos.values().any(|e| !e.cerrado && e.dueno == DuenoEncargo::Ciudad(plaza) && e.objetivo == *o);

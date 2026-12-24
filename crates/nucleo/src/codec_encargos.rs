@@ -1,7 +1,7 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{recurso_a_u8, recurso_de_u8};
 use crate::comando::{objetivo_de_ataque_escribir, objetivo_de_ataque_leer};
-use crate::estado_encargos::{Aceptacion, Cupo, DiaDeHeroe, DuenoEncargo, EncargoDeTablon, EstadoEncargos, ObjetivoEncargo, Paga};
+use crate::estado_encargos::{Aceptacion, Cupo, DiaDeHeroe, DuenoEncargo, EncargoDeTablon, EstadoEncargos, ObjetivoEncargo, FilaDeCerco, Paga};
 use crate::memoria::Sitio;
 use std::collections::BTreeMap;
 
@@ -74,6 +74,8 @@ pub(crate) fn escribir_objetivo_de_encargo(w: &mut Escritor, o: &ObjetivoEncargo
             w.u8(5);
             objetivo_de_ataque_escribir(w, &objetivo);
         }
+        ObjetivoEncargo::Salida => w.u8(6),
+        ObjetivoEncargo::Asalto => w.u8(7),
     }
 }
 
@@ -85,6 +87,8 @@ pub(crate) fn leer_objetivo_de_encargo(r: &mut Lector) -> Result<ObjetivoEncargo
         3 => ObjetivoEncargo::Limpieza { campamento: r.u64()? },
         4 => ObjetivoEncargo::Guarnicion { sitio: leer_sitio(r)? },
         5 => ObjetivoEncargo::Ataque { objetivo: objetivo_de_ataque_leer(r)? },
+        6 => ObjetivoEncargo::Salida,
+        7 => ObjetivoEncargo::Asalto,
         _ => return Err(ErrorFormato("objetivo de encargo desconocido")),
     })
 }
@@ -149,6 +153,23 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoEncargos) {
         w.i64(desde);
     }
     escribir_cupos(w, &e.prometido);
+    w.u64(e.cercos.len() as u64);
+    for (&(cerco, defensor, heroe), f) in &e.cercos {
+        w.u64(cerco);
+        w.bool(defensor);
+        w.u64(heroe);
+        w.u64(f.puntos);
+        f.veces.iter().for_each(|&n| w.u32(n));
+        f.resto.iter().for_each(|&n| w.i64(n));
+        w.opt_i64(f.escoltado);
+        w.i64(f.dia);
+        w.u64(f.rivales.len() as u64);
+        for &(clase, id) in &f.rivales {
+            w.u8(clase);
+            w.u64(id);
+        }
+        w.opt_i64(f.asalto);
+    }
 }
 
 fn escribir_cupos(w: &mut Escritor, cupos: &BTreeMap<u64, Cupo>) {
@@ -212,5 +233,21 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoEncargos, ErrorFormato> {
         e.sin_ninguno.insert(r.u64()?, r.i64()?);
     }
     e.prometido = leer_cupos(r)?;
+    for _ in 0..r.cuenta()? {
+        let clave = (r.u64()?, r.bool()?, r.u64()?);
+        let mut f = FilaDeCerco { puntos: r.u64()?, ..Default::default() };
+        for n in &mut f.veces {
+            *n = r.u32()?;
+        }
+        for n in &mut f.resto {
+            *n = r.i64()?;
+        }
+        (f.escoltado, f.dia) = (r.opt_i64()?, r.i64()?);
+        for _ in 0..r.cuenta()? {
+            f.rivales.insert((r.u8()?, r.u64()?));
+        }
+        f.asalto = r.opt_i64()?;
+        e.cercos.insert(clave, f);
+    }
     Ok(e)
 }
