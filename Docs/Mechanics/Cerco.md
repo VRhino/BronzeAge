@@ -297,7 +297,7 @@ Entrar y salir usan además `jugador.entra_en_cerco`, `ejercito.entra_en_cerco` 
 [
   "cerco.plantado", "cerco.acabado", "jugador.entra_en_cerco", "ejercito.entra_en_cerco", "jugador.sale_de_cerco",
   "cerco.sin_viveres", "cerco.turno_cerrado", "cerco.hora_cambiada", "cerco.asalto_convocado", "cerco.asalto_aplazado", "cerco.fase_ganada",
-  "cerco.brecha_abierta", "cerco.brecha_en_obra", "cerco.brecha_cerrada", "cerco.salida",
+  "cerco.brecha_abierta", "cerco.brecha_en_obra", "cerco.brecha_cerrada", "cerco.salida", "cerco.ayuda",
   "cerco.eleccion", "cerco.arrasada", "cerco.vasallaje", "cerco.cambia_de_defensor"
 ]
 ```

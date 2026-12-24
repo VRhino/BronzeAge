@@ -2054,6 +2054,27 @@ message Cerco {
   uint32 ampliaciones_de_almacen = 22;
   optional OpcionesDeFin opciones_de_fin = 23;
   bool reconquista = 24;
+  repeated PuestoDeCerco clasificacion = 27;            // el tablón del campamento: atacante, quien está dentro y ADMIN; de más a menos puntos
+  repeated PuestoDeCerco clasificacion_defensora = 28;  // el de la ciudad cercada: solo la Facción defensora y ADMIN
+  optional TablonDeEncargos encargos = 29;              // los del mando atacante
+  optional Cantidades faltan_en_el_campamento = 30;     // madera y piedra que aún suman en «Materiales»
+  optional Cantidades faltan_en_la_ciudad = 31;
+}
+
+// Lo que un héroe ha hecho en un tablón de cerco. `resto_*`: milésimas depositadas que aún no completan una entrega (negativo: comido del campamento, hay que reponerlo antes).
+message PuestoDeCerco {
+  string heroe_id = 1;
+  uint64 puntos = 2;
+  uint32 abastecer = 3;
+  uint32 materiales = 4;
+  uint32 escoltas = 5;
+  uint32 convoyes = 6;
+  uint32 salidas = 7;
+  uint32 asaltos = 8;
+  sint64 resto_trigo = 9;
+  sint64 resto_materiales = 10;
+  bool escoltado_hoy = 11;
+  uint32 rivales_hoy = 12;
 }
 
 message OpcionesDeFin {

@@ -156,11 +156,13 @@ mod pruebas {
         a.participacion.insert("heroe-5".into(), 10);
         let payload = Struct { fields: [("sucesorId".to_owned(), Value { kind: Some(Kind::StringValue("heroe-6".into())) })].into() };
         let hecho = EventoDominio { payload: Some(payload), ..Default::default() };
+        let primeros = Value { kind: Some(Kind::ListValue(prost_types::ListValue { values: vec![Value { kind: Some(Kind::StringValue("heroe-7".into())) }] })) };
+        let cronica = Mensaje::Cronica(crate::v1::Cronica { entradas: vec![EventoDominio { payload: Some(Struct { fields: [("primeros".to_owned(), primeros)].into() }), ..Default::default() }], ..Default::default() });
         let mut vistos = Vec::new();
-        for cuerpo in [Mensaje::Foto(Foto { entidades: vec![Entidad { cuerpo: Some(Cuerpo::Asentamiento(a.clone())) }], ..Default::default() }), Mensaje::Delta(Delta { eventos: vec![hecho.clone()], ..Default::default() })] {
+        for cuerpo in [Mensaje::Foto(Foto { entidades: vec![Entidad { cuerpo: Some(Cuerpo::Asentamiento(a.clone())) }], ..Default::default() }), Mensaje::Delta(Delta { eventos: vec![hecho.clone()], ..Default::default() }), cronica] {
             referencias_de_heroe(&MensajeDeServidor { cuerpo: Some(cuerpo), ..Default::default() }.encode_to_vec(), |id| vistos.push(id.to_owned()));
         }
-        assert!(vistos.contains(&"heroe-5".to_owned()) && vistos.contains(&"heroe-6".to_owned()), "{vistos:?}");
+        assert!(vistos.contains(&"heroe-5".to_owned()) && vistos.contains(&"heroe-6".to_owned()) && vistos.contains(&"heroe-7".to_owned()), "{vistos:?}");
     }
 
     #[test]

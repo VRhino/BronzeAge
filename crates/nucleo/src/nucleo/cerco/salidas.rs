@@ -86,6 +86,7 @@ impl Nucleo {
         self.recomponer_tras_bajas(&columnas, t);
         if matches!(resultado, Asedio::Combate(_)) {
             let ganadores = if gana { participantes.clone() } else { dentro.tropa.heroes.to_vec() };
+            self.ayuda_de_salida(t, cerco, gana, &ganadores, heroe);
             self.participacion_de_batalla(&[], &[], &ganadores);
         }
         self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &participantes, defensores: &dentro.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: gana, empate: false, jugada: false, nivel_bandidos: None });

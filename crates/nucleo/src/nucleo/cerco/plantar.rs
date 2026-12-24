@@ -21,7 +21,7 @@ impl Nucleo {
         self.faccion(faccion).is_some_and(|f| f.rey == Some(heroe)) || self.plazas_de(faccion).any(|a| a.cargos.es_titular(politica::Cargo::General, heroe))
     }
 
-    pub(super) fn exigir_mando(&self, heroe: u64, c: &Cerco) -> Result<(), Respuesta> {
+    pub(in crate::nucleo) fn exigir_mando(&self, heroe: u64, c: &Cerco) -> Result<(), Respuesta> {
         if self.heroe(heroe).and_then(|h| h.faccion) != Some(c.atacante) || (c.lider != heroe && !self.manda_cercos(heroe, c.atacante)) {
             return Err(Respuesta::rechazo(rechazos::CERCO_SOLO_REY_O_GENERAL, "eso es del Rey, de un General o del Líder que plantó el cerco", self.estado.version));
         }
@@ -147,12 +147,15 @@ impl Nucleo {
         }
         let reembolso = self.estado.reglas.economia.combate.cerco.reembolso;
         let acabado = self.desmontar_cerco(t, cerco, MOTIVO_RETIRADA);
-        let mut vuelta = acabado.almacen;
+        let mut vuelta = acabado.almacen.clone();
         for (r, n) in acabado.pagado {
             *vuelta.entry(r).or_insert(0) += por(n, reembolso);
         }
         if let Some(columna) = self.columna_que_lleva(heroe) {
-            self.cargar_botin_en(columna, &vuelta);
+            let cargado = self.cargar_botin_en(columna, &vuelta);
+            for (r, n) in acabado.almacen {
+                self.sacar_para_encargos(t, heroe, acabado.plaza, r, n.min(cargado.get(&r).copied().unwrap_or(0)));
+            }
         }
         Ok(vec![])
     }

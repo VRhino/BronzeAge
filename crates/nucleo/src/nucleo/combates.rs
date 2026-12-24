@@ -320,6 +320,7 @@ impl Nucleo {
         let (participantes_a, participantes_d) = (Self::participantes_de(&self.estado.ejercitos[&id]), Self::participantes_de(&self.estado.ejercitos[&x]));
         let combatieron = [participantes_a.clone(), participantes_d.clone()].concat();
         let atacados = self.atacados_en_campo(&[x]);
+        let presas = self.presas_de_cerco(t, &atacados);
         let al_empezar = |x: &[Escuadra]| x.iter().map(|s| s.cantidad).collect::<Vec<i64>>();
         let (antes_a, antes_d) = (al_empezar(&atac.escuadras), al_empezar(&def.escuadras));
         if let Some((a, b)) = guerra {
@@ -388,6 +389,9 @@ impl Nucleo {
         self.avance_de_heroes(t, &combatieron, "batallas", 1);
         let ganadores = if informe.ganador == Lado::Atacante { &participantes_a } else { &participantes_d };
         self.participacion_de_batalla(&[], &[], ganadores);
+        if informe.ganador == Lado::Atacante {
+            self.cortar_convoyes(t, &presas, &participantes_a);
+        }
         self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &participantes_a, defensores: &participantes_d, tropa_defensora: &[], gana_atacante: informe.ganador == Lado::Atacante, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }
@@ -453,6 +457,7 @@ impl Nucleo {
         if let Some((a, b)) = guerra {
             self.declarar_guerra(t, a, b);
         }
+        let presas = self.presas_de_cerco(t, &[Objetivo::Caravana(x)]);
         let defensores = self.defensores_de_la_caravana(x, &escolta);
         let defensa = if con_escolta { Defensa::Escolta(&mut escolta) } else { Defensa::Base };
         let persecucion = tecnologia::contador::persecucion(&self.bando_de_batalla(&atac.heroes, atac.escuadras.iter().map(|s| (s.tropa, s.cantidad, s.cantidad))));
@@ -498,6 +503,9 @@ impl Nucleo {
         self.contar(t, persecucion);
         self.participacion_de_batalla(&[], &[], if r.gana_atacante { &participantes } else { &[] });
         self.participacion_sin_heroe(t, origen, &defensores, &[]);
+        if r.gana_atacante {
+            self.cortar_convoyes(t, &presas, &participantes);
+        }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(x)], atacantes: &participantes, defensores: &defensores, tropa_defensora: &[], gana_atacante: r.gana_atacante, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }

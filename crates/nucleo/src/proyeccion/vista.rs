@@ -498,8 +498,9 @@ impl<'n> Mirada<'n> {
             if dentro || (rect.contiene(c.posicion) && (parte || self.ve(c.posicion) || ve_la_plaza)) {
                 nombradas.extend([c.atacante, c.defensor]);
                 let id = c.id;
-                let sello = Sello(n.version_de(Clase::Cerco, id), n.peso_de_turno(c, t) << 1 | i64::from(propios::del_cerco(n, quien, c)));
-                v.push(visible(pb::TipoEntidad::Cerco, id, sello, move || Some(Cuerpo::Cerco(propios::cerco(n, c, propios::del_cerco(n, quien, c))))));
+                let (suyo, defiende) = (propios::del_cerco(n, quien, c), propios::del_defensor(n, quien, c));
+                let sello = Sello(n.version_de(Clase::Cerco, id), n.peso_de_turno(c, t) << 2 | i64::from(defiende) << 1 | i64::from(suyo));
+                v.push(visible(pb::TipoEntidad::Cerco, id, sello, move || Some(Cuerpo::Cerco(propios::cerco(n, c, suyo, defiende)))));
             }
         }
         for x in n.avanzadas_huerfanas().filter(|x| rect.contiene(x.posicion) && self.ve(x.posicion)) {

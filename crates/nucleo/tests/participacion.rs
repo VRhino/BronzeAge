@@ -128,13 +128,13 @@ fn quien_defiende_una_plaza_que_resiste_suma_la_defensa_y_la_batalla_ganada_y_se
     let beto = defensor(&mut x, b, &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto]);
     let ana = asediar(&mut x, b, &[Tropa::MiliciaLanceros], Some(a));
     assert_eq!(x.n.estado().asentamientos[&b].faccion, 2, "la plaza resiste");
-    assert_eq!(x.de(b), BTreeMap::from([(beto, 10)]), "defensa (5) y batalla ganada (5), las dos en B, donde reside");
-    assert!(x.de(a).is_empty() && !x.n.estado().participacion.values().any(|p| p.contains_key(&ana)));
+    assert_eq!(x.de(b), BTreeMap::from([(beto, 30)]), "defensa (5), batalla ganada (5) y acudir al asalto (20), en B, donde reside");
+    assert_eq!(x.de(a), BTreeMap::from([(ana, 20)]), "quien ataca suma solo por acudir");
     let p = interior::asentamiento(&x.n, b).unwrap();
-    assert_eq!(p.participacion, BTreeMap::from([(ids::heroe(beto), 10)]));
+    assert_eq!(p.participacion, BTreeMap::from([(ids::heroe(beto), 30)]));
     let f = propios::faccion(&x.n, 2);
     let mb = f.miembros.iter().find(|q| q.heroe_id == ids::heroe(beto)).expect("beto es miembro");
-    assert_eq!((mb.residencia_id.as_deref(), mb.cargos.is_empty(), mb.participacion), (Some(ids::asentamiento(b).as_str()), true, 10));
+    assert_eq!((mb.residencia_id.as_deref(), mb.cargos.is_empty(), mb.participacion), (Some(ids::asentamiento(b).as_str()), true, 30));
     let rey = f.miembros.iter().find(|q| q.heroe_id != ids::heroe(beto)).expect("el fundador");
     assert_eq!((rey.cargos.first().map(String::as_str), rey.participacion), (Some("rey"), 0), "{rey:?}");
     assert!(propios::faccion_publica(&x.n, 2).miembros.is_empty(), "la forma pública no lleva miembros");
@@ -152,10 +152,10 @@ fn la_conquista_con_combate_da_la_defensa_a_quien_cae_y_la_batalla_ganada_al_ata
     let beto = defensor(&mut x, b, &[Tropa::MiliciaLanceros]);
     let ana = asediar(&mut x, b, &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce], Some(a));
     assert_eq!(x.n.estado().asentamientos[&b].faccion, 1, "la plaza cae");
-    assert_eq!(x.de(b), BTreeMap::from([(beto, 5)]), "la defensa se queda con la plaza, que ahora es de F1");
-    assert_eq!(x.de(a), BTreeMap::from([(ana, 5)]), "la batalla ganada, en la plaza donde reside");
+    assert_eq!(x.de(b), BTreeMap::from([(beto, 25)]), "la defensa se queda con la plaza, que ahora es de F1");
+    assert_eq!(x.de(a), BTreeMap::from([(ana, 25)]), "la batalla ganada y acudir al asalto, en la plaza donde reside");
     let suma = |f: u32, h: u64| x.n.miembros_de(f).into_iter().find(|q| q.heroe == h).map(|q| q.participacion);
-    assert_eq!((suma(1, ana), suma(2, beto)), (Some(5), Some(0)), "B ya no es de F2: no le suma");
+    assert_eq!((suma(1, ana), suma(2, beto)), (Some(25), Some(0)), "B ya no es de F2: no le suma");
 }
 
 #[test]

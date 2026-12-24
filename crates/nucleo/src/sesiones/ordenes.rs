@@ -235,6 +235,8 @@ impl Ctx<'_> {
             "escolta" => ObjetivoEncargo::Escolta { caravana: self.caravana(id)? },
             "limpieza" => ObjetivoEncargo::Limpieza { campamento: self.bandidos(id)? },
             "guarnicion" => ObjetivoEncargo::Guarnicion { sitio: self.sitio_de_encargo(id)? },
+            "salida" => ObjetivoEncargo::Salida,
+            "asalto" => ObjetivoEncargo::Asalto,
             "ataque" => ObjetivoEncargo::Ataque {
                 objetivo: if let Some(x) = ids::parse_ejercito(id) {
                     ObjetivoAtaque::Ejercito(x)

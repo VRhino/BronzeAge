@@ -570,7 +570,7 @@ message OrdenReclamarRecompensa {
   string mision_id = 2;
 }
 
-// El tablón de encargos. El héroe es el de la cuenta. `dueno_id`: `as-N` la ciudad, `f-N` la Facción. `cantidad` por persona (milésimas en porte y material, minutos en guarnición, 1 en los demás).
+// El tablón de encargos. El héroe es el de la cuenta. `dueno_id`: `as-N` la ciudad, `f-N` la Facción, `cerco-N` el campamento (su `material` nombra la ciudad cercada). `cantidad` por persona (milésimas en porte y material, minutos en guarnición, 1 en los demás).
 message OrdenColgarEncargo {
   string dueno_id = 1;
   ObjetivoDeEncargo objetivo = 2;
