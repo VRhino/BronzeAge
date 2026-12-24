@@ -225,6 +225,9 @@ impl Nucleo {
         let fertilidad = self.fertilidad_de_zona(id)?;
         let radio_de_busqueda = self.radio_que_cubre(id);
         let vasalla = self.estado.politica.relaciones.senora_de(self.estado.asentamientos[&id].faccion).is_some();
+        let peor = self.estado.reglas.economia.datos.mantenimiento.degradacion_por_deficit_total;
+        let medidor = &self.estado.asentamientos.get(&id)?.economia.medidor;
+        let batalla_abierta = medidor.nivel_actual == 1 && medidor.valor <= peor && self.bloqueos().asentamientos.contains(&super::mercado::id32(id));
         let mut a = self.estado.asentamientos.remove(&id)?;
         let (nivel_antes, nobleza_antes, alcanzado_antes, subida_antes) = (a.nivel_actual(), a.economia.poblacion.nobleza > 0, a.nivel(), a.economia.ascenso.map(|s| s.nivel_objetivo));
         let tramo_antes = self.tramo_de_orden(&a);
@@ -273,6 +276,7 @@ impl Nucleo {
                 valor_guarnicion,
                 campamentos,
                 cupo_para_recuperar,
+                batalla_abierta,
                 importado_24h: &importado_24h,
             };
             let r = f(&mut a.economia, &mut x);

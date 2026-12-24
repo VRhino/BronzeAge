@@ -130,3 +130,39 @@ fn los_borradores_salen_de_lo_que_espera_una_obra_y_de_las_brechas_abiertas() {
     assert_eq!(de(Sitio::Avanzada(800)).map(|b| (b.1, b.2)).collect::<Vec<_>>(), [(20 * base::UNIDAD, 3)], "lo que falta, entre tres");
     assert!(de(Sitio::Plaza(plaza)).count() > 0, "{borradores:?}");
 }
+
+#[test]
+fn lo_que_deja_de_valer_se_cierra_al_tocar_solo_lo_suyo() {
+    use asentamiento::avanzadas::{Avanzada, Estado, Etapa};
+    use asentamiento::pueblos::{EstadoPueblo, Pueblo, Sitio as SitioDePueblo};
+    let Some(mut e) = montar() else { return };
+    let plaza = e.plaza;
+    let otra = e.n.estado.siguiente_id;
+    e.n.estado.siguiente_id += 1;
+    let mut clon = e.n.estado.asentamientos[&plaza].clone();
+    clon.id = otra;
+    e.n.estado.asentamientos.insert(otra, clon);
+    let punto = Punto::new(0, 0);
+    let eco = &mut e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
+    eco.avanzadas.push(Avanzada { id: 800, posicion: punto, etapa: Etapa::Atalaya, estado: Estado::Operativa, obra: None, almacen: eco.almacen.clone(), incidente: None });
+    let sitio = SitioDePueblo::Punto { pos: punto, fertilidad: 1_000_000, cultivo: asentamiento::pueblos::Cultivo::Trigo };
+    eco.pueblos.push(Pueblo { id: 900, tipo: asentamiento::Tipo::Granja, sitio, nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: eco.almacen.clone(), carro: None, lleno: false, nombre: String::new(), incidente: None, saqueado_hasta: None });
+    let porte = |destino, origen| ObjetivoEncargo::Porte { recurso: Recurso::Piedra, destino, origen };
+    let encargos = [porte(otra, None), ObjetivoEncargo::Guarnicion { sitio: Sitio::Avanzada(800) }, ObjetivoEncargo::Guarnicion { sitio: Sitio::Pueblo(900) }].map(|o| e.aceptado(o));
+    let vivos = |e: &Esc| encargos.map(|k| e.n.estado.encargos.encargos.contains_key(&k));
+    let t = e.n.ahora();
+    let cambia = |e: &mut Esc, clase, id| {
+        e.n.tr.tocados = Default::default();
+        e.n.tr.tocar(clase, id);
+        e.n.vigilar_encargos(t);
+    };
+    e.n.estado.asentamientos.get_mut(&otra).unwrap().faccion = 2;
+    cambia(&mut e, Clase::Asentamiento, otra);
+    assert_eq!(vivos(&e), [false, true, true]);
+    e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.avanzadas.clear();
+    cambia(&mut e, Clase::Avanzada, 800);
+    assert_eq!(vivos(&e), [false, false, true]);
+    e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.pueblos.clear();
+    cambia(&mut e, Clase::Pueblo, 900);
+    assert_eq!(vivos(&e), [false, false, false]);
+}

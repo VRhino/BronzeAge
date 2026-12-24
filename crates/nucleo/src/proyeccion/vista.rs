@@ -311,6 +311,10 @@ impl<'n> Mirada<'n> {
         self.ojos.ve(p)
     }
 
+    pub(crate) fn recuerda(&self, s: Sitio) -> bool {
+        self.fichas.contains_key(&s) || matches!(s, Sitio::Plaza(id) if self.informes.contains_key(&id))
+    }
+
     fn ojos_de_grandes(&self) -> &Ojos {
         self.grandes.get_or_init(|| Ojos::nuevos(self.ojos.lista().iter().enumerate().map(|(i, &(p, r))| (p, if self.de_pueblo.binary_search(&i).is_ok() { r } else { r.max(radios::CARAVANA_GRANDE) })).collect()))
     }

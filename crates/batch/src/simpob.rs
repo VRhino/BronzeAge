@@ -238,6 +238,7 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
         valor_guarnicion: 0,
         campamentos: 0,
         cupo_para_recuperar: true,
+        batalla_abierta: false,
         importado_24h: &|_| 0,
     };
     let nivel_antes = a.nivel;

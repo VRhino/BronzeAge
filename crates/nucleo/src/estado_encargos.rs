@@ -76,6 +76,18 @@ pub struct Cupo {
     pub planos_3: u32,
 }
 
+impl Cupo {
+    pub(crate) fn en(mut self, dia: i64) -> Self {
+        if self.dia != dia {
+            (self.dia, self.heroe, self.unidad) = (dia, 0, 0);
+        }
+        if self.semana != dia.div_euclid(7) {
+            (self.semana, self.planos_2, self.planos_3) = (dia.div_euclid(7), 0, 0);
+        }
+        self
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct DiaDeHeroe {
     pub dia: i64,
@@ -90,6 +102,7 @@ pub struct EstadoEncargos {
     pub sacado: BTreeMap<(u64, u64, Recurso), (Mil, Instante)>,
     pub dias: BTreeMap<u64, DiaDeHeroe>,
     pub sin_ninguno: BTreeMap<u64, Instante>,
+    pub prometido: BTreeMap<u64, Cupo>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
