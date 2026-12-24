@@ -20,6 +20,7 @@ pub enum Autoriza {
     CuentaDelHeroe,
     CuentaDelHeroeAunqueFuera,
     ReyDeLaFaccion,
+    AcogeEnLaFaccion,
     CiudadanoDeLaFaccion,
     GobernadorDeLaPlaza,
     AutoridadDiplomatica,
@@ -254,7 +255,9 @@ impl Comando {
             | Comando::RepostarEnCerco { .. }
             | Comando::AmpliarAlmacenDeCerco { .. }
             | Comando::ElegirFinDeCerco { .. } => CuentaDelHeroe,
-            Comando::ResponderSolicitud { .. }
+            Comando::ResponderSolicitud { .. } | Comando::AscenderRecluta { .. } | Comando::ExpulsarDeFaccion { .. } => AcogeEnLaFaccion,
+            Comando::FijarPuertaDeFaccion { .. }
+            | Comando::FijarBuscaDeFaccion { .. }
             | Comando::AsignarEmbajador { .. }
             | Comando::DesignarCapital { .. }
             | Comando::ResponderRelacion { .. }
@@ -535,6 +538,7 @@ impl Comando {
                 i.asentamientos.push(*asentamiento);
             }
             Comando::ResponderSolicitud { heroe, solicitante, .. } => i.heroes.extend([*heroe, *solicitante]),
+            Comando::AscenderRecluta { heroe, recluta: otro, .. } | Comando::ExpulsarDeFaccion { heroe, expulsado: otro, .. } => i.heroes.extend([*heroe, *otro]),
             Comando::CambiarResidencia { heroe, asentamiento }
             | Comando::SofocarLevantamiento { heroe, asentamiento }
             | Comando::LanzarCaravanaFundacion { heroe, asentamiento }
@@ -707,6 +711,8 @@ impl Comando {
             | Comando::SolicitarIngreso { heroe, .. }
             | Comando::CancelarSolicitud { heroe, .. }
             | Comando::DejarFaccion { heroe }
+            | Comando::FijarPuertaDeFaccion { heroe, .. }
+            | Comando::FijarBuscaDeFaccion { heroe, .. }
             | Comando::AsignarRey { heroe, .. }
             | Comando::AsignarEmbajador { heroe, .. }
             | Comando::ResidirEnCampamento { heroe, .. }
@@ -825,6 +831,10 @@ impl Comando {
             | Comando::SolicitarIngreso { faccion, .. }
             | Comando::CancelarSolicitud { faccion, .. }
             | Comando::ResponderSolicitud { faccion, .. }
+            | Comando::AscenderRecluta { faccion, .. }
+            | Comando::ExpulsarDeFaccion { faccion, .. }
+            | Comando::FijarPuertaDeFaccion { faccion, .. }
+            | Comando::FijarBuscaDeFaccion { faccion, .. }
             | Comando::AsignarRey { faccion, .. }
             | Comando::AsignarEmbajador { faccion, .. }
             | Comando::DesignarCapital { faccion, .. }

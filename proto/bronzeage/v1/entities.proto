@@ -65,6 +65,8 @@ message Faccion {
   uint32 hora_de_asalto = 29;
   optional uint32 hora_de_asalto_nueva = 30;
   optional int64 hora_nueva_en_ms = 31;
+  string puerta = 33;                    // abierta | con_permiso | cerrada (Diplomacia_Facciones §3.2). Público.
+  string busca = 34;                     // la frase «qué buscan» del Rey; vacía sin ella. Público.
 }
 
 message AcuerdoComercial {
@@ -1719,6 +1721,7 @@ message FaccionDelDirectorio {
   uint32 hora_de_asalto = 9;
   optional uint32 hora_de_asalto_nueva = 10;
   optional int64 hora_nueva_en_ms = 11;
+  string puerta = 12;                    // abierta | con_permiso | cerrada
 }
 
 // Estado global de tecnología (Eras I a V).

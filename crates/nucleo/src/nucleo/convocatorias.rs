@@ -286,6 +286,7 @@ impl Nucleo {
                 super::a_mano::exigir_positiva(pedido, "hay que cargar al menos una unidad", v)?;
                 self.rechazar_si_tomada(p, plaza)?;
                 self.comprobar_almacen_para_caravana(plaza, Some(c.faccion))?;
+                self.exigir_miembro_de_cuenta(p, Some(c.faccion))?;
                 let cargado = self.cuanto_entra_en_caravana(recurso, pedido, libre, almacen.cantidad(recurso))?;
                 almacen.quitar(recurso, cargado);
                 libre -= cargado;

@@ -231,6 +231,7 @@ fn las_ordenes_que_no_valen_se_rechazan_sin_rastro_y_en_su_orden() {
     let (ana, beto) = (x.ana, x.beto);
     let ataque = |o: ObjetivoAtaque, h: u64| Comando::Atacar { heroe: h, objetivo: o, declara_guerra: false };
     let otra = columna(&mut x.n, "gus", 3, c(10, 2));
+    assert!(x.n.aplicar_en(0, admin("fundacion", Comando::DarCaravanaFundacion { ejercito: otra.0 })).aceptada());
     let lejana = columna(&mut x.n, "hugo", 2, c(30, 2));
     let personal_f2 = columna(&mut x.n, "ivan", 2, c(10, 2));
     x.n.avanzar_hasta(20 * MIN);
@@ -268,6 +269,7 @@ fn declarar_la_guerra_al_atacar_la_deja_en_guerra_pero_solo_si_la_orden_vale() {
     let (ana, beto) = (columna(&mut n, "ana", 1, c(10, 2)), columna(&mut n, "beto", 2, Punto::new(c(10, 2).x + 1_000, c(10, 2).y)));
     dar(&mut n, "d1", ana.1, Tropa::ArquerosCompuesto, completa(Tropa::ArquerosCompuesto));
     assert_eq!(n.relacion(1, 2), None);
+    assert!(n.aplicar_en(0, admin("fundacion", Comando::DarCaravanaFundacion { ejercito: beto.0 })).aceptada());
     let lejos = columna(&mut n, "gus", 3, c(30, 2));
     assert_eq!(codigo(&atacar(&mut n, MIN, "ana", "a0", ana.1, ObjetivoAtaque::Ejercito(lejos.0), true)), rechazos::COMBATE_LEJOS);
     assert_eq!(n.relacion(1, 3), None, "no se declaró la guerra");
@@ -2403,4 +2405,79 @@ fn con_un_cerco_puesto_se_atacan_las_caravanas_y_columnas_de_la_sitiadora() {
     let r = e.atacar("fran", cazador.1, ObjetivoAtaque::Ejercito(suya.0), true);
     assert!(r.aceptada(), "{r:?}");
     assert!(e.n.cercos_de(c).next().is_some());
+}
+
+fn recluta_en(e: &mut Esc, m: &Mundo, cuenta: &str, faccion: u32, rey: (&str, u64)) -> (u64, u32) {
+    let campamento = campamento_mas_cercano(m, e.pos(e.a));
+    let h = e.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    e.ok(cuenta, Comando::SolicitarIngreso { heroe: h, faccion });
+    e.ok(rey.0, Comando::ResponderSolicitud { heroe: rey.1, faccion, solicitante: h, aceptar: true });
+    (h, campamento)
+}
+
+#[test]
+fn un_recluta_no_funda_ni_ataca_sin_guerra_una_caravana_neutral_y_en_guerra_la_ataca() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas(m, 7, true);
+    let (a, b) = (e.a, e.b);
+    let p = sitio_rico(&e.n, &m.0, 3, 2);
+    let c = fundar(&mut e.n, 0, "c", "gus", 2, p);
+    let ca = e.caravana("ana", a, 2);
+    let rey1 = e.n.faccion(1).unwrap().rey.unwrap();
+    let rey2 = e.n.faccion(2).unwrap().rey.unwrap();
+    let (rita, _) = recluta_en(&mut e, &m.0, "rita", 1, ("ana", rey1));
+    let (caro, _) = recluta_en(&mut e, &m.0, "caro", 2, ("gus", rey2));
+    for (h, plaza) in [(rita, a), (caro, c)] {
+        e.ok("admin", Comando::FijarResidencia { heroe: h, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
+        e.ok("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
+    }
+    let preparar = Comando::PrepararCaravana { caravana: ca, destino: b, carga: vec![(Cobre, 1_000)], salir_en: None, escolta: None };
+    e.cuenta += 1;
+    let r = e.n.aplicar_en(e.t(), Peticion::nueva("rita", &format!("r{}", e.cuenta), preparar));
+    assert_eq!(codigo(&r), rechazos::FACCION_RECLUTA);
+
+    let escuadras = e.defensor(caro, &[Tropa::MiliciaLanceros]);
+    let col = e.ok("caro", Comando::MovilizarEjercito { asentamiento: c, heroe: caro, escuadras, carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None }).creadas[0];
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
+    assert_eq!(e.rechazada("caro", Comando::Fundar { ejercito: col }), rechazos::FACCION_RECLUTA);
+    let destino = Punto::new(e.pos(a).x + 1_000, e.pos(a).y);
+    e.ok("caro", Comando::MarcharA { ejercito: col, destino });
+    let fin = e.n.ejercito(col).unwrap().plan.fin().unwrap();
+    e.n.avanzar_hasta(fin);
+    let t0 = e.lanzar(ca);
+    e.n.avanzar_hasta(t0);
+    for declara in [false, true] {
+        assert_eq!(codigo(&e.atacar("caro", caro, ObjetivoAtaque::Caravana(ca), declara)), rechazos::COMBATE_RECLUTA);
+    }
+    assert_eq!(e.n.relacion(1, 2), None, "no nace ninguna guerra");
+    en_guerra(&mut e.n, 1, 2);
+    let r = e.atacar("caro", caro, ObjetivoAtaque::Caravana(ca), false);
+    assert!(r.aceptada(), "{r:?}");
+}
+
+#[test]
+fn atacar_una_columna_neutral_no_crea_guerra_y_quita_dos_de_reputacion() {
+    let mut n = nucleo(40, 5);
+    let (ana, beto) = (columna(&mut n, "ana", 1, c(10, 2)), columna(&mut n, "beto", 2, Punto::new(c(10, 2).x + 1_000, c(10, 2).y)));
+    dar(&mut n, "d1", ana.1, Tropa::ArquerosCompuesto, completa(Tropa::ArquerosCompuesto));
+    n.avanzar_hasta(MIN);
+    let antes = n.reputacion(1);
+    let r = atacar(&mut n, MIN, "ana", "a1", ana.1, ObjetivoAtaque::Ejercito(beto.0), false);
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!(n.relacion(1, 2), None);
+    assert!(hechos(&n, "diplomacia.guerra_declarada").is_empty());
+    assert_eq!(n.reputacion(1) - antes, n.estado().reglas.economia.comercio.reputacion.penalizacion_ataque_sin_guerra);
+    assert_eq!(n.estado().reglas.economia.comercio.reputacion.penalizacion_ataque_sin_guerra, -2_000_000);
+}
+
+#[test]
+fn una_columna_neutral_con_caravana_adjunta_pide_confirmacion() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas(m, 7, true);
+    let a = e.a;
+    let ca = e.caravana("ana", a, 1);
+    let col = e.ejercito("ana", 1, e.pos(a), &[Tropa::MiliciaLanceros]);
+    e.ok("admin", Comando::AdjuntarCaravana { caravana: ca, ejercito: col.0 });
+    let gus = e.ejercito("gus", 3, e.pos(a), &[Tropa::MiliciaLanceros]);
+    assert_eq!(codigo(&e.atacar("gus", gus.1, ObjetivoAtaque::Ejercito(col.0), false)), rechazos::GUERRA_CONFIRMAR);
 }

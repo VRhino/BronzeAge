@@ -448,6 +448,10 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             },
         ),
         (orden!(SolicitarIngreso, OrdenSolicitarIngreso, faccion_id: s("f-2")), Comando::SolicitarIngreso { heroe: 7, faccion: 2 }),
+        (orden!(AscenderRecluta, OrdenAscenderRecluta, faccion_id: s("f-2"), heroe_id: s("heroe-9")), Comando::AscenderRecluta { heroe: 7, faccion: 2, recluta: 9 }),
+        (orden!(ExpulsarDeFaccion, OrdenExpulsarDeFaccion, faccion_id: s("f-2"), heroe_id: s("heroe-9")), Comando::ExpulsarDeFaccion { heroe: 7, faccion: 2, expulsado: 9 }),
+        (orden!(FijarPuertaDeFaccion, OrdenFijarPuertaDeFaccion, faccion_id: s("f-2"), puerta: pb::PuertaDeFaccion::Abierta as i32), Comando::FijarPuertaDeFaccion { heroe: 7, faccion: 2, puerta: politica::Admision::Abierta }),
+        (orden!(FijarBuscaDeFaccion, OrdenFijarBuscaDeFaccion, faccion_id: s("f-2"), texto: s("gente de armas")), Comando::FijarBuscaDeFaccion { heroe: 7, faccion: 2, texto: s("gente de armas") }),
         (orden!(CancelarSolicitud, OrdenCancelarSolicitud, faccion_id: s("f-2")), Comando::CancelarSolicitud { heroe: 7, faccion: 2 }),
         (orden!(ResponderSolicitud, OrdenResponderSolicitud, faccion_id: s("f-2"), heroe_id: s("heroe-9"), aceptar: true), Comando::ResponderSolicitud { heroe: 7, faccion: 2, solicitante: 9, aceptar: true }),
         (orden!(DejarFaccion, OrdenDejarFaccion), Comando::DejarFaccion { heroe: 7 }),
@@ -839,7 +843,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let del_servidor: BTreeSet<String> = ["AjustarHora"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (286, 256, 24, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (290, 260, 24, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).chain(&del_servidor).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -850,7 +854,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (253, 253), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (257, 257), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 #[test]
@@ -881,6 +885,7 @@ fn quien(a: crate::comando::Autoriza) -> &'static str {
         CuentaDelHeroe => "la cuenta del héroe",
         CuentaDelHeroeAunqueFuera => "la cuenta del héroe, aunque esté fuera",
         ReyDeLaFaccion => "la cuenta del héroe, Rey de la Facción",
+        AcogeEnLaFaccion => "la cuenta del héroe, Rey, Embajador o Gobernador de la Facción",
         CiudadanoDeLaFaccion => "la cuenta del héroe, ciudadano de la Facción (con Rey, solo él)",
         GobernadorDeLaPlaza => "la cuenta del héroe, Gobernador de la plaza, residente",
         AutoridadDiplomatica => "la cuenta del héroe, Rey o Embajador de la Facción",
@@ -936,5 +941,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 257 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 261 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
 }

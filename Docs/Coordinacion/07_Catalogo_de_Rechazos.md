@@ -622,6 +622,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `combate.proteccion_de_campamento` | `COMBATE_PROTECCION_DE_CAMPAMENTO` | — |
 | `combate.lejos` | `COMBATE_LEJOS` | — |
 | `combate.propia` | `COMBATE_PROPIA` | — |
+| `combate.recluta` | `COMBATE_RECLUTA` | Un Recluta (en un ejército cuenta el Líder) da la orden que empezaría una guerra. |
 | `combate.vasallaje` | `COMBATE_VASALLAJE` | Atacar a la propia señora o a la propia vasalla (5D): un vasallaje no se convierte en guerra; la vasalla se rebela (`rebelion_vasallo`) y la señora la libera (`romper_relacion`). |
 | `guerra.confirmar` | `GUERRA_CONFIRMAR` | `atacar` contra una Facción con la que no se está en guerra y sin `declara_guerra`: el cliente tiene que confirmarla (`Detalle::Guerra` dice contra quién). |
 | `combate.a_cubierto` | `COMBATE_A_CUBIERTO` | — |
@@ -698,8 +699,11 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `faccion.en_ejercito` | `FACCION_EN_EJERCITO` | Dejar la Facción yendo en un ejército (aunque sea solo) o en uno en preparación (Q7): primero se separa. |
 | `faccion.no_ciudadano` | `FACCION_NO_CIUDADANO` | El designado para Rey o Embajador no es ciudadano de la Facción. |
 | `faccion.sin_rey` | `FACCION_SIN_REY` | Nombrar Embajador en una Facción sin Rey. |
-| `faccion.recluta` | `FACCION_RECLUTA` | Dar el trono, la embajada o un cargo de la ciudad a un Recluta (el trono, solo mientras quede algún Miembro). |
+| `faccion.recluta` | `FACCION_RECLUTA` | Dar el trono, la embajada o un cargo de la ciudad a un Recluta (el trono, solo mientras quede algún Miembro); un Recluta saca del almacén, crea o equipa caravanas, funda o se lleva la Caravana de Fundación. |
 | `faccion.de_bots` | `FACCION_DE_BOTS` | Un héroe humano pide entrar (o se acepta su solicitud) en una Facción de bots, la que tiene un Rey bot (2026-11-01). |
+| `faccion.puerta_cerrada` | `FACCION_PUERTA_CERRADA` | Se pide entrar en una Facción con la puerta cerrada. |
+| `faccion.busca_larga` | `FACCION_BUSCA_LARGA` | La frase «qué buscan» pasa de `textoJugadorMaximo` caracteres (Diplomacia_Facciones, bloque CIUDADANIA). |
+| `faccion.busca_control` | `FACCION_BUSCA_CONTROL` | La frase «qué buscan» lleva caracteres de control. |
 | `faccion.llena` | `FACCION_LLENA` | Se pide o se acepta un ingreso con la Facción en el máximo de miembros de su nivel, o una anexión o fusión (al proponerla o aceptarla) dejaría a la que queda por encima de él (Diplomacia_Facciones §3.5). |
 | `faccion.no_es_de_bots` | `FACCION_NO_ES_DE_BOTS` | Un héroe bot pide entrar (o se acepta su solicitud) en una Facción cuyo Rey no es bot (2026-11-01). |
 | `residencia.cooldown` | `RESIDENCIA_COOLDOWN` | Cambió de residencia hace menos de `CIUDADANIA.cooldownCambioResidenciaMinutos`. |

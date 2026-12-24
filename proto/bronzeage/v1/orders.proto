@@ -1375,6 +1375,33 @@ message OrdenResponderSolicitud {
   bool aceptar = 3;
 }
 
+message OrdenAscenderRecluta {
+  string faccion_id = 1;
+  string heroe_id = 2;
+}
+
+message OrdenExpulsarDeFaccion {
+  string faccion_id = 1;
+  string heroe_id = 2;
+}
+
+message OrdenFijarPuertaDeFaccion {
+  string faccion_id = 1;
+  PuertaDeFaccion puerta = 2;
+}
+
+enum PuertaDeFaccion {
+  PUERTA_DE_FACCION_NO_ESPECIFICADA = 0;
+  PUERTA_DE_FACCION_CON_PERMISO = 1;
+  PUERTA_DE_FACCION_ABIERTA = 2;
+  PUERTA_DE_FACCION_CERRADA = 3;
+}
+
+message OrdenFijarBuscaDeFaccion {
+  string faccion_id = 1;
+  string texto = 2;
+}
+
 message OrdenRetirarAnexion {
   string propuesta_id = 1;
 }
@@ -1881,6 +1908,10 @@ message Orden {
     OrdenRepararBrecha reparar_brecha = 285;
     OrdenAmpliarAlmacenDeCerco ampliar_almacen_de_cerco = 286;
     OrdenComerciarACambio comerciar_a_cambio = 298;
+    OrdenAscenderRecluta ascender_recluta = 290;
+    OrdenExpulsarDeFaccion expulsar_de_faccion = 291;
+    OrdenFijarPuertaDeFaccion fijar_puerta_de_faccion = 292;
+    OrdenFijarBuscaDeFaccion fijar_busca_de_faccion = 293;
   }
   reserved 13, 70, 102, 106, 117, 255;   // antes las órdenes del trueque: desde el 2026-12-23 se paga con órdenes del mercado (`comerciar_a_cambio`)
   reserved "aceptar_trueque", "entregar_de_caravana", "proponer_trueque", "rechazar_trueque", "reservar_caravana", "retirar_trueque";

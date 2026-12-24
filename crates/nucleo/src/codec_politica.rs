@@ -1,6 +1,6 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{recurso_a_u8, recurso_de_u8};
-use politica::faccion::{Derrota, Faccion, Facciones, Marca};
+use politica::faccion::{Admision, Derrota, Faccion, Facciones, Marca};
 use politica::propuestas::{Clase, Pacto, Propuesta, Propuestas};
 use politica::relaciones::{EstadoRelacion, RelacionPolitica, Relaciones, TipoRelacion, Tributo};
 use politica::sigilo::Sigilo;
@@ -18,6 +18,14 @@ fn ids_leer(r: &mut Lector) -> Result<Vec<u64>, ErrorFormato> {
 
 fn opt_u32_leer(r: &mut Lector) -> Result<Option<u32>, ErrorFormato> {
     r.opt_u64()?.map(|x| u32::try_from(x).map_err(|_| ErrorFormato("id de Facción fuera de rango"))).transpose()
+}
+
+pub(crate) fn admision_a_u8(a: Admision) -> u8 {
+    a as u8
+}
+
+pub(crate) fn admision_de_u8(x: u8) -> Result<Admision, ErrorFormato> {
+    [Admision::ConPermiso, Admision::Abierta, Admision::Cerrada].get(usize::from(x)).copied().ok_or(ErrorFormato("puerta de Facción desconocida"))
 }
 
 pub(crate) fn sigilo_escribir(w: &mut Escritor, s: &Sigilo) {
@@ -39,7 +47,7 @@ pub(crate) fn sigilo_leer(r: &mut Lector) -> Result<Sigilo, ErrorFormato> {
 }
 
 fn faccion_escribir(w: &mut Escritor, f: &Faccion) {
-    let Faccion { id, nombre, sigilo, rey, embajador, capital_designada_en, experiencia, ciudadanos, solicitudes, derrota, admite_otras_en_ataques, marcas, prestigio, reclutas } = f;
+    let Faccion { id, nombre, sigilo, rey, embajador, capital_designada_en, experiencia, ciudadanos, solicitudes, derrota, admite_otras_en_ataques, marcas, prestigio, reclutas, admision, busca } = f;
     w.u32(*id);
     w.texto(nombre);
     sigilo_escribir(w, sigilo);
@@ -69,6 +77,8 @@ fn faccion_escribir(w: &mut Escritor, f: &Faccion) {
     }
     w.i64(*prestigio);
     ids_escribir(w, &reclutas.iter().copied().collect::<Vec<_>>());
+    w.u8(admision_a_u8(*admision));
+    w.texto(busca);
 }
 
 fn faccion_leer(r: &mut Lector) -> Result<Faccion, ErrorFormato> {
@@ -92,6 +102,8 @@ fn faccion_leer(r: &mut Lector) -> Result<Faccion, ErrorFormato> {
         marcas: marcas_leer(r)?,
         prestigio: r.i64()?,
         reclutas: ids_leer(r)?.into_iter().collect(),
+        admision: admision_de_u8(r.u8()?)?,
+        busca: r.texto()?,
     })
 }
 

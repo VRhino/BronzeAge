@@ -275,6 +275,10 @@ impl Nucleo {
             | Comando::LlamarCaravanaACasa { .. }
             | Comando::ResponderLlamadaDeCaravana { .. }
             | Comando::ResponderSolicitud { .. }
+            | Comando::AscenderRecluta { .. }
+            | Comando::ExpulsarDeFaccion { .. }
+            | Comando::FijarPuertaDeFaccion { .. }
+            | Comando::FijarBuscaDeFaccion { .. }
             | Comando::CancelarSolicitud { .. }
             | Comando::DejarFaccion { .. }
             | Comando::AsignarRey { .. }

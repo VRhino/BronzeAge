@@ -282,6 +282,72 @@ fn con_caravana(m: &M) -> ConCaravana {
 }
 
 #[test]
+fn un_recluta_no_crea_ni_equipa_ni_carga_caravanas_ni_compra_la_de_refundacion_y_un_miembro_si() {
+    let m = con_mundo!();
+    let ConCaravana { mut e, a, c, k, .. } = con_caravana(m);
+    let rey = e.n.faccion(1).unwrap().rey.unwrap();
+    let dueno = e.n.heroe(rey).unwrap().cuenta.clone();
+    let rita = e.heroe("rita", 0);
+    e.ok("rita", Comando::SolicitarIngreso { heroe: rita, faccion: 1 });
+    e.ok(&dueno, Comando::ResponderSolicitud { heroe: rey, faccion: 1, solicitante: rita, aceptar: true });
+    e.ok("admin", Comando::FijarResidencia { heroe: rita, residencia: Some(Residencia::Asentamiento(a as u32)) });
+    e.ok("admin", Comando::ColocarHeroe { heroe: rita, ubicacion: Ubicacion::Asentamiento(a as u32) });
+    let suya = |e: &mut Esc, orden: Comando| {
+        e.cuenta += 1;
+        let t = e.n.ahora();
+        e.n.aplicar_en(t, Peticion::nueva("rita", &format!("r{}", e.cuenta), orden))
+    };
+    let no = |e: &mut Esc, orden: Comando| assert_eq!(codigo(&suya(e, orden)), rechazos::FACCION_RECLUTA);
+    let si = |e: &mut Esc, orden: Comando| {
+        let r = suya(e, orden);
+        assert!(r.aceptada(), "{r:?}");
+        r
+    };
+    let marchar = |e: &mut Esc, columna: u64, plaza: u64| {
+        let destino = e.n.estado().asentamientos[&plaza].posicion;
+        e.llevar("rita", columna, destino);
+    };
+    let convocar = Comando::ConvocarEjercito { heroe: rita, escuadras: vec![], carga: vec![], politica: Politica::Aceptar };
+    let partir = |caravanas| Comando::PartirConvocatoria { heroe: rita, caravana_fundacion: None, caravanas };
+    let cargar = |columna| Comando::CargarCaravana { ejercito: columna, caravana: k, asentamiento: c, recurso: Madera, cantidad: 2_000 };
+    let aparcada = Comando::MoverCargaAparcada { caravana: k, recurso: Madera, cantidad: 2_000, cargar: true };
+    e.dar(a, Madera, 100_000);
+    e.dar(a, Cobre, 100_000);
+
+    no(&mut e, Comando::CrearCaravana { asentamiento: a });
+    no(&mut e, Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
+    no(&mut e, Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
+    no(&mut e, Comando::ComprarCaravanaDeRefundacion { heroe: rita });
+    si(&mut e, convocar.clone());
+    no(&mut e, partir(vec![(k, vec![(Cobre, 2_000)])]));
+    let columna = si(&mut e, partir(vec![])).creadas[0];
+    marchar(&mut e, columna, c);
+    e.ok("admin", Comando::AdjuntarCaravana { caravana: k, ejercito: columna });
+    e.dar(c, Madera, 100_000);
+    no(&mut e, cargar(columna));
+    e.ok("admin", Comando::Guarnecer { asentamiento: c, heroe: rita });
+    e.ok("admin", Comando::SoltarCaravana { ejercito: columna, caravana: k, heroe: rita });
+    no(&mut e, aparcada.clone());
+
+    e.ok(&dueno, Comando::AscenderRecluta { heroe: rey, faccion: 1, recluta: rita });
+    si(&mut e, aparcada);
+    e.ok("admin", Comando::SalirDeAsentamiento { asentamiento: c, heroe: rita });
+    e.ok("admin", Comando::AdjuntarCaravana { caravana: k, ejercito: columna });
+    si(&mut e, cargar(columna));
+    marchar(&mut e, columna, a);
+    e.ok("admin", Comando::Guarnecer { asentamiento: a, heroe: rita });
+    e.dar(a, Cobre, 100_000);
+    e.dar(a, Madera, 100_000);
+    si(&mut e, convocar);
+    si(&mut e, partir(vec![(k, vec![(Cobre, 2_000)])]));
+    e.avanzar(e.n.estado().reglas.economia.comercio.flota.cooldown_creacion);
+    let nueva = si(&mut e, Comando::CrearCaravana { asentamiento: a }).creadas[0];
+    si(&mut e, Comando::AnadirCarro { caravana: nueva, tipo: TipoCarro::Basico });
+    si(&mut e, Comando::AnadirAnimal { caravana: nueva, carro: 0, animal: Animal::Buey });
+    assert_eq!(codigo(&suya(&mut e, Comando::ComprarCaravanaDeRefundacion { heroe: rita })), "campamento.fuera_de_la_puerta", "pasa el rango y se queda en lo siguiente");
+}
+
+#[test]
 fn cargar_una_caravana_adjunta_saca_del_almacen_de_la_plaza_a_cuya_puerta_esta_lo_que_le_cabe() {
     let m = con_mundo!();
     let ConCaravana { mut e, a, c, ej, k, .. } = con_caravana(m);

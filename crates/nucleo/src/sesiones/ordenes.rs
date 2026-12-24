@@ -876,6 +876,18 @@ impl Ctx<'_> {
             Cuerpo::CancelarSolicitud(o) => Comando::CancelarSolicitud { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)? },
             Cuerpo::DejarFaccion(_) => Comando::DejarFaccion { heroe: self.mi_heroe()? },
             Cuerpo::ResponderSolicitud(o) => Comando::ResponderSolicitud { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, solicitante: self.heroe(&o.heroe_id)?, aceptar: o.aceptar },
+            Cuerpo::AscenderRecluta(o) => Comando::AscenderRecluta { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, recluta: self.heroe(&o.heroe_id)? },
+            Cuerpo::ExpulsarDeFaccion(o) => Comando::ExpulsarDeFaccion { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, expulsado: self.heroe(&o.heroe_id)? },
+            Cuerpo::FijarPuertaDeFaccion(o) => {
+                let puerta = match o.puerta() {
+                    pb::PuertaDeFaccion::ConPermiso => politica::Admision::ConPermiso,
+                    pb::PuertaDeFaccion::Abierta => politica::Admision::Abierta,
+                    pb::PuertaDeFaccion::Cerrada => politica::Admision::Cerrada,
+                    pb::PuertaDeFaccion::NoEspecificada => return self.forma("falta cómo queda la puerta"),
+                };
+                Comando::FijarPuertaDeFaccion { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, puerta }
+            }
+            Cuerpo::FijarBuscaDeFaccion(o) => Comando::FijarBuscaDeFaccion { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, texto: o.texto.clone() },
             Cuerpo::AsignarRey(o) => Comando::AsignarRey { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, designado: self.heroe(&o.heroe_id)? },
             Cuerpo::AsignarEmbajador(o) => Comando::AsignarEmbajador { heroe: self.mi_heroe()?, faccion: self.faccion(&o.faccion_id)?, designado: self.heroe(&o.heroe_id)? },
             Cuerpo::CambiarResidencia(o) => Comando::CambiarResidencia { heroe: self.heroe(&o.heroe_id)?, asentamiento: self.plaza(&o.destino_id)? },

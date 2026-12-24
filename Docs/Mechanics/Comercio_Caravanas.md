@@ -1243,6 +1243,7 @@ Los bloques de las secciones anteriores son los de este sistema, también `ENCAR
   "bonusDefenderVasallo": 15,
   "penalizacionNoDefenderVasallo": -3,
   "penalizacionGuerraTrasRomperAlianza": -15,
+  "penalizacionAtaqueSinGuerra": -2,
   "ventanaGuerraTrasRomperAlianzaDias": 3,
   "bonusPorMinutoAlianzaActiva": 0.0005,
   "umbralBajoParaEmbajador": -40,

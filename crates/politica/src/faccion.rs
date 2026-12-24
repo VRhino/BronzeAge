@@ -32,6 +32,20 @@ impl Rango {
     }
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Admision {
+    #[default]
+    ConPermiso,
+    Abierta,
+    Cerrada,
+}
+
+impl Admision {
+    pub fn nombre(self) -> &'static str {
+        ["con_permiso", "abierta", "cerrada"][self as usize]
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Faccion {
     pub id: FaccionId,
@@ -48,6 +62,8 @@ pub struct Faccion {
     pub marcas: BTreeMap<HeroeId, Marca>,
     pub prestigio: i64,
     pub reclutas: BTreeSet<HeroeId>,
+    pub admision: Admision,
+    pub busca: String,
 }
 
 impl Faccion {
@@ -108,6 +124,7 @@ pub enum ErrorFaccion {
     Llena,
     Marcado,
     Recluta,
+    PuertaCerrada,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -194,6 +211,8 @@ impl Facciones {
                 marcas: BTreeMap::new(),
                 prestigio: 0,
                 reclutas: BTreeSet::new(),
+                admision: Admision::default(),
+                busca: String::new(),
             },
         );
         self.de_heroe.insert(actor, id);
@@ -220,6 +239,8 @@ impl Facciones {
             marcas: BTreeMap::new(),
             prestigio: 0,
             reclutas: BTreeSet::new(),
+            admision: Admision::default(),
+            busca: String::new(),
         };
         self.por_id.entry(id).or_insert(f)
     }
@@ -229,6 +250,9 @@ impl Facciones {
             return Err(ErrorFaccion::YaPertenece);
         }
         let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
+        if f.admision == Admision::Cerrada {
+            return Err(ErrorFaccion::PuertaCerrada);
+        }
         if en_ejercito {
             return Err(ErrorFaccion::EnEjercito);
         }
@@ -271,7 +295,34 @@ impl Facciones {
             f.solicitudes.retain(|&x| x != h);
             return Ok(());
         }
-        self.otorgar(faccion, h)
+        self.otorgar(faccion, h)?;
+        let f = self.por_id.get_mut(&faccion).expect("existe");
+        if f.rey != Some(h) {
+            f.reclutas.insert(h);
+        }
+        Ok(())
+    }
+
+    pub fn ascender(&mut self, faccion: FaccionId, h: HeroeId) -> Result<bool, ErrorFaccion> {
+        let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
+        if !f.es_ciudadano(h) {
+            return Err(ErrorFaccion::NoCiudadano);
+        }
+        if f.marcas.contains_key(&h) {
+            return Err(ErrorFaccion::Marcado);
+        }
+        Ok(f.reclutas.remove(&h))
+    }
+
+    pub fn fijar_admision(&mut self, faccion: FaccionId, admision: Admision) -> Result<bool, ErrorFaccion> {
+        let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
+        Ok(std::mem::replace(&mut f.admision, admision) != admision)
+    }
+
+    pub fn fijar_busca(&mut self, faccion: FaccionId, busca: &str) -> Result<bool, ErrorFaccion> {
+        let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
+        let antes = std::mem::replace(&mut f.busca, busca.to_owned());
+        Ok(antes != busca)
     }
 
     pub fn otorgar(&mut self, faccion: FaccionId, h: HeroeId) -> Result<(), ErrorFaccion> {

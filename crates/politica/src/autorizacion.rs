@@ -6,6 +6,7 @@ pub trait Vista {
     fn residente(&self, h: HeroeId, a: AsentamientoId) -> bool;
     fn presente(&self, h: HeroeId, a: AsentamientoId) -> bool;
     fn cargos(&self, a: AsentamientoId) -> Cargos;
+    fn gobierna(&self, h: HeroeId, f: FaccionId) -> bool;
 }
 
 pub struct Actor<'a, V: Vista> {
@@ -72,7 +73,11 @@ impl<V: Vista> Actor<'_, V> {
     }
 
     pub fn responde_solicitudes(&self, f: FaccionId) -> bool {
-        self.rey(f)
+        self.existe(f) && self.ciudadano(f) && (self.rey_o_embajador(f) || self.vista.gobierna(self.yo, f))
+    }
+
+    pub fn manda_sobre_recluta(&self, f: FaccionId, residencia: Option<AsentamientoId>) -> bool {
+        self.ciudadano(f) && (self.rey_o_embajador(f) || residencia.is_some_and(|a| self.vista.duena(a) == Some(f) && self.cargo_en_el_sitio(a, &[Cargo::Gobernador])))
     }
 
     pub fn asigna_rey(&self, f: FaccionId) -> bool {
@@ -152,6 +157,9 @@ mod pruebas {
         fn cargos(&self, a: AsentamientoId) -> Cargos {
             self.cargos.get(&a).copied().unwrap_or_default()
         }
+        fn gobierna(&self, h: HeroeId, f: FaccionId) -> bool {
+            self.cargos.iter().any(|(a, c)| self.duenas.get(a) == Some(&f) && c.es_titular(Cargo::Gobernador, h))
+        }
     }
 
     fn escenario() -> (Politica, Mundo) {
@@ -184,10 +192,12 @@ mod pruebas {
     }
 
     #[test]
-    fn responder_solicitudes_es_del_rey_y_fail_closed() {
+    fn responder_solicitudes_es_del_rey_el_embajador_y_los_gobernadores_y_fail_closed() {
         let (p, m) = escenario();
         assert!(actor(10, &p, &m).responde_solicitudes(1));
-        assert!(!actor(11, &p, &m).responde_solicitudes(1));
+        assert!(actor(12, &p, &m).responde_solicitudes(1), "el Embajador");
+        assert!(actor(11, &p, &m).responde_solicitudes(1), "el Gobernador");
+        assert!(!actor(20, &p, &m).responde_solicitudes(1), "uno de otra Facción");
         assert!(!actor(10, &p, &m).responde_solicitudes(9), "Facción inexistente: deniega");
         assert!(actor(10, &p, &m).rey_de_faccion(9), "las demás pasan");
     }

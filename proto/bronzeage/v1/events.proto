@@ -238,7 +238,7 @@ message SolicitudDeIngreso {
 message CiudadaniaCambiada {
   string heroe_id = 1;
   string faccion_id = 2;
-  string como = 3;                       // creada | ingreso | denegada | cancelada (2026-11-19) | abandono
+  string como = 3;                       // creada | ingreso | denegada | cancelada (2026-11-19) | abandono | ascenso | expulsion
 }
 
 // ───────────────────────────── La tecnología y los Aedas (6G) ─────────────────────────────
