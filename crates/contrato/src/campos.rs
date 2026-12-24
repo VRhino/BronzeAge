@@ -104,7 +104,7 @@ pub fn referencias_de_heroe(bytes: &[u8], mut visitar: impl FnMut(&str)) {
 
     fn referencia(nombre: &str) -> bool {
         matches!(nombre, "id" | "heroe_id" | "heroes_ids" | "comandante_id" | "rey_id" | "embajador_id"
-            | "ciudadanos_ids" | "solicitudes_ids" | "firmado_por_id" | "propuesta_por_id" | "dada_por_id"
+            | "ciudadanos_ids" | "firmado_por_id" | "propuesta_por_id" | "dada_por_id"
             | "miembros_ids" | "gran_rey_id" | "nuevo_rey_id" | "poseedor_id" | "gobernador_id" | "tesorero_id"
             | "general_id" | "maestro_obras_id" | "maestro_caravanas_id" | "fundadores_ids" | "vetados_ids"
             | "presentes_ids" | "guarnicion_jugadores_ids" | "de_heroe_id" | "jefe_id" | "llamada_por_heroe_id"
@@ -161,5 +161,15 @@ mod pruebas {
             referencias_de_heroe(&MensajeDeServidor { cuerpo: Some(cuerpo), ..Default::default() }.encode_to_vec(), |id| vistos.push(id.to_owned()));
         }
         assert!(vistos.contains(&"heroe-5".to_owned()) && vistos.contains(&"heroe-6".to_owned()), "{vistos:?}");
+    }
+
+    #[test]
+    fn quien_pide_el_ingreso_va_nombrado_en_la_faccion() {
+        use crate::v1::{mensaje_de_servidor::Cuerpo as Mensaje, Faccion, Foto, MensajeDeServidor, SolicitanteDeIngreso};
+        let f = Faccion { solicitudes: vec![SolicitanteDeIngreso { heroe_id: "heroe-11".into(), ..Default::default() }], ..Default::default() };
+        let foto = Foto { entidades: vec![Entidad { cuerpo: Some(Cuerpo::Faccion(f)) }], ..Default::default() };
+        let mut vistos = Vec::new();
+        referencias_de_heroe(&MensajeDeServidor { cuerpo: Some(Mensaje::Foto(foto)), ..Default::default() }.encode_to_vec(), |id| vistos.push(id.to_owned()));
+        assert!(vistos.contains(&"heroe-11".to_owned()), "{vistos:?}");
     }
 }

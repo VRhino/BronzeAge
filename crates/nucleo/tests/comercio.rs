@@ -10,6 +10,8 @@ use comercio::precio::{comision_de_entrega, ContextoComision};
 use comercio::Carga as Mercancia;
 use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, Reglas, Resultado, Respuesta};
+use nucleo::proyeccion::{ids, propios};
+use nucleo::Clase;
 use rutas::Rutas;
 use std::sync::Arc;
 
@@ -254,6 +256,36 @@ fn diez_tratos_en_un_dia_entre_dos_facciones_dan_mas_3_y_no_mas_30_y_pide_un_tra
     trato(&mut e, 10_000);
     assert!(e.n.reputacion(1) > 3 * PUNTO, "al día siguiente vuelve a contar");
     assert_eq!(tratos(&e), 4);
+}
+
+#[test]
+fn las_dos_partes_del_primer_trato_del_dia_se_ven_en_tratos_de_hoy_hasta_que_acaba_el_dia() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7, true);
+    let a = e.a;
+    e.dar(a, Oro, 3_000_000);
+    let p = pos(&e.n, a);
+    let trato = |e: &mut Escenario| {
+        let orden = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: false, recurso: Cobre, cantidad: 10_000, precio: Some(10 * PUNTO), a_cambio: false, duracion: None }).creadas[0];
+        let t = e.n.ahora();
+        let col = e.n.crear_ejercito(t, "beto", 2, Punto::new(p.x + 1_000, p.y), 500, 100_000).unwrap();
+        e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Cobre, cantidad: 10_000 });
+        e.ok("beto", Comando::ComerciarEnPlaza { ejercito: col, orden, cantidad: 10_000 });
+    };
+    let de = |e: &Escenario, f| propios::faccion(&e.n, f).tratos_de_hoy.into_iter().map(|x| (x.faccion_id, x.hasta_ms)).collect::<Vec<_>>();
+    let versiones = |e: &Escenario| [1, 2].map(|f| e.n.version_de(Clase::Faccion, f));
+    let antes = versiones(&e);
+    trato(&mut e);
+    let hasta = (e.n.ahora() / DIA + 1) * DIA;
+    assert_eq!((de(&e, 1), de(&e, 2)), (vec![(ids::faccion(2), hasta)], vec![(ids::faccion(1), hasta)]));
+    assert!(versiones(&e).iter().zip(antes).all(|(ahora, antes)| *ahora > antes), "a las dos les llega");
+    assert!(propios::faccion_publica(&e.n, 1).tratos_de_hoy.is_empty(), "un tercero no los ve");
+    e.avanzar_hasta(hasta);
+    assert_eq!((de(&e, 1), de(&e, 2)), (vec![], vec![]));
+    let decaida = e.n.reputacion(1);
+    trato(&mut e);
+    assert_eq!(e.n.reputacion(1), decaida + 3 * PUNTO);
+    assert_eq!(de(&e, 1), [(ids::faccion(2), hasta + DIA)]);
 }
 
 #[test]

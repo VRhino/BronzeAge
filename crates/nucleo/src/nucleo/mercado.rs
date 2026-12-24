@@ -534,7 +534,7 @@ impl Nucleo {
         for f in facciones {
             self.avance(t, Dueno::Faccion(f), "tratos", 1);
         }
-        let dia = t.div_euclid(24 * 60 * MS_POR_MINUTO);
+        let dia = t.div_euclid(crate::recurrentes::DIA);
         let pareja = (facciones[0].min(facciones[1]), facciones[0].max(facciones[1]));
         if valor < self.estado.reglas.economia.comercio.reputacion.valor_minimo_primer_trato || self.estado.comercio.primer_trato.get(&pareja) == Some(&dia) {
             return;
