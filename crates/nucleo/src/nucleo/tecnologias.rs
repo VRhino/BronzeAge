@@ -275,3 +275,17 @@ impl Nucleo {
         self.estado.tecnologia.tecnologias_del_campamento(&self.estado.reglas.economia.tecnologia, &vivas, self.estado.ahora)
     }
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::super::tomada::pruebas::dos_plazas;
+    use super::*;
+
+    #[test]
+    fn el_yacimiento_se_busca_en_la_tierra_de_la_plaza_y_no_en_su_radio() {
+        let Some((mut n, ..)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.estado.asentamientos.values_mut().for_each(|a| a.radio = 1_000);
+        let vista = VistaDeFaccion { n: &n, faccion: 1, capital: OnceCell::new() };
+        assert!(vista.yacimiento_en_territorio(Recurso::Piedra));
+    }
+}

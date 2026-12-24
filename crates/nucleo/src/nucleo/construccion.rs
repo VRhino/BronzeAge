@@ -540,7 +540,7 @@ impl Nucleo {
         self.reubicar_residentes(id, a.posicion, t);
         self.cerrar_comercio(id, comercio::ruina::Motivo::Ruina, t);
         self.reconciliar_cercos(id, t);
-        self.bandidos_de_plaza_arruinada(id, t);
+        self.bandidos_de_plaza_arruinada(id, a.faccion, t);
         self.incidentes_de_plaza_arruinada(id, incidentes_de_la_plaza, t);
         self.levantamiento_de_plaza_arruinada(id, a.faccion, a.posicion, t);
         self.tr.tocar(Clase::Faccion, u64::from(a.faccion));

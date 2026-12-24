@@ -258,10 +258,10 @@ fn el_tope_y_el_ritmo_dependen_del_tramo_y_el_sitio_cae_dentro_de_la_zona_a_12_u
         n.avanzar_hasta(n.ahora() + 12 * HORA);
         let vivos = descontentos(&n, plaza);
         assert_eq!(vivos.len(), tope, "orden {efectivo}");
-        let radio = n.estado().asentamientos[&plaza].radio;
+        let linde = n.lazos_zona(plaza);
         for c in vivos {
-            let d = c.posicion.dist(centro);
-            assert!((12_000..=radio).contains(&d), "a {d} de la plaza (radio {radio})");
+            let (d, al_borde) = (c.posicion.dist(centro), linde.iter().flatten().map(|&v| c.posicion.dist(v)).min().expect("contorno"));
+            assert!(d >= 12_000 && al_borde <= 12_000, "a {d} de la plaza y {al_borde} de la linde");
             assert!(n.en_zona(plaza, c.posicion));
             assert_eq!(c.nivel, 1, "plaza de nivel 1");
         }

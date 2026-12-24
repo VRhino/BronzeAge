@@ -150,7 +150,7 @@ impl Nucleo {
     pub fn fertilidad_de_zona(&self, id: u64) -> Option<i64> {
         let geo = self.geografia.as_ref()?;
         let a = self.estado.asentamientos.get(&id)?;
-        Some(geo.fertilidad_de_zona(a.posicion, a.radio, &|p| self.en_zona(id, p)))
+        Some(geo.fertilidad_de_zona(a.posicion, self.radio_que_cubre(id), &|p| self.en_zona(id, p)))
     }
 
     pub fn en_zona(&self, id: u64, p: Punto) -> bool {
