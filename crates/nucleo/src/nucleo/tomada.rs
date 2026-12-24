@@ -235,7 +235,7 @@ mod pruebas {
     }
 
     fn pueblo(id: u64, incidente: Option<Incidente>) -> Pueblo {
-        Pueblo { id, tipo: Tipo::Mina, sitio: Sitio::Nodo(0), nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente }
+        Pueblo { id, tipo: Tipo::Mina, sitio: Sitio::Nodo(0), nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente, saqueado_hasta: None }
     }
 
     #[test]

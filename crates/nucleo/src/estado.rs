@@ -95,7 +95,7 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 
 macro_rules! formato {
     () => {
-        "BAN96"
+        "BAN97"
     };
 }
 
@@ -194,6 +194,16 @@ pub struct ReglasTerritorio {
     pub separacion_plazas: Mil,
     pub exclusion_campamento: Mil,
     pub distancia_nodo: Mil,
+    pub exponente_coste: u32,
+    pub friccion_bosque_centesimas: u32,
+    pub friccion_rio_centesimas: u32,
+    pub nucleo_ciudad: Mil,
+    pub sitio: Mil,
+    pub empuje_pueblo: Mil,
+    pub empuje_aldea: Mil,
+    pub empuje_avanzada: [Mil; 3],
+    pub bolsa_maxima: u32,
+    pub separacion_ajena: Mil,
 }
 
 impl Default for ReglasTerritorio {
@@ -210,6 +220,9 @@ impl Default for ReglasTerritorio {
             .collect();
         techos.sort();
         assert!(techos.iter().enumerate().all(|(i, &(n, _))| n == i as u32 + 1), "radioMaximoPorNivel va del nivel 1 en adelante, sin huecos");
+        let entero = |v: &serde_json::Value, k: &str| u32::try_from(v[k].as_u64().unwrap_or_else(|| panic!("falta el entero «{k}»"))).expect("cabe en u32");
+        let centesimas = |k: &str| u32::try_from(u(&zona["terreno"], k) / 10).expect("cabe en u32");
+        let empuje = |k: &str| u(&zona["empuje"], k);
         Self {
             radio_inicial: u(&zona, "radioInicial"),
             techos: techos.into_iter().map(|(_, r)| r).collect(),
@@ -217,6 +230,16 @@ impl Default for ReglasTerritorio {
             separacion_plazas: u(&fundacion, "separacionPlazas"),
             exclusion_campamento: u(&mercenarios, "radioExclusionFundar"),
             distancia_nodo: u(&fundacion, "distanciaMinimaANodo"),
+            exponente_coste: entero(&zona["terreno"], "exponenteCoste"),
+            friccion_bosque_centesimas: centesimas("bosque"),
+            friccion_rio_centesimas: centesimas("rio"),
+            nucleo_ciudad: u(&zona, "nucleoCiudad"),
+            sitio: u(&zona, "sitio"),
+            empuje_pueblo: empuje("pueblo"),
+            empuje_aldea: empuje("aldea"),
+            empuje_avanzada: [empuje("atalaya"), empuje("fuerte"), empuje("ciudadela")],
+            bolsa_maxima: entero(&zona, "bolsaMaxima"),
+            separacion_ajena: u(&zona, "separacionAjena"),
         }
     }
 }
@@ -430,6 +453,7 @@ pub enum SucesoCombate {
     ResistenciaToca,
     OcupacionToca,
     LiberacionToca,
+    FinDeSaqueo,
 }
 
 impl SucesoCombate {
@@ -448,6 +472,7 @@ impl SucesoCombate {
             SucesoCombate::ResistenciaToca => 10,
             SucesoCombate::OcupacionToca => 11,
             SucesoCombate::LiberacionToca => 12,
+            SucesoCombate::FinDeSaqueo => 13,
         });
     }
     pub(crate) fn leer(r: &mut Lector) -> Result<Self, ErrorFormato> {
@@ -465,6 +490,7 @@ impl SucesoCombate {
             10 => SucesoCombate::ResistenciaToca,
             11 => SucesoCombate::OcupacionToca,
             12 => SucesoCombate::LiberacionToca,
+            13 => SucesoCombate::FinDeSaqueo,
             _ => return Err(ErrorFormato("suceso de combate desconocido")),
         })
     }
@@ -928,6 +954,8 @@ impl Estado {
         w.i64(t.separacion_plazas);
         w.i64(t.exclusion_campamento);
         w.i64(t.distancia_nodo);
+        [t.exponente_coste, t.friccion_bosque_centesimas, t.friccion_rio_centesimas, t.bolsa_maxima].into_iter().for_each(|x| w.u32(x));
+        [t.nucleo_ciudad, t.sitio, t.empuje_pueblo, t.empuje_aldea, t.separacion_ajena].into_iter().chain(t.empuje_avanzada).for_each(|x| w.i64(x));
         w.texto(r.economia.huella());
         w.u64(self.semilla);
         w.texto(&self.id_partida);
@@ -1162,7 +1190,10 @@ impl Estado {
                     techos.push(r.i64()?);
                 }
                 let (crecimiento_por_edificio, separacion_plazas, exclusion_campamento, distancia_nodo) = (r.i64()?, r.i64()?, r.i64()?, r.i64()?);
-                ReglasTerritorio { radio_inicial, techos, crecimiento_por_edificio, separacion_plazas, exclusion_campamento, distancia_nodo }
+                let (exponente_coste, friccion_bosque_centesimas, friccion_rio_centesimas, bolsa_maxima) = (r.u32()?, r.u32()?, r.u32()?, r.u32()?);
+                let (nucleo_ciudad, sitio, empuje_pueblo, empuje_aldea, separacion_ajena) = (r.i64()?, r.i64()?, r.i64()?, r.i64()?, r.i64()?);
+                let empuje_avanzada = [r.i64()?, r.i64()?, r.i64()?];
+                ReglasTerritorio { radio_inicial, techos, crecimiento_por_edificio, separacion_plazas, exclusion_campamento, distancia_nodo, exponente_coste, friccion_bosque_centesimas, friccion_rio_centesimas, nucleo_ciudad, sitio, empuje_pueblo, empuje_aldea, empuje_avanzada, bolsa_maxima, separacion_ajena }
             },
             economia: {
                 let huella = r.texto()?;

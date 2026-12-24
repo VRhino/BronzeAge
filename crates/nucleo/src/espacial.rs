@@ -52,7 +52,7 @@ impl GeneradorDeEventos for GeneradorVision {
             moviles.push(Movil::new(e.id, e.bandera(), donde));
         }
         for a in estado.asentamientos.values() {
-            ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| Observador::fijo(a.faccion, v.posicion, estado.reglas.economia.militar.vision.avanzada)));
+            ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| Observador::fijo(a.faccion, v.posicion, estado.reglas.economia.militar.vision.avanzada[0])));
         }
         ojos.extend(estado.asentamientos.values().map(|a| Observador::fijo(a.faccion, a.posicion, a.radio)));
         ojos.extend(estado.memoria.miradas.iter().filter(|m| m.activa(t)).map(|m| Observador::fijo(m.faccion, m.centro, m.radio)));

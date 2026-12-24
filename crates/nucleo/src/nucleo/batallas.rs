@@ -1748,6 +1748,7 @@ impl Nucleo {
                         self.estado.ejercitos.get_mut(&c).expect("existe").columna.carga = carro.carga;
                         self.tr.tocar(Clase::Ejercito, c);
                     }
+                    self.dejar_sin_sujetar(madre, pueblo, t);
                     self.agraviar(madre, asentamiento::orden::Agravio::Saqueo, t);
                     self.castigo_a_los_defensores(b);
                 }

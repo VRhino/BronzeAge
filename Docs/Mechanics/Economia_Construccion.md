@@ -2151,7 +2151,13 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
     "5": 90
   },
   "segmentosPoligono": 48,
-  "pasoFusionContorno": 1
+  "pasoFusionContorno": 1,
+  "terreno": { "exponenteCoste": 3, "bosque": 1.2, "rio": 30 },
+  "nucleoCiudad": 15,
+  "sitio": 4,
+  "empuje": { "pueblo": 8, "aldea": 10, "atalaya": 12, "fuerte": 18, "ciudadela": 24 },
+  "bolsaMaxima": 160,
+  "separacionAjena": 8
 }
 ```
 <!-- /parametros -->
@@ -2935,7 +2941,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
   "construccion.mejora_iniciada", "construccion.necesidad_detectada", "construccion.obra_iniciada", "construccion.receta_alternada", "construccion.receta_elegida", "construccion.yacimiento_agotado", "consumo.pausado", "consumo.politica_alimentaria",
   "faccion.experiencia", "faccion.nivel", "mantenimiento.colapsado", "mantenimiento.deficit", "mantenimiento.recuperado", "parcela.liberada", "parcela.reclamada",
   "poblacion.hambruna", "poblacion.primeros_artesanos", "poblacion.primeros_nobles", "politica.activada", "politica.expirada", "pueblo.almacen_lleno", "pueblo.cargado", "pueblo.completado",
-  "pueblo.dejado", "pueblo.destruido", "pueblo.guarnecido", "pueblo.guarnicion_retirada", "pueblo.marcado", "pueblo.materiales_entregados", "pueblo.obra_iniciada", "pueblo.renombrado", "zona.frontera"
+  "pueblo.dejado", "pueblo.destruido", "pueblo.guarnecido", "pueblo.guarnicion_retirada", "pueblo.marcado", "pueblo.materiales_entregados", "pueblo.obra_iniciada", "pueblo.renombrado", "zona.avanzada_rival", "zona.frontera"
 ]
 ```
 <!-- /eventos -->

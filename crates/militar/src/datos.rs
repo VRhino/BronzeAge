@@ -112,7 +112,9 @@ pub struct ReglasFormacion {
 pub struct ReglasVision {
     pub ejercito: Mil,
     pub jugador_solo: Mil,
-    pub avanzada: Mil,
+    pub ciudad: Mil,
+    pub pueblo: Mil,
+    pub avanzada: [Mil; 3],
     pub tamano_celda: Mil,
 }
 
@@ -256,7 +258,7 @@ impl Reglas {
                 volver_a_base: entero(&mv, "volverABaseHoras") * 60 * MS_POR_MINUTO,
             },
             formacion: ReglasFormacion { minimo: entero_como(&fm, "minimo"), plazo: entero(&fm, "plazoMinutos") * MS_POR_MINUTO },
-            vision: ReglasVision { ejercito: mil(num(&vs, "ejercito")), jugador_solo: mil(num(&vs, "jugadorSolo")), avanzada: mil(num(&vs, "avanzada")), tamano_celda: mil(num(&bloque(NIEBLA, "EXPLORACION"), "tamanoCelda")) },
+            vision: ReglasVision { ejercito: mil(num(&vs, "ejercito")), jugador_solo: mil(num(&vs, "jugadorSolo")), ciudad: mil(num(&vs, "ciudad")), pueblo: mil(num(&vs, "pueblo")), avanzada: ["atalaya", "fuerte", "ciudadela"].map(|k| mil(num(&vs["avanzada"], k))), tamano_celda: mil(num(&bloque(NIEBLA, "EXPLORACION"), "tamanoCelda")) },
             militar: ReglasMilitar {
                 racion_por_soldado: mil(num(&mi, "racionPorSoldadoPorMinuto")),
                 regeneracion_moral: mil(num(&mi, "regeneracionMoralPorMinuto")),
@@ -389,6 +391,7 @@ mod pruebas {
         assert_eq!((r.movimiento.vida_peticion_union, r.movimiento.radio_inspeccion, r.inspeccion.informe), (10_000, 8_000, 10 * MS_POR_MINUTO));
         assert_eq!((r.formacion.minimo, r.formacion.plazo), (3, 10 * MS_POR_MINUTO));
         assert_eq!((r.vision.ejercito, r.vision.jugador_solo), (30_000, 15_000));
+        assert_eq!((r.vision.ciudad, r.vision.pueblo, r.vision.avanzada), (20_000, 12_000, [24_000, 30_000, 36_000]));
         assert_eq!((r.presencia.retardo_desconexion, r.presencia.tope_aplazamiento), (150_000, 300_000));
         let i = &r.intel;
         assert_eq!((i.oro_region, i.enfriamiento_region, i.caducidad_region), (60_000, 360 * MS_POR_MINUTO, 200 * MS_POR_MINUTO), "el informe de región, de precio fijo (tanda 69)");

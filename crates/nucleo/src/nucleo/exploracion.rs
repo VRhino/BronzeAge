@@ -139,12 +139,12 @@ fn avistados<'a>(r: &'a [Vertice], radio: Mil, sitios: impl Iterator<Item = (Sit
     })
 }
 
-fn datos_de_plaza(a: &crate::estado::Asentamiento) -> DatosSitio {
-    DatosSitio { faccion: a.faccion, posicion: a.posicion, nivel: a.nivel(), radio: a.radio, estado: EstadoSitio::Activo, nombre: a.nombre.clone() }
+fn datos_de_plaza(a: &crate::estado::Asentamiento, zona: Arc<Vec<Vec<Punto>>>) -> DatosSitio {
+    DatosSitio { faccion: a.faccion, posicion: a.posicion, nivel: a.nivel(), zona, estado: EstadoSitio::Activo, nombre: a.nombre.clone() }
 }
 
 fn datos_de_pueblo(faccion: u32, posicion: Punto, p: &asentamiento::pueblos::Pueblo) -> DatosSitio {
-    DatosSitio { faccion, posicion, nivel: 0, radio: 0, estado: if p.activo() { EstadoSitio::Activo } else { EstadoSitio::EnObra }, nombre: String::new() }
+    DatosSitio { faccion, posicion, nivel: 0, zona: Arc::default(), estado: if p.activo() { EstadoSitio::Activo } else { EstadoSitio::EnObra }, nombre: String::new() }
 }
 
 fn datos_de_avanzada(faccion: u32, x: &Avanzada) -> DatosSitio {
@@ -155,7 +155,7 @@ fn datos_de_avanzada(faccion: u32, x: &Avanzada) -> DatosSitio {
     } else {
         EstadoSitio::Activo
     };
-    DatosSitio { faccion, posicion: x.posicion, nivel: x.etapa.indice() as u32 + 1, radio: 0, estado, nombre: String::new() }
+    DatosSitio { faccion, posicion: x.posicion, nivel: x.etapa.indice() as u32 + 1, zona: Arc::default(), estado, nombre: String::new() }
 }
 
 impl Nucleo {
@@ -166,7 +166,7 @@ impl Nucleo {
     pub(crate) fn datos_de_sitio(&self, s: Sitio) -> Option<DatosSitio> {
         let e = &self.estado;
         match s {
-            Sitio::Plaza(id) => e.asentamientos.get(&id).map(datos_de_plaza),
+            Sitio::Plaza(id) => e.asentamientos.get(&id).map(|a| datos_de_plaza(a, Arc::new(self.lazos_zona(id)))),
             Sitio::Pueblo(id) => {
                 let (madre, p) = self.pueblo(id)?;
                 Some(datos_de_pueblo(e.asentamientos.get(&madre)?.faccion, self.posicion_de_pueblo(id)?, p))
@@ -182,9 +182,9 @@ impl Nucleo {
         }
     }
 
-    fn sitios_con_datos(&self, a: &crate::estado::Asentamiento) -> Vec<(Sitio, DatosSitio)> {
+    fn sitios_con_datos(&self, a: &crate::estado::Asentamiento, zona: Arc<Vec<Vec<Punto>>>) -> Vec<(Sitio, DatosSitio)> {
         let nodos = self.geografia.as_ref().map_or(&[][..], |g| &g.mapa.nodos[..]);
-        let mut v = vec![(Sitio::Plaza(a.id), datos_de_plaza(a))];
+        let mut v = vec![(Sitio::Plaza(a.id), datos_de_plaza(a, zona))];
         v.extend(a.economia.pueblos.iter().filter_map(|p| Some((Sitio::Pueblo(p.id), datos_de_pueblo(a.faccion, crate::economia::posicion_de_pueblo(nodos, p)?, p)))));
         v.extend(a.economia.avanzadas.iter().map(|x| (Sitio::Avanzada(x.id), datos_de_avanzada(a.faccion, x))));
         v
@@ -241,8 +241,8 @@ impl Nucleo {
             radio_fijo: 0,
         };
         for a in self.estado.asentamientos.values() {
-            self.sitios_con_datos(a).into_iter().for_each(|(s, d)| ojos.sitio(s, Some(d)));
-            Self::fijos_de(a, self.estado.reglas.economia.militar.vision.avanzada).into_iter().for_each(|(s, o)| ojos.fijo(s, Some(o)));
+            self.sitios_con_datos(a, Arc::new(self.lazos_zona(a.id))).into_iter().for_each(|(s, d)| ojos.sitio(s, Some(d)));
+            Self::fijos_de(a, self.estado.reglas.economia.militar.vision.avanzada[0]).into_iter().for_each(|(s, o)| ojos.fijo(s, Some(o)));
         }
         for x in self.estado.combate.huerfanas.values() {
             ojos.sitio(Sitio::Avanzada(x.id), Some(datos_de_avanzada(0, x)));
@@ -268,6 +268,16 @@ impl Nucleo {
         let mut plazas: BTreeSet<u64> = tocados.de(Clase::Asentamiento).iter().copied().collect();
         let sueltos: Vec<Sitio> = tocados.de(Clase::Pueblo).iter().map(|&p| Sitio::Pueblo(p)).chain(tocados.de(Clase::Avanzada).iter().map(|&v| Sitio::Avanzada(v))).collect();
         plazas.extend(sueltos.iter().filter_map(|&s| self.madre_de(s)));
+        let mut movidos: Vec<(Punto, Mil)> = vec![];
+        for &a in &plazas {
+            let antes = viejos.fijos.get(&Sitio::Plaza(a)).map(|o| (o.faccion, o.centro, o.radio));
+            let ahora = self.estado.asentamientos.get(&a).map(|p| (p.faccion, p.posicion, p.radio));
+            if antes != ahora {
+                movidos.extend(antes.into_iter().chain(ahora).map(|(_, c, r)| (c, r)));
+            }
+        }
+        let redibujadas: BTreeSet<u64> = self.estado.asentamientos.values().filter(|a| movidos.iter().any(|&(c, r)| cerca(a.posicion, c, a.radio + r))).map(|a| a.id).collect();
+        plazas.extend(&redibujadas);
         let (mut nuevos_sitios, mut nuevos_fijos): (BTreeMap<Sitio, DatosSitio>, BTreeMap<Sitio, Fijo>) = (BTreeMap::new(), BTreeMap::new());
         let mut sitios: BTreeSet<Sitio> = sueltos.into_iter().collect();
         for &a in &plazas {
@@ -275,8 +285,9 @@ impl Nucleo {
             sitios.extend(viejos.hijos.get(&a).into_iter().flatten().copied());
             match self.estado.asentamientos.get(&a) {
                 Some(p) => {
-                    nuevos_sitios.extend(self.sitios_con_datos(p));
-                    nuevos_fijos.extend(Self::fijos_de(p, self.estado.reglas.economia.militar.vision.avanzada));
+                    let zona = viejos.sitios.get(&Sitio::Plaza(a)).filter(|_| !redibujadas.contains(&a)).map_or_else(|| Arc::new(self.lazos_zona(a)), |d| d.zona.clone());
+                    nuevos_sitios.extend(self.sitios_con_datos(p, zona));
+                    nuevos_fijos.extend(Self::fijos_de(p, self.estado.reglas.economia.militar.vision.avanzada[0]));
                     viejos.hijos.insert(a, self.hijos_de(a));
                 }
                 None => {

@@ -283,6 +283,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `avanzada.nivel_insuficiente` | `AVANZADA_NIVEL_INSUFICIENTE` | — |
 | `avanzada.sin_cupo` | `AVANZADA_SIN_CUPO` | — |
 | `avanzada.fuera_de_la_zona` | `AVANZADA_FUERA_DE_LA_ZONA` | — |
+| `avanzada.fuera_de_la_base` | `AVANZADA_FUERA_DE_LA_BASE` | El sitio queda más allá de donde llegaría la base de la ciudad sin rivales (aún no se emite). |
+| `avanzada.cerca_de_lo_ajeno` | `AVANZADA_CERCA_DE_LO_AJENO` | El sitio está demasiado cerca de algo construido por otra Facción (aún no se emite). |
 | `avanzada.dentro_del_asentamiento` | `AVANZADA_DENTRO_DEL_ASENTAMIENTO` | El sitio está a menos de `AVANZADAS.distanciaALaMadre` (15 u) del centro de la plaza madre. |
 | `avanzada.pisa_otro_elemento` | `AVANZADA_PISA_OTRO_ELEMENTO` | El sitio pisa otra avanzada, un pueblo, una aldea o un campamento (con los radios de `TAMANOS_MAPA`; la avanzada reserva el de la ciudadela). |
 | `avanzada.nada_que_cancelar` | `AVANZADA_NADA_QUE_CANCELAR` | No hay una mejora ni una reparación que cancelar. |

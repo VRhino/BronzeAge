@@ -5,6 +5,7 @@ use asentamiento::catalogo::Tipo;
 use base::{Instante, Mil, Punto};
 use militar::inspeccion::Contenido;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use vision::Mascara;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -26,7 +27,7 @@ pub struct DatosSitio {
     pub faccion: u32,
     pub posicion: Punto,
     pub nivel: u32,
-    pub radio: Mil,
+    pub zona: Arc<Vec<Vec<Punto>>>,
     pub estado: EstadoSitio,
     pub nombre: String,
 }
@@ -141,6 +142,34 @@ fn sitio_leer(r: &mut Lector) -> Result<Sitio, ErrorFormato> {
     })
 }
 
+fn zona_escribir(w: &mut Escritor, origen: Punto, zona: &[Vec<Punto>]) {
+    let paso = |a: Mil, b: Mil| i32::try_from(a - b).expect("un contorno cabe en i32");
+    w.u32(u32::try_from(zona.len()).expect("pocos lazos"));
+    let mut antes = origen;
+    for lazo in zona {
+        w.u32(u32::try_from(lazo.len()).expect("pocos puntos"));
+        for &p in lazo {
+            w.i32(paso(p.x, antes.x));
+            w.i32(paso(p.y, antes.y));
+            antes = p;
+        }
+    }
+}
+
+fn zona_leer(r: &mut Lector, origen: Punto) -> Result<Vec<Vec<Punto>>, ErrorFormato> {
+    let mut antes = origen;
+    let mut zona = Vec::new();
+    for _ in 0..r.u32()? {
+        let mut lazo = Vec::new();
+        for _ in 0..r.u32()? {
+            antes = Punto::new(antes.x + Mil::from(r.i32()?), antes.y + Mil::from(r.i32()?));
+            lazo.push(antes);
+        }
+        zona.push(lazo);
+    }
+    Ok(zona)
+}
+
 pub(crate) fn tipo_informe_region_leer(r: &mut Lector) -> Result<TipoInformeRegion, ErrorFormato> {
     match r.u8()? {
         0 => Ok(TipoInformeRegion::Plazas),
@@ -172,11 +201,11 @@ pub(crate) fn escribir(w: &mut Escritor, m: &Memoria) {
         w.u64(de.len() as u64);
         for (&s, ficha) in de {
             sitio_escribir(w, s);
-            let Ficha { datos: DatosSitio { faccion, posicion, nivel, radio, estado, nombre }, conocido_en } = ficha;
+            let Ficha { datos: DatosSitio { faccion, posicion, nivel, zona, estado, nombre }, conocido_en } = ficha;
             w.u32(*faccion);
             w.punto(*posicion);
             w.u32(*nivel);
-            w.i64(*radio);
+            zona_escribir(w, *posicion, zona);
             w.u8(*estado as u8);
             w.texto(nombre);
             w.i64(*conocido_en);
@@ -264,14 +293,15 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Memoria, ErrorFormato> {
         let de = m.fichas.entry(faccion).or_default();
         for _ in 0..r.cuenta()? {
             let s = sitio_leer(r)?;
-            let (faccion, posicion, nivel, radio) = (r.u32()?, r.punto()?, r.u32()?, r.i64()?);
+            let (faccion, posicion, nivel) = (r.u32()?, r.punto()?, r.u32()?);
+            let zona = Arc::new(zona_leer(r, posicion)?);
             let estado = match r.u8()? {
                 0 => EstadoSitio::Activo,
                 1 => EstadoSitio::EnObra,
                 2 => EstadoSitio::EnRuinas,
                 _ => return Err(ErrorFormato("estado de una ficha desconocido")),
             };
-            let datos = DatosSitio { faccion, posicion, nivel, radio, estado, nombre: r.texto()? };
+            let datos = DatosSitio { faccion, posicion, nivel, zona, estado, nombre: r.texto()? };
             de.insert(s, Ficha { datos, conocido_en: r.i64()? });
         }
     }
@@ -311,4 +341,21 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Memoria, ErrorFormato> {
         m.informes_region.insert((faccion, region, tipo_informe_region_leer(r)?), r.i64()?);
     }
     Ok(m)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn el_contorno_visto_vuelve_igual_de_la_foto() {
+        let zona = vec![vec![Punto::new(5_000, -3_000), Punto::new(400_000, 2_000), Punto::new(-1_000, 90_000)], vec![Punto::new(7, 8)]];
+        let datos = DatosSitio { faccion: 1, posicion: Punto::new(1_000, 2_000), nivel: 3, zona: Arc::new(zona), estado: EstadoSitio::Activo, nombre: "a".into() };
+        let mut m = Memoria { rejilla: Some((1, 1, 5_000)), ..Memoria::default() };
+        m.fichas.entry(1).or_default().insert(Sitio::Plaza(1), Ficha { datos, conocido_en: 9 });
+        let mut w = Escritor::default();
+        escribir(&mut w, &m);
+        let bytes = w.0;
+        assert_eq!(leer(&mut Lector::nuevo(&bytes)).unwrap(), m);
+    }
 }

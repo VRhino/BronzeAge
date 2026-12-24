@@ -405,7 +405,7 @@ Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Cerco_A
 
 ## 99. Fronteras según el terreno y visión desde lo construido (2026-12-23)
 
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Fronteras_Y_Vision.md`](Disenos_Por_Implementar/Fronteras_Y_Vision.md). La tierra es de quien mejor llega por el terreno, las ciudades de una Facción se la reparten, las avanzadas muerden tierra ajena sin guerra, los pueblos y aldeas sujetan la suya, y la visión sale de lo construido en vez de toda la zona. **Pide partida nueva.**
+Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Fronteras_Y_Vision.md`](Disenos_Por_Implementar/Fronteras_Y_Vision.md). La tierra es de quien mejor llega por el terreno, las ciudades de una Facción se la reparten, las avanzadas muerden tierra ajena sin guerra, los pueblos y aldeas sujetan la suya, y la visión sale de lo construido en vez de toda la zona. **Pide partida nueva.** Paridad pendiente: `zona.avanzada_rival`.
 
 ## 100. Umbrales de tecnología por ciudad activa (2026-12-23)
 

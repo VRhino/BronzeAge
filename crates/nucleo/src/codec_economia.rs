@@ -367,7 +367,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         }
     }
     w.u64(pueblos.len() as u64);
-    for Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen, carro, lleno, nombre, incidente } in pueblos {
+    for Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen, carro, lleno, nombre, incidente, saqueado_hasta } in pueblos {
         w.u64(*id);
         w.u8(tipo_a_u8(*tipo));
         match sitio {
@@ -398,6 +398,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         w.bool(*lleno);
         w.texto(nombre);
         escribir_incidente(w, incidente);
+        w.opt_i64(*saqueado_hasta);
     }
     w.u64(avanzadas.len() as u64);
     avanzadas.iter().for_each(|av| escribir_avanzada(w, av));
@@ -514,7 +515,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         let (nivel, estado) = (r.u32()?, leer_estado_pueblo(r)?);
         let mejora = if r.bool()? { Some(leer_estado_pueblo(r)?) } else { None };
         let rebano = if r.bool()? { Some(Rebano { especie: r.texto()?, cabezas: r.i64()? }) } else { None };
-        pueblos.push(Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen: leer_almacen(r)?, carro: r.opt_u64()?, lleno: r.bool()?, nombre: r.texto()?, incidente: leer_incidente(r)? });
+        pueblos.push(Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen: leer_almacen(r)?, carro: r.opt_u64()?, lleno: r.bool()?, nombre: r.texto()?, incidente: leer_incidente(r)?, saqueado_hasta: r.opt_i64()? });
     }
     let mut avanzadas = Vec::new();
     for _ in 0..r.cuenta()? {

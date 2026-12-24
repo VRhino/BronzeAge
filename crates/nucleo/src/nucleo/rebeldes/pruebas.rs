@@ -115,6 +115,7 @@ fn montar(m: &M, unity: bool) -> Esc {
             lleno: false,
             nombre: String::new(),
             incidente: None,
+            saqueado_hasta: None,
         });
         a.economia.avanzadas.push(Avanzada { id: atalaya, posicion: Punto::new(a.posicion.x - 3_000, a.posicion.y), etapa: Etapa::Atalaya, estado: EstadoAvanzada::Operativa, obra: None, almacen: Almacen::nuevo(0), incidente: None });
     });

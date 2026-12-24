@@ -46,6 +46,7 @@ pub struct ReglasNumericas {
     pub carga_perdida_aguante: i64,
     pub carros_perdidos: i64,
     pub protegida_pueblo: i64,
+    pub saqueo_sin_sujetar: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -264,6 +265,7 @@ impl Reglas {
                 carga_perdida_aguante: ppm(num(&nu, "fraccionCargaPerdidaAguante")),
                 carros_perdidos: ppm(num(&nu, "fraccionCarrosPerdidos")),
                 protegida_pueblo: ppm(num(&nu, "fraccionProtegidaPueblo")),
+                saqueo_sin_sujetar: minutos(&nu, "saqueoSinSujetarMinutos"),
             },
             chatarra: Chatarra::de(&militar, ppm(num(&ch, "fraccion")), &economia.catalogo),
             fraccion_robada: ppm(num(&mv, "fraccionRobada")),
@@ -347,6 +349,7 @@ mod pruebas {
         assert_eq!((n.bajas_ganador_base, n.bajas_ganador_por_ratio, n.bajas_perdedor_base, n.bajas_perdedor_por_ratio), (50_000, 150_000, 300_000, 400_000));
         assert_eq!((n.bajas_fijas_ganador, n.bajas_fijas_perdedor), (50_000, 250_000));
         assert_eq!((n.ventaja_aguante, n.carga_perdida_aguante, n.carros_perdidos, n.protegida_pueblo), (1_250_000, 700_000, 500_000, 500_000));
+        assert_eq!(n.saqueo_sin_sujetar, 720 * MS_POR_MINUTO);
         assert_eq!(r.fraccion_robada, 500_000);
         assert_eq!(r.avanzada.invulnerabilidad, 1440 * MS_POR_MINUTO);
     }

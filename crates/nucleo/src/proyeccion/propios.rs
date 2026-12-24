@@ -1106,6 +1106,7 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
         guarnicion_escuadron_id: guarnicion.map(|g| ids::escuadra(g.escuadra.id)),
         guarnicion_repone_en_ms: guarnicion.and_then(|g| g.repone_en),
         batalla_id: batalla_sobre(n, Ubicacion::Pueblo(p.id)),
+        sin_sujetar_hasta_ms: p.saqueado_hasta,
         version_interior: n.version_interior(madre).unwrap_or(0),
         nivel_aldea: Some(p.nivel),
         fertilidad: match p.sitio {
@@ -1198,7 +1199,7 @@ pub fn avanzada(n: &Nucleo, madre: Option<u64>, v: &Avanzada) -> pb::Avanzada {
         etapa: v.etapa.indice() as u32 + 1,
         posicion: Some(punto(v.posicion)),
         estado: if v.en_ruinas() { pb::EstadoAvanzada::AvanzadaEnRuinas } else { pb::EstadoAvanzada::AvanzadaActiva } as i32,
-        radio_vision: e.reglas.economia.militar.vision.avanzada,
+        radio_vision: e.reglas.economia.militar.vision.avanzada[0],
         guarnicion_serie_ids: g.into_iter().flat_map(|g| &g.escuadras).map(|s| ids::escuadra(s.id)).collect(),
         tropa_elegida_escalon2: elegida(2),
         invulnerable_hasta_ms: match v.estado {

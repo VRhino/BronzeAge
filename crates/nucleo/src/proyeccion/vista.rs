@@ -157,6 +157,10 @@ fn aliados(n: &Nucleo, f: u32) -> Vec<u32> {
     n.estado().politica.relaciones.activas().filter(|r| r.incluye(f) && r.tipo != politica::relaciones::TipoRelacion::Guerra).map(|r| r.otra(f)).collect()
 }
 
+fn huella_de_zona(zona: &[Vec<Punto>]) -> u64 {
+    zona.iter().flat_map(|l| std::iter::once(l.len() as u64).chain(l.iter().flat_map(|p| [p.x.cast_unsigned(), p.y.cast_unsigned()]))).fold(0xcbf2_9ce4_8422_2325, mezclar)
+}
+
 fn cuenta_de(n: &Nucleo, viewer: u64) -> Option<&str> {
     n.estado().militar.heroes.get(&viewer).map(|h| h.cuenta.as_str())
 }
@@ -203,7 +207,7 @@ impl<'n> Mirada<'n> {
             ojos.extend(miran.iter().filter(|&&i| de_todas.en_el_mapa[i] && propias.contains(&columnas[i].0.id) == mios).map(|&i| (columnas[i].1, n.radio_de_vista(columnas[i].0))));
             for a in e.asentamientos.values().filter(|a| grupo.contains(&a.faccion) && (Some(a.faccion) == faccion) == mios) {
                 ojos.push((a.posicion, a.radio));
-                ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada)));
+                ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada[0])));
             }
             if mios {
                 propios = ojos.len();
@@ -486,7 +490,7 @@ impl<'n> Mirada<'n> {
         for (&s, f) in self.fichas.iter().filter(|(s, _)| !vistos.contains(s)) {
             let d = &f.datos;
             nombradas.push(d.faccion);
-            let sello = Sello(u64::from(d.faccion) << 32 | u64::from(d.nivel) << 2 | d.estado as u64, f.conocido_en ^ d.radio.rotate_left(20));
+            let sello = Sello(u64::from(d.faccion) << 32 | u64::from(d.nivel) << 2 | d.estado as u64, f.conocido_en ^ huella_de_zona(&d.zona).rotate_left(20).cast_signed());
             v.push(visible(pb::TipoEntidad::FichaConocida, numero_de_sitio(s), sello, move || Some(Cuerpo::FichaConocida(ficha_conocida(s, id_de_sitio(s), f)))));
         }
 
@@ -709,6 +713,7 @@ impl<'n> Mirada<'n> {
             let rebano = p.rebano.as_ref().map(|r| (r.especie.clone(), r.cabezas));
             let nombre = p.nombre.clone();
             let incidente = propios::incidente(p.incidente);
+            let sin_sujetar_hasta_ms = p.saqueado_hasta;
             let sello = Sello(version, rebano.as_ref().map_or(0, |r| r.1 / 1_000));
             return vec![visible(pb::TipoEntidad::Pueblo, pid, sello, move || {
                 Some(Cuerpo::Pueblo(pb::Pueblo {
@@ -723,6 +728,7 @@ impl<'n> Mirada<'n> {
                     rebano_cabezas: rebano.as_ref().map(|r| r.1),
                     nombre: nombre.clone(),
                     incidente,
+                    sin_sujetar_hasta_ms,
                     ..Default::default()
                 }))
             })];
@@ -754,7 +760,7 @@ impl<'n> Mirada<'n> {
                     etapa,
                     posicion: Some(punto(pos)),
                     estado: if ruinas { pb::EstadoAvanzada::AvanzadaEnRuinas } else { pb::EstadoAvanzada::AvanzadaActiva } as i32,
-                    radio_vision: n.estado().reglas.economia.militar.vision.avanzada,
+                    radio_vision: n.estado().reglas.economia.militar.vision.avanzada[0],
                     invulnerable_hasta_ms: invulnerable,
                     batalla_id: propios::batalla_sobre(n, Ubicacion::Avanzada(vid)),
                     estilo_epoca_madre: estilo,
@@ -835,6 +841,7 @@ pub fn pueblo_desde_dentro(n: &Nucleo, madre: u64, pid: u64, de_su_faccion: bool
             rebano_cabezas: p.rebano.as_ref().map(|r| r.cabezas),
             nombre: p.nombre.clone(),
             incidente: propios::incidente(p.incidente),
+            sin_sujetar_hasta_ms: p.saqueado_hasta,
             ..Default::default()
         }
     };
@@ -960,7 +967,7 @@ pub(crate) fn ficha_conocida(s: Sitio, id: String, f: &Ficha) -> pb::FichaConoci
         posicion: Some(punto(f.datos.posicion)),
         nivel: f.datos.nivel,
         conocido_en_ms: f.conocido_en,
-        radio_potencial: matches!(s, Sitio::Plaza(_)).then_some(f.datos.radio),
+        zona: f.datos.zona.iter().map(|l| pb::ContornoZona { puntos: l.iter().copied().map(punto).collect() }).collect(),
         tipo: tipo as i32,
         estado: estado as i32,
     }
@@ -1027,7 +1034,7 @@ pub fn huellas_de_admin(n: &Nucleo) -> BTreeMap<ClaveAdmin, u64> {
                 Sitio::Avanzada(i) => (2, i),
             };
             let d = &x.datos;
-            for y in [k, i, x.conocido_en as u64, u64::from(d.faccion), u64::from(d.nivel), d.estado as u64, d.radio as u64, d.posicion.x as u64, d.posicion.y as u64] {
+            for y in [k, i, x.conocido_en as u64, u64::from(d.faccion), u64::from(d.nivel), d.estado as u64, huella_de_zona(&d.zona), d.posicion.x as u64, d.posicion.y as u64] {
                 h = mezclar(h, y);
             }
         }
