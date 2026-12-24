@@ -71,6 +71,7 @@ mod rebeldes;
 mod puerta;
 mod residentes;
 mod rios;
+mod tierra;
 mod salidas;
 mod sequito;
 mod taberna;
@@ -232,6 +233,7 @@ pub struct Nucleo {
     semilla: u64,
     generadores: Vec<Box<dyn GeneradorDeEventos>>,
     geografia: Option<Arc<zonas::Geografia>>,
+    tierra: territorio::Tierra,
     reloj: Option<RelojCompartido>,
     nombres: Option<servidor::NombresHeroes>,
     tr: Transicion,
@@ -287,6 +289,7 @@ impl Nucleo {
             semilla: self.semilla,
             generadores: self.generadores.iter().map(|g| g.replica()).collect(),
             geografia: self.geografia.clone(),
+            tierra: self.tierra.clone(),
             reloj: None,
             nombres: None,
             tr: self.tr.clone(),
@@ -466,6 +469,8 @@ impl Nucleo {
         let base_registro = estado.version;
         let monedas_de_un_trigo = estado.reglas.economia.combate.alijo_de_un_trigo;
         let escritorio = Escritorio::nuevo(a.rutas.nodos());
+        let geografia = a.mundo.map(|m| Arc::new(zonas::Geografia::de(m, monedas_de_un_trigo, &tierra::reglas_de(&estado.reglas.territorio))));
+        let tierra = tierra::vacia(geografia.as_deref(), &estado.reglas.territorio);
         let mut n = Nucleo {
             estado,
             ajustes: a.ajustes,
@@ -474,7 +479,8 @@ impl Nucleo {
             mundo_hash: a.mundo_hash,
             semilla: a.semilla,
             generadores: Vec::new(),
-            geografia: a.mundo.map(|m| Arc::new(zonas::Geografia::de(m, monedas_de_un_trigo))),
+            geografia,
+            tierra,
             reloj: None,
             nombres: None,
             tr: Transicion::default(),
@@ -517,6 +523,7 @@ impl Nucleo {
             let (columnas, filas) = vision::rejilla(ancho, alto, t);
             n.estado.memoria.rejilla = Some((columnas, filas, t));
         }
+        n.rehacer_tierra();
         n.rehacer_ojos();
         n
     }
@@ -727,6 +734,7 @@ impl Nucleo {
         self.vigilar_fundaciones(t);
         self.vigilar_contratos(t);
         self.vigilar_sequito(t);
+        self.actualizar_tierra(t);
         self.marcar_interiores();
         self.marcar_ligas();
         let escuadras: Vec<u64> = self.tr.tocados.de(Clase::Heroe).iter().filter_map(|h| self.estado.militar.heroes.get(h)).flat_map(|h| h.heroe.escuadras.iter().map(|e| e.id)).collect();

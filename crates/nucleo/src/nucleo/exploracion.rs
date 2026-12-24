@@ -61,7 +61,6 @@ pub(super) struct Ojos {
     fijos: BTreeMap<Sitio, Fijo>,
     sitios: BTreeMap<Sitio, DatosSitio>,
     hijos: BTreeMap<u64, Vec<Sitio>>,
-    zonas: BTreeMap<u64, (u32, Punto, Mil)>,
     por_sitio: Rejilla,
     por_fijo: Rejilla,
     radio_fijo: Mil,
@@ -168,7 +167,7 @@ impl Nucleo {
     pub(crate) fn datos_de_sitio(&self, s: Sitio) -> Option<DatosSitio> {
         let e = &self.estado;
         match s {
-            Sitio::Plaza(id) => e.asentamientos.get(&id).map(|a| datos_de_plaza(a, Arc::new(self.lazos_zona(id)))),
+            Sitio::Plaza(id) => e.asentamientos.get(&id).map(|a| datos_de_plaza(a, self.tierra.contorno(id))),
             Sitio::Pueblo(id) => {
                 let (madre, p) = self.pueblo(id)?;
                 Some(datos_de_pueblo(e.asentamientos.get(&madre)?.faccion, self.posicion_de_pueblo(id)?, p))
@@ -241,13 +240,12 @@ impl Nucleo {
             fijos: BTreeMap::new(),
             sitios: BTreeMap::new(),
             hijos: self.estado.asentamientos.keys().map(|&a| (a, self.hijos_de(a))).collect(),
-            zonas: self.estado.asentamientos.values().map(|a| (a.id, (a.faccion, a.posicion, a.radio))).collect(),
             por_sitio: Rejilla::default(),
             por_fijo: Rejilla::default(),
             radio_fijo: 0,
         };
         for a in self.estado.asentamientos.values() {
-            self.sitios_con_datos(a, Arc::new(self.lazos_zona(a.id))).into_iter().for_each(|(s, d)| ojos.sitio(s, Some(d)));
+            self.sitios_con_datos(a, self.tierra.contorno(a.id)).into_iter().for_each(|(s, d)| ojos.sitio(s, Some(d)));
             self.fijos_de(a).for_each(|(s, o)| ojos.fijo(s, Some(o)));
         }
         for x in self.estado.combate.huerfanas.values() {
@@ -274,19 +272,6 @@ impl Nucleo {
         let mut plazas: BTreeSet<u64> = tocados.de(Clase::Asentamiento).iter().copied().collect();
         let sueltos: Vec<Sitio> = tocados.de(Clase::Pueblo).iter().map(|&p| Sitio::Pueblo(p)).chain(tocados.de(Clase::Avanzada).iter().map(|&v| Sitio::Avanzada(v))).collect();
         plazas.extend(sueltos.iter().filter_map(|&s| self.madre_de(s)));
-        let mut movidos: Vec<(Punto, Mil)> = vec![];
-        for &a in &plazas {
-            let ahora = self.estado.asentamientos.get(&a).map(|p| (p.faccion, p.posicion, p.radio));
-            let antes = match ahora {
-                Some(x) => viejos.zonas.insert(a, x),
-                None => viejos.zonas.remove(&a),
-            };
-            if antes != ahora {
-                movidos.extend(antes.into_iter().chain(ahora).map(|(_, c, r)| (c, r)));
-            }
-        }
-        let redibujadas: BTreeSet<u64> = self.estado.asentamientos.values().filter(|a| movidos.iter().any(|&(c, r)| cerca(a.posicion, c, a.radio + r))).map(|a| a.id).collect();
-        plazas.extend(&redibujadas);
         let (mut nuevos_sitios, mut nuevos_fijos): (BTreeMap<Sitio, DatosSitio>, BTreeMap<Sitio, Fijo>) = (BTreeMap::new(), BTreeMap::new());
         let mut sitios: BTreeSet<Sitio> = sueltos.into_iter().collect();
         for &a in &plazas {
@@ -294,8 +279,7 @@ impl Nucleo {
             sitios.extend(viejos.hijos.get(&a).into_iter().flatten().copied());
             match self.estado.asentamientos.get(&a) {
                 Some(p) => {
-                    let zona = viejos.sitios.get(&Sitio::Plaza(a)).filter(|_| !redibujadas.contains(&a)).map_or_else(|| Arc::new(self.lazos_zona(a)), |d| d.zona.clone());
-                    nuevos_sitios.extend(self.sitios_con_datos(p, zona));
+                    nuevos_sitios.extend(self.sitios_con_datos(p, self.tierra.contorno(a)));
                     nuevos_fijos.extend(self.fijos_de(p));
                     viejos.hijos.insert(a, self.hijos_de(a));
                 }
@@ -492,7 +476,7 @@ mod pruebas {
 
     #[test]
     fn un_ojo_fijo_grande_ve_lo_que_queda_lejos_de_su_celda() {
-        let mut o = Ojos { columnas: BTreeMap::new(), fijos: BTreeMap::new(), sitios: BTreeMap::new(), hijos: BTreeMap::new(), zonas: BTreeMap::new(), por_sitio: Rejilla::default(), por_fijo: Rejilla::default(), radio_fijo: 0 };
+        let mut o = Ojos { columnas: BTreeMap::new(), fijos: BTreeMap::new(), sitios: BTreeMap::new(), hijos: BTreeMap::new(), por_sitio: Rejilla::default(), por_fijo: Rejilla::default(), radio_fijo: 0 };
         o.fijo(Sitio::Plaza(1), Some(Fijo { faccion: 1, centro: Punto::new(0, 0), radio: 90_000 }));
         assert_eq!(o.fijos_que_ven(Punto::new(70_000, 0)).len(), 1);
         assert!(o.fijos_que_ven(Punto::new(91_000, 0)).is_empty());

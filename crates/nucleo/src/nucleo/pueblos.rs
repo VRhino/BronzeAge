@@ -59,8 +59,9 @@ impl Nucleo {
     pub fn candidatos_de_pueblo(&self, plaza: u64) -> Vec<(u32, Tipo)> {
         let (Some(geo), Some(a)) = (self.geografia.as_ref(), self.estado.asentamientos.get(&plaza)) else { return vec![] };
         let catalogo = &self.estado.reglas.economia.datos.catalogo;
-        let mut nodos = geo.mapa.piedra_en(a.posicion, a.radio);
-        nodos.extend(geo.mapa.minerales_en(a.posicion, a.radio));
+        let radio = self.radio_que_cubre(plaza);
+        let mut nodos = geo.mapa.piedra_en(a.posicion, radio);
+        nodos.extend(geo.mapa.minerales_en(a.posicion, radio));
         nodos.sort_unstable();
         let orilla = &self.estado.reglas.economia.datos.orilla;
         let libre = |n: &u32| {

@@ -41,7 +41,7 @@ pub fn separacion_y_zonas_ajenas(n: &Nucleo, plazas: &[Plaza]) -> (Option<f64>, 
             if i < j {
                 minima = minima.min(a.pos.dist(b.pos));
             }
-            if i != j && a.faccion != b.faccion && a.pos.dist2(b.pos) <= (b.radio as i128).pow(2) && n.en_zona(b.id, a.pos) {
+            if i != j && a.faccion != b.faccion && n.en_zona(b.id, a.pos) {
                 esta_dentro = true;
             }
         }
@@ -98,8 +98,7 @@ fn area(lazos: &[Vec<Punto>]) -> f64 {
 }
 
 pub fn area_perdida(n: &Nucleo, plazas: &[Plaza]) -> (Option<f64>, Option<f64>) {
-    let lados = asentamiento::datos::bloque("ZONA_INFLUENCIA")["segmentosPoligono"].as_f64().expect("ZONA_INFLUENCIA.segmentosPoligono");
-    let completo = |r: f64| 0.5 * lados * r * r * (std::f64::consts::TAU / lados).sin();
+    let completo = |r: f64| std::f64::consts::PI * r * r;
     let perdidas: Vec<f64> = plazas
         .iter()
         .filter(|p| p.radio > 0)
@@ -114,7 +113,7 @@ pub fn cobertura_de_metales(n: &Nucleo, plazas: &[Plaza], geo: &Geo) -> ([[Optio
     for m in &geo.metales {
         total[m.tipo][m.anillo] += 1;
         por_anillo[m.anillo] += 1;
-        let cubierto = plazas.iter().any(|p| m.p.dist2(p.pos) <= (p.radio as i128).pow(2) && n.en_zona(p.id, m.p));
+        let cubierto = plazas.iter().any(|p| n.en_zona(p.id, m.p));
         cubiertos[m.tipo][m.anillo] += cubierto as usize;
     }
     let pc = |t: usize, a: usize| pct(cubiertos[t][a], total[t][a]);

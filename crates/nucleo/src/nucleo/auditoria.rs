@@ -27,7 +27,7 @@ impl Nucleo {
     fn huella_de_plaza(&self, a: &Asentamiento) -> String {
         let (e, eco) = (&self.estado, &a.economia);
         let edificios: Vec<_> = eco.edificios.iter().map(|b| (b.id, b.tipo, b.estado, b.completa_en, b.prioridad, b.nivel_interno, b.mejora, b.mejora_en_cola, b.danado, b.fuente)).collect();
-        let vecinas: Vec<_> = e.contactos.iter().filter_map(|&(x, y)| if x == a.id { Some(y) } else { (y == a.id).then_some(x) }).filter_map(|o| e.asentamientos.get(&o).map(|o| (o.id, o.radio))).collect();
+        let zona = self.tierra.contorno(a.id);
         let residentes: Vec<u64> = e.militar.residentes_de(a.id).map(|h| h.heroe.id).collect();
         let presentes: Vec<u64> = e.militar.heroes.values().filter(|h| matches!(h.heroe.presencia.ubicacion, militar::presencia::Ubicacion::Asentamiento(x) if u64::from(x) == a.id)).map(|h| h.heroe.id).collect();
         let guarnicion: Vec<u64> = self.guarnicion_de_plaza(a.id);
@@ -36,7 +36,7 @@ impl Nucleo {
         let pueblos: Vec<_> = eco.pueblos.iter().map(|p| p.id).collect();
         let avanzadas: Vec<_> = eco.avanzadas.iter().map(|v| v.id).collect();
         huella(&(
-            (a.faccion, a.radio, vecinas, a.nivel(), a.nivel_actual(), (a.protegida_hasta, a.conquistada_hasta), a.ocupada_hasta, &a.puerta, a.cargos, &a.fundadores, (a.permite_reabastecer_aliados, a.almacen_cerrado_a_ciudadanos, a.reclutamiento_cerrado_a_ciudadanos, &a.forja, a.estilo), e.comercio.ultima_caravana.get(&a.id)),
+            (a.faccion, a.radio, zona, a.nivel(), a.nivel_actual(), (a.protegida_hasta, a.conquistada_hasta), a.ocupada_hasta, &a.puerta, a.cargos, &a.fundadores, (a.permite_reabastecer_aliados, a.almacen_cerrado_a_ciudadanos, a.reclutamiento_cerrado_a_ciudadanos, &a.forja, a.estilo), e.comercio.ultima_caravana.get(&a.id)),
             (edificios, &eco.recintos, &eco.politicas, eco.ascenso, &eco.recetas_pausadas, &eco.consumo_pausado, (eco.politica_alimentaria, eco.politica_alimentaria_cambiada_en), eco.auto_pausada, eco.reserva_manual),
             (residentes, presentes, guarnicion, flota, aparcadas, pueblos, avanzadas, self.batalla_sobre(militar::presencia::Ubicacion::Asentamiento(a.id as u32)).map(|b| b.id)),
             e.participacion.get(&a.id),

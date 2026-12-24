@@ -15,8 +15,6 @@ use asentamiento::orden::ErrorFiesta;
 use asentamiento::recetas_unicas::ErrorReceta;
 use asentamiento::politicas::{Activador, ErrorPolitica};
 use asentamiento::Recurso;
-use std::cell::OnceCell;
-use territorio::Disco;
 
 type Comida = Vec<(Recurso, Mil)>;
 
@@ -228,12 +226,13 @@ impl Nucleo {
         let importado: Vec<(Recurso, Mil)> = self.estado.reglas.economia.datos.poblacion.bienes.iter().map(|b| (b.recurso, self.importado_24h(id, b.recurso, t))).collect();
         let importado_24h = |recurso: Recurso| importado.iter().find(|i| i.0 == recurso).map_or(0, |i| i.1);
         let fertilidad = self.fertilidad_de_zona(id)?;
+        let radio_de_busqueda = self.radio_que_cubre(id);
         let vasalla = self.estado.politica.relaciones.senora_de(self.estado.asentamientos[&id].faccion).is_some();
         let mut a = self.estado.asentamientos.remove(&id)?;
         let (nivel_antes, nobleza_antes, alcanzado_antes, subida_antes) = (a.nivel_actual(), a.economia.poblacion.nobleza > 0, a.nivel(), a.economia.ascenso.map(|s| s.nivel_objetivo));
         let tramo_antes = self.tramo_de_orden(&a);
         let (r, contado) = {
-            let Estado { reglas, asentamientos, parcelas_ocupadas, yacimientos, contactos, tecnologia, .. } = &mut self.estado;
+            let Estado { reglas, parcelas_ocupadas, yacimientos, tecnologia, .. } = &mut self.estado;
             let rt = &reglas.economia.tecnologia;
             let adoptadas = tecnologia.de(rt, a.faccion).adoptadas;
             let tiene_tecnologia = |t: &str| crate::estado::adopta(rt, adoptadas, t);
@@ -243,14 +242,13 @@ impl Nucleo {
             let mut sitios = SitiosPlaza {
                 mapa: &geo.mapa,
                 id,
-                yo: Disco { centro: a.posicion, radio: a.radio, faccion: a.faccion },
+                centro: a.posicion,
+                radio: radio_de_busqueda,
+                tierra: &self.tierra,
                 parcelas: &mut a.parcelas,
                 urbe: &mut a.urbe,
                 urbanismo: &reglas.economia.urbanismo,
                 parcelas_ocupadas,
-                otras: asentamientos,
-                contactos,
-                vecinos: OnceCell::new(),
             };
             let mut x = Exterior {
                 reglas: &reglas.economia.datos,
@@ -542,6 +540,7 @@ impl Nucleo {
         self.avanzadas_de_la_madre_arruinada(a.economia.avanzadas, t);
         self.estado.contactos.retain(|&(x, y)| x != id && y != id);
         self.quitar_plaza(id, a.faccion);
+        self.actualizar_tierra(t);
         self.residentes_tras_la_ruina(id);
         self.estado.participacion.remove(&id);
         self.estado.recurrentes.tablones.remove(&crate::misiones::Dueno::Asentamiento(id));

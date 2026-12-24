@@ -410,6 +410,8 @@ fn con_orden_de_menos_10_o_mejor_se_dispersan_todos_a_la_vez_y_empeorar_cancela_
 fn la_conquista_dispersa_los_campamentos_de_descontento_sin_botin_y_reinicia_el_intervalo() {
     let m = con_mundo!();
     let (n, b, _, fin, _dir) = asedio_con(m, -80_000, |e, b| {
+        let almacen = &mut e.asentamientos.get_mut(&b).unwrap().economia.almacen;
+        almacen.poner(asentamiento::Recurso::Trigo, almacen.capacidad(asentamiento::Recurso::Trigo));
         let posicion = e.asentamientos[&b].posicion;
         for _ in 0..2 {
             let id = e.combate.siguiente_bandidos;
@@ -427,6 +429,7 @@ fn la_conquista_dispersa_los_campamentos_de_descontento_sin_botin_y_reinicia_el_
     assert_eq!(citas(&n), vec![(aparece, SucesoCombate::DescontentoAparece)]);
     let mut n = n;
     n.avanzar_hasta(aparece - 1);
+    assert!(factor(&n, b, "hambre").is_none(), "sin hambre que adelante la cita");
     assert!(descontentos(&n, b).is_empty(), "no antes de cumplirse el intervalo desde la conquista");
     assert_eq!(hechos(&n, v0, "bandidos.campamento_aparece"), 0);
 }

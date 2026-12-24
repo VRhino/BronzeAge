@@ -1,9 +1,12 @@
-mod contorno;
+mod campo;
+mod friccion;
 mod fundacion;
+mod linde;
 mod parcelas;
-mod zona;
+mod tierra;
 
-pub use contorno::contornos;
+pub use campo::Campo;
+pub use friccion::{Friccion, ReglasTierra};
 pub use fundacion::{validar, viabilidad, DistanciasDeFundacion, Motivo, Terreno, Viabilidad};
 pub use parcelas::{elegir as elegir_parcela, Parcela};
-pub use zona::{en_zona, se_tocan, zona, Disco};
+pub use tierra::{Pieza, Plaza, Tierra};

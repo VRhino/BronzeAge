@@ -116,7 +116,7 @@ impl Nucleo {
         self.mirar_misiones(t, Dueno::Faccion(conquistador));
         self.misiones_con_plaza_de_faccion(t, conquistador);
         self.avanzadas_de_la_madre_conquistada(plaza, t);
-        self.contactos_nuevos(plaza, t);
+        self.actualizar_tierra(t);
         self.vaciar_tras_conquista(t, plaza);
         self.guarnicion_de_pueblos_tras_conquista(plaza);
         let nueva = self.estado.asentamientos[&plaza].faccion;

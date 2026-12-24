@@ -2150,8 +2150,6 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
     "4": 80,
     "5": 90
   },
-  "segmentosPoligono": 48,
-  "pasoFusionContorno": 1,
   "terreno": { "exponenteCoste": 3, "bosque": 1.2, "rio": 30 },
   "nucleoCiudad": 15,
   "sitio": 4,
