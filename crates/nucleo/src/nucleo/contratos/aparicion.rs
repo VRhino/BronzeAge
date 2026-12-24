@@ -98,6 +98,11 @@ impl Nucleo {
         for tabla in [&mut self.estado.participacion, &mut a.semana] {
             tabla.retain(|_, p| p.remove(&heroe).is_none() || !p.is_empty());
         }
+        a.destacados.retain(|_, tres| {
+            tres.retain(|x| x.0 != heroe);
+            !tres.is_empty()
+        });
+        a.origenes.remove(&heroe);
         a.guardias.remove(&heroe);
         a.sin_heroe.remove(&heroe);
         self.estado.combate.destruidos.remove(&heroe);

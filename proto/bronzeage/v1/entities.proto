@@ -119,6 +119,21 @@ message CupoDeNivel {
   uint32 ocupadas = 3;
 }
 
+// Lo sumado en la semana en curso entre todas las ciudades, por origen; `sin_heroe_hoy` es lo de hoy y `guarnicion_al_dia`, en milésimas, lo que daría un día entero con las tropas puestas ahora.
+message SemanaDeHeroe {
+  uint64 encargos = 1;                   // encargos, misiones de ciudad y tablón del cerco
+  uint64 batallas = 2;                   // ganadas y defendidas
+  uint64 guarnicion = 3;
+  uint64 sin_heroe = 4;
+  uint64 sin_heroe_hoy = 5;
+  uint64 guarnicion_al_dia = 6;          // 0 a 5000
+}
+
+message DestacadoDeLaSemana {
+  string heroe_id = 1;
+  uint64 puntos = 2;
+}
+
 // Un ciudadano de la Facción (Participacion §3).
 message MiembroFaccion {
   string heroe_id = 1;
@@ -363,6 +378,8 @@ message TablonDeEncargos {
   uint32 abiertos_maximo = 2;
   repeated BorradorDeEncargo borradores = 3;  // solo el de una ciudad
   optional CupoDeEncargos cupo = 4;           // solo el de una ciudad
+  // Las monedas que quedan para pagar encargos: las de la ciudad; en el de la Facción, las de su capital.
+  uint64 fondo = 5;
 }
 
 message SacadoDeCiudad {
@@ -638,6 +655,8 @@ message Asentamiento {
   repeated Mision misiones = 44;
   // La participación de cada héroe en la plaza (Participacion §3; id de héroe → puntos), resida o no en ella: interior y `ADMIN`.
   map<string, uint64> participacion = 45;
+  // Las personas que más aportaron en la última semana cerrada, de más a menos: interior y `ADMIN`.
+  repeated DestacadoDeLaSemana destacados_de_la_semana = 114;
   reserved 46;                           // antes `tablon`: las misiones recurrentes se quitaron
   reserved "tablon";
   // Si el Gobernador cerró a los ciudadanos el sacar del almacén al carro (`cargar_de_plaza`, 2026-10-29): interior y `ADMIN`.
@@ -780,7 +799,7 @@ message Asentamiento {
   bool via_rapida = 111;                 // herramienta de administración; interior, plaza propia y `ADMIN`
   // Hasta dónde llega la ciudad sola, sin rivales, por cada nivel del 1 al alcanzado. Interior, plaza propia y `ADMIN`.
   repeated BaseDeNivel base_por_nivel = 120;
-  // Su tablón de encargos. Interior, plaza propia y `ADMIN`.
+  // Su tablón de encargos. Interior, plaza propia y `ADMIN`. Los `borradores` son solo de dentro, y el `fondo` que se ve desde fuera es el de la última vez que se tocó el tablón.
   optional TablonDeEncargos encargos = 113;
 }
 
@@ -1183,6 +1202,10 @@ message Heroe {
   // Las medallas de héroe que ha cobrado hoy del tablón (tope diario) y lo que sacó de cada ciudad y no cuenta si vuelve. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   uint32 medallas_de_encargos_hoy = 65;
   repeated SacadoDeCiudad sacado_de_ciudades = 66;
+  // Cuántos encargos cumplidos hoy le han dado Participación (tope diario). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  uint32 encargos_con_participacion_hoy = 67;
+  // Su Participación de la semana en curso. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  SemanaDeHeroe semana = 74;
 }
 
 // Una invitación a un grupo, a contestar con `responder_invitacion_grupo` hasta `vence_en_ms`. Si quien invita no tiene grupo, `grupo_id` es el que tendrá al aceptar.

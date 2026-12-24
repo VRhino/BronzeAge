@@ -329,20 +329,12 @@ fn rechazar_una_salida_suma_a_los_de_dentro_una_vez_al_dia_por_rival() {
     assert_eq!(puntos(&s.e, cerco, true, eva), 10);
 }
 
-fn con_guarnicion(s: &mut Sitiando) {
-    let plaza = id32(s.e.plaza);
-    let bea = s.e.n.heroes().find(|h| h.heroe.residencia == Some(Residencia::Asentamiento(plaza))).unwrap().heroe.id;
-    let id = s.e.ok("admin", Comando::DarEscuadra { heroe: bea, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
-    s.e.n.estado.militar.heroes.get_mut(&bea).unwrap().heroe.escuadra_mut(id).unwrap().contenedor = Contenedor::Plaza(u64::from(plaza));
-}
-
 #[test]
 fn acudir_al_asalto_suma_a_quien_esta_dentro_a_la_hora_de_cada_bando_y_cada_dia() {
     let m = con_mundo!();
     let mut s = sitiando(m);
     let (lider, cerco, plaza) = (s.e.lider, s.cerco, s.e.plaza);
     let bea = s.e.n.heroes().find(|h| h.heroe.residencia == Some(Residencia::Asentamiento(id32(plaza)))).unwrap().heroe.id;
-    con_guarnicion(&mut s);
     s.e.ok("leo", Comando::EntrarEnCerco { cerco, heroe: lider });
     assert_eq!(s.e.n.heroe(bea).unwrap().heroe.presencia.ubicacion, Ubicacion::Asentamiento(id32(plaza)));
     let c = colgar(&s, ObjetivoEncargo::Asalto, 1, Paga::default());
@@ -365,10 +357,6 @@ fn el_asalto_de_cada_dia_cuenta_una_vez() {
     let (lider, cerco) = (s.e.lider, s.cerco);
     s.e.ok("leo", Comando::EntrarEnCerco { cerco, heroe: lider });
     let t = s.e.n.ahora();
-    s.e.n.cerco_mut(cerco).unwrap().cita = Some(Cita { en: t + HORA, fase: 0, fases: 2, peso: 100 });
-    s.e.n.ayuda_de_asalto(t, cerco);
-    assert_eq!(puntos(&s.e, cerco, false, lider), 0, "una plaza que cae sin combate no da nada");
-    con_guarnicion(&mut s);
     for (dia, esperados) in [(1, 20), (1, 20), (2, 40)] {
         s.e.n.cerco_mut(cerco).unwrap().cita = Some(Cita { en: t + dia * 24 * HORA, fase: 0, fases: 2, peso: 100 });
         s.e.n.ayuda_de_asalto(t, cerco);

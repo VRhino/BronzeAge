@@ -140,7 +140,7 @@ fn los_quince_mensajes_tipados_dicen_lo_que_su_payload_y_van_y_vuelven_en_bytes(
             hecho("asentamiento.conquistada", Some(3), None, vec![("faccion", 2), ("faccionAnterior", 1)]),
             Tipado::PlazaConquistada(pb::PlazaConquistada { asentamiento_id: "as-3".into(), atacante_faccion_id: Some("f-2".into()), defensor_faccion_id: Some("f-1".into()) }),
         ),
-        (EventoNucleo { valores: vec![("motivo", nucleo::Dato::Texto("mantenimiento".into()))], ..hecho("asentamiento.ruinas", Some(3), None, vec![("faltantes", 1 << 1)]) }, Tipado::PlazaEnRuinas(pb::PlazaEnRuinas { asentamiento_id: "as-3".into(), recursos_faltantes: vec![asentamiento::recurso::TODOS[1].nombre().into()], motivo: "mantenimiento".into(), ganador_faccion_id: None })),
+        (EventoNucleo { valores: vec![("motivo", nucleo::Dato::Texto("mantenimiento".into())), ("nombre", nucleo::Dato::Texto("Ur".into()))], ..hecho("asentamiento.ruinas", Some(3), None, vec![("faltantes", 1 << 1), ("faccion", 1)]) }, Tipado::PlazaEnRuinas(pb::PlazaEnRuinas { asentamiento_id: "as-3".into(), recursos_faltantes: vec![asentamiento::recurso::TODOS[1].nombre().into()], motivo: "mantenimiento".into(), ganador_faccion_id: None, nombre: "Ur".into(), faccion_id: "f-1".into() })),
         (hecho("combate.asedio_resistido", Some(3), Some(7), vec![("faccionAtacante", 2)]), Tipado::AsedioResistido(pb::AsedioResistido { asentamiento_id: "as-3".into(), atacante_faccion_id: Some("f-2".into()) })),
         (
             hecho("columna.union_pedida", None, Some(7), vec![("heroe", 9), ("expiraEn", 5_000)]),

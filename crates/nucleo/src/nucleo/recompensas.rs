@@ -53,7 +53,7 @@ impl Nucleo {
         }
         if let (Some(Fija::Participacion(puntos)), Some((plaza, heroe))) = (r.fija, cobro.participacion) {
             if !self.es_marcado(heroe) {
-                self.sumar_participacion(plaza, &[heroe], puntos);
+                self.sumar_participacion(crate::participacion::Origen::Encargo, plaza, &[heroe], puntos);
                 dado.datos.push(("participacion", puntos as i64));
             }
         }

@@ -139,3 +139,36 @@ fn el_aviso_de_avanzada_llega_a_quien_ve_la_obra_y_no_a_quien_no_la_ve() {
     assert!(perdidas > 0);
     assert_eq!(campos["tierraPerdida"].kind, Some(prost_types::value::Kind::NumberValue(perdidas as f64)), "lo que pierde al terminarse la obra");
 }
+
+#[test]
+fn pedir_la_frontera_en_una_avanzada_rival_vista_dice_como_quedara_mi_zona_y_sin_verla_no_contesta() {
+    let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    subir(&mut n, a);
+    let centro = n.estado.asentamientos[&a].posicion;
+    let vecina = alrededor(centro, 34_000, 34_000).find(|&p| n.geografia.as_ref().expect("mundo").es_tierra_firme(p)).expect("tierra firme");
+    let plaza_b = n.estado.asentamientos.get_mut(&b).expect("existe");
+    (plaza_b.faccion, plaza_b.posicion) = (2, vecina);
+    n.rehacer_tierra();
+    let sitios: Vec<Punto> = alrededor(centro, 13_000, 30_000).filter(|&p| n.en_zona(a, p) && p.dist(vecina) > 21_000).collect();
+    let empuje = n.estado.reglas.territorio.empuje_avanzada[0];
+    let p = sitios
+        .into_iter()
+        .find(|&p| n.tierra.alcanzaria(a, Pieza { pos: p, radio: empuje, techo: empuje, funciona: true }).contains_key(&2) && colocar(&mut n, a, p).is_none())
+        .expect("un sitio que muerde sin que la vecina lo vea");
+    let rival = n.crear_ejercito(n.ahora(), "vecino", 2, vecina, 500, 100_000).expect("columna");
+    let rival = n.ejercito(rival).expect("existe").columna.lider;
+    let pedir = |p: Punto| contrato::v1::PedirFrontera { asentamiento_id: crate::proyeccion::ids::asentamiento(b), punto: Some(contrato::v1::Punto { x: p.x, y: p.y }), etapa: 1 };
+    assert_eq!(n.frontera_prevista(rival, pedir(p)), None, "no la ve");
+    n.estado.memoria.miradas.push(crate::memoria::Mirada { id: 1, faccion: 2, origen: OrigenIntel::Plaza(b), centro: p, radio: 2_000, comprada_en: 0, expira_en: i64::MAX, libre_en: 0 });
+    let celdas = |n: &Nucleo| n.tierra.celdas_de_plaza(b).map(|p| (p.x, p.y)).collect::<std::collections::BTreeSet<_>>();
+    let antes = celdas(&n);
+    let perdida = n.tierra.alcanzaria(a, Pieza { pos: p, radio: empuje, techo: empuje, funciona: true })[&2];
+    let prevista = n.frontera_prevista(rival, pedir(p)).expect("la ve");
+    assert_eq!(prevista.asentamiento_id, crate::proyeccion::ids::asentamiento(b));
+    let obra = &mut n.estado.asentamientos.get_mut(&a).expect("existe").economia.avanzadas[0];
+    *obra = super::super::pueblos::pruebas::avanzada(9_001, p, EstadoAvanzada::Operativa);
+    obra.etapa = Etapa::Atalaya;
+    n.rehacer_tierra();
+    assert_eq!(antes.difference(&celdas(&n)).count() as u64, perdida);
+    assert_eq!(prevista.zona, crate::proyeccion::contornos(&n.lazos_zona(b)), "mi zona con la avanzada terminada");
+}

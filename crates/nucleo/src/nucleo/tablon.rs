@@ -234,7 +234,16 @@ impl Nucleo {
         self.estado.encargos.cupos.insert(plaza, c);
     }
 
+    pub(crate) fn fondo_publicado(&self, plaza: u64) -> u64 {
+        let real = || self.estado.asentamientos.get(&plaza).map_or(0, |a| a.forja.fondo);
+        u64::try_from(self.estado.encargos.fondos.get(&plaza).copied().unwrap_or_else(real)).unwrap_or(0)
+    }
+
     fn tocar_encargo(&mut self, dueno: DuenoEncargo, pagadora: u64) {
+        if let Some(a) = self.estado.asentamientos.get(&pagadora) {
+            self.estado.encargos.fondos.insert(pagadora, a.forja.fondo);
+            self.tr.tocar_todos(Clase::Faccion, a.capital_de.map(u64::from));
+        }
         self.tr.tocar(Clase::Asentamiento, pagadora);
         match dueno {
             DuenoEncargo::Ciudad(x) => self.tr.tocar(Clase::Asentamiento, x),
@@ -528,9 +537,25 @@ impl Nucleo {
             },
         };
         if let Some(plaza) = plaza {
-            self.sumar_participacion(plaza, &[heroe], r.participacion);
+            let dia = self.dia_de_heroe(heroe, t);
+            if dia.con_participacion < r.encargos_con_participacion_por_dia {
+                self.sumar_participacion(crate::participacion::Origen::Encargo, plaza, &[heroe], r.participacion);
+                self.estado.encargos.dias.insert(heroe, DiaDeHeroe { con_participacion: dia.con_participacion + 1, ..dia });
+                self.tr.tocar(Clase::Heroe, heroe);
+            }
         }
-        if primero {
+        let tablon = match dueno {
+            DuenoEncargo::Ciudad(x) => (false, x),
+            DuenoEncargo::Faccion(f) => (true, u64::from(f)),
+            DuenoEncargo::Cerco(_) => unreachable!("los del cerco salen antes"),
+        };
+        let con_experiencia = primero && {
+            let dia = t.div_euclid(DIA);
+            let hoy = self.estado.encargos.experiencia.entry(tablon).or_default();
+            *hoy = (dia, if hoy.0 == dia { hoy.1 + 1 } else { 1 });
+            hoy.1 <= r.encargos_con_experiencia_por_dia
+        };
+        if con_experiencia {
             self.dar_experiencia(t, faccion, r.experiencia, super::experiencia::motivo::MISION);
         }
         let dia = self.dia_de_heroe(heroe, t);
@@ -764,6 +789,11 @@ impl Nucleo {
                 self.cerrar_encargo(t, id, "encargo.cerrado");
             } else {
                 self.quitar_encargo(id);
+            }
+        }
+        for &id in self.tr.tocados.de(Clase::Asentamiento) {
+            if let Some(a) = self.estado.asentamientos.get(&id) {
+                self.estado.encargos.fondos.entry(id).or_insert(a.forja.fondo);
             }
         }
         self.vigilar_guardias(t);

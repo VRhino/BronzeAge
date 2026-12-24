@@ -157,6 +157,7 @@ pub(super) mod pruebas {
     fn la_ruina_dice_su_motivo_y_quien_la_derribo_en_el_hecho_y_en_la_cronica() {
         let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
         n.arruinar(0, a, MotivoRuina::Abandonada, None);
+        n.estado.asentamientos.get_mut(&b).unwrap().nombre = "Uruk".into();
         n.arruinar(0, b, MotivoRuina::Arrasada, Some(2));
         n.cerrar_version(0, true);
         let texto = |e: &EventoNucleo| e.valores.iter().find_map(|(k, d)| match d {
@@ -171,8 +172,10 @@ pub(super) mod pruebas {
         assert_eq!(hechos(&n, "faccion.derrotada")[0].dato("por"), Some(2));
         let cronica: Vec<_> = hechos(&n, "cronica.entrada").into_iter().filter(|e| texto(e).is_some()).collect();
         assert_eq!((texto(&cronica[1]), cronica[1].dato("por")), (Some("arrasada".into()), Some(2)));
+        let nombre = crate::estado::Dato::Texto("Uruk".into());
+        assert!(cronica[1].valores.contains(&("nombre", nombre)) && cronica[1].dato("faccion") == Some(1), "{:?}", cronica[1]);
         let tipado = crate::proyeccion::eventos::evento_dominio(&n, &ruinas[1], 1).tipado;
-        assert_eq!(tipado, Some(contrato::v1::evento_dominio::Tipado::PlazaEnRuinas(contrato::v1::PlazaEnRuinas { asentamiento_id: crate::proyeccion::ids::asentamiento(b), recursos_faltantes: vec![], motivo: "arrasada".into(), ganador_faccion_id: Some("f-2".into()) })));
+        assert_eq!(tipado, Some(contrato::v1::evento_dominio::Tipado::PlazaEnRuinas(contrato::v1::PlazaEnRuinas { asentamiento_id: crate::proyeccion::ids::asentamiento(b), recursos_faltantes: vec![], motivo: "arrasada".into(), ganador_faccion_id: Some("f-2".into()), nombre: "Uruk".into(), faccion_id: "f-1".into() })));
     }
 
     #[test]
