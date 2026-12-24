@@ -340,7 +340,7 @@ pub struct Trueco {
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn trocar(r: &Reglas, dejar: &[LineaDejar], recoger: &[LineaRecoger], ordenes: &mut [OrdenMercado], plaza: &mut Almacen, a_bordo: &mut Carga, bolsa: &mut Mil, c: &ContextoParada) -> Trueco {
+pub fn trocar(r: &Reglas, dejar: &[LineaDejar], recoger: &[LineaRecoger], ordenes: &mut [OrdenMercado], plaza: &mut Almacen, a_bordo: &mut Carga, c: &ContextoParada) -> Trueco {
     let mut t = Trueco::default();
     for l in recoger {
         let Some(maximo) = l.precio_max else { continue };
@@ -354,10 +354,9 @@ pub fn trocar(r: &Reglas, dejar: &[LineaDejar], recoger: &[LineaRecoger], ordene
                     if falta <= 0 || ofrece <= 0 {
                         continue;
                     }
-                    let carro = Carro { oro: *bolsa, oro_ocupa: false, recurso: ofrece, espacio: (c.capacidad - total(a_bordo)).max(0) };
+                    let carro = Carro { oro: 0, oro_ocupa: false, recurso: ofrece, espacio: (c.capacidad - total(a_bordo)).max(0) };
                     let Ok([venta, compra]) = ordenes.get_disjoint_mut([i, j]) else { continue };
                     let Ok((v, p)) = servir_a_cambio(r, venta, compra, plaza, &carro, falta, false, c.factor_comision_externa) else { continue };
-                    *bolsa += v.delta_carro_oro;
                     aplicar(a_bordo, l.recurso, v.delta_carro_recurso);
                     aplicar(a_bordo, d.recurso, p.delta_carro_recurso);
                     sumar(&mut t.traido, l.recurso, v.cantidad);
@@ -716,10 +715,48 @@ mod pruebas {
         let mut libro = vec![venta, compra];
         let mut plaza = almacen(0, 0);
         let mut bordo = a_bordo(&[(Recurso::Cobre, 40_000)]);
-        let mut bolsa = 0;
-        let t = trocar(&r, &[dejar(Recurso::Cobre, None, Some(1_000_000))], &[recoger(MADERA, 500_000, Some(5_000_000))], &mut libro, &mut plaza, &mut bordo, &mut bolsa, &ctx_parada());
-        assert_eq!((de(&bordo, MADERA), de(&bordo, Recurso::Cobre), bolsa), (92_000, 0, 0));
+        let t = trocar(&r, &[dejar(Recurso::Cobre, None, Some(1_000_000))], &[recoger(MADERA, 500_000, Some(5_000_000))], &mut libro, &mut plaza, &mut bordo, &ctx_parada());
+        assert_eq!((de(&bordo, MADERA), de(&bordo, Recurso::Cobre)), (92_000, 0));
         assert_eq!((de(&t.traido, MADERA), de(&t.dado, Recurso::Cobre), t.tratos.len()), (92_000, 40_000, 2));
+    }
+
+    fn oferta(id: OrdenId, tipo: TipoOrden, recurso: Recurso, cantidad: Mil, precio: i64, a_cambio: bool) -> OrdenMercado {
+        OrdenMercado::colocar(&reglas().mercado, id, PLAZA, tipo, recurso, cantidad, Some(precio), 0, 0, true, true, Mil::MAX, Mil::MAX, a_cambio, None).unwrap()
+    }
+
+    fn parada_ajena(libro: &mut [OrdenMercado], bordo: &mut Carga, dejan: &[LineaDejar]) -> (Trueco, Mil) {
+        let r = reglas();
+        let mut plaza = Almacen::nuevo(10_000_000);
+        let (mut bolsa, c) = (1_000_000, ctx_parada());
+        let pide = 80_000;
+        let t = trocar(&r, dejan, &[recoger(Recurso::Estano, pide, Some(10_000_000))], libro, &mut plaza, bordo, &c);
+        vender(&r, dejan, libro, &mut plaza, bordo, &mut bolsa, &c);
+        let resto = pide - de(&t.traido, Recurso::Estano);
+        comprar(&r, &[recoger(Recurso::Estano, resto, Some(10_000_000))], libro, &mut plaza, bordo, &mut bolsa, &c);
+        (t, 1_000_000 - bolsa)
+    }
+
+    #[test]
+    fn la_carga_paga_primero_con_todo_lo_que_lleva_y_el_oro_solo_el_resto() {
+        let mut libro = vec![
+            oferta(1, TipoOrden::Venta, Recurso::Estano, 200_000, 6_200_000, false),
+            oferta(2, TipoOrden::Compra, Recurso::Vino, 89_000, 3_800_000, false),
+            oferta(3, TipoOrden::Compra, Recurso::Aceite, 100_000, 4_200_000, true),
+        ];
+        let mut bordo = a_bordo(&[(Recurso::Vino, 120_000), (Recurso::Aceite, 35_000)]);
+        let (t, oro) = parada_ajena(&mut libro, &mut bordo, &[dejar(Recurso::Vino, None, Some(1_000_000)), dejar(Recurso::Aceite, None, Some(1_000_000))]);
+        assert_eq!((de(&t.dado, Recurso::Vino), de(&t.dado, Recurso::Aceite)), (89_000, 34_000), "paga con las dos mercancías");
+        assert_eq!((de(&bordo, Recurso::Estano), de(&bordo, Recurso::Vino), de(&bordo, Recurso::Aceite)), (80_000, 31_000, 1_000), "el aceite que sobra, 3,9 de valor, no llega para otra unidad de estaño");
+        assert_eq!((de(&t.traido, Recurso::Estano), oro), (71_000, 61_000), "50 con vino y 21 con aceite; los 9 que faltan, 9 × 6,2 × 1,08 = 60,3 de oro");
+    }
+
+    #[test]
+    fn con_una_sola_mercancia_que_no_llega_el_resto_sale_en_oro() {
+        let mut libro = vec![oferta(1, TipoOrden::Venta, Recurso::Estano, 200_000, 6_200_000, false), oferta(2, TipoOrden::Compra, Recurso::Vino, 200_000, 3_800_000, false)];
+        let mut bordo = a_bordo(&[(Recurso::Vino, 40_000)]);
+        let (t, oro) = parada_ajena(&mut libro, &mut bordo, &[dejar(Recurso::Vino, None, Some(1_000_000))]);
+        assert_eq!((de(&t.dado, Recurso::Vino), de(&t.traido, Recurso::Estano)), (40_000, 22_000));
+        assert_eq!((de(&bordo, Recurso::Estano), de(&bordo, Recurso::Vino), oro), (80_000, 0, 389_000), "58 en oro a 6,2 × 1,08 = 388,4");
     }
 
     #[test]

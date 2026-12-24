@@ -993,7 +993,7 @@ fn en_una_plaza_ajena_vende_de_la_orden_que_mejor_paga_a_la_que_peor_y_respeta_p
     let llegada = enviar_y_llegar(&mut e, car, c, parada(&[(Estano, 100_000)], &[Madera, Oro]), en_destino);
     e.avanzar_hasta(llegada + e.tiempo_descarga() + e.tiempo_carga());
 
-    assert_eq!(servidas(&e, car), vec![(estano as i64, 30_000), (madera_15 as i64, 40_000)]);
+    assert_eq!(servidas(&e, car), vec![(estano as i64, 30_000), (madera_15 as i64, 36_000), (madera_15 as i64, 4_000)], "el estaño paga 36 de madera a cambio y los 4 que faltan se compran en oro al cargar");
     assert_eq!((e.a_bordo(car, Estano), e.a_bordo(car, Madera)), (70_000, 40_000), "lo que no se vende sigue a bordo");
     let l = e.n.libro_ordenes();
     let estado = |id: u64| l.buscar(id).map(|o| (o.estado, o.cantidad_cumplida)).unwrap();
