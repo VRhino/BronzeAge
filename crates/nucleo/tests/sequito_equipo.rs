@@ -422,6 +422,8 @@ fn el_cedido_que_vuelve_al_pool_devuelve_lo_prestado_y_deja_de_tener_nada_fijado
         s.contratos.fijado.insert(perm, Fijado { prestadas: [(Hueco::Casco, None), (Hueco::Arma, Some(Pieza::del_catalogo("espada_escudo_mediano_cobre")))].into(), loadout: None });
     });
     mc::ok(&mut n, "cmd", Comando::AcabarCesion { heroe: cmd, mercenario: perm });
+    let suya = nucleo::proyeccion::propios::faccion(&n, 1).miembros.into_iter().find(|x| x.heroe_id == nucleo::proyeccion::ids::heroe(perm)).expect("es miembro");
+    assert_eq!((suya.clase.as_str(), n.version_de(nucleo::Clase::Faccion, 1)), ("espada_escudo_mediano", n.estado().version), "la Facción ve otra vez su clase");
     let c = mc::contrato(&n, perm).expect("sigue siendo un permanente de la Facción");
     assert_eq!(c.cedido_a, None);
     assert!(n.estado().contratos.fijado.is_empty());

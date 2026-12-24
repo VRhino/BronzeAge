@@ -26,7 +26,7 @@ fn alta(c: &Centralita, id: u64, rol: TipoCliente) -> S {
 }
 
 fn ficha(heroe: u64, nombre: &str, lugar: Lugar) -> FichaDeChat {
-    FichaDeChat { heroe, nombre: nombre.into(), nivel: heroe as u32, faccion: None, lugar, grupo: None, amigos: vec![], bloqueados: vec![] }
+    FichaDeChat { heroe, nombre: nombre.into(), nivel: heroe as u32, clase: format!("clase-{heroe}"), faccion: None, lugar, grupo: None, amigos: vec![], bloqueados: vec![] }
 }
 
 fn con_faccion(mut f: FichaDeChat, id: u64) -> FichaDeChat {
@@ -389,6 +389,19 @@ async fn ficha_de_un_heroe_conectado() {
     let v = b.chat(&mut ana).await;
     let f: Vec<_> = v.iter().map(|d| match d { Difusion::Ficha(f) => (f.heroe_id.as_str(), f.nombre.as_str(), f.nivel, f.faccion_nombre.as_str()), Difusion::ChatRechazado(r) => (r.codigo.as_str(), "", 0, ""), _ => panic!() }).collect();
     assert_eq!(f, [("heroe-3", "Cris", 3, "Faccion11"), ("heroe-4", "Dani", 4, ""), ("chat.no_conectado", "", 0, ""), ("chat.no_conectado", "", 0, ""), ("chat.no_conectado", "", 0, "")]);
+}
+
+#[tokio::test]
+async fn la_ficha_solo_dice_la_clase_de_un_amigo() {
+    let mut b = Banco::nuevo(LimitesChat::default());
+    let mut ana = b.entra(FichaDeChat { amigos: vec![2], ..ficha(1, "Ana", Lugar::Region(1)) });
+    let _beto = b.entra(FichaDeChat { amigos: vec![1], ..ficha(2, "Beto", Lugar::Region(1)) });
+    let _cris = b.entra(ficha(3, "Cris", Lugar::Region(1)));
+    b.chat(&mut ana).await;
+    b.c.pedir_ficha(ana.id, "heroe-2".into());
+    b.c.pedir_ficha(ana.id, "heroe-3".into());
+    let clases: Vec<_> = b.chat(&mut ana).await.into_iter().filter_map(|d| match d { Difusion::Ficha(f) => Some((f.heroe_id, f.clase)), _ => None }).collect();
+    assert_eq!(clases, [("heroe-2".into(), "clase-2".into()), ("heroe-3".into(), String::new())]);
 }
 
 #[tokio::test]

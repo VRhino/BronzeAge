@@ -38,6 +38,7 @@ pub struct FichaDeChat {
     pub heroe: u64,
     pub nombre: String,
     pub nivel: u32,
+    pub clase: String,
     pub faccion: Option<(u64, String)>,
     pub lugar: Lugar,
     pub grupo: Option<u64>,
@@ -294,6 +295,7 @@ impl Estado {
                 nombre: f.nombre.clone(),
                 nivel: f.nivel,
                 faccion_nombre: f.faccion.as_ref().map(|(_, n)| n.clone()).unwrap_or_default(),
+                clase: if fa.amigos.contains(&f.heroe) { f.clase.clone() } else { String::new() },
             }),
             None => no_conectado(),
         });
@@ -310,6 +312,7 @@ mod pruebas {
             heroe: h,
             nombre: format!("Héroe {h}"),
             nivel: 10,
+            clase: "espada_escudo_mediano".into(),
             faccion: Some((h % 20, "Facción de prueba".into())),
             lugar: Lugar::Region(region),
             grupo: None,
