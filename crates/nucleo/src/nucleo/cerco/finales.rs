@@ -97,7 +97,7 @@ impl Nucleo {
 
     fn elige_el_final(&self, heroe: u64, atacante: u32, lider: u64) -> bool {
         let rey = self.estado.politica.facciones.get(atacante).and_then(|f| f.rey);
-        let conectado = |h: u64| self.heroe(h).is_some_and(|x| !x.heroe.presencia.fuera && x.heroe.presencia.desconecta_en.is_none());
+        let conectado = |h: u64| self.heroe(h).is_some_and(|x| !x.heroe.presencia.fuera() && x.heroe.presencia.desconecta_en.is_none());
         rey == Some(heroe) || heroe == lider && self.heroe(heroe).is_some_and(|x| x.faccion == Some(atacante)) && !rey.is_some_and(conectado)
     }
 

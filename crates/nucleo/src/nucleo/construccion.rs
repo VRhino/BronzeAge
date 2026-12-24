@@ -2,7 +2,7 @@ use super::*;
 use crate::comando::Detalle;
 use crate::codec_economia::{recurso_a_u8, tipo_a_u8};
 use crate::economia::{FuentesMundo, SitiosPlaza};
-use crate::estado::{SucesoCombate, PRIO_ASENTAMIENTO, PRIO_CADUCA_POLITICA, PRIO_FIN_DE_OBRAS};
+use crate::estado::{Dato, SucesoCombate, PRIO_ASENTAMIENTO, PRIO_CADUCA_POLITICA, PRIO_FIN_DE_OBRAS};
 use crate::estado_combate::entidad_obra_de_avanzada;
 use base::MS_POR_MINUTO;
 use asentamiento::asentamiento::{con_lo_comido, AvisoSolvencia, Evento as EventoEco, Exterior, Tendencia};
@@ -100,6 +100,25 @@ fn rechazo_de_politica(e: ErrorPolitica) -> (&'static str, &'static str) {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MotivoRuina {
+    Mantenimiento(Vec<Recurso>),
+    Arrasada,
+    Abandonada,
+    Tomada,
+}
+
+impl MotivoRuina {
+    pub fn nombre(&self) -> &'static str {
+        match self {
+            MotivoRuina::Mantenimiento(_) => "mantenimiento",
+            MotivoRuina::Arrasada => "arrasada",
+            MotivoRuina::Abandonada => "abandonada",
+            MotivoRuina::Tomada => "tomada",
+        }
+    }
+}
+
 fn evento_nucleo(id: u64, t: Instante, punto: Punto, e: &EventoEco, reglas: &asentamiento::Reglas) -> EventoNucleo {
     let (codigo, datos): (&'static str, Vec<(&'static str, i64)>) = match e {
         EventoEco::EdificioCompletado { id, tipo, nivel } => ("construccion.edificio_completado", vec![("edificio", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("nivel", i64::from(*nivel))]),
@@ -119,7 +138,7 @@ fn evento_nucleo(id: u64, t: Instante, punto: Punto, e: &EventoEco, reglas: &ase
         EventoEco::MantenimientoDeficit => ("mantenimiento.deficit", vec![]),
         EventoEco::MantenimientoColapsado { nivel } => ("mantenimiento.colapsado", vec![("nivel", *nivel as i64)]),
         EventoEco::MantenimientoRecuperado { nivel } => ("mantenimiento.recuperado", vec![("nivel", *nivel as i64)]),
-        EventoEco::Ruinas { faltantes } => ("asentamiento.ruinas", vec![("faltantes", faltantes.iter().fold(0i64, |m, &r| m | 1 << recurso_a_u8(r)))]),
+        EventoEco::Ruinas { .. } => unreachable!("la ruina la canta `arruinar`, con su motivo"),
         EventoEco::AscensoIniciado { objetivo, completa_en } => ("asentamiento.ascenso_iniciado", vec![("objetivo", *objetivo as i64), ("completaEn", *completa_en)]),
         EventoEco::NivelSubio { nivel } => ("asentamiento.nivel_subio", vec![("nivel", *nivel as i64)]),
         EventoEco::PuebloMarcado { id, tipo, nodo } => ("pueblo.marcado", vec![("pueblo", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("nodo", *nodo as i64)]),
@@ -338,10 +357,10 @@ impl Nucleo {
         }) else {
             return;
         };
-        let ruinas = sucesos.iter().any(|e| matches!(e, EventoEco::Ruinas { .. }));
+        let ruinas = sucesos.iter().find_map(|e| if let EventoEco::Ruinas { faltantes } = e { Some(faltantes.clone()) } else { None });
         self.anotar_sucesos(id, t, &sucesos);
-        if ruinas {
-            self.arruinar(id, t);
+        if let Some(faltantes) = ruinas {
+            self.arruinar(t, id, MotivoRuina::Mantenimiento(faltantes), None);
             return;
         }
         self.sincronizar_descontento(id, t);
@@ -421,7 +440,7 @@ impl Nucleo {
         }
         let Some(a) = self.estado.asentamientos.get(&id) else { return };
         let (punto, reglas, faccion) = (a.posicion, &self.estado.reglas.economia.datos, a.faccion);
-        for e in sucesos {
+        for e in sucesos.iter().filter(|e| !matches!(e, EventoEco::Ruinas { .. })) {
             self.tr.emitir(&self.estado, evento_nucleo(id, t, punto, e, reglas));
         }
         self.tr.tocar(Clase::Asentamiento, id);
@@ -467,10 +486,33 @@ impl Nucleo {
         }
     }
 
-    fn arruinar(&mut self, id: u64, t: Instante) {
-        if !self.estado.asentamientos.contains_key(&id) {
-            return;
+    pub fn bajar_nivel_de_plaza(&mut self, t: Instante, id: u64, nivel: u32) -> bool {
+        let Estado { reglas, asentamientos, .. } = &mut self.estado;
+        let Some(a) = asentamientos.get_mut(&id) else { return false };
+        let (operativo, alcanzado, faccion) = (a.nivel_actual(), a.nivel(), a.faccion);
+        if !a.economia.bajar_nivel(&reglas.economia.datos, nivel) {
+            return false;
         }
+        let (operativo_ahora, alcanzado_ahora) = (a.nivel_actual(), a.nivel());
+        self.tr.tocar(Clase::Asentamiento, id);
+        self.tr.tocar(Clase::Faccion, u64::from(faccion));
+        self.contar_alcanzado(Some(alcanzado), Some(alcanzado_ahora));
+        self.contar_nivel(t, faccion, Some(operativo), Some(operativo_ahora));
+        self.revisar_residentes(id, t);
+        self.mirar_misiones(t, Dueno::Asentamiento(id));
+        true
+    }
+
+    pub(super) fn arruinar(&mut self, t: Instante, id: u64, motivo: MotivoRuina, ganador: Option<u32>) {
+        let Some(a) = self.estado.asentamientos.get(&id) else { return };
+        let faltantes = match &motivo {
+            MotivoRuina::Mantenimiento(f) => f.iter().fold(0i64, |m, &r| m | 1 << recurso_a_u8(r)),
+            _ => 0,
+        };
+        let mut datos = vec![("faltantes", faltantes)];
+        datos.extend(ganador.map(|g| ("por", i64::from(g))));
+        let hecho = EventoNucleo { asentamientos: vec![id], punto: Some(a.posicion), datos, valores: vec![("motivo", Dato::Texto(motivo.nombre().to_owned()))], facciones: ganador.into_iter().collect(), ..EventoNucleo::nuevo("asentamiento.ruinas", t, vec![]) };
+        self.tr.emitir(&self.estado, hecho);
         self.disolver_convocatorias_de_plaza(t, id);
         let Some(a) = self.estado.asentamientos.remove(&id) else { return };
         let nivel_actual = a.nivel_actual();
@@ -509,9 +551,10 @@ impl Nucleo {
         self.levantamiento_de_plaza_arruinada(id, a.faccion, a.posicion, t);
         self.tr.tocar(Clase::Faccion, u64::from(a.faccion));
         if combate::conquista::faccion_derrotada(self.plazas_de(a.faccion).count()) {
-            self.registrar_derrota(a.faccion, None);
+            let ganador = ganador.filter(|&g| g != a.faccion);
+            self.registrar_derrota(a.faccion, ganador);
             self.diplomacia_tras_derrota(t, a.faccion);
-            self.emitir_propio(t, "faccion.derrotada", vec![], vec![("faccion", a.faccion as i64), ("por", 0)]);
+            self.emitir_propio(t, "faccion.derrotada", vec![], vec![("faccion", a.faccion as i64), ("por", ganador.map_or(0, i64::from))]);
             self.reprogramar_anillos(t);
         }
     }

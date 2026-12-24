@@ -125,7 +125,7 @@ fn elige_el_rey_y_el_lider_solo_si_el_rey_no_esta() {
     let (id, _) = ganado(&mut e, |_| {});
     rechazada(&elegir_el_final(&mut e, "leo", id, FinDeAsalto::Quedarsela, None), rechazos::CERCO_NO_ELIGES_TU);
     let rey = heroe_de(&e, "ana");
-    e.n.heroe_mut(rey).heroe.presencia.fuera = true;
+    e.n.heroe_mut(rey).heroe.presencia.fuera_desde = Some(0);
     let r = elegir_el_final(&mut e, "leo", id, FinDeAsalto::Quedarsela, None);
     assert!(r.aceptada(), "{r:?}");
 }

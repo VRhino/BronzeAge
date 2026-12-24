@@ -322,10 +322,10 @@ fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
     w.opt_u64(faccion.map(u64::from));
     w.u8(controlador_a_u8(*controlador));
     w.i64(*liderazgo_base);
-    let Presencia { ubicacion, desconecta_en, fuera } = presencia;
+    let Presencia { ubicacion, desconecta_en, fuera_desde } = presencia;
     ubicacion_escribir(w, ubicacion);
     w.opt_i64(*desconecta_en);
-    w.bool(*fuera);
+    w.opt_i64(*fuera_desde);
     residencia_escribir(w, residencia);
     w.u32(*nivel);
     w.i64(*experiencia);
@@ -384,7 +384,7 @@ fn heroe_escribir(w: &mut Escritor, h: &HeroeNucleo) {
 
 fn heroe_leer(r: &mut Lector) -> Result<HeroeNucleo, ErrorFormato> {
     let (id, cuenta, faccion, controlador, liderazgo_base) = (r.u64()?, r.texto()?, opt_u32(r.opt_u64()?)?, controlador_de_u8(r.u8()?)?, r.i64()?);
-    let presencia = Presencia { ubicacion: ubicacion_leer(r)?, desconecta_en: r.opt_i64()?, fuera: r.bool()? };
+    let presencia = Presencia { ubicacion: ubicacion_leer(r)?, desconecta_en: r.opt_i64()?, fuera_desde: r.opt_i64()? };
     let residencia = residencia_leer(r)?;
     let (nivel, experiencia, puntos_de_atributo) = (r.u32()?, r.i64()?, r.i64()?);
     let (puntos_repartidos, equipo, mochila, almacen_objetos) = (atributos_leer(r)?, equipo_leer(r)?, inventario_leer(r)?, inventario_leer(r)?);

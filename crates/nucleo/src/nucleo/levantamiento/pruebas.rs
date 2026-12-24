@@ -361,7 +361,7 @@ fn sin_defensores_la_plaza_queda_tomada_sin_tirada() {
     let mut e = montar(m, true, POCO);
     let (plaza, lider, escuadra) = (e.plaza, e.lider, e.escuadra);
     e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.escuadra_mut(escuadra).unwrap().cantidad = 0;
-    e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.presencia.fuera = true;
+    e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.presencia.fuera_desde = Some(0);
     e.convocar();
     e.en(12 * 60);
     assert!(e.n.es_tomada(plaza));

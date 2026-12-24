@@ -39,7 +39,7 @@ pub(crate) fn sigilo_leer(r: &mut Lector) -> Result<Sigilo, ErrorFormato> {
 }
 
 fn faccion_escribir(w: &mut Escritor, f: &Faccion) {
-    let Faccion { id, nombre, sigilo, rey, embajador, capital_designada_en, experiencia, ciudadanos, solicitudes, derrota, admite_otras_en_ataques, marcas, prestigio } = f;
+    let Faccion { id, nombre, sigilo, rey, embajador, capital_designada_en, experiencia, ciudadanos, solicitudes, derrota, admite_otras_en_ataques, marcas, prestigio, reclutas } = f;
     w.u32(*id);
     w.texto(nombre);
     sigilo_escribir(w, sigilo);
@@ -68,6 +68,7 @@ fn faccion_escribir(w: &mut Escritor, f: &Faccion) {
         });
     }
     w.i64(*prestigio);
+    ids_escribir(w, &reclutas.iter().copied().collect::<Vec<_>>());
 }
 
 fn faccion_leer(r: &mut Lector) -> Result<Faccion, ErrorFormato> {
@@ -90,6 +91,7 @@ fn faccion_leer(r: &mut Lector) -> Result<Faccion, ErrorFormato> {
         admite_otras_en_ataques: r.bool()?,
         marcas: marcas_leer(r)?,
         prestigio: r.i64()?,
+        reclutas: ids_leer(r)?.into_iter().collect(),
     })
 }
 
@@ -283,6 +285,9 @@ mod pruebas {
         fs.otorgar_marcado(1, 12, Marca::Temporal).unwrap();
         fs.otorgar_marcado(1, 13, Marca::Permanente).unwrap();
         fs.otorgar_marcado(1, 14, Marca::Sequito).unwrap();
+        let mut con_recluta = fs.get(1).unwrap().clone();
+        con_recluta.reclutas.insert(11);
+        fs.insertar(con_recluta);
         fs.crear(&reglas, 2, 20, "Troya", None).unwrap();
         fs.solicitar(&reglas, 2, 30, false, 0).unwrap();
         fs.registrar_derrota(2, Some(1));

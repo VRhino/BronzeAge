@@ -342,7 +342,7 @@ fn lo_que_combate_no_se_mueve_ni_recibe_ordenes_ni_se_ataca_y_la_administracion_
     assert!(x.n.aplicar_en(11 * MIN, admin("ok2", Comando::DarSuministro { ejercito: ana.0, recurso: asentamiento::Recurso::Trigo, cantidad: 1_000 })).aceptada());
     assert!(x.n.aplicar_en(11 * MIN, Peticion::nueva("ana", "d1", Comando::Desconectarse { heroe: ana.1 })).aceptada());
     x.n.avanzar_hasta(14 * MIN + 31_000);
-    assert!(!x.n.heroe(ana.1).unwrap().heroe.presencia.fuera, "pasó el retardo de 2 min 30 s y sigue en el mundo: combate");
+    assert!(!x.n.heroe(ana.1).unwrap().heroe.presencia.fuera(), "pasó el retardo de 2 min 30 s y sigue en el mundo: combate");
     assert!(x.n.aplicar_en(14 * MIN + 32_000, Peticion::nueva("ana", "c1", Comando::Conectarse { heroe: ana.1 })).aceptada());
     assert!(x.n.batalla(id).unwrap().activa(x.n.ahora()));
 }

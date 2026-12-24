@@ -916,7 +916,7 @@ impl Nucleo {
             self.reponer_caravana(t, k);
         }
         for h in heroes {
-            let pendiente = self.heroe(h).is_some_and(|x| x.heroe.presencia.desconecta_en.is_some() && !x.heroe.presencia.fuera && !matches!(x.heroe.presencia.ubicacion, Ubicacion::Columna(_)));
+            let pendiente = self.heroe(h).is_some_and(|x| x.heroe.presencia.desconecta_en.is_some() && !x.heroe.presencia.fuera() && !matches!(x.heroe.presencia.ubicacion, Ubicacion::Columna(_)));
             if pendiente && !self.heroe_en_batalla(h) {
                 let clave = self.estado.generaciones.clave(h);
                 self.estado.cola.programar(t, PRIO_SALIDA, clave, Carga::SalidaDelMundo);

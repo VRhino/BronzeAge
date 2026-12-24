@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 impl Nucleo {
     fn conectado(&self, heroe: u64) -> bool {
-        self.heroe(heroe).is_some_and(|h| !h.heroe.presencia.fuera && h.heroe.presencia.desconecta_en.is_none())
+        self.heroe(heroe).is_some_and(|h| !h.heroe.presencia.fuera() && h.heroe.presencia.desconecta_en.is_none())
     }
 
     pub(super) fn mando_de_batalla(&mut self, t: Instante, d: &Desenlace) {

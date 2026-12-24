@@ -99,10 +99,11 @@ pub(super) fn pagina(diario: Option<&Diario>, pedir: &pb::PedirCronica, version:
 fn entrada(h: &EventoNucleo, facciones: Vec<u32>, plaza: Option<u64>) -> EventoNucleo {
     let mut valores = vec![("tipo", Dato::Texto(h.codigo.to_string())), ("faccionIds", Dato::Lista(facciones.iter().map(|&f| Dato::Texto(ids::faccion(f))).collect()))];
     valores.extend(plaza.map(|p| ("asentamientoId", Dato::Texto(ids::asentamiento(p)))));
-    valores.extend(h.valores.iter().filter(|(k, _)| matches!(*k, "titulo" | "contador" | "era" | "tecnologia")).cloned());
+    valores.extend(h.valores.iter().filter(|(k, _)| matches!(*k, "titulo" | "contador" | "era" | "tecnologia" | "motivo")).cloned());
     let datos = match h.codigo.as_ref() {
         "asentamiento.nivel_subio" => h.datos.iter().filter(|(k, _)| *k == "nivel").copied().collect(),
         "cerco.acabado" => h.datos.iter().filter(|(k, _)| *k == "motivo").copied().collect(),
+        "asentamiento.ruinas" => h.datos.iter().filter(|(k, _)| *k == "por").copied().collect(),
         "tecnologia.logro" | "era.comienza" => h.datos.clone(),
         _ => Vec::new(),
     };

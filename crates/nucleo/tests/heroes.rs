@@ -706,7 +706,7 @@ fn cerrar_sesion_dentro_de_un_lugar_sale_ya_sin_mover_nada_y_conectarse_devuelve
     let (t, donde, cola) = (e.n.ahora(), e.n.heroe(h).unwrap().heroe.presencia.ubicacion, en_cola(&e.n));
     e.ok("ana", Comando::CerrarSesion { heroe: h });
     let p = e.n.heroe(h).unwrap().heroe.presencia;
-    assert_eq!((p.fuera, p.desconecta_en, p.ubicacion), (true, None, donde), "sale ya y sigue donde estaba");
+    assert_eq!((p.fuera(), p.desconecta_en, p.ubicacion), (true, None, donde), "sale ya y sigue donde estaba");
     assert_eq!(en_cola(&e.n), cola, "no programa ninguna salida");
     let sale = hechos(&e.n, "heroe.sale_del_mundo");
     assert_eq!((sale.len(), sale[0].0), (1, t));
@@ -714,6 +714,26 @@ fn cerrar_sesion_dentro_de_un_lugar_sale_ya_sin_mover_nada_y_conectarse_devuelve
     assert_eq!(e.rechazada("ana", Comando::Desconectarse { heroe: h }), rechazos::HEROE_FUERA_DEL_MUNDO, "el socket que se cierra después no cambia nada");
     e.ok("ana", Comando::Conectarse { heroe: h });
     assert_eq!(e.n.heroe(h).unwrap().heroe.presencia.ubicacion, donde);
+}
+
+#[test]
+fn la_ultima_conexion_es_ahora_mientras_estas_dentro_y_el_momento_en_que_saliste_estando_fuera() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let h = e.heroe("ana", 0);
+    const DIA: i64 = 24 * HORA;
+    assert_eq!(e.n.ultima_conexion(h), Some(e.n.ahora()), "recién creado cuenta como conectado");
+    assert!(e.n.conectado_en(h, 0));
+    assert_eq!(e.n.ultima_conexion(999_999), None);
+    assert!(!e.n.conectado_en(999_999, DIA));
+    let salio = e.n.ahora();
+    e.ok("ana", Comando::CerrarSesion { heroe: h });
+    e.n.avanzar_hasta(salio + 3 * DIA);
+    assert_eq!(e.n.ultima_conexion(h), Some(salio));
+    assert!(e.n.conectado_en(h, 3 * DIA), "el plazo incluye su último instante");
+    assert!(!e.n.conectado_en(h, 3 * DIA - 1));
+    e.ok("ana", Comando::Conectarse { heroe: h });
+    assert_eq!(e.n.ultima_conexion(h), Some(e.n.ahora()));
 }
 
 #[test]
@@ -732,21 +752,21 @@ fn desconectarse_programa_la_salida_a_dos_minutos_y_medio_y_conectarse_la_cancel
     assert_eq!(e.n.heroe(h).unwrap().heroe.presencia.desconecta_en, None);
     assert_eq!(e.ord("ana", Comando::Conectarse { heroe: h }).resultado, Resultado::SinCambios);
     e.avanzar(10 * MIN);
-    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera && hechos(&e.n, "heroe.sale_del_mundo").is_empty());
+    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera() && hechos(&e.n, "heroe.sale_del_mundo").is_empty());
 
     let t = e.n.ahora();
     e.ok("ana", Comando::Desconectarse { heroe: h });
     e.n.avanzar_hasta(t + 150_000 - 1);
-    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera);
+    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera());
     e.n.avanzar_hasta(t + 150_000);
-    assert!(e.n.heroe(h).unwrap().heroe.presencia.fuera);
+    assert!(e.n.heroe(h).unwrap().heroe.presencia.fuera());
     let sale = hechos(&e.n, "heroe.sale_del_mundo");
     assert_eq!((sale.len(), sale[0].0), (1, t + 150_000));
     assert_eq!(e.rechazada("ana", Comando::OrdenarEscuadras { heroe: h, escuadras: vec![] }), rechazos::HEROE_FUERA_DEL_MUNDO);
     assert_eq!(e.rechazada("ana", Comando::Desconectarse { heroe: h }), rechazos::HEROE_FUERA_DEL_MUNDO);
     assert_eq!(e.rechazada("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Mercenarios(1) }), rechazos::HEROE_FUERA_DEL_MUNDO);
     e.ok("ana", Comando::Conectarse { heroe: h });
-    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera);
+    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera());
     assert_eq!(hechos(&e.n, "heroe.vuelve_al_mundo").len(), 1);
     e.ok("ana", Comando::GuardarLoadout { heroe: h, loadout: None, nombre: "Vuelto".into(), escuadras: vec![], activo: None });
 
@@ -1338,7 +1358,7 @@ fn estado_con_heroes() -> nucleo::Estado {
     s.militar.insertar(nucleo::HeroeNucleo { almacen_personal: [(Oro, 8)].into_iter().collect(), cupo: CupoDiario { dia: 4, comprado: [(Madera, 9)].into_iter().collect() }, columna: Some(77), carro: [(Cobre, 3)].into_iter().collect(), ..nucleo::HeroeNucleo::nuevo(h, "ana", Some(1)) });
     let mut otro = Heroe::nuevo(&mr, 20, Controlador::Bot, 1, 21, "dagas").unwrap();
     otro.presencia.ubicacion = Ubicacion::Desconectado(Punto::new(5, -7));
-    otro.presencia.fuera = true;
+    otro.presencia.fuera_desde = Some(0);
     s.militar.insertar(nucleo::HeroeNucleo::nuevo(otro, "bot", None));
     s.militar.reclutas.insert(2, militar::mercenarios::Reclutas { poblacion: 40_000, en: 1_234 });
     s.militar.eligieron.insert(2, 3);
@@ -1396,7 +1416,7 @@ fn el_estado_militar_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_ha
         ("liderazgo", Box::new(|m| h5(m).liderazgo_base += 1)),
         ("ubicacion", Box::new(|m| h5(m).presencia.ubicacion = Ubicacion::Columna(2))),
         ("desconecta_en", Box::new(|m| h5(m).presencia.desconecta_en = None)),
-        ("fuera", Box::new(|m| h5(m).presencia.fuera = true)),
+        ("fuera", Box::new(|m| h5(m).presencia.fuera_desde = Some(0))),
         ("residencia", Box::new(|m| m.mudar(5, Some(Residencia::Campamento(2))))),
         ("residencia.ninguna", Box::new(|m| m.mudar(5, None))),
         ("nivel", Box::new(|m| h5(m).nivel += 1)),
@@ -1557,7 +1577,7 @@ fn recuperar_desde_foto_con_tropa_guarnicion_herido_y_una_salida_pendiente_da_el
     };
     let segunda_mitad = |e: &mut Escenario, ana: u64, beto: u64| {
         e.avanzar(4 * HORA);
-        assert!(!e.n.heroe_herido(ana) && e.n.heroe(beto).unwrap().heroe.presencia.fuera, "la salida pendiente venció tras recuperar");
+        assert!(!e.n.heroe_herido(ana) && e.n.heroe(beto).unwrap().heroe.presencia.fuera(), "la salida pendiente venció tras recuperar");
         e.ok("beto", Comando::Conectarse { heroe: beto });
         e.ok("admin", Comando::FijarResidencia { heroe: beto, residencia: Some(Residencia::Campamento(2)) });
         e.avanzar(2 * HORA);
