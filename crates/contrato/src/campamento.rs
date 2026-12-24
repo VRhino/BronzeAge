@@ -23,6 +23,8 @@ cambio_parcial!(CampamentoMercenarios, siempre: [version], campos: [
     precios_mercado,
     reclutables,
     tablon,
+    facciones_que_buscan,
+    encargos,
 ]);
 
 #[cfg(test)]

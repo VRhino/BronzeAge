@@ -167,6 +167,8 @@ pub(super) fn ubicacion(u: Ubicacion) -> pb::UbicacionHeroe {
 
 pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     let e = n.estado();
+    let sin_tutorial = crate::misiones::DeDueno::default();
+    let tutorial = n.misiones_de(crate::misiones::Dueno::Heroe(h.heroe.id)).unwrap_or(&sin_tutorial);
     let r = &e.reglas.economia.militar;
     let loadouts = h
         .heroe
@@ -238,6 +240,11 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         residencia_id: residencia,
         faccion_id: h.faccion.map(ids::faccion),
         solicitudes_faccion_ids: e.politica.facciones.iter().filter(|f| f.solicitudes.contains(&h.heroe.id)).map(|f| ids::faccion(f.id)).collect(),
+        rama: tutorial.rama.map(|x| x.nombre().to_owned()),
+        rama_fija: tutorial.rama_fija,
+        capitulos_saltados: tutorial.saltados.iter().map(|&x| u32::from(x)).collect(),
+        capitulo: tutorial.capitulo_actual(&e.misiones.catalogo).map(u32::from),
+        faccion_libre_en_ms: e.politica.facciones.libre_en(&e.reglas.economia.politica, h.heroe.id, e.ahora),
         plazas_recordadas: h.plazas_recordadas.iter().map(|(&plaza, x)| (ids::asentamiento(u64::from(plaza)), interior_recordado(u64::from(plaza), x))).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Heroe(h.heroe.id)),
         llamadas_caravana: llamadas_de_caravana(n, h.heroe.id),
@@ -306,6 +313,7 @@ fn recompensa_mision(e: &Elemento) -> pb::RecompensaMision {
     let cantidad = match *e {
         Elemento::Recurso(_, n) | Elemento::Oro(n) | Elemento::Experiencia(n) | Elemento::Tropa(_, n) => n,
         Elemento::Objeto(_, n) => i64::from(n),
+        Elemento::Monedas(n) => i64::try_from(n).unwrap_or(i64::MAX),
     };
     pb::RecompensaMision { tipo: tipo.into(), clave: clave.into(), cantidad }
 }
@@ -915,6 +923,23 @@ pub(super) fn sigilo(s: &politica::sigilo::Sigilo) -> pb::Sigilo {
     }
 }
 
+pub fn facciones_que_buscan(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
+    const DIA: i64 = 24 * 60 * base::MS_POR_MINUTO;
+    let e = n.estado();
+    let mut v: Vec<pb::FaccionDelDirectorio> = directorio_facciones(n)
+        .into_iter()
+        .zip(e.politica.facciones.iter())
+        .filter(|(d, f)| d.ciudadanos > 0 && d.ciudadanos < d.ciudadanos_maximo && !d.es_bot && f.admision != politica::Admision::Cerrada)
+        .map(|(d, f)| {
+            let cuentas: std::collections::BTreeSet<&str> = f.sin_marca().filter(|&h| n.conectado_en(h, DIA) && !n.es_bot(h)).filter_map(|h| n.heroe(h)).map(|h| h.cuenta.as_str()).collect();
+            let ciudad = n.capital_de(f.id).and_then(|c| e.asentamientos.get(&c)).map(|a| punto(a.posicion));
+            pb::FaccionDelDirectorio { conectados_hoy: u32::try_from(cuentas.len()).unwrap_or(u32::MAX), ciudad, ..d }
+        })
+        .collect();
+    v.sort_by_key(|d| d.ciudadanos);
+    v
+}
+
 pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
     n.estado()
         .politica
@@ -935,6 +960,8 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
             hora_nueva_en_ms,
             puerta: x.admision.nombre().to_owned(),
             busca: x.busca.clone(),
+            conectados_hoy: 0,
+            ciudad: None,
         })
         .collect()
 }

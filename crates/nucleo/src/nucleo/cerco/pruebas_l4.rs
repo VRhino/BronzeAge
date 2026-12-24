@@ -508,3 +508,32 @@ fn en_una_salida_defiende_el_campamento_quien_este_dentro() {
         }
     }
 }
+
+#[test]
+fn la_cronica_de_un_cerco_nombra_primero_a_la_atacante_aunque_su_numero_sea_mayor() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    muralla(&mut e, 2, 60, &[0]);
+    guerra(&mut e);
+    let cerco = e.con_cerco(|c| {
+        (c.atacante, c.defensor) = (DEFENSOR, ATACANTE);
+        c.primera_hora = c.plantado_en + 30 * DIA;
+        c.almacen.insert(Madera, 1_000_000);
+        c.almacen.insert(Trigo, 100_000);
+    });
+    let c = e.n.cerco(cerco).expect("existe").clone();
+    let t = e.n.ahora() + DIA;
+    en(&mut e, t);
+    let avisos = ["cerco.plantado", "cerco.turno_cerrado", "cerco.asalto_convocado", "cerco.asalto_aplazado", "cerco.eleccion", "cerco.acabado"];
+    for codigo in avisos {
+        e.n.avisar_de_cerco(t, codigo, &c, vec![]);
+    }
+    e.n.cerrar_version(t, false);
+    let esperado = crate::estado::Dato::Lista([DEFENSOR, ATACANTE].map(|f| crate::estado::Dato::Texto(crate::proyeccion::ids::faccion(f))).to_vec());
+    let entradas = e.hechos("cronica.entrada");
+    for tipo in avisos.iter().copied().chain(["cerco.brecha_abierta"]) {
+        let suya = |x: &&crate::EventoNucleo| x.valores.contains(&("tipo", crate::estado::Dato::Texto(tipo.into())));
+        let facciones: Vec<_> = entradas.iter().filter(suya).map(|x| x.valores.iter().find(|v| v.0 == "faccionIds").map(|v| &v.1)).collect();
+        assert!(!facciones.is_empty() && facciones.iter().all(|&f| f == Some(&esperado)), "{tipo}: {facciones:?}");
+    }
+}

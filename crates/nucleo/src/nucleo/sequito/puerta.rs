@@ -43,6 +43,11 @@ impl Nucleo {
         self.mando_de_batalla(t, d);
         self.cumplir_ordenes_tras_batalla(t, d);
         self.conducta_tras_batalla(d);
+        if !d.atacantes.is_empty() && !d.defensores.is_empty() {
+            for &h in d.atacantes.iter().chain(d.defensores) {
+                self.avance(t, crate::misiones::Dueno::Heroe(h), "gente", 1);
+            }
+        }
         if d.gana_atacante && !d.empate {
             self.ataque_de_encargos(t, d.atacados, d.atacantes);
         }

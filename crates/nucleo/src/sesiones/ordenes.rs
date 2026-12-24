@@ -1050,6 +1050,11 @@ impl Ctx<'_> {
             Cuerpo::RetirarEncargo(o) => Comando::RetirarEncargo { heroe: self.mi_heroe()?, encargo: self.encargo(&o.encargo_id)? },
             Cuerpo::CobrarEncargo(o) => Comando::CobrarEncargo { heroe: self.mi_heroe()?, encargo: self.encargo(&o.encargo_id)? },
             Cuerpo::PremiarEncargo(o) => Comando::PremiarEncargo { heroe: self.mi_heroe()?, encargo: self.encargo(&o.encargo_id)?, premio: paga_de_encargo(o.premio.as_ref()) },
+            Cuerpo::ElegirRama(o) => {
+                let Some(rama) = crate::misiones::Rama::de_nombre(&o.rama) else { return self.forma("la rama es «unirse» o «fundar»") };
+                Comando::ElegirRama { heroe: self.mi_heroe()?, rama }
+            }
+            Cuerpo::SaltarCapitulo(o) => Comando::SaltarCapitulo { heroe: self.mi_heroe()?, capitulo: u8::try_from(o.capitulo).unwrap_or(0) },
             Cuerpo::ComprarMirada(o) => Comando::ComprarMirada { heroe: self.mi_heroe()?, origen: self.origen_de_intel(o.origen.as_ref().map(|x| (x.tipo.as_str(), x.id.as_str())))?, centro: self.punto(o.centro.as_ref())? },
             Cuerpo::ComprarRumor(o) => Comando::ComprarRumor { heroe: self.mi_heroe()?, origen: self.origen_de_intel(o.origen.as_ref().map(|x| (x.tipo.as_str(), x.id.as_str())))?, tipo: self.tipo_de_rumor(&o.tipo)? },
             Cuerpo::ComprarInformeRegion(o) => Comando::ComprarInformeRegion { heroe: self.mi_heroe()?, asentamiento: self.plaza(&o.asentamiento_id)?, tipo: self.tipo_de_informe_region(&o.tipo)? },

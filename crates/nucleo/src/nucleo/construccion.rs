@@ -540,6 +540,7 @@ impl Nucleo {
         self.estado.participacion.remove(&id);
         self.estado.actividad.destacados.remove(&id);
         self.estado.encargos.fondos.remove(&id);
+        self.estado.encargos.experiencia.remove(&(false, id));
         self.contar_nivel(t, a.faccion, Some(nivel_actual), None);
         self.estado.generaciones.subir(id);
         self.reubicar_residentes(id, a.posicion, t);
@@ -784,6 +785,7 @@ impl Nucleo {
                 let indice = datos.decisiones.catalogo.iter().position(|d| &d.id == decision).map_or(-1, |i| i as i64);
                 self.emitir_propio(t, "decision.elegida", vec![id], vec![("decision", indice), ("nivel", i64::from(nivel))]);
                 self.avance(t, Dueno::Faccion(faccion), "decisiones", 1);
+                self.mirar_misiones_de_faccion(t, faccion);
             }
             Comando::FijarViaRapida { activa, .. } => {
                 let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;

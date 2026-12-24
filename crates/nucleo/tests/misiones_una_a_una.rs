@@ -4,6 +4,7 @@ use asentamiento::edificio::Edificios;
 use asentamiento::pueblos::Cultivo;
 use asentamiento::Recurso;
 use base::{Punto, MS_POR_MINUTO};
+use comun::mercenarios as mc;
 use comun::real::{self, campamento, pisable, sitio_rico, M};
 use militar::catalogo::Tropa;
 use militar::columna::Politica;
@@ -30,10 +31,12 @@ macro_rules! con_mundo {
     };
 }
 
-fn reglas() -> Reglas {
+fn reglas(guiada: bool) -> Reglas {
     let mut r = Reglas::default();
     for x in &mut Arc::make_mut(&mut r.economia.misiones).misiones {
-        x.previa = None;
+        if !guiada {
+            (x.previa, x.capitulo, x.rama) = (None, 0, None);
+        }
     }
     let b = &mut Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
@@ -58,7 +61,10 @@ struct X {
 
 impl X {
     fn nuevo(m: &M) -> X {
-        let n = Nucleo::nuevo(Arranque { reglas: reglas(), ajustes: Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
+        X::con(m, false)
+    }
+    fn con(m: &M, guiada: bool) -> X {
+        let n = Nucleo::nuevo(Arranque { reglas: reglas(guiada), ajustes: Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
         X { n, cuenta: 0 }
     }
     fn ord(&mut self, actor: &str, c: Comando) -> Respuesta {
@@ -352,102 +358,181 @@ fn h13_repartir_los_puntos_de_atributo() {
 }
 
 #[test]
-fn h14_fundar_o_entrar_en_una_faccion() {
-    let m = con_mundo!();
-    let mut x = X::nuevo(m);
-    let h = x.heroe("ana", 0);
-    x.cumple(Dueno::Heroe(h), "H14", |x| {
-        x.ok("ana", Comando::CrearFaccion { heroe: h, nombre: "Micenas".into(), sigilo: None });
-    });
-}
-
-#[test]
-fn h15_destruir_un_campamento_de_bandidos() {
+fn c1_ganar_a_unos_bandidos() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let (b, h) = bandidos_y_arqueros(&mut x, m, "ana", 1, descampado(m, 0));
-    x.cumple(Dueno::Heroe(h), "H15", |x| {
+    x.cumple(Dueno::Heroe(h), "C1", |x| {
         x.ok("ana", Comando::Atacar { heroe: h, objetivo: ObjetivoAtaque::Campamento(b), declara_guerra: false });
     });
-}
-
-fn faccion_sin_plazas(x: &mut X) -> (u32, u64, u64) {
-    let ana = x.heroe("ana", 0);
-    let f = x.ok("ana", Comando::CrearFaccion { heroe: ana, nombre: "Troya".into(), sigilo: None }).creadas[0] as u32;
-    let beto = x.heroe("beto", 0);
-    x.ok("beto", Comando::SolicitarIngreso { heroe: beto, faccion: f });
-    x.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: f, solicitante: beto, aceptar: true });
-    (f, ana, beto)
-}
-
-fn aportar(x: &mut X, cuenta: &str, heroe: u64, recurso: Recurso, cantidad: i64) {
-    x.ok("admin", Comando::DarAlmacenPersonal { heroe, recurso, cantidad });
-    x.ok(cuenta, Comando::AportarARefundacion { heroe, recurso, cantidad, lado: nucleo::LadoDelFondo::Almacen });
+    assert!(!x.cumplida(Dueno::Heroe(h), "C2") && !x.cumplida(Dueno::Heroe(h), "T1"), "sin mercenario no cuenta");
 }
 
 #[test]
-fn h16_aportar_veinte_al_fondo_del_campamento() {
+fn c2_y_t1_ganar_a_unos_bandidos_con_un_mercenario_contratado() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    let (_, ana, _) = faccion_sin_plazas(&mut x);
-    aportar(&mut x, "ana", ana, Recurso::Madera, 15_000);
-    x.ok("ana", Comando::RetirarDeRefundacion { heroe: ana, recurso: Recurso::Madera, cantidad: 5_000, lado: nucleo::LadoDelFondo::Almacen });
-    x.cumple(Dueno::Heroe(ana), "H16", |x| aportar(x, "ana", ana, Recurso::Trigo, 5_000));
+    let rey = mc::firmante(&mut x.n, "rey", 1, 0, mc::ORO, Controlador::Humano);
+    let mercenario = *x.n.estado().contratos.ofertas.keys().next().expect("hay un mercenario ofrecido");
+    let r = mc::contratar(&mut x.n, rey, mercenario, mercenarios::Trabajo::ServicioPersonal, Some(7), None);
+    assert!(r.aceptada(), "{r:?}");
+    let col = x.n.estado().ejercito_de_heroe(rey).expect("va en su columna");
+    let (b, cerca) = (0..12)
+        .find_map(|j| {
+            let cerca = pisable(&m.0, campamento(&m.0, 0), 40_000 + j * 12_000, 30_000);
+            let r = x.ord("admin", Comando::ColocarBandidos { posicion: cerca, nivel: 1 });
+            r.aceptada().then(|| (r.creadas[0], cerca))
+        })
+        .expect("hay sitio para los bandidos");
+    x.ok("rey", Comando::MarcharA { ejercito: col, destino: pisable(&m.0, cerca, -1_000, 0) });
+    let fin = x.n.ejercito(col).unwrap().plan.fin().expect("marcha");
+    x.n.avanzar_hasta(fin);
+    let unidades = militar::Reglas::cargar().tropas.tropa(Tropa::ArquerosCompuesto).unidades;
+    x.ok("admin", Comando::DarEscuadra { heroe: rey, tropa: Tropa::ArquerosCompuesto, cantidad: unidades });
+    x.cumple(Dueno::Heroe(rey), "C2", |x| {
+        x.ok("rey", Comando::Atacar { heroe: rey, objetivo: ObjetivoAtaque::Campamento(b), declara_guerra: false });
+    });
+    assert!(x.cumplida(Dueno::Heroe(rey), "T1"));
 }
 
 #[test]
-fn h17_comprar_la_caravana_cuenta_para_quien_la_compra_y_para_quien_aporto() {
+fn c3u_llegar_a_la_ciudad_de_su_faccion() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    let (f, ana, beto) = faccion_sin_plazas(&mut x);
-    let carol = x.heroe("carol", 0);
-    x.ok("carol", Comando::SolicitarIngreso { heroe: carol, faccion: f });
-    x.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: f, solicitante: carol, aceptar: true });
-    let costo = x.n.costo_refundacion();
-    for (&r, &n) in &costo {
-        aportar(&mut x, "beto", beto, r, n);
+    let a = x.plaza(m, "ana", 1, 0);
+    let (_, h) = x.columna("beto", 1, x.posicion(a), 5_000);
+    x.cumple(Dueno::Heroe(h), "C3U", |x| {
+        x.ok("beto", Comando::Guarnecer { asentamiento: a, heroe: h });
+    });
+}
+
+#[test]
+fn c3f_y_t3_reunir_y_comprar_la_caravana_de_fundacion() {
+    let m = con_mundo!();
+    let mut x = X::nuevo(m);
+    let h = x.heroe("ana", 0);
+    x.ok("ana", Comando::CrearFaccion { heroe: h, nombre: "Micenas".into(), sigilo: None });
+    for (recurso, cantidad) in x.n.costo_refundacion() {
+        x.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso, cantidad });
     }
-    assert!(!x.cumplida(Dueno::Heroe(beto), "H17"));
-    x.cumple(Dueno::Heroe(ana), "H17", |x| {
-        x.ok("ana", Comando::ComprarCaravanaDeRefundacion { heroe: ana });
+    let costo: Vec<_> = x.n.costo_refundacion().into_iter().collect();
+    x.cumple(Dueno::Heroe(h), "T3", |x| {
+        x.ok("ana", Comando::AportarARefundacion { heroe: h, recurso: costo[0].0, cantidad: costo[0].1, lado: nucleo::LadoDelFondo::Almacen });
     });
-    assert!(x.cumplida(Dueno::Heroe(beto), "H17"), "beto aportó a la caravana");
-    assert!(!x.cumplida(Dueno::Heroe(carol), "H17"), "carol no puso nada ni la compró");
-}
-
-#[test]
-fn h18_fundar_tu_plaza_cuenta_para_cada_fundador() {
-    let m = con_mundo!();
-    let mut x = X::nuevo(m);
-    let p = sitio_rico(&x.n, &m.0, 0, 1);
-    let (col, h) = x.columna("ana", 1, p, 100_000);
-    x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    x.cumple(Dueno::Heroe(h), "H18", |x| {
-        x.ok("ana", Comando::Fundar { ejercito: col });
+    for &(recurso, cantidad) in &costo[1..] {
+        x.ok("ana", Comando::AportarARefundacion { heroe: h, recurso, cantidad, lado: nucleo::LadoDelFondo::Almacen });
+    }
+    x.cumple(Dueno::Heroe(h), "C3F", |x| {
+        x.ok("ana", Comando::ComprarCaravanaDeRefundacion { heroe: h });
     });
 }
 
+fn llevando(x: &mut X, cuenta: &str, h: u64, recurso: Recurso, cantidad: i64) {
+    x.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso, cantidad });
+    x.ok(cuenta, Comando::SacarDelAlmacenPersonal { heroe: h, recurso, cantidad });
+}
+
 #[test]
-fn h16_a_h18_se_dan_por_cumplidas_con_la_faccion_con_plaza() {
+fn c4u_dejar_trigo_en_el_almacen_de_su_ciudad() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    let (f, ana, beto) = faccion_sin_plazas(&mut x);
-    let cadena = ["H16", "H17", "H18"];
-    let todas = |x: &X, h: u64| cadena.iter().all(|id| x.cumplida(Dueno::Heroe(h), id));
-    let ninguna = |x: &X, h: u64| cadena.iter().all(|id| !x.cumplida(Dueno::Heroe(h), id));
-    assert!(ninguna(&x, ana) && ninguna(&x, beto), "sin plaza, nada");
-    let p = sitio_rico(&x.n, &m.0, 0, f);
-    let t = x.n.ahora();
-    let col = x.n.crear_ejercito(t, "ana2", f, p, 500, 100_000).unwrap();
-    x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    x.ok("ana2", Comando::Fundar { ejercito: col });
-    assert!(todas(&x, ana) && todas(&x, beto), "la Facción ya tiene plaza");
-    let carol = x.heroe("carol", 0);
-    assert!(ninguna(&x, carol));
-    x.ok("carol", Comando::SolicitarIngreso { heroe: carol, faccion: f });
-    x.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: f, solicitante: carol, aceptar: true });
-    assert!(todas(&x, carol), "entra en una Facción con plaza");
-    assert!(!x.cumplida(Dueno::Heroe(carol), "H15"), "los bandidos, sí tiene que hacerlos");
+    let a = x.plaza(m, "ana", 1, 0);
+    let h = x.heroe_en("beto", a);
+    llevando(&mut x, "beto", h, Recurso::Trigo, 5_000);
+    x.cumple(Dueno::Heroe(h), "C4U", |x| {
+        x.ok("beto", Comando::DejarEnPlaza { heroe: h, asentamiento: a, recurso: Recurso::Trigo, cantidad: 5_000 });
+    });
+}
+
+#[test]
+fn c4f_fundar_con_aldea_cantera_y_trazado() {
+    let m = con_mundo!();
+    let mut x = X::nuevo(m);
+    let p = real::sitio_con_cantera(&x.n, &m.0, 0, 1);
+    let a = real::fundar(&mut x.n, "ana", 1, p);
+    let h = x.rey("ana");
+    let d = Dueno::Heroe(h);
+    for _ in 0..3 {
+        x.ok("admin", Comando::AgrandarZona { asentamiento: a });
+    }
+    comun::levantar_aldea(&mut x.n, "ana", a).expect("hay sitio para la aldea");
+    comun::levantar_cantera(&mut x.n, "ana", a).expect("hay cantera");
+    assert!(x.hasta(HORA, 24 * 10, |x| x.n.economia(a).unwrap().pueblos.iter().any(|p| p.tipo == Tipo::Cantera && p.activo()) && x.n.economia(a).unwrap().aldeas_activas() > 0), "acaban las obras");
+    x.cumple(d, "C4F", |x| {
+        x.ok("ana", Comando::ElegirDecision { asentamiento: a, decision: "compacta".into() });
+    });
+}
+
+#[test]
+fn c5u_cobrar_un_encargo_del_tablon() {
+    let m = con_mundo!();
+    let mut x = X::nuevo(m);
+    let a = x.plaza(m, "ana", 1, 0);
+    let gob = x.rey("ana");
+    x.ok("admin", Comando::DarFondoMonedas { asentamiento: a, cantidad: 10_000 });
+    let h = x.heroe_en("beto", a);
+    let k = colgar(&mut x, a, gob, 100);
+    x.ok("beto", Comando::AceptarEncargo { heroe: h, encargo: k });
+    llevando(&mut x, "beto", h, Recurso::Piedra, 5_000);
+    x.ok("beto", Comando::DejarEnPlaza { heroe: h, asentamiento: a, recurso: Recurso::Piedra, cantidad: 5_000 });
+    x.cumple(Dueno::Heroe(h), "C5U", |x| {
+        x.ok("beto", Comando::CobrarEncargo { heroe: h, encargo: k });
+    });
+}
+
+fn colgar(x: &mut X, a: u64, gob: u64, monedas: i64) -> u64 {
+    let objetivo = nucleo::estado_encargos::ObjetivoEncargo::Material { recurso: Recurso::Piedra, sitio: nucleo::memoria::Sitio::Plaza(a) };
+    let paga = nucleo::estado_encargos::Paga { monedas, ..Default::default() };
+    x.ok("ana", Comando::ColgarEncargo { heroe: gob, dueno: nucleo::estado_encargos::DuenoEncargo::Ciudad(a), objetivo, cantidad: 5_000, puestos: 1, plazo: 24 * HORA, paga, texto: String::new() }).creadas[0]
+}
+
+#[test]
+fn c5f_cumplir_un_encargo_propio_para_su_ciudad() {
+    let m = con_mundo!();
+    let mut x = X::nuevo(m);
+    let a = x.plaza(m, "ana", 1, 0);
+    let gob = x.rey("ana");
+    if x.n.heroe(gob).unwrap().columna.is_some() {
+        x.ok("admin", Comando::Guarnecer { asentamiento: a, heroe: gob });
+    }
+    let k = colgar(&mut x, a, gob, 0);
+    x.ok("ana", Comando::AceptarEncargo { heroe: gob, encargo: k });
+    llevando(&mut x, "ana", gob, Recurso::Piedra, 5_000);
+    x.cumple(Dueno::Heroe(gob), "C5F", |x| {
+        x.ok("ana", Comando::DejarEnPlaza { heroe: gob, asentamiento: a, recurso: Recurso::Piedra, cantidad: 5_000 });
+    });
+}
+
+#[test]
+fn c6_inspeccionar_la_columna_de_otro() {
+    let m = con_mundo!();
+    let mut x = X::nuevo(m);
+    let donde = descampado(m, 0);
+    let (_, h) = x.columna("ana", 1, donde, 5_000);
+    let (otra, _) = x.columna("beto", 2, donde, 5_000);
+    x.cumple(Dueno::Heroe(h), "C6", |x| {
+        x.ok("ana", Comando::Inspeccionar { heroe: h, objetivo: militar::inspeccion::Objetivo::Ejercito(otra) });
+    });
+}
+
+#[test]
+fn t2_visitar_una_ciudad_con_la_puerta_abierta() {
+    let m = con_mundo!();
+    let mut x = X::nuevo(m);
+    let a = x.plaza(m, "ana", 1, 0);
+    let h = x.heroe("zed", 0);
+    x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(2) });
+    let col = x.ok("zed", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
+    x.ok("zed", Comando::MarcharA { ejercito: col, destino: x.posicion(a) });
+    let fin = x.n.ejercito(col).unwrap().plan.fin().expect("marcha");
+    x.n.avanzar_hasta(fin);
+    let gob = x.rey("ana");
+    let solo_enemigos = politica::Grupos::de([politica::Grupo::Enemigos]);
+    x.ok("ana", Comando::FijarPuerta { heroe: gob, asentamiento: a, cerrada_a: solo_enemigos });
+    x.ok("ana", Comando::FijarPuertaDeFaccion { heroe: gob, faccion: 1, puerta: politica::Admision::Abierta });
+    x.cumple(Dueno::Heroe(h), "T2", |x| {
+        x.ok("zed", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: h });
+    });
 }
 
 #[test]
@@ -805,7 +890,7 @@ fn f12_empezar_una_epica() {
 }
 
 const PROBADAS: &[&str] = &[
-    "H1", "H3", "H4", "H5", "H6", "H7", "H8", "H9", "H10", "H11", "H12", "H13", "H14", "H15", "H16", "H17", "H18", "H19", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
+    "H1", "H3", "H4", "H5", "H6", "H7", "H8", "H9", "H10", "H11", "H12", "H13", "C1", "C2", "C3U", "C3F", "C4U", "C4F", "C5U", "C5F", "C6", "T1", "T2", "T3", "A1", "A2", "A3", "A4", "A5", "A6", "A7", "A8", "A9", "A10", "A11", "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8",
     "F9", "F10", "F11", "F12",
 ];
 

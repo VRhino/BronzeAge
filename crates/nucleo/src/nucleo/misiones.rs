@@ -1,7 +1,8 @@
 use super::recompensas::{Cobro, Destino};
 use super::*;
 use crate::estado::Dato;
-use crate::misiones::Dueno;
+use crate::misiones::{Dueno, Rama};
+use militar::presencia::Ubicacion;
 use asentamiento::catalogo::Tipo;
 use asentamiento::asentamiento::Evento as EventoEco;
 
@@ -10,26 +11,6 @@ pub fn id_de_dueno(d: Dueno) -> String {
         Dueno::Heroe(h) => ids::heroe(h),
         Dueno::Asentamiento(a) => ids::asentamiento(a),
         Dueno::Faccion(f) => ids::faccion(f),
-    }
-}
-
-pub(crate) fn valor_de_estado(e: &crate::estado::Estado, d: Dueno, contador: &str) -> u64 {
-    match (d, contador) {
-        (Dueno::Asentamiento(a), _) => {
-            let Some(a) = e.asentamientos.get(&a) else { return 0 };
-            let tiene = |t: Tipo| u64::from(a.economia.edificios.iter().any(|x| x.tipo == t && x.activo()));
-            match contador {
-                "mercado" => tiene(Tipo::Mercado),
-                "barracon" => tiene(Tipo::Barracon),
-                "nivel" => u64::from(a.nivel()),
-                "artesanos" => u64::from(a.economia.poblacion.artesanos > 0),
-                "nobles" => u64::from(a.economia.poblacion.nobleza > 0),
-                "aldeas" => u64::from(a.economia.aldeas_activas()),
-                _ => 0,
-            }
-        }
-        (Dueno::Faccion(f), "capital") => u64::from(e.asentamientos.values().any(|a| a.faccion == f)),
-        _ => 0,
     }
 }
 
@@ -64,24 +45,108 @@ impl Nucleo {
         self.tocar_si_cambio(d, antes);
     }
 
-    pub(super) fn misiones_con_plaza(&mut self, t: Instante, heroe: u64) {
-        let Some(f) = self.heroe(heroe).and_then(|h| h.faccion) else { return };
-        if self.plazas_de(f).next().is_none() {
-            return;
-        }
-        let d = Dueno::Heroe(heroe);
-        let r = self.estado.misiones.catalogo.clone();
-        let antes = self.estado.misiones.de(d).cloned();
-        let cumplidas = self.estado.misiones.cumplir_con_plaza(&r, d);
-        self.tras_avance(t, d, cumplidas, false);
-        self.tocar_si_cambio(d, antes);
-    }
-
-    pub(super) fn misiones_con_plaza_de_faccion(&mut self, t: Instante, faccion: u32) {
+    pub(super) fn mirar_misiones_de_faccion(&mut self, t: Instante, faccion: u32) {
         let ciudadanos = self.estado.politica.facciones.get(faccion).map(|f| f.ciudadanos.clone()).unwrap_or_default();
         for h in ciudadanos {
-            self.misiones_con_plaza(t, h);
+            self.mirar_misiones(t, Dueno::Heroe(h));
         }
+    }
+
+    pub(super) fn fijar_rama_al_entrar(&mut self, t: Instante, heroe: u64) {
+        let fs = &self.estado.politica.facciones;
+        let Some(f) = fs.faccion_de(heroe).filter(|_| fs.marca_de(heroe).is_none()).and_then(|f| fs.get(f)) else { return };
+        let rama = if f.rey == Some(heroe) { Rama::Fundar } else { Rama::Unirse };
+        let d = Dueno::Heroe(heroe);
+        let antes = self.estado.misiones.de(d).cloned();
+        let x = self.estado.misiones.duenos.entry(d).or_default();
+        if !x.rama_fija {
+            (x.rama, x.rama_fija) = (Some(rama), true);
+        }
+        self.tocar_si_cambio(d, antes);
+        self.mirar_misiones(t, d);
+    }
+
+    pub(super) fn ejecutar_tutorial(&mut self, t: Instante, p: &Peticion) -> Result<(), Respuesta> {
+        let v = self.estado.version;
+        let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
+        let r = self.estado.misiones.catalogo.clone();
+        match p.comando {
+            Comando::ElegirRama { heroe, rama } => {
+                self.autorizar_heroe(p, heroe, false)?;
+                let d = Dueno::Heroe(heroe);
+                let x = self.estado.misiones.de(d);
+                if x.is_some_and(|x| x.rama_fija) || self.heroe(heroe).is_some_and(|h| h.faccion.is_some()) {
+                    return Err(rechazo(rechazos::TUTORIAL_RAMA_FIJADA, "la carta se cambia hasta entrar en una Facción o fundar"));
+                }
+                if x.is_some_and(|x| x.rama == Some(rama)) {
+                    return Err(Respuesta::sin_cambios(v));
+                }
+                self.estado.misiones.duenos.entry(d).or_default().rama = Some(rama);
+                self.tocar_dueno(d);
+                self.mirar_misiones(t, d);
+            }
+            Comando::SaltarCapitulo { heroe, capitulo } => {
+                self.autorizar_heroe(p, heroe, false)?;
+                let d = Dueno::Heroe(heroe);
+                if self.estado.misiones.de(d).cloned().unwrap_or_default().capitulo_actual(&r) != Some(capitulo) {
+                    return Err(rechazo(rechazos::TUTORIAL_CAPITULO, "solo se salta el capítulo por el que vas"));
+                }
+                self.estado.misiones.duenos.entry(d).or_default().saltados.insert(capitulo);
+                self.tocar_dueno(d);
+                let base = EventoNucleo::nuevo("mision.saltada", t, vec![("capitulo", i64::from(capitulo))]);
+                self.tr.emitir(&self.estado, EventoNucleo { heroes: vec![heroe], ..base });
+                let cumplidas = self.estado.misiones.cumplir(&r, d);
+                self.tras_avance(t, d, cumplidas, true);
+            }
+            _ => unreachable!("solo se llama con las órdenes del tutorial"),
+        }
+        Ok(())
+    }
+
+    fn valor_de_estado(&self, d: Dueno, contador: &str) -> u64 {
+        let e = &self.estado;
+        match (d, contador) {
+            (Dueno::Asentamiento(a), _) => {
+                let Some(a) = e.asentamientos.get(&a) else { return 0 };
+                let tiene = |t: Tipo| u64::from(a.economia.edificios.iter().any(|x| x.tipo == t && x.activo()));
+                match contador {
+                    "mercado" => tiene(Tipo::Mercado),
+                    "barracon" => tiene(Tipo::Barracon),
+                    "nivel" => u64::from(a.nivel()),
+                    "artesanos" => u64::from(a.economia.poblacion.artesanos > 0),
+                    "nobles" => u64::from(a.economia.poblacion.nobleza > 0),
+                    "aldeas" => u64::from(a.economia.aldeas_activas()),
+                    _ => 0,
+                }
+            }
+            (Dueno::Faccion(f), "capital") => u64::from(e.asentamientos.values().any(|a| a.faccion == f)),
+            (Dueno::Faccion(_), _) => 0,
+            (Dueno::Heroe(h), "caravana_reunida") => u64::from(self.reune_una_caravana(h)),
+            (Dueno::Heroe(h), _) => {
+                let Some(hn) = self.heroe(h) else { return 0 };
+                let Some(f) = hn.faccion.filter(|_| e.politica.facciones.marca_de(h).is_none()) else { return 0 };
+                let mut plazas = self.plazas_de(f);
+                u64::from(match contador {
+                    "en_ciudad_propia" => matches!(hn.heroe.presencia.ubicacion, Ubicacion::Asentamiento(a) if e.asentamientos.get(&u64::from(a)).is_some_and(|x| x.faccion == f)),
+                    "caravana_de_fundacion" => plazas.next().is_some() || self.fundaciones_de(f) > 0,
+                    "ciudad_fundada" => plazas.next().is_some(),
+                    "aldea_en_pie" => plazas.any(|a| a.economia.aldeas_activas() > 0),
+                    "cantera_en_pie" => plazas.any(|a| a.economia.pueblos.iter().any(|p| p.tipo == Tipo::Cantera && p.activo())),
+                    "trazado_elegido" => plazas.any(|a| a.economia.decisiones.contains_key(&1)),
+                    _ => false,
+                })
+            }
+        }
+    }
+
+    fn reune_una_caravana(&self, heroe: u64) -> bool {
+        let Some(hn) = self.heroe(heroe) else { return false };
+        let columna = hn.columna.and_then(|c| self.estado.ejercitos.get(&c)).filter(|c| c.columna.lider == heroe);
+        let fondos: Vec<_> = self.estado.fundacion.fondos.values().filter_map(|f| f.get(&heroe)).collect();
+        self.costo_refundacion().iter().all(|(r, &n)| {
+            let suyo = fondos.iter().copied().chain([&hn.almacen_personal, &hn.carro]).chain(columna.map(|c| &c.columna.carga));
+            suyo.map(|m| m.get(r).copied().unwrap_or(0)).sum::<Mil>() >= n
+        })
     }
 
     fn tras_avance(&mut self, t: Instante, d: Dueno, mut cumplidas: Vec<u16>, mut mirar: bool) {
@@ -96,7 +161,7 @@ impl Nucleo {
             }
             mirar = false;
             for c in self.estado.misiones.de_estado_activos(&r, d) {
-                let valor = valor_de_estado(&self.estado, d, c);
+                let valor = self.valor_de_estado(d, c);
                 cumplidas.extend(self.estado.misiones.record(&r, d, c, valor));
             }
             if cumplidas.is_empty() {
@@ -127,6 +192,11 @@ impl Nucleo {
 
     pub(super) fn misiones_de_sucesos(&mut self, id: u64, t: Instante, sucesos: &[EventoEco]) {
         let d = Dueno::Asentamiento(id);
+        if sucesos.iter().any(|s| matches!(s, EventoEco::PuebloCompletado { .. })) {
+            if let Some(f) = self.estado.asentamientos.get(&id).map(|a| a.faccion) {
+                self.mirar_misiones_de_faccion(t, f);
+            }
+        }
         let mut mirar = false;
         for s in sucesos {
             match s {
@@ -141,6 +211,16 @@ impl Nucleo {
         }
         if mirar {
             self.mirar_misiones(t, d);
+        }
+    }
+
+    pub(super) fn avance_de_bandidos(&mut self, t: Instante, heroes: &[u64]) {
+        for &h in heroes {
+            self.avance(t, Dueno::Heroe(h), "bandidos", 1);
+            if self.sequito_de(h).iter().any(|m| heroes.contains(m)) {
+                self.avance(t, Dueno::Heroe(h), "bandidos_acompanado", 1);
+            }
+            self.mirar_misiones(t, Dueno::Heroe(h));
         }
     }
 
@@ -191,9 +271,6 @@ impl Nucleo {
             .chain(self.estado.politica.facciones.iter().map(|f| Dueno::Faccion(f.id)))
             .collect();
         for d in duenos {
-            if let Dueno::Heroe(h) = d {
-                self.misiones_con_plaza(t, h);
-            }
             let r = self.estado.misiones.catalogo.clone();
             let cumplidas = self.estado.misiones.cumplir(&r, d);
             self.tras_avance(t, d, cumplidas, true);

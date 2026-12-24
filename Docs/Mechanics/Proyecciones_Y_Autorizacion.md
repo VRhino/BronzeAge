@@ -383,6 +383,8 @@ Las **257 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `dejar_encargo` | `DejarEncargo` | la cuenta del héroe | Encargos_Y_Participacion |
 | `retirar_encargo` | `RetirarEncargo` | la cuenta del héroe | Encargos_Y_Participacion |
 | `cobrar_encargo` | `CobrarEncargo` | la cuenta del héroe | Encargos_Y_Participacion |
+| `elegir_rama` | `ElegirRama` | la cuenta del héroe | Misiones §6; `tutorial.rama_fijada` |
+| `saltar_capitulo` | `SaltarCapitulo` | la cuenta del héroe | Misiones §6; `tutorial.capitulo` |
 | `premiar_encargo` | `PremiarEncargo` | la cuenta del héroe | Encargos_Y_Participacion |
 | `fundar` | `Fundar` | el Líder de la columna | con la Caravana de Fundación (`fundacion.sin_caravana`) y Facción |
 | `marchar_a` | `MarcharA` | el Líder de la columna | a bordo, no desde dentro de un lugar (`heroe.dentro_de_un_lugar`), no una formación (`columna.en_formacion`) |

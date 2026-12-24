@@ -63,7 +63,9 @@ impl Nucleo {
         fila.siguiente_brecha += 1;
         fila.ultima_brecha_en = Some(t);
         fila.brechas.push(b);
-        self.hecho_de_brecha(t, "cerco.brecha_abierta", plaza, &b, vec![("cerco", cerco as i64)]);
+        let mut datos = vec![("cerco", cerco as i64)];
+        datos.extend(self.cerco(cerco).map(|c| [("faccionAtacante", i64::from(c.atacante)), ("faccionDefensora", i64::from(c.defensor))]).into_iter().flatten());
+        self.hecho_de_brecha(t, "cerco.brecha_abierta", plaza, &b, datos);
     }
 
     fn cerrar_brechas(&mut self, plaza: u64, t: Instante) {

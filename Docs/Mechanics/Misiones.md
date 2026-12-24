@@ -136,7 +136,7 @@ Detalle en `Docs/Coordinacion/05_Contrato_de_Sesion.md`. Los títulos y textos d
 
 <!-- eventos -->
 ```json
-["mision.cumplida", "mision.reclamada"]
+["mision.cumplida", "mision.reclamada", "mision.saltada"]
 ```
 <!-- /eventos -->
 
@@ -178,12 +178,18 @@ Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: e
     { "id": "H11", "previa": "H3", "condiciones": { "alijos": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 20 }] },
     { "id": "H12", "previa": "H5", "condiciones": { "entregas": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 20 }] },
     { "id": "H13", "condiciones": { "atributos": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
-    { "id": "H14", "condiciones": { "ciudadania": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }] },
-    { "id": "H15", "previa": "H14", "condiciones": { "bandidos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }, { "tipo": "recurso", "recurso": "trigo", "cantidad": 1 }] },
-    { "id": "H16", "conPlaza": true, "previa": "H15", "condiciones": { "aportes": 20 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
-    { "id": "H17", "conPlaza": true, "previa": "H16", "condiciones": { "caravanas": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
-    { "id": "H18", "conPlaza": true, "previa": "H17", "condiciones": { "fundaciones": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_mediana", "cantidad": 3 }, { "tipo": "objeto", "objeto": "medalla_tropa_mediana", "cantidad": 3 }] },
-    { "id": "H19", "condiciones": { "contratos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "vale_contrato_7d", "cantidad": 1 }] }
+    { "id": "C1", "capitulo": 1, "condiciones": { "bandidos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }, { "tipo": "recurso", "recurso": "trigo", "cantidad": 1 }] },
+    { "id": "C2", "capitulo": 2, "condiciones": { "bandidos_acompanado": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "vale_contrato_7d", "cantidad": 1 }] },
+    { "id": "C3U", "capitulo": 3, "rama": "unirse", "condiciones": { "en_ciudad_propia": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }] },
+    { "id": "C3F", "capitulo": 3, "rama": "fundar", "condiciones": { "caravana_de_fundacion": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }] },
+    { "id": "C4U", "capitulo": 4, "rama": "unirse", "condiciones": { "trigo_dejado": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
+    { "id": "C4F", "capitulo": 4, "rama": "fundar", "condiciones": { "ciudad_fundada": 1, "aldea_en_pie": 1, "cantera_en_pie": 1, "trazado_elegido": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
+    { "id": "C5U", "capitulo": 5, "rama": "unirse", "condiciones": { "encargos_cobrados": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
+    { "id": "C5F", "capitulo": 5, "rama": "fundar", "condiciones": { "encargo_propio_cumplido": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
+    { "id": "C6", "capitulo": 6, "condiciones": { "gente": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_mediana", "cantidad": 3 }, { "tipo": "objeto", "objeto": "medalla_tropa_mediana", "cantidad": 3 }] },
+    { "id": "T1", "tablon": true, "condiciones": { "bandidos_acompanado": 1 }, "recompensas": [{ "tipo": "monedas", "cantidad": 100 }] },
+    { "id": "T2", "tablon": true, "condiciones": { "ciudades_visitadas": 1 }, "recompensas": [{ "tipo": "monedas", "cantidad": 100 }] },
+    { "id": "T3", "tablon": true, "condiciones": { "caravana_reunida": 1 }, "recompensas": [{ "tipo": "monedas", "cantidad": 100 }] }
   ],
   "asentamiento": [
     { "id": "A1", "condiciones": { "aldeas": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "trigo", "cantidad": 30 }] },

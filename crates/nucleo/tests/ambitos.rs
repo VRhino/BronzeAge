@@ -275,7 +275,8 @@ async fn el_heroe_nuevo_abre_su_ambito_en_caliente_y_gana_la_faccion_cuando_se_l
     let (foto, delta) = (nueva.esperar().await, nueva.esperar().await);
     assert_eq!(etiquetas(&[foto.cuerpo.clone().unwrap(), delta.cuerpo.clone().unwrap()]), ["foto FACCION:f-1".to_owned(), format!("delta HEROE:{heroe}")]);
     assert!(foto.nombres_heroes.is_empty() && delta.nombres_heroes.is_empty());
-    assert!(pendiente(&mut nueva).await.is_empty());
+    let resto = pendiente(&mut nueva).await;
+    assert_eq!(etiquetas(&resto), [format!("delta CAMPAMENTO:{}", ids::campamento(0))], "el tablón de dentro cuenta a la Facción que ha ganado gente");
 
     w.parar().await;
 }

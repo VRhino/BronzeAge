@@ -79,6 +79,7 @@ impl Nucleo {
 
         self.tr.tocar(Clase::Faccion, u64::from(vieja));
         self.tr.tocar(Clase::Faccion, u64::from(conquistador));
+        self.estado.encargos.fondos.remove(&plaza);
         let forja_de_partida = Forja::de_partida(&self.estado.reglas.economia.militar.objetos.forja);
         let c = {
             let a = self.estado.asentamientos.get_mut(&plaza).expect("existe");
@@ -114,7 +115,7 @@ impl Nucleo {
         self.dar_prestigio(t, conquistador, self.estado.reglas.economia.politica.prestigio.conquista, super::prestigio::motivo::CONQUISTA);
         self.avance(t, Dueno::Faccion(conquistador), "conquistas", 1);
         self.mirar_misiones(t, Dueno::Faccion(conquistador));
-        self.misiones_con_plaza_de_faccion(t, conquistador);
+        self.mirar_misiones_de_faccion(t, conquistador);
         self.avanzadas_de_la_madre_conquistada(plaza, t);
         self.actualizar_tierra(t);
         self.vaciar_tras_conquista(t, plaza);

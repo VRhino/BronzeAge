@@ -350,6 +350,8 @@ fn las_ordenes_de_heroes_dan_la_vuelta_por_el_registro() {
         Comando::RetirarEncargo { heroe: 2, encargo: 9 },
         Comando::CobrarEncargo { heroe: 2, encargo: 9 },
         Comando::PremiarEncargo { heroe: 2, encargo: 9, premio: Default::default() },
+        Comando::ElegirRama { heroe: 2, rama: crate::misiones::Rama::Fundar },
+        Comando::SaltarCapitulo { heroe: 2, capitulo: 3 },
         Comando::FijarMisionesUnicas { catalogo: "{}".into() },
         Comando::GuarnecerPueblo { heroe: 2, pueblo: 9, escuadras: vec![4, 5] },
         Comando::RetirarDePueblo { heroe: 2, pueblo: 9, escuadras: vec![4] },

@@ -603,6 +603,16 @@ message OrdenPremiarEncargo {
   PagaDeEncargo premio = 2;
 }
 
+// Elige o cambia la carta del tutorial: `unirse` o `fundar`. Hasta entrar en una Facción o fundar.
+message OrdenElegirRama {
+  string rama = 1;
+}
+
+// Salta el capítulo del tutorial por el que va, sin cobrarlo.
+message OrdenSaltarCapitulo {
+  uint32 capitulo = 1;
+}
+
 // Dentro de un pueblo o una aldea (Economia_Construccion §14.0.1). Las da el héroe de la cuenta, dentro del pueblo y ciudadano de la Facción de su plaza madre, con la
 // columna con la que entró.
 // Deja escuadrones de su columna en la guarnición del pueblo, dentro de su cupo (`Pueblo.cupo_guarnicion_por_heroe`).
@@ -1936,6 +1946,8 @@ message Orden {
     OrdenRetirarEncargo retirar_encargo = 304;
     OrdenCobrarEncargo cobrar_encargo = 305;
     OrdenPremiarEncargo premiar_encargo = 306;
+    OrdenElegirRama elegir_rama = 311;
+    OrdenSaltarCapitulo saltar_capitulo = 312;
   }
   reserved 13, 70, 102, 106, 117, 255;   // antes las órdenes del trueque: desde el 2026-12-23 se paga con órdenes del mercado (`comerciar_a_cambio`)
   reserved "aceptar_trueque", "entregar_de_caravana", "proponer_trueque", "rechazar_trueque", "reservar_caravana", "retirar_trueque";

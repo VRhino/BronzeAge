@@ -258,6 +258,8 @@ impl Comando {
             | Comando::RetirarEncargo { .. }
             | Comando::CobrarEncargo { .. }
             | Comando::PremiarEncargo { .. }
+            | Comando::ElegirRama { .. }
+            | Comando::SaltarCapitulo { .. }
             | Comando::ElegirFinDeCerco { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. } | Comando::AscenderRecluta { .. } | Comando::ExpulsarDeFaccion { .. } => AcogeEnLaFaccion,
             Comando::FijarPuertaDeFaccion { .. }
@@ -689,6 +691,8 @@ impl Comando {
             | Comando::RetirarEncargo { heroe, .. }
             | Comando::CobrarEncargo { heroe, .. }
             | Comando::PremiarEncargo { heroe, .. }
+            | Comando::ElegirRama { heroe, .. }
+            | Comando::SaltarCapitulo { heroe, .. }
             | Comando::GuardarEnAlmacenPersonal { heroe, .. }
             | Comando::SacarDelAlmacenPersonal { heroe, .. }
             | Comando::FijarFaccionDeHeroe { heroe, .. }

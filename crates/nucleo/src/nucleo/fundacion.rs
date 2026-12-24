@@ -790,6 +790,7 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { valores: vec![("sentido", sentido)], ..EventoNucleo::nuevo("mercenarios.fondo_refundacion", t, datos) });
         if aporta {
             self.avance(t, crate::misiones::Dueno::Heroe(heroe), "aportes", (movido / UNIDAD) as u64);
+            self.mirar_misiones(t, crate::misiones::Dueno::Heroe(heroe));
         }
         Ok(vec![])
     }
@@ -848,6 +849,7 @@ impl Nucleo {
         let c = self.estado.fundacion.caravanas[&id].clone();
         self.hecho_de_fundacion(t, "mercenarios.caravana_refundacion", &c, vec![], vec![("campamento", i64::from(campamento))]);
         self.avance_de_heroes(t, &compradores, "caravanas", 1);
+        self.mirar_misiones_de_faccion(t, faccion);
         Ok(vec![id])
     }
 

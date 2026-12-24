@@ -935,3 +935,26 @@ fn retomar_en_unity_el_tiempo_agotado_lo_gana_el_defensor_y_el_resultado_decide_
     assert_eq!(e.hechos("orden.plaza_retomada").len(), 1);
     e.foto(m);
 }
+
+#[test]
+fn la_guarnicion_que_pelea_una_ocupacion_sin_su_heroe_le_da_cinco_en_la_ciudad_madre() {
+    let m = con_mundo!();
+    for unity in [false, true] {
+        let (e, jugador) = if unity {
+            let (mut e, id, dentro, jugador, t0) = convocada(m);
+            assert!(unirse(&mut e, "cora", dentro.0, id).aceptada());
+            e.n.avanzar_hasta(t0 + 31_000);
+            e.jugar(id, Lado::Defensor, 0);
+            (e, jugador.0)
+        } else {
+            let mut e = montar(m, false);
+            let (heroe, escuadra) = e.heroe_con_milicia("bea");
+            e.guarnecer_aldea(heroe, escuadra);
+            let aldea = e.aldea;
+            e.intentar(Estructura::Pueblo(aldea));
+            (e, heroe)
+        };
+        assert_eq!(e.hechos("orden.ocupacion_rechazada").len() + e.hechos("orden.ocupacion").len(), 1, "unity {unity}");
+        assert_eq!(e.n.participacion_en(e.plaza).and_then(|x| x.get(&jugador)).copied(), Some(5), "unity {unity}");
+    }
+}

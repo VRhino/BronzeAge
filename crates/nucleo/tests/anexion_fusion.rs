@@ -475,19 +475,15 @@ fn coste_de_una_fusion_grande() {
 }
 
 #[test]
-fn quien_llega_por_anexion_a_una_faccion_con_plaza_recibe_las_misiones_con_plaza() {
+fn quien_llega_por_anexion_queda_con_la_carta_de_unirse_fijada() {
     let m = con_mundo!();
     let (mut e, _a, _b) = dos_plazas(m);
     let pa = e.n.estado().asentamientos[&_a].posicion;
     let (_, dora) = e.columna("dora", 3, Punto::new(pa.x + 5_000, pa.y));
-    let cumplida = |e: &E, id: &str| {
-        let r = &e.n.estado().reglas.economia.misiones;
-        e.n.misiones_de(nucleo::misiones::Dueno::Heroe(dora)).is_some_and(|x| x.cumplidas.iter().any(|&i| r.misiones[i as usize].id == id))
-    };
-    assert!(!cumplida(&e, "H16"), "su Facción no tiene plazas");
     e.anexion("ana", 1, "dora", 3);
     assert_eq!(e.n.heroe(dora).unwrap().faccion, Some(1));
-    assert!(["H16", "H17", "H18"].iter().all(|id| cumplida(&e, id)), "{:?}", e.n.misiones_de(nucleo::misiones::Dueno::Heroe(dora)));
+    let carta = e.n.misiones_de(nucleo::misiones::Dueno::Heroe(dora)).map(|x| (x.rama, x.rama_fija));
+    assert_eq!(carta, Some((Some(nucleo::misiones::Rama::Unirse), true)));
 }
 
 #[test]

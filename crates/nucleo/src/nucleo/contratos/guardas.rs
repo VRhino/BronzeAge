@@ -324,6 +324,8 @@ impl Nucleo {
             | Comando::Bloquear { .. }
             | Comando::Desbloquear { .. }
             | Comando::ReclamarRecompensa { .. }
+            | Comando::ElegirRama { .. }
+            | Comando::SaltarCapitulo { .. }
             | Comando::FijarMisionesUnicas { .. }
             | Comando::GuarnecerPueblo { .. }
             | Comando::RetirarDePueblo { .. }

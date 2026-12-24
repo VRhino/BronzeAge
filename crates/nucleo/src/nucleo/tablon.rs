@@ -440,6 +440,7 @@ impl Nucleo {
         self.tr.tocar(Clase::Heroe, heroe);
         self.tocar_encargo(dueno, pagadora);
         self.hecho_de_encargo(t, "encargo.cobrado", id, Some(heroe));
+        self.avance(t, crate::misiones::Dueno::Heroe(heroe), "encargos_cobrados", 1);
         if acabado {
             self.quitar_encargo(id);
         }
@@ -518,6 +519,7 @@ impl Nucleo {
         let Some(a) = e.aceptaciones.get_mut(&heroe) else { return };
         (a.avance, a.cumplida, a.desde) = (cantidad, true, None);
         let (dueno, pagadora, faccion) = (e.dueno, e.pagadora, e.faccion);
+        let propio = e.autor == heroe && matches!(dueno, DuenoEncargo::Ciudad(_));
         let primero = e.aceptaciones.values().filter(|a| a.cumplida).count() == 1;
         let objetivo = e.objetivo;
         if let DuenoEncargo::Cerco(cerco) = dueno {
@@ -528,6 +530,9 @@ impl Nucleo {
         }
         self.tocar_encargo(dueno, pagadora);
         self.hecho_de_encargo(t, "encargo.cumplido", id, Some(heroe));
+        if propio {
+            self.avance(t, crate::misiones::Dueno::Heroe(heroe), "encargo_propio_cumplido", 1);
+        }
         let r = self.estado.reglas.economia.encargos.clone();
         let plaza = match dueno {
             DuenoEncargo::Ciudad(x) => Some(x),
@@ -647,6 +652,10 @@ impl Nucleo {
     pub(super) fn entregar_a_encargos(&mut self, t: Instante, heroe: u64, sitio: Sitio, recurso: Recurso, n: Mil) {
         let Some(ciudad) = self.ciudad_de_sitio(sitio) else { return };
         let movido = n;
+        let suya = self.heroe(heroe).and_then(|h| h.faccion);
+        if recurso == Recurso::Trigo && sitio == Sitio::Plaza(ciudad) && self.estado.asentamientos.get(&ciudad).is_some_and(|a| Some(a.faccion) == suya) {
+            self.avance(t, crate::misiones::Dueno::Heroe(heroe), "trigo_dejado", u64::try_from(n / base::UNIDAD).unwrap_or(0));
+        }
         let mut n = self.saldar_lo_sacado(t, heroe, ciudad, recurso, n);
         let vale = |e: &EncargoDeTablon| match e.objetivo {
             ObjetivoEncargo::Material { recurso: r, sitio: s } => r == recurso && s == sitio,
@@ -683,6 +692,7 @@ impl Nucleo {
         let mut heroes: BTreeSet<u64> = self.estado.comercio.caravana(caravana).into_iter().flat_map(|k| k.escolta.iter().map(|s| s.heroe)).collect();
         heroes.extend(self.estado.columna_de_llamada(caravana).and_then(|e| self.ejercito(e)).into_iter().flat_map(|e| e.columna.participantes.iter().map(|p| p.heroe)));
         for heroe in heroes {
+            self.avance(t, crate::misiones::Dueno::Heroe(heroe), "gente", 1);
             self.cumplir_el_primero(t, heroe, |e| e.objetivo == ObjetivoEncargo::Escolta { caravana });
         }
     }

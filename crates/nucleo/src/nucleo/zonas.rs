@@ -493,7 +493,7 @@ impl Nucleo {
         self.entrar_al_fundar(t, ejercito, id);
         self.avance(t, Dueno::Faccion(faccion), "fundaciones", 1);
         self.avance_de_heroes(t, &fundadores, "fundaciones", 1);
-        self.misiones_con_plaza_de_faccion(t, faccion);
+        self.mirar_misiones_de_faccion(t, faccion);
         self.mirar_misiones(t, Dueno::Faccion(faccion));
         self.mirar_misiones(t, Dueno::Asentamiento(id));
         self.estado.politica.facciones.anular_derrota(faccion);

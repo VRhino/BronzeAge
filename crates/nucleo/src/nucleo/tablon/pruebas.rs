@@ -181,3 +181,34 @@ fn a_medianoche_se_toca_la_ciudad_que_gasto_cupo_para_que_fuera_no_se_quede_en_e
         assert!(e.n.cambios_desde(v).expect("registro").any(|c| c.tocados.de(Clase::Asentamiento).contains(&plaza)), "{gasto:?}");
     }
 }
+
+#[test]
+fn la_ruina_no_deja_ni_el_fondo_ni_la_experiencia_del_tablon() {
+    let Some(mut e) = montar() else { return };
+    let (plaza, t) = (e.plaza, e.n.ahora());
+    e.n.estado.encargos.fondos.insert(plaza, 7);
+    e.n.estado.encargos.experiencia.insert((false, plaza), (0, 1));
+    e.n.arruinar(t, plaza, crate::nucleo::construccion::MotivoRuina::Abandonada, None);
+    assert!(!e.n.estado.encargos.fondos.contains_key(&plaza));
+    assert!(!e.n.estado.encargos.experiencia.contains_key(&(false, plaza)));
+}
+
+#[test]
+fn la_nueva_duena_no_ve_el_fondo_que_publico_la_vieja() {
+    for conquista in [true, false] {
+        let Some(mut e) = montar() else { return };
+        let (plaza, t) = (e.plaza, e.n.ahora());
+        let rival = e.ok("rival", Comando::CrearHeroe { cuenta: "rival".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() });
+        e.ok("rival", Comando::CrearFaccion { heroe: rival, nombre: "Otra".into(), sigilo: None });
+        let otra = e.n.heroe(rival).unwrap().faccion.unwrap();
+        let real = u64::try_from(e.n.estado().asentamientos[&plaza].forja.fondo).unwrap();
+        e.n.estado.encargos.fondos.insert(plaza, 7_777);
+        if conquista {
+            e.n.conquistar_plaza(t, plaza, otra, 0, &[]);
+        } else {
+            e.n.trasladar(t, &politica::traslado::Plan { origen: 1, destino: otra, cambios: vec![] }, false);
+        }
+        assert_eq!(e.n.estado().asentamientos[&plaza].faccion, otra, "conquista {conquista}");
+        assert_eq!(e.n.fondo_publicado(plaza), real, "conquista {conquista}");
+    }
+}

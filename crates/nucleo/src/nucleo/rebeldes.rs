@@ -126,7 +126,7 @@ impl Nucleo {
         }
     }
 
-    fn madre_de_ocupable(&self, o: EstructuraOcupable) -> Option<u64> {
+    pub(super) fn madre_de_ocupable(&self, o: EstructuraOcupable) -> Option<u64> {
         match o {
             EstructuraOcupable::Extractor(x) | EstructuraOcupable::Aldea(x) => self.pueblo(x).map(|(m, _)| m),
             EstructuraOcupable::Atalaya(x) => self.avanzada(x).and_then(|(m, _)| m),
@@ -172,6 +172,9 @@ impl Nucleo {
             EstructuraOcupable::Atalaya(x) => self.guardar_guarnicion_de_avanzada(x, escuadras[..n].to_vec(), t),
         }
         self.recomponer_tras_bajas(&columnas, t);
+        if let Some(madre) = self.madre_de_ocupable(o) {
+            self.participacion_sin_heroe(t, madre, &tropa_defensora, &heroes);
+        }
         self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &[], defensores: &heroes, tropa_defensora: &tropa_defensora, gana_atacante: e.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: None });
         e.gana_el_bandido
     }
