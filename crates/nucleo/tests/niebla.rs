@@ -293,7 +293,7 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     let mut e = Esc { n: nucleo(m), peticiones: 0 };
     let sitio = sitio_rico(&e.n, &m.0, 0, 1);
     let plaza = e.plaza("ana", 1, sitio);
-    let radio = e.n.estado().asentamientos[&plaza].radio;
+    let radio = e.n.estado().reglas.economia.militar.vision.ciudad;
     e.columna("ana", 1, sitio);
     let col = e.columna("gus", 2, en_tierra(&m.0, sitio, -radio + 2 * U, 0));
     let h_gus = e.n.ejercito(col).unwrap().columna.lider;
@@ -344,8 +344,8 @@ fn el_tramo_ajeno_se_recorta_al_alcance_de_los_ojos_y_no_al_rectangulo_de_la_vis
     let m = con_mundo!();
     let mut e = Esc { n: nucleo(m), peticiones: 0 };
     let sitio = sitio_rico(&e.n, &m.0, 0, 1);
-    let plaza = e.plaza("ana", 1, sitio);
-    let radio = e.n.estado().asentamientos[&plaza].radio;
+    e.plaza("ana", 1, sitio);
+    let radio = e.n.estado().reglas.economia.militar.vision.ciudad;
     let col = e.columna("gus", 2, en_tierra(&m.0, sitio, radio - 2 * U, 0));
     e.marchar("gus", col, en_tierra(&m.0, sitio, radio + 100 * U, 0));
     e.avanzar(500);

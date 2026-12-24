@@ -1,4 +1,5 @@
 use super::*;
+use crate::espacial::ojos_de_plaza;
 use crate::memoria::{DatosSitio, EstadoSitio, Ficha, Memoria, Sitio, Vigia};
 use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada};
 use base::Vertice;
@@ -60,6 +61,7 @@ pub(super) struct Ojos {
     fijos: BTreeMap<Sitio, Fijo>,
     sitios: BTreeMap<Sitio, DatosSitio>,
     hijos: BTreeMap<u64, Vec<Sitio>>,
+    zonas: BTreeMap<u64, (u32, Punto, Mil)>,
     por_sitio: Rejilla,
     por_fijo: Rejilla,
     radio_fijo: Mil,
@@ -190,10 +192,13 @@ impl Nucleo {
         v
     }
 
-    fn fijos_de(a: &crate::estado::Asentamiento, avanzada: Mil) -> Vec<(Sitio, Fijo)> {
-        let mut v = vec![(Sitio::Plaza(a.id), Fijo { faccion: a.faccion, centro: a.posicion, radio: a.radio })];
-        v.extend(a.economia.avanzadas.iter().filter(|x| x.funciona()).map(|x| (Sitio::Avanzada(x.id), Fijo { faccion: a.faccion, centro: x.posicion, radio: avanzada })));
-        v
+    pub(crate) fn ojos_de<'a>(&'a self, a: &'a crate::estado::Asentamiento) -> impl Iterator<Item = (Sitio, Punto, Mil)> + 'a {
+        let nodos = self.geografia.as_ref().map_or(&[][..], |g| &g.mapa.nodos[..]);
+        ojos_de_plaza(&self.estado.reglas.economia.militar.vision, nodos, a)
+    }
+
+    fn fijos_de<'a>(&'a self, a: &'a crate::estado::Asentamiento) -> impl Iterator<Item = (Sitio, Fijo)> + 'a {
+        self.ojos_de(a).map(|(s, centro, radio)| (s, Fijo { faccion: a.faccion, centro, radio }))
     }
 
     pub(crate) fn existe_sitio(&self, s: Sitio) -> bool {
@@ -236,13 +241,14 @@ impl Nucleo {
             fijos: BTreeMap::new(),
             sitios: BTreeMap::new(),
             hijos: self.estado.asentamientos.keys().map(|&a| (a, self.hijos_de(a))).collect(),
+            zonas: self.estado.asentamientos.values().map(|a| (a.id, (a.faccion, a.posicion, a.radio))).collect(),
             por_sitio: Rejilla::default(),
             por_fijo: Rejilla::default(),
             radio_fijo: 0,
         };
         for a in self.estado.asentamientos.values() {
             self.sitios_con_datos(a, Arc::new(self.lazos_zona(a.id))).into_iter().for_each(|(s, d)| ojos.sitio(s, Some(d)));
-            Self::fijos_de(a, self.estado.reglas.economia.militar.vision.avanzada[0]).into_iter().for_each(|(s, o)| ojos.fijo(s, Some(o)));
+            self.fijos_de(a).for_each(|(s, o)| ojos.fijo(s, Some(o)));
         }
         for x in self.estado.combate.huerfanas.values() {
             ojos.sitio(Sitio::Avanzada(x.id), Some(datos_de_avanzada(0, x)));
@@ -270,8 +276,11 @@ impl Nucleo {
         plazas.extend(sueltos.iter().filter_map(|&s| self.madre_de(s)));
         let mut movidos: Vec<(Punto, Mil)> = vec![];
         for &a in &plazas {
-            let antes = viejos.fijos.get(&Sitio::Plaza(a)).map(|o| (o.faccion, o.centro, o.radio));
             let ahora = self.estado.asentamientos.get(&a).map(|p| (p.faccion, p.posicion, p.radio));
+            let antes = match ahora {
+                Some(x) => viejos.zonas.insert(a, x),
+                None => viejos.zonas.remove(&a),
+            };
             if antes != ahora {
                 movidos.extend(antes.into_iter().chain(ahora).map(|(_, c, r)| (c, r)));
             }
@@ -287,7 +296,7 @@ impl Nucleo {
                 Some(p) => {
                     let zona = viejos.sitios.get(&Sitio::Plaza(a)).filter(|_| !redibujadas.contains(&a)).map_or_else(|| Arc::new(self.lazos_zona(a)), |d| d.zona.clone());
                     nuevos_sitios.extend(self.sitios_con_datos(p, zona));
-                    nuevos_fijos.extend(Self::fijos_de(p, self.estado.reglas.economia.militar.vision.avanzada[0]));
+                    nuevos_fijos.extend(self.fijos_de(p));
                     viejos.hijos.insert(a, self.hijos_de(a));
                 }
                 None => {
@@ -306,7 +315,7 @@ impl Nucleo {
         let cambiados: Vec<(Sitio, Option<DatosSitio>, Option<DatosSitio>)> =
             sitios.iter().map(|&s| (s, viejos.sitios.get(&s).cloned(), nuevos_sitios.get(&s).cloned())).filter(|(_, antes, ahora)| antes != ahora).collect();
         let fijos: Vec<(Sitio, Option<Fijo>, Option<Fijo>)> =
-            sitios.iter().filter(|s| !matches!(s, Sitio::Pueblo(_))).map(|&s| (s, viejos.fijos.get(&s).copied(), nuevos_fijos.get(&s).copied())).filter(|(_, antes, ahora)| antes != ahora).collect();
+            sitios.iter().map(|&s| (s, viejos.fijos.get(&s).copied(), nuevos_fijos.get(&s).copied())).filter(|(_, antes, ahora)| antes != ahora).collect();
 
         for (s, antes, ahora) in &cambiados {
             let s = *s;
@@ -473,12 +482,183 @@ impl Memoria {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use crate::proyeccion::vista::{Mirada, Perspectiva};
+    use asentamiento::avanzadas::{Obra, TipoObra, Etapa};
+    use asentamiento::pueblos::{Cultivo, EstadoPueblo, Pueblo, Sitio as SitioDePueblo};
+    use base::MS_POR_MINUTO;
+    use comercio::caravana::{Animal, Caravana, Carro, EstadoCaravana, TipoCarro};
+    use politica::relaciones::{EstadoRelacion, RelacionPolitica, Relaciones, TipoRelacion};
+    use vision::Rect;
 
     #[test]
     fn un_ojo_fijo_grande_ve_lo_que_queda_lejos_de_su_celda() {
-        let mut o = Ojos { columnas: BTreeMap::new(), fijos: BTreeMap::new(), sitios: BTreeMap::new(), hijos: BTreeMap::new(), por_sitio: Rejilla::default(), por_fijo: Rejilla::default(), radio_fijo: 0 };
+        let mut o = Ojos { columnas: BTreeMap::new(), fijos: BTreeMap::new(), sitios: BTreeMap::new(), hijos: BTreeMap::new(), zonas: BTreeMap::new(), por_sitio: Rejilla::default(), por_fijo: Rejilla::default(), radio_fijo: 0 };
         o.fijo(Sitio::Plaza(1), Some(Fijo { faccion: 1, centro: Punto::new(0, 0), radio: 90_000 }));
         assert_eq!(o.fijos_que_ven(Punto::new(70_000, 0)).len(), 1);
         assert!(o.fijos_que_ven(Punto::new(91_000, 0)).is_empty());
+    }
+
+    const U: Mil = 1_000;
+    const HORA: Instante = 3_600_000;
+
+    struct Ojo {
+        n: Nucleo,
+        plaza: u64,
+        base: Punto,
+        lejos: Punto,
+    }
+
+    fn ojo() -> Option<Ojo> {
+        let Some((n, plaza, _)) = super::super::tomada::pruebas::dos_plazas() else {
+            eprintln!("sin artefacto de mundo real: se omite");
+            return None;
+        };
+        let base = n.estado.asentamientos[&plaza].posicion;
+        let lejos = Punto::new(base.x + 500 * U, base.y);
+        Some(Ojo { n, plaza, base, lejos })
+    }
+
+    impl Ojo {
+        fn ve_la(&self, faccion: u32, desde: Punto, d: Mil) -> bool {
+            Mirada::de(&self.n, Perspectiva::Faccion(faccion)).ve(Punto::new(desde.x + d, desde.y))
+        }
+
+        fn ve(&self, desde: Punto, d: Mil) -> bool {
+            self.ve_la(1, desde, d)
+        }
+
+        fn cambiar(&mut self, plaza: u64, f: impl FnOnce(&mut crate::estado::Asentamiento)) {
+            f(self.n.estado.asentamientos.get_mut(&plaza).unwrap());
+            self.n.tr.tocar(Clase::Asentamiento, plaza);
+            let t = self.n.ahora();
+            self.n.cerrar_version(t, true);
+        }
+
+        fn ve_justo(&self, desde: Punto, radio: Mil) -> bool {
+            self.ve(desde, radio) && !self.ve(desde, radio + 1)
+        }
+    }
+
+    fn pueblo(id: u64, pos: Punto, estado: EstadoPueblo) -> Pueblo {
+        let sitio = SitioDePueblo::Punto { pos, fertilidad: 1_000_000, cultivo: Cultivo::Trigo };
+        Pueblo { id, tipo: asentamiento::Tipo::Granja, sitio, nivel: 1, estado, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente: None, saqueado_hasta: None }
+    }
+
+    fn avanzada(id: u64, posicion: Punto, etapa: Etapa) -> Avanzada {
+        Avanzada { id, posicion, etapa, estado: EstadoAvanzada::Operativa, obra: None, almacen: asentamiento::Almacen::nuevo(0), incidente: None }
+    }
+
+    #[test]
+    fn la_ciudad_ve_20_en_todos_los_niveles() {
+        let Some(mut o) = ojo() else { return };
+        for radio in [30, 50, 70, 80, 90] {
+            let plaza = o.plaza;
+            o.cambiar(plaza, |a| a.radio = radio * U);
+            assert!(o.ve_justo(o.base, 20 * U), "radio de zona {radio}");
+        }
+    }
+
+    #[test]
+    fn un_pueblo_terminado_ve_12_y_uno_marcado_no() {
+        let Some(mut o) = ojo() else { return };
+        let (plaza, lejos) = (o.plaza, o.lejos);
+        o.cambiar(plaza, |a| a.economia.pueblos.push(pueblo(9_001, lejos, EstadoPueblo::EnObra { completa_en: HORA })));
+        assert!(!o.ve(lejos, 0));
+        o.cambiar(plaza, |a| a.economia.pueblos[0].estado = EstadoPueblo::Activo);
+        assert!(o.ve_justo(lejos, 12 * U));
+        assert!(o.n.estado.memoria.exploracion[&1].explorado_en(Punto::new(lejos.x + 8 * U, lejos.y)), "el pueblo es un ojo fijo también para la memoria");
+    }
+
+    #[test]
+    fn una_aldea_saqueada_no_ve_durante_12_horas_y_despues_si() {
+        let Some(mut o) = ojo() else { return };
+        let (plaza, lejos) = (o.plaza, o.lejos);
+        o.cambiar(plaza, |a| a.economia.pueblos.push(pueblo(9_001, lejos, EstadoPueblo::Activo)));
+        let t = o.n.ahora();
+        o.n.dejar_sin_sujetar(plaza, 9_001, t);
+        o.n.cerrar_version(t, true);
+        assert!(!o.ve(lejos, 0));
+        o.n.avanzar_hasta(t + 12 * HORA - 1);
+        assert!(!o.ve(lejos, 0));
+        o.n.avanzar_hasta(t + 12 * HORA);
+        assert!(o.ve_justo(lejos, 12 * U));
+    }
+
+    #[test]
+    fn la_avanzada_ve_24_30_36_por_etapa_y_en_mejora_la_anterior() {
+        let Some(mut o) = ojo() else { return };
+        let (plaza, lejos) = (o.plaza, o.lejos);
+        o.cambiar(plaza, |a| a.economia.avanzadas.push(avanzada(9_200, lejos, Etapa::Atalaya)));
+        for (etapa, radio) in [(Etapa::Atalaya, 24), (Etapa::Fuerte, 30), (Etapa::Ciudadela, 36)] {
+            o.cambiar(plaza, |a| a.economia.avanzadas[0].etapa = etapa);
+            assert!(o.ve_justo(lejos, radio * U), "{etapa:?}");
+            let (_, v) = o.n.avanzada(9_200).unwrap();
+            assert_eq!(crate::proyeccion::propios::avanzada(&o.n, Some(plaza), v).radio_vision, radio * U);
+        }
+        o.cambiar(plaza, |a| {
+            a.economia.avanzadas[0].etapa = Etapa::Fuerte;
+            a.economia.avanzadas[0].obra = Some(Obra { tipo: TipoObra::Mejorar, requerido: Default::default(), entregado: Default::default(), completa_en: Some(HORA) });
+        });
+        assert!(o.ve_justo(lejos, 30 * U));
+    }
+
+    #[test]
+    fn una_ciudad_tomada_no_ve_ni_sus_pueblos_ni_avanzadas() {
+        let Some(mut o) = ojo() else { return };
+        let (plaza, lejos, base) = (o.plaza, o.lejos, o.base);
+        let torre = Punto::new(lejos.x, lejos.y + 100 * U);
+        o.cambiar(plaza, |a| {
+            a.economia.pueblos.push(pueblo(9_001, lejos, EstadoPueblo::Activo));
+            a.economia.avanzadas.push(avanzada(9_200, torre, Etapa::Atalaya));
+        });
+        assert!(o.ve(base, 0) && o.ve(lejos, 0) && o.ve(torre, 0));
+        o.n.quedar_tomada(MS_POR_MINUTO, plaza);
+        o.n.cerrar_version(MS_POR_MINUTO, true);
+        assert!(!o.ve(base, 0) && !o.ve(lejos, 0) && !o.ve(torre, 0));
+        o.n.retomar_plaza(2 * MS_POR_MINUTO, plaza);
+        o.n.cerrar_version(2 * MS_POR_MINUTO, true);
+        assert!(o.ve(base, 0) && o.ve(torre, 0));
+    }
+
+    #[test]
+    fn el_aliado_ve_con_los_pueblos_del_otro() {
+        let Some(mut o) = ojo() else { return };
+        let (plaza, lejos) = (o.plaza, o.lejos);
+        o.cambiar(plaza, |a| a.economia.pueblos.push(pueblo(9_001, lejos, EstadoPueblo::Activo)));
+        assert!(!o.ve_la(2, lejos, 0));
+        for tipo in [TipoRelacion::Alianza, TipoRelacion::Vasallaje] {
+            for (a, b) in [(1, 2), (2, 1)] {
+                let r = RelacionPolitica { id: 51, tipo, a, b, tributo: None, creada_en: 0, estado: EstadoRelacion::Activa, rota_por: None, rota_en: None, paz_propuesta_por: None, sin_rebelion_hasta: None };
+                o.n.estado.politica.relaciones = Relaciones::desde([r]);
+                assert!(o.ve_la(2, lejos, 12 * U), "{tipo:?} {a}-{b}");
+            }
+        }
+    }
+
+    #[test]
+    fn la_caravana_grande_no_se_ve_desde_un_pueblo_y_si_desde_una_avanzada() {
+        let Some(mut o) = ojo() else { return };
+        let (plaza, lejos) = (o.plaza, o.lejos);
+        let donde = Punto::new(lejos.x + 50 * U, lejos.y);
+        let mut c = Caravana::nueva(9_300, plaza as u32, donde);
+        c.estado = EstadoCaravana::Preparando;
+        c.carros = vec![Carro { tipo: TipoCarro::Basico, animal: Some(Animal::Buey) }; 3];
+        o.n.estado.comercio.flota.push(c);
+        o.cambiar(plaza, |a| a.economia.pueblos.push(pueblo(9_001, lejos, EstadoPueblo::Activo)));
+        let se_ve = |n: &Nucleo| {
+            let todo = Rect { min: Punto::new(0, 0), max: Punto::new(Mil::MAX, Mil::MAX) };
+            Mirada::de(n, Perspectiva::Faccion(2)).contenido(None, todo, &BTreeMap::new()).iter().any(|v| v.clave == (contrato::v1::TipoEntidad::Caravana as i32, 9_300))
+        };
+        let espia = RelacionPolitica { id: 51, tipo: TipoRelacion::Alianza, a: 2, b: 3, tributo: None, creada_en: 0, estado: EstadoRelacion::Activa, rota_por: None, rota_en: None, paz_propuesta_por: None, sin_rebelion_hasta: None };
+        o.n.estado.politica.relaciones = Relaciones::desde([espia]);
+        let mut torre = o.n.estado.asentamientos[&plaza].clone();
+        (torre.id, torre.faccion, torre.posicion) = (9_400, 3, Punto::new(lejos.x, lejos.y + 300 * U));
+        torre.economia.pueblos = vec![pueblo(9_401, lejos, EstadoPueblo::Activo)];
+        o.n.estado.asentamientos.insert(9_400, torre);
+        assert!(!se_ve(&o.n), "a 50 u de un pueblo");
+        let a = o.n.estado.asentamientos.get_mut(&9_400).unwrap();
+        a.economia.pueblos.clear();
+        a.economia.avanzadas = vec![avanzada(9_402, lejos, Etapa::Atalaya)];
+        assert!(se_ve(&o.n), "a 50 u de una avanzada");
     }
 }

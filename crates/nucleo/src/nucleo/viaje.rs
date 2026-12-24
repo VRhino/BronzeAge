@@ -353,7 +353,7 @@ impl Nucleo {
         }
         let mut gens = std::mem::take(&mut self.generadores);
         for (i, g) in gens.iter_mut().enumerate() {
-            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16 };
+            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16, nodos: self.geografia.as_ref().map_or(&[], |g| &g.mapa.nodos) };
             match &plan {
                 Some(p) => g.plan_cambiado(&mut cx, entidad, p),
                 None => g.plan_retirado(&mut cx, entidad),

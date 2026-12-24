@@ -99,7 +99,7 @@ impl Nucleo {
 }
 
 #[cfg(test)]
-mod pruebas {
+pub(super) mod pruebas {
     use super::*;
     use crate::estado_combate::{CampamentoBandidos, OrigenBandidos, PlazosDeDescontento, PlazosDeLevantamiento};
     use asentamiento::asentamiento::Ascenso;
@@ -115,7 +115,7 @@ mod pruebas {
 
     const MIN: Instante = base::MS_POR_MINUTO;
 
-    fn dos_plazas() -> Option<(Nucleo, u64, u64)> {
+    pub(in super::super) fn dos_plazas() -> Option<(Nucleo, u64, u64)> {
         let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
         let hash = mundo::hash_acordado(&raiz)?;
         let m = Mundo::cargar(&std::fs::read(raiz.join(format!("salida/mundo/mundo-{hash}.bin"))).ok()?, &OpcionesValidacion::default()).ok()?;

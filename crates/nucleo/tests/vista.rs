@@ -93,7 +93,7 @@ fn escenario(m: &M) -> Esc {
     for _ in 0..14 {
         x.ok("admin", Comando::AgrandarZona { asentamiento: plaza });
     }
-    x.radio = x.n.estado().asentamientos[&plaza].radio;
+    x.radio = x.n.estado().reglas.economia.militar.vision.ciudad;
     x.ana = x.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     let ana = x.ana;
     x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(1) });
