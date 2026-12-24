@@ -1450,15 +1450,16 @@ message Caravana {
   Punto posicion = 9;
   optional Plan plan = 10;
   repeated Peaje peajes = 11;
-  optional string origen_acuerdo_id = 12;
-  optional string lado_acuerdo = 13;     // A | B
+  reserved 12, 13;                       // antes `origen_acuerdo_id` y `lado_acuerdo`: desde el 2026-12-23 no hay trueque
+  reserved "origen_acuerdo_id", "lado_acuerdo";
   optional string titular_id = 14;
   optional int64 caduca_en_ms = 15;
   map<string, Cantidades> aportes = 16;
   EstadoCaravana estado = 17;
   repeated CarroCaravana carros = 18;
   repeated string escolta_ids = 19;
-  bool reservada_manual = 20;
+  reserved 20;                           // antes `reservada_manual`: desde el 2026-12-23 no hay reparto de caravanas del trueque
+  reserved "reservada_manual";
   optional int64 prepara_hasta_ms = 21;
   optional string pueblo_id = 22;        // acarreo
   // Solo en la proyección: «llama la atención» (caravana grande), tramo visible, recursos sin cantidades.
@@ -1626,36 +1627,6 @@ message TropaDeCampamento {
 
 // ───────────────────────────── Comercio ─────────────────────────────
 
-message LineaTrueque {
-  string recurso = 1;
-  sint64 cantidad_total = 2;
-  sint64 cantidad_entregada = 3;
-}
-
-enum EstadoTrueque {
-  ESTADO_TRUEQUE_NO_ESPECIFICADO = 0;
-  TRUEQUE_PROPUESTO = 1;
-  TRUEQUE_ACTIVO = 2;
-  TRUEQUE_RECHAZADO = 3;
-  TRUEQUE_CUMPLIDO = 4;
-  TRUEQUE_EXPIRADO = 5;
-  TRUEQUE_RETIRADO = 6;                  // (2026-12-12) quien lo propuso lo retiró antes de que lo aceptaran
-}
-
-message AcuerdoTrueque {
-  string id = 1;
-  uint64 version = 2;
-  string asentamiento_a_id = 3;
-  string asentamiento_b_id = 4;
-  repeated LineaTrueque lineas_a = 5;
-  repeated LineaTrueque lineas_b = 6;
-  int64 creado_en_ms = 7;
-  int64 expira_en_ms = 8;
-  EstadoTrueque estado = 9;
-  // El héroe que lo propuso: el único que puede retirarlo (contrato 0.64.0). Vacío si lo puso el administrador.
-  string propuesto_por_heroe_id = 10;
-}
-
 enum EstadoOrden {
   ESTADO_ORDEN_NO_ESPECIFICADO = 0;
   ORDEN_ACTIVA = 1;
@@ -1683,6 +1654,7 @@ message OrdenMercado {
   // La comisión cobrada en lo que ya se ha servido, en milésimas de oro: a su propia Facción y a las demás. Solo la ve su Facción, como `apartado`.
   sint64 comision_propia = 13;
   sint64 comision_ajena = 14;
+  bool a_cambio = 15;                    // compra sin oro apartado: se paga con lo que la plaza vende
 }
 
 message RutaComercial {

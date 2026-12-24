@@ -147,7 +147,7 @@ lado de un trueque entre Facciones distintas, y `bandidos` por campamento destru
     "conquista": 10,
     "ascensoPorNivel": 30,
     "fundacion": 20,
-    "truequeCumplido": 2,
+    "primerTratoDelDia": 2,
     "bandidos": 1
   },
   "nivelSinXpBandidos": 5,

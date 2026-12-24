@@ -379,7 +379,6 @@ pub fn conquista(n: &Nucleo, a: &Antes, t: Instante, p: u64, faccion: u32) -> (b
     let mut ok = e.asentamientos.get(&p).is_some_and(|x| x.faccion == faccion && x.protegida_hasta == Some(t + oc.proteccion) && x.ocupada_hasta == Some(t + oc.duracion));
     ok &= !n.heroes().any(|x| x.heroe.presencia.ubicacion == dentro || x.heroe.residencia == reside);
     ok &= !e.comercio.flota.iter().any(|c| c.estado == EstadoCaravana::Aparcada && c.anfitriona == Some(p as u32));
-    ok &= !e.comercio.acuerdos.iter().any(|x| !x.estado.terminado() && (x.a as u64 == p || x.b as u64 == p));
     if let Some(x) = e.asentamientos.get(&p) {
         for (antes, ahora) in a.recintos.iter().zip(&x.economia.recintos) {
             let dano = (antes.celdas.len() as i64 * oc.dano_muralla / UNO) as i32;

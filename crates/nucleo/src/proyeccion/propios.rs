@@ -15,7 +15,6 @@ use combate::ciclo::{Batalla, EstadoBatalla};
 use comercio::caravana::{Animal, Caravana, Carro, EstadoCaravana, TipoCaravana, TipoCarro};
 use comercio::encargo::{Encargo, Fase, Modo, Parada, Punta};
 use comercio::orden_mercado::{EstadoOrden, OrdenMercado, TipoOrden};
-use comercio::trueque::{AcuerdoTrueque, EstadoTrueque, Linea};
 use contrato::v1 as pb;
 use militar::convocatoria::{Convocatoria, Lugar, Seleccion};
 use militar::escuadra::{Contenedor, Escuadra};
@@ -633,8 +632,6 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
         contenido: Some(carga(&c.contenido)),
         posicion: Some(punto(n.posicion_de_caravana(c.id, t).unwrap_or(c.posicion))),
         plan: c.plan.as_ref().filter(|p| !p.vertices.is_empty() && c.estado != EstadoCaravana::Adjunta).map(plan),
-        origen_acuerdo_id: c.origen_acuerdo.map(|(a, _)| ids::acuerdo(a)),
-        lado_acuerdo: c.origen_acuerdo.map(|(_, l)| if l == comercio::Lado::A { "A" } else { "B" }.to_owned()),
         estado: estado as i32,
         carros: c
             .carros
@@ -666,7 +663,6 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
             .collect(),
         capacidad: Some(n.capacidad_de_caravana(c)),
         protegida_hasta_ms: c.protegida_hasta,
-        reservada_manual: c.reservada_manual,
         en_creacion: c.en_creacion,
         prepara_hasta_ms: c.prepara_hasta,
         pueblo_id: pueblo,
@@ -1320,33 +1316,6 @@ pub(super) fn origen_de_campamento(origen: crate::estado_combate::OrigenBandidos
     }
 }
 
-fn lineas(ls: &[Linea]) -> Vec<pb::LineaTrueque> {
-    ls.iter().map(|l| pb::LineaTrueque { recurso: l.recurso.nombre().into(), cantidad_total: l.cantidad_total, cantidad_entregada: l.cantidad_entregada }).collect()
-}
-
-pub fn trueque(n: &Nucleo, a: &AcuerdoTrueque) -> pb::AcuerdoTrueque {
-    let estado = match a.estado {
-        EstadoTrueque::Propuesto => pb::EstadoTrueque::TruequePropuesto,
-        EstadoTrueque::Activo => pb::EstadoTrueque::TruequeActivo,
-        EstadoTrueque::Rechazado => pb::EstadoTrueque::TruequeRechazado,
-        EstadoTrueque::Retirado => pb::EstadoTrueque::TruequeRetirado,
-        EstadoTrueque::Cumplido => pb::EstadoTrueque::TruequeCumplido,
-        EstadoTrueque::Expirado => pb::EstadoTrueque::TruequeExpirado,
-    };
-    pb::AcuerdoTrueque {
-        id: ids::acuerdo(a.id),
-        version: n.version_de(Clase::Acuerdo, a.id),
-        asentamiento_a_id: ids::asentamiento(u64::from(a.a)),
-        asentamiento_b_id: ids::asentamiento(u64::from(a.b)),
-        lineas_a: lineas(&a.lineas_a),
-        lineas_b: lineas(&a.lineas_b),
-        creado_en_ms: a.creado_en,
-        expira_en_ms: a.expira_en,
-        estado: estado as i32,
-        propuesto_por_heroe_id: a.propuesto_por.map(ids::heroe).unwrap_or_default(),
-    }
-}
-
 pub fn orden_de_mercado(n: &Nucleo, o: &OrdenMercado) -> pb::OrdenMercado {
     let estado = match o.estado {
         EstadoOrden::Activa => pb::EstadoOrden::OrdenActiva,
@@ -1369,6 +1338,7 @@ pub fn orden_de_mercado(n: &Nucleo, o: &OrdenMercado) -> pb::OrdenMercado {
         creado_en_ms: o.creado_en,
         expira_en_ms: o.expira_en,
         estado: estado as i32,
+        a_cambio: o.a_cambio,
     }
 }
 
@@ -1539,7 +1509,6 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
             un(T::Caravana, ids::caravana(id), cuerpo.map(Cuerpo::Caravana))
         }
         Clase::Convocatoria => un(T::Convocatoria, ids::convocatoria(id), e.militar.convocatorias.get(&id).map(|c| Cuerpo::Convocatoria(convocatoria(n, c, quien, n.version_de(Clase::Convocatoria, id))))),
-        Clase::Acuerdo => un(T::AcuerdoTrueque, ids::acuerdo(id), e.comercio.acuerdo(id).map(|a| Cuerpo::AcuerdoTrueque(trueque(n, a)))),
         Clase::OrdenMercado => un(
             T::OrdenMercado,
             ids::orden_de_mercado(id),

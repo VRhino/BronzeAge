@@ -2,7 +2,6 @@ mod comun;
 
 use asentamiento::Recurso;
 use base::{Instante, Punto, MS_POR_MINUTO};
-use comercio::trueque::EstadoTrueque;
 use comun::{c, nucleo};
 use militar::presencia::Ubicacion;
 use nucleo::proyeccion::propios::{proyectar, Espectador};
@@ -264,22 +263,19 @@ fn conservado(e: &Estado) -> String {
     let columnas: Vec<_> = e.ejercitos.values().map(|x| (x.id, &x.columna.participantes, &x.columna.escuadras, &x.columna.carga, x.columna.viveres, &x.plan, &x.caravanas_adjuntas)).collect();
     let plazas: Vec<_> = e.asentamientos.values().map(|a| (a.id, &a.economia, a.posicion, a.radio, &a.parcelas)).collect();
     let fundacion: Vec<_> = e.fundacion.caravanas.values().map(|k| (k.id, k.titular, &k.situacion)).collect();
-    format!("{heroes:?}\n{columnas:?}\n{plazas:?}\n{:?}\n{:?}\n{fundacion:?}\n{:?}", e.comercio.flota, e.comercio.acuerdos, e.fundacion.fondos)
+    format!("{heroes:?}\n{columnas:?}\n{plazas:?}\n{:?}\n{fundacion:?}\n{:?}", e.comercio.flota, e.fundacion.fondos)
 }
 
 #[test]
-fn la_anexion_con_plazas_no_pierde_ni_duplica_nada_y_los_trueques_siguen_sin_mover_la_reputacion() {
+fn la_anexion_con_plazas_no_pierde_ni_duplica_nada() {
     let m = con_mundo!();
     let (mut e, a, b) = dos_plazas(m);
     let beto = e.rey(2);
     comun::gobierna(&mut e.n, b, beto);
-    let tr = e.ok("ana", Comando::ProponerTrueque { a, b, lineas_a: vec![(Recurso::Madera, 50_000)], lineas_b: vec![(Recurso::Piedra, 30_000)] }).creadas[0];
-    e.ok("beto", Comando::AceptarTrueque { acuerdo: tr });
     let pb = e.n.estado().asentamientos[&b].posicion;
     let (col, _) = e.columna("dora", 2, Punto::new(pb.x + 5_000, pb.y));
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
     e.avanzar(30 * MIN);
-    let vence = e.n.acuerdo(tr).unwrap().expira_en;
     let (antes, explorado_f2) = (conservado(e.n.estado()), e.n.estado().memoria.exploracion.get(&2).cloned());
     let ciudadanos: Vec<u64> = [1, 2].iter().flat_map(|&f| e.n.faccion(f).unwrap().ciudadanos.clone()).collect();
 
@@ -301,12 +297,6 @@ fn la_anexion_con_plazas_no_pierde_ni_duplica_nada_y_los_trueques_siguen_sin_mov
         assert!(x.bytes().iter().zip(f1.bytes()).all(|(o, d)| o & !d == 0), "lo explorado por F2 está en F1");
     }
     assert!(!mem.fichas.get(&1).is_some_and(|f| f.contains_key(&nucleo::memoria::Sitio::Plaza(b))), "F1 no recuerda como ajena una plaza suya");
-    assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Activo);
-    let n0 = e.hechos("reputacion.cambio").len();
-    e.n.avanzar_hasta(vence);
-    assert_eq!(e.n.acuerdo(tr).unwrap().estado, EstadoTrueque::Expirado);
-    assert_eq!(dato(&e.hechos("comercio.trueque_expirado")[0], "incumplido"), 1);
-    assert_eq!(e.hechos("reputacion.cambio").len(), n0, "dentro de la misma Facción, vencer no mueve la reputación");
     assert_eq!(e.n.reputacion(1), 0);
 }
 

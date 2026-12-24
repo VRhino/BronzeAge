@@ -217,13 +217,9 @@ pub fn mandaba(n: &Nucleo, actor: &str, c: &Comando) -> bool {
         | Comando::VetarJugador { asentamiento, .. }
         | Comando::AsignarCargoLocal { asentamiento, .. }
         | Comando::AlternarReabastecerAliados { asentamiento, .. } => plaza(*asentamiento),
-        Comando::ProponerTrueque { a, .. } => plaza(*a),
-        Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } => n.estado().comercio.acuerdos.iter().find(|x| x.id == *acuerdo).and_then(|x| plaza(u64::from(x.b))),
-        Comando::RetirarTrueque { acuerdo } => n.estado().comercio.acuerdos.iter().find(|x| x.id == *acuerdo).and_then(|x| plaza(u64::from(x.a))),
         Comando::CancelarOrdenMercado { orden } => n.estado().comercio.libro.buscar(*orden).and_then(|o| plaza(u64::from(o.asentamiento))),
         Comando::AnadirCarro { caravana, .. }
         | Comando::AnadirAnimal { caravana, .. }
-        | Comando::ReservarCaravana { caravana, .. }
         | Comando::PrepararCaravana { caravana, .. }
         | Comando::CancelarCaravana { caravana }
         | Comando::MoverCargaAparcada { caravana, .. }

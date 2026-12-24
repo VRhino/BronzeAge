@@ -65,7 +65,6 @@ impl Nucleo {
         }
         m.extend(e.comercio.flota.iter().map(|c| ((Clase::Caravana, c.id), huella(c))));
         m.extend(e.fundacion.caravanas.values().map(|c| ((Clase::Caravana, c.id), huella(c))));
-        m.extend(e.comercio.acuerdos.iter().map(|a| ((Clase::Acuerdo, a.id), huella(a))));
         m.extend(e.comercio.libro.ordenes.iter().chain(&e.comercio.libro.historial).map(|o| ((Clase::OrdenMercado, o.id), huella(o))));
         for a in e.asentamientos.values() {
             m.insert((Clase::Asentamiento, a.id), self.huella_de_plaza(a));
@@ -173,8 +172,6 @@ impl Nucleo {
         for (id, s) in &e.comercio.mercenarios.stock {
             carga(format!("las existencias del campamento {id}"), &s.stock);
         }
-        let lineas = e.comercio.acuerdos.iter().flat_map(|a| a.lineas_a.iter().chain(&a.lineas_b).map(move |l| (a.id, l.cantidad_total, l.cantidad_entregada)));
-        v.extend(lineas.filter(|&(_, t, d)| t % u != 0 || d % u != 0).map(|(id, t, d)| format!("el trueque {id} pacta {t} y lleva entregado {d}")));
         let ordenes = e.comercio.libro.ordenes.iter().chain(&e.comercio.libro.historial);
         v.extend(ordenes.filter(|o| o.cantidad % u != 0 || o.cantidad_cumplida % u != 0).map(|o| format!("la orden {} pide {} y lleva {}", o.id, o.cantidad, o.cantidad_cumplida)));
         let mut almacen = |donde: String, a: &asentamiento::Almacen| {

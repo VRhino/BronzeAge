@@ -313,18 +313,13 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(SolicitarAscenso, OrdenSolicitarAscenso, asentamiento_id: s("as-3")), Comando::SolicitarAscenso { asentamiento: 3 }),
         (orden!(ActivarPolitica, OrdenActivarPolitica, asentamiento_id: s("as-3"), cargo: s("general"), politica_id: s("leva_forzosa")), Comando::ActivarPolitica { asentamiento: 3, politica: "leva_forzosa".into(), cargo: Cargo::General }),
         (
-            orden!(ProponerTrueque, OrdenProponerTrueque, asentamiento_a_id: s("as-3"), lineas_a: vec![pb::orden_proponer_trueque::LineasA { recurso: s("madera"), cantidad: 5_000 }], asentamiento_b_id: s("as-4"), lineas_b: vec![pb::orden_proponer_trueque::LineasB { recurso: s("trigo"), cantidad: 2_000 }]),
-            Comando::ProponerTrueque { a: 3, b: 4, lineas_a: vec![(Madera, 5_000)], lineas_b: vec![(Trigo, 2_000)] },
-        ),
-        (orden!(AceptarTrueque, OrdenAceptarTrueque, acuerdo_id: s("acu-8")), Comando::AceptarTrueque { acuerdo: 8 }),
-        (orden!(RechazarTrueque, OrdenRechazarTrueque, acuerdo_id: s("acu-8")), Comando::RechazarTrueque { acuerdo: 8 }),
-        (orden!(RetirarTrueque, OrdenRetirarTrueque, acuerdo_id: s("acu-8")), Comando::RetirarTrueque { acuerdo: 8 }),
-        (
             orden!(ColocarOrdenMercado, OrdenColocarOrdenMercado, asentamiento_id: s("as-3"), tipo: s("venta"), recurso: s("madera"), cantidad: 4_000, precio: Some(1_500)),
-            Comando::ColocarOrdenMercado { asentamiento: 3, venta: true, recurso: Madera, cantidad: 4_000, precio: Some(1_500) },
+            Comando::ColocarOrdenMercado { asentamiento: 3, venta: true, recurso: Madera, cantidad: 4_000, precio: Some(1_500), a_cambio: false, duracion: None },
         ),
         (orden!(CancelarOrdenMercado, OrdenCancelarOrdenMercado, orden_id: s("ord-2")), Comando::CancelarOrdenMercado { orden: 2 }),
         (orden!(ComerciarEnPlaza, OrdenComerciarEnPlaza, heroe_id: h.clone(), asentamiento_id: s("as-3"), orden_id: s("ord-2"), cantidad: 4_000), Comando::ComerciarEnPlaza { ejercito: 70, orden: 2, cantidad: 4_000 }),
+        (orden!(ColocarOrdenMercado, OrdenColocarOrdenMercado, asentamiento_id: s("as-3"), tipo: s("compra"), recurso: s("cobre"), cantidad: 4_000, a_cambio: true, duracion_ms: Some(86_400_000)), Comando::ColocarOrdenMercado { asentamiento: 3, venta: false, recurso: asentamiento::Recurso::Cobre, cantidad: 4_000, precio: None, a_cambio: true, duracion: Some(86_400_000) }),
+        (orden!(ComerciarACambio, OrdenComerciarACambio, heroe_id: h.clone(), asentamiento_id: s("as-3"), orden_venta_id: s("ord-2"), orden_compra_id: s("ord-3"), cantidad: 4_000), Comando::ComerciarACambio { ejercito: 70, venta: 2, compra: 3, cantidad: 4_000 }),
         (orden!(CrearCaravana, OrdenCrearCaravana, asentamiento_id: s("as-3")), Comando::CrearCaravana { asentamiento: 3 }),
         (orden!(AgregarCarroCaravana, OrdenAgregarCarroCaravana, caravana_id: s("car-2"), tipo_carro: s("reforzado")), Comando::AnadirCarro { caravana: 2, tipo: TipoCarro::Reforzado }),
         (orden!(ComprarAnimalCaravana, OrdenComprarAnimalCaravana, caravana_id: s("car-2"), carro_indice: 1, tipo_animal: s("camello")), Comando::AnadirAnimal { caravana: 2, carro: 1, animal: Animal::Camello }),
@@ -335,7 +330,6 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(DisolverCaravana, OrdenDisolverCaravana, caravana_id: s("car-2")), Comando::DisolverCaravana { caravana: 2 }),
         (orden!(LlevarCaravanaAlTaller, OrdenLlevarCaravanaAlTaller, caravana_id: s("car-2")), Comando::LlevarCaravanaAlTaller { caravana: 2 }),
         (orden!(TerminarCaravana, OrdenTerminarCaravana, caravana_id: s("car-2")), Comando::TerminarCaravana { caravana: 2 }),
-        (orden!(ReservarCaravana, OrdenReservarCaravana, caravana_id: s("car-2"), reservada: true), Comando::ReservarCaravana { caravana: 2, reservada: true }),
         (orden!(RenombrarCaravana, OrdenRenombrarCaravana, caravana_id: s("car-2"), nombre: s(" La de Tirinto ")), Comando::RenombrarCaravana { caravana: 2, nombre: " La de Tirinto ".into() }),
         (
             orden!(PrepararCaravana, OrdenPrepararCaravana, caravana_id: s("car-2"), heroe_id: h.clone(), destino_asentamiento_id: s("as-4"), carga: carga(&[("madera", 5_000)]), salir_en: Some(9_000)),
@@ -347,7 +341,6 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             Comando::MoverCargaAparcada { caravana: 2, recurso: Madera, cantidad: 1_000, cargar: false },
         ),
         (orden!(EnviarCaravanaAlOrigen, OrdenEnviarCaravanaAlOrigen, heroe_id: h.clone(), caravana_id: s("car-2"), asentamiento_id: s("as-3")), Comando::EnviarCaravanaAlOrigen { caravana: 2 }),
-        (orden!(EntregarDeCaravana, OrdenEntregarDeCaravana, ejercito_id: s("ej-3"), caravana_id: s("car-2"), acuerdo_id: s("acu-8")), Comando::EntregarDeCaravana { ejercito: 3, caravana: 2, acuerdo: 8 }),
         (orden!(AdjuntarCaravana, OrdenAdjuntarCaravana, ejercito_id: s("ej-3"), caravana_id: s("car-2"), heroe_id: h.clone()), Comando::AdjuntarCaravana { caravana: 2, ejercito: 3 }),
         (
             orden!(
@@ -750,7 +743,6 @@ fn un_id_sin_la_forma_de_su_entidad_o_un_valor_fuera_de_su_catalogo_se_rechazan_
     let casos: Vec<(Cuerpo, &str)> = vec![
         (orden!(EstacionarEjercito, OrdenEstacionarEjercito, ejercito_id: s("heroe-3")), rechazos::EJERCITO_DESCONOCIDO),
         (orden!(Desconectarse, OrdenDesconectarse, heroe_id: s("ana")), rechazos::HEROE_DESCONOCIDO),
-        (orden!(AceptarTrueque, OrdenAceptarTrueque, acuerdo_id: s("ord-1")), rechazos::TRUEQUE_DESCONOCIDO),
         (orden!(CancelarOrdenMercado, OrdenCancelarOrdenMercado, orden_id: s("acu-1")), rechazos::ORDEN_DESCONOCIDA),
         (orden!(CrearCaravana, OrdenCrearCaravana, asentamiento_id: s("av-1")), rechazos::ASENTAMIENTO_DESCONOCIDO),
         (orden!(MarcarPueblo, OrdenMarcarPueblo, asentamiento_id: s("as-3"), heroe_id: h(), nodo_id: s("12")), rechazos::PUEBLO_NODO_DESCONOCIDO),
@@ -847,7 +839,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let del_servidor: BTreeSet<String> = ["AjustarHora"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (291, 261, 24, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (286, 256, 24, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).chain(&del_servidor).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -858,7 +850,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (258, 258), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (253, 253), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 #[test]
@@ -944,5 +936,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 262 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 257 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
 }

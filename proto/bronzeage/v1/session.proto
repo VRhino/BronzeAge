@@ -221,7 +221,6 @@ message Entidad {
     CampamentoMercenarios campamento_mercenarios = 8;
     CampamentoBandidos campamento_bandidos = 9;
     Alijo alijo = 10;
-    AcuerdoTrueque acuerdo_trueque = 11;
     OrdenMercado orden_mercado = 12;
     RelacionPolitica relacion = 13;
     Propuesta propuesta = 14;
@@ -246,6 +245,8 @@ message Entidad {
     Grupo grupo = 34;                    // HEROE de cada miembro: su grupo (id `grupo-N`)
     Cerco cerco = 35;
   }
+  reserved 11;                           // antes `acuerdo_trueque`: desde el 2026-12-23 no hay trueque
+  reserved "acuerdo_trueque";
   reserved 32;                           // antes `directorio_facciones`, todas las Facciones en una entidad: desde el 2026-12-08, una por Facción
 }
 

@@ -294,7 +294,7 @@ fn ajena_con_mercado(e: &mut Escenario, m: &M) -> u64 {
 }
 
 fn orden(e: &mut Escenario, plaza: u64, venta: bool, recurso: Recurso, cantidad: i64, precio: i64) -> u64 {
-    e.admin(Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad, precio: Some(precio) }).creadas[0]
+    e.admin(Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad, precio: Some(precio), a_cambio: false, duracion: None }).creadas[0]
 }
 
 fn acuerdo(e: &mut Escenario) {

@@ -12,10 +12,10 @@ use base::MS_POR_MINUTO;
 use comercio::caravana::{Caravana, ErrorCaravana, TipoCaravana};
 use comercio::encargo::{a_recoger, carros_del_paso, repartir_descarga, ContextoEncargo, Encargo, ErrorEncargo, Fase, LineaDejar, LineaRecoger, Modo, Parada, ParadaEn, Punta};
 use comercio::evento::{Evento as EventoComercio, MotivoEncargo};
-use comercio::mostrador::{comprar, vender, ContextoParada};
+use comercio::mostrador::{comprar, trocar, vender, ContextoParada};
 use comercio::orden_mercado::{EstadoOrden, TipoOrden};
 use comercio::viaje::{longitud_ruta, peajes_de_paradas};
-use comercio::{total, Carga as Mercancia};
+use comercio::{de, sumar, total, Carga as Mercancia};
 
 fn rechazo_de_encargo(e: ErrorEncargo) -> (&'static str, &'static str) {
     use rechazos::*;
@@ -110,7 +110,10 @@ impl Nucleo {
             return Err(FalloAjeno::SinMercado);
         }
         let hay = |tipo, recurso, vale: &dyn Fn(i64) -> bool| self.estado.comercio.libro.ordenes.iter().any(|o| u64::from(o.asentamiento) == plaza && o.vigente(t) && o.tipo == tipo && o.recurso == recurso && vale(o.precio_unitario));
-        let dejar = parada.dejar.iter().find(|l| !hay(TipoOrden::Compra, l.recurso, &|p| l.precio_min.is_some_and(|m| p >= m))).map(|l| l.recurso);
+        let paga = |l: &LineaDejar| self.estado.comercio.libro.ordenes.iter().any(|o| {
+            u64::from(o.asentamiento) == plaza && o.vigente(t) && o.tipo == TipoOrden::Compra && o.recurso == l.recurso && l.precio_min.is_some_and(|m| o.precio_unitario >= m) && (!o.a_cambio || !parada.recoger.is_empty())
+        });
+        let dejar = parada.dejar.iter().find(|l| !paga(l)).map(|l| l.recurso);
         let recoger = parada.recoger.iter().find(|l| !hay(TipoOrden::Venta, l.recurso, &|p| l.precio_max.is_some_and(|m| p <= m))).map(|l| l.recurso);
         dejar.or(recoger).map_or(Ok(()), |r| Err(FalloAjeno::SinOrden(r)))
     }
@@ -501,7 +504,8 @@ impl Nucleo {
 
     fn comerciar_caravana(&mut self, t: Instante, i: usize, plaza: u64, vende: bool) -> Option<Mercancia> {
         let c = &self.estado.comercio.flota[i];
-        let parada = c.encargo.as_ref()?.parada_fuera().clone();
+        let encargo = c.encargo.as_ref()?;
+        let (mut parada, trocado) = (encargo.parada_fuera().clone(), encargo.trocado.clone());
         let (id, capacidad) = (c.id, self.capacidad_de_caravana(c));
         let faccion = self.estado.asentamientos.get(&u64::from(c.origen))?.faccion;
         let pd = self.estado.asentamientos.get(&plaza)?;
@@ -515,17 +519,30 @@ impl Nucleo {
         let Estado { comercio, asentamientos, .. } = &mut self.estado;
         let almacen = &mut asentamientos.get_mut(&plaza)?.economia.almacen;
         let EstadoComercio { flota, libro, .. } = comercio;
-        let a_bordo = &mut flota[i].contenido;
-        let tratos = if vende {
-            vender(&cr, &parada.dejar, &mut libro.ordenes, almacen, a_bordo, &mut bolsa, &contexto)
+        let Caravana { contenido: a_bordo, encargo, .. } = &mut flota[i];
+        let (tratos, mas) = if vende {
+            let trueco = trocar(&cr, &parada.dejar, &parada.recoger, &mut libro.ordenes, almacen, a_bordo, &mut bolsa, &contexto);
+            for l in &mut parada.dejar {
+                l.tope = l.tope.map(|n| n - de(&trueco.dado, l.recurso));
+            }
+            let vendidos = vender(&cr, &parada.dejar, &mut libro.ordenes, almacen, a_bordo, &mut bolsa, &contexto);
+            encargo.as_mut()?.trocado = trueco.traido;
+            ([trueco.tratos, vendidos].concat(), Mercancia::new())
         } else {
-            comprar(&cr, &parada.recoger, &mut libro.ordenes, almacen, a_bordo, &mut bolsa, &contexto)
+            for l in &mut parada.recoger {
+                l.cantidad -= de(&trocado, l.recurso);
+            }
+            (comprar(&cr, &parada.recoger, &mut libro.ordenes, almacen, a_bordo, &mut bolsa, &contexto), trocado)
         };
         let reserva = &mut asentamientos.get_mut(&capital)?.economia.almacen;
         reserva.quitar(Recurso::Oro, oro_antes);
         reserva.agregar(Recurso::Oro, bolsa);
         self.tr.tocar(Clase::Asentamiento, capital);
-        let servido = self.por_recurso(&tratos);
+        let tipo = if vende { TipoOrden::Compra } else { TipoOrden::Venta };
+        let mut servido = self.por_recurso(&tratos, Some(tipo));
+        for (r, n) in mas {
+            sumar(&mut servido, r, n);
+        }
         if !tratos.is_empty() {
             self.tras_servir(t, plaza, &antes, ("caravana", id), (faccion, Some(u64::from(self.estado.comercio.flota[i].origen))), &tratos);
         }
@@ -603,7 +620,6 @@ impl Nucleo {
         self.tr.tocar(Clase::Caravana, id);
         self.tr.tocar(Clase::Asentamiento, origen);
         self.emitir_comercio(t, EventoComercio::EncargoTerminado { caravana: id, motivo, volcado, perdido: total(&carga) - volcado }, vec![origen], &[]);
-        self.reparto_de_plaza(origen, t);
     }
 
     fn fase_esperando(&self, id: u64) -> Option<Fase> {

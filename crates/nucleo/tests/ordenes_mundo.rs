@@ -374,30 +374,18 @@ async fn el_comercio_se_ordena_por_el_contrato_entre_dos_plazas_con_mercado() {
         p.ok("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo: Tipo::Mercado });
     }
     p.avanzar(9 * HORA);
-    let (as_a, as_b) = (id(a, "as"), id(b, "as"));
+    let as_a = id(a, "as");
     let w = arrancar_con(p.n).await;
     let (mut ana, _) = w.entrar("ana", TipoCliente::ClienteUnity).await;
     let (mut beto, _) = w.entrar("beto", TipoCliente::ClienteUnity).await;
 
-    let (_, r) = dar(&mut ana, "c1", orden::Cuerpo::ColocarOrdenMercado(pb::OrdenColocarOrdenMercado { asentamiento_id: as_a.clone(), tipo: s("venta"), recurso: s("madera"), cantidad: 10_000, precio: None })).await;
+    let (_, r) = dar(&mut ana, "c1", orden::Cuerpo::ColocarOrdenMercado(pb::OrdenColocarOrdenMercado { asentamiento_id: as_a.clone(), tipo: s("venta"), recurso: s("madera"), cantidad: 10_000, precio: None, a_cambio: false, duracion_ms: None })).await;
     aceptada(&r);
     let orden_de_mercado = creadas(&r)[0].clone();
     assert_eq!(orden_de_mercado.0, TipoEntidad::OrdenMercado);
     let (_, r) = dar(&mut beto, "c2", orden::Cuerpo::CancelarOrdenMercado(pb::OrdenCancelarOrdenMercado { orden_id: orden_de_mercado.1.clone() })).await;
     assert_eq!(rechazo(&r), "no_autorizado", "solo quien manda en la plaza retira su orden");
     let (_, r) = dar(&mut ana, "c3", orden::Cuerpo::CancelarOrdenMercado(pb::OrdenCancelarOrdenMercado { orden_id: orden_de_mercado.1 })).await;
-    aceptada(&r);
-
-    let trueque = |recurso: &str, cantidad: i64| vec![(recurso.to_owned(), cantidad)];
-    let lineas_a: Vec<_> = trueque("madera", 10_000).into_iter().map(|(recurso, cantidad)| pb::orden_proponer_trueque::LineasA { recurso, cantidad }).collect();
-    let lineas_b: Vec<_> = trueque("piedra", 5_000).into_iter().map(|(recurso, cantidad)| pb::orden_proponer_trueque::LineasB { recurso, cantidad }).collect();
-    let (_, r) = dar(&mut ana, "c4", orden::Cuerpo::ProponerTrueque(pb::OrdenProponerTrueque { asentamiento_a_id: as_a.clone(), lineas_a, asentamiento_b_id: as_b, lineas_b })).await;
-    aceptada(&r);
-    let acuerdo = creadas(&r)[0].clone();
-    assert_eq!(acuerdo.0, TipoEntidad::AcuerdoTrueque);
-    let (_, r) = dar(&mut ana, "c5", orden::Cuerpo::RechazarTrueque(pb::OrdenRechazarTrueque { acuerdo_id: acuerdo.1.clone() })).await;
-    assert_eq!(rechazo(&r), "no_autorizado", "el trueque lo responde la plaza B");
-    let (_, r) = dar(&mut beto, "c6", orden::Cuerpo::RechazarTrueque(pb::OrdenRechazarTrueque { acuerdo_id: acuerdo.1 })).await;
     aceptada(&r);
 
     let (_, r) = dar(&mut ana, "c7", orden::Cuerpo::CrearCaravana(pb::OrdenCrearCaravana { asentamiento_id: as_a })).await;
@@ -407,8 +395,6 @@ async fn el_comercio_se_ordena_por_el_contrato_entre_dos_plazas_con_mercado() {
     let (_, r) = dar(&mut ana, "c8", orden::Cuerpo::AgregarCarroCaravana(pb::OrdenAgregarCarroCaravana { caravana_id: caravana.1.clone(), tipo_carro: s("basico") })).await;
     aceptada(&r);
     let (_, r) = dar(&mut ana, "c9", orden::Cuerpo::ComprarAnimalCaravana(pb::OrdenComprarAnimalCaravana { caravana_id: caravana.1.clone(), carro_indice: 0, tipo_animal: s("buey") })).await;
-    aceptada(&r);
-    let (_, r) = dar(&mut ana, "c10", orden::Cuerpo::ReservarCaravana(pb::OrdenReservarCaravana { caravana_id: caravana.1.clone(), reservada: true })).await;
     aceptada(&r);
     let (_, r) = dar(&mut ana, "c11", orden::Cuerpo::CancelarCaravana(pb::OrdenCancelarCaravana { caravana_id: caravana.1 })).await;
     assert_eq!(rechazo(&r), "caravana.no_preparando", "solo se cancela una caravana que se está preparando");

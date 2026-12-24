@@ -291,7 +291,6 @@ Las **257 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `abandonar_epica` | `AbandonarEpica` | el Rey de la dueña o el Gobernador de la plaza, dentro | `dirigeAedas` (no exige residir); el Aeda vive en la plaza (`epica.no_vive_aqui`) y canta una épica (`epica.no_canta`) (6E) |
 | `abandonar_recinto` | `AbandonarRecinto` | el Gobernador de la plaza, residente y dentro | de la plaza |
 | `abrir_alijo` | `AbrirAlijo` | la cuenta del héroe | sin Facción o de una sin plazas, sin haberlo abierto, con su columna en el mapa a `radioPuerta` del alijo (6F) |
-| `aceptar_trueque` | `AceptarTrueque` | el Gobernador o el Tesorero de la plaza, residente y dentro | de la plaza B del acuerdo |
 | `activar_politica` | `ActivarPolitica` | el titular del cargo de la orden, residente y dentro | de la plaza; el cargo que nombra la orden (5E) |
 | `adoptar_tecnologia` | `AdoptarTecnologia` | la cuenta del héroe, Rey de la Facción | la Facción existe (`faccion.no_existe`); la tecnología del catálogo (`tecnologia.desconocida`); con capital (`tecnologia.sin_capital`), el Rey dentro de ella (`tecnologia.rey_fuera_de_la_capital`), no adoptada (`tecnologia.ya_adoptada`), aparecida (`tecnologia.no_aparecida`) y la tarifa de su Era en el almacén de la capital (`tecnologia.sin_tarifa`) (6C) |
 | `alternar_auto_construccion` | `AlternarAutoConstruccion` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza |
@@ -334,13 +333,10 @@ Las **257 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `mejorar_edificio_ahora` | `MejorarEdificio` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza |
 | `mejorar_recinto` | `MejorarRecinto` | el titular del cargo de la orden, residente y dentro | de la plaza |
 | `mover_en_cola` | `MoverEnCola` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza |
-| `proponer_trueque` | `ProponerTrueque` | el Gobernador o el Tesorero de la plaza, residente y dentro | de la plaza A |
 | `quitar_de_cola` | `QuitarDeCola` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza |
 | `cancelar_construccion` | `CancelarConstruccion` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza |
 | `asignar_buey` | `AsignarBuey` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza |
 | `elegir_receta` | `ElegirReceta` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza; desde el 2026-12-16 vale para todo taller de una receta y el campo `insumo` es el recurso producido (Economia_Construccion §6.4) |
-| `rechazar_trueque` | `RechazarTrueque` | el Gobernador o el Tesorero de la plaza, residente y dentro | de la plaza B del acuerdo |
-| `retirar_trueque` | `RetirarTrueque` | la cuenta del héroe | solo el héroe que lo propuso, aunque ya no tenga el cargo (`AcuerdoTrueque.propuesto_por_heroe_id`, contrato 0.64.0; 2026-12-12) |
 | `reparar_avanzada` | `RepararAvanzada` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre (o de la plaza que tiene ahora la zona de una ciudadela sin dueño) |
 | `reponer_carro_de_acarreo` | `ReponerCarro` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre |
 | `mejorar_carro_de_acarreo` | `MejorarCarro` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza madre |
@@ -365,7 +361,6 @@ Las **257 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `llevar_caravana_al_taller` | `LlevarCaravanaAlTaller` | un residente de la plaza, dentro o con su columna a la puerta | del origen; comercial y disponible (`caravana.no_disponible`) |
 | `terminar_caravana` | `TerminarCaravana` | un residente de la plaza, dentro o con su columna a la puerta | del origen; comercial y en el taller (`caravana.no_en_taller`), con al menos un carro con su animal (`caravana.sin_carro_con_animal`); queda disponible |
 | `preparar_caravana` | `PrepararCaravana` | un residente de la plaza, dentro o con su columna a la puerta | del origen de la caravana; el destino ha de ser una plaza de la misma Facción (`caravana.destino_de_otra_faccion`, desde el 2026-12-11) |
-| `reservar_caravana` | `ReservarCaravana` | un residente de la plaza, dentro o con su columna a la puerta | del origen de la caravana |
 | `renombrar_caravana` | `RenombrarCaravana` | un residente de la plaza, dentro o con su columna a la puerta | del origen de la caravana; el nombre se recorta y vacío la deja sin nombre; como mucho 32 caracteres (`caravana.nombre_largo`), sin mirar si otra se llama igual (2026-11-02) |
 
 **La columna**
@@ -376,8 +371,8 @@ Las **257 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `cargar_caravana` | `CargarCaravana` | un participante de la columna | la caravana adjunta (`caravana.no_esta_adjunta`), a la puerta (`radioPuerta`) de una plaza de su Facción (`caravana.plaza_ajena`); hasta lo que le cabe (`caravana.sin_capacidad`) |
 | `descargar_caravana` | `DescargarCaravana` | un participante de la columna | las mismas condiciones que la carga; hasta lo que lleva la caravana y lo que cabe en el almacén (`caravana.nada_que_mover`, `almacen.sin_sitio`) |
 | `comerciar_en_plaza` | `ComerciarEnPlaza` | el Líder de la columna | a la puerta de la plaza de la orden |
+| `comerciar_a_cambio` | `ComerciarACambio` | el Líder de la columna | a la puerta de la plaza de las órdenes |
 | `depositar_en_avanzada` | `DepositarEnAvanzada` | un participante de la columna | a la puerta de la avanzada operativa, o un participante de la cuenta dentro de ella con la columna (2026-11-07) |
-| `entregar_de_caravana` | `EntregarDeCaravana` | un participante de la columna | la caravana adjunta, a la puerta de la plaza B |
 | `entregar_en_obra` | `EntregarMateriales` | un participante de la columna | a la puerta de la obra del pueblo; ciudadano de la Facción de la obra |
 | `entregar_en_obra` | `EntregarMaterialesAAvanzada` | un participante de la columna | a la puerta de la obra de la avanzada; ciudadano de la Facción de la obra |
 | `estacionar_ejercito` | `Estacionar` | el Líder de la columna | como `marchar_a` |

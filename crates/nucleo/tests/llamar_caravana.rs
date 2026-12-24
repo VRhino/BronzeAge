@@ -167,7 +167,6 @@ fn caso_sobre(mut n: Nucleo, m: &M) -> Caso {
     k.gobernador = comun::gobernador_de_oficio(&mut k.n, "ana", a);
     k.caravana = k.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
     let c = k.caravana;
-    k.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
     k.ok("ana", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
     k.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: Animal::Buey });
     k.ok("ana", Comando::TerminarCaravana { caravana: c });
@@ -328,7 +327,6 @@ fn rechazos_de_llamar_a_casa() {
     assert_eq!(k.no("beto", Comando::LlamarCaravanaACasa { heroe: gobernador, caravana: c }), rechazos::NO_AUTORIZADO, "el héroe no es de su cuenta");
     k.avanzar(24 * HORA);
     let libre = k.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
-    k.ok("ana", Comando::ReservarCaravana { caravana: libre, reservada: true });
     assert_eq!(k.no("ana", Comando::LlamarCaravanaACasa { heroe: gobernador, caravana: libre }), rechazos::CARAVANA_YA_EN_CASA);
     k.ok("ana", Comando::AnadirCarro { caravana: libre, tipo: TipoCarro::Basico });
     k.ok("ana", Comando::AnadirAnimal { caravana: libre, carro: 0, animal: Animal::Buey });

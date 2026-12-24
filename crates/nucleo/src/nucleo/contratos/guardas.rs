@@ -148,13 +148,10 @@ impl Nucleo {
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
             | Comando::ActivarPolitica { .. }
-            | Comando::ProponerTrueque { .. }
-            | Comando::AceptarTrueque { .. }
-            | Comando::RechazarTrueque { .. }
-            | Comando::RetirarTrueque { .. }
             | Comando::ColocarOrdenMercado { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::ComerciarEnPlaza { .. }
+            | Comando::ComerciarACambio { .. }
             | Comando::CrearCaravana { .. }
             | Comando::AnadirCarro { .. }
             | Comando::AnadirAnimal { .. }
@@ -165,13 +162,11 @@ impl Nucleo {
             | Comando::DisolverCaravana { .. }
             | Comando::LlevarCaravanaAlTaller { .. }
             | Comando::TerminarCaravana { .. }
-            | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
             | Comando::CancelarCaravana { .. }
             | Comando::MoverCargaAparcada { .. }
             | Comando::EnviarCaravanaAlOrigen { .. }
-            | Comando::EntregarDeCaravana { .. }
             | Comando::DarRecursos { .. }
             | Comando::DarSuministro { .. }
             | Comando::ComprarEnCampamento { .. }

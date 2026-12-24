@@ -1050,10 +1050,7 @@ impl Sim<'_> {
         let Some(cupos) = self.n.cupos_de_flota(p) else { return };
         let mut carros_libres = (cupos.carros as usize).saturating_sub(flota.iter().map(|f| f.1).sum::<usize>());
         if flota.len() < 2.min(cupos.caravanas as usize) {
-            let r = self.suya(t, i, "CrearCaravana", Comando::CrearCaravana { asentamiento: p });
-            if let Some(&caravana) = r.creadas.first().filter(|_| r.aceptada()) {
-                self.suya(t, i, "ReservarCaravana", Comando::ReservarCaravana { caravana, reservada: true });
-            }
+            self.suya(t, i, "CrearCaravana", Comando::CrearCaravana { asentamiento: p });
         }
         for (caravana, carros, con_animal) in flota {
             if carros < 2 && carros_libres > 0 && self.suya(t, i, "AnadirCarro", Comando::AnadirCarro { caravana, tipo: TipoCarro::Basico }).aceptada() {

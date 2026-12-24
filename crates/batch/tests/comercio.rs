@@ -41,8 +41,8 @@ fn el_escenario_pequeno_produce_el_informe_completo() {
     let ids: std::collections::BTreeSet<_> = i.metricas.iter().map(|m| &m.id).collect();
     assert_eq!(ids.len(), i.metricas.len(), "ids repetidos");
     for id in [
-        "colocadas", "mercado_pct", "flota_pct", "trueques_propuestos", "trueques_cumplimiento_pct", "viajes_por_trueque", "caravanas_lanzadas", "caravanas_perdidas", "peajes_cobros", "rep_max_alcanzada", "red_aristas", "red_aceleracion", "merc_compras", "merc_cupo_madera_max",
-        "pueblos_marcados", "acarreo_perdido_pct", "inv_almacen", "inv_carga", "inv_trueque", "inv_sin_plan", "inv_cola", "inv_plaza_ociosa", "inv_minuto", "inv_fines", "inv_fracciones", "inv_registro", "inv_conservacion", "pared_total", "eventos", "us_por_evento_de_comercio", "determinismo", "determinismo_normal",
+        "colocadas", "mercado_pct", "flota_pct", "envios_dados", "envios_cumplimiento_pct", "viajes_por_envio", "caravanas_lanzadas", "caravanas_perdidas", "peajes_cobros", "rep_max_alcanzada", "red_aristas", "red_aceleracion", "merc_compras", "merc_cupo_madera_max",
+        "pueblos_marcados", "acarreo_perdido_pct", "inv_almacen", "inv_carga", "inv_sin_plan", "inv_cola", "inv_minuto", "inv_fines", "inv_fracciones", "inv_registro", "inv_conservacion", "pared_total", "eventos", "us_por_evento_de_comercio", "determinismo", "determinismo_normal",
     ] {
         assert!(i.metricas.iter().any(|m| m.id == id), "falta la métrica «{id}»");
     }
@@ -60,7 +60,7 @@ fn el_escenario_pequeno_produce_el_informe_completo() {
 fn los_invariantes_y_el_determinismo_se_cumplen() {
     let c = con_mundo!();
     let i = comercio(c, &pequeno());
-    for id in ["inv_almacen", "inv_carga", "inv_trueque", "inv_sin_plan", "inv_cola", "inv_plaza_ociosa", "inv_minuto", "inv_fines", "inv_fracciones", "inv_registro", "inv_conservacion", "determinismo", "determinismo_normal"] {
+    for id in ["inv_almacen", "inv_carga", "inv_sin_plan", "inv_cola", "inv_minuto", "inv_fines", "inv_fracciones", "inv_registro", "inv_conservacion", "determinismo", "determinismo_normal"] {
         let m = i.metricas.iter().find(|m| m.id == id).unwrap();
         assert_eq!(semaforo(m), Semaforo::Verde, "{id}: {:?}", m.medido);
     }
@@ -77,14 +77,14 @@ fn el_mismo_escenario_da_el_mismo_informe_y_otra_semilla_otro() {
 }
 
 #[test]
-fn con_comercio_hay_trueques_caravanas_y_pueblos_y_cuadran_las_cuentas() {
+fn con_comercio_hay_envios_caravanas_y_pueblos_y_cuadran_las_cuentas() {
     let c = con_mundo!();
     let i = comercio(c, &EscenarioComercio { plazas: 40, dias: 12, semilla: 42, verificar_determinismo: false, medir_coste: false });
-    assert!(medida(&i, "trueques_cumplidos") > 0.0, "ningún trueque en 12 días");
-    assert_eq!(medida(&i, "caravanas_lanzadas"), medida(&i, "caravanas_entregadas"), "toda caravana lanzada entrega");
+    assert!(medida(&i, "envios_cumplidos") > 0.0, "ningún envío en 12 días");
+    assert!(medida(&i, "caravanas_entregadas") > 0.0, "ninguna caravana entrega");
     assert!(medida(&i, "pueblos_completados") > 0.0 && medida(&i, "acarreo_viajes") > 0.0, "ningún pueblo con acarreo");
     assert!(medida(&i, "merc_compras") > 0.0 && medida(&i, "red_aristas") > 0.0);
-    for id in ["inv_almacen", "inv_carga", "inv_trueque", "inv_sin_plan", "inv_cola", "inv_plaza_ociosa", "inv_minuto", "inv_fines", "inv_fracciones", "inv_registro", "inv_conservacion"] {
+    for id in ["inv_almacen", "inv_carga", "inv_sin_plan", "inv_cola", "inv_minuto", "inv_fines", "inv_fracciones", "inv_registro", "inv_conservacion"] {
         assert_eq!(medida(&i, id), 0.0, "{id}");
     }
 }

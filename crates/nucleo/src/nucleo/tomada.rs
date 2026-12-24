@@ -1,10 +1,7 @@
 use super::mercado::id32;
 use super::*;
-use crate::estado_comercio::entidad_trueque;
 use asentamiento::edificio::Estado as EstadoEdificio;
-use comercio::evento::Evento as EventoComercio;
 use comercio::orden_mercado::EstadoOrden;
-use comercio::ruina::{cancelar_trueques, TruequeCancelado};
 
 impl Nucleo {
     pub(super) fn es_tomada(&self, plaza: u64) -> bool {
@@ -66,11 +63,6 @@ impl Nucleo {
         let activas: Vec<u64> = self.estado.comercio.libro.ordenes.iter().filter(|o| o.asentamiento == pid && o.estado == EstadoOrden::Activa).map(|o| o.id).collect();
         for orden in activas {
             self.cancelar_orden(t, orden);
-        }
-        for TruequeCancelado { acuerdo, socia } in cancelar_trueques(pid, &mut self.estado.comercio.acuerdos) {
-            self.tr.tocar(Clase::Acuerdo, acuerdo);
-            self.invalidar_comercio(entidad_trueque(acuerdo));
-            self.emitir_comercio(t, EventoComercio::TruequeCancelado { acuerdo, socia }, vec![socia as u64], &[]);
         }
         self.estado.combate.levantamientos.remove(&plaza);
         self.tr.tocar(Clase::Asentamiento, plaza);
@@ -256,7 +248,7 @@ pub(super) mod pruebas {
     }
 
     #[test]
-    fn al_quedar_tomada_se_cancelan_ordenes_de_mercado_y_trueques_sin_tocar_la_flota_y_se_anulan_politicas_y_plazos() {
+    fn al_quedar_tomada_se_cancelan_ordenes_de_mercado_sin_tocar_la_flota_y_se_anulan_politicas_y_plazos() {
         let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
         let admin = |id: &str, c: Comando| Peticion::nueva("admin", id, c).de_admin();
         for (i, plaza) in [a, b].into_iter().enumerate() {
@@ -264,11 +256,9 @@ pub(super) mod pruebas {
             assert!(n.aplicar_en(0, admin(&format!("m{i}"), Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Madera, cantidad: 100_000 })).aceptada());
         }
         let madera = n.estado.asentamientos[&a].economia.almacen.cantidad(Recurso::Madera);
-        let orden = n.aplicar_en(0, admin("orden", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Recurso::Madera, cantidad: 40_000, precio: None }));
+        let orden = n.aplicar_en(0, admin("orden", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Recurso::Madera, cantidad: 40_000, precio: None, a_cambio: false, duracion: None }));
         assert!(orden.aceptada(), "{orden:?}");
         assert_eq!(n.estado.asentamientos[&a].economia.almacen.cantidad(Recurso::Madera), madera - 40_000, "lo apartado sale del almacén");
-        let trueque = n.aplicar_en(0, admin("trueque", Comando::ProponerTrueque { a, b, lineas_a: vec![(Recurso::Madera, 1_000)], lineas_b: vec![(Recurso::Piedra, 1_000)] }));
-        assert!(trueque.aceptada(), "{trueque:?}");
         let caravana = n.aplicar_en(0, admin("caravana", Comando::CrearCaravana { asentamiento: a })).creadas[0];
         let flota = |n: &Nucleo| n.estado.comercio.flota_de(a).map(|k| (k.id, k.origen, k.estado)).collect::<Vec<_>>();
         let (flota_antes, v0) = (flota(&n), n.estado.version);
@@ -283,7 +273,6 @@ pub(super) mod pruebas {
         let eco = &n.estado.asentamientos[&a].economia;
         assert_eq!(eco.almacen.cantidad(Recurso::Madera), madera, "lo apartado vuelve");
         assert!(n.estado.comercio.libro.ordenes.iter().all(|o| o.estado != comercio::orden_mercado::EstadoOrden::Activa), "sin órdenes activas");
-        assert!(n.estado.comercio.acuerdos.iter().all(|x| x.estado != comercio::trueque::EstadoTrueque::Propuesto && x.estado != comercio::trueque::EstadoTrueque::Activo), "trueques fuera");
         assert_eq!(flota(&n), flota_antes, "la flota ni se mueve ni se destruye ({caravana})");
         assert!(eco.politicas.activas().is_empty() && eco.consumo_pausado.is_empty());
         assert_eq!(eco.politica_alimentaria, asentamiento::poblacion::PoliticaAlimentaria::Normal);

@@ -46,13 +46,6 @@ impl Nucleo {
         }
     }
 
-    pub fn dar_experiencia_de_heroe(&mut self, t: Instante, heroe: u64, ganada: Mil) {
-        let t = t.max(self.estado.ahora);
-        self.procesar_hasta(t);
-        self.experiencia_de_heroe(t, heroe, ganada);
-        self.cerrar_version(t, true);
-    }
-
     pub(super) fn experiencia_de_batalla_del_heroe(&mut self, t: Instante, heroe: u64, rival: Rival, victoria: bool, con_numeros: bool) {
         let m = &self.estado.reglas.economia.militar.militar;
         let ganada = match rival {

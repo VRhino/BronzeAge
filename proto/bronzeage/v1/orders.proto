@@ -38,10 +38,6 @@ message OrdenAbrirAlijo {
   string alijo_id = 1;
 }
 
-message OrdenAceptarTrueque {
-  string acuerdo_id = 1;
-}
-
 message OrdenActivarPolitica {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | tesorero | general | maestroObras
@@ -330,6 +326,16 @@ message OrdenColocarOrdenMercado {
   string recurso = 3;  // id de catálogo
   sint64 cantidad = 4;
   optional sint64 precio = 5;
+  bool a_cambio = 6;                       // solo compra: no aparta oro y se paga con lo que la plaza vende
+  optional int64 duracion_ms = 7;          // sin ella, 3 días; como máximo, 7
+}
+
+message OrdenComerciarACambio {
+  string heroe_id = 1;
+  string asentamiento_id = 2;
+  string orden_venta_id = 3;
+  string orden_compra_id = 4;
+  sint64 cantidad = 5;                     // de lo que vende la plaza
 }
 
 message OrdenComerciarEnPlaza {
@@ -533,12 +539,6 @@ message OrdenEntrarEnAsentamiento {
 message OrdenEntrarEnCampamento {
   string campamento_id = 1;
   string heroe_id = 2;
-}
-
-message OrdenEntregarDeCaravana {
-  string ejercito_id = 1;
-  string caravana_id = 2;
-  string acuerdo_id = 3;
 }
 
 message OrdenEntregarEnObra {
@@ -1127,21 +1127,6 @@ message OrdenProponerRelacion {
   optional sint64 tributo_cantidad = 5;
 }
 
-message OrdenProponerTrueque {
-  message LineasA {
-    string recurso = 1;  // id de catálogo
-    sint64 cantidad = 2;
-  }
-  message LineasB {
-    string recurso = 1;  // id de catálogo
-    sint64 cantidad = 2;
-  }
-  string asentamiento_a_id = 1;
-  repeated LineasA lineas_a = 2;
-  string asentamiento_b_id = 3;
-  repeated LineasB lineas_b = 4;
-}
-
 message OrdenQuitarDeCola {
   string asentamiento_id = 1;
   string cargo = 2;  // gobernador | maestroObras
@@ -1211,15 +1196,6 @@ message OrdenQuitarEscolta {
 
 message OrdenRebelionVasallo {
   string relacion_id = 1;
-}
-
-message OrdenRechazarTrueque {
-  string acuerdo_id = 1;
-}
-
-// La plaza que propuso un trueque lo retira mientras nadie lo ha aceptado (2026-12-12): quien podría proponerlo desde ella (Tesorero o Gobernador). Queda `retirado`.
-message OrdenRetirarTrueque {
-  string acuerdo_id = 1;
 }
 
 // «Recuperar» (Orden_Publico §8.4, 2026-12-13): un héroe de la Facción dueña, con su columna junto al pueblo o la atalaya OCUPADOS, lanza la lucha contra sus rebeldes (contexto
@@ -1338,11 +1314,6 @@ message OrdenRepostar {
 
 message OrdenRepostarEnCampamento {
   optional string campamento_id = 1;
-}
-
-message OrdenReservarCaravana {
-  string caravana_id = 1;
-  bool reservada = 2;
 }
 
 // Le cambia el nombre a una caravana comercial (2026-11-02): quien reside en su origen y está dentro. Se recorta; vacío, se queda sin nombre (se muestra su id). Como mucho
@@ -1658,7 +1629,6 @@ message Orden {
     OrdenAbandonarEpica abandonar_epica = 10;
     OrdenAbandonarRecinto abandonar_recinto = 11;
     OrdenAbrirAlijo abrir_alijo = 12;
-    OrdenAceptarTrueque aceptar_trueque = 13;
     OrdenActivarPolitica activar_politica = 14;
     OrdenAdjuntarCaravana adjuntar_caravana = 15;
     OrdenAdmitirOtrasFacciones admitir_otras_facciones = 16;
@@ -1715,7 +1685,6 @@ message Orden {
     OrdenEmpezarEpica empezar_epica = 67;
     OrdenEntrarEnAsentamiento entrar_en_asentamiento = 68;
     OrdenEntrarEnCampamento entrar_en_campamento = 69;
-    OrdenEntregarDeCaravana entregar_de_caravana = 70;
     OrdenEntregarEnObra entregar_en_obra = 71;
     OrdenEnviarCaravanaAlOrigen enviar_caravana_al_origen = 72;
     OrdenEstacionarEjercito estacionar_ejercito = 73;
@@ -1746,11 +1715,9 @@ message Orden {
     OrdenProponerFusion proponer_fusion = 99;
     OrdenProponerPaz proponer_paz = 100;
     OrdenProponerRelacion proponer_relacion = 101;
-    OrdenProponerTrueque proponer_trueque = 102;
     OrdenQuitarDeCola quitar_de_cola = 103;
     OrdenQuitarEscolta quitar_escolta = 104;
     OrdenRebelionVasallo rebelion_vasallo = 105;
-    OrdenRechazarTrueque rechazar_trueque = 106;
     OrdenReclamarCaravana reclamar_caravana = 107;
     OrdenReclutarEnCampamento reclutar_en_campamento = 108;
     OrdenReclutarTropa reclutar_tropa = 109;
@@ -1760,7 +1727,6 @@ message Orden {
     OrdenReponerCarroDeAcarreo reponer_carro_de_acarreo = 113;
     OrdenRepostar repostar = 115;
     OrdenRepostarEnCampamento repostar_en_campamento = 116;
-    OrdenReservarCaravana reservar_caravana = 117;
     OrdenResidirEnCampamento residir_en_campamento = 118;
     OrdenResponderAnexion responder_anexion = 119;
     OrdenResponderFusion responder_fusion = 120;
@@ -1884,7 +1850,6 @@ message Orden {
     OrdenTerminarOrdenMercenario terminar_orden_mercenario = 252;
     OrdenLlevarCaravanaAlTaller llevar_caravana_al_taller = 253;
     OrdenTerminarCaravana terminar_caravana = 254;
-    OrdenRetirarTrueque retirar_trueque = 255;
     OrdenRecuperarEstructura recuperar_estructura = 256;
     OrdenCelebrarFiesta celebrar_fiesta = 257;
     OrdenInvitarAGrupo invitar_a_grupo = 258;
@@ -1915,7 +1880,10 @@ message Orden {
     OrdenElegirFinDeCerco elegir_fin_de_cerco = 284;
     OrdenRepararBrecha reparar_brecha = 285;
     OrdenAmpliarAlmacenDeCerco ampliar_almacen_de_cerco = 286;
+    OrdenComerciarACambio comerciar_a_cambio = 298;
   }
+  reserved 13, 70, 102, 106, 117, 255;   // antes las órdenes del trueque: desde el 2026-12-23 se paga con órdenes del mercado (`comerciar_a_cambio`)
+  reserved "aceptar_trueque", "entregar_de_caravana", "proponer_trueque", "rechazar_trueque", "reservar_caravana", "retirar_trueque";
   reserved 146;
   reserved "aparcar_caravana";
   reserved 209;                          // antes `entregar_al_mercenario`: desde el 2026-12-03 el mercenario no tiene almacén personal

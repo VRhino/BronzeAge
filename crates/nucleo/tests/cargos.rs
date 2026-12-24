@@ -295,7 +295,7 @@ fn el_mercado_y_la_flota_se_mandan_tambien_con_la_columna_a_la_puerta_y_las_obra
     let t = e.n.ahora() + 9 * 3_600_000;
     e.n.avanzar_hasta(t);
     assert!(e.n.economia(plaza).unwrap().edificios.iter().any(|x| x.tipo == Tipo::Mercado && x.activo()), "el Mercado, activo");
-    let orden = Comando::ColocarOrdenMercado { asentamiento: plaza, venta: true, recurso: Recurso::Madera, cantidad: 1_000, precio: None };
+    let orden = Comando::ColocarOrdenMercado { asentamiento: plaza, venta: true, recurso: Recurso::Madera, cantidad: 1_000, precio: None, a_cambio: false, duracion: None };
     let obra = Comando::AnadirEdificio { asentamiento: plaza, tipo: Tipo::Vivienda };
 
     e.salir("bea", bea);
@@ -305,7 +305,7 @@ fn el_mercado_y_la_flota_se_mandan_tambien_con_la_columna_a_la_puerta_y_las_obra
     e.ok("ana", Comando::CancelarOrdenMercado { orden: id });
     e.ok("bea", Comando::CrearCaravana { asentamiento: plaza });
     assert_eq!(e.no("ana", obra.clone()), rechazos::NO_AUTORIZADO, "las obras, solo dentro");
-    assert_eq!(e.no("eli", Comando::ColocarOrdenMercado { asentamiento: plaza, venta: true, recurso: Recurso::Madera, cantidad: 1_000, precio: None }), rechazos::NO_AUTORIZADO, "sin el cargo, ni dentro");
+    assert_eq!(e.no("eli", Comando::ColocarOrdenMercado { asentamiento: plaza, venta: true, recurso: Recurso::Madera, cantidad: 1_000, precio: None, a_cambio: false, duracion: None }), rechazos::NO_AUTORIZADO, "sin el cargo, ni dentro");
     assert_eq!(e.no("cai", Comando::CrearCaravana { asentamiento: plaza }), rechazos::NO_AUTORIZADO, "de la Facción pero sin residir");
 
     let radio = e.n.estado().reglas.economia.militar.movimiento.radio_puerta;

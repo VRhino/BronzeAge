@@ -923,7 +923,6 @@ fn una_plaza_sin_defensores_con_soldados_cae_sin_combate_ni_tirada_y_sin_heridos
 impl Esc {
     fn caravana(&mut self, actor: &str, plaza: u64, carros: u32) -> u64 {
         let id = self.ok(actor, Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
-        self.ok(actor, Comando::ReservarCaravana { caravana: id, reservada: true });
         for k in 0..carros {
             self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
             self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });

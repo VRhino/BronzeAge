@@ -65,7 +65,6 @@ impl E {
         mc::ok(&mut self.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Cobre, cantidad: 100_000 });
         self.n.avanzar_hasta(self.n.ahora() + 11 * MIN);
         let k = mc::ok(&mut self.n, "admin", Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
-        mc::ok(&mut self.n, "admin", Comando::ReservarCaravana { caravana: k, reservada: true });
         mc::ok(&mut self.n, "admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
         mc::ok(&mut self.n, "admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
         k

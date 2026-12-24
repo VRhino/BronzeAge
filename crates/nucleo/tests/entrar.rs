@@ -279,7 +279,6 @@ impl Escenario {
         self.dar(plaza, Cobre, 100_000);
         self.dar(plaza, Madera, 100_000);
         let id = self.ok("ana", Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
-        self.ok("ana", Comando::ReservarCaravana { caravana: id, reservada: true });
         self.ok("ana", Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
         self.ok("ana", Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey });
         self.ok("ana", Comando::TerminarCaravana { caravana: id });

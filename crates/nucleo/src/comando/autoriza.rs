@@ -69,7 +69,6 @@ impl Comando {
                 | Comando::DisolverCaravana { .. }
                 | Comando::LlevarCaravanaAlTaller { .. }
                 | Comando::TerminarCaravana { .. }
-                | Comando::ReservarCaravana { .. }
                 | Comando::RenombrarCaravana { .. }
                 | Comando::PrepararCaravana { .. }
                 | Comando::CancelarCaravana { .. }
@@ -302,11 +301,7 @@ impl Comando {
             Comando::ActivarPolitica { .. } | Comando::ComprometerRecinto { .. } | Comando::MejorarRecinto { .. } | Comando::RepararBrecha { .. } => CargoDeLaOrden,
             Comando::SolicitarAscenso { .. } | Comando::AbandonarRecinto { .. } | Comando::ElegirTropaDeAvanzada { .. } | Comando::VetarJugador { .. } | Comando::CerrarAlmacenACiudadanos { .. } => Cargo(GOBERNADOR),
             Comando::CalibrarReserva { .. } => Cargo(TESORERO),
-            Comando::RetirarTrueque { .. } => CuentaDelHeroe,
-            Comando::ProponerTrueque { .. }
-            | Comando::AceptarTrueque { .. }
-            | Comando::RechazarTrueque { .. }
-            | Comando::ColocarOrdenMercado { .. }
+            Comando::ColocarOrdenMercado { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::AlternarReabastecerAliados { .. }
             | Comando::ConfigurarForja { .. }
@@ -327,7 +322,6 @@ impl Comando {
             | Comando::DisolverCaravana { .. }
             | Comando::LlevarCaravanaAlTaller { .. }
             | Comando::TerminarCaravana { .. }
-            | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
             | Comando::CancelarCaravana { .. } => ResidenteDentro,
@@ -345,10 +339,10 @@ impl Comando {
             | Comando::MarchaForzada { .. }
             | Comando::Fundar { .. }
             | Comando::ComerciarEnPlaza { .. }
+            | Comando::ComerciarACambio { .. }
             | Comando::AdjuntarCaravana { .. }
             | Comando::SoltarCaravana { .. } => LiderDeLaColumna,
-            Comando::EntregarDeCaravana { .. }
-            | Comando::EntregarMateriales { .. }
+            Comando::EntregarMateriales { .. }
             | Comando::EntregarMaterialesAAvanzada { .. }
             | Comando::DepositarEnAvanzada { .. }
             | Comando::DepositarEnCerco { .. }
@@ -365,7 +359,6 @@ impl Comando {
             Comando::ReclamarParcela { .. } => Parcela,
             Comando::AnadirEdificio { asentamiento, .. } => Edificio { plaza: *asentamiento },
             Comando::ComprometerRecinto { asentamiento, .. } => Recinto { plaza: *asentamiento },
-            Comando::ProponerTrueque { .. } => Acuerdo,
             Comando::ColocarOrdenMercado { .. } => OrdenMercado,
             Comando::CrearCaravana { .. } | Comando::ComprarCaravanaDeRefundacion { .. } | Comando::LanzarCaravanaFundacion { .. } => Caravana,
             Comando::MarcarPueblo { .. } | Comando::MarcarAldea { .. } => Pueblo,
@@ -444,8 +437,8 @@ impl Comando {
                 }
             }
             Comando::MarcharA { ejercito, .. } | Comando::Estacionar { ejercito } | Comando::MarchaForzada { ejercito, .. } | Comando::DarCaravanaFundacion { ejercito } | Comando::Fundar { ejercito } | Comando::DarSuministro { ejercito, .. } => i.ejercitos.push(*ejercito),
-            Comando::ComerciarEnPlaza { ejercito, .. } => i.ejercitos.push(*ejercito),
-            Comando::EntregarDeCaravana { ejercito, caravana, .. } | Comando::AdjuntarCaravana { caravana, ejercito } => {
+            Comando::ComerciarEnPlaza { ejercito, .. } | Comando::ComerciarACambio { ejercito, .. } => i.ejercitos.push(*ejercito),
+            Comando::AdjuntarCaravana { caravana, ejercito } => {
                 i.ejercitos.push(*ejercito);
                 i.caravanas.push(*caravana);
             }
@@ -561,7 +554,6 @@ impl Comando {
             | Comando::DisolverCaravana { caravana }
             | Comando::LlevarCaravanaAlTaller { caravana }
             | Comando::TerminarCaravana { caravana }
-            | Comando::ReservarCaravana { caravana, .. }
             | Comando::RenombrarCaravana { caravana, .. }
             | Comando::CancelarCaravana { caravana }
             | Comando::MoverCargaAparcada { caravana, .. }
@@ -580,7 +572,6 @@ impl Comando {
             }
             Comando::CancelarEncargo { caravana } | Comando::DetenerEncargo { caravana } => i.caravanas.push(*caravana),
             Comando::MoverCarro { de, a, .. } => i.caravanas.extend([*de, *a]),
-            Comando::ProponerTrueque { a, b, .. } => i.asentamientos.extend([*a, *b]),
             Comando::FijarNivelAsentamiento { asentamiento, .. }
             | Comando::AgrandarZona { asentamiento }
             | Comando::ReclamarParcela { asentamiento }
@@ -795,9 +786,6 @@ impl Comando {
             | Comando::FijarCatalogoMisiones { .. }
             | Comando::FijarMisionesUnicas { .. }
             | Comando::FijarNivelFaccion { .. }
-            | Comando::AceptarTrueque { .. }
-            | Comando::RechazarTrueque { .. }
-            | Comando::RetirarTrueque { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::CrearHeroe { .. }
             | Comando::FijarTecnologias { .. }
@@ -821,7 +809,7 @@ impl Comando {
             .flat_map(|(clase, ids)| ids.into_iter().map(move |id| (clase, id)))
             .collect();
         match self {
-            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } | Comando::RetirarTrueque { acuerdo } | Comando::EntregarDeCaravana { acuerdo, .. } => v.push((Clase::Acuerdo, *acuerdo)),
+            Comando::ComerciarACambio { venta, compra, .. } => v.extend([(Clase::OrdenMercado, *venta), (Clase::OrdenMercado, *compra)]),
             Comando::CancelarOrdenMercado { orden } | Comando::ComerciarEnPlaza { orden, .. } | Comando::TomarOrdenADistancia { orden, .. } => v.push((Clase::OrdenMercado, *orden)),
             Comando::ComprarEnCampamento { campamento, .. }
             | Comando::RepostarEnCampamento { campamento, .. }

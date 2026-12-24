@@ -7,27 +7,11 @@ pub use asentamiento::recurso::sumar;
 pub type AsentamientoId = u32;
 pub type FaccionId = u32;
 pub type CaravanaId = u64;
-pub type AcuerdoId = u64;
 pub type OrdenId = u64;
 pub type EscuadraId = u64;
 pub type HeroeId = u64;
 
 pub type Carga = BTreeMap<Recurso, Mil>;
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
-pub enum Lado {
-    A,
-    B,
-}
-
-impl Lado {
-    pub fn otro(self) -> Lado {
-        match self {
-            Lado::A => Lado::B,
-            Lado::B => Lado::A,
-        }
-    }
-}
 
 pub fn total(carga: &Carga) -> Mil {
     carga.values().fold(0, |s: Mil, &n| s.saturating_add(n))
@@ -58,6 +42,5 @@ mod pruebas {
         assert_eq!(de(&c, Recurso::Madera), 3_000);
         assert_eq!(de(&c, Recurso::Oro), 0);
         assert_eq!(c.keys().next(), Some(&Recurso::Madera), "orden determinista del enum");
-        assert_eq!(Lado::A.otro(), Lado::B);
     }
 }

@@ -176,9 +176,6 @@ impl Ctx<'_> {
     fn escuadras(&self, v: &[String]) -> R<Vec<u64>> {
         v.iter().map(|s| self.escuadra(s)).collect()
     }
-    fn acuerdo(&self, s: &str) -> R<u64> {
-        self.id(ids::parse_acuerdo, rechazos::TRUEQUE_DESCONOCIDO, s)
-    }
     fn orden_de_mercado(&self, s: &str) -> R<u64> {
         self.id(ids::parse_orden_de_mercado, rechazos::ORDEN_DESCONOCIDA, s)
     }
@@ -753,14 +750,6 @@ impl Ctx<'_> {
             Cuerpo::SolicitarAscenso(o) => Comando::SolicitarAscenso { asentamiento: self.plaza(&o.asentamiento_id)? },
             Cuerpo::ActivarPolitica(o) => Comando::ActivarPolitica { asentamiento: self.plaza(&o.asentamiento_id)?, politica: o.politica_id.clone(), cargo: self.cargo(&o.cargo)? },
 
-            Cuerpo::ProponerTrueque(o) => {
-                let lineas_a = o.lineas_a.iter().map(|l| Ok((self.recurso(&l.recurso)?, l.cantidad))).collect::<R<_>>()?;
-                let lineas_b = o.lineas_b.iter().map(|l| Ok((self.recurso(&l.recurso)?, l.cantidad))).collect::<R<_>>()?;
-                Comando::ProponerTrueque { a: self.plaza(&o.asentamiento_a_id)?, b: self.plaza(&o.asentamiento_b_id)?, lineas_a, lineas_b }
-            }
-            Cuerpo::AceptarTrueque(o) => Comando::AceptarTrueque { acuerdo: self.acuerdo(&o.acuerdo_id)? },
-            Cuerpo::RechazarTrueque(o) => Comando::RechazarTrueque { acuerdo: self.acuerdo(&o.acuerdo_id)? },
-            Cuerpo::RetirarTrueque(o) => Comando::RetirarTrueque { acuerdo: self.acuerdo(&o.acuerdo_id)? },
             Cuerpo::RecuperarEstructura(o) => {
                 use pb::orden_recuperar_estructura::Estructura;
                 let objetivo = match o.estructura.as_ref() {
@@ -777,10 +766,11 @@ impl Ctx<'_> {
                     "compra" => false,
                     otro => return self.forma(format!("tipo de orden de mercado desconocido: {otro}")),
                 };
-                Comando::ColocarOrdenMercado { asentamiento: self.plaza(&o.asentamiento_id)?, venta, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad, precio: o.precio }
+                Comando::ColocarOrdenMercado { asentamiento: self.plaza(&o.asentamiento_id)?, venta, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad, precio: o.precio, a_cambio: o.a_cambio, duracion: o.duracion_ms }
             }
             Cuerpo::CancelarOrdenMercado(o) => Comando::CancelarOrdenMercado { orden: self.orden_de_mercado(&o.orden_id)? },
             Cuerpo::ComerciarEnPlaza(o) => Comando::ComerciarEnPlaza { ejercito: self.columna(self.heroe(&o.heroe_id)?)?, orden: self.orden_de_mercado(&o.orden_id)?, cantidad: o.cantidad },
+            Cuerpo::ComerciarACambio(o) => Comando::ComerciarACambio { ejercito: self.columna(self.heroe(&o.heroe_id)?)?, venta: self.orden_de_mercado(&o.orden_venta_id)?, compra: self.orden_de_mercado(&o.orden_compra_id)?, cantidad: o.cantidad },
             Cuerpo::CrearCaravana(o) => Comando::CrearCaravana { asentamiento: self.plaza(&o.asentamiento_id)? },
             Cuerpo::AgregarCarroCaravana(o) => {
                 let tipo = match o.tipo_carro.as_str() {
@@ -808,7 +798,6 @@ impl Ctx<'_> {
             Cuerpo::DisolverCaravana(o) => Comando::DisolverCaravana { caravana: self.caravana(&o.caravana_id)? },
             Cuerpo::LlevarCaravanaAlTaller(o) => Comando::LlevarCaravanaAlTaller { caravana: self.caravana(&o.caravana_id)? },
             Cuerpo::TerminarCaravana(o) => Comando::TerminarCaravana { caravana: self.caravana(&o.caravana_id)? },
-            Cuerpo::ReservarCaravana(o) => Comando::ReservarCaravana { caravana: self.caravana(&o.caravana_id)?, reservada: o.reservada },
             Cuerpo::RenombrarCaravana(o) => Comando::RenombrarCaravana { caravana: self.caravana(&o.caravana_id)?, nombre: o.nombre.clone() },
             Cuerpo::PrepararCaravana(o) => {
                 let escolta = if o.escolta_escuadron_ids.is_empty() { None } else { Some((self.heroe(&o.heroe_id)?, self.escuadras(&o.escolta_escuadron_ids)?)) };
@@ -824,7 +813,6 @@ impl Ctx<'_> {
                 Comando::MoverCargaAparcada { caravana: self.caravana(&o.caravana_id)?, recurso: self.recurso(&o.recurso)?, cantidad: o.cantidad, cargar }
             }
             Cuerpo::EnviarCaravanaAlOrigen(o) => Comando::EnviarCaravanaAlOrigen { caravana: self.caravana(&o.caravana_id)? },
-            Cuerpo::EntregarDeCaravana(o) => Comando::EntregarDeCaravana { ejercito: self.ejercito(&o.ejercito_id)?, caravana: self.caravana(&o.caravana_id)?, acuerdo: self.acuerdo(&o.acuerdo_id)? },
             Cuerpo::AdjuntarCaravana(o) => Comando::AdjuntarCaravana { caravana: self.caravana(&o.caravana_id)?, ejercito: self.ejercito(&o.ejercito_id)? },
             Cuerpo::EncargarCaravana(o) => Comando::EncargarCaravana {
                 caravana: self.caravana(&o.caravana_id)?,
