@@ -70,6 +70,10 @@ message Faccion {
   string busca = 34;                     // la frase «qué buscan» del Rey; vacía sin ella. Público.
   repeated SolicitanteDeIngreso solicitudes = 35;
   repeated TratoDeHoy tratos_de_hoy = 36;
+  // Sin nadie conectado: cuándo pierden sus ciudades el próximo nivel. Solo en la Facción propia (`FACCION`) y en `ADMIN`.
+  optional int64 abandono_en_ms = 37;
+  // Rey fuera: cuándo pasa el trono. Solo en la Facción propia (`FACCION`) y en `ADMIN`.
+  optional int64 relevo_rey_en_ms = 38;
 }
 
 message SolicitanteDeIngreso {
@@ -778,6 +782,14 @@ message Asentamiento {
   optional string reconquista_faccion_id = 101;
   optional int64 reconquista_hasta_ms = 102;
   optional int64 arrasada_hasta_ms = 103;
+  // Tomada: cuándo cae en ruinas si nadie la retoma ni la conquista. Pública; ausente si no está tomada.
+  optional int64 ruina_en_ms = 105;
+  // Desde cuándo está abandonada (su Facción lleva 10 días sin nadie conectado): no empuja, no sujeta ni ve. Pública; ausente si no lo está.
+  optional int64 abandonada_desde_ms = 106;
+  // Los cargos cuyo titular está fuera, con cuándo se le releva. Interior y plaza propia.
+  repeated RelevoPendiente relevos = 107;
+  // Abandonada: cuándo pierde el próximo nivel; si es de nivel 1, cuándo cae en ruinas. Pública; ausente si no está abandonada.
+  optional int64 pierde_nivel_en_ms = 108;
   // Las decisiones tomadas (diseño 105). Interior, plaza propia, quien la cerca y `ADMIN`. Con la plaza tomada siguen, sin efecto.
   repeated DecisionDeCiudad decisiones = 109;
   // Las que su Gobernador puede tomar ya. Interior, plaza propia y `ADMIN`.
@@ -785,6 +797,11 @@ message Asentamiento {
   bool via_rapida = 111;                 // herramienta de administración; interior, plaza propia y `ADMIN`
   // Hasta dónde llega la ciudad sola, sin rivales, por cada nivel del 1 al alcanzado. Interior, plaza propia y `ADMIN`.
   repeated BaseDeNivel base_por_nivel = 120;
+}
+
+message RelevoPendiente {
+  string cargo = 1;                       // gobernador | tesorero | general | maestroObras | maestroCaravanas
+  int64 en_ms = 2;
 }
 
 // La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Orden_Publico §11): `id` es `banquete`, `festival` o `juegos`.
@@ -1770,10 +1787,10 @@ message EstadoTecnologia {
   // (`era_desde_ms` + el mínimo) y cuándo empieza por plazo aunque no los cumpla. Ausentes en la última Era. Públicos: no dicen si los logros están cumplidos.
   optional int64 era_minimo_hasta_ms = 8;
   optional int64 era_plazo_hasta_ms = 9;
-  // 2026-11-07 (umbrales por plaza, decisión del autor): N, las plazas vivas del mundo ahora, con las que se calcula el umbral de los logros con `porPlaza`
-  // (`porPlaza × max(N, 1)`), y las partes de los logros aún pendientes con su umbral de ahora, en el orden del catálogo y sin decir qué tecnología abren
-  // (la aleación del bronce son dos: cobre y estaño). Públicos, como los contadores. Un logro cumplido queda con el umbral con que se cumplió (`logros_cumplidos`).
-  uint32 plazas = 10;
+  // Las ciudades activas (con un residente conectado en los últimos 7 días) fijadas para la Era vigente, con las que se calculan sus umbrales por ciudad; ausente hasta que se fijan.
+  // `logros_pendientes`: las partes aún sin cumplir con su cifra vigente, en el orden del catálogo y sin decir qué tecnología abren; las de una Era sin cifra fijada no salen.
+  reserved 10;                           // antes `plazas`: las plazas vivas del mundo
+  optional uint32 ciudades_activas = 12;
   repeated LogroPendiente logros_pendientes = 11;
 }
 

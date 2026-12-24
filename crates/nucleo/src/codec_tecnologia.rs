@@ -8,7 +8,7 @@ use tecnologia::itinerantes::AedaItinerante;
 use tecnologia::{AedaResidente, Conjunto, Contador, Epica, EstadoTecnologia, Residentes, TecnologiasFaccion};
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoTecnologia) {
-    let EstadoTecnologia { era, era_desde, contadores, restos, logros, plazas_al_cumplir, plazas: _, primeros, cantadas, por_faccion } = e;
+    let EstadoTecnologia { era, era_desde, contadores, restos, logros, plazas_al_cumplir, ciudades, primeros, cantadas, por_faccion } = e;
     w.u8(*era);
     w.i64(*era_desde);
     contadores.iter().chain(restos).for_each(|&n| w.u64(n));
@@ -16,6 +16,8 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoTecnologia) {
     logros.iter().for_each(|&l| w.opt_i64(l));
     w.u64(plazas_al_cumplir.len() as u64);
     plazas_al_cumplir.iter().for_each(|&n| w.u32(n));
+    w.u64(ciudades.len() as u64);
+    ciudades.iter().for_each(|&n| w.opt_i64(n.map(i64::from)));
     w.u64(primeros.len() as u64);
     for p in primeros {
         w.bool(p.is_some());
@@ -40,6 +42,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoTecnologia, ErrorFormato> {
     }
     let logros = (0..r.cuenta()?).map(|_| r.opt_i64()).collect::<Result<Vec<_>, _>>()?;
     let plazas_al_cumplir = (0..r.cuenta()?).map(|_| r.u32()).collect::<Result<Vec<_>, _>>()?;
+    let ciudades = (0..r.cuenta()?).map(|_| Ok(r.opt_i64()?.and_then(|n| u32::try_from(n).ok()))).collect::<Result<Vec<_>, ErrorFormato>>()?;
     let mut primeros = Vec::new();
     for _ in 0..r.cuenta()? {
         primeros.push(if r.bool()? { Some(Primero { faccion: r.u32()?, en: r.i64()? }) } else { None });
@@ -50,7 +53,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoTecnologia, ErrorFormato> {
         let f = r.u32()?;
         por_faccion.insert(f, TecnologiasFaccion { aparecidas: Conjunto(r.u64()?), adoptadas: Conjunto(r.u64()?), reveladas: Conjunto(r.u64()?) });
     }
-    Ok(EstadoTecnologia { era, era_desde, contadores, restos, logros, plazas_al_cumplir, plazas: 0, primeros, cantadas, por_faccion })
+    Ok(EstadoTecnologia { era, era_desde, contadores, restos, logros, plazas_al_cumplir, ciudades, primeros, cantadas, por_faccion })
 }
 
 pub(crate) fn escribir_residentes(w: &mut Escritor, r: &Residentes, citas: &BTreeMap<u64, Instante>) {

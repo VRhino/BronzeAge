@@ -859,6 +859,8 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         tablon: tablon(n, crate::misiones::Dueno::Faccion(f)),
         puerta: x.admision.nombre().to_owned(),
         busca: x.busca.clone(),
+        abandono_en_ms: n.abandono_cae_en(f),
+        relevo_rey_en_ms: x.rey.and_then(|r| n.heroe(r)?.heroe.presencia.fuera_desde).map(|u| u + e.reglas.economia.politica.relevo_rey),
         es_bot: n.es_faccion_de_bots(f),
         cap_fundacion: Some(pb::CapFundacion { cap: cupos.cap, plazas: cupos.plazas, caravanas: cupos.caravanas }),
         cupos_de_nivel: cupos.niveles.into_iter().map(|(nivel, cupo, ocupadas)| pb::CupoDeNivel { nivel, cupo, ocupadas }).collect(),
@@ -934,7 +936,7 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
 }
 
 pub fn faccion_publica(n: &Nucleo, f: u32) -> pb::Faccion {
-    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], solicitudes: vec![], tratos_de_hoy: vec![], ..faccion(n, f) }
+    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], solicitudes: vec![], tratos_de_hoy: vec![], abandono_en_ms: None, relevo_rey_en_ms: None, ..faccion(n, f) }
 }
 
 pub fn tecnologias(n: &Nucleo, f: u32) -> pb::TecnologiasFaccion {
@@ -997,7 +999,7 @@ pub fn estado_tecnologia(n: &Nucleo, quien: Espectador) -> pb::EstadoTecnologia 
         logros_cumplidos,
         era_minimo_hasta_ms: t.fin_del_plazo(r).map(|_| t.era_desde + r.eras[t.era as usize].minimo),
         era_plazo_hasta_ms: t.fin_del_plazo(r),
-        plazas: t.plazas,
+        ciudades_activas: t.ciudades[usize::from(t.era)],
         logros_pendientes: t.umbrales_pendientes(r).map(|(c, umbral)| pb::LogroPendiente { contador: c.nombre().to_owned(), umbral: umbral as i64 }).collect(),
     }
 }
@@ -1379,7 +1381,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
     !marcado && n.heroe(h).is_some_and(|x| x.faccion == Some(f))
 }
 
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 50] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 51] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1421,6 +1423,7 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 50] = [
     "espacio_comercio_total",
     "espacio_comercio_oro_usado",
     "tomada",
+    "relevos",
     "retomada_hasta_ms",
     "empuje_hasta_ms",
     "levantamiento",
@@ -1490,6 +1493,7 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         contratos: i.contratos,
         estilo_epoca: i.estilo_epoca,
         tomada: i.tomada,
+        relevos: i.relevos,
         retomada_hasta_ms: i.retomada_hasta_ms,
         empuje_hasta_ms: i.empuje_hasta_ms,
         levantamiento: i.levantamiento,

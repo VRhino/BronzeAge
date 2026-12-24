@@ -569,6 +569,15 @@ Los bienes de la tarifa (no el oro) se multiplicaron por diez el 2026-12-12, par
 ```
 <!-- /parametros -->
 
+<!-- parametros:UMBRALES -->
+```json
+{
+  "ciudadActivaDias": 7,
+  "fijaLaPrimeraDias": 3
+}
+```
+<!-- /parametros -->
+
 <!-- parametros:TITULO_CAPITULO -->
 ```json
 {
@@ -664,7 +673,9 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "reinos_palaciales",
     "logro": {
       "contador": "plazasEnNivel.2",
-      "umbral": 12
+      "unaDeCada": 4,
+      "minimo": 2,
+      "maximo": 12
     },
     "hito": [
       {
@@ -682,7 +693,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "reinos_palaciales",
     "logro": {
       "contador": "batallas.libradas",
-      "umbral": 100
+      "porPlaza": 40
     },
     "hito": [
       {
@@ -710,7 +721,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "reinos_palaciales",
     "logro": {
       "contador": "batallas.campoAbierto",
-      "umbral": 69
+      "porPlaza": 3
     },
     "hito": [
       {
@@ -734,7 +745,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "reinos_palaciales",
     "logro": {
       "contador": "extraido.piedra",
-      "umbral": 11000000
+      "porPlaza": 150000
     },
     "hito": [
       {
@@ -752,7 +763,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "crisis_adaptacion",
     "logro": {
       "contador": "fabricado.equipoBronce",
-      "umbral": 5900
+      "porPlaza": 100
     },
     "hito": [
       {
@@ -771,7 +782,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "crisis_adaptacion",
     "logro": {
       "contador": "caravanas.destruidasOCapturadas",
-      "umbral": 11000
+      "porPlaza": 2
     },
     "hito": [
       {
@@ -790,7 +801,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "crisis_adaptacion",
     "logro": {
       "contador": "reclutados.escuadrones",
-      "umbral": 1200
+      "porPlaza": 20
     },
     "hito": [
       {
@@ -813,7 +824,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "crisis_adaptacion",
     "logro": {
       "contador": "asedios.resistidosEnCombate",
-      "umbral": 140
+      "porPlaza": 1
     },
     "hito": [
       {
@@ -828,7 +839,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "crisis_adaptacion",
     "logro": {
       "contador": "reclutados.arqueros",
-      "umbral": 350
+      "porPlaza": 20
     },
     "hito": [
       {
@@ -856,7 +867,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "crisis_adaptacion",
     "logro": {
       "contador": "reclutados.caballeria",
-      "umbral": 1800
+      "porPlaza": 40
     },
     "hito": [
       {
@@ -889,7 +900,9 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "polis_imperios",
     "logro": {
       "contador": "plazasEnNivel.3",
-      "umbral": 12
+      "unaDeCada": 4,
+      "minimo": 2,
+      "maximo": 12
     },
     "hito": [
       {
@@ -904,7 +917,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "polis_imperios",
     "logro": {
       "contador": "asedios.resistidosConResidentes",
-      "umbral": 158
+      "porPlaza": 1.5
     },
     "hito": [
       {
@@ -923,7 +936,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "polis_imperios",
     "logro": {
       "contador": "batallas.conHoplitas",
-      "umbral": 10
+      "porPlaza": 3
     },
     "hito": [
       {
@@ -942,7 +955,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "polis_imperios",
     "logro": {
       "contador": "reclutados.escaramuzadores_jabalina",
-      "umbral": 1240
+      "porPlaza": 20
     },
     "hito": [
       {
@@ -962,7 +975,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "polis_imperios",
     "logro": {
       "contador": "reclutados.arqueros_compuesto",
-      "umbral": 120
+      "porPlaza": 10
     },
     "hito": [
       {
@@ -981,7 +994,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "polis_imperios",
     "logro": {
       "contador": "extraido.hierro",
-      "umbral": 1380000
+      "porPlaza": 20000
     },
     "hito": [
       {
@@ -1004,7 +1017,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "polis_imperios",
     "logro": {
       "contador": "fabricado.armaduraBronce",
-      "umbral": 200
+      "porPlaza": 20
     },
     "hito": [
       {
@@ -1023,7 +1036,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "polis_imperios",
     "logro": {
       "contador": "reclutados.jinetes_asirios",
-      "umbral": 1700
+      "porPlaza": 40
     },
     "hito": [
       {
@@ -1046,7 +1059,7 @@ Cada entrada: `era`, `deArranque?`, `logro {contador, umbral | porPlaza, ademas?
     "era": "polis_imperios",
     "logro": {
       "contador": "asedios.contraMurallaCompleta",
-      "umbral": 10
+      "porPlaza": 0.5
     },
     "hito": [
       {

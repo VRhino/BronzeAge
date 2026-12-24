@@ -10,10 +10,10 @@ use vision::{Donde, Movil, Muestra, Observador, Vision};
 
 pub const BANDERA_AEDAS: u32 = u32::MAX - 1;
 
-pub(crate) fn ojos_de_plaza<'a>(vision: &'a ReglasVision, nodos: &'a [NodoMapa], a: &'a Asentamiento) -> impl Iterator<Item = (Sitio, Punto, Mil)> + 'a {
+pub(crate) fn ojos_de_plaza<'a>(vision: &'a ReglasVision, nodos: &'a [NodoMapa], a: &'a Asentamiento, funciona: bool) -> impl Iterator<Item = (Sitio, Punto, Mil)> + 'a {
     let pueblos = a.economia.pueblos.iter().filter(|p| p.funciona()).filter_map(move |p| Some((Sitio::Pueblo(p.id), posicion_de_pueblo(nodos, p)?, vision.pueblo)));
     let avanzadas = a.economia.avanzadas.iter().filter(|x| x.funciona()).map(move |x| (Sitio::Avanzada(x.id), x.posicion, vision.avanzada[x.etapa.indice()]));
-    std::iter::once((Sitio::Plaza(a.id), a.posicion, vision.ciudad)).chain(pueblos).chain(avanzadas).filter(move |_| a.economia.tomada.is_none())
+    std::iter::once((Sitio::Plaza(a.id), a.posicion, vision.ciudad)).chain(pueblos).chain(avanzadas).filter(move |_| funciona)
 }
 
 #[derive(Clone)]
@@ -62,7 +62,7 @@ impl GeneradorDeEventos for GeneradorVision {
             moviles.push(Movil::new(e.id, e.bandera(), donde));
         }
         for a in estado.asentamientos.values() {
-            let mira = ojos_de_plaza(&estado.reglas.economia.militar.vision, cx.nodos, a);
+            let mira = ojos_de_plaza(&estado.reglas.economia.militar.vision, cx.nodos, a, estado.ausencia.funciona(a));
             ojos.extend(mira.map(|(s, p, radio)| Observador { ve_grandes: !matches!(s, Sitio::Pueblo(_)), ..Observador::fijo(a.faccion, p, radio) }));
         }
         ojos.extend(estado.memoria.miradas.iter().filter(|m| m.activa(t)).map(|m| Observador::fijo(m.faccion, m.centro, m.radio)));

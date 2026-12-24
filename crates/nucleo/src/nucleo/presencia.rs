@@ -24,5 +24,6 @@ impl Nucleo {
         } else {
             self.parar_medalla(t, heroe);
         }
+        self.ausencia_al_cambiar_de_presencia(t, heroe, dentro);
     }
 }

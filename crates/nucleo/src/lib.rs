@@ -16,6 +16,7 @@ mod codec_politica;
 mod codec_tecnologia;
 mod comando;
 mod estado;
+mod estado_ausencia;
 mod estado_batallas;
 mod estado_cercos;
 mod estado_combate;

@@ -178,6 +178,12 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.puerta_cerrada_a = n.puerta_cerrada_a(id).unwrap_or_default().iter().map(|g| grupo_de_puerta(g) as i32).collect();
     p.vetados_ids = a.puerta.vetados.iter().map(|&h| ids::heroe(h)).collect();
     p.cargos = Some(cargos(&a.cargos));
+    let plazo = e.reglas.economia.politica.relevo_cargos;
+    p.relevos = politica::tipos::CARGOS
+        .into_iter()
+        .filter_map(|c| Some((c, n.heroe(a.cargos.titular(c)?)?.heroe.presencia.fuera_desde?)))
+        .map(|(c, u)| pb::RelevoPendiente { cargo: c.clave().to_owned(), en_ms: u + plazo })
+        .collect();
     p.fundadores_ids = a.fundadores.iter().map(|&h| ids::heroe(h)).collect();
     p.permite_reabastecer_aliados = a.permite_reabastecer_aliados;
     p.almacen_cerrado_a_ciudadanos = a.almacen_cerrado_a_ciudadanos;
