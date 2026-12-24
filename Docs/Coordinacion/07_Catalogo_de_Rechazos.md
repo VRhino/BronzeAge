@@ -37,6 +37,18 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `parcela.sin_libres` | `PARCELA_SIN_LIBRES` | — |
 | `parcela.no_es_tuya` | `PARCELA_AJENA` | — |
 
+Los motivos de un sitio que no vale para fundar no tienen constante propia: salen de `territorio::fundacion::Motivo::codigo` y llegan en el rechazo de la fundación:
+- `fundacion.fuera_del_mapa`: El punto cae fuera del mapa.
+- `fundacion.sobre_agua`: El punto es agua.
+- `fundacion.no_transitable`: La celda no es transitable.
+- `fundacion.pendiente`: La pendiente es demasiada.
+- `fundacion.bosque_denso`: Bosque denso.
+- `fundacion.junto_al_rio`: Tan cerca del río que la ciudad quedaría dentro del cauce.
+- `fundacion.dentro_de_zona`: El punto es tierra de una Facción, o está demasiado cerca de algo construido por otra o de unas ruinas.
+- `fundacion.cerca_de_plaza`: A menos de `FUNDACION.separacionPlazas` de otra plaza.
+- `fundacion.cerca_de_campamento`: A menos de `MERCENARIOS.radioExclusionFundar` de un campamento de mercenarios.
+- `fundacion.cerca_de_nodo`: A menos de `FUNDACION.distanciaMinimaANodo` de un nodo de recurso.
+
 ### Obras (`ErrorObra` del crate `asentamiento`)
 
 | Código | Constante | Qué dice |
@@ -116,7 +128,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `ascenso.sin_cupo_de_faccion` | `ASCENSO_SIN_CUPO_DE_FACCION` | — |
 | `ascenso.recursos_insuficientes` | `ASCENSO_RECURSOS_INSUFICIENTES` | — |
 
-### Políticas (`ErrorPolitica`)
+### Decisiones de la ciudad (`ErrorDecision`; `elegir_decision`, Economia_Construccion)
 
 | Código | Constante | Qué dice |
 |---|---|---|
@@ -236,7 +248,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `pueblo.carro_de_viaje` | `PUEBLO_CARRO_DE_VIAJE` | Mejorar el carro de acarreo: el carro no está parado en su pueblo. |
 | `pueblo.fertilidad_insuficiente` | `PUEBLO_FERTILIDAD_INSUFICIENTE` | Aldea agrícola (§14.2): el punto no llega a la fertilidad mínima. |
 | `pueblo.demasiado_cerca` | `PUEBLO_DEMASIADO_CERCA` | Aldea agrícola: el punto está a menos de `separacionAPlaza` (15 u) del centro de una plaza o a menos de `separacionAPueblo` (7,5 u) de otro pueblo. |
-| `pueblo.fuera_de_su_anillo` | `PUEBLO_FUERA_DE_SU_ANILLO` | Aldea agrícola: el punto no cae en el anillo de la zona que toca a la siguiente aldea de la plaza (2026-11-01). |
+| `pueblo.fuera_de_su_anillo` | `PUEBLO_FUERA_DE_SU_ANILLO` | Aldea agrícola: el punto no cae en la tierra que la ciudad gana en el nivel que toca a la siguiente aldea de la plaza (2026-12-24; el mensaje dice el nivel). |
 | `pueblo.nivel_maximo` | `PUEBLO_NIVEL_MAXIMO` | — |
 | `pueblo.mejora_en_curso` | `PUEBLO_MEJORA_EN_CURSO` | — |
 | `pueblo.sin_obra` | `PUEBLO_SIN_OBRA` | `cancelarObra` sobre un pueblo activo sin subida de nivel marcada (2026-11-19). |
@@ -263,8 +275,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `avanzada.nivel_insuficiente` | `AVANZADA_NIVEL_INSUFICIENTE` | — |
 | `avanzada.sin_cupo` | `AVANZADA_SIN_CUPO` | — |
 | `avanzada.fuera_de_la_zona` | `AVANZADA_FUERA_DE_LA_ZONA` | — |
-| `avanzada.fuera_de_la_base` | `AVANZADA_FUERA_DE_LA_BASE` | El sitio queda más allá de donde llegaría la base de la ciudad sin rivales (aún no se emite). |
-| `avanzada.cerca_de_lo_ajeno` | `AVANZADA_CERCA_DE_LO_AJENO` | El sitio está demasiado cerca de algo construido por otra Facción (aún no se emite). |
+| `avanzada.fuera_de_la_base` | `AVANZADA_FUERA_DE_LA_BASE` | El sitio queda más allá de donde llegaría la base actual de la ciudad sin rivales, al techo de su nivel. |
+| `avanzada.cerca_de_lo_ajeno` | `AVANZADA_CERCA_DE_LO_AJENO` | El sitio está a menos de `ZONA_INFLUENCIA.separacionAjena` (8 u) de algo construido por otra Facción, terminado o no, ruinas incluidas. |
 | `avanzada.dentro_del_asentamiento` | `AVANZADA_DENTRO_DEL_ASENTAMIENTO` | El sitio está a menos de `AVANZADAS.distanciaALaMadre` (15 u) del centro de la plaza madre. |
 | `avanzada.pisa_otro_elemento` | `AVANZADA_PISA_OTRO_ELEMENTO` | El sitio pisa otra avanzada, un pueblo, una aldea o un campamento (con los radios de `TAMANOS_MAPA`; la avanzada reserva el de la ciudadela). |
 | `avanzada.nada_que_cancelar` | `AVANZADA_NADA_QUE_CANCELAR` | No hay una mejora ni una reparación que cancelar. |
@@ -848,7 +860,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mision.almacen_lleno` | `MISION_ALMACEN_LLENO` | Los recursos o el oro de la recompensa no caben enteros en el almacén de la plaza o de la capital: se reclaman cuando haya sitio. |
 | `mision.sin_capital` | `MISION_SIN_CAPITAL` | La recompensa lleva recursos u oro para una Facción que no tiene plazas: no hay capital donde dejarlos. |
 
-### Las misiones recurrentes y el tablón (mecánica 55; Misiones_Recurrentes §3, §4 y §6)
+### El catálogo de misiones y el tablón de encargos (Misiones §4; Participacion)
 
 | Código | Constante | Qué dice |
 |---|---|---|
@@ -857,7 +869,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mision.unicas_cambia_de_dueno` | `MISION_UNICAS_CAMBIA_DE_DUENO` | `fijar_misiones_unicas`: una misión existente cambia de dueño (héroe, plaza o Facción). |
 | `tablon.desconocido` | `TABLON_DESCONOCIDO` | El dueño no tiene tablón de encargos. |
 
-### Los encargos del tablón (Encargos_Y_Participacion)
+### Los encargos del tablón (Participacion)
 
 | Código | Constante | Cuándo |
 |---|---|---|
@@ -919,7 +931,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `cerco.sin_eleccion` | `CERCO_SIN_ELECCION` | El cerco no tiene ninguna elección pendiente. |
 | `cerco.no_eliges_tu` | `CERCO_NO_ELIGES_TU` | Elige el Rey de la Facción atacante o, si no está conectado, el Líder que plantó el cerco. |
 | `cerco.vasallaje_imposible` | `CERCO_VASALLAJE_IMPOSIBLE` | La Facción vencida ya es vasalla de otra: no se ofrece hacerla vasalla. |
-| `cerco.no_es_la_capital` | `CERCO_NO_ES_LA_CAPITAL` | Hacer vasalla a una Facción pide ganar el asalto a su capital; con otra ciudad solo se queda o se saquea. |
+| `cerco.no_es_la_capital` | `CERCO_NO_ES_LA_CAPITAL` | Hacer vasalla a una Facción pide ganar el asalto a su capital; con otra ciudad solo se queda o se arrasa. |
 | `cerco.tributo_excesivo` | `CERCO_TRIBUTO_EXCESIVO` | El tributo pasa del 10 % de lo que producen al minuto las ciudades de la vasalla de ese recurso. |
 | `cerco.brecha_desconocida` | `CERCO_BRECHA_DESCONOCIDA` | La ciudad no tiene abierta esa brecha. |
 | `cerco.brecha_en_obra` | `CERCO_BRECHA_EN_OBRA` | La brecha ya se está reparando. |

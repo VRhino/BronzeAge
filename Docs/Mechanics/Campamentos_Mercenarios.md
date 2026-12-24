@@ -58,6 +58,7 @@ ellas (§3) y el lugar donde se describe lo que aún no tenía documento: la **p
 | **Repostar** víveres gratis (cualquiera) | `Comercio_Caravanas.md` §9.2b |
 | **Mercado** (qué vende, comprar, reponer), almacén personal | `Comercio_Caravanas.md` §9 (a la puerta, pagar con el carro de la columna es solo de su **Líder**, también al reclutar y al firmar: `columna.solo_el_lider`, desde el 2026-11-29) |
 | **Refundar** (fondo, aportar, comprar la caravana) | `Fundacion_Y_Refundacion.md` §9 |
+| **Tablón de quien llega**: las Facciones que buscan gente y los tres encargos de una sola vez (Implementado en Rust, 2026-12-24, rediseño del 23-12; `CampamentoMercenarios.facciones_que_buscan` y `encargos`) | [`Misiones.md`](Misiones.md) §6.2 |
 | **Tecnología propia** del campamento (cuándo desbloquea cada una) | [`Tecnologia_Aedas.md`](Tecnologia_Aedas.md) |
 | **Aedas**, taberna e intel (Miradas, Informes) | `Tecnologia_Aedas.md`; [`Niebla_De_Guerra.md`](Niebla_De_Guerra.md) (de visita se paga con el carro de la columna, que solo usa su Líder: `columna.solo_el_lider`, desde el 2026-11-29) |
 | **Protección** (a `radioProteccion` nadie inicia un combate) | [`Combate.md`](Combate.md) §2 |

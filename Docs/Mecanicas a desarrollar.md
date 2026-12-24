@@ -33,19 +33,10 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 81 | GUERRA | Lo que queda junto al cerco: ciudades fundables de 1 a 10, arrasar pueblos y avanzadas, y clientes, bots y Conquest. Sección «81» | cerco en el motor desde el 2026-12-22 (`Mechanics/Cerco.md`) |
 | 82 | MERCENARIOS / CLIENTES | Séquito, lo que queda fuera del motor (el motor se implementó el 2026-12-02 y la conducta del mercenario, el 2026-12-03, entrada 85: Doc 7.8 y `Mechanics/Mercenarios_Por_Contrato.md`): las órdenes tácticas al Séquito en la batalla de Conquest y las pantallas del Séquito y de los permanentes en el cliente y en Unity. Sección «82» | el motor guarda el Séquito, el Mando, la cesión, la lealtad y lo fijado del equipo, da los permisos y mueve a los mercenarios; faltan Conquest y pantallas |
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
-| 88 | TECNOLOGÍA | Umbral por plaza distinto para cada tecnología (punto 2 del playtest del 2026-12-07): diseñado en la entrada 100. Sección «88» | `porPlaza × N` con todas las plazas vivas |
+| 88 | TECNOLOGÍA / CLIENTES | Que BotsBrain y el AdminClient sepan que renombrar una plaza o un pueblo es del Gobernador (playtest del 2026-12-07). Sección «88» | el umbral por ciudad activa está en el motor desde el 2026-12-24 (`Mechanics/Tecnologia_Aedas.md`) |
+| 108 | CLIENTES / BOTS / CONQUEST / SERVIDOR | El rediseño del 2026-12-23 (implementado en el motor el 2026-12-24), lo que queda fuera de él. Sección «108» | motor y documentos hechos; faltan clientes, bots, Conquest y la medición del servidor |
 | 93 | SOCIAL / CLIENTES | Grupos, amigos y chat (2026-12-16, implementado en `Mechanics/Grupos_Y_Chat.md`), lo que queda fuera del motor: el cliente de jugador, Conquest, el AdminClient, BotsBrain y la moderación. Sección «93» | el motor lo tiene todo; faltan los clientes y la moderación |
 | 24 | SERVIDOR | Final de temporada (ciclo de 12 meses, Maravilla y legado). **Hay que diseñarlo** después de la prueba del cerco (decisión del autor, 2026-12-23). Sección «24» | solo el edificio Maravilla: terminarla no cierra la partida |
-| 98 | GUERRA | El cerco, segunda parte (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md`): arrasar en vez de saquear, reconquista, espera sin tope en el turno, tablón del cerco con clasificación y ataques a jugadores sin guerra. Sección «98» | el cerco acaba en quedársela, saquearla o vasalla; toda agresión entre Facciones exige guerra o la declara |
-| 99 | MUNDO | Fronteras según el terreno y visión desde lo construido (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Fronteras_Y_Vision.md`). Sección «99» | zonas de influencia por plaza y visión de toda la zona |
-| 100 | TECNOLOGÍA | Umbrales por ciudad activa, fijados al empezar cada Era (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Umbrales_De_Tecnologia.md`). Sección «100» | 23 umbrales con cifra fija y 14 por plaza viva, que suben con cada fundación |
-| 101 | ASENTAMIENTO | Ciudad abandonada y relevo de cargos (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Ciudad_Abandonada_Y_Relevo.md`). Sección «101» | ninguna ciudad sin nadie llega a ruinas; el cargo de quien no vuelve se queda ocupado |
-| 102 | FACCIÓN | Rangos de Facción (Rey, Embajador, Miembro y Recluta) y puerta abierta (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Rangos_Y_Puerta_Abierta.md`). Sección «102» | solo el Rey acepta gente; cualquier ciudadano vacía el almacén o empieza una guerra |
-| 103 | SOCIAL | Encargos que cuelgan los cargos, con cupo de medallas y planos por ciudad; Participación por guarnición y crónica de la semana (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Encargos_Y_Participacion.md`). Sección «103» | tablón automático de misiones diarias y semanales |
-| 104 | HÉROE | Experiencia del héroe según el rival y medallas que duran dos horas (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Experiencia_Y_Medallas.md`). Sección «104» | 4 al ganar y 2 al perder contra cualquiera; la medalla da un porcentaje del nivel |
-| 105 | ASENTAMIENTO | Decisiones permanentes de la ciudad, una por nivel, en vez de políticas (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Decisiones_De_La_Ciudad.md`). Sección «105» | 13 políticas de 150 minutos que renuevan los cargos |
-| 106 | COMERCIO | Pagar una orden de venta con lo que pide una de compra, y fuera el trueque (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Pagar_Con_Ordenes.md`). Sección «106» | órdenes de 200 minutos pagadas en oro y trueques aparte |
-| 107 | JUGADOR | Tutorial con dos caminos, unirse o fundar, y tablón del campamento de mercenarios (diseño del 2026-12-23; `Docs/Disenos_Por_Implementar/Tutorial_Elige_Casa.md`). Sección «107» | cadena H14 a H19, que solo enseña a fundar |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
 | — | DUDAS | Ninguna sin decisión desde el 2026-10-27 (sección «Dudas abiertas»: las `// DUDA:` que quedan en el código) | — |
 | — | FASE 7 | Todo lo que se dejó para los bots reales y la fase 7 (sección «Para la fase 7») | — |
@@ -69,6 +60,7 @@ Roadmap.
 
 **Se diseña después de la prueba del cerco** (decisión del autor, 2026-12-23). Lo que hay que decidir:
 
+- Qué le pasa a la Maravilla si se arrasa la ciudad que la tiene.
 - Cuándo acaba la partida y qué la cierra. Hoy terminar la Maravilla no cierra nada.
 - Cómo se anuncia el final con tiempo, para que ordene lo anterior: alianzas, ciudades que tomar, cuándo pelear.
 - Qué gana la Facción que vence y qué conserva cada jugador en la partida siguiente.
@@ -146,7 +138,7 @@ Todo lo que se ha ido dejando «para la fase 7» (bots en Rust y admin web, `Con
 | Nivel 3 en el batch de población (ninguna plaza llega) | Pide Mercados, Barracón y Galería a mano y cupo de Facción | C1, `Calibracion_Sistema4_Decisiones.md`; `poblacion.json` |
 | Cifras de la empalizada (madera, piedra, puertas, minutos por celda, upkeep) | Se mantienen hasta medir con bots que compitan por la madera y con asedios; la empalizada temprana (M1) ya se arregló con `LAYOUT_VERSION` 5; falta medir la piedra (nivel 3) y la reparación tras una conquista | Murallas M2, `poblacion.json`; balancear «Murallas»; fila «Murallas» de Paridad |
 | Ganado (Corral en el 12-13 % de las plazas) | Se deja y se mide con comercio | P5 del batch de población, `poblacion.json` |
-| Reputación concentrada (una Facción a 99,7) | Esperar a bots que incumplan trueques | C1b, `comercio.json`; balancear §32 |
+| Reputación concentrada (una Facción a 99,7) | Esperar a bots reales (el trueque ya no existe) | C1b, `comercio.json`; balancear §32 |
 | Salto de la reputación mediana con la economía entera (5,45 → 34,1) | Se investiga con C1b | EE-7, `Calibracion_Sistema4_Decisiones.md`; balancear §32 |
 | Reputación que no sube en el batch político (mediana 0) | Con EE-7 y C1b | P6, `politica.json`; `Politica_Tecnologia_Decisiones.md`; balancear §32 |
 | Comisión acuñada contra el oro lleno (0,44 % del valor) | Se deja (se pierde); medir con bots con sumideros de oro (taberna, tropas, obras) | C7, `comercio.json`; `Calibracion_Sistema4_Decisiones.md` |
@@ -315,7 +307,7 @@ Unos 8 KB el recorte de la pequeña y 11 KB la grande. Sin paquete de relieve, e
 De aquella propuesta quedan aquí, sin cerrar, las dos piezas que el cerco no toca:
 
 - **Ciudades fundables de 1 a 10.** El nivel de Facción daría tantas ciudades fundables como su número (hoy `CAP_FUNDACION_POR_NIVEL` es `[1,2,3,3,4,5,5,6,6,7]`), con los cupos de nivel 2 a 5 (`CUPO_NIVEL_ASENTAMIENTO`) recalibrados. Conquistar no tiene límite fijo ni da miembros o capacidad de fundación, y perder ciudades no quita plazas de miembro (establecido por el autor). El máximo de miembros por nivel ya está hecho (2026-12-02). Falta decidir cómo cuenta la capacidad de fundación al perder, transferir o recuperar una ciudad.
-- **Arrasar pueblos, aldeas y avanzadas.** Hoy un pueblo o una aldea solo se saquean y la ciudadela queda en ruinas sin destruirse (`Combate.md` §7.3 y §7.4). La propuesta deja arrasarlos en la guerra abierta; las ciudades se arrasan solo con un cerco (decisión del autor del 2026-12-23, que cambia la de entonces; entrada 98).
+- **Arrasar pueblos, aldeas y avanzadas.** Hoy un pueblo o una aldea solo se saquean y la ciudadela queda en ruinas sin destruirse (`Combate.md` §7.3 y §7.4). La propuesta deja arrasarlos en la guerra abierta; las ciudades se arrasan solo con un cerco (decisión del autor del 2026-12-23, que cambia la de entonces).
 
 Del cerco, lo que queda fuera del motor:
 
@@ -326,6 +318,13 @@ Del cerco, lo que queda fuera del motor:
 - **BotsBrain.** Hoy asedia con `atacar` contra una plaza, que ya no existe: tiene que plantar cercos (con carros que traigan su coste), alimentarlos (y ampliar su almacén), presentarse al asalto, elegir el fin, fijar su hora de asalto, salir contra los cercos que sufra y reparar brechas.
 - **AdminClient.** Ver los cercos, la hora de asalto de cada Facción y las brechas; la orden de administración `abrir_asalto` abre un asalto sin esperar la cita.
 - **Batch militar.** Comprobar que sus bots asedian por cerco y calibrar las cifras de `CERCO`.
+
+Lo que añade el rediseño del 23-12 (arrasar, reconquista, turno sin tope, tablón del cerco y ataques sin guerra):
+
+- **Cliente de jugador.** La carta de arrasar (con el nivel en que queda, `opciones_de_fin.nivel_al_arrasar`, `FIN_ARRASARLA`, y el aviso de ruinas en nivel 1), `cerco.arrasada`, `Edificio.arrasado` y `Recinto.arrasado`; el tablón y la clasificación en el campamento y en la ciudad cercada; la ventaja de reconquista al plantar; y, al atacar una columna neutral, avisar del coste de reputación en vez del aviso de guerra.
+- **BotsBrain.** Elegir entre quedársela y arrasar, y no atacar columnas neutrales sin mirar su reputación.
+- **Conquest.** `EdificioEnBatalla` (`battle.proto`) lleva `danado` y no `arrasado`: decidir si hace falta.
+- **Motor, después.** Los encargos del mando del cerco pagan solo Participación; las monedas, las medallas y los planos llegarán cuando usen el cupo de los encargos de la ciudad.
 
 ## 82. Séquito: lo que queda fuera del motor
 
@@ -363,9 +362,9 @@ El motor ya lo tiene todo (`Mechanics/Economia_Construccion.md` §9.2, `Comercio
 - **Conquest.** Si lee los cargos de la plaza, el campo `sacerdote_id` ya no existe (reservado en `Cargos`).
 - **Auditoría de precios base y de los requisitos de ascenso** (incluidos los 1000 de cada bien de lujo del nivel 5): evaluar con la comida ÷10 y proponer aparte si hay desbalance; no se cambió nada en esta tanda.
 
-## 88. Umbral por plaza de cada tecnología (punto 2 del playtest del 2026-12-07)
+## 88. Renombrar es del Gobernador (playtest del 2026-12-07)
 
-El umbral por plaza de las tecnologías (hoy `porPlaza × N` con todas las plazas vivas, bots incluidos) pasará a ser distinto para cada tecnología: está diseñado en la entrada 100. Lo demás del playtest se implementó en el motor y en el cliente el 2026-12-07 (entrada 87, borrada); fuera del motor solo queda que BotsBrain y el AdminClient sepan que renombrar una plaza o un pueblo es del Gobernador (`renombrar_asentamiento`, `renombrar_pueblo`).
+El umbral de cada tecnología por ciudad activa, que era la otra mitad de esta entrada, está en el motor desde el 2026-12-24 (`Mechanics/Tecnologia_Aedas.md`). Queda que **BotsBrain y el AdminClient** sepan que renombrar una plaza o un pueblo es del Gobernador (`renombrar_asentamiento`, `renombrar_pueblo`).
 
 ## 90. Comercio y caravanas: lo que queda fuera del motor (2026-12-11)
 
@@ -399,42 +398,30 @@ El motor ya lo tiene todo (`Mechanics/Grupos_Y_Chat.md`, contrato 0.76.0, foto `
 
 Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Redundancia_De_Batallas.md`](Disenos_Por_Implementar/Redundancia_De_Batallas.md). Varios servidores de batalla a la vez: si cae uno, sus batallas pasan a otro desde el principio; si caen todos, la partida se guarda y se cierra de forma ordenada.
 
-## 98. El cerco, segunda parte (2026-12-23)
+## 108. El rediseño del 2026-12-23: lo que queda fuera del motor
 
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md`](Disenos_Por_Implementar/Cerco_Arrasar_Y_Tablon.md). Arrasar sustituye a saquear, quien pierde su ciudad tiene 7 días para reconquistarla con ventaja, la espera del turno suma sin tope, el campamento tiene tablón de encargos y clasificación, y atacar a un jugador neutral deja de declarar la guerra. Es la primera tanda del rediseño del 2026-12-23. **Pide partida nueva.**
+El motor tiene el rediseño entero desde el 2026-12-24 (fronteras y visión, umbrales, abandono y relevo, rangos, encargos, experiencia y medallas, decisiones de ciudad, pagar con órdenes y el tutorial «Elige casa»). El cerco va en la entrada 81. **Pide partida nueva** y regenerar el contrato. Queda:
 
-## 99. Fronteras según el terreno y visión desde lo construido (2026-12-23)
-
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Fronteras_Y_Vision.md`](Disenos_Por_Implementar/Fronteras_Y_Vision.md). La tierra es de quien mejor llega por el terreno, las ciudades de una Facción se la reparten, las avanzadas muerden tierra ajena sin guerra, los pueblos y aldeas sujetan la suya, y la visión sale de lo construido en vez de toda la zona. **Pide partida nueva.**
-
-## 100. Umbrales de tecnología por ciudad activa (2026-12-23)
-
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Umbrales_De_Tecnologia.md`](Disenos_Por_Implementar/Umbrales_De_Tecnologia.md). Cuentan solo las ciudades con alguien conectado en los últimos 7 días, la cifra se fija al empezar cada Era y desde ahí solo baja, y los logros «a la vez» piden una de cada cuatro. Trae las cifras de las 37 y resuelve el umbral de la entrada 88. **Pide partida nueva.**
-
-## 101. Ciudad abandonada y relevo de cargos (2026-12-23)
-
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Ciudad_Abandonada_Y_Relevo.md`](Disenos_Por_Implementar/Ciudad_Abandonada_Y_Relevo.md). A los 5 días sin conectarse, el Gobernador pierde el cargo; a los 10 sin nadie de la Facción, la ciudad pierde un nivel al día hasta quedar en ruinas; y una tomada por los rebeldes cae a los 7. **Pide partida nueva.**
-
-## 102. Rangos de Facción y puerta abierta (2026-12-23)
-
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Rangos_Y_Puerta_Abierta.md`](Disenos_Por_Implementar/Rangos_Y_Puerta_Abierta.md). El Recluta vive, trabaja y pelea, pero no saca recursos del almacén ni empieza una guerra, y lo es hasta que un cargo lo asciende. Con eso, una Facción puede dejar la puerta abierta. **Pide partida nueva.**
-
-## 103. Encargos, Participación y crónica (2026-12-23)
-
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Encargos_Y_Participacion.md`](Disenos_Por_Implementar/Encargos_Y_Participacion.md). Quien tiene un cargo cuelga encargos concretos en el tablón cuando los necesita, y sustituyen a las misiones recurrentes. La guarnición da Participación y la crónica destaca a quien más aporta. Recoge la idea 52, «misiones que un humano coloca para otros humanos». **Pide partida nueva.**
-
-## 104. Experiencia por rival y medallas de tiempo (2026-12-23)
-
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Experiencia_Y_Medallas.md`](Disenos_Por_Implementar/Experiencia_Y_Medallas.md). Ganar a bandidos da de 3 a 12 según su nivel, ganar a jugadores 12 y perder 1. La medalla de héroe da más experiencia de batalla durante dos horas. **Pide partida nueva.**
-
-## 105. Decisiones permanentes de la ciudad (2026-12-23)
-
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Decisiones_De_La_Ciudad.md`](Disenos_Por_Implementar/Decisiones_De_La_Ciudad.md). El Gobernador elige una al llegar a cada nivel, y cada opción da algo fuerte y cobra algo que también duele. **Pide partida nueva.**
-
-## 106. Pagar una orden con lo que la ciudad busca (2026-12-23)
-
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Pagar_Con_Ordenes.md`](Disenos_Por_Implementar/Pagar_Con_Ordenes.md). El precio de cada orden pone la equivalencia en oro y no se mueve oro. Las órdenes duran tres días, hay órdenes «a cambio» para una ciudad sin oro, y el trueque se quita. **Pide partida nueva.**
-
-## 107. Tutorial con dos caminos y tablón del campamento (2026-12-23)
-
-Diseño cerrado con el autor, sin implementar: [`Disenos_Por_Implementar/Tutorial_Elige_Casa.md`](Disenos_Por_Implementar/Tutorial_Elige_Casa.md). Seis capítulos cortos; en el tercero se elige entre unirse a una Facción y fundar la propia. El campamento enseña las Facciones que buscan gente. **Pide partida nueva.**
+- **Cliente de jugador.**
+  - Fronteras y visión: al colocar, la frontera prevista (`pedir_frontera`) y lo que se vería; `base_por_nivel` para las aldeas; la tierra propia sin vigilar, la linde entre provincias y lo que está sin funcionar (`sin_sujetar_hasta_ms`); el aviso de campamento aunque no se vea; el contorno recordado (`FichaConocida.zona`).
+  - Umbrales: la cifra vigente de cada logro (`ciudades_activas`, una lista con una cifra por Era, 0 = sin fijar).
+  - Abandono y relevo: las cuentas atrás de relevo, abandono y ruina a la vista de la Facción, y quién heredó.
+  - Rangos: el rango en la lista de miembros, ascender, echar, la puerta y «qué buscan», las solicitudes (héroe, nivel y clase) y, para un Recluta, solo lo que puede hacer.
+  - Encargos: el tablón, colgar desde un borrador con un toque, el cupo del Gobernador, premiar, «Tu semana» (`Heroe.semana`), los destacados y la Participación de la semana fuera de la crónica.
+  - Héroe: la experiencia de cada rival antes de atacar, la medalla activa con su tiempo (`medalla_experiencia_pct`, `medalla_queda_ms`, `medalla_vence_en_ms`), su texto nuevo, `faccion_libre_en_ms` y los rechazos nuevos.
+  - Ciudad: elegir la decisión al subir de nivel viendo lo que gana y lo que paga, y las decisiones a la vista, también las de la ciudad que se va a cercar. Fuera las políticas.
+  - Mercado: el mostrador eligiendo con qué se paga y viendo la cuenta antes de cerrar (`a_cambio`); fuera la ventana de trueques.
+  - Tutorial: las dos cartas («Unirse» primero), la guía por capítulos (`elegir_rama`, `saltar_capitulo`, `capitulo`), el tablón del campamento (encargos y `facciones_que_buscan`) y los consejos de la primera batalla. Los hechos solo cubren los encargos T1-T3, unirse y fundar. Proponer fundar si no hay ninguna Facción cerca (el motor no filtra por distancia).
+- **BotsBrain.**
+  - Elegir sitio pensando en la línea y en los ojos, y no dar por visto lo que hay en su zona.
+  - Un bot fuera de horario abre el socket sin leer y cuenta como conectado unos 3 min; cada reinicio pone a cero una vez los relojes de ausencia.
+  - Sus Reyes ascienden a sus bots, o ninguno tendrá cargo.
+  - Sus cargos cuelgan encargos y sus ciudadanos los cumplen (las recurrentes ya no existen).
+  - Elegir las decisiones de ciudad por carácter (antes renovaban políticas).
+  - De trueques a órdenes de mercado, también «a cambio».
+  - Qué rama del tutorial eligen.
+- **AdminClient.** Quitar `fijar_catalogo_misiones`, `elegir_tablon` y las recurrentes.
+- **Conquest.** Pintar contornos irregulares (sin comprobar cómo los pinta hoy), los textos de las medallas y quitar el trueque.
+- **Batallas del navegador.** Los mapas de bandidos de nivel 1 y sus consejos se diseñan aparte.
+- **Servidor.** Medir con una partida llena que mover la línea de una frontera no retrase las órdenes.
+- **Atajos del motor, a mirar si pesan.** La ruina aplazada por una batalla reintenta cada segundo (`ausencia.rs`, `arruinar_por_ausencia`); lo sacado del almacén para un encargo se olvida a los 7 días (`sacar_para_encargos`); los ataques, escoltas, limpiezas y el tablón de Facción se repasan en cada versión (`vigilar_encargos`); y un cambio del cupo de guarnición que no toca al héroe cuenta desde la medianoche siguiente.

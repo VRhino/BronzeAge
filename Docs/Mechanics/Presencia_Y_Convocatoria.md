@@ -169,6 +169,8 @@ Fija o rectifica el destino de la columna **del que va en ella**, tantas veces c
 
 ## 7. Conectarse y desconectarse
 
+> **Implementado en Rust (2026-12-24, rediseño del 23-12).** La **última conexión** de un héroe es el instante en que salió del mundo (`Presencia.fuera_desde`; mientras está dentro, ahora: `Nucleo::ultima_conexion`), y con ella se cuentan el relevo de cargos, el abandono de la ciudad y las ciudades activas de cada Era. Cada entrada o salida real del mundo pasa por `Nucleo::cambia_presencia`, que arranca o para el temporizador de la medalla y revisa relevos y abandono. Las sesiones de bot cuentan como las de un jugador, también al reemplazarse una por otra, y al arrancar el servidor todo héroe que quedara dentro del mundo se desconecta.
+
 - **`desconectarse { heroeId }`**: si ya está `fuera` o ya tiene `desconectaEn`, no hace nada. Si no: `desconectaEn = ahora + PRESENCIA.retardoDesconexionMs` (150 000 ms = 2 min 30 s) y **se programa el evento de salida a ese instante**. Evento `jugador.se_desconecta`. El héroe sigue en el mundo esos dos minutos y medio, moviéndose como iba (su plan sigue).
 - **`conectarse { heroeId }`**:
   - Si **no estaba `fuera`**: si tenía `desconectaEn`, lo **cancela** (sin eventos); si no, nada.

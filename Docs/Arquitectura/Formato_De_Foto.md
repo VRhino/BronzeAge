@@ -24,6 +24,8 @@ Los tipos, recursos y estados enumerados van por su índice en el enum (`Tipo as
 
 ## 2. La foto entera (`Estado::serializar`)
 
+> **`BAN98` (2026-12-24, rediseño del 23-12 y fronteras).** Un solo número nuevo por toda la tanda: partida nueva. Cambia respecto a `BAN97`: desaparecen los acuerdos de trueque, las políticas activas y las misiones recurrentes y su tablón; entran las decisiones de ciudad, el primer trato del día por pareja, el tablón de encargos (§3.14), los plazos de abandono (§3.17), la actividad de participación (§3.13), las ciudades activas por Era (§3.9), la rama y los capítulos saltados del tutorial (§3.12), `reclutas`, `admisión` y `busca` de cada Facción (§3.8), `fuera_desde` y la medalla del héroe (§3.4), `arrasado` de recintos y edificios, el fin del saqueo de un pueblo, la tregua de cobro y el nivel récord de la plaza (§3.2), la reconquista y el arrasamiento del cerco, y el contorno recordado de una plaza en la memoria (§3.7).
+
 ```
 cabecera
 version u64 · ahora i64 · factor_milesimas u32 · pausado bool · rng u64 · siguiente_id u64
@@ -31,7 +33,7 @@ columnas{n u64 · n × columna}                              §3.1 (codec_column
 asentamientos{n u64 · n × asentamiento}                    abajo
 yacimientos{n u64 · n × (nodo u32, stock i64, vacio_desde opt_i64)}
 contactos{n u64 · n × (plaza u64, plaza u64)}             pares (menor, mayor) de plazas de Facciones distintas cuyas zonas se tocaron
-comercio · militar · combate · batallas                    §3.3, §3.4, §3.5, §3.6
+comercio · militar · combate · cercos · batallas           §3.3, §3.4, §3.5, §3.6
 memoria                                                    §3.7
 política                                                   §3.8
 fundación                                                  §3.11
@@ -41,22 +43,22 @@ era_en opt_i64
 aedas itinerantes · residentes                             §3.9
 precios_en opt_i64 · precios_rearmar u8 · precios{u8: 0 ninguna · 1 n u64 · n × (recurso u8, i64)}
 forzadas{n u64 · n × u64}                                  columnas en marcha forzada
-misiones · participación · recurrentes                     §3.12, §3.13, §3.14
+misiones · participación · actividad · encargos            §3.12, §3.13, §3.14
 contratos                                                  §3.10
 contactos_vision{n u64 · n × (u32, u32)}
-grupos · social                                            §3.15, §3.16
+grupos · ausencia · social                                 §3.15, §3.17, §3.16
 generaciones{n u64 · n × (entidad u64, generación u32)}
 siguiente_secuencia u64 · eventos{n u64 · n × evento}      la cola
 vistos{n u64 · n × (actor texto · peticiones{n u64 · n × recordada})}
 ```
 
-**Cabecera** (la misma en la foto y en la entrada inicial del registro): `"BAN"` y el número del formato como cinco bytes ASCII (`BAN94`) · `hash del mundo texto` · reglas `{viveres_bajos_pct u32 · limite_idempotencia u64 · batallas_en_unity bool · territorio{radio_inicial i64 · techos{n u32 · n × i64} · crecimiento_por_edificio i64 · separacion_plazas i64 · exclusion_campamento i64 · distancia_nodo i64} · huella de las reglas de economía texto}` · `semilla u64 · id_partida texto · hash_relieve texto`. La entrada inicial añade después `instante inicial i64`. Una foto de otro mundo, de otras reglas (huella, batallas en Unity incluida) o de otro formato se rechaza.
+**Cabecera** (la misma en la foto y en la entrada inicial del registro): `"BAN"` y el número del formato como cinco bytes ASCII (`BAN98`) · `hash del mundo texto` · reglas `{viveres_bajos_pct u32 · limite_idempotencia u64 · batallas_en_unity bool · territorio{radio_inicial i64 · techos{n u32 · n × i64} · crecimiento_por_edificio i64 · separacion_plazas i64 · exclusion_campamento i64 · distancia_nodo i64} · huella de las reglas de economía texto}` · `semilla u64 · id_partida texto · hash_relieve texto`. La entrada inicial añade después `instante inicial i64`. Una foto de otro mundo, de otras reglas (huella, batallas en Unity incluida) o de otro formato se rechaza.
 
 **Asentamiento** (en el orden de su id): `id u64 · facción u32 · posición punto · fundado_en i64 · radio i64 · parcelas{n u32 · n × u32} · versión u64 · economía (§3.2) · ciudad (§3.2) · protegida_hasta, conquistada_hasta, ocupada_hasta: 3 × opt_i64 · puerta{cerrada_a opt_u64 (máscara de grupos) · vetados{n u64 · n × u64}} · cargos: un opt_u64 por cada cargo de `politica::CARGOS`, en su orden · nombre texto · capital_de opt_u64 · de_la_faccion_desde i64 · resto_tributo i64 · permite_reabastecer_aliados bool · almacen_cerrado_a_ciudadanos bool · reclutamiento_cerrado_a_ciudadanos bool · fundadores{n u64 · n × u64} · forja{aliados, neutrales, enemigos: 3 × (abierta bool, recargo_pct u32) · fondo i64} · estilo{era u8, grado u8}`.
 
-**Evento de la cola**: `instante i64 · prioridad u8 · secuencia u64 · entidad u64 · generación u32 · carga`, y la carga es una etiqueta `u8` con su contenido: 0 llegada · 1 umbral `i64` · 2 externa `generador u16, tipo u16, a u64, b u64` · 3 minuto · 4 comercio `suceso u8, aplazos u8` · 5 reputación `cita u8` · 6 salida del mundo · 7 militar `suceso` · 8 encuentro `otra u64, otra_generacion u32` · 9 combate `suceso` · 10 batalla `suceso` · 11 fin de obras · 12 caduca política · 13 fundación caduca · 14 fundación llega · 15 títulos · 16 era · 17 tecnología (conocimiento) · 18 tecnología (campamento) · 19 aeda · 22 residentes · 23 precios · 24 tablón · 25 contrato `suceso u8` (0 vence, 1 vence orden, 2 leal, 3 vence cesión, 4 aviso, 5 volver, 6 conducta, 7 seguir, 8 vence elección). Solo se escriben los eventos de la generación vigente de su entidad.
+**Evento de la cola**: `instante i64 · prioridad u8 · secuencia u64 · entidad u64 · generación u32 · carga`, y la carga es una etiqueta `u8` con su contenido: 0 llegada · 1 umbral `i64` · 2 externa `generador u16, tipo u16, a u64, b u64` · 3 minuto · 4 comercio `suceso u8, aplazos u8` · 5 reputación `cita u8` · 6 salida del mundo · 7 militar `suceso` · 8 encuentro `otra u64, otra_generacion u32` · 9 combate `suceso` · 10 batalla `suceso` · 11 fin de obras · 13 fundación caduca · 14 fundación llega · 15 títulos · 16 era · 17 tecnología (conocimiento) · 18 tecnología (campamento) · 19 aeda · 22 residentes · 23 precios · 24 encargo · 43 medalla · 44 encargo automático · 46 participación · 50 relevo · 51 abandono · 52 ruina · 53 revisión · 25 contrato `suceso u8` (0 vence, 1 vence orden, 2 leal, 3 vence cesión, 4 aviso, 5 volver, 6 conducta, 7 seguir, 8 vence elección). Solo se escriben los eventos de la generación vigente de su entidad.
 
-**Petición recordada** (idempotencia, las últimas `limite_idempotencia` de cada actor): `id texto · versión u64 · tipo u8` y, si `tipo ≠ 0`, `creadas lista_u64`; con `tipo`: 0 ninguno, 1 ejército, 2 asentamiento, 3 héroe, 4 escuadra, 5 caravana, 6 convocatoria, 7 campamento de bandidos, 8 acuerdo, 9 orden de mercado, 10 pueblo, 11 avanzada, 12 loadout, 13 parcela, 14 edificio (`plaza u64` detrás), 15 recinto (`plaza u64`), 16 incorporación (`batalla u64`), 17 mirada, 18 facción, 19 propuesta, 20 aeda.
+**Petición recordada** (idempotencia, las últimas `limite_idempotencia` de cada actor): `id texto · versión u64 · tipo u8` y, si `tipo ≠ 0`, `creadas lista_u64`; con `tipo`: 0 ninguno, 1 ejército, 2 asentamiento, 3 héroe, 4 escuadra, 5 caravana, 6 convocatoria, 7 campamento de bandidos, 9 orden de mercado, 10 pueblo, 11 avanzada, 12 loadout, 13 parcela, 14 edificio (`plaza u64` detrás), 15 recinto (`plaza u64`), 16 incorporación (`batalla u64`), 17 mirada, 18 facción, 19 propuesta, 20 aeda, 21 cerco, 22 encargo.
 
 ## 3. Los códecs
 
@@ -99,7 +101,7 @@ población{pesants, artesanos, nobleza: i64 (habitantes enteros)
           · historial{n u64 · n × (consumido i64, necesidad i64)}
           · cesta{n u64 · n × (recurso u8, comido i64, cobertura i64)}}
 almacén{N × (cantidad i64, capacidad i64, resto i64)}
-políticas{n u64 · n × (id texto, cargo u8, expira_en i64)}
+decisiones{n u64 · n × (nivel u32, id texto)} · vía_rápida bool
 edificios{n u64 · n × edificio} · pueblos{n u64 · n × pueblo} · avanzadas{n u64 · n × avanzada}
 recintos{n u64 · n × recinto}
 ingresos_acarreo{n u64 · n × (recurso u8, hora i64, cantidad i64)}
@@ -150,15 +152,14 @@ Una foto con otra `LAYOUT_VERSION` se **rechaza** (las huellas y la red se deriv
 ### 3.3 Comercio (`codec_comercio`)
 
 ```
-siguiente_acuerdo u64 · siguiente_orden u64 · siguiente_caravana u64
-acuerdos{n u64 · n × acuerdo}
+siguiente_orden u64 · siguiente_caravana u64
 libro{órdenes{n u64 · n × orden} · historial{n u64 · n × orden}}
 flota{n u64 · n × caravana}
 reputación{n u64 · n × (facción u32, valor i64, t0 i64, alianzas u32)}
 última caravana{n u64 · n × (plaza u64, instante i64)}
 red{aristas{n u64 · n × (x0, y0, x1, y1: 4 × i64)}
     · rutas{n u64 · n × (origen u32, destino u32, facción u32, aristas{n u64 · n × arista}, último lanzamiento i64)}}
-reparto{n u64 · n × (plaza u64, instante i64)}
+primer_trato{n u64 · n × (menor u32, mayor u32, día i64)}
 mercenarios{contadores{carga} · repone{carga} · repone_en i64
             · stock{n u64 · n × (campamento u32, carga)} · pulso opt_i64}
 rutas de acarreo{n u64 · n × (pueblo u64, facción u32, puntos{n u64 · n × punto},
@@ -174,8 +175,7 @@ importado{n u64 · n × (plaza u64, recurso u8, desde i64, valor i64)}
 El carro (`suministro`) y las caravanas adjuntas de cada columna viajan con la columna; la residencia, el almacén personal y el cupo diario de cada comprador, con su héroe (§3.4).
 
 - **Carga**: `n u64 · n × (recurso u8, cantidad i64)`.
-- **Acuerdo**: `id u64 · a u32 · b u32 · líneas_a{n u64 · n × (recurso u8, total i64, entregada i64)} · líneas_b (igual) · creado_en i64 · aceptado_en opt_i64 · expira_en i64 · estado u8 · propuesto_por opt_u64`.
-- **Orden de mercado**: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 · precio i64 · apartado i64 · comision_propia i64 · comision_ajena i64 · creado_en i64 · expira_en i64 · estado u8`.
+- **Orden de mercado**: `id u64 · plaza u32 · tipo u8 · recurso u8 · cantidad i64 · cumplida i64 · precio i64 · apartado i64 · comision_propia i64 · comision_ajena i64 · creado_en i64 · expira_en i64 · estado u8 · a_cambio bool`.
 - **Caravana**:
 
 ```
@@ -185,7 +185,6 @@ estado u8 · posición punto · ruta{n u64 · n × punto} · costes{n u64 · n �
 plan{bool · generación u32 · n u32 · n × (punto, instante i64)}
 peajes{n u64 · n × (ciudad u32, progreso i64)}
 escalas{n u64 · n × (plaza u32, entra i64, sale i64)}
-origen_acuerdo{bool · id u64 · lado u8}
 prepara_hasta opt_i64
 escolta{n u64 · n × (id u64, héroe u64, liderazgo i64)}
 escolta_mercenarios{n u64 · n × héroe u64}
@@ -404,28 +403,9 @@ El catálogo viaja dentro de la foto (se reconstruye con las reglas militares al
 plazas{n u64 · n × (plaza u64 · héroes{m u64 · m × (héroe u64, participación u64)})}
 ```
 
-### 3.14 Misiones recurrentes (`recurrentes`)
+### 3.14 Tablón de encargos (`codec_encargos`)
 
-```
-catálogo texto                                             el catálogo entero como JSON
-origen i64 · renovación_en opt_i64
-tablones{n u64 · n × (dueño (§3.12) · tablón)}
-```
-
-Un **tablón**:
-
-```
-diarias · semanales                                        listas de ids: {n u64 · n × texto}
-elegidas_diarias · elegidas_semanales                      cada una: hay bool y, si lo hay, una lista de ids
-aceptadas_semana{n u64 · n × (id texto, u32)}
-misiones{n u64 · n × en_tablón}
-```
-
-Una **misión en el tablón**: `json texto` (`{"ambito": ..., "def": la definición}`; el ámbito, `"faccion"` o el de asentamiento) `· desde i64 · hasta i64 · progreso`.
-
-- **Progreso**: `u8` — 0 individual: `{n u64 · n × (héroe u64 · situación u8 · contadores)}`; 1 grupal: `situación u8 · contadores · aportes{n u64 · n × (héroe u64, u64)}`.
-- **Situación**: `u8` — 0 aceptada, 1 cumplida, 2 reclamada, 3 caducada.
-- **Contadores**: `{n u64 · n × (nombre texto, u64)}`.
+En este orden: `encargos{n u64 · n × (id u64 · dueño · objetivo · cantidad i64 · puestos u32 · hasta i64 · paga{monedas i64, medallas_heroe u32, medallas_unidad u32, planos_2 u32, planos_3 u32} · texto · autor u64 · cargo u8 · facción u32 · pagadora u64 · obra bool · cerrado bool · aceptaciones{n u64 · n × (héroe u64, avance i64, cumplida bool, cobrada bool, sacado i64, desde opt_i64)})}`, los cupos de lo cobrado, lo sacado por héroe, ciudad y recurso, el día de cada héroe, desde cuándo una plaza no tiene ninguno, los cupos de lo prometido, las filas de clasificación de cada cerco, la experiencia contada del día y el fondo publicado de cada plaza. El objetivo es una etiqueta `u8`: 0 porte, 1 material, 2 escolta, 3 limpieza, 4 guarnición, 5 ataque, 6 salida, 7 asalto.
 
 ### 3.15 Grupos (`grupos`)
 
@@ -436,6 +416,12 @@ solicitudes{n u64 · n × (grupo u64, héroe u64, vence i64)}
 ```
 
 Los grupos van por id; invitaciones y solicitudes, en el orden en que se hicieron.
+
+### 3.17 Ausencia (`estado_ausencia`)
+
+```
+abandonos{n u64 · n × (facción u32, desde i64, caída bool)} · revisión_en opt_i64
+```
 
 ### 3.16 Social (`social`)
 

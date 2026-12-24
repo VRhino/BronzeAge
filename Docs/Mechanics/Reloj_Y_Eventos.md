@@ -52,9 +52,8 @@ Cómo avanza el mundo en la reconstrucción: sin tick global (la economía de ca
 > | Evento | Prioridad | Entidad | Cuándo | Qué hace |
 > |---|---|---|---|---|
 > | `FinDeObras` (`PRIO_FIN_DE_OBRAS`) | **1** | la plaza | el `completaEn` de cada obra, mejora o ascenso que empieza | `Asentamiento::cumplir_fines`: activa lo que vence, libera la cuadrilla y **arranca en ese mismo instante** la siguiente obra de la cola; el núcleo agranda la zona uno por edificio completado |
-> | `CaducaPolitica` (`PRIO_CADUCA_POLITICA`) | **3** | la plaza | el `expiraEn` de cada política activada | `Asentamiento::caducar_politicas` |
 >
-> Una **obra encargada a mano** arranca en el instante de la orden si hay cuadrilla libre (`ObraIniciada` sale en la misma respuesta). **Orden dentro de un mismo instante:** el fin de obra, de mejora y de ascenso (1) va **antes** del paso de minuto de la plaza (2), para que el edificio terminado y el nivel nuevo cuenten en ese minuto, como ya hacía `completar_obras`, que iba primero; la caducidad de política (3) va **después**, para que una política de `d` minutos se aplique en `d` pasos (el último minuto de una política todavía la aplica, como antes). Comparte fila con las batallas y las salidas del mundo (1) y con el consumo de tropa (3) sin interactuar con ellos. Las citas son idempotentes (una que llega con la plaza ya cambiada no encuentra nada) y el batch comprueba que todo lo que está en curso tiene la suya (`inv_fines`). La foto es `BAN14`.
+> Una **obra encargada a mano** arranca en el instante de la orden si hay cuadrilla libre (`ObraIniciada` sale en la misma respuesta). **Orden dentro de un mismo instante:** el fin de obra, de mejora y de ascenso (1) va **antes** del paso de minuto de la plaza (2), para que el edificio terminado y el nivel nuevo cuenten en ese minuto, como ya hacía `completar_obras`, que iba primero. Comparte fila con las batallas y las salidas del mundo (1) y con el consumo de tropa (3) sin interactuar con ellos. Las citas son idempotentes (una que llega con la plaza ya cambiada no encuentra nada) y el batch comprueba que todo lo que está en curso tiene la suya (`inv_fines`). La foto es `BAN14`.
 
 > **Implementado en Rust (2026-10-22, fase 4F), las avanzadas en el reloj.** Tres plazos de combate nuevos y ninguno recurrente. (En la 4F el fin de la obra de mapa reutilizaba la cita de la plaza madre; desde las decisiones del mismo día, foto `BAN16`, tiene la suya, ligada a la avanzada, para poder cancelarla.)
 >
@@ -73,6 +72,19 @@ Cómo avanza el mundo en la reconstrucción: sin tick global (la economía de ca
 > | `FinDeObras` por una celda de muralla | 1 (`PRIO_FIN_DE_OBRAS`) | la plaza | `siguiente_celda_en` del recinto: la primera celda se levanta **en el instante de la orden** (`ComprometerRecinto`, `MejorarRecinto`) y cada celda deja la cita de la siguiente a `minutosPorCelda[nivel] × factorTiempoMuralla × factorTiempoConstruccion` | `Asentamiento::cumplir_fines` → `levantar_recintos`: paga y levanta **una celda** de cada recinto en obra, dañado o con mejora que ya toque; la cita se programa a partir de `Evento::RecintoCelda { siguiente_en }` en `anotar_sucesos`, como las demás |
 >
 > Lo que no sale como una cita es el **reintento**: si al llegar la cita faltan materiales, o pagar dejaría un recurso por debajo de la reserva, no se levanta nada **ni se programa otra cita** (un recinto parado no deja nada en la cola, ni siquiera una cita por plaza ociosa), y el **paso de minuto** de la plaza lo reintenta después de la auto-construcción y con la misma reserva (Paso 8 de la cadena, `Economia_Construccion.md` §1); la cadencia de la celda siguiente cuenta desde el instante en que se levantó de verdad. Un recinto cerrado o sin mejora no programa nada. Ninguna cita es recurrente, y el batch las vigila (`inv_fines` incluye la celda que espera cada recinto). El orden dentro de un mismo instante es el de siempre: la celda (1) va antes del paso de minuto (2).
+
+> **Implementado en Rust (2026-12-24, rediseño del 23-12): las citas nuevas.** Todas son de reloj de mundo, se invalidan subiendo la generación de su entidad y ninguna mira cada minuto a todos:
+>
+> | Carga | Prioridad | Cuándo | Qué hace |
+> |---|---|---|---|
+> | `Relevo` | 9 (`PRIO_CONTRATO`) | a los 5 días fuera del titular de un cargo (`relevoCargosHoras`); para el Rey, a los 10 (`relevoReyHoras`). Se arma al irse y se anula al volver | releva el cargo (queda vacante si nadie puede) y, si es el Rey, pasa el trono; hecho `cargo.relevo` ([`Diplomacia_Facciones.md`](Diplomacia_Facciones.md)) |
+> | `Abandono` | 9 | 2 días antes del primer nivel (aviso `faccion.abandono_aviso`), a los 10 días sin nadie sin marca conectado, y cada día mientras siga así | cada ciudad pierde un nivel; las de nivel 1 caen en ruinas ([`Orden_Publico.md`](Orden_Publico.md), Economia_Construccion) |
+> | `Ruina` | 9 | a los 7 días de tomada una ciudad | la arruina (motivo `tomada`) si nadie la retomó ni la conquistó. Con una batalla abierta sobre la plaza, mira cada segundo hasta que acabe |
+> | `Revision` | 10 (`PRIO_ERA`) | al tercer día de la Era I y cada día | fija las ciudades activas de la Era, que después solo bajan ([`Tecnologia_Aedas.md`](Tecnologia_Aedas.md)) |
+> | `Medalla` | 9 | al acabarse la medalla de experiencia activa, que solo corre con el héroe conectado | la retira ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md)) |
+> | `FinDeSaqueo` (`SucesoCombate`, 13) | 3 | 12 h de mundo tras saquear un pueblo o una aldea | el pueblo vuelve a sujetar y empujar tierra ([`Combate.md`](Combate.md)) |
+>
+> La ruina de una plaza por mantenimiento, abandono o rebeldes **espera a que acabe una batalla abierta** sobre ella; solo arrasar (el final de un cerco) no espera. Han desaparecido las cargas de caducidad de política, de trueque y de renovación del tablón de misiones recurrentes.
 
 ## 1. Tiempo
 
@@ -103,10 +115,10 @@ La hora de asalto de un cerco ([`Cerco.md`](Cerco.md)) es una hora de reloj, y e
 |---|---|---|
 | 1 | Cierre de batallas vencidas, salidas del mundo y **fin de obras, de mejoras y de ascensos de las plazas, de cada celda de sus murallas y de las obras de mapa de sus avanzadas** | una batalla que vence no bloquea en ese mismo instante; el edificio terminado y el nivel nuevo cuentan en el paso de minuto del mismo instante |
 | 2 | **Paso de minuto de la plaza** (producción, comida y hambre, crecimiento, recaudación, mantenimiento y ruinas, en ese orden y de forma atómica); fin de la protección y de la ocupación; fin de la invulnerabilidad de un fuerte en ruinas | la población come **antes** que las tropas; la recaudación usa la población ya crecida; el oro recaudado paga el mantenimiento |
-| 3 | Consumo de tropa, **caducidad de políticas** y reposición gratuita de la guarnición de serie de pueblos y avanzadas | la población (2) come antes que las tropas; una política todavía se aplica en su último minuto |
+| 3 | Consumo de tropa, **fin de un saqueo a un pueblo** y reposición gratuita de la guarnición de serie de pueblos y avanzadas | la población (2) come antes que las tropas |
 | 4 | (dentro de la fila 2) crecimiento de población y recaudación de oro | no tienen evento propio: van en el paso de minuto de la plaza |
 | 5 | (dentro de la fila 2) mantenimiento y ruinas | una ruina deja de existir para el comercio, los bandidos y los ejércitos en ese instante |
-| 6 | Comercio, trueques, órdenes de mercado, caravanas | |
+| 6 | Comercio, órdenes de mercado, caravanas | |
 | 7 | Regeneración, aparición y ataques de bandidos; resistencias y ocupaciones rebeldes | los bandidos ven a los ejércitos tal como estaban antes de moverse |
 | 8 | Llegadas y encuentros de columnas | |
 | 9 | Diplomacia, tributos, experiencia, reputación | |
@@ -125,7 +137,6 @@ Tres clases. **Ritmo**: el estado guarda `(valor en t₀, ritmo)` y el valor se 
 | Recetas, producción, extracción | **Paso de minuto** de la plaza (decidido el 2026-10-22; el «ritmo» continuo del 2026-10-13 se descartó) | — |
 | Obras y mejoras | **Evento** con su instante de fin (`FinDeObras`); la obra encargada a mano arranca al instante de la orden y la cola arranca al liberarse la cuadrilla | obra terminada, mejora terminada |
 | Auto-construcción (decidir qué se encola) | Se evalúa en el **paso de minuto** | — |
-| Políticas expiradas | **Evento** a su caducidad (`CaducaPolitica`) | política caduca |
 | Obra de ascenso | **Evento** a su fin (`FinDeObras`) | ascenso completado |
 | Nutrición y consumo de comida | **Paso de minuto** (el hambre y su recuperación, §9.2 de Economia_Construccion) | — |
 | Mantenimiento de tropas (ración de la guarnición) | **Ritmo** de consumo; moral y deserción por umbrales (la guarnición come en el paso de la plaza) | despensa a 0, deserción |
@@ -141,8 +152,8 @@ Tres clases. **Ritmo**: el estado guarda `(valor en t₀, ritmo)` y el valor se 
 
 | Antes | Ahora |
 |---|---|
-| Ruina y su cascada (reubicar residentes, derrota, campamento de bandidos, trueques, caravanas) | **Evento** de ruina que ejecuta la cascada completa en el orden de siempre |
-| Comercio: caravanas, trueques, órdenes de mercado, asignación automática | Caravanas = **planes** con evento de llegada; trueques y órdenes = **eventos** a su caducidad; la asignación automática se reevalúa cuando nace un trueque, queda libre una caravana o cambia el almacén de un lado |
+| Ruina y su cascada (reubicar residentes, derrota, campamento de bandidos, caravanas) | **Evento** de ruina que ejecuta la cascada completa en el orden de siempre |
+| Comercio: caravanas y órdenes de mercado | Caravanas = **planes** con evento de llegada; las órdenes = **eventos** a su caducidad |
 | Regeneración de yacimientos | **Evento** al fin del plazo de cada nodo |
 | Aparición de bandidos | **Evento** al fin del plazo de reaparición de cada plaza; los de descontento, una cita por plaza según su orden |
 | Saqueo de bandidos a caravanas | **Encuentro exacto** (el plan de la caravana cruza el radio del campamento) |
@@ -152,7 +163,7 @@ Tres clases. **Ritmo**: el estado guarda `(valor en t₀, ritmo)` y el valor se 
 | Experiencia de Facción, reputación | Se aplican **al ocurrir** el hecho que las produce; el decaimiento de la reputación es un ritmo |
 | Reposición de mercados de mercenarios | **Evento** agendado (ya era una cita) |
 | Precio de referencia del mercado | **Implementado en Rust (2026-10-27, decisión del autor):** una tabla de precios **global** (`Estado::precios`) que se rehace en un solo plazo (`Carga::Precios`, prioridad 10) a un minuto de lo primero que pasa sin otro pendiente, armado como el de los títulos y rearmado al vencer si pasó algo mientras esperaba; ni él arma los otros plazos globales ni ellos a él (Comercio_Caravanas §3.1) |
-| Tablón de misiones recurrentes | **Implementado en Rust (2026-10-28, mecánica 55):** un solo plazo **global** (`Carga::Tablon`, prioridad 10, entidad `entidad_tablon`) a las próximas 00:00 de mundo, que está en la cola mientras hay alguna plaza o Facción: renueva todos los tablones (las diarias cada día; cada 7 días desde el primer día de la partida, la renovación semanal) y se vuelve a armar; no arma ni lo arman los otros plazos globales (Misiones_Recurrentes §2) |
+| Tablón de encargos (2026-12-24) | **Evento** al vencer cada encargo (`Carga::Encargo`), a las 24 h sin ningún encargo abierto la ciudad cuelga el suyo (`Carga::EncargoAutomatico`), y una sola cita a las 00:00 de mundo para lo diario de la Participación (`Carga::Participacion`), que solo está en la cola mientras hay algo que cerrar ([`Participacion.md`](Participacion.md)) |
 | Títulos | **Muestreo** o reevaluación cuando cambia lo que mira (Facciones, plazas, relaciones). **Implementado en Rust (2026-10-25, 5F):** un solo plazo **global** (`Carga::Titulos`, prioridad 10) a `TITULOS.cadenciaMinutos` de lo primero que pasa (orden aceptada o evento de la cola que no sea él mismo) sin otro pendiente; al vencer recalcula todo y no se rearma solo (Diplomacia_Facciones §7) |
 | Tecnología, logros, Aedas, residentes | Los contadores suben al ocurrir el hecho; la aparición se evalúa al ocurrir lo que mira su hito (Sistema 6, plan §5.1) y la Era al fijar un logro o en la cita de su plazo; los Aedas itinerantes, eventos programados. **Implementado en Rust (2026-10-25, 6B):** los contadores, en origen (sin reparsear los hechos); la Era, una sola cita **global** (`Carga::Era`, prioridad 10) al fin del plazo de la vigente, armada como la de los títulos, y ninguna en la última Era (Tecnologia_Aedas §14). **Implementado en Rust (2026-10-25, 6C):** la aparición se evalúa al cerrar la versión para las Facciones a las que la transición les cambió algo de su hito (el paso de minuto de una capital, solo si una candidata pide `recursoEnCapital`); cada tecnología descubierta deja dos citas propias (`Carga::Tecnologia`, prioridad 10, una entidad por tecnología): la de conocimiento (`primeros.en + 24 h`, el canto de los Aedas) y la del campamento (`primeros.en + 72 h`); vencen una vez y no se vuelven a programar. **Implementado en Rust (2026-10-25, 6D):** cada Aeda itinerante tiene un solo evento (`Carga::Aeda`, prioridad 10, una entidad por Aeda): su llegada o el fin de su estancia; solo se invalida (sube su generación) si le cierran la puerta o desaparece su plaza o su destino **Implementado en Rust (2026-10-25, 6E):** los residentes, una cita por plaza **solo mientras espera con cupo libre** (`Carga::Residentes`, prioridad 10, entidad `entidad_residentes`), que se rehace (generación nueva) cuando cambia su instante; el cupo se mira cuando cambia lo que lo decide (en el paso de minuto, solo si la nobleza pasa de 0 a más o al revés o cambia el nivel actual); las épicas, con los hechos anotados en la transición y procesados al cerrar la versión |
 | Caravanas de fundación (vuelve sola, se desarma, caduca) | **Planes** y eventos de caducidad |
@@ -227,7 +238,7 @@ Cifra de **infraestructura** (no altera el resultado de una simulación): `limit
 |---|---|
 | Misma semilla y mismas órdenes en los mismos instantes ⇒ mismo estado y mismos eventos | prueba de reproducción sobre el registro |
 | Un reloj parado no procesa eventos; el modo acelerado y el normal dan el mismo mundo | prueba con ambos modos |
-| Almacén ∈ [0, capacidad], población ≥ 0, medidor ∈ [0, 100], `nivel` monótono, reputación ∈ [−100, 100] | prueba de invariantes sobre una simulación larga |
+| Almacén ∈ [0, capacidad], población ≥ 0, medidor ∈ [0, 100], reputación ∈ [−100, 100] | prueba de invariantes sobre una simulación larga |
 | Una orden rechazada o sin cambios no sube la versión ni mueve el generador ni los ids | prueba de órdenes |
 | Una columna o caravana en una batalla activa no cambia mientras dura | prueba de batallas |
 | Quien combate no sale del mundo hasta que acaba la batalla | prueba de presencia |
