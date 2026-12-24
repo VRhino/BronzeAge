@@ -748,7 +748,7 @@ impl Ctx<'_> {
             Cuerpo::ElegirPoliticaAlimentaria(o) => Comando::ElegirPoliticaAlimentaria { asentamiento: self.plaza(&o.asentamiento_id)?, politica: self.politica_alimentaria(&o.politica)? },
             Cuerpo::CalibrarReservaManual(o) => Comando::CalibrarReserva { asentamiento: self.plaza(&o.asentamiento_id)?, recurso: self.recurso(&o.recurso)?, valor: o.valor },
             Cuerpo::SolicitarAscenso(o) => Comando::SolicitarAscenso { asentamiento: self.plaza(&o.asentamiento_id)? },
-            Cuerpo::ActivarPolitica(o) => Comando::ActivarPolitica { asentamiento: self.plaza(&o.asentamiento_id)?, politica: o.politica_id.clone(), cargo: self.cargo(&o.cargo)? },
+            Cuerpo::ElegirDecision(o) => Comando::ElegirDecision { asentamiento: self.plaza(&o.asentamiento_id)?, decision: o.decision_id.clone() },
 
             Cuerpo::RecuperarEstructura(o) => {
                 use pb::orden_recuperar_estructura::Estructura;
@@ -1114,6 +1114,7 @@ impl Ctx<'_> {
             "fijar_nivel_faccion" => Comando::FijarNivelFaccion { faccion: self.faccion(t("faccion_id")?)?, nivel: self.entero_u32(n("nivel")?, "nivel")? },
             "dar_caravana_fundacion" => Comando::DarCaravanaFundacion { ejercito: ejercito()? },
             "fijar_nivel_asentamiento" => Comando::FijarNivelAsentamiento { asentamiento: plaza()?, nivel: self.entero_u32(n("nivel")?, "nivel")? },
+            "fijar_via_rapida" => Comando::FijarViaRapida { asentamiento: plaza()?, activa: self.logico_opcional(p, "activa")? },
             "agrandar_zona" => Comando::AgrandarZona { asentamiento: plaza()? },
             "reclamar_parcela" => Comando::ReclamarParcela { asentamiento: plaza()? },
             "soltar_parcela" => Comando::SoltarParcela { asentamiento: plaza()?, parcela: self.entero_u32(n("parcela")?, "parcela")? },

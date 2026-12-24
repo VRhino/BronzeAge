@@ -49,7 +49,6 @@ impl Nucleo {
                 }
             }
         }
-        e.politicas = Default::default();
         e.restablecer_politica_alimentaria();
         e.consumo_pausado.clear();
         for (id, fuente) in quitados {
@@ -247,7 +246,7 @@ pub(super) mod pruebas {
     }
 
     #[test]
-    fn al_quedar_tomada_se_cancelan_ordenes_de_mercado_sin_tocar_la_flota_y_se_anulan_politicas_y_plazos() {
+    fn al_quedar_tomada_se_cancelan_ordenes_de_mercado_sin_tocar_la_flota_y_las_decisiones_quedan_sin_efecto() {
         let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
         let admin = |id: &str, c: Comando| Peticion::nueva("admin", id, c).de_admin();
         for (i, plaza) in [a, b].into_iter().enumerate() {
@@ -263,7 +262,7 @@ pub(super) mod pruebas {
         let (flota_antes, v0) = (flota(&n), n.estado.version);
         assert_eq!(flota_antes.len(), 1);
         let eco = &mut n.estado.asentamientos.get_mut(&a).unwrap().economia;
-        eco.politicas = asentamiento::politicas::Politicas::desde_activas(vec![asentamiento::politicas::Activa { id: "x".into(), cargo: asentamiento::Cargo::Gobernador, expira_en: 1_000 * MIN }]);
+        eco.decisiones = [(1, "compacta".to_string())].into();
         eco.politica_alimentaria = asentamiento::poblacion::PoliticaAlimentaria::Austeridad;
         eco.consumo_pausado.push(Recurso::Trigo);
         n.estado.combate.levantamientos.insert(a, PlazosDeLevantamiento { batalla_en: Some(5), ..Default::default() });
@@ -273,7 +272,8 @@ pub(super) mod pruebas {
         assert_eq!(eco.almacen.cantidad(Recurso::Madera), madera, "lo apartado vuelve");
         assert!(n.estado.comercio.libro.ordenes.iter().all(|o| o.estado != comercio::orden_mercado::EstadoOrden::Activa), "sin órdenes activas");
         assert_eq!(flota(&n), flota_antes, "la flota ni se mueve ni se destruye ({caravana})");
-        assert!(eco.politicas.activas().is_empty() && eco.consumo_pausado.is_empty());
+        assert!(eco.consumo_pausado.is_empty());
+        assert_eq!((eco.decisiones.len(), eco.factor(&n.estado.reglas.economia.datos, "factorCosteMuralla")), (1, asentamiento::datos::UNO), "la tomada las conserva sin efecto");
         assert_eq!(eco.politica_alimentaria, asentamiento::poblacion::PoliticaAlimentaria::Normal);
         assert!(!n.estado.combate.levantamientos.contains_key(&a));
         assert_eq!(hechos(&n, "orden.plaza_tomada").len(), 1);

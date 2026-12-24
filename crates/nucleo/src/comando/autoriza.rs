@@ -89,6 +89,7 @@ impl Comando {
             | Comando::FijarNivelFaccion { .. }
             | Comando::DarCaravanaFundacion { .. }
             | Comando::FijarNivelAsentamiento { .. }
+            | Comando::FijarViaRapida { .. }
             | Comando::AgrandarZona { .. }
             | Comando::ReclamarParcela { .. }
             | Comando::SoltarParcela { .. }
@@ -301,8 +302,8 @@ impl Comando {
             | Comando::RepararAvanzada { .. }
             | Comando::DestruirAvanzada { .. }
             | Comando::CancelarObraDeAvanzada { .. } => Cargo(GOBERNADOR_O_MAESTRO),
-            Comando::ActivarPolitica { .. } | Comando::ComprometerRecinto { .. } | Comando::MejorarRecinto { .. } | Comando::RepararBrecha { .. } => CargoDeLaOrden,
-            Comando::SolicitarAscenso { .. } | Comando::AbandonarRecinto { .. } | Comando::ElegirTropaDeAvanzada { .. } | Comando::VetarJugador { .. } | Comando::CerrarAlmacenACiudadanos { .. } => Cargo(GOBERNADOR),
+            Comando::ComprometerRecinto { .. } | Comando::MejorarRecinto { .. } | Comando::RepararBrecha { .. } => CargoDeLaOrden,
+            Comando::SolicitarAscenso { .. } | Comando::ElegirDecision { .. } | Comando::AbandonarRecinto { .. } | Comando::ElegirTropaDeAvanzada { .. } | Comando::VetarJugador { .. } | Comando::CerrarAlmacenACiudadanos { .. } => Cargo(GOBERNADOR),
             Comando::CalibrarReserva { .. } => Cargo(TESORERO),
             Comando::ColocarOrdenMercado { .. }
             | Comando::CancelarOrdenMercado { .. }
@@ -594,7 +595,8 @@ impl Comando {
             | Comando::CelebrarFiesta { asentamiento, .. }
             | Comando::CalibrarReserva { asentamiento, .. }
             | Comando::SolicitarAscenso { asentamiento }
-            | Comando::ActivarPolitica { asentamiento, .. }
+            | Comando::ElegirDecision { asentamiento, .. }
+            | Comando::FijarViaRapida { asentamiento, .. }
             | Comando::ComprometerRecinto { asentamiento, .. }
             | Comando::MejorarRecinto { asentamiento, .. }
             | Comando::AbandonarRecinto { asentamiento, .. }

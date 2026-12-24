@@ -64,7 +64,7 @@ fn los_dorados_de_4h_dicen_lo_que_deben() {
     assert_eq!(a.version_interior, 361);
     assert_eq!((a.edificios[0].prioridad, a.edificios[1].mejora.as_ref().unwrap().nivel_objetivo), (Some(120), 3));
     assert_eq!((a.guarnicion_ids.len(), a.cupo_guarnicion, a.presentes_ids.len(), a.caravanas_aparcadas_ids.len(), a.flota_ids.len()), (2, 24, 2, 1, 2));
-    assert_eq!((a.politicas_activas[0].cargo.as_str(), a.ascenso.unwrap().nivel_objetivo), ("maestroObras", 3));
+    assert_eq!((a.decisiones[0].id.as_str(), a.decisiones_elegibles[0].nivel, a.via_rapida, a.ascenso.unwrap().nivel_objetivo), ("compacta", 2, true, 3));
     let ms::Cuerpo::Delta(d) = de_servidor("delta_paso_de_minuto") else { panic!() };
     assert!(!d.cambios[0].reemplaza);
     assert_eq!(d.cambios[0].campos, ["version", "version_interior", "poblacion", "almacen", "nutricion"]);

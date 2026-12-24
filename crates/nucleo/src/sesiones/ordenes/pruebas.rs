@@ -311,7 +311,7 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         ),
         (orden!(CalibrarReservaManual, OrdenCalibrarReservaManual, asentamiento_id: s("as-3"), recurso: s("trigo"), valor: 50_000), Comando::CalibrarReserva { asentamiento: 3, recurso: Trigo, valor: 50_000 }),
         (orden!(SolicitarAscenso, OrdenSolicitarAscenso, asentamiento_id: s("as-3")), Comando::SolicitarAscenso { asentamiento: 3 }),
-        (orden!(ActivarPolitica, OrdenActivarPolitica, asentamiento_id: s("as-3"), cargo: s("general"), politica_id: s("leva_forzosa")), Comando::ActivarPolitica { asentamiento: 3, politica: "leva_forzosa".into(), cargo: Cargo::General }),
+        (orden!(ElegirDecision, OrdenElegirDecision, asentamiento_id: s("as-3"), decision_id: s("leva")), Comando::ElegirDecision { asentamiento: 3, decision: "leva".into() }),
         (
             orden!(ColocarOrdenMercado, OrdenColocarOrdenMercado, asentamiento_id: s("as-3"), tipo: s("venta"), recurso: s("madera"), cantidad: 4_000, precio: Some(1_500)),
             Comando::ColocarOrdenMercado { asentamiento: 3, venta: true, recurso: Madera, cantidad: 4_000, precio: Some(1_500), a_cambio: false, duracion: None },
@@ -616,6 +616,7 @@ fn ordenes_de_administracion() -> Vec<(Cuerpo, Comando)> {
         (administracion("fijar_nivel_faccion", vec![("faccion_id", t("f-2")), ("nivel", n(3))]), Comando::FijarNivelFaccion { faccion: 2, nivel: 3 }),
         (administracion("dar_caravana_fundacion", vec![("ejercito_id", t("ej-3"))]), Comando::DarCaravanaFundacion { ejercito: 3 }),
         (administracion("fijar_nivel_asentamiento", vec![("asentamiento_id", t("as-3")), ("nivel", n(2))]), Comando::FijarNivelAsentamiento { asentamiento: 3, nivel: 2 }),
+        (administracion("fijar_via_rapida", vec![("asentamiento_id", t("as-3")), ("activa", Kind::BoolValue(true))]), Comando::FijarViaRapida { asentamiento: 3, activa: true }),
         (administracion("agrandar_zona", vec![("asentamiento_id", t("as-3"))]), Comando::AgrandarZona { asentamiento: 3 }),
         (administracion("reclamar_parcela", vec![("asentamiento_id", t("as-3"))]), Comando::ReclamarParcela { asentamiento: 3 }),
         (administracion("soltar_parcela", vec![("asentamiento_id", t("as-3")), ("parcela", n(4))]), Comando::SoltarParcela { asentamiento: 3, parcela: 4 }),
@@ -678,7 +679,7 @@ fn las_ordenes_sin_comando_en_el_nucleo_se_rechazan_con_un_codigo_estable() {
 #[test]
 fn la_administracion_solo_se_traduce_en_una_sesion_de_administracion() {
     let filas = ordenes_de_administracion();
-    assert_eq!(filas.len(), 25);
+    assert_eq!(filas.len(), 26);
     for (cuerpo, esperado) in filas {
         assert_eq!(traduce(cuerpo.clone(), true), Ok(esperado), "{cuerpo:?}");
         assert_eq!(traduce(cuerpo.clone(), false), Err(rechazos::NO_AUTORIZADO), "un jugador no administra: {cuerpo:?}");
@@ -769,7 +770,6 @@ fn un_id_sin_la_forma_de_su_entidad_o_un_valor_fuera_de_su_catalogo_se_rechazan_
         (orden!(CelebrarFiesta, OrdenCelebrarFiesta, asentamiento_id: s("as-3"), fiesta: s("orgia")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ReclutarTropa, OrdenReclutarTropa, asentamiento_id: s("as-3"), heroe_id: h(), tropa_id: s("dragones")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(DesequiparObjeto, OrdenDesequiparObjeto, hueco: s("anillo")), rechazos::ORDEN_FORMA_INVALIDA),
-        (orden!(ActivarPolitica, OrdenActivarPolitica, asentamiento_id: s("as-3"), cargo: s("rey"), politica_id: s("x")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ComprometerRecinto, OrdenComprometerRecinto, asentamiento_id: s("as-3"), cargo: s("gobernador"), nivel: s("alto")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ConvocarEjercito, OrdenConvocarEjercito, heroe_id: h(), politica_de_union: s("siempre")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ColocarOrdenMercado, OrdenColocarOrdenMercado, asentamiento_id: s("as-3"), tipo: s("regalo"), recurso: s("madera")), rechazos::ORDEN_FORMA_INVALIDA),
@@ -843,7 +843,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let del_servidor: BTreeSet<String> = ["AjustarHora"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (290, 260, 24, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (291, 260, 25, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).chain(&del_servidor).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -941,5 +941,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 261 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 261 + 25 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
 }

@@ -539,12 +539,12 @@ message Cargos {
   optional string maestro_caravanas_id = 6;  // da, cambia y cancela los encargos de las caravanas de la plaza (2026-10-31)
 }
 
-message PoliticaActiva {
+// Una decisión de ciudad (diseño 105). `gana` y `paga` van por factor (`factor…`, cambio en ppm sobre 1) y `ordenPublico` (milésimas de punto).
+message DecisionDeCiudad {
   string id = 1;
-  string politica_id = 2;
-  string cargo = 3;                      // gobernador | tesorero | general | maestroObras | maestroCaravanas
-  int64 activada_en_ms = 4;
-  int64 expira_en_ms = 5;
+  uint32 nivel = 2;
+  map<string, sint64> gana = 3;
+  map<string, sint64> paga = 4;
 }
 
 enum GrupoPuerta {
@@ -600,7 +600,8 @@ message Asentamiento {
   repeated GrupoPuerta puerta_cerrada_a = 19;
   optional string capital_de_faccion_id = 20;
   repeated string vetados_ids = 21;
-  repeated PoliticaActiva politicas_activas = 22;
+  reserved 22;                           // antes `politicas_activas`: desde el 2026-12-24 no hay políticas, la ciudad decide
+  reserved "politicas_activas";
   optional int64 ocupacion_hasta_ms = 23;
   optional int64 bandidos_reaparecen_en_ms = 24;
   optional int64 protegida_hasta_ms = 25;
@@ -622,7 +623,7 @@ message Asentamiento {
   optional string batalla_id = 37;
   // El interior visto desde dentro (4H T3c), todo en ids del contrato:
   repeated string guarnicion_ids = 38;           // las escuadras (`esc-N`) en la guarnición de la plaza: las de sus residentes que se quedan dentro y, desde 2026-11-04, las que dejan los de su Facción de visita
-  uint32 cupo_guarnicion = 39;                   // cuántos soldados admite la guarnición (nivel, recintos completos, Palacio, políticas)
+  uint32 cupo_guarnicion = 39;                   // cuántos soldados admite la guarnición (nivel, recintos completos, Palacio, decisiones)
   repeated string presentes_ids = 40;            // los héroes que están dentro ahora: residentes y visitantes (su ficha pública llega por `VISTA`; aquí solo quiénes)
   repeated string caravanas_aparcadas_ids = 41;  // las caravanas aparcadas en la plaza, de quien sean
   repeated string flota_ids = 42;                // las caravanas de la plaza (su origen), estén donde estén
@@ -762,6 +763,11 @@ message Asentamiento {
   optional string reconquista_faccion_id = 101;
   optional int64 reconquista_hasta_ms = 102;
   optional int64 arrasada_hasta_ms = 103;
+  // Las decisiones tomadas (diseño 105). Interior, plaza propia, quien la cerca y `ADMIN`. Con la plaza tomada siguen, sin efecto.
+  repeated DecisionDeCiudad decisiones = 109;
+  // Las que su Gobernador puede tomar ya. Interior, plaza propia y `ADMIN`.
+  repeated DecisionDeCiudad decisiones_elegibles = 110;
+  bool via_rapida = 111;                 // herramienta de administración; interior, plaza propia y `ADMIN`
 }
 
 // La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Orden_Publico §11): `id` es `banquete`, `festival` o `juegos`.
@@ -1417,7 +1423,7 @@ message OrdenPublico {
   map<string, sint64> retirada_de_resistencias = 11;
 }
 
-// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos` (−5 por campamento de descontento vivo, hasta −30), `resistencias`, `ocupaciones`, `saqueos`, `caravanas`, `sin_gobernador`, `tesoro_vacio`, `tesoro_lleno`, `sin_guarnicion`, `vasallaje`, `muralla`, `imperio` o `capital`.
+// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `decision:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos` (−5 por campamento de descontento vivo, hasta −30), `resistencias`, `ocupaciones`, `saqueos`, `caravanas`, `sin_gobernador`, `tesoro_vacio`, `tesoro_lleno`, `sin_guarnicion`, `vasallaje`, `muralla`, `imperio` o `capital`.
 message FactorDeOrden {
   string id = 1;
   sint64 puntos = 2;                     // milésimas con signo
@@ -1898,6 +1904,7 @@ message InspeccionPlaza {
   repeated string heroes_ids = 2;
   repeated GuarnicionInforme guarnicion = 3;
   repeated RecintoInforme recintos = 4;
+  repeated DecisionDeCiudad decisiones = 5;
 }
 
 // Ficha de un sitio ajeno que la Facción vio alguna vez (última foto, con su fecha): una plaza, un pueblo o una avanzada («se recuerdan como una ciudad»).

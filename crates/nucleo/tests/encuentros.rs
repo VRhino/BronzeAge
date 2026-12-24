@@ -705,7 +705,7 @@ fn inspeccionar_una_plaza_ajena_guarda_su_defensa_y_avisa_a_la_plaza() {
     let informes = n.informes_de_inspeccion(ho);
     assert_eq!(informes.len(), 1);
     let fundador: Vec<u64> = n.estado().militar.residentes_de(plaza).map(|h| h.heroe.id).collect();
-    assert_eq!(informes[0].contenido, Contenido::Plaza { faccion: 1, heroes: fundador, guarnicion: vec![], recintos: vec![] });
+    assert_eq!(informes[0].contenido, Contenido::Plaza { faccion: 1, heroes: fundador, guarnicion: vec![], recintos: vec![], decisiones: vec![] });
     let aviso = hechos(&n, "asentamiento.observado");
     assert_eq!((aviso.len(), aviso[0].2.clone()), (1, vec![plaza]));
 }

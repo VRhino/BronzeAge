@@ -204,13 +204,9 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
             .collect()
     });
 
-    let duracion = datos.politicas.duracion_minutos * base::MS_POR_MINUTO;
-    p.politicas_activas = eco
-        .politicas
-        .activas()
-        .iter()
-        .map(|x| pb::PoliticaActiva { id: format!("pol-{id}-{}-{}", x.cargo.clave(), x.id), politica_id: x.id.clone(), cargo: x.cargo.clave().to_owned(), activada_en_ms: x.expira_en - duracion, expira_en_ms: x.expira_en })
-        .collect();
+    p.decisiones = decisiones_de_ciudad(datos, eco.decisiones.values());
+    p.decisiones_elegibles = decisiones_de_ciudad(datos, eco.elegibles(datos).map(|d| &d.id));
+    p.via_rapida = eco.via_rapida;
     p.ascenso = eco.ascenso.map(|x| pb::AscensoEnCurso { nivel_objetivo: x.nivel_objetivo, iniciado_en_ms: x.iniciado_en, completa_en_ms: x.completa_en });
     p.mantenimiento = Some(cantidades(n.mantenimiento_de_plaza(id)));
     let (mano, pueblos) = eco.mano_de_obra(datos);
@@ -520,6 +516,17 @@ fn lo_que_cobra(n: &Nucleo, c: u32, faccion: Option<u32>, reside: bool) -> (BTre
         .flatten()
         .unwrap_or_default();
     (precios, reclutables)
+}
+
+pub(super) fn decisiones_de_ciudad<'a>(datos: &asentamiento::Reglas, tomadas: impl Iterator<Item = &'a String>) -> Vec<pb::DecisionDeCiudad> {
+    const MENOS_ES_MEJOR: [&str; 3] = ["factorCosteMuralla", "factorTiempoMuralla", "factorCostoReclutamiento"];
+    let decision = |d: &asentamiento::datos::Decision| {
+        let orden = datos.orden.decisiones.iter().filter(|(id, _)| id == &d.id).map(|&(_, puntos)| ("ordenPublico", puntos));
+        let factores = d.factores.iter().map(|(nombre, &f)| (nombre.as_str(), f - asentamiento::datos::UNO));
+        let (gana, paga) = factores.chain(orden).map(|(nombre, n)| (nombre.to_string(), n)).partition(|(nombre, n)| (*n > 0) != MENOS_ES_MEJOR.contains(&nombre.as_str()));
+        pb::DecisionDeCiudad { id: d.id.clone(), nivel: d.nivel, gana, paga }
+    };
+    tomadas.filter_map(|id| datos.decisiones.decision(id)).map(decision).collect()
 }
 
 #[cfg(test)]

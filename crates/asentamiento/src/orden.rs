@@ -4,9 +4,9 @@ use crate::edificio::Edificios;
 use crate::datos::{mil, num, por, ppm, razon, Reglas, UNO};
 use crate::poblacion::{EstadoAlimentario, Poblacion};
 use crate::recurso::Recurso;
-use crate::politicas::Politicas;
 use crate::recintos;
 use base::{Instante, Mil, MS_POR_MINUTO};
+use std::collections::BTreeMap;
 use serde_json::Value;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -55,7 +55,7 @@ pub struct ReglasOrden {
     pub estados: Vec<TramoOrden>,
     pub hambre: [Mil; 5],
     pub maximo_alimentario: [Mil; 5],
-    pub politicas: Vec<(String, Mil)>,
+    pub decisiones: Vec<(String, Mil)>,
     pub mantenimiento_degradado: Mil,
     pub ocupacion_tras_conquista: Mil,
     pub bonanza_cumplida: Mil,
@@ -267,7 +267,7 @@ impl ReglasOrden {
             estados,
             hambre: EstadoAlimentario::TODOS.map(|e| puntos(&format!("hambre.{}", e.nombre()))),
             maximo_alimentario: EstadoAlimentario::TODOS.map(|e| puntos(&format!("maximoAlimentario.{}", e.nombre()))),
-            politicas: b["politicas"].as_object().expect("ORDEN_PUBLICO.politicas").keys().map(|id| (id.clone(), puntos(&format!("politicas.{id}")))).collect(),
+            decisiones: b["decisiones"].as_object().expect("ORDEN_PUBLICO.decisiones").keys().map(|id| (id.clone(), puntos(&format!("decisiones.{id}")))).collect(),
             mantenimiento_degradado: puntos("mantenimientoDegradado"),
             ocupacion_tras_conquista: puntos("ocupacionTrasConquista"),
             bonanza_cumplida: puntos("bonanzaCumplida"),
@@ -434,10 +434,10 @@ impl ReglasOrden {
         let requerida = self.guarnicion_requerida(s.nivel);
         let guarnicion = if requerida > 0 { (self.guarnicion_maximo * s.guarnicion.clamp(0, requerida) + requerida / 2) / requerida } else { 0 };
         let si = |cumple: bool, puntos: Mil| if cumple { puntos } else { 0 };
-        let politicas = self.politicas.iter().map(|(id, puntos)| (format!("politica:{id}"), si(s.politicas.activas().iter().any(|a| &a.id == id), *puntos)));
+        let decisiones = self.decisiones.iter().map(|(id, puntos)| (format!("decision:{id}"), si(s.decisiones.values().any(|d| d == id), *puntos)));
         let factores: Vec<(String, Mil)> = [("hambre".to_string(), self.hambre[s.alimentario as usize])]
             .into_iter()
-            .chain(politicas)
+            .chain(decisiones)
             .chain([
                 ("mantenimiento".to_string(), si(s.degradada, self.mantenimiento_degradado)),
                 ("conquista".to_string(), si(s.conquista, self.ocupacion_tras_conquista)),
@@ -474,7 +474,7 @@ impl ReglasOrden {
 
 pub struct Situacion<'a> {
     pub alimentario: EstadoAlimentario,
-    pub politicas: &'a Politicas,
+    pub decisiones: &'a BTreeMap<u32, String>,
     pub degradada: bool,
     pub conquista: bool,
     pub retoma: bool,
@@ -591,7 +591,7 @@ impl Asentamiento {
         self.orden.minutos_bien = if alimentario == EstadoAlimentario::Bien { (self.orden.minutos_bien + 1).min(ro.abundancia_minutos) } else { 0 };
         let calculo = ro.calcular(&Situacion {
             alimentario,
-            politicas: &self.politicas,
+            decisiones: &self.decisiones,
             degradada: self.nivel_actual() < self.nivel,
             conquista: x.ocupacion_conquista,
             retoma: self.retomada_hasta.is_some_and(|h| t < h),
@@ -626,18 +626,17 @@ impl Asentamiento {
 mod pruebas {
     use super::*;
     use crate::datos::UNO;
-    use crate::politicas::{Activa, Cargo};
     use crate::recurso::Recurso;
     use crate::produccion::Fuentes;
 
     use EstadoAlimentario::{Bien, Grave, Hambruna, Leve, Moderada};
 
-    fn activas(ids: &[&str]) -> Politicas {
-        Politicas::desde_activas(ids.iter().map(|id| Activa { id: id.to_string(), cargo: Cargo::Gobernador, expira_en: i64::MAX }).collect())
+    fn activas(ids: &[&str]) -> BTreeMap<u32, String> {
+        (1..).zip(ids.iter().map(|id| id.to_string())).collect()
     }
 
-    fn base<'a>(p: &'a Politicas) -> Situacion<'a> {
-        Situacion { alimentario: Bien, politicas: p, degradada: false, conquista: false, retoma: false, bonanza: false, fiesta: 0, aedas: 0, guarnicion: 0, nivel: 1, cesta: 0, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0, saqueos: 0, caravanas_destruidas: 0, caravanas_saqueadas: 0, sin_gobernador: false, tesoro_vacio: false, tesoro_lleno: false, vasalla: false, muralla: false, lejania: 0, capital: false }
+    fn base<'a>(p: &'a BTreeMap<u32, String>) -> Situacion<'a> {
+        Situacion { alimentario: Bien, decisiones: p, degradada: false, conquista: false, retoma: false, bonanza: false, fiesta: 0, aedas: 0, guarnicion: 0, nivel: 1, cesta: 0, minutos_bien: 0, campamentos: 0, resistencias: 0, ocupaciones: 0, saqueos: 0, caravanas_destruidas: 0, caravanas_saqueadas: 0, sin_gobernador: false, tesoro_vacio: false, tesoro_lleno: false, vasalla: false, muralla: false, lejania: 0, capital: false }
     }
 
     fn objetivo(s: &Situacion) -> Mil {
@@ -656,24 +655,24 @@ mod pruebas {
 
     #[test]
     fn la_tabla_del_diseno_3_4_sale_de_la_formula() {
-        let (ninguna, fiscal, mayores, ambas) = (activas(&[]), activas(&["presion_fiscal"]), activas(&["plazas_mayores"]), activas(&["presion_fiscal", "plazas_mayores"]));
+        let (ninguna, fiscal, mayores, ambas) = (activas(&[]), activas(&["recaudacion"]), activas(&["plazas_mayores"]), activas(&["recaudacion", "plazas_mayores"]));
         let sana = Situacion { minutos_bien: 1440, ..base(&ninguna) };
         let completa = Situacion { nivel: 2, guarnicion: 45_000, ..sana };
         let casos: Vec<(&str, Mil, Mil)> = vec![
             ("recién fundada", objetivo(&base(&ninguna)), 30_000),
             ("sana 24 h", objetivo(&sana), 40_000),
             ("sana 24 h con guarnición completa", objetivo(&completa), 70_000),
-            ("con Bonanza y Plazas Mayores", objetivo(&Situacion { bonanza: true, politicas: &mayores, ..completa }), 90_000),
-            ("todo a favor", objetivo(&Situacion { bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 100_000),
+            ("con Bonanza y Plazas Mayores", objetivo(&Situacion { bonanza: true, decisiones: &mayores, ..completa }), 90_000),
+            ("todo a favor", objetivo(&Situacion { bonanza: true, decisiones: &mayores, aedas: 3, ..completa }), 100_000),
             ("Austeridad (hambre leve)", objetivo(&Situacion { alimentario: Leve, ..base(&ninguna) }), 10_000),
-            ("leve, todo a favor: tope +40", objetivo(&Situacion { alimentario: Leve, bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 40_000),
+            ("leve, todo a favor: tope +40", objetivo(&Situacion { alimentario: Leve, bonanza: true, decisiones: &mayores, aedas: 3, ..completa }), 40_000),
             ("Racionamiento (moderada)", objetivo(&Situacion { alimentario: Moderada, ..base(&ninguna) }), -10_000),
-            ("moderada, todo a favor: tope 0", objetivo(&Situacion { alimentario: Moderada, bonanza: true, politicas: &mayores, aedas: 3, ..completa }), 0),
-            ("moderada y Presión Fiscal", objetivo(&Situacion { alimentario: Moderada, ..base(&fiscal) }), -30_000),
+            ("moderada, todo a favor: tope 0", objetivo(&Situacion { alimentario: Moderada, bonanza: true, decisiones: &mayores, aedas: 3, ..completa }), 0),
+            ("moderada y Recaudación", objetivo(&Situacion { alimentario: Moderada, ..base(&fiscal) }), -20_000),
             ("grave (tope −50)", objetivo(&Situacion { alimentario: Grave, ..base(&ninguna) }), -50_000),
             ("hambruna (tope −100)", objetivo(&Situacion { alimentario: Hambruna, ..base(&ninguna) }), -100_000),
-            ("hambruna y Presión Fiscal", objetivo(&Situacion { alimentario: Hambruna, ..base(&fiscal) }), -100_000),
-            ("hambruna, todo a favor: apagado", objetivo(&Situacion { alimentario: Hambruna, bonanza: true, politicas: &ambas, aedas: 3, ..completa }), -100_000),
+            ("hambruna y Recaudación", objetivo(&Situacion { alimentario: Hambruna, ..base(&fiscal) }), -100_000),
+            ("hambruna, todo a favor: apagado", objetivo(&Situacion { alimentario: Hambruna, bonanza: true, decisiones: &ambas, aedas: 3, ..completa }), -100_000),
         ];
         for (nombre, sale, debe) in casos {
             assert_eq!(sale, debe, "{nombre}");
@@ -682,13 +681,13 @@ mod pruebas {
 
     #[test]
     fn el_desglose_lista_solo_los_factores_distintos_de_cero_con_su_id() {
-        let p = activas(&["presion_fiscal", "plazas_mayores"]);
+        let p = activas(&["recaudacion", "plazas_mayores"]);
         let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Leve, degradada: true, conquista: true, aedas: 2, ..base(&p) });
         let ids: Vec<(&str, Mil)> = c.factores.iter().map(|(i, n)| (i.as_str(), *n)).collect();
-        assert_eq!(ids, [("hambre", -20_000), ("politica:plazas_mayores", 10_000), ("politica:presion_fiscal", -20_000), ("mantenimiento", -25_000), ("conquista", -30_000), ("aedas", 10_000)]);
-        assert_eq!((c.estructural, c.objetivo), (-45_000, -45_000));
+        assert_eq!(ids, [("hambre", -20_000), ("decision:plazas_mayores", 10_000), ("decision:recaudacion", -10_000), ("mantenimiento", -25_000), ("conquista", -30_000), ("aedas", 10_000)]);
+        assert_eq!((c.estructural, c.objetivo), (-35_000, -35_000));
         let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Moderada, ..base(&p) });
-        assert_eq!((c.estructural, c.objetivo), (-20_000, -20_000));
+        assert_eq!((c.estructural, c.objetivo), (-10_000, -10_000));
         let c = Reglas::cargar().orden.calcular(&Situacion { alimentario: Hambruna, ..base(&activas(&[])) });
         assert_eq!((c.estructural, c.objetivo), (-70_000, -100_000));
         assert!(Reglas::cargar().orden.calcular(&base(&activas(&[]))).factores.is_empty());
@@ -823,7 +822,7 @@ mod pruebas {
         }
         let c = con(6, Moderada);
         assert_eq!((c.objetivo, c.estructural, c.sin_incidentes), (-40_000, -40_000, -10_000));
-        let con_todo = r.calcular(&Situacion { campamentos: 6, alimentario: Hambruna, politicas: &activas(&["presion_fiscal"]), degradada: true, conquista: true, ..base(&p) });
+        let con_todo = r.calcular(&Situacion { campamentos: 6, alimentario: Hambruna, decisiones: &activas(&["recaudacion"]), degradada: true, conquista: true, ..base(&p) });
         assert_eq!((con_todo.estructural, con_todo.sin_incidentes), (-100_000, -100_000));
     }
 

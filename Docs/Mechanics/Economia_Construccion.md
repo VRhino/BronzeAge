@@ -2434,127 +2434,26 @@ El bloque `CUPO_NIVEL_ASENTAMIENTO` vive en [`Diplomacia_Facciones.md`](Diplomac
 
 ### 14.6 Políticas
 
-<!-- parametros:POLITICAS -->
+<!-- parametros:DECISIONES_DE_CIUDAD -->
 ```json
 {
-  "slotsPorCargo": {
-    "gobernador": {
-      "base": 2,
-      "maximo": 5
-    },
-    "tesorero": {
-      "base": 2,
-      "maximo": 2
-    },
-    "general": {
-      "base": 1,
-      "maximo": 1
-    },
-    "maestroObras": {
-      "base": 1,
-      "maximo": 1
-    }
-  },
-  "nivelFaccionPorSlotExtraGobernador": 3,
-  "slotSalaConsejo": 1,
-  "duracionMinutosPorDefecto": 150
+  "viaRapida": { "factorTiempoConstruccion": 0.01 },
+  "catalogo": [
+    { "id": "compacta", "nivel": 1, "nombre": "Compacta", "perfilTrazado": "compacta", "factorCosteMuralla": 0.7, "factorTiempoMuralla": 0.7, "factorCrecimientoPoblacion": 0.85 },
+    { "id": "plazas_mayores", "nivel": 1, "nombre": "Plazas mayores", "perfilTrazado": "nucleos", "factorCrecimientoPoblacion": 1.25, "factorProduccionTalleres": 0.9 },
+    { "id": "gremial", "nivel": 1, "nombre": "Gremial", "perfilTrazado": "gremial", "factorProduccionTalleres": 1.15, "factorEspacioComercio": 0.85 },
+    { "id": "caminera", "nivel": 1, "nombre": "Caminera", "perfilTrazado": "caminera", "factorEspacioComercio": 1.25, "factorCosteMuralla": 1.3, "factorTiempoMuralla": 1.3 },
+    { "id": "cosecha", "nivel": 2, "nombre": "Cosecha", "factorProduccionTrigo": 1.4, "factorRecaudacion": 0.7 },
+    { "id": "recaudacion", "nivel": 2, "nombre": "Recaudación", "factorRecaudacion": 1.6, "factorProduccionTrigo": 0.85 },
+    { "id": "leva", "nivel": 3, "nombre": "Leva", "factorCostoReclutamiento": 0.75, "factorCupoGuarnicion": 0.8 },
+    { "id": "guarnicion", "nivel": 3, "nombre": "Guarnición", "factorCupoGuarnicion": 1.3, "factorCostoReclutamiento": 1.15 },
+    { "id": "flota", "nivel": 4, "nombre": "Flota", "factorFlota": 1.5 },
+    { "id": "carga", "nivel": 4, "nombre": "Carga", "factorCapacidadCaravana": 1.75, "factorVelocidadCaravana": 0.85 },
+    { "id": "rutas", "nivel": 4, "nombre": "Rutas", "factorVelocidadCaravana": 1.6, "factorCapacidadCaravana": 0.85 },
+    { "id": "puerto_franco", "nivel": 5, "nombre": "Puerto franco", "factorEspacioComercio": 2, "factorComisionExterna": 0.6 },
+    { "id": "aranceles", "nivel": 5, "nombre": "Aranceles", "factorComisionExterna": 1.5, "factorEspacioComercio": 0.75 }
+  ]
 }
-```
-<!-- /parametros -->
-
-<!-- parametros:POLITICA_CATALOGO -->
-```json
-[
-  {
-    "id": "via_rapida",
-    "cargo": "maestroObras",
-    "nombre": "Vía Rápida de Construcción",
-    "factorTiempoConstruccion": 0.01
-  },
-  {
-    "id": "postura_defensiva",
-    "cargo": "maestroObras",
-    "nombre": "Postura Defensiva",
-    "perfilTrazado": "compacta",
-    "factorTiempoMuralla": 0.75
-  },
-  {
-    "id": "arterias_comerciales",
-    "cargo": "maestroObras",
-    "nombre": "Arterias Comerciales",
-    "perfilTrazado": "caminera",
-    "factorComisionExterna": 0.8
-  },
-  {
-    "id": "barrios_gremiales",
-    "cargo": "maestroObras",
-    "nombre": "Barrios Gremiales",
-    "perfilTrazado": "gremial",
-    "factorProduccionTalleres": 1.1
-  },
-  {
-    "id": "plazas_mayores",
-    "cargo": "maestroObras",
-    "nombre": "Plazas Mayores",
-    "perfilTrazado": "nucleos",
-    "factorCrecimientoPoblacion": 1.25
-  },
-  {
-    "id": "comercio_abierto",
-    "cargo": "tesorero",
-    "nombre": "Comercio Abierto",
-    "factorComisionExterna": 0.6
-  },
-  {
-    "id": "aranceles",
-    "cargo": "tesorero",
-    "nombre": "Aranceles Proteccionistas",
-    "factorComisionExterna": 1.5
-  },
-  {
-    "id": "leva_forzosa",
-    "cargo": "general",
-    "nombre": "Leva Forzosa",
-    "factorCostoReclutamiento": 0.7
-  },
-  {
-    "id": "levas_guarnicion",
-    "cargo": "general",
-    "nombre": "Levas de guarnición",
-    "cupoGuarnicionExtra": 14
-  },
-  {
-    "id": "cupo_caravana_extra",
-    "cargo": "tesorero",
-    "nombre": "Ampliación de Flota",
-    "cupoCaravanaExtra": 1
-  },
-  {
-    "id": "carga_ampliada",
-    "cargo": "tesorero",
-    "nombre": "Carga Ampliada",
-    "factorCapacidadCaravana": 1.5
-  },
-  {
-    "id": "rutas_rapidas",
-    "cargo": "tesorero",
-    "nombre": "Rutas Rápidas",
-    "factorVelocidadCaravana": 1.5
-  },
-  {
-    "id": "edicto_cosecha",
-    "cargo": "gobernador",
-    "nombre": "Edicto de Cosecha",
-    "factorProduccionTrigo": 1.5
-  },
-  {
-    "id": "presion_fiscal",
-    "cargo": "tesorero",
-    "nombre": "Presión Fiscal",
-    "factorRecaudacion": 1.6,
-    "factorCrecimientoPoblacion": 0.8
-  }
-]
 ```
 <!-- /parametros -->
 
@@ -2938,7 +2837,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
   "construccion.edificio_completado", "construccion.edificio_gratuito", "construccion.encolada", "construccion.mejora_completada", "construccion.mejora_forzada",
   "construccion.mejora_iniciada", "construccion.necesidad_detectada", "construccion.obra_iniciada", "construccion.receta_alternada", "construccion.receta_elegida", "construccion.yacimiento_agotado", "consumo.pausado", "consumo.politica_alimentaria",
   "faccion.experiencia", "faccion.nivel", "mantenimiento.colapsado", "mantenimiento.deficit", "mantenimiento.recuperado", "parcela.liberada", "parcela.reclamada",
-  "poblacion.hambruna", "poblacion.primeros_artesanos", "poblacion.primeros_nobles", "politica.activada", "politica.expirada", "pueblo.almacen_lleno", "pueblo.cargado", "pueblo.completado",
+  "poblacion.hambruna", "poblacion.primeros_artesanos", "poblacion.primeros_nobles", "decision.elegida", "pueblo.almacen_lleno", "pueblo.cargado", "pueblo.completado",
   "pueblo.dejado", "pueblo.destruido", "pueblo.guarnecido", "pueblo.guarnicion_retirada", "pueblo.marcado", "pueblo.materiales_entregados", "pueblo.obra_iniciada", "pueblo.renombrado", "zona.avanzada_rival", "zona.frontera"
 ]
 ```

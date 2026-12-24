@@ -440,7 +440,8 @@ impl<'n> Mirada<'n> {
         for a in e.asentamientos.values() {
             let duena = Some(a.faccion) == self.faccion;
             let dentro = dentro_de == Some(a.id);
-            if dentro || (rect.contiene(a.posicion) && (duena || self.ve(a.posicion))) {
+            let cercada = n.cercos_de(a.id).any(|c| Some(c.atacante) == self.faccion);
+            if dentro || (rect.contiene(a.posicion) && (duena || cercada || self.ve(a.posicion))) {
                 vistos.insert(Sitio::Plaza(a.id));
                 let id = a.id;
                 if duena {
@@ -450,7 +451,7 @@ impl<'n> Mirada<'n> {
                     v.push(visible(pb::TipoEntidad::Asentamiento, id, Sello(n.version_de(Clase::Asentamiento, a.id), 1), move || Some(Cuerpo::Asentamiento(plaza_desde_dentro(n, a.id)))));
                 } else {
                     nombradas.push(a.faccion);
-                    v.push(visible(pb::TipoEntidad::Asentamiento, id, Sello(a.version, 0), move || Some(Cuerpo::Asentamiento(plaza_avistada(n, a.id)))));
+                    v.push(visible(pb::TipoEntidad::Asentamiento, id, Sello(a.version, if cercada { 2 } else { 0 }), move || Some(Cuerpo::Asentamiento(plaza_cercada_o_avistada(n, a.id, cercada)))));
                 }
             }
             if !duena && (dentro || con_caravana_dentro.contains(&a.id) || self.ordenes_a_la_vista.contains(&a.id)) {
@@ -817,6 +818,15 @@ pub fn plaza_avistada(n: &Nucleo, id: u64) -> pb::Asentamiento {
     p
 }
 
+fn plaza_cercada_o_avistada(n: &Nucleo, id: u64, cercada: bool) -> pb::Asentamiento {
+    let mut p = plaza_avistada(n, id);
+    if cercada {
+        let datos = &n.estado().reglas.economia.datos;
+        p.decisiones = interior::decisiones_de_ciudad(datos, n.estado().asentamientos[&id].economia.decisiones.values());
+    }
+    p
+}
+
 pub(crate) fn se_ve_desde_dentro(b: &asentamiento::edificio::Edificio) -> bool {
     b.estado != EstadoEdificio::EnCola || b.danado
 }
@@ -922,7 +932,7 @@ pub(crate) fn mirada_intel(m: &MiradaIntel) -> pb::MiradaIntel {
 }
 
 pub(crate) fn informe_de_plaza(id: u64, i: &InformeDePlaza) -> pb::InformePlaza {
-    let militar::inspeccion::Contenido::Plaza { faccion, heroes, guarnicion, recintos } = &i.defensa else { unreachable!("un Informe guarda la defensa de una plaza") };
+    let militar::inspeccion::Contenido::Plaza { faccion, heroes, guarnicion, recintos, .. } = &i.defensa else { unreachable!("un Informe guarda la defensa de una plaza") };
     pb::InformePlaza {
         asentamiento_id: ids::asentamiento(id),
         version: 0,

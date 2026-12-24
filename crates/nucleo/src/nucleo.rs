@@ -685,7 +685,6 @@ impl Nucleo {
             Carga::Umbral(objetivo) => self.umbral(id, objetivo, t),
             Carga::Minuto => self.minuto_de_plaza(id, t),
             Carga::FinDeObras => self.fines_de_plaza(id, t),
-            Carga::CaducaPolitica => self.caduca_politica(id, t),
             Carga::Comercio { suceso, aplazos } => self.comercio_vence(ev.clave, suceso, aplazos, t),
             Carga::Reputacion(cita) => self.cita_de_reputacion(id, cita, t),
             Carga::SalidaDelMundo => self.salida_del_mundo(id, t),
@@ -1129,7 +1128,8 @@ impl Nucleo {
             | Comando::CelebrarFiesta { .. }
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
-            | Comando::ActivarPolitica { .. } => match self.ejecutar_economia(t, p) {
+            | Comando::ElegirDecision { .. }
+            | Comando::FijarViaRapida { .. } => match self.ejecutar_economia(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
                 Ok(None) => {}
                 Err(r) => return r,

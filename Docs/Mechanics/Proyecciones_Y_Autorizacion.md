@@ -291,7 +291,7 @@ Las **257 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `abandonar_epica` | `AbandonarEpica` | el Rey de la dueña o el Gobernador de la plaza, dentro | `dirigeAedas` (no exige residir); el Aeda vive en la plaza (`epica.no_vive_aqui`) y canta una épica (`epica.no_canta`) (6E) |
 | `abandonar_recinto` | `AbandonarRecinto` | el Gobernador de la plaza, residente y dentro | de la plaza |
 | `abrir_alijo` | `AbrirAlijo` | la cuenta del héroe | sin Facción o de una sin plazas, sin haberlo abierto, con su columna en el mapa a `radioPuerta` del alijo (6F) |
-| `activar_politica` | `ActivarPolitica` | el titular del cargo de la orden, residente y dentro | de la plaza; el cargo que nombra la orden (5E) |
+| `elegir_decision` | `ElegirDecision` | el Gobernador de la plaza, residente y dentro | de la plaza; una decisión por nivel (diseño 105) |
 | `adoptar_tecnologia` | `AdoptarTecnologia` | la cuenta del héroe, Rey de la Facción | la Facción existe (`faccion.no_existe`); la tecnología del catálogo (`tecnologia.desconocida`); con capital (`tecnologia.sin_capital`), el Rey dentro de ella (`tecnologia.rey_fuera_de_la_capital`), no adoptada (`tecnologia.ya_adoptada`), aparecida (`tecnologia.no_aparecida`) y la tarifa de su Era en el almacén de la capital (`tecnologia.sin_tarifa`) (6C) |
 | `alternar_auto_construccion` | `AlternarAutoConstruccion` | el Gobernador o el Maestro de Obras de la plaza, residente y dentro | de la plaza |
 | `alternar_reabastecer_aliados` | `AlternarReabastecerAliados` | el Gobernador o el Tesorero de la plaza, residente y dentro | de la plaza; sin cambio, `sin_cambios` |
@@ -603,6 +603,7 @@ Las **257 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `administracion:dar_fondo_monedas` | `DarFondoMonedas` | administración | solo pruebas (2026-11-16): el fondo de monedas de una plaza; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:colocar_aeda` | `ColocarAeda` | administración | solo pruebas (2026-11-16): un Aeda itinerante parado en una plaza o un residente; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:fijar_faccion_de_heroe` | `FijarFaccionDeHeroe` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
+| `administracion:fijar_via_rapida` | `FijarViaRapida` | administración | herramienta de administración; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:fijar_nivel_asentamiento` | `FijarNivelAsentamiento` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:fijar_nivel_faccion` | `FijarNivelFaccion` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:fijar_relacion` | `FijarRelacion` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |

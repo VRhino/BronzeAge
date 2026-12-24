@@ -38,10 +38,11 @@ message OrdenAbrirAlijo {
   string alijo_id = 1;
 }
 
-message OrdenActivarPolitica {
+// La decisión de la ciudad para un nivel ya alcanzado (diseño 105): solo su Gobernador, una por nivel y para siempre.
+// Rechazos: `decision.desconocida`, `decision.nivel_no_alcanzado`, `decision.ya_tomada`.
+message OrdenElegirDecision {
   string asentamiento_id = 1;
-  string cargo = 2;  // gobernador | tesorero | general | maestroObras
-  string politica_id = 3;
+  string decision_id = 2;
 }
 
 message OrdenAdjuntarCaravana {
@@ -1639,6 +1640,7 @@ message OrdenSalirDeAvanzada {
 //   fijar_residencia {heroe_id, residencia?}   fijar_tecnologias {faccion_id, tecnologias[]}   fijar_faccion_de_heroe {heroe_id, faccion_id?}
 //   colocar_heroe {heroe_id, ubicacion}   herir_heroe {heroe_id}   fijar_relacion {faccion_a_id, faccion_b_id, relacion?}
 //   colocar_bandidos {posicion{x,y}, nivel}   dar_escuadra {heroe_id, tropa_id, cantidad}   fijar_controlador {heroe_id, controlador}
+//   fijar_via_rapida {asentamiento_id, activa}   (acorta las obras de la plaza; herramienta de administración, sin caducidad)
 //   fijar_catalogo_misiones {catalogo}   (el catálogo de las misiones recurrentes, JSON entero en texto; Misiones_Recurrentes §6)
 // Las formas exactas las fija el núcleo al traducirlas (`Docs/Mechanics/Comandos_Parametros.md`, sección de administración).
 message OrdenDeAdministracion {
@@ -1656,7 +1658,7 @@ message Orden {
     OrdenAbandonarEpica abandonar_epica = 10;
     OrdenAbandonarRecinto abandonar_recinto = 11;
     OrdenAbrirAlijo abrir_alijo = 12;
-    OrdenActivarPolitica activar_politica = 14;
+    OrdenElegirDecision elegir_decision = 295;
     OrdenAdjuntarCaravana adjuntar_caravana = 15;
     OrdenAdmitirOtrasFacciones admitir_otras_facciones = 16;
     OrdenAdoptarTecnologia adoptar_tecnologia = 17;
@@ -1915,6 +1917,8 @@ message Orden {
   }
   reserved 13, 70, 102, 106, 117, 255;   // antes las órdenes del trueque: desde el 2026-12-23 se paga con órdenes del mercado (`comerciar_a_cambio`)
   reserved "aceptar_trueque", "entregar_de_caravana", "proponer_trueque", "rechazar_trueque", "reservar_caravana", "retirar_trueque";
+  reserved 14;                             // antes `activar_politica`: desde el 2026-12-24 no hay políticas, la ciudad decide
+  reserved "activar_politica";
   reserved 146;
   reserved "aparcar_caravana";
   reserved 209;                          // antes `entregar_al_mercenario`: desde el 2026-12-03 el mercenario no tiene almacén personal

@@ -4,12 +4,13 @@ use base::MS_POR_MINUTO;
 use std::borrow::Cow;
 use crate::estado_comercio::{entidad_orden, entidad_reputacion, id_de_entidad};
 use asentamiento::catalogo::Tipo;
+use asentamiento::datos::por;
 use asentamiento::Recurso;
 use cola::Clave;
 use comercio::encargo::Modo;
 use comercio::entrega::{entregar, DatosEntrega, ResultadoEntrega};
 use comercio::evento::{Evento as EventoComercio, MotivoEncargo};
-use comercio::flota::{cupos, Cupos, FactoresPolitica};
+use comercio::flota::{cupos, Cupos, FactoresCiudad};
 use comercio::flujo::Cuenta;
 use comercio::mostrador::{comerciar, comerciar_a_cambio, Carro, ContextoMostrador, ErrorMostrador, Trato};
 use comercio::orden_mercado::{ErrorOrden, EstadoOrden, OrdenMercado, TipoOrden};
@@ -25,8 +26,9 @@ pub(super) fn nivel_mercado(a: &Asentamiento) -> Option<u8> {
     a.economia.edificios.iter().find(|e| e.tipo == Tipo::Mercado && e.activo()).map(|e| e.nivel_interno)
 }
 
-fn espacio_de_comercio(a: &Asentamiento, catalogo: &asentamiento::catalogo::Catalogo) -> Mil {
-    nivel_mercado(a).and_then(|n| catalogo.tipo(Tipo::Mercado).nivel(n)).map_or(0, |n| n.espacio_comercio)
+fn espacio_de_comercio(a: &Asentamiento, datos: &asentamiento::Reglas) -> Mil {
+    let base = nivel_mercado(a).and_then(|n| datos.catalogo.tipo(Tipo::Mercado).nivel(n)).map_or(0, |n| n.espacio_comercio);
+    por(base, a.economia.factor(datos, "factorEspacioComercio"))
 }
 
 fn rechazo_de_orden(e: ErrorOrden) -> (&'static str, &'static str) {
@@ -156,15 +158,15 @@ impl Nucleo {
 
     pub(crate) fn espacio_de_comercio_de(&self, id: u64) -> (Mil, Mil, Mil) {
         let libro = &self.estado.comercio.libro;
-        (libro.apartado_de(id32(id), TipoOrden::Venta), libro.apartado_de(id32(id), TipoOrden::Compra), espacio_de_comercio(&self.estado.asentamientos[&id], &self.estado.reglas.economia.datos.catalogo))
+        (libro.apartado_de(id32(id), TipoOrden::Venta), libro.apartado_de(id32(id), TipoOrden::Compra), espacio_de_comercio(&self.estado.asentamientos[&id], &self.estado.reglas.economia.datos))
     }
 
     pub(super) fn plaza_o_rechazo(&self, id: u64) -> Result<&Asentamiento, Respuesta> {
         self.estado.asentamientos.get(&id).ok_or_else(|| Respuesta::rechazo(rechazos::ASENTAMIENTO_DESCONOCIDO, ids::asentamiento(id), self.estado.version))
     }
 
-    pub(super) fn factores_de(&self, a: &Asentamiento) -> FactoresPolitica {
-        FactoresPolitica::de(&a.economia.politicas, &self.estado.reglas.economia.datos.politicas)
+    pub(super) fn factores_de(&self, a: &Asentamiento) -> FactoresCiudad {
+        FactoresCiudad::de(&a.economia, &self.estado.reglas.economia.datos)
     }
 
     pub(super) fn cupos_de(&self, a: &Asentamiento) -> Cupos {
@@ -317,7 +319,7 @@ impl Nucleo {
                 let tiene_mercado = nivel_mercado(plaza).is_some();
                 let disponible = plaza.economia.almacen.cantidad(if *venta { *recurso } else { Recurso::Oro });
                 let tipo = if *venta { TipoOrden::Venta } else { TipoOrden::Compra };
-                let espacio_libre = espacio_de_comercio(plaza, &self.estado.reglas.economia.datos.catalogo) - self.estado.comercio.libro.apartado_de(id32(*asentamiento), tipo);
+                let espacio_libre = espacio_de_comercio(plaza, &self.estado.reglas.economia.datos) - self.estado.comercio.libro.apartado_de(id32(*asentamiento), tipo);
                 let puede = self.autorizar_en_plaza(p, *asentamiento, None).is_ok();
                 let referencia = if precio.is_none() { self.tabla_de_precios().precio(*recurso) } else { 0 };
                 let id = self.estado.comercio.siguiente_orden;

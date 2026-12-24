@@ -147,7 +147,8 @@ impl Nucleo {
             | Comando::SofocarLevantamiento { .. }
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
-            | Comando::ActivarPolitica { .. }
+            | Comando::ElegirDecision { .. }
+            | Comando::FijarViaRapida { .. }
             | Comando::ColocarOrdenMercado { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::ComerciarEnPlaza { .. }
