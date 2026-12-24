@@ -5,9 +5,10 @@ use crate::estado_batallas::EstadoBatallas;
 use asentamiento::edificio::Estado as EstadoEdificio;
 use combate::avanzada::Etapa;
 use combate::caravana::Modalidad;
-use combate::ciclo::{Asignacion, Batalla, BandoDeTicket, Bloqueo, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, EstructuraOcupable, EscuadraDeSalida, FaseDeAsalto, EscuadraEnBatalla, EstadoBatalla, Incorporacion, Instancia, MotivoSalida, Participante, PlazaCongelada, RecintoCongelado, Salida, SalidaBatalla, Ticket, Token};
+use combate::ciclo::{AscensoCongelado, Asignacion, Batalla, BandoDeTicket, Bloqueo, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, EstructuraOcupable, EscuadraDeSalida, FaseDeAsalto, EscuadraEnBatalla, EstadoBatalla, Incorporacion, Instancia, MotivoSalida, Participante, PlazaCongelada, RecintoCongelado, Salida, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado, ResultadoEscuadra, ResultadoHeroe};
+use trazado::RectLocal;
 
 fn lado_a_u8(l: Lado) -> u8 {
     match l {
@@ -343,11 +344,11 @@ fn bando_leer(r: &mut Lector) -> Result<BandoDeTicket, ErrorFormato> {
 }
 
 fn plaza_escribir(w: &mut Escritor, p: &PlazaCongelada) {
-    let PlazaCongelada { layout_version, unidades_por_celda, edificios, recintos } = p;
+    let PlazaCongelada { layout_version, unidades_por_celda, edificios, recintos, radio_ul, calles, caminos, nivel, era, grado, ascenso, por_levantar } = p;
     w.u32(*layout_version);
     w.u32(*unidades_por_celda);
     w.u64(edificios.len() as u64);
-    for EdificioCongelado { id, tipo, centro, ancho, alto, nivel_interno, estado, danado } in edificios {
+    for EdificioCongelado { id, tipo, centro, ancho, alto, nivel_interno, estado, danado, receta, buey, mejorando } in edificios {
         w.u32(*id);
         w.texto(tipo);
         w.punto(*centro);
@@ -360,6 +361,12 @@ fn plaza_escribir(w: &mut Escritor, p: &PlazaCongelada) {
             EstadoEdificio::Activo => 2,
         });
         w.bool(*danado);
+        w.bool(receta.is_some());
+        if let Some(x) = receta {
+            w.texto(x);
+        }
+        w.bool(*buey);
+        w.bool(*mejorando);
     }
     w.u64(recintos.len() as u64);
     for RecintoCongelado { id, nivel, celdas, brechas } in recintos {
@@ -372,6 +379,26 @@ fn plaza_escribir(w: &mut Escritor, p: &PlazaCongelada) {
             w.u32(ancho);
         }
     }
+    w.i32(*radio_ul);
+    for rects in [calles, caminos] {
+        w.u64(rects.len() as u64);
+        for RectLocal { x, y, ancho, alto } in rects {
+            [x, y, ancho, alto].into_iter().for_each(|v| w.i32(*v));
+        }
+    }
+    w.u32(*nivel);
+    w.u8(*era);
+    w.u8(*grado);
+    w.bool(ascenso.is_some());
+    if let Some(AscensoCongelado { nivel_objetivo, avance }) = ascenso {
+        w.u32(*nivel_objetivo);
+        w.u32(*avance);
+    }
+    escribir_celdas(w, por_levantar);
+}
+
+fn rects_leer(r: &mut Lector) -> Result<Vec<RectLocal>, ErrorFormato> {
+    (0..r.cuenta()?).map(|_| Ok(RectLocal { x: r.i32()?, y: r.i32()?, ancho: r.i32()?, alto: r.i32()? })).collect()
 }
 
 fn plaza_leer(r: &mut Lector) -> Result<PlazaCongelada, ErrorFormato> {
@@ -385,7 +412,9 @@ fn plaza_leer(r: &mut Lector) -> Result<PlazaCongelada, ErrorFormato> {
                 2 => EstadoEdificio::Activo,
                 _ => return Err(ErrorFormato("estado de edificio congelado desconocido")),
             };
-            Ok(EdificioCongelado { id, tipo, centro, ancho, alto, nivel_interno, estado, danado: r.bool()? })
+            let danado = r.bool()?;
+            let receta = if r.bool()? { Some(r.texto()?) } else { None };
+            Ok(EdificioCongelado { id, tipo, centro, ancho, alto, nivel_interno, estado, danado, receta, buey: r.bool()?, mejorando: r.bool()? })
         })
         .collect::<Result<_, _>>()?;
     let recintos = (0..r.cuenta()?)
@@ -395,7 +424,9 @@ fn plaza_leer(r: &mut Lector) -> Result<PlazaCongelada, ErrorFormato> {
             Ok(RecintoCongelado { id, nivel, celdas, brechas })
         })
         .collect::<Result<_, ErrorFormato>>()?;
-    Ok(PlazaCongelada { layout_version, unidades_por_celda, edificios, recintos })
+    let (radio_ul, calles, caminos, nivel, era, grado) = (r.i32()?, rects_leer(r)?, rects_leer(r)?, r.u32()?, r.u8()?, r.u8()?);
+    let ascenso = if r.bool()? { Some(AscensoCongelado { nivel_objetivo: r.u32()?, avance: r.u32()? }) } else { None };
+    Ok(PlazaCongelada { layout_version, unidades_por_celda, edificios, recintos, radio_ul, calles, caminos, nivel, era, grado, ascenso, por_levantar: leer_celdas(r)? })
 }
 
 fn ticket_escribir(w: &mut Escritor, t: &Ticket) {
