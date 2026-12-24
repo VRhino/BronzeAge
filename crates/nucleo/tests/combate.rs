@@ -151,7 +151,7 @@ fn con_numeros_el_heroe_gana_lo_que_su_bando_una_vez_por_combate_y_ejercito_perm
     let mut x = choque();
     let (ana, beto) = (x.ana, x.beto);
     assert!(atacar(&mut x.n, MIN, "ana", "a1", ana.1, ObjetivoAtaque::Ejercito(beto.0), false).aceptada());
-    assert_eq!((experiencia_de(&x.n, ana.1), experiencia_de(&x.n, beto.1)), (1_000, 500));
+    assert_eq!((experiencia_de(&x.n, ana.1), experiencia_de(&x.n, beto.1)), (3_000, 250));
 
     let mut x = choque();
     let (ana, beto) = (x.ana, x.beto);
@@ -159,7 +159,7 @@ fn con_numeros_el_heroe_gana_lo_que_su_bando_una_vez_por_combate_y_ejercito_perm
     assert!(atacar(&mut x.n, MIN, "ana", "a1", ana.1, ObjetivoAtaque::Ejercito(beto.0), false).aceptada());
     let xp = |h: u64, e: u64| x.n.heroe(h).unwrap().heroe.escuadra(e).unwrap().experiencia;
     assert_eq!((xp(ana.1, x.fuerte[0]), xp(ana.1, x.fuerte[1]), xp(beto.1, x.debil)), (1_100, 1_100, 500));
-    assert_eq!((experiencia_de(&x.n, ana.1), experiencia_de(&x.n, beto.1)), (1_000, 500));
+    assert_eq!((experiencia_de(&x.n, ana.1), experiencia_de(&x.n, beto.1)), (3_000, 250));
 }
 
 fn monedas_de(n: &Nucleo, heroe: u64) -> i64 {

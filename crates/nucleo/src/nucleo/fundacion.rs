@@ -1,4 +1,5 @@
 use super::*;
+use super::progresion::Rival;
 use crate::codec_economia::recurso_a_u8;
 use crate::comando::{Detalle, LadoDelFondo};
 use crate::estado::{Dato, SucesoFundacion, PRIO_COMERCIO};
@@ -597,7 +598,7 @@ impl Nucleo {
         }
         let persecucion = tecnologia::contador::persecucion(&self.bando_de_batalla(&atac.heroes, atac.escuadras.iter().map(|s| (s.tropa, s.cantidad, s.cantidad))));
         let r = asalto::resolver_asalto(&cr, Bando { escuadras: &mut atac.escuadras, heroes: &atac.heroes }, Defensa::Base, modalidad, &mut self.estado.rng).expect("la columna lleva al menos un héroe sano");
-        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas_atacante, &atac.heroes, r.gana_atacante);
+        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas_atacante, &atac.heroes, Rival::Jugadores, r.gana_atacante);
         self.experiencia_de_asalto(t, &atac.heroes, r.poder_atacante, r.defensa);
         self.defensa_de_vasallo(t, dueno, &[], !r.gana_atacante);
         self.volcar_escuadras(&atac.escuadras);

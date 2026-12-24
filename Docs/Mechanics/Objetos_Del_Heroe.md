@@ -283,9 +283,9 @@ Siete huecos: arma, casco, torso, guantes, pantalones, botas y montura. **El arm
     {"id": "medalla_tropa_pequena", "nombre": "Medalla de tropa pequeña", "tipo": "consumible", "tier": null, "apilable": true, "precio": 10, "efecto": {"experienciaTropa": 12}},
     {"id": "medalla_tropa_mediana", "nombre": "Medalla de tropa mediana", "tipo": "consumible", "tier": null, "apilable": true, "precio": 20, "efecto": {"experienciaTropa": 25}},
     {"id": "medalla_tropa_grande", "nombre": "Medalla de tropa grande", "tipo": "consumible", "tier": null, "apilable": true, "precio": 40, "efecto": {"experienciaTropa": 50}},
-    {"id": "medalla_heroe_muy_pequena", "nombre": "Medalla del héroe muy pequeña", "tipo": "consumible", "tier": null, "apilable": true, "precio": 10, "efecto": {"experienciaHeroePct": 5}},
-    {"id": "medalla_heroe_pequena", "nombre": "Medalla del héroe pequeña", "tipo": "consumible", "tier": null, "apilable": true, "precio": 20, "efecto": {"experienciaHeroePct": 10}},
-    {"id": "medalla_heroe_mediana", "nombre": "Medalla del héroe mediana", "tipo": "consumible", "tier": null, "apilable": true, "precio": 40, "efecto": {"experienciaHeroePct": 25}},
+    {"id": "medalla_heroe_muy_pequena", "nombre": "Medalla del héroe muy pequeña", "tipo": "consumible", "tier": null, "apilable": true, "precio": 10, "efecto": {"experienciaHeroePct": 10}},
+    {"id": "medalla_heroe_pequena", "nombre": "Medalla del héroe pequeña", "tipo": "consumible", "tier": null, "apilable": true, "precio": 20, "efecto": {"experienciaHeroePct": 20}},
+    {"id": "medalla_heroe_mediana", "nombre": "Medalla del héroe mediana", "tipo": "consumible", "tier": null, "apilable": true, "precio": 40, "efecto": {"experienciaHeroePct": 35}},
     {"id": "medalla_heroe_grande", "nombre": "Medalla del héroe grande", "tipo": "consumible", "tier": null, "apilable": true, "precio": 80, "efecto": {"experienciaHeroePct": 50}},
     {"id": "cofre_monturas", "nombre": "Cofre de monturas", "tipo": "consumible", "tier": null, "apilable": true, "precio": 100, "efecto": {"monturaDe": [{"objeto": "montura_escita", "probabilidad": 0.7}, {"objeto": "montura_tesalia", "probabilidad": 0.25}, {"objeto": "montura_nisea", "probabilidad": 0.05}]}},
     {"id": "vale_contrato_7d", "nombre": "Vale de contrato de 7 días", "tipo": "vale", "dias": 7, "tier": null, "apilable": true, "precio": 0}

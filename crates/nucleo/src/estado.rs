@@ -386,6 +386,7 @@ pub enum Carga {
     Aeda,
     Residentes,
     Contrato(SucesoContrato),
+    Medalla,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1134,6 +1135,7 @@ impl Estado {
                 Carga::Tecnologia(SucesoTecnologia::Campamento) => w.u8(18),
                 Carga::Aeda => w.u8(19),
                 Carga::Residentes => w.u8(22),
+                Carga::Medalla => w.u8(43),
                 Carga::Contrato(c) => {
                     w.u8(25);
                     w.u8(match c {
@@ -1368,6 +1370,7 @@ impl Estado {
                 18 => Carga::Tecnologia(SucesoTecnologia::Campamento),
                 19 => Carga::Aeda,
                 22 => Carga::Residentes,
+                43 => Carga::Medalla,
                 25 => Carga::Contrato(match r.u8()? {
                     0 => SucesoContrato::Vence,
                     1 => SucesoContrato::VenceOrden,

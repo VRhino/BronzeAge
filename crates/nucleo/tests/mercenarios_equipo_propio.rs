@@ -3,7 +3,7 @@ mod comun;
 use comun::mercenarios as mc;
 use comun::real::M;
 use mercenarios::Trabajo;
-use militar::heroe::{experiencia_para_nivel, Controlador};
+use militar::heroe::{experiencia_para_nivel, experiencia_para_subir, Controlador};
 use nucleo::{Comando, Nucleo};
 use objetos::datos::Hueco;
 use objetos::Pieza;
@@ -28,7 +28,7 @@ struct E {
 }
 
 impl E {
-    fn nuevo(m: &M, nivel: u32, medallas: u32, era: u8, plazo: u8, retocar: impl FnOnce(&mut nucleo::Estado, u64)) -> Self {
+    fn nuevo(m: &M, nivel: u32, era: u8, plazo: u8, retocar: impl FnOnce(&mut nucleo::Estado, u64)) -> Self {
         let mut n = mc::nucleo_con_semilla(m, 9, |_| {});
         let cmd = mc::heroe_en(&mut n, "cmd", 0, Controlador::Humano);
         mc::ok(&mut n, "admin", Comando::DarAlmacenPersonal { heroe: cmd, recurso: asentamiento::Recurso::Oro, cantidad: mc::ORO });
@@ -36,20 +36,19 @@ impl E {
         let r = mc::contratar(&mut n, cmd, bot, Trabajo::ServicioPersonal, Some(plazo), None);
         assert!(r.aceptada(), "{r:?}");
         let (n, _dir) = mc::retocado(m, &n, |s| {
-            let (cat, mr) = (s.reglas.economia.militar.objetos.clone(), s.reglas.economia.militar.clone());
+            let mr = s.reglas.economia.militar.clone();
             let h = &mut s.militar.heroes.get_mut(&bot).unwrap().heroe;
             (h.nivel, h.experiencia) = (nivel, experiencia_para_nivel(&mr, nivel));
-            if medallas > 0 {
-                h.mochila.meter(&cat, Pieza::del_catalogo("medalla_heroe_grande"), medallas).unwrap();
-            }
             s.tecnologia.era = era - 1;
             retocar(s, bot);
         });
         E { n, cmd, bot, _dir }
     }
 
-    fn medalla(&mut self) {
-        mc::ok(&mut self.n, "admin", Comando::UsarObjeto { heroe: self.bot, casilla: 0, escuadra: None });
+    fn medio_nivel(&mut self) {
+        let nivel = self.n.heroe(self.bot).unwrap().heroe.nivel;
+        let ganada = experiencia_para_subir(&self.n.estado().reglas.economia.militar, nivel) / 2;
+        self.n.dar_experiencia_de_heroe(self.n.ahora(), self.bot, ganada);
     }
 
     fn lleva(&self, hueco: Hueco) -> Option<Pieza> {
@@ -68,17 +67,17 @@ impl E {
 #[test]
 fn al_subir_de_nivel_recibe_una_pieza_forjada_del_tier_de_su_nivel_para_su_peor_hueco() {
     let m = con_mundo!();
-    let mut e = E::nuevo(m, 9, 4, 5, 7, |_, _| {});
+    let mut e = E::nuevo(m, 9, 5, 7, |_, _| {});
     let antes = e.lleva(Hueco::Arma);
-    e.medalla();
-    assert_eq!((e.forjadas(), e.cambios_de_equipo()), (vec![], 0), "media medalla no sube de nivel");
-    e.medalla();
+    e.medio_nivel();
+    assert_eq!((e.forjadas(), e.cambios_de_equipo()), (vec![], 0), "medio nivel no sube");
+    e.medio_nivel();
     assert_eq!(e.n.heroe(e.bot).unwrap().heroe.nivel, 10);
     assert_eq!(e.forjadas(), vec![(Hueco::Casco, "casco_media_cobre".to_owned())]);
     assert!(e.lleva(Hueco::Casco).unwrap().forjada.is_some_and(|f| f.id > 0));
     assert_eq!((e.lleva(Hueco::Arma), e.cambios_de_equipo()), (antes, 1));
-    e.medalla();
-    e.medalla();
+    e.medio_nivel();
+    e.medio_nivel();
     assert_eq!(e.n.heroe(e.bot).unwrap().heroe.nivel, 11);
     assert_eq!(e.forjadas(), vec![(Hueco::Arma, "espada_escudo_mediano_cobre".to_owned()), (Hueco::Casco, "casco_media_cobre".to_owned())]);
     assert_eq!(e.cambios_de_equipo(), 2);
@@ -87,43 +86,43 @@ fn al_subir_de_nivel_recibe_una_pieza_forjada_del_tier_de_su_nivel_para_su_peor_
 #[test]
 fn con_el_nivel_por_debajo_del_diez_o_la_era_por_debajo_no_hay_nada_mejor_que_forjar() {
     let m = con_mundo!();
-    let mut e = E::nuevo(m, 1, 2, 5, 7, |_, _| {});
+    let mut e = E::nuevo(m, 1, 5, 7, |_, _| {});
     let antes = e.n.heroe(e.bot).unwrap().heroe.equipo.clone();
-    e.medalla();
-    e.medalla();
+    e.medio_nivel();
+    e.medio_nivel();
     assert_eq!(e.n.heroe(e.bot).unwrap().heroe.nivel, 2);
     assert_eq!((e.n.heroe(e.bot).unwrap().heroe.equipo.clone(), e.cambios_de_equipo()), (antes, 0), "el tier I no se forja");
-    let mut e = E::nuevo(m, 39, 2, 1, 7, |_, _| {});
-    e.medalla();
-    e.medalla();
+    let mut e = E::nuevo(m, 39, 1, 7, |_, _| {});
+    e.medio_nivel();
+    e.medio_nivel();
     assert_eq!(e.forjadas(), vec![(Hueco::Casco, "casco_media_cobre".to_owned())], "Era I");
-    let mut e = E::nuevo(m, 39, 2, 5, 7, |_, _| {});
-    e.medalla();
-    e.medalla();
+    let mut e = E::nuevo(m, 39, 5, 7, |_, _| {});
+    e.medio_nivel();
+    e.medio_nivel();
     assert_eq!(e.forjadas(), vec![(Hueco::Casco, "casco_media_bronce_laminado".to_owned())], "Era V");
 }
 
 #[test]
 fn solo_se_la_pone_si_es_mejor_y_la_montura_mejora_sin_forjarse() {
     let m = con_mundo!();
-    let mut e = E::nuevo(m, 9, 2, 5, 7, |s, bot| {
+    let mut e = E::nuevo(m, 9, 5, 7, |s, bot| {
         let e = &mut s.militar.heroes.get_mut(&bot).unwrap().heroe.equipo;
         let p = Pieza::del_catalogo;
         (e.arma, e.casco, e.torso) = (p("espada_escudo_mediano_acero"), Some(p("casco_media_bronce_laminado")), Some(p("torso_media_bronce_laminado")));
         (e.guantes, e.pantalones, e.botas, e.montura) = (Some(p("guantes_media_bronce_laminado")), Some(p("pantalones_media_bronce_laminado")), Some(p("botas_media_bronce_laminado")), Some(p("montura_nisea")));
     });
     let antes = e.n.heroe(e.bot).unwrap().heroe.equipo.clone();
-    e.medalla();
-    e.medalla();
+    e.medio_nivel();
+    e.medio_nivel();
     assert_eq!((e.n.heroe(e.bot).unwrap().heroe.equipo.clone(), e.cambios_de_equipo()), (antes, 0));
-    let mut e = E::nuevo(m, 9, 2, 5, 7, |s, bot| {
+    let mut e = E::nuevo(m, 9, 5, 7, |s, bot| {
         let e = &mut s.militar.heroes.get_mut(&bot).unwrap().heroe.equipo;
         let p = Pieza::del_catalogo;
         (e.arma, e.casco, e.torso) = (p("espada_escudo_mediano_cobre"), Some(p("casco_media_cobre")), Some(p("torso_media_cobre")));
         (e.guantes, e.pantalones, e.botas) = (Some(p("guantes_media_cobre")), Some(p("pantalones_media_cobre")), Some(p("botas_media_cobre")));
     });
-    e.medalla();
-    e.medalla();
+    e.medio_nivel();
+    e.medio_nivel();
     assert_eq!((e.lleva(Hueco::Montura), e.forjadas()), (Some(Pieza::del_catalogo("montura_estepa")), vec![]));
 }
 
@@ -131,7 +130,7 @@ fn solo_se_la_pone_si_es_mejor_y_la_montura_mejora_sin_forjarse() {
 fn al_completar_el_contrato_por_plazo_recibe_una_pieza_de_igual_modo_un_dia_que_siete_y_el_despido_no_cuenta() {
     let m = con_mundo!();
     for plazo in [1, 7] {
-        let mut e = E::nuevo(m, 10, 0, 5, plazo, |_, _| {});
+        let mut e = E::nuevo(m, 10, 5, plazo, |_, _| {});
         let vence = mc::contrato(&e.n, e.bot).unwrap().vence.unwrap();
         e.n.avanzar_hasta(vence - 1);
         assert_eq!(e.forjadas(), vec![], "aún no ha completado el contrato");
@@ -144,7 +143,7 @@ fn al_completar_el_contrato_por_plazo_recibe_una_pieza_de_igual_modo_un_dia_que_
         e.n.avanzar_hasta(acaba + 72 * 3_600_000);
         assert_eq!(e.forjadas(), vec![(Hueco::Casco, "casco_media_cobre".to_owned())], "una pieza, sean 1 o 7 días ({plazo})");
     }
-    let mut e = E::nuevo(m, 10, 0, 5, 7, |_, _| {});
+    let mut e = E::nuevo(m, 10, 5, 7, |_, _| {});
     mc::ok(&mut e.n, "cmd", Comando::DespedirMercenario { heroe: e.cmd, mercenario: e.bot });
     assert!(mc::contrato(&e.n, e.bot).is_none());
     assert_eq!((e.forjadas(), e.cambios_de_equipo()), (vec![], 0), "el despido no es completar");
@@ -153,14 +152,14 @@ fn al_completar_el_contrato_por_plazo_recibe_una_pieza_de_igual_modo_un_dia_que_
 #[test]
 fn lo_prestado_no_cuenta_como_suyo_la_pieza_nueva_va_a_lo_apartado_y_vuelve_con_el_fin_del_prestamo() {
     let m = con_mundo!();
-    let mut e = E::nuevo(m, 9, 2, 5, 7, |s, _| {
+    let mut e = E::nuevo(m, 9, 5, 7, |s, _| {
         let cat = s.reglas.economia.militar.objetos.clone();
         let cmd = *s.militar.heroes_de_cuenta("cmd").first().unwrap();
         s.militar.heroes.get_mut(&cmd).unwrap().heroe.mochila.meter(&cat, Pieza::del_catalogo("casco_media_recluta"), 1).unwrap();
     });
     mc::ok(&mut e.n, "cmd", Comando::EquiparAMercenario { heroe: e.cmd, mercenario: e.bot, casilla: 1 });
-    e.medalla();
-    e.medalla();
+    e.medio_nivel();
+    e.medio_nivel();
     assert_eq!((e.lleva(Hueco::Casco).unwrap().objeto, e.forjadas()), ("casco_media_recluta".to_owned(), vec![]), "lo prestado sigue puesto");
     mc::ok(&mut e.n, "cmd", Comando::SoltarEquipoDeMercenario { heroe: e.cmd, mercenario: e.bot, hueco: Hueco::Casco });
     assert_eq!(e.forjadas(), vec![(Hueco::Casco, "casco_media_cobre".to_owned())], "al soltar se pone la propia, la nueva");

@@ -1,5 +1,6 @@
 use super::contratos::puerta::Desenlace;
 use super::*;
+use super::progresion::Rival;
 use super::botin_de_objetos::Fuente;
 use crate::estado::{SucesoCombate, PRIO_BANDIDOS};
 use crate::estado_combate::{entidad_anillo, entidad_bandidos, entidad_descontento, es_entidad_bandidos, CampamentoBandidos, OrigenBandidos};
@@ -710,7 +711,7 @@ impl Nucleo {
                     return Decision { gana_el_bandido: true, directo: true, poder_bandido: 0, defensa: 0, bajas: 0, defensores, botin: Botin::Caravana(idk), faccion, avisados: vec![] };
                 }
                 let a = resolver_acoso(&cr, nivel, Defensa::Escolta(&mut escolta), &mut self.estado.rng);
-                self.experiencia_de_bando(t, &mut escolta, &a.bajas_escolta, &unidos.heroes, !a.gana_el_bandido);
+                self.experiencia_de_bando(t, &mut escolta, &a.bajas_escolta, &unidos.heroes, Rival::Bandidos(nivel), !a.gana_el_bandido);
                 let columnas = self.columnas_de(&escolta);
                 self.participacion_de_batalla(t, &[origen], &defensores, &[]);
                 self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(idk)], atacantes: &[], defensores: &defensores, tropa_defensora: &[], gana_atacante: a.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: Some(nivel) });
@@ -726,7 +727,7 @@ impl Nucleo {
                 let columnas = self.columnas_de(&tropa.escuadras);
                 let participantes: Vec<u64> = todas.iter().flat_map(|c| Self::participantes_de(&self.estado.ejercitos[c])).collect();
                 let e = resolver_emboscada(&cr, nivel, Bando { escuadras: &mut tropa.escuadras, heroes: &tropa.heroes }, &mut self.estado.rng);
-                self.experiencia_de_bando(t, &mut tropa.escuadras, &e.bajas, &tropa.heroes, !e.gana_el_bandido);
+                self.experiencia_de_bando(t, &mut tropa.escuadras, &e.bajas, &tropa.heroes, Rival::Bandidos(nivel), !e.gana_el_bandido);
                 self.volcar_escuadras(&tropa.escuadras);
                 self.recomponer_tras_bajas(&columnas, t);
                 let origenes: Vec<u64> = caravanas.iter().filter_map(|&k| self.estado.comercio.caravana(k)).map(|k| k.origen as u64).collect();

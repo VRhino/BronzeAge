@@ -47,6 +47,7 @@ pub struct ReglasHeroe {
     pub monedas_iniciales: i64,
     pub tope_atributo: i64,
     pub herido: i64,
+    pub medalla: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -129,6 +130,11 @@ pub struct ReglasMilitar {
     pub experiencia_para_subir: Vec<Mil>,
     pub experiencia_unity_victoria: Mil,
     pub experiencia_unity_derrota: Mil,
+    pub experiencia_heroe_bandidos: Vec<Mil>,
+    pub experiencia_heroe_jugadores: Mil,
+    pub experiencia_heroe_rebeldes: Mil,
+    pub experiencia_heroe_derrota: Mil,
+    pub experiencia_heroe_parte_con_numeros: i64,
     pub tecnologia_bonus_experiencia: String,
     pub bonus_experiencia: i64,
 }
@@ -215,7 +221,7 @@ impl Reglas {
             version_catalogo_tropas: entero_como(&bloque(HEROE_Y_TROPA, "VERSION_CATALOGO_TROPAS"), "version"),
             formaciones: crate::formaciones::ReglasFormaciones::de(&bloque(HEROE_Y_TROPA, "FORMACIONES")),
             liderazgo: ReglasLiderazgo { base: entero(&l, "base"), nivel_del_tope: entero_como(&l, "nivelDelTope"), tope: entero(&l, "tope"), coste_por_escalon: por_escalon(&l["costePorEscalon"]).map(|x| x as i64) },
-            heroe: ReglasHeroe { monedas_iniciales: entero(&h, "monedasIniciales"), tope_atributo: entero(&h, "topeAtributo"), herido: entero(&h, "heridoMinutos") * MS_POR_MINUTO },
+            heroe: ReglasHeroe { monedas_iniciales: entero(&h, "monedasIniciales"), tope_atributo: entero(&h, "topeAtributo"), herido: entero(&h, "heridoMinutos") * MS_POR_MINUTO, medalla: entero(&h, "medallaMinutos") * MS_POR_MINUTO },
             progresion: {
                 let p = bloque(HEROE_Y_TROPA, "PROGRESION_HEROE");
                 let incrementos = p["incrementos"].as_array().expect("PROGRESION_HEROE.incrementos").iter().map(|t| (entero_como(t, "desdeNivel"), mil(num(t, "suma")))).collect::<Vec<_>>();
@@ -269,6 +275,11 @@ impl Reglas {
                 experiencia_para_subir: lista(&mi, "experienciaParaSubirEscuadra").into_iter().map(mil).collect(),
                 experiencia_unity_victoria: mil(num(&mi, "experienciaUnityPorVictoria")),
                 experiencia_unity_derrota: mil(num(&mi, "experienciaUnityPorDerrota")),
+                experiencia_heroe_bandidos: lista(&mi, "experienciaHeroeBandidos").into_iter().map(mil).collect(),
+                experiencia_heroe_jugadores: mil(num(&mi, "experienciaHeroeJugadores")),
+                experiencia_heroe_rebeldes: mil(num(&mi, "experienciaHeroeRebeldes")),
+                experiencia_heroe_derrota: mil(num(&mi, "experienciaHeroeDerrota")),
+                experiencia_heroe_parte_con_numeros: entero(&mi, "experienciaHeroeParteConNumeros"),
                 tecnologia_bonus_experiencia: mi["bonusExperiencia"]["tecnologia"].as_str().expect("bonusExperiencia.tecnologia").to_owned(),
                 bonus_experiencia: ppm(num(&mi, "bonusExperiencia.pct") / 100.0),
             },

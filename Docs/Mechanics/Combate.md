@@ -331,6 +331,17 @@ Si tras caer la plaza la Facción perdedora **no conserva ningún asentamiento**
   "experienciaGanadaPorDerrota": 0.5,
   "experienciaUnityPorVictoria": 4,
   "experienciaUnityPorDerrota": 2,
+  "experienciaHeroeBandidos": [
+    3,
+    4,
+    6,
+    9,
+    12
+  ],
+  "experienciaHeroeJugadores": 12,
+  "experienciaHeroeRebeldes": 4,
+  "experienciaHeroeDerrota": 1,
+  "experienciaHeroeParteConNumeros": 4,
   "nivelesHabilidadEscuadra": [
     4,
     7,
@@ -407,7 +418,8 @@ Los bloques de este documento son los vigentes (2026-10-19). `radioEncuentro` (2
 {
   "monedasIniciales": 1500,
   "topeAtributo": 100,
-  "heridoMinutos": 2
+  "heridoMinutos": 2,
+  "medallaMinutos": 120
 }
 ```
 <!-- /parametros -->

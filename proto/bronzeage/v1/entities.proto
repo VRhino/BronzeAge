@@ -1128,6 +1128,10 @@ message Heroe {
   repeated ItemInstancia consigna = 50;
   // Las piezas que le toca elegir a un mercenario que acaba de completar un contrato a su servicio (o a su firma). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated EleccionPieza elecciones_pieza = 51;
+  // La medalla de experiencia activa (104): su porcentaje y, si el héroe está fuera, lo que le queda (ms) o, si está dentro, cuándo vence (ms). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional uint32 medalla_experiencia_pct = 62;
+  optional int64 medalla_queda_ms = 63;
+  optional int64 medalla_vence_en_ms = 64;
   // Desde cuándo (ms) puede volver a usar `volver_a_base`; ausente = ya puede. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   optional int64 volver_a_base_desde_ms = 52;
   // Las preguntas «¿la entregas o sigues con ella?» que le tocan contestar como Líder de su columna (2026-12-11): una caravana comercial adjunta a ella a la que un cargo de su plaza de origen ha

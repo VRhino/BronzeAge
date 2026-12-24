@@ -693,6 +693,7 @@ impl Nucleo {
             Carga::Tecnologia(suceso) => self.cita_de_tecnologia(suceso, t),
             Carga::Aeda => self.aeda_vence(id, t),
             Carga::Residentes => self.cita_de_residentes(id, t),
+            Carga::Medalla => self.medalla_vence(crate::estado_comercio::id_de_entidad(id)),
             Carga::Contrato(suceso @ (crate::estado::SucesoContrato::VenceCesion | crate::estado::SucesoContrato::Seguir)) => self.suceso_de_sequito(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Contrato(suceso) => self.suceso_de_contrato(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Encuentro { otra, otra_generacion } => self.encuentro_vence(id, otra, otra_generacion, t),

@@ -14,9 +14,15 @@ impl Nucleo {
         let estaba = presencia.fuera();
         presencia.salir_del_mundo(punto, t);
         if !estaba {
-            self.cambia_presencia(t, heroe);
+            self.cambia_presencia(t, heroe, false);
         }
     }
 
-    pub(super) fn cambia_presencia(&mut self, _t: Instante, _heroe: u64) {}
+    pub(super) fn cambia_presencia(&mut self, t: Instante, heroe: u64, dentro: bool) {
+        if dentro {
+            self.correr_medalla(t, heroe);
+        } else {
+            self.parar_medalla(t, heroe);
+        }
+    }
 }

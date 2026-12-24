@@ -360,6 +360,7 @@ pub const FORJA_SIN_PLANO: &str = "forja.sin_plano";
 pub const FORJA_SIN_CRISOLES: &str = "forja.sin_crisoles";
 pub const FORJA_SIN_MATERIALES: &str = "forja.sin_materiales";
 pub const OBJETO_NO_SE_USA: &str = "objeto.no_se_usa";
+pub const OBJETO_MEDALLA_ACTIVA: &str = "objeto.medalla_activa";
 pub const ESCUADRA_NIVEL_MAXIMO: &str = "escuadra.nivel_maximo";
 pub const HEROE_FUERA_DEL_MUNDO: &str = "heroe.fuera_del_mundo";
 pub const HEROE_DESCONECTANDOSE: &str = "heroe.desconectandose";

@@ -49,7 +49,7 @@ mod pruebas {
         let mut rng = Rng::nuevo(1);
         assert_eq!(usar(&mut m, &cat, 0, &mut rng), Ok(Efecto::ExperienciaTropa(50)));
         assert_eq!(m.casillas[&0].cantidad, 1);
-        assert_eq!(usar(&mut m, &cat, 1, &mut rng), Ok(Efecto::ExperienciaHeroePct(10)));
+        assert_eq!(usar(&mut m, &cat, 1, &mut rng), Ok(Efecto::ExperienciaHeroePct(20)));
         assert_eq!(m.casillas.keys().copied().collect::<Vec<_>>(), vec![0]);
         assert_eq!(rng.estado(), Rng::nuevo(1).estado(), "una medalla no tira el generador");
     }

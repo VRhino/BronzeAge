@@ -4,6 +4,7 @@ use super::bandidos::datos_del_botin;
 use super::contratos::puerta::{duenos_en_pie, Desenlace};
 use super::persecuciones::Fin;
 use super::*;
+use super::progresion::Rival;
 use crate::comando::{Detalle, ObjetivoAtaque};
 use crate::estado::{SucesoCombate, PRIO_UMBRAL};
 use crate::estado_combate::entidad_guarnicion;
@@ -452,8 +453,8 @@ impl Nucleo {
         let defensa = if con_escolta { Defensa::Escolta(&mut escolta) } else { Defensa::Base };
         let persecucion = tecnologia::contador::persecucion(&self.bando_de_batalla(&atac.heroes, atac.escuadras.iter().map(|s| (s.tropa, s.cantidad, s.cantidad))));
         let r = asalto::resolver_asalto(&cr, Bando { escuadras: &mut atac.escuadras, heroes: &atac.heroes }, defensa, modalidad, &mut self.estado.rng).expect("la columna lleva al menos un héroe sano");
-        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas_atacante, &atac.heroes, r.gana_atacante);
-        self.experiencia_de_bando(t, &mut escolta, &r.bajas_escolta, &[], !r.gana_atacante);
+        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas_atacante, &atac.heroes, Rival::Jugadores, r.gana_atacante);
+        self.experiencia_de_bando(t, &mut escolta, &r.bajas_escolta, &[], Rival::Jugadores, !r.gana_atacante);
         self.experiencia_de_asalto(t, &atac.heroes, r.poder_atacante, r.defensa);
         self.defensa_de_vasallo(t, dueno, &[], !r.gana_atacante);
         self.volcar_escuadras(&atac.escuadras);
@@ -544,7 +545,7 @@ impl Nucleo {
         let participantes = Self::participantes_de(&self.estado.ejercitos[&id]);
         let punto = self.estado.ejercitos[&id].posicion_en(t);
         let r = combate::bandidos::resolver_campamento(&cr, Bando { escuadras: &mut atac.escuadras, heroes: &atac.heroes }, nivel, &mut self.estado.rng).expect("la columna lleva al menos un héroe sano");
-        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas, &atac.heroes, r.destruido);
+        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas, &atac.heroes, Rival::Bandidos(nivel), r.destruido);
         self.volcar_escuadras(&atac.escuadras);
 
         let (mut botin, mut monedas, mut heridos, mut perdido) = (Mercancia::new(), 0, 0, Mercancia::new());

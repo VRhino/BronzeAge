@@ -431,7 +431,7 @@ fn estar_en_un_grupo_suma_un_10_por_ciento_fijo_de_experiencia_al_cerrar_una_bat
     };
     assert!(msg(&mut e, "res", Comando::AplicarResultado { batalla: id, resultado }).aceptada());
     let xp = |h: u64| e.n.heroe(h).unwrap().heroe.experiencia;
-    assert_eq!((xp(c), xp(hu), xp(g), xp(d)), (4_400, 4_400, 4_400, 2_000));
+    assert_eq!((xp(c), xp(hu), xp(g), xp(d)), (13_200, 13_200, 13_200, 1_000));
 }
 
 fn con_columnas_lejos(m: &M) -> (E, u64, u64, u64, u64, u64) {
