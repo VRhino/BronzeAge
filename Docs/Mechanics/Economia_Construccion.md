@@ -759,6 +759,8 @@ Código: `crates/asentamiento/src/nivel.rs` (lee el bloque); los topes de Vivien
 
 Devuelve `null` si el nivel no tiene requisito. `calcularNivelAsentamiento` encadena los gates desde `nivel` y dice hasta dónde se cumplirían (la usan los bots para decidir si piden la subida; **no sube nada**).
 
+**Perder un nivel (arrasar o abandono).** La obra en curso que pide un nivel que la ciudad ya no tiene se para y vuelve a la cola, y lo gastado se pierde (como el ascenso en curso): al recuperar el nivel se vuelve a pagar antes de arrancar, y quitarla de la cola no devuelve nada. La mejora en curso cuyo nivel interno ya no se admite se pierde y el edificio queda como estaba. Lo que está en la cola y pide un nivel perdido (obras, mejoras y reparaciones) espera sin arrancar; no se cancela ni se borra.
+
 ### 11.2 Pedir la subida (`evaluarAscenso` / `iniciarAscenso`)
 
 *(Atajo de administración, `FijarNivelAsentamiento`: fija el nivel alcanzado y el operativo; una obra de ascenso en curso hacia un nivel que el atajo ya concede **se descarta**, porque al acabar bajaría el nivel. Decisión del autor, 2026-10-23.)*

@@ -929,14 +929,14 @@ pub fn facciones_que_buscan(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
     let mut v: Vec<pb::FaccionDelDirectorio> = directorio_facciones(n)
         .into_iter()
         .zip(e.politica.facciones.iter())
-        .filter(|(d, f)| d.ciudadanos > 0 && d.ciudadanos < d.ciudadanos_maximo && !d.es_bot && f.admision != politica::Admision::Cerrada)
+        .filter(|(_, f)| n.admite_gente(f.id))
         .map(|(d, f)| {
             let cuentas: std::collections::BTreeSet<&str> = f.sin_marca().filter(|&h| n.conectado_en(h, DIA) && !n.es_bot(h)).filter_map(|h| n.heroe(h)).map(|h| h.cuenta.as_str()).collect();
             let ciudad = n.capital_de(f.id).and_then(|c| e.asentamientos.get(&c)).map(|a| punto(a.posicion));
             pb::FaccionDelDirectorio { conectados_hoy: u32::try_from(cuentas.len()).unwrap_or(u32::MAX), ciudad, ..d }
         })
         .collect();
-    v.sort_by_key(|d| d.ciudadanos);
+    v.sort_by_key(|d| (d.conectados_hoy == 0, d.conectados_hoy > 0 && d.ciudad.is_none(), d.ciudadanos));
     v
 }
 

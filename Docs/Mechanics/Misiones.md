@@ -32,6 +32,7 @@ Cada avance se suma **en origen**, en el sitio que produce el hecho y al ocurrir
 | `salidas` | héroe | sale al mundo (`salirAlMundo`, `movilizarEjercito`, `salirDelCampamento`, partir una convocatoria) |
 | `llegadas` | héroe | su columna llega al final de su plan (`ejercito.llega`): cada participante |
 | `repostajes` | héroe | reposta su columna en una plaza, una avanzada o un campamento (el Líder que la manda; la ración gratuita del campamento no cuenta) |
+| `ciudades_visitadas` | héroe | llega con su columna a la puerta (la misma distancia que pide entrar) de una ciudad de otra Facción de jugadores que admite gente: admisión que no sea cerrada y sitio para un ciudadano más (la misma regla con la que sale entre las Facciones que buscan); cada participante de la columna, al acabar la marcha o al entrar. La puerta física no cuenta |
 | `ciudadania` | héroe | entra como ciudadano en una Facción (`faccion.ciudadania_union`) |
 | `escuadrones` | héroe | recluta una escuadra **nueva** (en una plaza o en un campamento) |
 | `infanteria`, `tiro`, `caballeria` | héroe | soldados reclutados según el edificio de su tropa: Centro Urbano y Barracón; Galería de tiro; Caballerizas |
@@ -135,6 +136,8 @@ Cada dueño lleva sus misiones en su ámbito, en el campo `misiones` (`Mision`):
 - El avance viaja con su dueño: cada contador que cambia toca al héroe, a la plaza o a la Facción.
 
 Una misión lleva además, si el admin se los puso, `titulo` y `texto` (`Mision.titulo` 9 y `Mision.texto` 10, opcionales): las del bloque no los llevan, y el cliente usa los suyos de [`Misiones_Textos.md`](Misiones_Textos.md) cuando faltan.
+
+Las Facciones que buscan gente (las que ve quien está en un campamento) van en tres grupos: primero las que tienen ciudad y a alguien conectado hoy, después las que tienen a alguien conectado hoy y no tienen ciudad, y al final las que hoy no tienen a nadie; en cada grupo, las pequeñas primero. No se esconde ninguna.
 
 Detalle en `Docs/Coordinacion/05_Contrato_de_Sesion.md`. Los títulos y textos de cada misión y el nombre de cada contador no viajan con el dueño: están en [`Misiones_Textos.md`](Misiones_Textos.md), que va en `GET /v1/datos` (fuera de la huella y de la foto).
 

@@ -309,6 +309,35 @@ mod pruebas {
     }
 
     #[test]
+    fn el_nivel_que_se_pierde_por_abandono_para_la_obra_y_la_mejora_que_lo_piden() {
+        use asentamiento::catalogo::Tipo;
+        use asentamiento::edificio::{Edificio, Estado, Mejora};
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        ord(&mut n, "admin", Comando::FijarNivelAsentamiento { asentamiento: b, nivel: 3 });
+        sin_revueltas(&mut n);
+        miembro(&mut n, "uno", a);
+        miembro(&mut n, "dos", b);
+        for h in todos(&n) {
+            salir(&mut n, h);
+        }
+        let t0 = n.ahora();
+        n.avanzar_hasta(t0 + 10 * DIA - 1);
+        let fin = t0 + 100 * DIA;
+        let edificios = &mut n.estado.asentamientos.get_mut(&b).unwrap().economia.edificios;
+        for (i, tipo) in [(900, Tipo::SalaConsejo), (901, Tipo::Carpinteria)] {
+            edificios.push(Edificio { completa_en: Some(fin), ..Edificio::nuevo(i, tipo, Estado::EnConstruccion) });
+        }
+        for (i, tipo, nivel) in [(902, Tipo::Barracon, 2), (903, Tipo::Granero, 1)] {
+            edificios.push(Edificio { nivel_interno: nivel, mejora: Some(Mejora { nivel_objetivo: nivel + 1, completa_en: fin }), ..Edificio::nuevo(i, tipo, Estado::Activo) });
+        }
+        n.avanzar_hasta(t0 + 10 * DIA);
+        assert_eq!(nivel(&n, b), Some(2));
+        let eco = &n.estado.asentamientos[&b].economia;
+        let de = |i| eco.edificios.iter().find(|x| x.id == i).map(|x| (x.estado, x.nivel_interno, x.mejora.is_some())).unwrap();
+        assert_eq!([de(900), de(901), de(902), de(903)], [(Estado::EnCola, 1, false), (Estado::EnConstruccion, 1, false), (Estado::Activo, 2, false), (Estado::Activo, 1, true)]);
+    }
+
+    #[test]
     fn la_faccion_con_miembros_fuera_que_gana_una_ciudad_arma_el_reloj_y_la_vacia_no() {
         let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
         let uno = miembro(&mut n, "uno", a);

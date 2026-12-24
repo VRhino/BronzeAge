@@ -308,6 +308,29 @@ fn cortar_un_convoy_suma_una_vez_al_dia_por_rival_y_cumple_el_encargo_de_cortarl
 }
 
 #[test]
+fn en_el_cerco_no_cuelga_quien_no_es_rey_general_ni_quien_planto() {
+    let m = con_mundo!();
+    let mut s = sitiando(m);
+    let eli = nuevo_en_la_columna(&mut s, "eli");
+    let c = Comando::ColgarEncargo { heroe: eli, dueno: DuenoEncargo::Cerco(s.cerco), objetivo: ObjetivoEncargo::Salida, cantidad: 1, puestos: 1, plazo: HORA, paga: Paga::default(), texto: "a por ello".into() };
+    assert_eq!(codigo(&s.e.pedir("eli", c)), rechazos::ENCARGO_SIN_CARGO);
+}
+
+#[test]
+fn como_convoy_cuentan_en_la_zona_las_columnas_de_la_cercada_de_sus_aliados_y_de_los_enemigos_de_la_atacante() {
+    let m = con_mundo!();
+    let mut s = sitiando(m);
+    let plaza = s.e.plaza;
+    let dentro = s.e.n.estado().asentamientos[&plaza].posicion;
+    let t = s.e.n.ahora();
+    let columnas: Vec<u64> = [("cercada", DEFENSOR), ("aliada", 3), ("enemiga", 4), ("neutral", 5)].map(|(cuenta, f)| s.e.n.crear_ejercito(t, cuenta, f, dentro, 500, 100_000).unwrap()).to_vec();
+    s.e.ok("admin", Comando::FijarRelacion { a: 3, b: DEFENSOR, relacion: Some(crate::Relacion::Alianza) });
+    s.e.ok("admin", Comando::FijarRelacion { a: 4, b: ATACANTE, relacion: Some(crate::Relacion::Guerra) });
+    let cuentan: Vec<bool> = columnas.iter().map(|&c| !s.e.n.presas_de_cerco(t, &[::mercenarios::Objetivo::Ejercito(c)]).is_empty()).collect();
+    assert_eq!(cuentan, [true, true, true, false]);
+}
+
+#[test]
 fn rechazar_una_salida_suma_a_los_de_dentro_una_vez_al_dia_por_rival() {
     let m = con_mundo!();
     let mut s = sitiando(m);

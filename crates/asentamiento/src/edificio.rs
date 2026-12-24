@@ -36,11 +36,12 @@ pub struct Edificio {
     pub pausado_por_almacen: bool,
     pub buey: bool,
     pub receta: Option<Recurso>,
+    pub por_pagar: bool,
 }
 
 impl Edificio {
     pub fn nuevo(id: u32, tipo: Tipo, estado: Estado) -> Self {
-        Self { id, tipo, estado, completa_en: None, prioridad: 0, nivel_interno: 1, mejora: None, mejora_en_cola: false, danado: false, arrasado: false, fuente: None, pausado_por_almacen: false, buey: false, receta: None }
+        Self { id, tipo, estado, completa_en: None, prioridad: 0, nivel_interno: 1, mejora: None, mejora_en_cola: false, danado: false, arrasado: false, fuente: None, pausado_por_almacen: false, buey: false, receta: None, por_pagar: false }
     }
 
     pub fn activo(&self) -> bool {

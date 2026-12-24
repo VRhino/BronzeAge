@@ -212,3 +212,99 @@ fn la_nueva_duena_no_ve_el_fondo_que_publico_la_vieja() {
         assert_eq!(e.n.fondo_publicado(plaza), real, "conquista {conquista}");
     }
 }
+
+fn cumplio_el_capitulo_6(e: &Esc) -> bool {
+    let r = &e.n.estado.reglas.economia.misiones;
+    e.n.misiones_de(crate::misiones::Dueno::Heroe(e.ana)).is_some_and(|x| x.cumplidas.iter().any(|&i| r.misiones[i as usize].id == "C6"))
+}
+
+fn en_el_capitulo_6() -> Option<Esc> {
+    let mut e = montar()?;
+    let ana = e.ana;
+    for capitulo in 1..=5 {
+        e.ok("ana", Comando::SaltarCapitulo { heroe: ana, capitulo });
+    }
+    assert!(!cumplio_el_capitulo_6(&e));
+    Some(e)
+}
+
+#[test]
+fn escoltar_una_caravana_hasta_que_llega_cumple_gente() {
+    let Some(mut e) = en_el_capitulo_6() else { return };
+    let (plaza, ana) = (e.plaza, e.ana);
+    let posicion = e.n.estado().asentamientos[&plaza].posicion;
+    let mut k = comercio::caravana::Caravana::nueva(e.n.estado.siguiente_id, plaza as u32, posicion);
+    e.n.estado.siguiente_id += 1;
+    k.escolta.push(comercio::caravana::Escuadra { id: 1, heroe: ana, liderazgo: 1 });
+    let id = k.id;
+    e.n.estado.comercio.flota.push(k);
+    let t = e.n.ahora();
+    e.n.escolta_llega(t, id);
+    assert!(cumplio_el_capitulo_6(&e));
+}
+
+#[test]
+fn combatir_contra_otros_heroes_cumple_gente_y_contra_nadie_no() {
+    let Some(mut e) = en_el_capitulo_6() else { return };
+    let ana = e.ana;
+    let gob = e.n.heroes().find(|h| h.cuenta == "gob").unwrap().heroe.id;
+    let t = e.n.ahora();
+    for (defensores, cumple) in [(vec![], false), (vec![gob], true)] {
+        e.n.tras_batalla(t, &crate::nucleo::contratos::puerta::Desenlace { atacados: &[], atacantes: &[ana], defensores: &defensores, tropa_defensora: &[], gana_atacante: false, empate: false, jugada: false, nivel_bandidos: None });
+        assert_eq!(cumplio_el_capitulo_6(&e), cumple);
+    }
+}
+
+#[test]
+fn los_planos_3_no_tienen_cupo_hasta_la_era_iii() {
+    let Some(mut e) = montar() else { return };
+    let plaza = e.plaza;
+    let a = &mut e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
+    (a.nivel, a.medidor.nivel_actual) = (5, 5);
+    let t = e.n.ahora();
+    let desde = e.n.estado.reglas.economia.encargos.planos_3_desde_era;
+    for orden in [desde - 1, desde] {
+        e.n.estado.tecnologia.era = e.n.estado.reglas.economia.tecnologia.eras.iter().position(|x| x.orden == orden).unwrap() as u8;
+        assert_eq!(e.n.cupo_restante(plaza, t)[3] > 0, orden == desde, "era {orden}");
+    }
+    assert_eq!(desde, 3);
+}
+
+#[test]
+fn el_botin_del_primer_encargo_se_da_una_vez_al_dia() {
+    let Some(mut e) = montar() else { return };
+    let ana = e.ana;
+    let botines = |e: &Esc| e.n.tr.eventos.iter().filter(|x| x.codigo == "heroe.botin" && x.valores.iter().any(|(k, v)| *k == "origen" && *v == crate::estado::Dato::Texto("encargo".into()))).count();
+    let cumplir = |e: &mut Esc, t: Instante| {
+        let id = e.aceptado(ObjetivoEncargo::Ataque { objetivo: ObjetivoAtaque::Asentamiento(900) });
+        e.n.cumplir_encargo(t, id, ana);
+    };
+    let t = e.n.ahora();
+    cumplir(&mut e, t);
+    let primero = botines(&e);
+    cumplir(&mut e, t);
+    assert_eq!((primero, botines(&e)), (1, 1));
+    let antes = botines(&e);
+    cumplir(&mut e, t + 24 * HORA);
+    assert_eq!(botines(&e), antes + 1);
+}
+
+#[test]
+fn la_medalla_activa_solo_la_proyecta_el_heroe_propio() {
+    let Some(mut e) = montar() else { return };
+    let ana = e.ana;
+    let de = |e: &Esc| {
+        let h = crate::proyeccion::propios::heroe(&e.n, e.n.heroe(ana).unwrap());
+        (h.medalla_experiencia_pct, h.medalla_queda_ms, h.medalla_vence_en_ms)
+    };
+    let ajena = |e: &Esc| {
+        let h = crate::proyeccion::vista::heroe_publico(&e.n, ana, false);
+        (h.medalla_experiencia_pct, h.medalla_queda_ms, h.medalla_vence_en_ms)
+    };
+    assert_eq!(de(&e), (None, None, None));
+    let medalla = &mut e.n.estado.militar.heroes.get_mut(&ana).unwrap().medalla;
+    *medalla = Some(crate::estado_militar::MedallaActiva { pct: 25, queda: HORA, desde: None });
+    assert_eq!((de(&e), ajena(&e)), ((Some(25), Some(HORA), None), (None, None, None)));
+    e.n.estado.militar.heroes.get_mut(&ana).unwrap().medalla.as_mut().unwrap().desde = Some(7);
+    assert_eq!((de(&e), ajena(&e)), ((Some(25), None, Some(7 + HORA)), (None, None, None)));
+}

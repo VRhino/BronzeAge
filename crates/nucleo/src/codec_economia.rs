@@ -338,7 +338,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     w.bool(*via_rapida);
     w.u64(edificios.len() as u64);
     for e in edificios {
-        let Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, arrasado, fuente, pausado_por_almacen, buey, receta } = e;
+        let Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, arrasado, fuente, pausado_por_almacen, buey, receta, por_pagar } = e;
         w.u32(*id);
         w.u8(tipo_a_u8(*tipo));
         w.u8(estado_a_u8(*estado));
@@ -364,6 +364,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
             }
         }
         w.bool(*pausado_por_almacen);
+        w.bool(*por_pagar);
         w.bool(*buey);
         w.bool(receta.is_some());
         if let Some(insumo) = receta {
@@ -504,9 +505,9 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
             2 => Some(Fuente::Parcela(r.u32()?)),
             _ => return Err(ErrorFormato("fuente de edificio desconocida")),
         };
-        let (pausado_por_almacen, buey) = (r.bool()?, r.bool()?);
+        let (pausado_por_almacen, por_pagar, buey) = (r.bool()?, r.bool()?, r.bool()?);
         let receta = if r.bool()? { Some(recurso_de_u8(r.u8()?)?) } else { None };
-        edificios.push(Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, arrasado, fuente, pausado_por_almacen, buey, receta });
+        edificios.push(Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, arrasado, fuente, pausado_por_almacen, buey, receta, por_pagar });
     }
     let mut pueblos = Vec::new();
     for _ in 0..r.cuenta()? {
