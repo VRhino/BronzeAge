@@ -230,6 +230,7 @@ El formato vigente, campo a campo y en orden, de cada códec está en [`Formato_
 
 El formato vigente es `nucleo::FORMATO` (`crates/nucleo/src/estado.rs`). Solo se lee ese: uno anterior se rechaza sin migración. Cada subida añade aquí su línea, la más reciente arriba.
 
+- BAN97 (2026-12-24): BAN96 con, en la plaza congelada de cada batalla, sus calles y caminos, el nivel, el estilo de época, el ascenso en curso, la muralla sin levantar y la receta, el buey y la mejora de cada edificio.
 - BAN94 (2026-12-22): BAN93 con, por plaza, el registro de agravios y la marca de tesoro vacío; en cada orden de Mercado, la comisión cobrada (propia y ajena); la política de unión que el héroe recupera al volver (`politica_al_volver`); cada caravana, con `en_creacion` y sin la marca de caravana de campamento; el bando y la clase de cada caravana en batalla, en campos propios; el instante de asignación de cada batalla; y los plazos del levantamiento sin el de convocatoria. BAN93 y anteriores ya no se leen, piden partida nueva.
 - BAN93 (2026-12-21): BAN92 con lo de mercenario de cada héroe del informe de una columna ajena (su marca y su ficha pública de cuando se inspeccionó).
 - BAN92: las peticiones recordadas incluyen las referencias creadas.

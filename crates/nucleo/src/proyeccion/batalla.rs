@@ -1,7 +1,9 @@
+use super::interior::rect;
 use super::propios::{aspecto_de_heroe, atributos, celdas, equipamiento, nombre_de_heroe, sigilo};
 use super::{ids, punto, sin_signo};
 use crate::estado_combate::OrigenBandidos;
 use crate::nucleo::Nucleo;
+use base::Punto;
 use combate::caravana::Modalidad;
 use combate::ciclo::{Asignacion, BandoDeTicket, Batalla, CaravanaEnBatalla, ClaseCaravana, Contexto, EscuadraEnBatalla, EstructuraOcupable, FaseDeAsalto, Incorporacion, MotivoSalida, Participante, PlazaCongelada};
 use combate::resolucion::Lado;
@@ -188,7 +190,7 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
     pb::ContextoEstrategico { tipo: Some(tipo) }
 }
 
-pub(crate) fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada) -> pb::SettlementBattleSnapshot {
+pub(crate) fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada, centro: Punto, recorte: Option<pb::RecorteDelLugar>) -> pb::SettlementBattleSnapshot {
     pb::SettlementBattleSnapshot {
         settlement_id: ids::asentamiento(plaza),
         layout_version: p.layout_version,
@@ -209,22 +211,37 @@ pub(crate) fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada) -> pb::SettlementBat
                     asentamiento::edificio::Estado::Activo => pb::EstadoEdificio::EdificioActivo,
                 } as i32,
                 danado: e.danado,
+                receta: e.receta.clone(),
+                buey: e.buey,
+                mejorando: e.mejorando,
             })
             .collect(),
         recintos: p.recintos.iter().map(|r| pb::RecintoEnBatalla { recinto_id: ids::recinto(plaza, r.id), nivel: u32::from(r.nivel), celdas: celdas(&r.celdas), brechas: r.brechas.iter().map(|&(desde, celdas)| pb::TramoDeBrecha { desde, celdas }).collect() }).collect(),
+        trazado: Some(pb::TrazadoUrbano {
+            layout_version: p.layout_version,
+            unidades_por_celda: p.unidades_por_celda,
+            radio_ul: p.radio_ul,
+            calles: p.calles.iter().map(rect).collect(),
+            caminos: p.caminos.iter().map(rect).collect(),
+        }),
+        nivel: p.nivel,
+        estilo_epoca: Some(pb::EstiloEpoca { era: u32::from(p.era), grado: u32::from(p.grado) }),
+        ascenso: p.ascenso.as_ref().map(|x| pb::AscensoEnBatalla { nivel_objetivo: x.nivel_objetivo, avance: x.avance }),
+        por_levantar: celdas(&p.por_levantar),
+        centro: Some(punto(centro)),
+        recorte,
     }
 }
 
 pub fn ticket(n: &Nucleo, b: &Batalla) -> pb::BattleTicket {
     let t = &b.ticket;
     let cat = &n.estado().reglas.economia.militar.objetos;
+    let (centro, recorte) = n.lugar_de_batalla(b).map_or((b.punto, None), |(c, r)| (c, Some(r)));
     let mapa = match (&t.contexto, &t.plaza) {
-        (&Contexto::Asedio { asentamiento, .. }, Some(p)) => pb::battle_ticket::Mapa::MapaAsentamiento(mapa_de_plaza(u64::from(asentamiento), p)),
-        _ => {
-            let lugar = n.lugar_de_batalla(b);
-            let centro = lugar.as_ref().map_or(b.punto, |l| l.0);
-            pb::battle_ticket::Mapa::MapaReferencia(pb::BattleMapReference { mapa_id: n.mundo_hash().to_owned(), centro: Some(punto(centro)), recorte: lugar.map(|l| l.1) })
+        (&(Contexto::Asedio { asentamiento, .. } | Contexto::Levantamiento { asentamiento, .. } | Contexto::Retoma { asentamiento, .. }), Some(p)) => {
+            pb::battle_ticket::Mapa::MapaAsentamiento(mapa_de_plaza(u64::from(asentamiento), p, centro, recorte))
         }
+        _ => pb::battle_ticket::Mapa::MapaReferencia(pb::BattleMapReference { mapa_id: n.mundo_hash().to_owned(), centro: Some(punto(centro)), recorte }),
     };
     pb::BattleTicket {
         schema_version: SCHEMA_VERSION,

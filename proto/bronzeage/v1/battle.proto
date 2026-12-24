@@ -338,6 +338,10 @@ message EdificioEnBatalla {
   optional uint32 nivel_interno = 6;
   EstadoEdificio estado = 7;
   bool danado = 8;
+  // Lo que cambia su maqueta (0.85.0), como en `Edificio`: la receta activa de un taller, el buey del molino y si tiene una mejora en curso.
+  optional string receta = 9;
+  bool buey = 10;
+  bool mejorando = 11;
 }
 
 message RecintoEnBatalla {
@@ -358,6 +362,20 @@ message SettlementBattleSnapshot {
   uint32 unidades_por_celda = 3;
   repeated EdificioEnBatalla edificios = 4;
   repeated RecintoEnBatalla recintos = 5;
+  // Lo que falta para que la batalla se vea igual que la visita (0.85.0, Batalla_Unity_Ciclo §3.3). Todo congelado al abrir, salvo el recorte.
+  TrazadoUrbano trazado = 6;             // el radio, las calles y los caminos
+  uint32 nivel = 7;                      // el alcanzado, como `Asentamiento.nivel`
+  EstiloEpoca estilo_epoca = 8;
+  optional AscensoEnBatalla ascenso = 9;
+  repeated CeldaMuro por_levantar = 10;  // las celdas de muralla comprometidas y sin levantar, de todos los recintos: solo se dibujan
+  Punto centro = 11;                     // la posición de la plaza en el mundo y el centro de su recorte
+  RecorteDelLugar recorte = 12;          // falta si el motor no tiene el paquete de relieve
+}
+
+// El ascenso en curso al abrir: el nivel al que va y cuánto lleva, en milésimas.
+message AscensoEnBatalla {
+  uint32 nivel_objetivo = 1;
+  uint32 avance = 2;
 }
 
 message BattleRules {

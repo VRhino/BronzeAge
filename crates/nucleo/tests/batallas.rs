@@ -924,6 +924,27 @@ fn a_mitad() -> (Nucleo, u64) {
     (x.n, x.id)
 }
 
+fn plaza_congelada() -> combate::ciclo::PlazaCongelada {
+    use combate::ciclo::{AscensoCongelado, EdificioCongelado, PlazaCongelada, RecintoCongelado};
+    let rect = |x| trazado::RectLocal { x, y: -6, ancho: 9, alto: 3 };
+    let celda = |col| trazado::CeldaMuro { celda: trazado::Celda { col, row: 2 }, clase: trazado::ClaseCelda::Muro };
+    let edificio = |id, receta| EdificioCongelado { id, tipo: "taller".into(), centro: Punto::new(1_500, -4_500), ancho: 1, alto: 2, nivel_interno: 3, estado: asentamiento::edificio::Estado::Activo, danado: true, receta, buey: true, mejorando: id == 2 };
+    PlazaCongelada {
+        layout_version: 3,
+        unidades_por_celda: 3,
+        edificios: vec![edificio(1, Some("vino".into())), edificio(2, None)],
+        recintos: vec![RecintoCongelado { id: 4, nivel: 2, celdas: vec![celda(1)], brechas: vec![(0, 1)] }],
+        radio_ul: 42,
+        calles: vec![rect(-9), rect(3)],
+        caminos: vec![rect(12)],
+        nivel: 4,
+        era: 2,
+        grado: 1,
+        ascenso: Some(AscensoCongelado { nivel_objetivo: 5, avance: 640 }),
+        por_levantar: vec![celda(7), celda(8)],
+    }
+}
+
 fn reglas_unity() -> Reglas {
     Reglas { batallas_en_unity: true, ..comun::reglas() }
 }
@@ -960,7 +981,7 @@ fn la_foto_a_mitad_de_una_batalla_recupera_lo_mismo_y_cada_campo_cambia_el_hash(
         ("escuadra.moral", batalla(|b| b.ticket.atacante.participantes[0].escuadras[0].moral -= 1)),
         ("escuadra.formacion", batalla(|b| b.ticket.atacante.participantes[0].escuadras[0].formacion = 3)),
         ("escuadra.formaciones", batalla(|b| b.ticket.atacante.participantes[0].escuadras[0].formaciones ^= 0b10)),
-        ("plaza", batalla(|b| b.ticket.plaza = Some(combate::ciclo::PlazaCongelada { layout_version: 3, unidades_por_celda: 3, edificios: vec![], recintos: vec![] }))),
+        ("plaza", batalla(|b| b.ticket.plaza = Some(plaza_congelada()))),
         ("sin_heroe", batalla(|b| b.ticket.defensor.sin_heroe.push(combate::ciclo::EscuadraEnBatalla::sin_dueno(99, Tropa::Granjeros, 10)))),
         ("incorporacion.lado", batalla(|b| b.incorporaciones[0].lado = Lado::Defensor)),
         ("incorporacion.secuencia", batalla(|b| b.incorporaciones[0].secuencia += 1)),

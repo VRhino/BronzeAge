@@ -302,7 +302,7 @@ Diseño: `Docs/Design/Campo_De_Batalla_Del_Lugar.md` del repositorio de Conquest
 - **Va:** el recorte (alturas cada 0,5 u con el agua en 2 bits: tierra, lago o mar; bosque, humedad y fertilidad por celda de 4 u; ríos con sus vados y anchos), el `centro` apartado del agua y de un río sin vado, y la procedencia de cada bando (guardada al abrir la batalla, a 2 u hacia atrás sobre su plan).
 - **No va, porque se deduce:** `punto` (el defensor quieto lleva su posición en su procedencia), la clase de terreno (es la altura por los umbrales del mundo) y `solitarios` en la caravana. El tamaño sale de lo que trae cada bando: grande con 6 héroes o más en un bando, o con un defensor sin héroes y una caravana de 5 carros o más. El motor lo usa para saber cuánto recortar, y Conquest, con la misma regla, para el campo.
 - **El mar no se deduce de la altura:** en el mundo de prueba, el 37 % de las muestras de lago están por debajo del nivel del mar.
-- **Falta:** los caminos (van vacíos, como en la mesa) y los asedios (`centro` y el mismo recorte en `SettlementBattleSnapshot`).
+- **Falta:** los caminos (van vacíos, como en la mesa).
 
 La regla vigente (tamaño, tierra firme, ríos sin vado) está en [`Batalla_Unity_Ciclo.md`](Mechanics/Batalla_Unity_Ciclo.md) §3.4.
 
