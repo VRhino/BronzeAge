@@ -206,7 +206,8 @@ fn la_matriz_pide_el_titular_del_cargo_que_resida_y_este_dentro() {
     e.ok("bea", Comando::AlternarReabastecerAliados { asentamiento: plaza, permitido: true });
     assert_eq!(e.no("eli", Comando::SolicitarAscenso { asentamiento: plaza }), rechazos::NO_AUTORIZADO);
     assert_ne!(e.no("ana", Comando::SolicitarAscenso { asentamiento: plaza }), rechazos::NO_AUTORIZADO, "la Gobernadora lo pide (y lo rechaza la economía)");
-    assert_eq!(e.no("ana", Comando::ActivarPolitica { asentamiento: plaza, politica: "comercio_abierto".into(), cargo: Cargo::Tesorero }), rechazos::NO_AUTORIZADO, "no es la Tesorera");
+    assert_eq!(e.no("bea", Comando::ElegirDecision { asentamiento: plaza, decision: "compacta".into() }), rechazos::NO_AUTORIZADO, "decide solo el Gobernador");
+    e.ok("ana", Comando::ElegirDecision { asentamiento: plaza, decision: "compacta".into() });
     assert_eq!(e.no("bea", Comando::ComprometerRecinto { asentamiento: plaza, cargo: Cargo::Tesorero, nivel: 1 }), rechazos::MURALLAS_SIN_CARGO, "es el Tesorero, pero el Tesorero no encarga murallas");
     assert_ne!(e.no("bea", Comando::CrearCaravana { asentamiento: plaza }), rechazos::NO_AUTORIZADO, "residente dentro: lo que falte es el Mercado");
     assert_eq!(e.no("cai", Comando::CrearCaravana { asentamiento: plaza }), rechazos::NO_AUTORIZADO, "de la Facción pero sin residir");
@@ -405,7 +406,7 @@ fn los_cargos_y_la_puerta_viajan_en_la_foto() {
 }
 
 #[test]
-fn el_maestro_de_caravanas_lo_nombra_el_gobernador_y_no_tiene_huecos_de_politicas() {
+fn el_maestro_de_caravanas_lo_nombra_el_gobernador_y_no_decide_por_la_ciudad() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
     let (rey, ana, bea, eli) = (e.rey, e.ana, e.bea, e.eli);
@@ -416,9 +417,7 @@ fn el_maestro_de_caravanas_lo_nombra_el_gobernador_y_no_tiene_huecos_de_politica
     assert!(e.asignar("ana", ana, Cargo::MaestroCaravanas, eli).aceptada());
     assert_eq!(e.titular(Cargo::MaestroCaravanas), Some(eli));
     let plaza = e.plaza;
-    for politica in ["via_rapida", "comercio_abierto"] {
-        assert_eq!(e.no("eli", Comando::ActivarPolitica { asentamiento: plaza, politica: politica.into(), cargo: Cargo::MaestroCaravanas }), rechazos::POLITICA_FUERA_DE_POOL);
-    }
+    assert_eq!(e.no("eli", Comando::ElegirDecision { asentamiento: plaza, decision: "compacta".into() }), rechazos::NO_AUTORIZADO);
 }
 
 #[test]
@@ -468,4 +467,50 @@ fn el_maestro_de_caravanas_viaja_en_la_foto_y_solo_se_lee_el_formato_vigente() {
     assert_eq!(vuelta.asentamientos[&plaza].cargos.titular(Cargo::MaestroCaravanas), Some(eli));
     assert_eq!(vuelta.asentamientos[&plaza].cargos.titular(Cargo::Tesorero), Some(bea));
     assert_eq!((vuelta.serializar(), vuelta.hash()), (bytes, e.n.hash_estado()));
+}
+
+#[test]
+fn sin_gobernador_nadie_decide_por_la_ciudad() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let plaza = e.plaza;
+    let decidir = Comando::ElegirDecision { asentamiento: plaza, decision: "compacta".into() };
+    while let Some(h) = e.titular(Cargo::Gobernador) {
+        e.ok("admin", Comando::FijarResidencia { heroe: h, residencia: None });
+    }
+    for quien in ["rey", "ana", "bea", "eli", "cai", "dan"] {
+        assert_eq!(e.no(quien, decidir.clone()), rechazos::NO_AUTORIZADO, "{quien}");
+    }
+}
+
+#[test]
+fn la_via_rapida_solo_la_pone_la_administracion() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (rey, ana, plaza) = (e.rey, e.ana, e.plaza);
+    assert!(e.asignar("rey", rey, Cargo::Gobernador, ana).aceptada());
+    let poner = |activa| Comando::FijarViaRapida { asentamiento: plaza, activa };
+    assert_eq!(e.no("ana", poner(true)), rechazos::NO_AUTORIZADO);
+    e.ok("admin", poner(true));
+    assert_eq!(e.ord("admin", poner(true)).resultado, Resultado::SinCambios);
+    let via = |n: &Nucleo| nucleo::proyeccion::interior::asentamiento(n, plaza).unwrap().via_rapida;
+    assert!(via(&e.n));
+    e.ok("admin", poner(false));
+    assert!(!via(&e.n));
+}
+
+#[test]
+fn arrasada_de_nivel_5_a_3_pierde_las_decisiones_de_los_niveles_4_y_5() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let plaza = e.plaza;
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 5 });
+    for d in ["compacta", "cosecha", "leva", "flota", "aranceles"] {
+        e.ok("admin", Comando::ElegirDecision { asentamiento: plaza, decision: d.into() });
+    }
+    let t = e.n.ahora();
+    assert!(e.n.bajar_nivel_de_plaza(t, plaza, 3));
+    let p = nucleo::proyeccion::interior::asentamiento(&e.n, plaza).unwrap();
+    assert_eq!(p.decisiones.iter().map(|d| (d.nivel, d.id.as_str())).collect::<Vec<_>>(), vec![(1, "compacta"), (2, "cosecha"), (3, "leva")]);
+    assert!(p.decisiones_elegibles.is_empty());
 }

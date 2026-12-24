@@ -204,7 +204,7 @@ Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: e
     { "id": "F3", "previa": "F1", "condiciones": { "fundaciones": 2 }, "xp": 20 },
     { "id": "F4", "previa": "F3", "condiciones": { "fundaciones": 5 }, "xp": 50 },
     { "id": "F5", "previa": "F1", "condiciones": { "tecnologias": 1 }, "xp": 15 },
-    { "id": "F6", "previa": "F2", "condiciones": { "politicas": 1 }, "xp": 15 },
+    { "id": "F6", "previa": "F2", "condiciones": { "decisiones": 1 }, "xp": 15 },
     { "id": "F7", "condiciones": { "tratos": 1 }, "xp": 15 },
     { "id": "F8", "previa": "F7", "condiciones": { "tratos": 5 }, "xp": 40 },
     { "id": "F9", "previa": "F7", "condiciones": { "aliados": 1 }, "xp": 30 },

@@ -39,7 +39,6 @@ pub const PRIO_LLEGADA: u8 = 8;
 pub const PRIO_REPUTACION: u8 = 9;
 pub const PRIO_FIN_DE_OBRAS: u8 = 1;
 pub const PRIO_ASENTAMIENTO: u8 = 2;
-pub const PRIO_CADUCA_POLITICA: u8 = 3;
 
 pub const PRIO_TITULOS: u8 = 10;
 
@@ -368,7 +367,6 @@ pub enum Carga {
     Umbral(Mil),
     Minuto,
     FinDeObras,
-    CaducaPolitica,
     Externa { generador: u16, tipo: u16, a: u64, b: u64 },
     Comercio { suceso: SucesoComercio, aplazos: u8 },
     Reputacion(CitaReputacion),
@@ -1091,7 +1089,6 @@ impl Estado {
                 }
                 Carga::Minuto => w.u8(3),
                 Carga::FinDeObras => w.u8(11),
-                Carga::CaducaPolitica => w.u8(12),
                 Carga::Comercio { suceso, aplazos } => {
                     w.u8(4);
                     w.u8(suceso.a_u8());
@@ -1351,7 +1348,6 @@ impl Estado {
                 1 => Carga::Umbral(r.i64()?),
                 3 => Carga::Minuto,
                 11 => Carga::FinDeObras,
-                12 => Carga::CaducaPolitica,
                 4 => Carga::Comercio { suceso: SucesoComercio::de_u8(r.u8()?).ok_or(ErrorFormato("suceso de comercio desconocido"))?, aplazos: r.u8()? },
                 5 => Carga::Reputacion(CitaReputacion::de_u8(r.u8()?).ok_or(ErrorFormato("cita de reputación desconocida"))?),
                 6 => Carga::SalidaDelMundo,

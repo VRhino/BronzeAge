@@ -431,7 +431,7 @@ async fn las_misiones_de_la_faccion_y_sus_cumplidas_llegan_a_cada_ciudadano_y_a_
     let f2 = foto_de(&mensajes, "FACCION:f-2");
     assert_eq!(estado(facciones(&f2.entidades)[0], "F1"), Some(cumplida), "gus ve las de su Facción");
     assert!(facciones(&f2.entidades).iter().all(|f| f.id == "f-2"), "y nada de F1");
-    let edicto = orden::Cuerpo::ActivarPolitica(pb::OrdenActivarPolitica { asentamiento_id: as_a, cargo: "gobernador".into(), politica_id: "edicto_cosecha".into() });
+    let edicto = orden::Cuerpo::ElegirDecision(pb::OrdenElegirDecision { asentamiento_id: as_a, decision_id: "compacta".into() });
     let (previos_ana, r) = dar_todo(&mut ciudadanos[0], "e1", edicto).await;
     aceptada(&r);
     let mut previos = BTreeMap::from([("ana", previos_ana)]);

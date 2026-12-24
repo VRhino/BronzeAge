@@ -25,7 +25,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   ],
   "hambre": { "bien": 0, "leve": -20, "moderada": -40, "grave": -65, "hambruna": -100 },
   "maximoAlimentario": { "bien": 100, "leve": 40, "moderada": 0, "grave": -50, "hambruna": -100 },
-  "politicas": { "presion_fiscal": -20, "plazas_mayores": 10 },
+  "decisiones": { "recaudacion": -10, "plazas_mayores": 10 },
   "mantenimientoDegradado": -25,
   "ocupacionTrasConquista": -30,
   "bonanzaCumplida": 10,

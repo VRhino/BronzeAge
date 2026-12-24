@@ -6,11 +6,10 @@ use asentamiento::edificio::{Edificio, Estado, Fuente, Mejora};
 use asentamiento::mantenimiento::Medidor;
 use asentamiento::orden::{Agravio, Calculo, Fiesta, Incidente, Orden};
 use asentamiento::poblacion::PoliticaAlimentaria;
-use asentamiento::politicas::Activa;
 use asentamiento::pueblos::{Cultivo, EstadoPueblo, IngresoAcarreo, Pueblo, Rebano, Sitio};
 use asentamiento::recintos::{Mejora as MejoraDeRecinto, Recinto};
 use asentamiento::recurso::{N, TODOS};
-use asentamiento::{Almacen, Cargo, Costo, Politicas, Poblacion, Recurso};
+use asentamiento::{Almacen, Cargo, Costo, Poblacion, Recurso};
 use trazado::{Celda, CeldaDeRed, CeldaMuro, ClaseCelda};
 
 pub(crate) fn tipo_a_u8(t: Tipo) -> u8 {
@@ -277,7 +276,8 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         medidor,
         poblacion,
         almacen,
-        politicas,
+        decisiones,
+        via_rapida,
         edificios,
         pueblos,
         avanzadas,
@@ -330,12 +330,12 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         w.i64(cobertura);
     });
     escribir_almacen(w, almacen);
-    w.u64(politicas.activas().len() as u64);
-    for Activa { id, cargo, expira_en } in politicas.activas() {
+    w.u64(decisiones.len() as u64);
+    for (nivel, id) in decisiones {
+        w.u32(*nivel);
         w.texto(id);
-        w.u8(cargo_a_u8(*cargo));
-        w.i64(*expira_en);
     }
+    w.bool(*via_rapida);
     w.u64(edificios.len() as u64);
     for e in edificios {
         let Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, arrasado, fuente, pausado_por_almacen, buey, receta } = e;
@@ -484,10 +484,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
     let cesta = (0..r.cuenta()?).map(|_| Ok((recurso_de_u8(r.u8()?)?, r.i64()?, r.i64()?))).collect::<Result<Vec<_>, ErrorFormato>>()?;
     let poblacion = Poblacion { pesants, artesanos, nobleza, restos, nutricion, recuperando, historial, cesta };
     let almacen = leer_almacen(r)?;
-    let mut activas = Vec::new();
-    for _ in 0..r.cuenta()? {
-        activas.push(Activa { id: r.texto()?, cargo: cargo_de_u8(r.u8()?)?, expira_en: r.i64()? });
-    }
+    let decisiones = (0..r.cuenta()?).map(|_| Ok((r.u32()?, r.texto()?))).collect::<Result<_, ErrorFormato>>()?;
+    let via_rapida = r.bool()?;
     let mut edificios = Vec::new();
     for _ in 0..r.cuenta()? {
         let (id, tipo) = (r.u32()?, tipo_de_u8(r.u8()?)?);
@@ -565,7 +563,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         medidor,
         poblacion,
         almacen,
-        politicas: Politicas::desde_activas(activas),
+        decisiones,
+        via_rapida,
         edificios,
         pueblos,
         avanzadas,

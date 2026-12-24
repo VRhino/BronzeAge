@@ -100,8 +100,8 @@ impl Nucleo {
 
     pub fn cupo_de_guarnicion(&self, plaza: u64) -> Option<i64> {
         let eco = &self.estado.asentamientos.get(&plaza)?.economia;
-        let extra = eco.politicas.suma(&self.estado.reglas.economia.datos.politicas, "cupoGuarnicionExtra");
-        Some(guarnicion::cupo(&self.estado.reglas.economia.militar, &eco.edificios, asentamiento::recintos::nivel_del_mejor_completo(&eco.recintos), extra))
+        let factor = eco.factor(&self.estado.reglas.economia.datos, "factorCupoGuarnicion");
+        Some(guarnicion::cupo(&self.estado.reglas.economia.militar, &eco.edificios, asentamiento::recintos::nivel_del_mejor_completo(&eco.recintos), factor))
     }
 
     // shortcut: recorre todos los héroes en cada paso de minuto de cada plaza, un índice de guarniciones por plaza cuando pasen de unos miles.

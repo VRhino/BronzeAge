@@ -73,7 +73,6 @@ pub fn aplicar_conquista(r: &Reglas, economia: &asentamiento::Reglas, a: &mut As
     let muralla_danada = recintos::danar_por_conquista(&mut a.recintos, r.ocupacion.dano_muralla);
 
     a.ascenso = None;
-    a.politicas = Default::default();
     a.reserva_manual = [0; N];
     a.auto_pausada = false;
     a.recetas_pausadas.clear();
@@ -291,7 +290,7 @@ mod pruebas {
     }
 
     #[test]
-    fn caen_el_ascenso_y_las_decisiones_del_gobierno_derrotado_y_empieza_la_ocupacion() {
+    fn cae_el_ascenso_las_decisiones_de_la_ciudad_siguen_y_empieza_la_ocupacion() {
         let r = r();
         let mut a = plaza(&[Tipo::CentroUrbano]);
         a.ascenso = Some(asentamiento::asentamiento::Ascenso { nivel_objetivo: 3, iniciado_en: 0, completa_en: 10 });
@@ -299,10 +298,11 @@ mod pruebas {
         a.auto_pausada = true;
         a.recetas_pausadas = vec![asentamiento::Recurso::LingoteCobre];
         a.medidor.valor = 12_000;
+        a.decisiones = [(1, "compacta".to_string()), (2, "cosecha".to_string())].into();
         let c = aplicar_conquista(r, economia(), &mut a, 3 * MS_POR_MINUTO);
         assert!(a.ascenso.is_none() && !a.auto_pausada && a.recetas_pausadas.is_empty());
         assert_eq!(a.reserva_manual, [0; N]);
-        assert_eq!(a.politicas, Default::default());
+        assert_eq!(a.decisiones.len(), 2, "la conquistada conserva sus decisiones");
         assert_eq!(a.medidor.valor, economia().mantenimiento.medidor_inicial, "medidor a 100");
         assert!(a.ocupado);
         assert_eq!(c.protegida_hasta, 3 * MS_POR_MINUTO + 1440 * MS_POR_MINUTO);

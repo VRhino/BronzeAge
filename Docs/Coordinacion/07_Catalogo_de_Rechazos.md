@@ -120,11 +120,9 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 
 | Código | Constante | Qué dice |
 |---|---|---|
-| `politica.desconocida` | `POLITICA_DESCONOCIDA` | — |
-| `politica.fuera_de_pool` | `POLITICA_FUERA_DE_POOL` | — |
-| `politica.cargo_vacio` | `POLITICA_CARGO_VACIO` | — |
-| `politica.ya_activa` | `POLITICA_YA_ACTIVA` | — |
-| `politica.sin_slot` | `POLITICA_SIN_SLOT` | — |
+| `decision.desconocida` | `DECISION_DESCONOCIDA` | No hay ninguna decisión de ciudad con ese id. |
+| `decision.nivel_no_alcanzado` | `DECISION_NIVEL_NO_ALCANZADO` | La ciudad no ha alcanzado el nivel de esa decisión. |
+| `decision.ya_tomada` | `DECISION_YA_TOMADA` | La ciudad ya tomó la decisión de ese nivel: es para siempre. |
 
 ### Mercado de la plaza (`ErrorOrden`) y mostrador (`ErrorMostrador`)
 

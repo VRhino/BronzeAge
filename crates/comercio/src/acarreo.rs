@@ -76,7 +76,7 @@ mod pruebas {
     use super::*;
     use crate::caravana::Llegada;
     use crate::datos::Reglas;
-    use crate::flota::FactoresPolitica;
+    use crate::flota::FactoresCiudad;
     use crate::viaje::plan_uniforme;
     use asentamiento::Recurso;
 
@@ -105,12 +105,12 @@ mod pruebas {
     }
 
     #[test]
-    fn el_carro_es_un_basico_con_buey_de_500_a_velocidad_24_sin_politicas() {
+    fn el_carro_es_un_basico_con_buey_de_500_a_velocidad_24_sin_decisiones() {
         let r = flota();
         assert_eq!((capacidad(&carro(), &r), velocidad(&r)), (500_000, 24_000));
         let c = carro();
         assert_eq!((c.tipo, c.estado, c.origen, c.carros.len()), (TipoCaravana::Acarreo, EstadoCaravana::Disponible, 3, 1));
-        let p = FactoresPolitica { capacidad: 1_500_000, velocidad: 1_500_000, ..FactoresPolitica::NINGUNO };
+        let p = FactoresCiudad { capacidad: 1_500_000, velocidad: 1_500_000, ..FactoresCiudad::NINGUNO };
         assert_eq!(capacidad(&c, &r), 500_000, "aunque la madre tenga {p:?}");
         assert_eq!(c.velocidad_efectiva(&r, p.velocidad), 24_000);
     }

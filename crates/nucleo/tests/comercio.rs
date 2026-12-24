@@ -1041,3 +1041,32 @@ fn com_04_camino_real_y_flujo_solo_cuentan_el_cobre_ingresado() {
     assert!(esperada > 0);
     assert_eq!((neto, e.n.tecnologia().contador(contador) - antes, llega.dato("comision")), (20_000, 20, Some(esperada)));
 }
+
+#[test]
+fn las_decisiones_cambian_el_espacio_de_comercio_los_cupos_de_flota_y_el_presupuesto_de_muralla() {
+    let m = con_mundo!();
+    let e = escenario(m, 7, true);
+    let a = e.a;
+    let espacio = |n: &Nucleo| nucleo::proyeccion::interior::asentamiento(n, a).unwrap().espacio_comercio_total;
+    let cupos = |n: &Nucleo| n.cupos_de_flota(a).map(|c| (c.caravanas, c.carros)).unwrap();
+    let coste = |n: &Nucleo| n.presupuesto_de_recinto(a, 1).ok().map(|p| p.coste);
+    let con = |e: &Escenario, ids: &[(u32, &str)]| {
+        let ids: Vec<(u32, String)> = ids.iter().map(|&(n, d)| (n, d.to_string())).collect();
+        comun::mercenarios::retocado(m, &e.n, move |s| {
+            let eco = &mut s.asentamientos.get_mut(&a).unwrap().economia;
+            eco.decisiones = ids.into_iter().collect();
+        })
+    };
+    let (sin, _d0) = con(&e, &[]);
+    let (base_espacio, base_cupos, base_coste) = (espacio(&sin), cupos(&sin), coste(&sin).expect("se puede trazar"));
+    assert!(base_espacio > 0);
+    let (n, _d) = con(&e, &[(1, "caminera"), (4, "flota"), (5, "puerto_franco")]);
+    assert_eq!(espacio(&n), base_espacio * 5 / 2, "Caminera (+25 %) por Puerto franco (doble)");
+    assert_eq!(cupos(&n), ((base_cupos.0 * 3).div_ceil(2), (base_cupos.1 * 3).div_ceil(2)));
+    let tomadas = nucleo::proyeccion::interior::asentamiento(&n, a).unwrap().decisiones;
+    let explica = |id: &str, factor: &str| tomadas.iter().any(|d| d.id == id && (d.gana.contains_key(factor) || d.paga.contains_key(factor)));
+    assert!(explica("flota", "factorFlota") && explica("caminera", "factorCosteMuralla") && explica("puerto_franco", "factorEspacioComercio"), "lo que cambia lo explica la decisión a la vista: {tomadas:?}");
+    for (x, y) in coste(&n).unwrap().iter().zip(&base_coste) {
+        assert_eq!(x.1, y.1 * 13 / 10, "Caminera encarece la muralla un 30 %");
+    }
+}

@@ -512,7 +512,7 @@ pub(crate) fn contenido_escribir(w: &mut Escritor, contenido: &Contenido) {
             w.u64(recursos.len() as u64);
             recursos.iter().for_each(|&r| w.u8(recurso_a_u8(r)));
         }
-        Contenido::Plaza { faccion, heroes, guarnicion, recintos } => {
+        Contenido::Plaza { faccion, heroes, guarnicion, recintos, decisiones } => {
             w.u8(2);
             w.u32(*faccion);
             w.lista_u64(heroes);
@@ -523,6 +523,8 @@ pub(crate) fn contenido_escribir(w: &mut Escritor, contenido: &Contenido) {
                 escribir_celdas(w, celdas);
                 w.u32(*avance);
             }
+            w.u64(decisiones.len() as u64);
+            decisiones.iter().for_each(|d| w.texto(d));
         }
     }
 }
@@ -556,7 +558,8 @@ pub(crate) fn contenido_leer(r: &mut Lector) -> Result<Contenido, ErrorFormato> 
         2 => {
             let (faccion, heroes, guarnicion) = (r.u32()?, r.lista_u64()?, avistadas_leer(r)?);
             let recintos = (0..r.cuenta()?).map(|_| Ok(RecintoAvistado { nivel: r.u8()?, celdas: leer_celdas(r)?, avance: r.u32()? })).collect::<Result<_, ErrorFormato>>()?;
-            Contenido::Plaza { faccion, heroes, guarnicion, recintos }
+            let decisiones = (0..r.cuenta()?).map(|_| r.texto()).collect::<Result<_, _>>()?;
+            Contenido::Plaza { faccion, heroes, guarnicion, recintos, decisiones }
         }
         _ => return Err(ErrorFormato("contenido de informe desconocido")),
     })

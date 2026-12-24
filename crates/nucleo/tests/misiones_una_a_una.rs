@@ -711,12 +711,12 @@ fn f5_adoptar_una_tecnologia() {
 }
 
 #[test]
-fn f6_activar_una_politica() {
+fn f6_tomar_la_primera_decision_de_una_ciudad() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 1, 0);
     x.cumple(Dueno::Faccion(1), "F6", |x| {
-        x.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "aranceles".into(), cargo: asentamiento::Cargo::Tesorero });
+        x.ok("admin", Comando::ElegirDecision { asentamiento: a, decision: "compacta".into() });
     });
 }
 

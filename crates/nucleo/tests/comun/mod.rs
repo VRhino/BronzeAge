@@ -203,7 +203,7 @@ pub fn mandaba(n: &Nucleo, actor: &str, c: &Comando) -> bool {
         | Comando::AlternarReceta { asentamiento, .. }
         | Comando::CalibrarReserva { asentamiento, .. }
         | Comando::SolicitarAscenso { asentamiento }
-        | Comando::ActivarPolitica { asentamiento, .. }
+        | Comando::ElegirDecision { asentamiento, .. }
         | Comando::ComprometerRecinto { asentamiento, .. }
         | Comando::MejorarRecinto { asentamiento, .. }
         | Comando::AbandonarRecinto { asentamiento, .. }

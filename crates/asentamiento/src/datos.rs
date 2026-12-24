@@ -170,34 +170,29 @@ impl BienDeConsumo {
 }
 
 #[derive(Clone, Debug)]
-pub struct Politica {
+pub struct Decision {
     pub id: String,
-    pub cargo: String,
-    pub nombre: String,
+    pub nivel: u32,
     pub factores: BTreeMap<String, i64>,
-    pub sumas: BTreeMap<String, i64>,
     pub perfil_trazado: Option<String>,
 }
 
 #[derive(Clone, Debug)]
-pub struct SlotsCargo {
-    pub base: u32,
-    pub maximo: u32,
+pub struct ReglasDecisiones {
+    pub factor_via_rapida: i64,
+    pub catalogo: Vec<Decision>,
 }
 
-#[derive(Clone, Debug)]
-pub struct ReglasPoliticas {
-    pub slots: BTreeMap<String, SlotsCargo>,
-    pub nivel_faccion_por_slot_extra_gobernador: u32,
-    pub slot_sala_consejo: u32,
-    pub duracion_minutos: i64,
-    pub catalogo: Vec<Politica>,
+impl ReglasDecisiones {
+    pub fn decision(&self, id: &str) -> Option<&Decision> {
+        self.catalogo.iter().find(|d| d.id == id)
+    }
 }
 
 #[derive(Clone, Debug)]
 pub struct Reglas {
     pub poblacion: ReglasPoblacion,
-    pub politicas: ReglasPoliticas,
+    pub decisiones: ReglasDecisiones,
     pub capacidad_inicial: Mil,
     pub catalogo: crate::catalogo::Catalogo,
     pub construccion: crate::catalogo::ReglasConstruccion,
@@ -381,37 +376,18 @@ impl Reglas {
             acompanamiento_por_cabeza: ppm(num(&c, "acompanamientoPorCabeza")),
         };
 
-        let pol = b("POLITICAS");
-        let slots = pol["slotsPorCargo"]
-            .as_object()
-            .expect("slotsPorCargo")
-            .iter()
-            .map(|(k, v)| (k.clone(), SlotsCargo { base: num(v, "base") as u32, maximo: num(v, "maximo") as u32 }))
-            .collect();
-        let catalogo = b("POLITICA_CATALOGO")
+        let bloque_decisiones = b("DECISIONES_DE_CIUDAD");
+        let catalogo = bloque_decisiones["catalogo"]
             .as_array()
-            .expect("POLITICA_CATALOGO es una lista")
+            .expect("DECISIONES_DE_CIUDAD.catalogo es una lista")
             .iter()
             .map(|d| {
-                let (mut factores, mut sumas) = (BTreeMap::new(), BTreeMap::new());
-                for (k, v) in d.as_object().expect("política") {
-                    match (k.as_str(), v.as_f64()) {
-                        (c, Some(x)) if c.starts_with("factor") => drop(factores.insert(c.to_string(), ppm(x))),
-                        (c, Some(x)) if c.starts_with("cupo") => drop(sumas.insert(c.to_string(), x as i64)),
-                        _ => {}
-                    }
-                }
-                let texto = |k: &str| d.get(k).and_then(Value::as_str).map(str::to_string);
-                Politica { id: texto("id").expect("id"), cargo: texto("cargo").expect("cargo"), nombre: texto("nombre").expect("nombre"), factores, sumas, perfil_trazado: texto("perfilTrazado") }
+                let factores = d.as_object().expect("decisión").iter().filter(|(k, _)| k.starts_with("factor")).map(|(k, v)| (k.clone(), ppm(v.as_f64().expect("factor")))).collect();
+                let id = d["id"].as_str().expect("id").to_string();
+                Decision { id, nivel: num(d, "nivel") as u32, factores, perfil_trazado: d["perfilTrazado"].as_str().map(str::to_string) }
             })
             .collect();
-        let politicas = ReglasPoliticas {
-            slots,
-            nivel_faccion_por_slot_extra_gobernador: num(&pol, "nivelFaccionPorSlotExtraGobernador") as u32,
-            slot_sala_consejo: num(&pol, "slotSalaConsejo") as u32,
-            duracion_minutos: num(&pol, "duracionMinutosPorDefecto") as i64,
-            catalogo,
-        };
+        let decisiones = ReglasDecisiones { factor_via_rapida: ppm(num(&bloque_decisiones, "viaRapida.factorTiempoConstruccion")), catalogo };
         let tamanos = TamanosMapa::de(&b("TAMANOS_MAPA"));
         let orilla = OrillaRio::de(&b("ORILLA_RIO"), &tamanos);
         let fundacion = b("FUNDACION");
@@ -434,7 +410,7 @@ impl Reglas {
             fraccion_reconstruccion_arrasado: ppm(num(&b("OCUPACION"), "fraccionReconstruccionArrasado")),
             orilla,
             poblacion,
-            politicas,
+            decisiones,
             capacidad_inicial: mil(num(&b("ALMACEN"), "capacidadInicialPorRecurso")),
             catalogo: crate::catalogo::Catalogo::de(&b("EDIFICIO_CATALOGO")),
             construccion: crate::catalogo::ReglasConstruccion::de(b),
@@ -521,11 +497,7 @@ mod pruebas {
         assert_eq!((bien(Recurso::Cerveza).categoria, bien(Recurso::Cerveza).aporte, bien(Recurso::AceiteSesamo).categoria), (Categoria::Intermedio, 300_000, Categoria::Lujo));
         assert_eq!((p.bienes.len(), p.acompanamiento_por_cabeza), (8, 400));
         assert_eq!(r.capacidad_inicial, 800_000, "almacenes al doble desde el 2026-11-05");
-        assert_eq!(r.politicas.catalogo.len(), 14);
-        assert_eq!(r.politicas.slots["gobernador"].maximo, 5);
-        assert!(!r.politicas.slots.contains_key("sacerdote") && r.politicas.catalogo.iter().all(|p| p.cargo != "sacerdote"));
-        let flota = r.politicas.catalogo.iter().find(|p| p.id == "cupo_caravana_extra").unwrap();
-        assert_eq!(flota.sumas["cupoCaravanaExtra"], 1);
+        assert_eq!(r.decisiones.factor_via_rapida, 10_000);
     }
 
     #[test]

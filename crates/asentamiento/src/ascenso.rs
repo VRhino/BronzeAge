@@ -37,7 +37,7 @@ impl Asentamiento {
             match (e.tipo, def.produccion) {
                 (Tipo::Granja, _) if recurso == Recurso::Trigo => {
                     let base = def.nivel(e.nivel_interno).map_or(0, |n| n.produccion_base_trigo);
-                    total += por(por(por(base, x.fertilidad), mano.pesants), self.politicas.factor(&r.politicas, "factorProduccionTrigo"));
+                    total += por(por(por(base, x.fertilidad), mano.pesants), self.factor(r, "factorProduccionTrigo"));
                 }
                 (t, Some((rec, base))) if t.usa_pesants() && t != Tipo::Granja && rec == recurso => {
                     total += por(por(base, mano.pesants), (x.factor_tecnologia)(rec));
@@ -119,6 +119,7 @@ impl Asentamiento {
         }
         self.nivel_record = self.nivel_record.max(self.nivel);
         self.nivel = nivel;
+        self.decisiones.retain(|&n, _| n <= nivel);
         self.medidor.nivel_actual = self.medidor.nivel_actual.min(nivel);
         self.ascenso = None;
         if let Some(tomada) = &mut self.tomada {

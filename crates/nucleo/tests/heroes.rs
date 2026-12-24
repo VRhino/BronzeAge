@@ -71,11 +71,11 @@ fn codigo(r: &Respuesta) -> &'static str {
 type Hecho = (Instante, Vec<u64>, Vec<(&'static str, i64)>);
 
 fn en_cola(n: &Nucleo) -> usize {
-    n.estado().cola.volcar().iter().filter(|e| !matches!(e.carga, nucleo::Carga::FinDeObras | nucleo::Carga::CaducaPolitica | nucleo::Carga::Titulos)).count()
+    n.estado().cola.volcar().iter().filter(|e| !matches!(e.carga, nucleo::Carga::FinDeObras | nucleo::Carga::Titulos)).count()
 }
 
 fn hechos(n: &Nucleo, codigo: &str) -> Vec<Hecho> {
-    n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).map(|e| (e.en, e.asentamientos.clone(), e.datos.clone())).collect()
+    (0..=n.version()).find_map(|v| n.cambios_desde(v)).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).map(|e| (e.en, e.asentamientos.clone(), e.datos.clone())).collect()
 }
 
 fn hechos_desde(n: &Nucleo, v: u64, codigo: &str) -> Vec<Hecho> {
@@ -393,13 +393,15 @@ fn reclutar_en_una_plaza_valida_en_orden_paga_del_almacen_y_resta_poblacion() {
     assert_eq!(e.rechazada("ana", reclutar(h, Tropa::MiliciaLanceros)), rechazos::RECLUTAMIENTO_AL_TOPE, "una escuadra por tropa: ya está completa");
     assert_eq!(e.n.estado().siguiente_id, ids0 + 1, "un rechazo no gasta ids");
 
-    e.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "leva_forzosa".into(), cargo: asentamiento::Cargo::General });
     let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).unwrap().id;
-    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| s.militar.heroes.get_mut(&h).unwrap().heroe.escuadra_mut(lenadores).unwrap().cantidad = 1);
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        s.asentamientos.get_mut(&a).unwrap().economia.decisiones.insert(3, "leva".into());
+        s.militar.heroes.get_mut(&h).unwrap().heroe.escuadra_mut(lenadores).unwrap().cantidad = 1;
+    });
     e.n = n;
     let madera1 = e.almacen(Madera);
     e.ok("ana", reclutar(h, Tropa::Lenadores));
-    assert_eq!(madera1 - e.almacen(Madera), 21_000, "30 soldados × 1 de madera × 0,7: la reposición cobra el equipo de la escuadra entera");
+    assert_eq!(madera1 - e.almacen(Madera), 22_000, "30 soldados × 1 de madera × 0,75 (Leva), soldado a soldado: la reposición cobra el equipo de la escuadra entera");
     assert_eq!(comun::logros_de_hechos(&e.n), vec![(tecnologia::Contador::ReclutadosEscuadrones, 1)]);
 }
 
@@ -826,8 +828,7 @@ fn la_guarnicion_respeta_el_cupo_de_sus_edificios_y_se_retira_sin_gastar_lideraz
     e.ok("ana", asignar(lenadores));
     assert!(e.n.escuadra(lenadores).unwrap().1.en_guarnicion);
     assert_eq!(e.rechazada("ana", asignar(lenadores)), rechazos::GUARNICION_YA_ASIGNADA);
-    e.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "levas_guarnicion".into(), cargo: asentamiento::Cargo::General });
-    assert_eq!(e.n.cupo_de_guarnicion(a), Some(21));
+    let _dir = con_barracon_de_nivel_3(m, &mut e);
     e.ok("ana", asignar(milicia));
     assert_eq!(e.rechazada("ana", Comando::RetirarGuarnicion { heroe: h, escuadra: 99_999 }), rechazos::GUARNICION_NO_ASIGNADA);
     e.ok("ana", Comando::RetirarGuarnicion { heroe: h, escuadra: milicia });
@@ -837,7 +838,15 @@ fn la_guarnicion_respeta_el_cupo_de_sus_edificios_y_se_retira_sin_gastar_lideraz
     assert_eq!(e.n.soldados_de_guarnicion(a), 0, "sin residencia la tropa no come de la plaza");
 }
 
-fn con_cupo_de_guarnicion(e: &mut Escenario) {
+fn con_barracon_de_nivel_3(m: &M, e: &mut Escenario) -> tempfile::TempDir {
+    let a = e.a;
+    let (n, dir) = comun::mercenarios::retocado(m, &e.n, |s| s.asentamientos.get_mut(&a).unwrap().economia.edificios.iter_mut().find(|x| x.tipo == asentamiento::catalogo::Tipo::Barracon).unwrap().nivel_interno = 3);
+    e.n = n;
+    assert_eq!(e.n.cupo_de_guarnicion(a), Some(22));
+    dir
+}
+
+fn con_cupo_de_guarnicion(m: &M, e: &mut Escenario) -> tempfile::TempDir {
     let a = e.a;
     e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
     e.dar(a, Madera, 1_000_000);
@@ -849,8 +858,7 @@ fn con_cupo_de_guarnicion(e: &mut Escenario) {
         }
         e.avanzar(HORA);
     }
-    e.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "levas_guarnicion".into(), cargo: asentamiento::Cargo::General });
-    assert_eq!(e.n.cupo_de_guarnicion(a), Some(21));
+    con_barracon_de_nivel_3(m, e)
 }
 
 #[test]
@@ -859,7 +867,7 @@ fn el_campamento_de_la_plaza_come_del_almacen_justo_despues_de_la_poblacion_y_si
     let hasta = |racion| {
         let mut e = escenario_con_racion(m, 7, racion);
         e.avanzar(24 * HORA);
-        con_cupo_de_guarnicion(&mut e);
+        let _dir = con_cupo_de_guarnicion(m, &mut e);
         e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: e.a, pausada: true });
         let a = e.a;
         e.ok("admin", Comando::DarRecursos { asentamiento: a, recurso: Trigo, cantidad: 3_000_000 });
@@ -894,7 +902,7 @@ fn sin_trigo_baja_la_moral_y_con_la_moral_a_cero_desertan_los_soldados_hasta_que
     let mut e = escenario_con_racion(m, 7, 7_000);
     let a = e.a;
     e.avanzar(24 * HORA);
-    con_cupo_de_guarnicion(&mut e);
+    let _dir = con_cupo_de_guarnicion(m, &mut e);
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
     let h = e.heroe_en_la_plaza("ana");
     let milicia = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros }).creadas[0];
@@ -1751,3 +1759,20 @@ fn reponer_a_distancia_una_escuadra_de_escolta_de_una_caravana_en_marcha() {
     assert_eq!(pesants - e.n.economia(a).unwrap().poblacion.pesants, 15);
     assert_eq!(e.n.caravana(c).unwrap().escolta.iter().map(|x| x.id).collect::<Vec<_>>(), vec![milicia], "sigue de escolta");
 }
+
+#[test]
+fn guarnicion_sube_el_cupo_un_30_por_ciento_y_leva_lo_baja_un_20() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let _dir = con_cupo_de_guarnicion(m, &mut e);
+    let a = e.a;
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 3 });
+    for (decision, cupo) in [("guarnicion", 29), ("leva", 18)] {
+        let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| s.asentamientos.get_mut(&a).unwrap().economia.decisiones.clear());
+        e.n = n;
+        e.ok("admin", Comando::ElegirDecision { asentamiento: a, decision: decision.into() });
+        assert_eq!(e.n.cupo_de_guarnicion(a), Some(cupo), "{decision}: 22 sin decisión");
+    }
+}
+

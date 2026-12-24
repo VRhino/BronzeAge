@@ -22,7 +22,7 @@ impl Nucleo {
         let datos = self.estado.reglas.economia.datos.clone();
         let eco = &mut self.estado.asentamientos.get_mut(&plaza).expect("existe").economia;
         let rec = eco.recintos.iter().find(|r| r.id == b.recinto).ok_or_else(desconocida)?;
-        let coste = datos.muralla.coste_de_trazo(&rec.celdas[b.desde as usize..(b.desde + b.celdas) as usize], rec.nivel);
+        let coste = eco.coste_de_muralla(&datos, datos.muralla.coste_de_trazo(&rec.celdas[b.desde as usize..(b.desde + b.celdas) as usize], rec.nivel));
         let duracion = con_cerco.unwrap_or_else(|| eco.tiempo_de_celdas(&datos, rec.nivel, b.celdas));
         if !eco.almacen.pagar(&coste) {
             return Err(rechazo(rechazos::CERCO_SIN_MATERIALES, "el almacén no paga esas celdas"));

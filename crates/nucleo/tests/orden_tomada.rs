@@ -105,7 +105,7 @@ fn administracion(a: u64, rey: u64, car: u64) -> Vec<(&'static str, Comando)> {
     vec![
         ("construir", Comando::AnadirEdificio { asentamiento: a, tipo: Tipo::Vivienda }),
         ("ascenso", Comando::SolicitarAscenso { asentamiento: a }),
-        ("política", Comando::ActivarPolitica { asentamiento: a, politica: "x".into(), cargo: Cargo::Gobernador }),
+        ("decisión", Comando::ElegirDecision { asentamiento: a, decision: "compacta".into() }),
         ("recinto", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::Gobernador, nivel: 1 }),
         ("política alimentaria", Comando::ElegirPoliticaAlimentaria { asentamiento: a, politica: PoliticaAlimentaria::Bonanza }),
         ("pausar consumo", Comando::PausarConsumo { asentamiento: a, recurso: Trigo, pausado: true }),

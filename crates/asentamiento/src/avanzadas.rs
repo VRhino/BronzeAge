@@ -246,7 +246,7 @@ impl Asentamiento {
     }
 
     pub fn entregar_a_avanzada(&mut self, t: Instante, r: &Reglas, id: u64, disponible: &[(Recurso, Mil)], ev: &mut Vec<Evento>) -> Result<Costo, ErrorAvanzada> {
-        let factor = self.politicas.factor(&r.politicas, "factorTiempoConstruccion");
+        let factor = self.factor_de_obra(r);
         let a = self.avanzadas.iter_mut().find(|a| a.id == id).ok_or(ErrorAvanzada::NoExiste)?;
         let etapa = a.etapa;
         let Some(obra @ Obra { completa_en: None, .. }) = &mut a.obra else { return Err(ErrorAvanzada::NoEstaPendiente) };
@@ -363,8 +363,8 @@ mod pruebas {
         let r = Reglas::cargar();
         let mut a = madre(&r, 2);
         marcar(&mut a, &r, 1).unwrap();
-        a.politicas.activar(&r.politicas, "via_rapida", &crate::Activador { cargo: crate::Cargo::Gobernador, cargo_ocupado: true, nivel_faccion: 1, sala_consejo: false }, 0).unwrap();
-        let factor = a.politicas.factor(&r.politicas, "factorTiempoConstruccion");
+        a.via_rapida = true;
+        let factor = a.factor_de_obra(&r);
         let mut ev = vec![];
         a.entregar_a_avanzada(5_000, &r, 1, &[(Madera, 200_000), (Piedra, 100_000)], &mut ev).unwrap();
         let fin = 5_000 + crate::obras::minutos(120, factor) * MIN;

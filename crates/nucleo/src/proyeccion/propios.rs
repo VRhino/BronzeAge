@@ -508,11 +508,12 @@ pub fn informe_de_inspeccion(n: &Nucleo, heroe: u64, i: &Informe) -> pb::Informe
                 .collect(),
         }),
         Contenido::Caravana { escoltada, recursos } => C::Caravana(pb::InspeccionCaravana { escoltada: *escoltada, recursos: recursos.iter().map(|r| r.nombre().to_owned()).collect() }),
-        Contenido::Plaza { faccion, heroes, guarnicion, recintos } => C::Plaza(pb::InspeccionPlaza {
+        Contenido::Plaza { faccion, heroes, guarnicion, recintos, decisiones } => C::Plaza(pb::InspeccionPlaza {
             faccion_id: ids::faccion(*faccion),
             heroes_ids: heroes.iter().map(|&h| ids::heroe(h)).collect(),
             guarnicion: avistadas(guarnicion),
             recintos: recintos.iter().map(|r| pb::RecintoInforme { nivel: u32::from(r.nivel), celdas: celdas(&r.celdas), avance: r.avance }).collect(),
+            decisiones: super::interior::decisiones_de_ciudad(&n.estado().reglas.economia.datos, decisiones.iter()),
         }),
     };
     pb::InformeInspeccion {
@@ -1367,7 +1368,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
     !marcado && n.heroe(h).is_some_and(|x| x.faccion == Some(f))
 }
 
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 48] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 50] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1381,7 +1382,7 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 48] = [
     "guarnicion",
     "cupo_guarnicion",
     "auto_construccion_pausada",
-    "politicas_activas",
+    "decisiones", "decisiones_elegibles", "via_rapida",
     "ultima_caravana_creada_en_ms",
     "insolvencia_ascenso",
     "consumo_pausado",
@@ -1445,7 +1446,9 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         guarnicion: i.guarnicion,
         cupo_guarnicion: i.cupo_guarnicion,
         auto_construccion_pausada: i.auto_construccion_pausada,
-        politicas_activas: i.politicas_activas,
+        decisiones: i.decisiones,
+        decisiones_elegibles: i.decisiones_elegibles,
+        via_rapida: i.via_rapida,
         ultima_caravana_creada_en_ms: i.ultima_caravana_creada_en_ms,
         insolvencia_ascenso: i.insolvencia_ascenso,
         consumo_pausado: i.consumo_pausado,

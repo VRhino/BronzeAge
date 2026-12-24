@@ -490,7 +490,7 @@ impl Asentamiento {
     pub fn produccion_de_pueblo(&self, r: &Reglas, p: &Pueblo, factor_tecnologia: &dyn Fn(Recurso) -> i64) -> Vec<(Recurso, Mil)> {
         let (pesants, artesanos, _) = self.poblacion.enteros();
         let mano = crate::produccion::mano_de_obra(&r.catalogo, &self.edificios, pesants, artesanos, self.trabajadores_de_pueblos(r));
-        p.produccion(r, mano.pesants, self.politicas.factor(&r.politicas, "factorProduccionTrigo"), self.estado_orden(r).factor_produccion, factor_tecnologia)
+        p.produccion(r, mano.pesants, self.factor(r, "factorProduccionTrigo"), self.estado_orden(r).factor_produccion, factor_tecnologia)
     }
 
     pub fn aldeas_activas(&self) -> u32 {
@@ -854,12 +854,11 @@ mod pruebas {
 
     #[test]
     fn la_via_rapida_de_la_plaza_acorta_la_obra_del_pueblo_al_arrancar() {
-        use crate::politicas::Activador;
         let r = Reglas::cargar();
         let mut a = madre(&r);
         marcar(&mut a, &r, 1, Tipo::MinaCobre).unwrap();
-        a.politicas.activar(&r.politicas, "via_rapida", &Activador { cargo: crate::Cargo::Gobernador, cargo_ocupado: true, nivel_faccion: 1, sala_consejo: false }, 0).unwrap();
-        let factor = a.politicas.factor(&r.politicas, "factorTiempoConstruccion");
+        a.via_rapida = true;
+        let factor = a.factor_de_obra(&r);
         assert!(factor < crate::datos::UNO, "la Vía Rápida acorta");
         a.entregar_a_pueblo(1_000, &r, 1, &[(Recurso::Madera, 500_000), (Recurso::Oro, 12_000)], &mut vec![]).unwrap();
         let fin = 1_000 + crate::obras::minutos(20, factor) * MS_POR_MINUTO;

@@ -117,7 +117,7 @@ impl Asentamiento {
         let mut cupo = r.construccion.necesidades.maximo_en_construccion_simultanea.saturating_sub(self.edificios.cuadrillas_ocupadas());
         let mut cola: Vec<usize> = (0..self.edificios.len()).filter(|&i| self.edificios[i].en_cola()).collect();
         cola.sort_by_key(|&i| std::cmp::Reverse(self.edificios[i].prioridad));
-        let factor_tiempo = self.politicas.factor(&r.politicas, "factorTiempoConstruccion");
+        let factor_tiempo = self.factor_de_obra(r);
         for i in cola {
             let (tipo, danado) = (self.edificios[i].tipo, self.edificios[i].danado);
             if cupo == 0 && !danado {
@@ -178,12 +178,12 @@ impl Asentamiento {
     }
 
     pub fn minutos_de_obra(&self, r: &Reglas, base: i64) -> i64 {
-        minutos(base, self.politicas.factor(&r.politicas, "factorTiempoConstruccion"))
+        minutos(base, self.factor_de_obra(r))
     }
 
     pub fn minutos_de_mejora(&self, r: &Reglas, e: &Edificio) -> i64 {
         let base = base_de_mejora(r, e.tipo, e.nivel_interno + 1);
-        minutos(base, self.politicas.factor(&r.politicas, "factorTiempoConstruccion"))
+        minutos(base, self.factor_de_obra(r))
     }
 
     pub(crate) fn terminar_mejoras(&mut self, t: Instante, r: &Reglas, x: &mut Exterior, ev: &mut Vec<Evento>) {

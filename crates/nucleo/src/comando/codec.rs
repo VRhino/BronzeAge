@@ -264,11 +264,17 @@ impl Peticion {
                 w.u8(19);
                 w.u64(*asentamiento);
             }
-            Comando::ActivarPolitica { asentamiento, politica, cargo } => {
-                w.u8(20);
+            Comando::ElegirDecision { asentamiento, decision } => {
+                w.u8(EXTENDIDO);
+                w.u8(195);
                 w.u64(*asentamiento);
-                w.texto(politica);
-                w.u8(cargo_a_u8(*cargo));
+                w.texto(decision);
+            }
+            Comando::FijarViaRapida { asentamiento, activa } => {
+                w.u8(EXTENDIDO);
+                w.u8(196);
+                w.u64(*asentamiento);
+                w.bool(*activa);
             }
             Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio, a_cambio, duracion } => {
                 w.u8(24);
@@ -1859,7 +1865,6 @@ impl Peticion {
             17 => Comando::AlternarReceta { asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, pausada: r.bool()? },
             18 => Comando::CalibrarReserva { asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, valor: r.i64()? },
             19 => Comando::SolicitarAscenso { asentamiento: r.u64()? },
-            20 => Comando::ActivarPolitica { asentamiento: r.u64()?, politica: r.texto()?, cargo: cargo_de_u8(r.u8()?)? },
             24 => Comando::ColocarOrdenMercado { asentamiento: r.u64()?, venta: r.bool()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, precio: r.opt_i64()?, a_cambio: r.bool()?, duracion: r.opt_i64()? },
             25 => Comando::CancelarOrdenMercado { orden: r.u64()? },
             26 => Comando::ComerciarEnPlaza { ejercito: r.u64()?, orden: r.u64()?, cantidad: r.i64()? },
@@ -2202,6 +2207,8 @@ impl Peticion {
                 191 => Comando::ExpulsarDeFaccion { heroe: r.u64()?, faccion: r.u32()?, expulsado: r.u64()? },
                 192 => Comando::FijarPuertaDeFaccion { heroe: r.u64()?, faccion: r.u32()?, puerta: crate::codec_politica::admision_de_u8(r.u8()?)? },
                 193 => Comando::FijarBuscaDeFaccion { heroe: r.u64()?, faccion: r.u32()?, texto: r.texto()? },
+                195 => Comando::ElegirDecision { asentamiento: r.u64()?, decision: r.texto()? },
+                196 => Comando::FijarViaRapida { asentamiento: r.u64()?, activa: r.bool()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),

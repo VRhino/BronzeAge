@@ -63,7 +63,8 @@ fn las_ordenes_de_economia_dan_la_vuelta_por_el_registro() {
         Comando::AlternarReceta { asentamiento: 3, recurso: Recurso::LingoteBronce, pausada: false },
         Comando::CalibrarReserva { asentamiento: 3, recurso: Recurso::Madera, valor: 12_345 },
         Comando::SolicitarAscenso { asentamiento: 3 },
-        Comando::ActivarPolitica { asentamiento: 3, politica: "aranceles".into(), cargo: Cargo::Tesorero },
+        Comando::ElegirDecision { asentamiento: 3, decision: "aranceles".into() },
+        Comando::FijarViaRapida { asentamiento: 3, activa: true },
     ];
     for c in comandos {
         let p = Peticion { actor: "ana".into(), admin: false, peticion_id: "x".into(), version_esperada: Some(9), comando: c };

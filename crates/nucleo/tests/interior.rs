@@ -381,7 +381,8 @@ async fn la_foto_de_la_plaza_trae_su_interior_entero_y_es_la_proyeccion_del_nucl
     let t = p.trazado.as_ref().unwrap();
     assert_eq!((t.layout_version, t.unidades_por_celda), (trazado::LAYOUT_VERSION, trazado::CELDA_UL as u32));
     assert!(t.radio_ul > 0 && !t.calles.is_empty());
-    assert!(p.recintos.is_empty() && p.ascenso.is_none() && p.politicas_activas.is_empty());
+    assert!(p.recintos.is_empty() && p.ascenso.is_none() && p.decisiones.is_empty() && !p.via_rapida);
+    assert_eq!(p.decisiones_elegibles.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["compacta", "plazas_mayores", "gremial", "caminera", "cosecha", "recaudacion"]);
 
     assert_eq!(p.casas_compradas, [h_fundador, h_ana.clone(), h_dora.clone()]);
     assert_eq!(p.presentes_ids, [h_ana.clone(), h_dora.clone()]);
@@ -560,7 +561,7 @@ async fn desde_fuera_quien_es_de_su_faccion_ve_el_almacen_y_lo_de_dentro_de_su_p
         x.n.crear_ejercito(t, cuenta, f, puerta, 500, 100_000).unwrap();
     }
     assert_eq!(x.n.estado().asentamientos[&plaza].faccion, 1);
-    x.ok("admin", Comando::ActivarPolitica { asentamiento: plaza, politica: "aranceles".into(), cargo: asentamiento::Cargo::Tesorero });
+    x.ok("admin", Comando::ElegirDecision { asentamiento: plaza, decision: "compacta".into() });
     let paso = proximo_paso(&x.n, plaza);
     let w = arrancar_con(x.n).await;
     let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
@@ -608,10 +609,10 @@ async fn desde_fuera_quien_es_de_su_faccion_ve_el_almacen_y_lo_de_dentro_de_su_p
     let dentro = interior::asentamiento(&n, plaza).unwrap();
     assert!(antes <= dentro.version_interior);
     let propia = nucleo::proyeccion::propios::plaza_propia(&n, plaza, pb::Asentamiento::default());
-    assert!(!dentro.politicas_activas.is_empty());
+    assert!(!dentro.decisiones.is_empty());
     assert_eq!(
-        (propia.almacen, propia.edificios, propia.guarnicion, propia.politicas_activas, propia.ultima_caravana_creada_en_ms),
-        (dentro.almacen, dentro.edificios, dentro.guarnicion, dentro.politicas_activas, dentro.ultima_caravana_creada_en_ms),
+        (propia.almacen, propia.edificios, propia.guarnicion, propia.decisiones, propia.ultima_caravana_creada_en_ms),
+        (dentro.almacen, dentro.edificios, dentro.guarnicion, dentro.decisiones, dentro.ultima_caravana_creada_en_ms),
         "lo que se ve desde fuera es lo de dentro"
     );
 }
@@ -717,7 +718,7 @@ fn con_las_mismas_ordenes_la_version_y_el_hash_son_los_mismos_con_sesiones_y_sin
 }
 
 #[tokio::test]
-async fn la_politica_la_guarnicion_el_visitante_y_el_acceso_que_expulsa_viajan_a_quien_esta_dentro_y_a_nadie_mas() {
+async fn la_decision_la_guarnicion_el_visitante_y_el_acceso_que_expulsa_viajan_a_quien_esta_dentro_y_a_nadie_mas() {
     let m = con_mundo!();
     let x = aldea(m);
     let (plaza, as_) = (x.plaza, ids::asentamiento(x.plaza));
@@ -731,18 +732,14 @@ async fn la_politica_la_guarnicion_el_visitante_y_el_acceso_que_expulsa_viajan_a
     let (mut gus, _, _) = w.conectar(hola_con("gus", TipoCliente::ClienteUnity, &[])).await;
     let (mut beto, _, _) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
 
-    let (_, r) = ana.dar("p1", orden::Cuerpo::ActivarPolitica(pb::OrdenActivarPolitica { asentamiento_id: as_.clone(), cargo: s("gobernador"), politica_id: s("aranceles") })).await;
+    let (_, r) = ana.dar("p1", orden::Cuerpo::ElegirDecision(pb::OrdenElegirDecision { asentamiento_id: as_.clone(), decision_id: s("caminera") })).await;
     aceptada(&r);
     ana.al_dia().await;
-    let pol = ana.plaza.politicas_activas[0].clone();
-    assert_eq!((pol.politica_id.as_str(), pol.cargo.as_str()), ("aranceles", "gobernador"));
-    assert_eq!(pol.expira_en_ms - pol.activada_en_ms, 150 * MIN, "la duración de la política");
-    avanzar_hasta(&mut admin_c, "p2a", pol.expira_en_ms - 1).await;
-    ana.al_dia().await;
-    assert_eq!(ana.plaza.politicas_activas.len(), 1, "un milisegundo antes sigue activa");
-    avanzar_hasta(&mut admin_c, "p2", pol.expira_en_ms).await;
-    ana.al_dia().await;
-    assert!(ana.plaza.politicas_activas.is_empty(), "caducó en su instante");
+    let tomada = ana.plaza.decisiones[0].clone();
+    assert_eq!((tomada.id.as_str(), tomada.nivel), ("caminera", 1));
+    assert_eq!(tomada.gana.iter().map(|(k, v)| (k.as_str(), *v)).collect::<Vec<_>>(), [("factorEspacioComercio", 250_000)]);
+    assert_eq!(tomada.paga.iter().map(|(k, v)| (k.as_str(), *v)).collect::<Vec<_>>(), [("factorCosteMuralla", 300_000), ("factorTiempoMuralla", 300_000)]);
+    assert!(ana.plaza.decisiones_elegibles.iter().all(|d| d.nivel > 1), "la del nivel 1 ya está tomada");
 
     assert_eq!(ana.plaza.cupo_guarnicion, 0);
     let (_, r) = ana.dar("b1", orden::Cuerpo::AnadirEdificioManualmente(pb::OrdenAnadirEdificioManualmente { asentamiento_id: as_.clone(), cargo: s("gobernador"), tipo: s("barracon") })).await;
