@@ -1272,6 +1272,7 @@ pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool) -> pb::Cerco {
         eleccion_hasta_ms: c.eleccion.as_ref().map(|x| x.hasta),
         sin_salidas_hasta_ms: c.ultima_salida_ganada.map(|x| x + n.estado().reglas.economia.combate.cerco.salida_cada),
         batalla_id: c.batalla.map(|b| n.uuid_de_batalla(b)),
+        reconquista: c.reconquista,
         ..Default::default()
     };
     if !suyo {
@@ -1285,7 +1286,7 @@ pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool) -> pb::Cerco {
         ampliaciones_de_almacen: u32::from(c.ampliaciones),
         opciones_de_fin: n.opciones_de_fin(c).map(|o| pb::OpcionesDeFin {
             oro: o.oro,
-            saqueo: Some(cantidades(o.saqueo)),
+            nivel_al_arrasar: o.nivel_al_arrasar,
             sin_vasallaje: o.sin_vasallaje.map(Into::into),
             tributo_maximo_por_minuto: Some(cantidades(o.tributo_maximo)),
         }),

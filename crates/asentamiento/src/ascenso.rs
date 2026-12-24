@@ -117,6 +117,7 @@ impl Asentamiento {
         if nivel >= self.nivel {
             return false;
         }
+        self.nivel_record = self.nivel_record.max(self.nivel);
         self.nivel = nivel;
         self.medidor.nivel_actual = self.medidor.nivel_actual.min(nivel);
         self.ascenso = None;

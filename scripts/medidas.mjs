@@ -7,7 +7,7 @@ const HORA = 60 * MIN;
 const DIA = 24 * HORA;
 const RECARGA = 5 * MIN;
 const SILENCIO = 2 * HORA;
-const FINALES = ['se retiran', 'se levanta sin castigo', 'hambre', 'asalto perdido', 'no se presentan', 'se la quedan', 'la saquean', 'la hacen vasalla'];
+const FINALES = ['se retiran', 'se levanta sin castigo', 'hambre', 'asalto perdido', 'no se presentan', 'se la quedan', 'la saquean', 'la hacen vasalla', 'la arrasan'];
 const TUTORIAL = [['H14', 'unirse a una Facción'], ['H15', 'ganar a bandidos'], ['H16', 'aportar al Fondo'], ['H17', 'comprar la caravana'], ['H18', 'fundar']];
 
 const pct = (n, de) => `${n} de ${de} (${Math.round((100 * n) / de)} %)`;
@@ -89,7 +89,7 @@ export function medir(lineas) {
   function finales() {
     const n = FINALES.map((_, i) => de('cerco.acabado').filter((h) => h.datos.motivo === i).length);
     const texto = FINALES.map((f, i) => [f, n[i]]).filter(([, x]) => x).map(([f, x]) => `${f} ${x}`).join(', ');
-    return texto && { texto, alarma: n[5] > 0 && n[6] + n[7] === 0 };
+    return texto && { texto, alarma: n[5] > 0 && n[6] + n[7] + n[8] === 0 };
   }
 
   function derrotados() {

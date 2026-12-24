@@ -80,7 +80,7 @@ fn amurallar(e: &mut Esc) {
     let t = e.n.ahora();
     let trazo = e.n.presupuesto_de_recinto(e.plaza, 1).expect("la plaza se puede amurallar").trazo;
     let avance = i32::try_from(trazo.celdas.len()).unwrap() - 1;
-    let r = Recinto { id: 1, nivel: 1, celdas: trazo.celdas, red_de_puertas: trazo.red_de_puertas, tras_pieza: trazo.tras_pieza, avance, mejora: None, siguiente_celda_en: None, comprometido_en: t, completado_en: Some(t) };
+    let r = Recinto { id: 1, nivel: 1, celdas: trazo.celdas, red_de_puertas: trazo.red_de_puertas, tras_pieza: trazo.tras_pieza, avance, mejora: None, siguiente_celda_en: None, comprometido_en: t, completado_en: Some(t), arrasado: false };
     let plaza = e.plaza;
     e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.recintos.push(r);
 }
@@ -319,7 +319,7 @@ fn con_numeros_una_brecha_debilita_la_muralla() {
         if brecha {
             let plaza = e.plaza;
             let b = Brecha { id: 1, recinto: 1, desde: 0, celdas: 4, abierta_en: 0, cierra_en: None };
-            e.n.estado.cercos.plazas.insert(plaza, PlazaCercada { brechas: vec![b], siguiente_brecha: 2, ultima_brecha_en: None, descanso: None });
+            e.n.estado.cercos.plazas.insert(plaza, PlazaCercada { brechas: vec![b], siguiente_brecha: 2, ultima_brecha_en: None, descanso: None, ..Default::default() });
         }
         let (cerco, _) = abrir_asalto(&mut e);
         let en = e.n.cerco(cerco).unwrap().cita.unwrap().en;

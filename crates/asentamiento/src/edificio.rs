@@ -31,6 +31,7 @@ pub struct Edificio {
     pub mejora: Option<Mejora>,
     pub mejora_en_cola: bool,
     pub danado: bool,
+    pub arrasado: bool,
     pub fuente: Option<Fuente>,
     pub pausado_por_almacen: bool,
     pub buey: bool,
@@ -39,7 +40,7 @@ pub struct Edificio {
 
 impl Edificio {
     pub fn nuevo(id: u32, tipo: Tipo, estado: Estado) -> Self {
-        Self { id, tipo, estado, completa_en: None, prioridad: 0, nivel_interno: 1, mejora: None, mejora_en_cola: false, danado: false, fuente: None, pausado_por_almacen: false, buey: false, receta: None }
+        Self { id, tipo, estado, completa_en: None, prioridad: 0, nivel_interno: 1, mejora: None, mejora_en_cola: false, danado: false, arrasado: false, fuente: None, pausado_por_almacen: false, buey: false, receta: None }
     }
 
     pub fn activo(&self) -> bool {
@@ -77,7 +78,7 @@ impl Edificios for [Edificio] {
         self.iter().filter(|e| e.ocupa_cuadrilla()).count()
     }
     fn en_cola(&self) -> usize {
-        self.iter().filter(|e| e.en_cola()).count()
+        self.iter().filter(|e| e.en_cola() && !e.arrasado).count()
     }
 }
 

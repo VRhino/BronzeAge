@@ -133,6 +133,20 @@ fn el_descanso_frena_a_quien_pesa_igual_pero_no_a_quien_pesa_mas_y_esperar_no_lo
 }
 
 #[test]
+fn con_el_triple_de_peso_enfrente_nueve_dias_de_espera_se_llevan_el_turno() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let debil = faccion(&mut e, ATACANTE, 100, 0);
+    let fuerte = faccion(&mut e, 3, 300, 0);
+    let a = cercar(&mut e, debil, 9);
+    let b = cercar(&mut e, fuerte, 0);
+    e.n.cerco_mut(b).unwrap().primera_hora += 9 * DIA;
+    let t = cierre(&e, b);
+    cerrar_dia(&mut e, t);
+    assert!(cita(&e, a).is_some() && cita(&e, b).is_none());
+}
+
+#[test]
 fn a_igual_peso_va_quien_planto_antes_y_quien_rompio_el_lazo_va_detras() {
     let m = con_mundo!();
     let mut e = montar(m);

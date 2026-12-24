@@ -248,7 +248,6 @@ Las cifras las aprobó el autor el 2026-12-22 (las del almacén, el 2026-12-23) 
   "prestigioMinimo": 50,
   "divisorDeReputacion": 200,
   "esperaPorDia": 0.25,
-  "esperaMaxima": 2,
   "lazoRotoMinutos": 10080,
   "cierreDeTurnoMinutos": 1440,
   "descansoMinutos": 4320,
@@ -267,7 +266,12 @@ Las cifras las aprobó el autor el 2026-12-22 (las del almacén, el 2026-12-23) 
   "fraccionBotinDelDefensor": 0.5,
   "tributoMaximo": 0.1,
   "sinRebelionMinutos": 10080,
-  "fraccionAlmacenProtegido": 0.5,
+  "nivelTrasArrasar": [0, 1, 2, 2, 3],
+  "edificiosQueSeSalvan": ["centroUrbano", "vivienda", "granja", "lenera", "almacen", "granero"],
+  "descansoArrasadaMinutos": 10080,
+  "sinMantenimientoArrasadaMinutos": 1440,
+  "plazoReconquistaMinutos": 10080,
+  "fraccionCosteReconquista": 0.5,
   "duracionSinMurallaMinutos": 30,
   "duracionConMurallaMinutos": 45,
   "bloqueoMinutos": 60,
@@ -294,7 +298,7 @@ Entrar y salir usan además `jugador.entra_en_cerco`, `ejercito.entra_en_cerco` 
   "cerco.plantado", "cerco.acabado", "jugador.entra_en_cerco", "ejercito.entra_en_cerco", "jugador.sale_de_cerco",
   "cerco.sin_viveres", "cerco.turno_cerrado", "cerco.hora_cambiada", "cerco.asalto_convocado", "cerco.asalto_aplazado", "cerco.fase_ganada",
   "cerco.brecha_abierta", "cerco.brecha_en_obra", "cerco.brecha_cerrada", "cerco.salida",
-  "cerco.eleccion", "cerco.saqueo", "cerco.vasallaje", "cerco.cambia_de_defensor"
+  "cerco.eleccion", "cerco.arrasada", "cerco.vasallaje", "cerco.cambia_de_defensor"
 ]
 ```
 <!-- /eventos -->

@@ -93,4 +93,7 @@ cambio_parcial!(Asentamiento, siempre: [version, version_interior], campos: [
     fiesta_descanso_hasta_ms,
     brechas,
     descanso_de_asalto,
+    reconquista_faccion_id,
+    reconquista_hasta_ms,
+    arrasada_hasta_ms,
 ]);

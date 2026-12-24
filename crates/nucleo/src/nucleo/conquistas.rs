@@ -180,7 +180,7 @@ impl Nucleo {
         robado
     }
 
-    fn reparar_muralla_danada(&mut self, t: Instante, plaza: u64) {
+    pub(super) fn reparar_muralla_danada(&mut self, t: Instante, plaza: u64) {
         self.sincronizar_recintos(plaza);
         let sucesos = self.con_exterior(plaza, t, |eco, x| {
             let mut ev = vec![];

@@ -36,8 +36,7 @@ impl Nucleo {
                 e.almacen.devolver(&costo);
             } else if x.estado == EstadoEdificio::EnConstruccion && x.danado {
                 (x.estado, x.completa_en) = (EstadoEdificio::EnCola, None);
-                let mitad: Vec<_> = def.costo.iter().map(|&(rec, n)| (rec, (n * datos.fraccion_reconstruccion + asentamiento::datos::UNO - 1) / asentamiento::datos::UNO)).collect();
-                e.almacen.devolver(&mitad);
+                e.almacen.devolver(&asentamiento::asentamiento::Asentamiento::coste_de_reparacion(&datos, x));
             } else if x.estado == EstadoEdificio::EnConstruccion {
                 e.almacen.devolver(&def.costo);
                 quitados.push((id, x.fuente));

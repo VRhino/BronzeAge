@@ -15,6 +15,24 @@ pub fn esta_protegida(protegida_hasta: Option<Instante>, ahora: Instante) -> boo
     protegida_hasta.is_some_and(|h| ahora < h)
 }
 
+pub fn aplicar_arrasado(r: &Reglas, economia: &asentamiento::Reglas, a: &mut Asentamiento, ahora: Instante) {
+    let mut sin_capacidad = vec![];
+    for e in a.edificios.iter_mut().filter(|e| !r.cerco.se_salvan.contains(&e.tipo) && (e.estado == Estado::Activo || e.danado)) {
+        if e.estado == Estado::Activo {
+            sin_capacidad.push((e.tipo, e.nivel_interno));
+        }
+        (e.estado, e.danado, e.arrasado, e.buey, e.completa_en) = (Estado::EnCola, true, true, false, None);
+        (e.mejora, e.mejora_en_cola) = (None, false);
+    }
+    for (tipo, nivel) in sin_capacidad {
+        a.aplicar_capacidad(economia, tipo, nivel, -1);
+    }
+    recintos::arrasar(&mut a.recintos);
+    a.medidor.valor = economia.mantenimiento.medidor_inicial;
+    a.medidor.racha = 0;
+    a.sin_cobro_hasta = ahora + r.cerco.sin_mantenimiento_arrasada;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conquistada {
     pub protegida_hasta: Instante,
@@ -305,7 +323,7 @@ mod pruebas {
         use asentamiento::recintos::Recinto;
         use trazado::{Celda, CeldaMuro, ClaseCelda};
         let anillo = |n: i32| (0..n).map(|k| CeldaMuro { celda: Celda::new(k, 0), clase: ClaseCelda::Muro }).collect::<Vec<_>>();
-        let recinto = |id: u32, nivel: u8, n: i32, avance: i32, cerrado: bool| Recinto { id, nivel, celdas: anillo(n), red_de_puertas: vec![], tras_pieza: 0, avance, mejora: None, siguiente_celda_en: Some(99), comprometido_en: 0, completado_en: cerrado.then_some(1) };
+        let recinto = |id: u32, nivel: u8, n: i32, avance: i32, cerrado: bool| Recinto { id, nivel, celdas: anillo(n), red_de_puertas: vec![], tras_pieza: 0, avance, mejora: None, siguiente_celda_en: Some(99), comprometido_en: 0, completado_en: cerrado.then_some(1), arrasado: false };
         let r = r();
         let mut a = plaza(&[Tipo::CentroUrbano]);
         a.recintos = vec![recinto(1, 2, 40, 39, true), recinto(2, 3, 40, 39, true), recinto(3, 3, 40, 10, false)];

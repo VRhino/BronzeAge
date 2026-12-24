@@ -46,7 +46,7 @@ pub enum ObjetivoAtaque {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FinDeAsalto {
     Quedarsela,
-    Saquearla,
+    Arrasarla,
     Vasalla,
 }
 

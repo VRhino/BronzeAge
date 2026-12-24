@@ -1055,7 +1055,7 @@ impl Peticion {
                 w.u64(*cerco);
                 w.u8(match fin {
                     FinDeAsalto::Quedarsela => 0,
-                    FinDeAsalto::Saquearla => 1,
+                    FinDeAsalto::Arrasarla => 1,
                     FinDeAsalto::Vasalla => 2,
                 });
                 w.bool(tributo.is_some());
@@ -2187,7 +2187,7 @@ impl Peticion {
                     cerco: r.u64()?,
                     fin: match r.u8()? {
                         0 => FinDeAsalto::Quedarsela,
-                        1 => FinDeAsalto::Saquearla,
+                        1 => FinDeAsalto::Arrasarla,
                         2 => FinDeAsalto::Vasalla,
                         _ => return Err(ErrorFormato("fin de asalto desconocido")),
                     },

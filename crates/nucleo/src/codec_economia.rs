@@ -224,7 +224,7 @@ pub(crate) fn leer_celdas(r: &mut Lector) -> Result<Vec<CeldaMuro>, ErrorFormato
 }
 
 fn escribir_recinto(w: &mut Escritor, r: &Recinto) {
-    let Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance, mejora, siguiente_celda_en, comprometido_en, completado_en } = r;
+    let Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance, mejora, siguiente_celda_en, comprometido_en, completado_en, arrasado } = r;
     w.u32(*id);
     w.u8(*nivel);
     escribir_celdas(w, celdas);
@@ -247,6 +247,7 @@ fn escribir_recinto(w: &mut Escritor, r: &Recinto) {
     w.opt_i64(*siguiente_celda_en);
     w.i64(*comprometido_en);
     w.opt_i64(*completado_en);
+    w.bool(*arrasado);
 }
 
 fn leer_recinto(r: &mut Lector) -> Result<Recinto, ErrorFormato> {
@@ -266,7 +267,7 @@ fn leer_recinto(r: &mut Lector) -> Result<Recinto, ErrorFormato> {
     if !(-1..=ultima).contains(&avance) || mejora.is_some_and(|m| m.nivel != nivel + 1 || m.nivel > 3 || !(-1..ultima).contains(&m.avance)) {
         return Err(ErrorFormato("avance de recinto fuera del anillo"));
     }
-    Ok(Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance, mejora, siguiente_celda_en: r.opt_i64()?, comprometido_en: r.i64()?, completado_en: r.opt_i64()? })
+    Ok(Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance, mejora, siguiente_celda_en: r.opt_i64()?, comprometido_en: r.i64()?, completado_en: r.opt_i64()?, arrasado: r.bool()? })
 }
 
 pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
@@ -300,6 +301,8 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         completados_pendientes,
         destruido,
         ultimo_minuto,
+        sin_cobro_hasta,
+        nivel_record,
         tendencia,
         aviso_solvencia: _,
         orden,
@@ -335,7 +338,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     }
     w.u64(edificios.len() as u64);
     for e in edificios {
-        let Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, fuente, pausado_por_almacen, buey, receta } = e;
+        let Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, arrasado, fuente, pausado_por_almacen, buey, receta } = e;
         w.u32(*id);
         w.u8(tipo_a_u8(*tipo));
         w.u8(estado_a_u8(*estado));
@@ -352,6 +355,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         }
         w.bool(*mejora_en_cola);
         w.bool(*danado);
+        w.bool(*arrasado);
         match fuente {
             None => w.u8(0),
             Some(Fuente::Parcela(p)) => {
@@ -451,6 +455,8 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     w.u32(*completados_pendientes);
     w.bool(*destruido);
     w.i64(*ultimo_minuto);
+    w.i64(*sin_cobro_hasta);
+    w.u32(*nivel_record);
     tendencia.almacen.iter().for_each(|&x| w.i64(x));
     tendencia.poblacion.iter().for_each(|&x| w.i64(x));
     tendencia.producido.iter().chain(&tendencia.consumido).for_each(|&x| w.i64(x));
@@ -494,7 +500,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         let (completa_en, prioridad, nivel_interno) = (r.opt_i64()?, r.i64()?, r.u8()?);
         let mejora = if r.bool()? { Some(Mejora { nivel_objetivo: r.u8()?, completa_en: r.i64()? }) } else { None };
         let mejora_en_cola = r.bool()?;
-        let danado = r.bool()?;
+        let (danado, arrasado) = (r.bool()?, r.bool()?);
         let fuente = match r.u8()? {
             0 => None,
             2 => Some(Fuente::Parcela(r.u32()?)),
@@ -502,7 +508,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         };
         let (pausado_por_almacen, buey) = (r.bool()?, r.bool()?);
         let receta = if r.bool()? { Some(recurso_de_u8(r.u8()?)?) } else { None };
-        edificios.push(Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, fuente, pausado_por_almacen, buey, receta });
+        edificios.push(Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, arrasado, fuente, pausado_por_almacen, buey, receta });
     }
     let mut pueblos = Vec::new();
     for _ in 0..r.cuenta()? {
@@ -583,6 +589,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         completados_pendientes: r.u32()?,
         destruido: r.bool()?,
         ultimo_minuto: r.i64()?,
+        sin_cobro_hasta: r.i64()?,
+        nivel_record: r.u32()?,
         tendencia: {
             let mut t = Tendencia::default();
             for x in &mut t.almacen {

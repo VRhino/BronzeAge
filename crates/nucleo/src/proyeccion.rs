@@ -90,7 +90,12 @@ pub fn ficha_de_asentamiento(a: &Asentamiento, zona: &[Vec<base::Punto>], batall
 }
 
 fn con_brechas_y_descanso(n: &Nucleo, plaza: u64, ficha: pb::Asentamiento) -> pb::Asentamiento {
+    let fila = n.estado().cercos.plazas.get(&plaza);
+    let reconquista = fila.and_then(|p| p.reconquista).filter(|x| n.ahora() < x.hasta);
     pb::Asentamiento {
+        reconquista_faccion_id: reconquista.map(|x| ids::faccion(x.faccion)),
+        reconquista_hasta_ms: reconquista.map(|x| x.hasta),
+        arrasada_hasta_ms: fila.and_then(|p| p.arrasada_hasta).filter(|&h| n.ahora() < h),
         brechas: n.brechas_abiertas(plaza).iter().map(|b| pb::Brecha { id: b.id, recinto_id: ids::recinto(plaza, b.recinto), desde: b.desde, celdas: b.celdas, abierta_en_ms: b.abierta_en, cierra_en_ms: b.cierra_en }).collect(),
         descanso_de_asalto: n.estado().cercos.plazas.get(&plaza).and_then(|p| p.descanso).map(|d| pb::DescansoDeAsalto { hasta_ms: d.hasta, peso: d.peso }),
         ..ficha

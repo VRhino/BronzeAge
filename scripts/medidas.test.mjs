@@ -100,3 +100,10 @@ test('se lanza sobre la carpeta de la partida', () => {
   assert.match(r.stdout, /^1 días de partida, 1 jugadores\n/);
   assert.equal(r.stdout.trim().split('\n').length, 12);
 });
+
+test('arrasar cuenta como final: con uno, quedársela ya no es el único', () => {
+  const p = partida();
+  p.apunta(HORA, null, [['cerco.acabado', { motivo: 5 }]]);
+  p.apunta(2 * HORA, null, [['cerco.acabado', { motivo: 8 }]]);
+  assert.deepEqual(de(p.fin(3 * HORA), 'Cómo acaban los cercos'), ['se la quedan 1, la arrasan 1', false]);
+});

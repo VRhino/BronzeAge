@@ -1981,7 +1981,7 @@ message OrdenFijarHoraDeAsalto {
 enum FinDeAsalto {
   FIN_NO_ESPECIFICADO = 0;
   FIN_QUEDARSELA = 1;
-  FIN_SAQUEARLA = 2;
+  FIN_ARRASARLA = 2;
   FIN_VASALLA = 3;
 }
 

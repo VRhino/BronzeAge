@@ -76,7 +76,7 @@ fn lo_que_daria_cada_final_lo_ve_solo_el_atacante_y_se_rehace_cada_minuto_mientr
     e.n.abrir_eleccion(t, id, vec![mia], vec![]);
     e.n.cerrar_version(t, false);
     let o = como(&e, suyo, id).opciones_de_fin.expect("elige");
-    assert_eq!((o.sin_vasallaje, o.saqueo.is_some(), o.tributo_maximo_por_minuto.is_some()), (None, true, true));
+    assert_eq!((o.sin_vasallaje, o.nivel_al_arrasar, o.tributo_maximo_por_minuto.is_some()), (None, 0, true));
     let c = como(&e, defensor, id);
     assert_eq!((c.ampliaciones_de_almacen, c.opciones_de_fin), (0, None));
     let antes = e.n.version_de(Clase::Cerco, id);
@@ -147,7 +147,7 @@ fn la_ciudad_muestra_brechas_y_descanso_y_el_ticket_las_lleva() {
     let mut e = montar(m);
     let (plaza, suyo) = (e.plaza, e.lider);
     let brecha = Brecha { id: 1, recinto: 2, desde: 3, celdas: 4, abierta_en: 5, cierra_en: Some(6) };
-    e.n.estado.cercos.plazas.insert(plaza, PlazaCercada { brechas: vec![brecha], siguiente_brecha: 2, ultima_brecha_en: Some(5), descanso: Some(Descanso { hasta: 70, peso: 3 }) });
+    e.n.estado.cercos.plazas.insert(plaza, PlazaCercada { brechas: vec![brecha], siguiente_brecha: 2, ultima_brecha_en: Some(5), descanso: Some(Descanso { hasta: 70, peso: 3 }), ..Default::default() });
     let Some((_, _, Cuerpo::Asentamiento(a))) = propios::proyectar(&e.n, Espectador::Heroe(Some(suyo)), Clase::Asentamiento, plaza).existen.pop() else { panic!("sin plaza") };
     assert_eq!((a.brechas[0].desde, a.brechas[0].celdas, a.brechas[0].cierra_en_ms), (3, 4, Some(6)));
     assert_eq!(a.brechas[0].recinto_id, crate::proyeccion::ids::recinto(plaza, 2));

@@ -1,6 +1,6 @@
 use super::*;
 use crate::comando::FinDeAsalto;
-use crate::estado_cercos::Eleccion;
+use crate::estado_cercos::{Eleccion, Reconquista};
 use asentamiento::datos::por;
 use asentamiento::recurso::TODOS;
 use asentamiento::Recurso;
@@ -13,12 +13,12 @@ const MOTIVO_SIN_CASTIGO: i64 = 1;
 const MOTIVO_ASALTO_PERDIDO: i64 = 3;
 const MOTIVO_NO_PRESENTADO: i64 = 4;
 const MOTIVO_QUEDARSELA: i64 = 5;
-const MOTIVO_SAQUEARLA: i64 = 6;
 const MOTIVO_VASALLA: i64 = 7;
+const MOTIVO_ARRASARLA: i64 = 8;
 
 pub struct OpcionesDeFin {
     pub oro: Mil,
-    pub saqueo: Mercancia,
+    pub nivel_al_arrasar: u32,
     pub sin_vasallaje: Option<&'static str>,
     pub tributo_maximo: Mercancia,
 }
@@ -39,7 +39,7 @@ impl Nucleo {
         }
         match fin {
             FinDeAsalto::Quedarsela => self.quedarsela(t, cerco),
-            FinDeAsalto::Saquearla => self.saquearla(t, cerco),
+            FinDeAsalto::Arrasarla => self.arrasarla(t, cerco),
             FinDeAsalto::Vasalla => {
                 let defensor = c.defensor;
                 if let Some(codigo) = self.sin_vasallaje(c) {
@@ -74,22 +74,22 @@ impl Nucleo {
         por(producido, self.estado.reglas.economia.combate.cerco.tributo_maximo)
     }
 
-    fn saqueable(&self, plaza: u64) -> Mercancia {
-        let protegido = self.estado.reglas.economia.combate.cerco.saqueo_almacen_protegido;
-        let a = &self.estado.asentamientos[&plaza].economia.almacen;
-        TODOS.into_iter().filter(|&r| r != Recurso::Oro).map(|r| (r, a.cantidad(r) - por(a.capacidad(r), protegido))).filter(|&(_, n)| n > 0).collect()
+    fn nivel_al_arrasar(&self, plaza: u64) -> u32 {
+        let tabla = self.estado.reglas.economia.combate.cerco.nivel_tras_arrasar;
+        let nivel = self.estado.asentamientos[&plaza].nivel() as usize;
+        tabla[nivel.clamp(1, tabla.len()) - 1]
     }
 
     pub fn opciones_de_fin(&self, c: &Cerco) -> Option<OpcionesDeFin> {
         c.eleccion.as_ref()?;
         let a = self.estado.asentamientos.get(&c.plaza).filter(|a| a.faccion == c.defensor)?;
-        let (columnas, heroes) = self.vencedores(c);
+        let (_, heroes) = self.vencedores(c);
         let r = &self.estado.reglas.economia;
         let oro = if self.casas_de(&heroes).is_empty() { 0 } else { combate::conquista::oro_saqueable(&r.combate, &r.datos, &a.economia, self.ahora()) };
         let sin_vasallaje = self.sin_vasallaje(c);
         Some(OpcionesDeFin {
             oro,
-            saqueo: self.reparto_en_columnas(&columnas, &self.saqueable(c.plaza)).1,
+            nivel_al_arrasar: self.nivel_al_arrasar(c.plaza),
             sin_vasallaje,
             tributo_maximo: if sin_vasallaje.is_some() { Mercancia::new() } else { TODOS.into_iter().map(|r| (r, self.tributo_maximo(c.defensor, r))).filter(|&(_, n)| n > 0).collect() },
         })
@@ -191,24 +191,45 @@ impl Nucleo {
         for (&recurso, &n) in &c.almacen {
             almacen.agregar(recurso, n);
         }
+        let hasta = t + self.estado.reglas.economia.combate.cerco.plazo_reconquista;
+        self.estado.cercos.plazas.entry(c.plaza).or_default().reconquista = Some(Reconquista { faccion: c.defensor, hasta });
+        let otros: Vec<u64> = self.cercos_de(c.plaza).filter(|x| x.reconquista).map(|x| x.id).collect();
+        for otro in otros {
+            self.cerco_mut(otro).expect("recién listado").reconquista = false;
+        }
         self.desmontar_cerco(t, id, MOTIVO_QUEDARSELA);
         self.reconciliar_cercos(c.plaza, t);
     }
 
-    fn saquearla(&mut self, t: Instante, id: u64) {
+    fn arrasarla(&mut self, t: Instante, id: u64) {
         let c = self.estado.cercos.cercos[&id].clone();
         let (columnas, heroes) = self.vencedores(&c);
         self.saquear_oro(t, c.plaza, &heroes);
-        let cogido = self.repartir_en_columnas(&columnas, &self.saqueable(c.plaza));
-        let a = &mut self.estado.asentamientos.get_mut(&c.plaza).expect("existe").economia.almacen;
-        for (&r, &n) in &cogido {
-            a.quitar(r, n);
-        }
-        self.tr.tocar(Clase::Asentamiento, c.plaza);
         self.repartir_en_columnas(&columnas, &c.almacen);
-        self.dar_descanso(c.plaza, c.cita.map_or(0, |x| x.peso), t);
-        self.avisar_de_cerco(t, "cerco.saqueo", &c, vec![("botin", militar::total(&cogido))]);
-        self.desmontar_cerco(t, id, MOTIVO_SAQUEARLA);
+        let nivel = self.nivel_al_arrasar(c.plaza);
+        self.avisar_de_cerco(t, "cerco.arrasada", &c, vec![("nivel", i64::from(nivel))]);
+        self.desmontar_cerco(t, id, MOTIVO_ARRASARLA);
+        if nivel == 0 {
+            self.arruinar(t, c.plaza, MotivoRuina::Arrasada, Some(c.atacante));
+        } else {
+            self.arrasar_plaza(t, c.plaza, nivel);
+        }
+    }
+
+    fn arrasar_plaza(&mut self, t: Instante, plaza: u64, nivel: u32) {
+        self.bajar_nivel_de_plaza(t, plaza, nivel);
+        let (cr, datos) = (self.estado.reglas.economia.combate.clone(), self.estado.reglas.economia.datos.clone());
+        combate::conquista::aplicar_arrasado(&cr, &datos, &mut self.estado.asentamientos.get_mut(&plaza).expect("existe").economia, t);
+        let fila = self.estado.cercos.plazas.entry(plaza).or_default();
+        fila.brechas.clear();
+        fila.arrasada_hasta = Some(t + cr.cerco.descanso_arrasada);
+        let citados: Vec<u64> = self.cercos_de(plaza).filter(|c| c.libre() && c.cita.is_some()).map(|c| c.id).collect();
+        for id in citados {
+            self.cerco_mut(id).expect("recién listado").cita = None;
+        }
+        self.reparar_muralla_danada(t, plaza);
+        self.revisar_residentes(plaza, t);
+        self.tr.tocar(Clase::Asentamiento, plaza);
     }
 
     fn hacer_vasalla(&mut self, t: Instante, id: u64, tributo: Option<Tributo>) {

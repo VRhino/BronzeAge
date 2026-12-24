@@ -1,4 +1,5 @@
-use asentamiento::datos::{mil, por, ppm, UNO};
+use asentamiento::datos::{mil, ppm, UNO};
+use asentamiento::catalogo::Tipo;
 use asentamiento::{Costo, Recurso};
 use base::{Instante, Mil, MS_POR_MINUTO, UNIDAD};
 use comercio::datos::PUNTO;
@@ -21,7 +22,6 @@ pub struct ReglasCerco {
     pub prestigio_minimo: i64,
     pub divisor_de_reputacion: i64,
     pub espera_por_dia: i64,
-    pub espera_maxima: i64,
     pub lazo_roto: i64,
     pub cierre_de_turno: i64,
     pub descanso: i64,
@@ -40,7 +40,12 @@ pub struct ReglasCerco {
     pub botin_del_defensor: i64,
     pub tributo_maximo: i64,
     pub sin_rebelion: i64,
-    pub saqueo_almacen_protegido: i64,
+    pub nivel_tras_arrasar: [u32; 5],
+    pub se_salvan: Vec<Tipo>,
+    pub descanso_arrasada: i64,
+    pub sin_mantenimiento_arrasada: i64,
+    pub plazo_reconquista: i64,
+    pub coste_reconquista: i64,
     pub duracion_sin_muralla: i64,
     pub duracion_con_muralla: i64,
     pub bloqueo: i64,
@@ -73,7 +78,6 @@ impl ReglasCerco {
             prestigio_minimo: entero(&v, "prestigioMinimo"),
             divisor_de_reputacion: entero(&v, "divisorDeReputacion"),
             espera_por_dia: ppm(num(&v, "esperaPorDia")),
-            espera_maxima: ppm(num(&v, "esperaMaxima")),
             lazo_roto: minutos("lazoRotoMinutos"),
             cierre_de_turno: minutos("cierreDeTurnoMinutos"),
             descanso: minutos("descansoMinutos"),
@@ -92,7 +96,12 @@ impl ReglasCerco {
             botin_del_defensor: ppm(num(&v, "fraccionBotinDelDefensor")),
             tributo_maximo: ppm(num(&v, "tributoMaximo")),
             sin_rebelion: minutos("sinRebelionMinutos"),
-            saqueo_almacen_protegido: ppm(num(&v, "fraccionAlmacenProtegido")),
+            nivel_tras_arrasar: std::array::from_fn(|i| v["nivelTrasArrasar"][i].as_u64().and_then(|n| u32::try_from(n).ok()).expect("CERCO.nivelTrasArrasar")),
+            se_salvan: v["edificiosQueSeSalvan"].as_array().expect("CERCO.edificiosQueSeSalvan").iter().map(|x| x.as_str().and_then(Tipo::desde_nombre).expect("tipo de edificiosQueSeSalvan")).collect(),
+            descanso_arrasada: minutos("descansoArrasadaMinutos"),
+            sin_mantenimiento_arrasada: minutos("sinMantenimientoArrasadaMinutos"),
+            plazo_reconquista: minutos("plazoReconquistaMinutos"),
+            coste_reconquista: ppm(num(&v, "fraccionCosteReconquista")),
             duracion_sin_muralla: minutos("duracionSinMurallaMinutos"),
             duracion_con_muralla: minutos("duracionConMurallaMinutos"),
             bloqueo: minutos("bloqueoMinutos"),
@@ -141,7 +150,8 @@ pub fn peso(prestigio: i64, reputacion: i64, r: &ReglasCerco) -> i64 {
 }
 
 pub fn peso_con_espera(peso: i64, dias: i64, r: &ReglasCerco) -> i64 {
-    por(peso, (UNO + dias.max(0) * r.espera_por_dia).min(r.espera_maxima))
+    let factor = i128::from(UNO) + i128::from(dias.max(0)) * i128::from(r.espera_por_dia);
+    i64::try_from(i128::from(peso).saturating_mul(factor).saturating_add(i128::from(UNO / 2)) / i128::from(UNO)).unwrap_or(i64::MAX)
 }
 
 pub fn dias_de_espera(primera_hora: Instante, en: Instante) -> i64 {
@@ -156,11 +166,12 @@ pub struct Aspirante {
     pub lazo_roto: bool,
     pub plantado_en: Instante,
     pub puede: bool,
+    pub reconquista: bool,
 }
 
 impl Aspirante {
-    pub fn clave(&self) -> (bool, Reverse<i64>, Instante, u64) {
-        (self.lazo_roto, Reverse(self.peso_de_turno), self.plantado_en, self.cerco)
+    pub fn clave(&self) -> (bool, bool, Reverse<i64>, Instante, u64) {
+        (!self.reconquista, self.lazo_roto && !self.reconquista, Reverse(self.peso_de_turno), self.plantado_en, self.cerco)
     }
 }
 
@@ -219,12 +230,15 @@ mod pruebas {
         assert_eq!((r.cambio_de_hora, r.aviso_minimo, r.cierre_de_turno), (7 * DIA, 2 * DIA, DIA));
         assert_eq!(r.coste_por_nivel, vec![(Recurso::Madera, 750_000), (Recurso::Oro, 300_000)]);
         assert_eq!((r.comida_del_campamento, r.prestigio_minimo, r.divisor_de_reputacion), (4, 50, 200));
-        assert_eq!((r.espera_por_dia, r.espera_maxima, r.lazo_roto, r.descanso), (250_000, 2_000_000, 7 * DIA, 3 * DIA));
+        assert_eq!((r.espera_por_dia, r.lazo_roto, r.descanso), (250_000, 7 * DIA, 3 * DIA));
         assert_eq!((r.descanso_heroes, r.descanso_batalla), (5, 10 * MS_POR_MINUTO));
         assert_eq!((r.brecha_cada, r.brechas_abiertas, r.brecha_madera, r.brecha_celdas, r.brecha_obra), (DIA, 3, 200_000, 4, DIA));
         assert_eq!((r.salida_cada, r.salida_viveres), (DIA, 300_000));
         assert_eq!((r.no_presentarse_reputacion, r.veto, r.reembolso, r.botin_del_defensor), (-25, 7 * DIA, 500_000, 500_000));
-        assert_eq!((r.tributo_maximo, r.sin_rebelion, r.saqueo_almacen_protegido), (100_000, 7 * DIA, 500_000));
+        assert_eq!((r.tributo_maximo, r.sin_rebelion), (100_000, 7 * DIA));
+        assert_eq!((r.nivel_tras_arrasar, r.descanso_arrasada, r.sin_mantenimiento_arrasada), ([0, 1, 2, 2, 3], 7 * DIA, DIA));
+        assert_eq!((r.plazo_reconquista, r.coste_reconquista), (7 * DIA, 500_000));
+        assert_eq!(r.se_salvan, [Tipo::CentroUrbano, Tipo::Vivienda, Tipo::Granja, Tipo::Lenera, Tipo::Almacen, Tipo::Granero]);
         assert_eq!((r.duracion_sin_muralla, r.duracion_con_muralla), (30 * MS_POR_MINUTO, 45 * MS_POR_MINUTO));
         assert_eq!((r.bloqueo, r.convocatoria, r.eleccion, r.hambre_esperando_turno), (HORA, 10 * MS_POR_MINUTO, 10 * MS_POR_MINUTO, DIA));
         assert_eq!([0, 1, 2, 3, 9].map(|n| r.tope_de_almacen(n)), [1_500_000, 3_000_000, 4_500_000, 6_000_000, 6_000_000]);
@@ -258,7 +272,8 @@ mod pruebas {
         assert_eq!(peso(300, -12 * PUNTO, &r), 282_000);
         assert_eq!(peso(0, 0, &r), 0);
         assert_eq!((peso(100, -100 * PUNTO, &r), peso(100, 100 * PUNTO, &r)), (50_000, 150_000));
-        assert_eq!(peso_con_espera(100_000, 9, &r), 200_000, "como mucho el doble");
+        assert_eq!(peso_con_espera(100_000, 9, &r), 325_000, "sin tope");
+        assert_eq!(peso_con_espera(i64::MAX / 2, i64::MAX, &r), i64::MAX, "sin tope y sin desbordar");
     }
 
     #[test]
@@ -285,5 +300,12 @@ mod pruebas {
             assert_eq!((horario_de_madrid(cambio - 1), horario_de_madrid(cambio)), (antes, despues));
         }
         assert_eq!(horario_de_madrid(1_767_225_600_000), HORA);
+    }
+
+    #[test]
+    fn quien_reconquista_va_primero_aunque_rompiera_el_lazo_y_pese_menos() {
+        let otro = Aspirante { cerco: 1, asalto: 0, peso_de_turno: 900, lazo_roto: false, plantado_en: 0, puede: true, reconquista: false };
+        let mio = Aspirante { cerco: 2, peso_de_turno: 1, lazo_roto: true, plantado_en: 9, reconquista: true, ..otro };
+        assert!(mio.clave() < otro.clave());
     }
 }

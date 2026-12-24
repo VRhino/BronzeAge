@@ -757,6 +757,9 @@ message Asentamiento {
   repeated ContornoZona zona = 98;       // zona real recortada por fronteras: bordes exteriores antihorarios y huecos horarios (derivado, solo lectura)
   repeated Brecha brechas = 99;
   optional DescansoDeAsalto descanso_de_asalto = 100;
+  optional string reconquista_faccion_id = 101;
+  optional int64 reconquista_hasta_ms = 102;
+  optional int64 arrasada_hasta_ms = 103;
 }
 
 // La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Orden_Publico §11): `id` es `banquete`, `festival` o `juegos`.
@@ -2010,11 +2013,14 @@ message Cerco {
   repeated string guarnicion_ids = 21;
   uint32 ampliaciones_de_almacen = 22;
   optional OpcionesDeFin opciones_de_fin = 23;
+  bool reconquista = 24;
 }
 
 message OpcionesDeFin {
   sint64 oro = 1;
-  Cantidades saqueo = 2;
+  reserved 2;
+  reserved "saqueo";
   optional string sin_vasallaje = 3;
   Cantidades tributo_maximo_por_minuto = 4;
+  uint32 nivel_al_arrasar = 5;           // nivel en que quedaría al arrasarla; 0 = ruinas
 }
