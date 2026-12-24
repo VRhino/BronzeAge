@@ -1,3 +1,4 @@
+use crate::{dentro, LADO};
 use base::{interpolar, Instante, Mil, Plan, Punto, Vertice};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -9,6 +10,50 @@ pub struct Rect {
 impl Rect {
     pub fn contiene(&self, p: Punto) -> bool {
         p.x >= self.min.x && p.x <= self.max.x && p.y >= self.min.y && p.y <= self.max.y
+    }
+}
+
+pub struct Ojos {
+    lista: Vec<(Punto, Mil)>,
+    celdas: Vec<((i64, i64), u32)>,
+}
+
+fn celda(x: Mil, y: Mil) -> (i64, i64) {
+    (x.div_euclid(LADO), y.div_euclid(LADO))
+}
+
+fn celdas_de(a: Punto, b: Punto) -> impl Iterator<Item = (i64, i64)> {
+    let ((c0, f0), (c1, f1)) = (celda(a.x, a.y), celda(b.x, b.y));
+    (c0..=c1).flat_map(move |c| (f0..=f1).map(move |f| (c, f)))
+}
+
+impl Ojos {
+    pub fn nuevos(lista: Vec<(Punto, Mil)>) -> Self {
+        let mut celdas: Vec<((i64, i64), u32)> = lista.iter().zip(0..).flat_map(|(&(c, r), i)| celdas_de(Punto::new(c.x - r, c.y - r), Punto::new(c.x + r, c.y + r)).map(move |k| (k, i))).collect();
+        celdas.sort_unstable();
+        Self { lista, celdas }
+    }
+
+    pub fn lista(&self) -> &[(Punto, Mil)] {
+        &self.lista
+    }
+
+    fn en_celda(&self, k: (i64, i64)) -> impl Iterator<Item = u32> + '_ {
+        let desde = self.celdas.partition_point(|&(c, _)| c < k);
+        self.celdas[desde..].iter().take_while(move |&&(c, _)| c == k).map(|&(_, i)| i)
+    }
+
+    pub fn ve(&self, p: Punto) -> bool {
+        self.en_celda(celda(p.x, p.y)).any(|i| dentro(self.lista[i as usize].0, p, self.lista[i as usize].1))
+    }
+
+    fn junto_a(&self, a: Punto, b: Punto) -> Vec<(Punto, Mil)> {
+        let min = Punto::new(a.x.min(b.x) - 2, a.y.min(b.y) - 2);
+        let max = Punto::new(a.x.max(b.x) + 2, a.y.max(b.y) + 2);
+        let mut ids: Vec<u32> = celdas_de(min, max).flat_map(|k| self.en_celda(k)).collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids.into_iter().map(|i| self.lista[i as usize]).collect()
     }
 }
 
@@ -52,11 +97,14 @@ fn al_alcance(a: Vertice, b: Vertice, ojos: &[(Punto, Mil)], desde: i128, hasta:
     Some((lo as i64, hi as i64))
 }
 
-pub fn tramo_visible(plan: &Plan, t: Instante, horizonte_ms: i64, ojos: &[(Punto, Mil)]) -> Vec<Vertice> {
+pub fn tramo_visible(plan: &Plan, t: Instante, horizonte_ms: i64, ojos: &Ojos) -> Vec<Vertice> {
+    recortar(plan, t, horizonte_ms, |p| ojos.ve(p), |a, b| ojos.junto_a(a, b))
+}
+
+pub(crate) fn recortar(plan: &Plan, t: Instante, horizonte_ms: i64, ve: impl Fn(Punto) -> bool, junto_a: impl Fn(Punto, Punto) -> Vec<(Punto, Mil)>) -> Vec<Vertice> {
     let (Some(p0), Some(fin_plan)) = (plan.posicion_en(t), plan.fin()) else { return vec![] };
     if fin_plan <= t {
-        let visto = ojos.iter().any(|&(c, r)| (p0.x - c.x) as i128 * (p0.x - c.x) as i128 + (p0.y - c.y) as i128 * (p0.y - c.y) as i128 <= r as i128 * r as i128);
-        return if visto { vec![Vertice { p: p0, en: t }] } else { vec![] };
+        return if ve(p0) { vec![Vertice { p: p0, en: t }] } else { vec![] };
     }
     let limite = t + horizonte_ms;
     let vertices: Vec<Vertice> = (plan.inicio() > Some(t)).then_some(Vertice { p: p0, en: t }).into_iter().chain(plan.vertices.iter().copied()).collect();
@@ -71,7 +119,7 @@ pub fn tramo_visible(plan: &Plan, t: Instante, horizonte_ms: i64, ojos: &[(Punto
         }
         let salto = b.en <= limite && vertices.get(i + 2).is_some_and(|c| c.en == b.en && c.p != b.p);
         let (desde, hasta) = (a.en.max(t), b.en.min(limite) - salto as i64);
-        let Some((lo, hi)) = (desde <= hasta).then(|| al_alcance(a, b, ojos, (desde - a.en) as i128, (hasta - a.en) as i128)).flatten() else {
+        let Some((lo, hi)) = (desde <= hasta).then(|| al_alcance(a, b, &junto_a(interpolar(a, b, desde), interpolar(a, b, hasta)), (desde - a.en) as i128, (hasta - a.en) as i128)).flatten() else {
             if out.is_empty() { continue } else { break }
         };
         if out.is_empty() {

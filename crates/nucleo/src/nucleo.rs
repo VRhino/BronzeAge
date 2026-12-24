@@ -700,7 +700,7 @@ impl Nucleo {
             Carga::Externa { generador, tipo, a, b } => {
                 let mut gens = std::mem::take(&mut self.generadores);
                 if let Some(g) = gens.get_mut(generador as usize) {
-                    let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador };
+                    let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador, nodos: self.geografia.as_ref().map_or(&[], |g| &g.mapa.nodos) };
                     g.al_vencer(&mut cx, id, tipo, a, b);
                 }
                 self.generadores = gens;
@@ -713,7 +713,7 @@ impl Nucleo {
         self.estado.ahora = t;
         let mut gens = std::mem::take(&mut self.generadores);
         for (i, g) in gens.iter_mut().enumerate() {
-            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16 };
+            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16, nodos: self.geografia.as_ref().map_or(&[], |g| &g.mapa.nodos) };
             g.muestrear(&mut cx);
         }
         self.generadores = gens;
@@ -825,7 +825,7 @@ impl Nucleo {
         let plan = self.estado.ejercitos.get(&id).filter(|_| nuevo).map(|e| e.plan.clone());
         let mut gens = std::mem::take(&mut self.generadores);
         for (i, g) in gens.iter_mut().enumerate() {
-            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16 };
+            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16, nodos: self.geografia.as_ref().map_or(&[], |g| &g.mapa.nodos) };
             match &plan {
                 Some(plan) => g.plan_cambiado(&mut cx, id, plan),
                 None => g.plan_retirado(&mut cx, id),

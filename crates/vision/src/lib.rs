@@ -2,7 +2,7 @@ mod niebla;
 mod tramo;
 
 pub use niebla::{niebla_proyectada, recorrido, rejilla, ultima_vez, Mascara};
-pub use tramo::{tramo_visible, Rect};
+pub use tramo::{tramo_visible, Ojos, Rect};
 
 use base::{Instante, Mil, Plan, Punto};
 use rayon::prelude::*;
@@ -42,14 +42,15 @@ pub struct Observador<'a> {
     pub faccion: FaccionId,
     pub radio: Mil,
     pub donde: Donde<'a>,
+    pub ve_grandes: bool,
 }
 
 impl<'a> Observador<'a> {
     pub fn fijo(faccion: FaccionId, centro: Punto, radio: Mil) -> Self {
-        Self { faccion, radio, donde: Donde::Fijo(centro) }
+        Self { faccion, radio, donde: Donde::Fijo(centro), ve_grandes: true }
     }
     pub fn movil(faccion: FaccionId, plan: &'a Plan, radio: Mil) -> Self {
-        Self { faccion, radio, donde: Donde::Plan(plan) }
+        Self { faccion, radio, donde: Donde::Plan(plan), ve_grandes: true }
     }
 }
 
@@ -132,6 +133,7 @@ struct Ojo {
     faccion: FaccionId,
     p: Punto,
     radio: Mil,
+    ve_grandes: bool,
 }
 
 type Pos = (EntidadId, FaccionId, Punto, Option<Mil>);
@@ -159,7 +161,7 @@ impl Vision {
 
     pub fn muestrear(&self, t: Instante, observadores: &[Observador], moviles: &[Movil]) -> Muestra {
         let mut ojos: Vec<Ojo> =
-            observadores.par_iter().filter_map(|o| Some(Ojo { faccion: o.faccion, p: o.donde.en(t)?, radio: o.radio })).collect();
+            observadores.par_iter().filter_map(|o| Some(Ojo { faccion: o.faccion, p: o.donde.en(t)?, radio: o.radio, ve_grandes: o.ve_grandes })).collect();
         let mov: Vec<Pos> = moviles.par_iter().filter_map(|m| Some((m.entidad, m.faccion, m.donde.en(t)?, m.atencion))).collect();
 
         let rejilla = Rejilla::nueva(&mov);
@@ -186,7 +188,7 @@ impl Vision {
                     let a = ojos.partition_point(|o| o.faccion < g);
                     for ojo in ojos[a..].iter().take_while(|o| o.faccion == g) {
                         rejilla.en_disco(&mov, ojo.p, ojo.radio, |i| vistos.push(mov[i as usize].0));
-                        for &i in &atenciones {
+                        for &i in atenciones.iter().filter(|_| ojo.ve_grandes) {
                             let (id, _, p, at) = mov[i as usize];
                             if dentro(ojo.p, p, at.unwrap_or(0)) {
                                 vistos.push(id);

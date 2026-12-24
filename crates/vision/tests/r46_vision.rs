@@ -1,6 +1,10 @@
 use base::{Plan, Punto, Vertice};
 use vision::{recorrido, tramo_visible, ultima_vez, Donde, Movil, Observador, Vision};
 
+fn o(v: &[(Punto, i64)]) -> vision::Ojos {
+    vision::Ojos::nuevos(v.to_vec())
+}
+
 fn p(x: i64, y: i64) -> Punto {
     Punto::new(x, y)
 }
@@ -30,7 +34,7 @@ fn vis_01_un_punto_quieto_se_ve_hasta_el_relevo() {
         let muestra = v.muestrear(t, &ojos, &[Movil::new(7, 2, Donde::Plan(ruta))]);
         assert_eq!(muestra.de(1).contains(&7), visible);
         assert_eq!(
-            !tramo_visible(ruta, t, 30000, &[(p(0, 0), 15000)]).is_empty(),
+            !tramo_visible(ruta, t, 30000, &o(&[(p(0, 0), 15000)])).is_empty(),
             visible
         );
     }
@@ -61,7 +65,7 @@ fn vis_02_tangencia_y_una_milesima_fuera() {
         let a = plan(&[(-500, y, 0), (500, y, 1000)]);
         let esperado = (0..=1000).rev().find(|&t| dentro(&a, t, 15000));
         assert_eq!(ultima_vez(&a.vertices, p(0, 0), 15000), esperado);
-        let recorte = tramo_visible(&a, 0, 1000, &[(p(0, 0), 15000)]);
+        let recorte = tramo_visible(&a, 0, 1000, &o(&[(p(0, 0), 15000)]));
         assert_eq!(recorte.last().map(|v| v.en), esperado);
     }
 }
@@ -82,7 +86,7 @@ fn vis_02_salto_instantaneo_no_observa_el_espacio_intermedio() {
 fn vis_03_recorte_conserva_el_ultimo_instante_dentro() {
     let a = plan(&[(173, 14999, 0), (175, 14999, 1000)]);
     let esperado = (0..=1000).rev().find(|&t| dentro(&a, t, 15000));
-    let recorte = tramo_visible(&a, 0, 1000, &[(p(0, 0), 15000)]);
+    let recorte = tramo_visible(&a, 0, 1000, &o(&[(p(0, 0), 15000)]));
     assert_eq!(recorte.last().map(|v| v.en), esperado);
 }
 
@@ -91,7 +95,7 @@ fn vis_03_el_horizonte_no_alarga_el_tramo_visible() {
     let a = plan(&[(14999, 0, 0), (15002, 0, 60000)]);
     let esperado = (0..=30000).rev().find(|&t| dentro(&a, t, 15000));
     for horizonte in [60000, 30000] {
-        let recorte = tramo_visible(&a, 0, horizonte, &[(p(0, 0), 15000)]);
+        let recorte = tramo_visible(&a, 0, horizonte, &o(&[(p(0, 0), 15000)]));
         assert_eq!(
             recorte.last().map(|v| v.en),
             esperado,
@@ -108,7 +112,7 @@ fn vis_03_no_inventa_movimiento_antes_de_un_salto() {
         (21000, 0, 1000),
         (22000, 0, 2000),
     ]);
-    let recorte = tramo_visible(&a, 0, 2000, &[(p(0, 0), 15000)]);
+    let recorte = tramo_visible(&a, 0, 2000, &o(&[(p(0, 0), 15000)]));
     let ultimo = recorte.last().unwrap();
     assert_eq!(Some(ultimo.p), a.posicion_en(ultimo.en));
 }
@@ -117,9 +121,9 @@ fn vis_03_no_inventa_movimiento_antes_de_un_salto() {
 fn vis_03_dos_ojos_separados_no_revelan_el_segundo_tramo() {
     let a = plan(&[(0, 0, 0), (80000, 0, 80000)]);
     let ojos = [(p(0, 0), 15000), (p(50000, 0), 15000)];
-    let v = tramo_visible(&a, 0, 80000, &ojos);
+    let v = tramo_visible(&a, 0, 80000, &o(&ojos));
     assert_eq!(v.iter().map(|x| x.en).collect::<Vec<_>>(), vec![0, 15000]);
-    let segundo = tramo_visible(&a, 35000, 30000, &ojos);
+    let segundo = tramo_visible(&a, 35000, 30000, &o(&ojos));
     assert_eq!(
         segundo.iter().map(|x| x.en).collect::<Vec<_>>(),
         vec![35000, 65000]
@@ -130,7 +134,7 @@ fn vis_03_dos_ojos_separados_no_revelan_el_segundo_tramo() {
 fn vis_03_marcha_de_media_unidad_por_segundo_en_el_borde() {
     let a = plan(&[(0, 0, 0), (30001, 0, 60000)]);
     let esperado = (0..=30000).rev().find(|&t| dentro(&a, t, 15000));
-    let v = tramo_visible(&a, 0, 30000, &[(p(0, 0), 15000)]);
+    let v = tramo_visible(&a, 0, 30000, &o(&[(p(0, 0), 15000)]));
     assert_eq!(v.last().map(|x| x.en), esperado);
 }
 

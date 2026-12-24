@@ -17,7 +17,7 @@ use militar::presencia::Ubicacion;
 use pb::entidad::Cuerpo;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
-use vision::{radios, tramo_visible, Mascara, Rect};
+use vision::{radios, tramo_visible, Mascara, Ojos, Rect};
 
 type Ojo = (Punto, Mil);
 
@@ -136,7 +136,9 @@ pub struct Mirada<'n> {
     faccion: Option<u32>,
     t: Instante,
     de_todas: Arc<DeTodas<'n>>,
-    ojos: Vec<Ojo>,
+    ojos: Ojos,
+    de_pueblo: Vec<usize>,
+    grandes: OnceLock<Ojos>,
     propias: BTreeSet<u64>,
     suelo: BTreeMap<u64, Option<u32>>,
     celdas: Option<Mascara>,
@@ -202,12 +204,17 @@ impl<'n> Mirada<'n> {
         miran.sort_unstable();
         miran.dedup();
         let mut ojos: Vec<Ojo> = Vec::new();
+        let mut de_pueblo = Vec::new();
         let mut propios = 0;
         for mios in [true, false] {
             ojos.extend(miran.iter().filter(|&&i| de_todas.en_el_mapa[i] && propias.contains(&columnas[i].0.id) == mios).map(|&i| (columnas[i].1, n.radio_de_vista(columnas[i].0))));
             for a in e.asentamientos.values().filter(|a| grupo.contains(&a.faccion) && (Some(a.faccion) == faccion) == mios) {
-                ojos.push((a.posicion, a.radio));
-                ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada[0])));
+                for (s, p, r) in n.ojos_de(a) {
+                    if matches!(s, Sitio::Pueblo(_)) {
+                        de_pueblo.push(ojos.len());
+                    }
+                    ojos.push((p, r));
+                }
             }
             if mios {
                 propios = ojos.len();
@@ -266,9 +273,10 @@ impl<'n> Mirada<'n> {
             .unwrap_or_default();
         let niebla = celdas.as_ref().zip(visibles.as_ref()).map(|(c, v)| vision::niebla_proyectada(c, v));
         let suelo = mias.iter().map(|&i| columnas[i].0.id).zip(n.faccion_del_suelo(&mias.iter().map(|&i| columnas[i].1).collect::<Vec<_>>())).collect();
-        let ve = |p: Punto| ojos.iter().any(|&(c, r)| crate::nucleo::cerca(c, p, r));
-        let aedas = e.aedas.iter().map(|a| (a, a.plan.as_ref().and_then(|x| x.posicion_en(t)).unwrap_or(a.posicion))).filter(|&(_, p)| ve(p)).collect();
         let vistas = de_todas.a_la_vista(&ojos);
+        let ojos = Ojos::nuevos(ojos);
+        let ve = |p: Punto| ojos.ve(p);
+        let aedas = e.aedas.iter().map(|a| (a, a.plan.as_ref().and_then(|x| x.posicion_en(t)).unwrap_or(a.posicion))).filter(|&(_, p)| ve(p)).collect();
         debug_assert!(vistas.iter().copied().eq((0..columnas.len()).filter(|&i| de_todas.en_el_mapa[i] && ve(columnas[i].1))), "la rejilla ve lo mismo que mirar todas las columnas");
         let mut candidatas: Vec<usize> = mias.iter().chain(&vistas).copied().collect();
         candidatas.sort_unstable();
@@ -279,6 +287,8 @@ impl<'n> Mirada<'n> {
             faccion,
             t,
             ojos,
+            de_pueblo,
+            grandes: OnceLock::new(),
             propias,
             suelo,
             celdas,
@@ -298,7 +308,11 @@ impl<'n> Mirada<'n> {
     }
 
     pub fn ve(&self, p: Punto) -> bool {
-        self.ojos.iter().any(|&(c, r)| crate::nucleo::cerca(c, p, r))
+        self.ojos.ve(p)
+    }
+
+    fn ojos_de_grandes(&self) -> &Ojos {
+        self.grandes.get_or_init(|| Ojos::nuevos(self.ojos.lista().iter().enumerate().map(|(i, &(p, r))| (p, if self.de_pueblo.binary_search(&i).is_ok() { r } else { r.max(radios::CARAVANA_GRANDE) })).collect()))
     }
 
     pub fn niebla(&self) -> Option<&pb::NieblaProyectada> {
@@ -373,17 +387,17 @@ impl<'n> Mirada<'n> {
                 continue;
             }
             let version = columna.map_or(version, |x| version.max(x.version));
-            let atencion = c.es_grande(flota) && matches!(c.estado, EstadoCaravana::Preparando | EstadoCaravana::EnTransito) && self.ojos.iter().any(|&(o, _)| crate::nucleo::cerca(o, p, radios::CARAVANA_GRANDE));
-            if self.ve(p) || atencion {
+            let grande = c.es_grande(flota) && matches!(c.estado, EstadoCaravana::Preparando | EstadoCaravana::EnTransito);
+            let ojos = if grande { self.ojos_de_grandes() } else { &self.ojos };
+            if ojos.ve(p) {
                 let plan = match columna {
                     Some(x) => x.plan.clone(),
                     None => c.plan.clone().filter(|_| matches!(c.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando)).unwrap_or_default(),
                 };
-                let grande: Option<Vec<Ojo>> = atencion.then(|| self.ojos.iter().map(|&(o, r)| (o, r.max(radios::CARAVANA_GRANDE))).collect());
-                let tramo = self.tramo(&plan, version, tiene.get(&(pb::TipoEntidad::Caravana as i32, id)), grande.as_deref().unwrap_or(&self.ojos));
+                let tramo = self.tramo(&plan, version, tiene.get(&(pb::TipoEntidad::Caravana as i32, id)), ojos);
                 let sello = Sello(version, tramo.as_ref().map_or_else(|v| *v, |t| t.last().map_or(0, |v| v.en)));
                 nombradas.extend(e.asentamientos.get(&u64::from(c.origen)).map(|a| a.faccion));
-                v.push(visible(pb::TipoEntidad::Caravana, id, sello, move || Some(Cuerpo::Caravana(self.caravana_avistada(c, p, &plan, grande.as_deref().unwrap_or(&self.ojos))))));
+                v.push(visible(pb::TipoEntidad::Caravana, id, sello, move || Some(Cuerpo::Caravana(self.caravana_avistada(c, p, &plan, ojos)))));
             }
         }
 
@@ -606,7 +620,7 @@ impl<'n> Mirada<'n> {
         })])
     }
 
-    fn tramo(&self, plan: &Plan, version: u64, tiene: Option<&Sello>, ojos: &[Ojo]) -> Result<Vec<Vertice>, i64> {
+    fn tramo(&self, plan: &Plan, version: u64, tiene: Option<&Sello>, ojos: &Ojos) -> Result<Vec<Vertice>, i64> {
         self.tramo_con(plan, version, tiene, || tramo_visible(plan, self.t, radios::HORIZONTE_MS, ojos))
     }
 
@@ -660,7 +674,7 @@ impl<'n> Mirada<'n> {
         }
     }
 
-    fn caravana_avistada(&self, c: &Caravana, p: Punto, plan_: &Plan, ojos: &[Ojo]) -> pb::Caravana {
+    fn caravana_avistada(&self, c: &Caravana, p: Punto, plan_: &Plan, ojos: &Ojos) -> pb::Caravana {
         let e = self.n.estado();
         let tramo = if plan_.vertices.is_empty() { Vec::new() } else { tramo_visible(plan_, self.t, radios::HORIZONTE_MS, ojos) };
         let mut recursos: Vec<String> = c.contenido.iter().filter(|(_, &q)| q > 0).map(|(r, _)| r.nombre().to_owned()).collect();
@@ -746,6 +760,7 @@ impl<'n> Mirada<'n> {
         let mut v = Vec::new();
         if x.estado != asentamiento::avanzadas::Estado::EnConstruccion {
             let (etapa, ruinas) = (x.etapa.indice() as u32 + 1, x.en_ruinas());
+            let radio_vision = n.estado().reglas.economia.militar.vision.avanzada[x.etapa.indice()];
             let invulnerable = match x.estado {
                 asentamiento::avanzadas::Estado::EnRuinas { invulnerable_hasta } => invulnerable_hasta,
                 _ => None,
@@ -760,7 +775,7 @@ impl<'n> Mirada<'n> {
                     etapa,
                     posicion: Some(punto(pos)),
                     estado: if ruinas { pb::EstadoAvanzada::AvanzadaEnRuinas } else { pb::EstadoAvanzada::AvanzadaActiva } as i32,
-                    radio_vision: n.estado().reglas.economia.militar.vision.avanzada[0],
+                    radio_vision,
                     invulnerable_hasta_ms: invulnerable,
                     batalla_id: propios::batalla_sobre(n, Ubicacion::Avanzada(vid)),
                     estilo_epoca_madre: estilo,
