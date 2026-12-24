@@ -29,7 +29,7 @@ pub(crate) fn cargos(c: &politica::Cargos) -> pb::Cargos {
     pb::Cargos { gobernador_id: t(Gobernador), tesorero_id: t(Tesorero), general_id: t(General), maestro_obras_id: t(MaestroObras), maestro_caravanas_id: t(MaestroCaravanas) }
 }
 
-fn rect(r: &trazado::RectLocal) -> pb::RectLocal {
+pub(super) fn rect(r: &trazado::RectLocal) -> pb::RectLocal {
     pb::RectLocal { x: r.x, y: r.y, ancho: sin_signo(r.ancho), alto: sin_signo(r.alto) }
 }
 

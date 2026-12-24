@@ -30,7 +30,7 @@ Conquest tiene dos papeles:
    - El ejemplo que funciona es el servidor de batalla de mentira (`lanzador::mentira`, ejecutable `bronzeage-batalla-de-mentira`).
 5. **El token del jugador.** El proceso compara el token cuando un cliente se conecta. El motor nunca lo verifica.
 6. **Montar la batalla desde el ticket:**
-   - **Contexto:** asedio con el mapa de la plaza (`SettlementBattleSnapshot`), campo abierto, caravana, campamento de bandidos, saqueo de pueblo o avanzada y las cinco del orden público (punto 12). La caravana puede traer varias y nombra cada carro perdido como `"<caravana>:<posición>"`.
+   - **Contexto:** asedio, levantamiento y retoma con el mapa de la plaza (`SettlementBattleSnapshot`; desde el contrato 0.85.0 trae también las calles, el nivel, el estilo de época, la muralla sin levantar y el recorte del terreno), campo abierto, caravana, campamento de bandidos, saqueo de pueblo o avanzada y las cinco del orden público (punto 12). La caravana puede traer varias y nombra cada carro perdido como `"<caravana>:<posición>"`.
    - **Bandos:** participantes humanos y bots, y escuadras sin héroe (la guarnición, los bandidos y los carreteros).
    - **Terreno:** sale del artefacto del mundo, por su hash y el centro, con la altura del paquete de relieve ([`06_Contrato_de_Mundo.md`](06_Contrato_de_Mundo.md) §4 y §8).
    - **Reglas:** la duración máxima y las versiones de los catálogos.

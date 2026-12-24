@@ -368,6 +368,18 @@ fn sin_defensores_la_plaza_queda_tomada_sin_tirada() {
     assert_eq!(e.n.batallas().count(), 0);
 }
 
+fn comprobar_que_se_ve_como_la_visita(n: &Nucleo, b: &Batalla, plaza: u64) {
+    use contrato::v1::{battle_ticket::Mapa, EstadoEdificio};
+    let Some(Mapa::MapaAsentamiento(m)) = crate::proyeccion::batalla::ticket(n, b).mapa else { panic!("la batalla de una plaza lleva su ciudad") };
+    let a = crate::proyeccion::interior::asentamiento(n, plaza).unwrap();
+    assert!(m.trazado.as_ref().is_some_and(|t| t.radio_ul > 0 && !t.calles.is_empty()));
+    assert_eq!((m.trazado, m.nivel, m.estilo_epoca, m.centro), (a.trazado, a.nivel, a.estilo_epoca, a.posicion));
+    let de_la_visita: Vec<_> = a.edificios.iter().filter(|e| e.estado != EstadoEdificio::EdificioEnCola as i32).map(|e| (e.id.clone(), e.posicion, e.receta.clone(), e.buey, e.mejora.is_some())).collect();
+    for e in de_la_visita {
+        assert!(m.edificios.iter().any(|x| (x.edificio_id.clone(), x.posicion, x.receta.clone(), x.buey, x.mejorando) == e), "{e:?}");
+    }
+}
+
 #[test]
 fn con_unity_abre_la_convocatoria_reserva_la_plaza_y_si_se_agota_el_tiempo_gana_el_defensor() {
     let m = con_mundo!();
@@ -382,6 +394,7 @@ fn con_unity_abre_la_convocatoria_reserva_la_plaza_y_si_se_agota_el_tiempo_gana_
     assert_eq!(b.ticket.contexto, Contexto::Levantamiento { asentamiento: e.plaza as u32, nivel_plaza: nivel, gravedad: 4, campamentos: vec![1, 2, 3, 1], punto: posicion });
     assert_eq!((b.convocatoria_hasta, b.bloqueo.asentamiento, b.ticket.defensor.faccion, b.ticket.atacante.sin_heroe.len(), b.ticket.atacante.participantes.len(), b.iniciada_por), (Some(hora + 30_000), Some(e.plaza as u32), Some(1), 0, 0, 0));
     assert_eq!(b.ticket.defensor.sin_heroe.len(), 1, "la guarnición; el héroe se une él");
+    comprobar_que_se_ve_como_la_visita(&e.n, b, e.plaza);
     let av = e.hechos("orden.levantamiento_empieza");
     assert_eq!((av.len(), dato(&av[0], "batalla"), dato(&av[0], "empiezaEn"), av[0].facciones.clone()), (1, id as i64, hora + 30_000, vec![1]));
     assert_eq!(dato(&e.hechos("batalla.abierta")[0], "contexto"), 9);

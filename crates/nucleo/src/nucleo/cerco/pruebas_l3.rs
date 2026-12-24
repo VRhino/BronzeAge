@@ -3,6 +3,7 @@ use super::*;
 use crate::comando::rechazos::*;
 use crate::comando::ObjetivoAtaque;
 use crate::estado_cercos::{Brecha, Cita, PlazaCercada};
+use asentamiento::asentamiento::Ascenso;
 use asentamiento::recintos::Recinto;
 use asentamiento::Cargo;
 use base::{Instante, Punto, MS_POR_MINUTO};
@@ -138,6 +139,24 @@ fn con_muralla_el_asalto_dura_45_minutos() {
     let (_, batalla) = abrir_asalto(&mut e);
     assert_eq!(contexto(&e, batalla), (FaseDeAsalto::Unica, true));
     assert_eq!(e.n.batalla(batalla).unwrap().ticket.duracion_maxima, 45 * MIN);
+}
+
+#[test]
+fn la_plaza_del_asalto_congela_la_muralla_a_medias_y_el_ascenso_en_curso() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    preparar(&mut e);
+    amurallar(&mut e);
+    let (plaza, t) = (e.plaza, e.n.ahora());
+    let eco = &mut e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
+    let celdas = eco.recintos[0].celdas.clone();
+    eco.recintos[0].avance = 9;
+    eco.ascenso = Some(Ascenso { nivel_objetivo: 2, iniciado_en: t - 25 * HORA, completa_en: t + 75 * HORA });
+    let (_, batalla) = abrir_asalto(&mut e);
+    let p = e.n.batalla(batalla).unwrap().ticket.plaza.as_ref().unwrap();
+    assert_eq!((&p.recintos[0].celdas[..], &p.por_levantar[..]), celdas.split_at(10));
+    let ascenso = p.ascenso.as_ref().unwrap();
+    assert_eq!((ascenso.nivel_objetivo, ascenso.avance), (2, 250));
 }
 
 #[test]

@@ -153,8 +153,8 @@ fn la_ciudad_muestra_brechas_y_descanso_y_el_ticket_las_lleva() {
     assert_eq!(a.brechas[0].recinto_id, crate::proyeccion::ids::recinto(plaza, 2));
     assert_eq!(a.descanso_de_asalto, Some(pb::DescansoDeAsalto { hasta_ms: 70, peso: 3 }));
     let recinto = |id, brechas| combate::ciclo::RecintoCongelado { id, nivel: 1, celdas: vec![], brechas };
-    let p = combate::ciclo::PlazaCongelada { layout_version: 1, unidades_por_celda: 1, edificios: vec![], recintos: vec![recinto(1, vec![]), recinto(2, vec![(3, 4)])] };
-    let mapa = crate::proyeccion::batalla::mapa_de_plaza(plaza, &p);
+    let p = combate::ciclo::PlazaCongelada { layout_version: 1, unidades_por_celda: 1, edificios: vec![], recintos: vec![recinto(1, vec![]), recinto(2, vec![(3, 4)])], ..Default::default() };
+    let mapa = crate::proyeccion::batalla::mapa_de_plaza(plaza, &p, base::Punto::default(), None);
     assert_eq!(mapa.recintos.iter().map(|r| r.brechas.clone()).collect::<Vec<_>>(), [vec![], vec![pb::TramoDeBrecha { desde: 3, celdas: 4 }]]);
 }
 

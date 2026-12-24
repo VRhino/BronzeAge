@@ -12,7 +12,8 @@ use crate::estado_militar::Relacion;
 use ::mercenarios::Objetivo;
 use combate::botin::{repartir_botin, CarroDeColumna};
 use combate::caravana::Modalidad;
-use combate::ciclo::{bloqueos_de, uuid_de_batalla, Asignacion, BandoDeTicket, Batalla, Bloqueo, Bloqueos, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, Efecto, EscuadraEnBatalla, ErrorBatalla, EstructuraOcupable, FaseDeAsalto, Participante, PlazaCongelada, RecintoCongelado, SalidaBatalla, Ticket, Token};
+use asentamiento::recetas_unicas::receta_activa;
+use combate::ciclo::{bloqueos_de, uuid_de_batalla, AscensoCongelado, Asignacion, BandoDeTicket, Batalla, Bloqueo, Bloqueos, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, Efecto, EscuadraEnBatalla, ErrorBatalla, EstructuraOcupable, FaseDeAsalto, Participante, PlazaCongelada, RecintoCongelado, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
 use combate::resultado::Resultado as ResultadoDeBatalla;
 use combate::seleccion::{orden_de_entrada, Candidato};
@@ -529,7 +530,7 @@ impl Nucleo {
             atacante: BandoDeTicket::nuevo(None, vec![], vec![]),
             defensor: BandoDeTicket::nuevo(Some(faccion), vec![], guarnicion.collect()),
             bloqueo: Bloqueo { asentamiento: Some(plaza as u32), ..Default::default() },
-            plaza: Some(self.plaza_congelada(plaza)),
+            plaza: Some(self.plaza_congelada(t, plaza)),
         }
     }
 
@@ -558,7 +559,7 @@ impl Nucleo {
             atacante: self.bando_de_columna(columna, t),
             defensor: BandoDeTicket::nuevo(None, vec![], vec![]),
             bloqueo: Bloqueo { ejercitos: vec![columna], asentamiento: Some(plaza as u32), ..Default::default() },
-            plaza: Some(self.plaza_congelada(plaza)),
+            plaza: Some(self.plaza_congelada(t, plaza)),
         }
     }
 
@@ -579,23 +580,51 @@ impl Nucleo {
             atacante: BandoDeTicket::nuevo(Some(c.atacante), vec![], vec![]),
             defensor: BandoDeTicket::nuevo(Some(a.faccion), vec![], guarnicion.map(|s| escuadra_en_batalla(s, t)).collect()),
             bloqueo: Bloqueo { asentamiento: Some(plaza), cerco: Some(c.id), ..Default::default() },
-            plaza: Some(self.plaza_congelada(c.plaza)),
+            plaza: Some(self.plaza_congelada(t, c.plaza)),
         }
     }
 
-    fn plaza_congelada(&self, plaza: u64) -> PlazaCongelada {
+    fn plaza_congelada(&self, t: Instante, plaza: u64) -> PlazaCongelada {
         let a = &self.estado.asentamientos[&plaza];
+        let catalogo = &self.estado.reglas.economia.datos.catalogo;
         let celda = trazado::CELDA_UL;
-        let edificios = self.vista_ciudad(plaza).into_iter().flat_map(|v| v.piezas).filter_map(|p| {
+        let vista = self.vista_ciudad(plaza).expect("una plaza en batalla tiene ciudad");
+        let edificios = vista.piezas.iter().filter_map(|p| {
             let e = a.economia.edificio(p.id)?;
-            Some(EdificioCongelado { id: p.id, tipo: p.tipo.nombre().to_owned(), centro: p.centro, ancho: (p.rect.ancho / celda) as u32, alto: (p.rect.alto / celda) as u32, nivel_interno: e.nivel_interno, estado: e.estado, danado: e.danado })
+            Some(EdificioCongelado {
+                id: p.id,
+                tipo: p.tipo.nombre().to_owned(),
+                centro: p.centro,
+                ancho: (p.rect.ancho / celda) as u32,
+                alto: (p.rect.alto / celda) as u32,
+                nivel_interno: e.nivel_interno,
+                estado: e.estado,
+                danado: e.danado,
+                receta: receta_activa(catalogo, e).map(|r| r.nombre().to_owned()),
+                buey: e.buey,
+                mejorando: e.mejora.is_some(),
+            })
         });
         let brechas = self.brechas_abiertas(plaza);
         let recintos = self.recintos_en_pie(plaza).into_iter().map(|r| {
             let suyas = brechas.iter().filter(|b| b.recinto == r.id && (b.desde as usize) < r.celdas.len()).map(|b| (b.desde, b.celdas.min(u32::try_from(r.celdas.len()).expect("las celdas de un recinto caben en u32") - b.desde))).collect();
             RecintoCongelado { id: r.id, nivel: r.nivel, celdas: r.celdas, brechas: suyas }
         });
-        PlazaCongelada { layout_version: trazado::LAYOUT_VERSION, unidades_por_celda: celda as u32, edificios: edificios.collect(), recintos: recintos.collect() }
+        let ascenso = a.economia.ascenso.map(|x| AscensoCongelado { nivel_objetivo: x.nivel_objetivo, avance: u32::try_from(((t - x.iniciado_en) * 1_000 / (x.completa_en - x.iniciado_en).max(1)).clamp(0, 1_000)).unwrap_or(0) });
+        PlazaCongelada {
+            layout_version: trazado::LAYOUT_VERSION,
+            unidades_por_celda: celda as u32,
+            edificios: edificios.collect(),
+            recintos: recintos.collect(),
+            radio_ul: vista.radio_ul,
+            nivel: a.economia.nivel,
+            era: a.estilo.era,
+            grado: a.estilo.grado,
+            ascenso,
+            por_levantar: a.economia.recintos.iter().flat_map(|r| &r.celdas[r.levantadas()..]).copied().collect(),
+            calles: vista.calles,
+            caminos: vista.caminos,
+        }
     }
 
     fn defensor_de_dentro(&self, t: Instante, h: &HeroeNucleo, dentro: Ubicacion) -> Participante {

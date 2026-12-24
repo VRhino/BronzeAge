@@ -208,16 +208,21 @@ impl Nucleo {
     }
 
     pub(crate) fn lugar_de_batalla(&self, b: &Batalla) -> Option<(Punto, pb::RecorteDelLugar)> {
-        if !matches!(b.ticket.contexto, Contexto::CampoAbierto { .. } | Contexto::Caravana { .. } | Contexto::CampamentoBandidos { .. } | Contexto::SaqueoCaravana { .. }) {
+        let en_plaza = b.ticket.plaza.is_some();
+        if !en_plaza && !matches!(b.ticket.contexto, Contexto::CampoAbierto { .. } | Contexto::Caravana { .. } | Contexto::CampamentoBandidos { .. } | Contexto::SaqueoCaravana { .. }) {
             return None;
         }
         let mundo = self.geografia.as_ref()?.mundo();
         let relieve = mundo.relieve()?;
-        let lado_jugable = if Self::batalla_grande(b) { LADO_GRANDE } else { LADO_PEQUENA };
+        let lado_jugable = if en_plaza || Self::batalla_grande(b) { LADO_GRANDE } else { LADO_PEQUENA };
         let (lado_mundo, lado) = (metros_a_milesimas(lado_jugable), metros_a_milesimas(lado_jugable + 2 * ANILLO));
         let mut muestras = Muestras::de(relieve);
-        let centro = centro_en_tierra(&mut muestras, b.punto, lado_mundo);
-        let centro = apartar_de_rios(mundo.rios(), b.punto, centro, lado_mundo);
+        let centro = if en_plaza {
+            b.punto
+        } else {
+            let en_tierra = centro_en_tierra(&mut muestras, b.punto, lado_mundo);
+            apartar_de_rios(mundo.rios(), b.punto, en_tierra, lado_mundo)
+        };
 
         let paso = relieve.paso();
         let (x0, y0) = ((centro.x - lado / 2).div_euclid(paso), (centro.y - lado / 2).div_euclid(paso));
@@ -330,6 +335,22 @@ mod pruebas {
         let b = Batalla::abrir(cr, 1, 1, campamento.posicion, combate::ciclo::Ticket::nuevo(cr, contexto, nadie(), nadie()), Default::default(), 0);
         let (_, r) = n.lugar_de_batalla(&b).expect("con relieve hay recorte (2026-12-03)");
         assert_eq!(r.lado as i64, metros_a_milesimas(LADO_PEQUENA + 2 * ANILLO));
+    }
+
+    #[test]
+    fn el_recorte_de_una_plaza_es_el_grande_y_no_se_mueve_aunque_caiga_en_el_agua() {
+        let Some(n) = nucleo_del_mundo_real() else {
+            eprintln!("sin artefacto de mundo real: se omite");
+            return;
+        };
+        let vado = de_pb(n.geografia.as_ref().unwrap().mundo().rios().iter().flat_map(|r| r.vados.iter()).next().expect("un vado"));
+        let en_el_mar = Punto::new(0, 0);
+        for punto in [vado, en_el_mar] {
+            let mut b = batalla(&n, punto, 1);
+            b.ticket.plaza = Some(Default::default());
+            let (centro, r) = n.lugar_de_batalla(&b).expect("con relieve hay recorte");
+            assert_eq!((centro, r.lado as i64), (punto, metros_a_milesimas(LADO_GRANDE + 2 * ANILLO)));
+        }
     }
 
     #[test]

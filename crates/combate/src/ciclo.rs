@@ -9,7 +9,7 @@ use militar::heroe::Controlador;
 use militar::Tropa;
 use militar::{AsentamientoId, BatallaId, CampamentoId, CaravanaId, ColumnaId, EscuadraId, FaccionId, HeroeId};
 use std::collections::BTreeSet;
-use trazado::CeldaMuro;
+use trazado::{CeldaMuro, RectLocal};
 
 pub use crate::resultado::{Efectos, ErrorResultado, Resultado};
 
@@ -143,6 +143,9 @@ pub struct EdificioCongelado {
     pub nivel_interno: u8,
     pub estado: EstadoEdificio,
     pub danado: bool,
+    pub receta: Option<String>,
+    pub buey: bool,
+    pub mejorando: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -154,11 +157,25 @@ pub struct RecintoCongelado {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AscensoCongelado {
+    pub nivel_objetivo: u32,
+    pub avance: u32,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PlazaCongelada {
     pub layout_version: u32,
     pub unidades_por_celda: u32,
     pub edificios: Vec<EdificioCongelado>,
     pub recintos: Vec<RecintoCongelado>,
+    pub radio_ul: i32,
+    pub calles: Vec<RectLocal>,
+    pub caminos: Vec<RectLocal>,
+    pub nivel: u32,
+    pub era: u8,
+    pub grado: u8,
+    pub ascenso: Option<AscensoCongelado>,
+    pub por_levantar: Vec<CeldaMuro>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

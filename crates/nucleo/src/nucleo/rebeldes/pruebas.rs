@@ -790,7 +790,8 @@ fn retomar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_la
     assert_eq!(b.ticket.contexto, Contexto::Retoma { asentamiento: plaza as u32, nivel_plaza: 3, punto: p });
     assert_eq!((b.convocatoria_hasta, b.bloqueo.asentamiento, b.iniciada_por, b.ticket.atacante.faccion, b.ticket.defensor.faccion), (Some(t0 + 30_000), Some(plaza as u32), h, Some(1), None));
     assert_eq!((b.ticket.defensor.participantes.len(), b.ticket.defensor.sin_heroe.len()), (0, 0), "los rebeldes los compone el servidor de batalla");
-    assert!(b.ticket.plaza.is_some(), "el asalto se monta con las murallas de la plaza");
+    let mapa = crate::proyeccion::batalla::ticket(&e.n, b).mapa;
+    assert!(matches!(mapa, Some(contrato::v1::battle_ticket::Mapa::MapaAsentamiento(_))), "la retoma se juega en la ciudad, con sus murallas");
     let cr = &e.n.estado().reglas.economia.combate;
     assert_eq!((b.ticket.contexto.capacidad(cr), b.ticket.contexto.duracion(cr)), (cr.batalla.capacidad_asedio, cr.batalla.duracion_asedio));
     let av = e.hechos("orden.retoma_convocada");
