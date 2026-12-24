@@ -1,4 +1,4 @@
-use super::pruebas::{montar, mundo, Esc, ATACANTE, DEFENSOR, M};
+use super::pruebas::{montar, mundo, retocado, Esc, ATACANTE, DEFENSOR, M};
 use super::*;
 use crate::comando::rechazos;
 use crate::estado_cercos::Cita;
@@ -806,3 +806,50 @@ fn el_derecho_pasa_al_siguiente_perdedor_y_quedarsela_se_lo_quita_al_cerco_de_re
     assert_eq!(e.n.estado().cercos.plazas[&plaza].reconquista.map(|x| x.faccion), Some(ATACANTE));
 }
 
+
+#[test]
+fn el_asalto_a_una_ciudad_arrasada_abre_su_ticket_igual_tras_guardar_y_cargar() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let plaza = e.plaza;
+    de_nivel(&mut e, 3);
+    con_almacen(&mut e, plaza, Recurso::Madera, 5_000_000);
+    let id_cuartel = u32::try_from(e.ok("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo: Tipo::Barracon }).creadas[0]).unwrap();
+    e.n.avanzar_hasta(e.n.ahora() + 5 * DIA);
+    let trazo = e.n.presupuesto_de_recinto(plaza, 1).expect("la plaza se puede amurallar").trazo;
+    let avance = i32::try_from(trazo.celdas.len()).unwrap() - 1;
+    let muralla = Recinto { id: 1, nivel: 1, celdas: trazo.celdas, red_de_puertas: trazo.red_de_puertas, tras_pieza: trazo.tras_pieza, avance, mejora: None, siguiente_celda_en: None, comprometido_en: 0, completado_en: Some(0), arrasado: false };
+    let celdas: Vec<CeldaMuro> = muralla.celdas.clone();
+    e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.recintos = vec![muralla];
+    let (id, _) = ganado(&mut e, |_| {});
+    let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Arrasarla, None);
+    assert!(r.aceptada(), "{r:?}");
+    let eco = &e.n.estado().asentamientos[&plaza].economia;
+    assert!(eco.recintos[0].arrasado && eco.edificios.iter().any(|x| x.id == id_cuartel && x.arrasado));
+    e.n.estado.cercos.plazas.get_mut(&plaza).unwrap().arrasada_hasta = None;
+    let donde = e.n.estado().asentamientos[&plaza].posicion;
+    let columna = e.n.crear_ejercito(e.n.ahora(), "tim", ATACANTE, Punto::new(donde.x + 3_000, donde.y), 500, 100_000).unwrap();
+    let otro = e.n.ejercito(columna).unwrap().columna.lider;
+    let tropa = militar::Tropa::EspadachinesBronce;
+    let cantidad = e.n.estado().reglas.economia.militar.tropas.tropa(tropa).unidades;
+    e.ok("admin", Comando::DarEscuadra { heroe: otro, tropa, cantidad });
+    let casa = e.n.plazas_de(ATACANTE).next().unwrap().id;
+    e.n.estado.asentamientos.get_mut(&casa).unwrap().cargos.fijar(politica::Cargo::General, Some(otro));
+    e.n.estado.asentamientos.get_mut(&plaza).unwrap().protegida_hasta = None;
+    let (cargada, _dir) = retocado(m, &e.n, |_| {});
+    let abrir = |e: &mut Esc| {
+        let cerco = e.ok("admin", Comando::AbrirAsalto { heroe: otro, asentamiento: plaza }).creadas[0];
+        let batalla = e.n.cerco(cerco).unwrap().batalla.expect("la convocatoria ya está abierta");
+        (batalla, e.n.batalla(batalla).unwrap().ticket.clone())
+    };
+    let (batalla, ticket) = abrir(&mut e);
+    let p = ticket.plaza.as_ref().expect("el ticket lleva la plaza");
+    let en_pie: Vec<CeldaMuro> = p.recintos.iter().flat_map(|r| r.celdas.clone()).collect();
+    assert!(en_pie.len() < celdas.len(), "la muralla arrasada no está entera");
+    assert_eq!([en_pie, p.por_levantar.clone()].concat(), celdas);
+    assert!(p.edificios.iter().any(|x| x.id == id_cuartel && x.danado), "el cuartel arrasado va como dañado");
+    let vuelta = crate::Estado::deserializar(&e.n.estado().serializar(), &e.n.estado().reglas, m.0.hash()).unwrap();
+    assert_eq!(vuelta.batallas.batallas[&batalla].ticket, ticket);
+    e.n = cargada;
+    assert_eq!(abrir(&mut e).1.plaza, ticket.plaza, "la ciudad cargada de la foto abre la misma");
+}
