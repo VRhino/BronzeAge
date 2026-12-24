@@ -226,3 +226,144 @@ impl Nucleo {
         self.emitir_propio(t, "asentamiento.ocupacion_terminada", vec![plaza], vec![]);
     }
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::super::pueblos::pruebas::{alrededor, avanzada, ordenar};
+    use super::super::tomada::pruebas::dos_plazas;
+    use super::*;
+    use crate::nucleo::construccion::MotivoRuina;
+    use asentamiento::avanzadas::Estado as EstadoAvanzada;
+    use asentamiento::catalogo::Tipo;
+    use asentamiento::edificio::Fuente;
+    use combate::caravana::Zona;
+
+    fn mio(n: &Nucleo, id: u64, centro: Punto) -> Vec<Punto> {
+        alrededor(centro, 1_000, 100_000).filter(|&p| n.en_zona(id, p)).collect()
+    }
+
+    fn empujada(n: &mut Nucleo, plaza: u64) -> Punto {
+        let centro = n.estado.asentamientos[&plaza].posicion;
+        let antes = mio(n, plaza, centro);
+        let geo = n.geografia.clone().expect("mundo");
+        let donde = alrededor(centro, 15_000, 30_000).find(|&p| n.en_zona(plaza, p) && geo.es_tierra_firme(p)).expect("tierra propia");
+        n.estado.asentamientos.get_mut(&plaza).expect("existe").economia.avanzadas = vec![avanzada(9_001, donde, EstadoAvanzada::Operativa)];
+        n.rehacer_tierra();
+        *mio(n, plaza, centro).iter().find(|p| !antes.contains(p)).expect("la avanzada gana tierra")
+    }
+
+    #[test]
+    fn al_conquistar_la_provincia_entera_pasa_y_sus_obras_empujan_para_la_nueva() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.estado.asentamientos.get_mut(&b).expect("existe").faccion = 2;
+        n.rehacer_tierra();
+        let ganado = empujada(&mut n, b);
+        let centro = n.estado.asentamientos[&b].posicion;
+        let provincia = mio(&n, b, centro);
+        assert_eq!(n.faccion_del_suelo(&[ganado]), [Some(2)]);
+        assert_eq!(n.estado.asentamientos[&a].faccion, 1);
+        n.conquistar_plaza(n.ahora(), b, 1, 0, &[]);
+        assert!(n.faccion_del_suelo(&provincia).iter().all(|&f| f == Some(1)), "la provincia entera pasa");
+        assert_eq!(n.faccion_del_suelo(&[ganado]), [Some(1)], "y la avanzada empuja para la nueva");
+    }
+
+    #[test]
+    fn retomada_sin_que_nadie_construya_la_frontera_vuelve_a_donde_estaba() {
+        let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let ganado = empujada(&mut n, a);
+        let antes = n.lazos_zona(a);
+        n.quedar_tomada(n.ahora(), a);
+        n.cerrar_version(n.ahora(), false);
+        assert!(!n.en_zona(a, ganado) && n.lazos_zona(a) != antes, "tomada, se encoge");
+        n.retomar_plaza(n.ahora(), a);
+        n.cerrar_version(n.ahora(), false);
+        assert_eq!(n.lazos_zona(a), antes);
+        assert!(n.en_zona(a, ganado));
+    }
+
+    #[test]
+    fn en_ruinas_la_plaza_suelta_toda_su_provincia() {
+        let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let ganado = empujada(&mut n, a);
+        let centro = n.estado.asentamientos[&a].posicion;
+        let provincia = mio(&n, a, centro);
+        assert!(provincia.contains(&ganado));
+        n.arruinar(n.ahora(), a, MotivoRuina::Arrasada, None);
+        assert!(n.faccion_del_suelo(&provincia).iter().all(Option::is_none) && n.lazos_zona(a).is_empty());
+    }
+
+    #[test]
+    fn la_lenera_conserva_su_parcela_aunque_quede_fuera_de_la_tierra() {
+        let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let geo = n.geografia.clone().expect("mundo");
+        let centro = n.estado.asentamientos[&a].posicion;
+        for (pa, i) in geo.mapa.parcelas.iter().zip(0u32..) {
+            if pa.centro.dist(centro) <= 17_000 {
+                n.estado.parcelas_ocupadas.insert(i, u64::MAX);
+            }
+        }
+        assert_eq!(ordenar(&mut n, Comando::AnadirEdificio { asentamiento: a, tipo: Tipo::Lenera }), None);
+        let lenera = |n: &Nucleo| n.estado.asentamientos[&a].economia.edificios.iter().find(|e| e.tipo == Tipo::Lenera).and_then(|e| e.fuente);
+        let fuente = lenera(&n);
+        let Some(Fuente::Parcela(p)) = fuente else { panic!("la Leñera toma una parcela") };
+        n.estado.asentamientos.get_mut(&a).expect("existe").radio = 1_000;
+        n.rehacer_tierra();
+        assert!(!n.en_zona(a, geo.mapa.parcelas[p as usize].centro), "queda fuera");
+        n.avanzar_hasta(n.ahora() + 10 * base::MS_POR_MINUTO);
+        assert_eq!((lenera(&n), n.estado.parcelas_ocupadas.get(&p)), (fuente, Some(&a)));
+    }
+
+    #[test]
+    fn la_fertilidad_de_una_plaza_se_mide_hasta_donde_llega_su_tierra_y_no_su_radio() {
+        let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let geo = n.geografia.clone().expect("mundo");
+        let centro = n.estado.asentamientos[&a].posicion;
+        let medida = |n: &Nucleo, radio| geo.fertilidad_de_zona(centro, radio, &|p| n.en_zona(a, p));
+        let alcance = n.radio_que_cubre(a);
+        let otro = (1..=300).map(|u| u * 1_000).find(|&r| medida(&n, r) != medida(&n, alcance)).expect("un radio que mide distinto");
+        n.estado.asentamientos.get_mut(&a).expect("existe").radio = otro;
+        assert_eq!(n.fertilidad_de_zona(a), Some(medida(&n, alcance)));
+    }
+
+    #[test]
+    fn la_zona_de_un_asalto_es_la_de_la_tierra_que_empuja_la_avanzada() {
+        let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let centro = n.estado.asentamientos[&a].posicion;
+        let antes = mio(&n, a, centro);
+        let ganado = empujada(&mut n, a);
+        assert!(!antes.contains(&ganado));
+        assert_eq!((n.zona_en(ganado, Some(1)), n.zona_en(ganado, Some(2))), (Zona::DelDuenoOAliado, Zona::Ajena));
+    }
+
+    #[test]
+    fn una_caravana_que_cruza_tierra_ajena_lejos_de_su_ciudad_para_en_ella() {
+        let Some((mut n, _, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.estado.asentamientos.get_mut(&b).expect("existe").faccion = 2;
+        n.rehacer_tierra();
+        let centro = n.estado.asentamientos[&b].posicion;
+        n.estado.asentamientos.get_mut(&b).expect("existe").radio = 1_000;
+        let lejos: Vec<Punto> = alrededor(centro, 18_000, 18_000).filter(|&p| n.en_zona(b, p)).collect();
+        let cruza = lejos.into_iter().find_map(|p| {
+            let destino = Punto::new(2 * p.x - centro.x, 2 * p.y - centro.y);
+            let ruta = n.trazar_ruta(998, 999, p, destino, 1, 0)?;
+            ruta.paradas.iter().any(|x| u64::from(x.0) == b).then_some(())
+        });
+        assert!(cruza.is_some(), "una ruta que sale de su provincia para en la ciudad");
+    }
+
+    #[test]
+    fn la_plaza_reposta_a_la_columna_que_esta_en_su_tierra_y_no_solo_en_su_radio() {
+        let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let ganado = empujada(&mut n, a);
+        let e = n.crear_ejercito(n.ahora(), "r", 1, ganado, 500, 100_000).expect("columna");
+        let columna = &mut n.estado.ejercitos.get_mut(&e).expect("existe").columna;
+        (columna.tipo, columna.viveres.maximo) = (TipoColumna::Personal, Some(1_000_000_000));
+        let eco = &mut n.estado.asentamientos.get_mut(&a).expect("existe").economia;
+        eco.almacen.agregar(Recurso::Trigo, 100_000_000);
+        n.estado.asentamientos.get_mut(&a).expect("existe").radio = 1_000;
+        let antes = n.estado.ejercitos[&e].columna.viveres.valor_en(n.ahora());
+        n.repostar_en_la_zona(a, n.ahora());
+        assert!(n.estado.ejercitos[&e].columna.viveres.valor_en(n.ahora()) > antes);
+    }
+}
+

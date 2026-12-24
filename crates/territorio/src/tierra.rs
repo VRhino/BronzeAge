@@ -684,6 +684,11 @@ impl Tierra {
         perdida
     }
 
+    pub fn hay_tierra_a_menos_de(&self, p: Punto, d: Mil) -> bool {
+        let n = d / CELDA;
+        (-n..=n).flat_map(|i| (-n..=n).map(move |j| Punto::new(p.x + i * CELDA, p.y + j * CELDA))).any(|q| q.dist2(p) < i128::from(d).pow(2) && self.dueno_de(q).is_some())
+    }
+
     pub fn a_menos_de(&self, p: Punto, d: Mil) -> BTreeSet<u32> {
         let d2 = i128::from(d).pow(2);
         self.fichas.iter().flatten().filter(|f| f.piezas.iter().any(|q| q.pieza.pos.dist2(p) < d2)).map(|f| f.plaza.faccion).collect()

@@ -185,7 +185,8 @@ fn la_zona_solo_crece_con_edificios_hasta_el_techo_de_su_nivel() {
     assert_eq!(codigo(&n.aplicar_en(t, admin("n9", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 9 }))), rechazos::NIVEL_INVALIDO);
 }
 
-fn mejor_fertilidad(n: &Nucleo, id: u64, m: &Mundo, p: Punto, radio: i64) -> i64 {
+fn mejor_fertilidad(n: &Nucleo, id: u64, m: &Mundo, p: Punto) -> i64 {
+    let radio = n.lazos_zona(id).iter().flatten().map(|&v| v.dist(p)).max().expect("contorno");
     let en = |q: Punto| m.fertilidad_en(q.x, q.y);
     let muestras = (0..40).map(|i| {
         let (a, r) = (i as f64 / 40.0 * std::f64::consts::TAU, radio as f64 * (i % 5) as f64 / 5.0);
@@ -201,14 +202,14 @@ fn las_granjas_rinden_con_la_mejor_fertilidad_de_la_zona() {
     let p = sitio(&n, &m.0, 1, 60_000, 0, 1, false);
     let id = fundar_en(&mut n, 0, "a", 1, p);
     let f = n.fertilidad_de_zona(id).unwrap();
-    assert_eq!(f, mejor_fertilidad(&n, id, &m.0, p, 24_000));
+    assert_eq!(f, mejor_fertilidad(&n, id, &m.0, p));
     assert!(f >= m.0.fertilidad_en(p.x, p.y).unwrap() as i64 * 1_000_000 / 255);
     assert!((0..=1_000_000).contains(&f));
     assert!(n.aplicar_en(0, admin("n3", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 3 })).aceptada());
     edificios(&mut n, MIN, id, 20);
     let r = n.radio_zona(id).unwrap();
     assert!(r > 24_000);
-    assert_eq!(n.fertilidad_de_zona(id).unwrap(), mejor_fertilidad(&n, id, &m.0, p, r));
+    assert_eq!(n.fertilidad_de_zona(id).unwrap(), mejor_fertilidad(&n, id, &m.0, p));
     assert_eq!(n.fertilidad_de_zona(id + 1_000), None, "sin plaza no hay fertilidad");
 }
 

@@ -12,6 +12,7 @@ use combate::bandidos::{campamentos_que_tocan, cuantos_crear_en_el_anillo, falta
 use combate::ciclo::{Batalla, ClaseCaravana, Contexto};
 use combate::resolucion::{Bando, Lado};
 use super::combates::caidos;
+use crate::proyeccion::vista::{Mirada, Perspectiva};
 use asentamiento::orden::Robo;
 use asentamiento::Recurso;
 use comercio::caravana::Caravana;
@@ -122,18 +123,23 @@ impl Nucleo {
         }
     }
 
-    pub(super) fn bandidos_de_plaza_arruinada(&mut self, plaza: u64, t: Instante) {
-        let suyos: Vec<(u64, Punto)> = self
+    fn punto_si_lo_ve(&self, faccion: u32, p: Punto) -> Option<Punto> {
+        Mirada::de(self, Perspectiva::Faccion(faccion)).ve(p).then_some(p)
+    }
+
+    pub(super) fn bandidos_de_plaza_arruinada(&mut self, plaza: u64, faccion: u32, t: Instante) {
+        let suyos: Vec<(u64, Punto, OrigenBandidos)> = self
             .estado
             .combate
             .bandidos
             .values()
             .filter(|b| matches!(b.origen, OrigenBandidos::Plaza(p) | OrigenBandidos::Fundacional(p) | OrigenBandidos::Descontento(p) if p == plaza))
-            .map(|b| (b.id, b.posicion))
+            .map(|b| (b.id, b.posicion, b.origen))
             .collect();
-        for (id, punto) in suyos {
+        for (id, punto, origen) in suyos {
+            let punto = if let OrigenBandidos::Descontento(_) = origen { self.punto_si_lo_ve(faccion, punto) } else { Some(punto) };
             let datos = vec![("campamento", id as i64), ("asentamientoArruinado", plaza as i64)];
-            self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto: Some(punto), ..EventoNucleo::nuevo("bandidos.campamento_disperso", t, datos) });
+            self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto, ..EventoNucleo::nuevo("bandidos.campamento_disperso", t, datos) });
             self.estado.combate.bandidos.remove(&id);
             self.tr.tocar(Clase::Bandidos, id);
             self.estado.generaciones.subir(entidad_bandidos(id));
@@ -236,7 +242,7 @@ impl Nucleo {
         candidatos.sort_by_key(|&(d, i, _)| (d, i));
         let margen = self.estado.reglas.economia.combate.bandidos.margen_zona_plaza;
         let ocupados: BTreeSet<u32> = self.estado.combate.bandidos.values().filter_map(|b| b.bosque).collect();
-        candidatos.into_iter().find(|&(_, i, centro)| !ocupados.contains(&i) && !self.hay_bandidos_cerca(centro) && !self.en_proteccion_de_avanzada(centro) && !self.estado.asentamientos.values().any(|a| a.posicion.dist(centro) < a.radio + margen)).map(|(_, i, c)| (i, c))
+        candidatos.into_iter().find(|&(_, i, centro)| !ocupados.contains(&i) && !self.hay_bandidos_cerca(centro) && !self.en_proteccion_de_avanzada(centro) && !self.tierra.hay_tierra_a_menos_de(centro, margen)).map(|(_, i, c)| (i, c))
     }
 
     pub(super) fn bandidos_de_la_plaza(&mut self, plaza: u64, t: Instante) {
@@ -330,17 +336,23 @@ impl Nucleo {
     // shortcut: no mira la distancia a pueblos ni aldeas ni nodos, añadirla cuando el autor dé la cifra.
     fn sitio_de_descontento(&mut self, plaza: u64) -> Option<Punto> {
         let a = &self.estado.asentamientos[&plaza];
-        let (centro, radio, u) = (a.posicion, a.radio, self.estado.reglas.economia.datos.orden.ubicacion);
-        let cerca = |p: Punto| p.dist(centro) <= radio + u.camino_max;
+        let (centro, u) = (a.posicion, self.estado.reglas.economia.datos.orden.ubicacion);
+        let (alcance, borde) = (self.radio_que_cubre(plaza), self.tierra.contorno(plaza));
+        let vertices = borde.iter().map(Vec::len).sum::<usize>() as u64;
+        if vertices == 0 {
+            return None;
+        }
+        let cerca = |p: Punto| p.dist(centro) <= alcance + u.camino_max;
         let de_la_red = self.estado.comercio.red.aristas().map(|&((x1, y1), (x2, y2))| (Punto::new(x1 * 1000, y1 * 1000), Punto::new(x2 * 1000, y2 * 1000)));
         let de_acarreo = a.economia.pueblos.iter().filter_map(|p| self.estado.comercio.rutas_acarreo.get(&p.id)).flat_map(|r| r.trazado.puntos.windows(2).map(|w| (w[0], w[1])));
         let tramos: Vec<(Punto, Punto)> = de_la_red.chain(de_acarreo).filter(|&(p, q)| p != q && (cerca(p) || cerca(q))).collect();
         for _ in 0..u.intentos {
             let rng = &mut self.estado.rng;
             let punto = if tramos.is_empty() {
-                let (cos, sen) = trazado::cos_sen_1000(rng.por_debajo(360) as i32);
-                let distancia = radio - u.corona + rng.por_debajo(u.corona as u64 + 1) as i64;
-                Punto::new(centro.x + distancia * cos as i64 / 1000, centro.y + distancia * sen as i64 / 1000)
+                let v = *borde.iter().flatten().nth(rng.por_debajo(vertices) as usize).expect("hay vértices");
+                let hacia = rng.por_debajo(u.corona as u64 + 1) as i64;
+                let largo = v.dist(centro).max(1);
+                Punto::new(v.x + (centro.x - v.x) * hacia / largo, v.y + (centro.y - v.y) * hacia / largo)
             } else {
                 let (p, q) = tramos[rng.por_debajo(tramos.len() as u64) as usize];
                 let (a_lo_largo, lado, distancia) = (rng.por_debajo(1001) as i64, 2 * rng.por_debajo(2) as i64 - 1, u.camino_min + rng.por_debajo((u.camino_max - u.camino_min + 1) as u64) as i64);
@@ -399,8 +411,8 @@ impl Nucleo {
     }
 
     fn dispersar_descontento(&mut self, plaza: u64, id: u64, t: Instante) {
-        let punto = self.estado.combate.bandidos[&id].posicion;
-        self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto: Some(punto), ..EventoNucleo::nuevo("bandidos.campamento_disperso", t, vec![("campamento", id as i64)]) });
+        let punto = self.punto_si_lo_ve(self.estado.asentamientos[&plaza].faccion, self.estado.combate.bandidos[&id].posicion);
+        self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto, ..EventoNucleo::nuevo("bandidos.campamento_disperso", t, vec![("campamento", id as i64)]) });
         self.destruir_bandidos(id, t);
     }
 
@@ -459,8 +471,12 @@ impl Nucleo {
 
     fn aparecio(&mut self, id: u64, t: Instante, plazas: Vec<u64>) {
         let b = &self.estado.combate.bandidos[&id];
-        let (punto, nivel) = (b.posicion, b.nivel);
-        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed("bandidos.campamento_aparece"), en: t, ejercitos: vec![], asentamientos: plazas, punto: Some(punto), datos: vec![("campamento", id as i64), ("nivel", nivel as i64)], ..Default::default() });
+        let (origen, posicion, nivel) = (b.origen, b.posicion, b.nivel);
+        let punto = match origen {
+            OrigenBandidos::Descontento(p) => self.estado.asentamientos.get(&p).and_then(|a| self.punto_si_lo_ve(a.faccion, posicion)),
+            _ => Some(posicion),
+        };
+        self.tr.emitir(&self.estado, EventoNucleo { codigo: Cow::Borrowed("bandidos.campamento_aparece"), en: t, ejercitos: vec![], asentamientos: plazas, punto, datos: vec![("campamento", id as i64), ("nivel", nivel as i64)], ..Default::default() });
     }
 
     pub(super) fn programar_acosos(&mut self, entidad: u64, plan: &Plan, entradas: Entradas) {
@@ -833,6 +849,8 @@ impl Nucleo {
 #[cfg(test)]
 mod pruebas {
     use super::*;
+    use super::super::pueblos::pruebas::alrededor;
+    use super::super::tomada::pruebas::dos_plazas;
     use crate::{Ajustes, Arranque, Reglas};
     use asentamiento::avanzadas::{Avanzada, Estado, Etapa};
     use asentamiento::orden::Incidente;
@@ -855,5 +873,45 @@ mod pruebas {
         }
         n.estado.combate.huerfanas.get_mut(&1).unwrap().incidente = Some(Incidente::Ocupacion { desde: 0, gravedad: 1, nivel_plaza: 2 });
         assert!(presa(&n, donde) && n.colocar_bandidos(0, donde, 1).is_ok(), "ocupada por los rebeldes no protege");
+    }
+
+    #[test]
+    fn los_bandidos_de_fuera_nacen_lejos_de_la_tierra_de_una_ciudad_y_no_de_su_radio() {
+        let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let centro = n.estado.asentamientos[&a].posicion;
+        n.estado.asentamientos.get_mut(&a).expect("existe").radio = 1_000;
+        n.estado.combate.bandidos.clear();
+        let margen = n.estado.reglas.economia.combate.bandidos.margen_zona_plaza;
+        let (_, bosque) = n.bosque_libre_mas_cercano(centro).expect("hay bosques");
+        assert!(alrededor(bosque, 0, margen - 1_000).all(|p| !n.en_zona(a, p)), "a {} de la ciudad", bosque.dist(centro));
+    }
+
+    #[test]
+    fn el_descontento_encuentra_sitio_aunque_la_provincia_no_llegue_a_su_radio() {
+        let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.estado.combate.bandidos.clear();
+        n.estado.asentamientos.get_mut(&a).expect("existe").radio = 200_000;
+        let p = n.sitio_de_descontento(a).expect("hay sitio");
+        assert!(n.en_zona(a, p));
+    }
+
+    #[test]
+    fn el_campamento_de_descontento_solo_dice_donde_esta_si_la_duena_lo_ve() {
+        let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let centro = n.estado.asentamientos[&a].posicion;
+        for (distancia, se_ve) in [(10_000, true), (90_000, false)] {
+            let donde = alrededor(centro, distancia, distancia).find(|&p| Mirada::de(&n, Perspectiva::Faccion(1)).ve(p) == se_ve).expect("sitio");
+            n.tr.eventos.clear();
+            let id = n.poner_bandidos(donde, 1, OrigenBandidos::Descontento(a), None, 0);
+            n.aparecio(id, 0, vec![a]);
+            n.dispersar_descontento(a, id, 0);
+            let puntos: Vec<_> = n.tr.eventos.iter().map(|e| e.punto).collect();
+            assert_eq!(puntos, [se_ve.then_some(donde); 2], "{distancia}");
+            n.tr.eventos.clear();
+            n.estado.combate.bandidos.clear();
+            n.poner_bandidos(donde, 1, OrigenBandidos::Descontento(a), None, 0);
+            n.bandidos_de_plaza_arruinada(a, 1, 0);
+            assert_eq!(n.tr.eventos.iter().map(|e| e.punto).collect::<Vec<_>>(), [se_ve.then_some(donde)], "{distancia}");
+        }
     }
 }
