@@ -905,6 +905,7 @@ mod pruebas {
             valor_guarnicion: 0,
             campamentos: 0,
             cupo_para_recuperar: true,
+            batalla_abierta: false,
             importado_24h: &|_| 0,
         }
     }

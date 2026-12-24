@@ -335,7 +335,7 @@ message EncargoDeTablon {
   ObjetivoDeEncargo objetivo = 2;
   sint64 cantidad = 3;                   // por persona
   uint32 puestos = 4;
-  int64 hasta_ms = 5;
+  int64 hasta_ms = 5;                    // abierto, cuándo vence; cerrado, hasta cuándo se cobra lo cumplido
   PagaDeEncargo paga = 6;                // por persona
   string texto = 7;
   optional string autor_id = 8;          // ausente: lo colgó la ciudad sola

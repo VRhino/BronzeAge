@@ -12,6 +12,7 @@ use militar::catalogo::Tropa;
 use militar::columna::Politica;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
+use nucleo::OrigenBandidos;
 use nucleo::estado_encargos::{DuenoEncargo, ObjetivoEncargo, Paga};
 use nucleo::memoria::Sitio;
 use nucleo::proyeccion::{ids, interior, propios};
@@ -439,16 +440,18 @@ fn hoy_no_se_cobran_mas_de_cinco_medallas_de_heroe_del_tablon_y_manana_si() {
 }
 
 #[test]
-fn el_cupo_del_dia_es_del_nivel_de_la_ciudad_y_no_vuelve_al_retirar() {
+fn el_cupo_del_dia_es_del_nivel_de_la_ciudad_y_vuelve_al_retirar_el_mismo_dia() {
     let m = con_mundo!();
     let mut e = Esc::nuevo(m);
     let (a, gob) = (e.a, e.gob);
     assert_eq!(e.tablon().cupo.unwrap().medallas_heroe, 10, "nivel 1");
     let k = e.colgar(gob, Cuelga { paga: paga(0, 5), ..en(a, piedra(a), UNIDAD, 2) });
     assert_eq!(e.tablon().cupo.unwrap().medallas_heroe, 0);
-    e.manda(gob, Comando::RetirarEncargo { heroe: gob, encargo: k });
     let otro = Cuelga { paga: paga(0, 1), ..en(a, piedra(a), UNIDAD, 1) };
     assert_eq!(e.no(gob, otro.clone().de(gob)), rechazos::ENCARGO_SIN_CUPO);
+    e.manda(gob, Comando::RetirarEncargo { heroe: gob, encargo: k });
+    assert_eq!(e.tablon().cupo.unwrap().medallas_heroe, 10);
+    e.colgar(gob, Cuelga { paga: paga(0, 5), ..en(a, piedra(a), UNIDAD, 2) });
     let planos_3 = Cuelga { paga: Paga { planos_3: 1, ..Default::default() }, ..en(a, piedra(a), UNIDAD, 1) };
     assert_eq!(e.no(gob, planos_3.de(gob)), rechazos::ENCARGO_SIN_CUPO);
     e.avanzar(DIA);
@@ -475,22 +478,125 @@ fn el_gobernador_premia_el_encargo_de_otro_cargo_con_cargo_al_cupo() {
 }
 
 #[test]
-fn al_vencer_vuelve_lo_que_no_se_cobro_y_ya_no_se_puede_cobrar() {
+fn al_vencer_vuelve_lo_no_cumplido_y_lo_cumplido_se_cobra_siete_dias_mas() {
     let m = con_mundo!();
     let mut e = Esc::nuevo(m);
-    let (a, gob, ana, bea) = (e.a, e.gob, e.vecino("ana"), e.vecino("bea"));
-    let k = e.colgar(gob, Cuelga { paga: paga(100, 0), ..en(a, piedra(a), 10 * UNIDAD, 3) });
-    e.aceptar(ana, k);
-    e.aceptar(bea, k);
-    for h in [ana, bea] {
+    let (a, gob) = (e.a, e.gob);
+    let (n, dir) = mc::retocado(m, &e.n, |s| s.asentamientos.get_mut(&a).unwrap().economia.sin_cobro_hasta = 30 * DIA);
+    e.n = n;
+    e.dirs.push(dir);
+    let [ana, bea, cai] = [e.vecino("ana"), e.vecino("bea"), e.vecino("cai")];
+    let k = e.colgar(gob, Cuelga { paga: paga(100, 0), ..en(a, piedra(a), 10 * UNIDAD, 4) });
+    for h in [ana, bea, cai] {
+        e.aceptar(h, k);
         e.dar_carga(h, Piedra, 10 * UNIDAD);
         e.dejar_en_plaza(h, a, Piedra, 10 * UNIDAD);
     }
     e.manda(ana, Comando::CobrarEncargo { heroe: ana, encargo: k });
-    assert_eq!(e.fondo(a), 9_700);
+    assert_eq!(e.fondo(a), 9_600);
     e.avanzar(DIA);
-    assert_eq!(e.fondo(a), 9_900, "el puesto libre y el de quien no cobró");
-    assert_eq!(e.no(bea, Comando::CobrarEncargo { heroe: bea, encargo: k }), rechazos::ENCARGO_DESCONOCIDO);
+    assert_eq!(e.fondo(a), 9_700, "solo el puesto libre");
+    assert!(!e.abierto(k));
+    let visto = e.tablon().encargos.into_iter().find(|x| x.id == ids::encargo(k)).expect("sigue para cobrar");
+    assert_eq!((visto.cerrado, visto.hasta_ms), (true, e.n.ahora() + 7 * DIA), "hasta cuándo se cobra");
+    e.avanzar(7 * DIA - MS_POR_MINUTO);
+    e.manda(bea, Comando::CobrarEncargo { heroe: bea, encargo: k });
+    e.avanzar(MS_POR_MINUTO);
+    assert_eq!(e.fondo(a), 9_800, "vuelve lo de quien no cobró");
+    assert_eq!(e.no(cai, Comando::CobrarEncargo { heroe: cai, encargo: k }), rechazos::ENCARGO_DESCONOCIDO);
+}
+
+#[test]
+fn solo_el_gobernador_promete_medallas_y_planos() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob, obras) = (e.a, e.gob, e.vecino("obras"));
+    e.cargo(Cargo::MaestroObras, obras);
+    for premio in [paga(0, 1), Paga { medallas_unidad: 1, ..Default::default() }, Paga { planos_2: 1, ..Default::default() }] {
+        let c = Cuelga { paga: premio, ..en(a, piedra(a), UNIDAD, 1) };
+        assert_eq!(e.no(obras, c.de(obras)), rechazos::ENCARGO_SIN_CUPO);
+    }
+    let k = e.colgar(obras, Cuelga { paga: paga(100, 0), ..en(a, piedra(a), UNIDAD, 1) });
+    e.manda(gob, Comando::PremiarEncargo { heroe: gob, encargo: k, premio: paga(0, 2) });
+    let puesta = e.tablon().encargos[0].paga.unwrap();
+    assert_eq!((puesta.monedas, puesta.medallas_heroe), (100, 2));
+    e.manda(gob, Comando::RetirarEncargo { heroe: gob, encargo: k });
+    assert_eq!(e.tablon().cupo.unwrap().medallas_heroe, 10, "lo premiado también vuelve");
+}
+
+#[test]
+fn retirar_al_dia_siguiente_devuelve_los_planos_de_la_semana_y_no_las_medallas() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob) = (e.a, e.gob);
+    let k = e.colgar(gob, Cuelga { plazo: 3 * DIA, paga: Paga { medallas_heroe: 2, planos_2: 1, ..Default::default() }, ..en(a, piedra(a), UNIDAD, 1) });
+    e.avanzar(DIA);
+    e.colgar(gob, Cuelga { paga: paga(0, 3), ..en(a, piedra(a), UNIDAD, 1) });
+    e.manda(gob, Comando::RetirarEncargo { heroe: gob, encargo: k });
+    let cupo = e.tablon().cupo.unwrap();
+    assert_eq!((cupo.medallas_heroe, cupo.planos_2), (7, 2));
+}
+
+#[test]
+fn con_la_mochila_llena_no_se_cobra_nada() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob, ana) = (e.a, e.gob, e.vecino("ana"));
+    let k = e.colgar(gob, Cuelga { paga: paga(100, 1), ..en(a, piedra(a), UNIDAD, 1) });
+    e.aceptar(ana, k);
+    e.dar_carga(ana, Piedra, UNIDAD);
+    e.dejar_en_plaza(ana, a, Piedra, UNIDAD);
+    let (n, dir) = mc::retocado(m, &e.n, |s| {
+        let h = &mut s.militar.heroes.get_mut(&ana).unwrap().heroe;
+        (h.mochila.casillas, h.mochila.capacidad) = (Default::default(), 0);
+        (h.almacen_objetos.casillas, h.almacen_objetos.capacidad) = (Default::default(), 0);
+    });
+    e.n = n;
+    e.dirs.push(dir);
+    let (bolsa, fondo) = (e.monedas(ana), e.fondo(a));
+    assert_eq!(e.no(ana, Comando::CobrarEncargo { heroe: ana, encargo: k }), rechazos::MOCHILA_LLENA);
+    assert_eq!((e.monedas(ana), e.fondo(a), e.n.estado().encargos.encargos[&k].aceptaciones[&ana].cobrada), (bolsa, fondo, false));
+    assert_eq!(propios::heroe(&e.n, e.n.heroe(ana).unwrap()).medallas_de_encargos_hoy, 0);
+}
+
+#[test]
+fn un_objetivo_que_la_faccion_no_conoce_se_rechaza_como_uno_que_no_existe() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob) = (e.a, e.gob);
+    let (b, _) = e.fundar(m, "rival", 2);
+    e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
+    let p = e.n.estado().asentamientos[&a].posicion;
+    let lejos = Punto::new(p.x + 400_000, p.y + 400_000);
+    let oculto = e.ok("admin", Comando::ColocarBandidos { posicion: lejos, nivel: 1 }).creadas[0];
+    let t = e.n.ahora();
+    let columna = e.n.crear_ejercito(t, "lejano", 2, Punto::new(p.x - 400_000, p.y - 400_000), 500, 100_000).unwrap();
+    let plaza = |x| ObjetivoEncargo::Ataque { objetivo: nucleo::ObjetivoAtaque::Asentamiento(x) };
+    let ejercito = |x| ObjetivoEncargo::Ataque { objetivo: nucleo::ObjetivoAtaque::Ejercito(x) };
+    let limpieza = |campamento| ObjetivoEncargo::Limpieza { campamento };
+    let cuenta = e.cuenta_de(gob);
+    let resultado = |e: &mut Esc, o| e.ord(&cuenta, en(a, o, 1, 1).de(gob)).resultado;
+    for (existe, no_existe) in [(limpieza(oculto), limpieza(999_999)), (ejercito(columna), ejercito(999_999)), (plaza(b), plaza(999_999))] {
+        let de_lo_oculto = resultado(&mut e, existe);
+        assert!(matches!(de_lo_oculto, Resultado::Rechazada { codigo, .. } if codigo == rechazos::ENCARGO_OBJETIVO_INVALIDO), "{existe:?}: {de_lo_oculto:?}");
+        assert_eq!(de_lo_oculto, resultado(&mut e, no_existe), "{existe:?}");
+    }
+
+    let cerca = e.ok("admin", Comando::ColocarBandidos { posicion: Punto::new(p.x + 20_000, p.y), nivel: 1 }).creadas[0];
+    e.colgar(gob, en(a, limpieza(cerca), 1, 1));
+
+    let (n, dir) = mc::retocado(m, &e.n, |s| s.combate.bandidos.get_mut(&oculto).unwrap().origen = OrigenBandidos::Descontento(a));
+    e.n = n;
+    e.dirs.push(dir);
+    e.colgar(gob, en(a, limpieza(oculto), 1, 1));
+
+    let suya = e.n.estado().asentamientos[&b].posicion;
+    let t = e.n.ahora();
+    let ojeador = e.n.crear_ejercito(t, "ojeador", 1, Punto::new(suya.x + 3_000, suya.y), 500, 100_000).unwrap();
+    let lider = e.n.ejercito(ojeador).unwrap().columna.lider;
+    e.ok("admin", Comando::DarSuministro { ejercito: ojeador, recurso: Trigo, cantidad: 100 * UNIDAD });
+    e.llevar(lider, ojeador, a);
+    e.colgar(gob, en(a, plaza(b), 1, 1));
 }
 
 #[test]
@@ -500,6 +606,9 @@ fn si_el_objetivo_desaparece_el_encargo_se_cierra_y_lo_cumplido_se_cobra() {
     let (a, gob, ana, bea) = (e.a, e.gob, e.vecino("ana"), e.vecino("bea"));
     let (b, _) = e.fundar(m, "rival", 2);
     e.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Guerra) });
+    let suya = e.n.estado().asentamientos[&b].posicion;
+    let t = e.n.ahora();
+    e.n.crear_ejercito(t, "ojeador", 1, Punto::new(suya.x + 3_000, suya.y), 500, 100_000).unwrap();
     let ataque = ObjetivoEncargo::Ataque { objetivo: nucleo::ObjetivoAtaque::Asentamiento(b) };
     let k = e.colgar(gob, Cuelga { paga: paga(100, 0), ..en(a, ataque, 1, 2) });
     e.aceptar(ana, k);

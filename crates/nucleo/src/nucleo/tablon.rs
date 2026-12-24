@@ -2,6 +2,10 @@ use super::*;
 use crate::proyeccion::vista::{Mirada, Perspectiva};
 use militar::escuadra::Contenedor;
 use crate::comando::ObjetivoAtaque;
+use crate::estado_combate::OrigenBandidos;
+use contrato::v1::TipoEntidad;
+use objetos::{entregar, Destino, Pieza};
+use vision::Rect;
 use crate::estado::{entidad_encargo, entidad_encargo_automatico, Dato, DIA, PRIO_ENCARGO};
 use crate::estado_encargos::{Aceptacion, Cupo, DiaDeHeroe, DuenoEncargo, EncargoDeTablon, ObjetivoEncargo, Paga};
 use crate::memoria::Sitio;
@@ -96,6 +100,32 @@ impl Nucleo {
         }
     }
 
+    fn conocido(&self, e: &EncargoDeTablon) -> bool {
+        let mirada = || Mirada::de(self, Perspectiva::Faccion(e.faccion));
+        let sitio = |s: Sitio, p: Option<Punto>| {
+            let m = mirada();
+            p.is_some_and(|p| m.ve(p)) || m.recuerda(s)
+        };
+        let avistado = |tipo: TipoEntidad, id: u64| {
+            let todo = Rect { min: Punto::new(Mil::MIN, Mil::MIN), max: Punto::new(Mil::MAX, Mil::MAX) };
+            mirada().contenido(None, todo, &Default::default()).iter().any(|v| v.clave == (tipo as i32, id))
+        };
+        match e.objetivo {
+            ObjetivoEncargo::Limpieza { campamento } => self.estado.combate.bandidos.get(&campamento).is_some_and(|c| {
+                matches!((c.origen, e.dueno), (OrigenBandidos::Descontento(p), DuenoEncargo::Ciudad(x)) if p == x) || mirada().ve(c.posicion)
+            }),
+            ObjetivoEncargo::Ataque { objetivo } => match objetivo {
+                ObjetivoAtaque::Asentamiento(x) => sitio(Sitio::Plaza(x), self.estado.asentamientos.get(&x).map(|a| a.posicion)),
+                ObjetivoAtaque::Pueblo(x) => sitio(Sitio::Pueblo(x), self.pueblo(x).and_then(|(_, p)| self.posicion_del_pueblo(p))),
+                ObjetivoAtaque::Avanzada(x) => sitio(Sitio::Avanzada(x), self.avanzada(x).map(|(_, a)| a.posicion)),
+                ObjetivoAtaque::Ejercito(x) => avistado(TipoEntidad::Ejercito, x),
+                ObjetivoAtaque::Caravana(x) => avistado(TipoEntidad::Caravana, x),
+                ObjetivoAtaque::Campamento(_) | ObjetivoAtaque::Cerco(_) => false,
+            },
+            _ => true,
+        }
+    }
+
     fn elegible(&self, e: &EncargoDeTablon, heroe: u64) -> bool {
         !self.es_marcado(heroe)
             && match e.dueno {
@@ -119,15 +149,7 @@ impl Nucleo {
     }
 
     fn cupo_de(&self, plaza: u64, t: Instante) -> Cupo {
-        let dia = t.div_euclid(DIA);
-        let mut c = self.estado.encargos.cupos.get(&plaza).copied().unwrap_or_default();
-        if c.dia != dia {
-            (c.dia, c.heroe, c.unidad) = (dia, 0, 0);
-        }
-        if c.semana != dia.div_euclid(7) {
-            (c.semana, c.planos_2, c.planos_3) = (dia.div_euclid(7), 0, 0);
-        }
-        c
+        self.estado.encargos.cupos.get(&plaza).copied().unwrap_or_default().en(t.div_euclid(DIA))
     }
 
     fn cupo_del_nivel(&self, plaza: u64) -> [u32; 4] {
@@ -146,7 +168,7 @@ impl Nucleo {
         [fila[0].saturating_sub(c.heroe), fila[1].saturating_sub(c.unidad), fila[2].saturating_sub(c.planos_2), fila[3].saturating_sub(c.planos_3)]
     }
 
-    fn gastar_cupo(&mut self, t: Instante, plaza: u64, por_persona: Paga, personas: u32) -> Result<(), Respuesta> {
+    fn gastar_cupo(&mut self, t: Instante, plaza: u64, por_persona: Paga, personas: u32) -> Result<Cupo, Respuesta> {
         let libre = self.cupo_restante(plaza, t);
         let pide = [por_persona.medallas_heroe, por_persona.medallas_unidad, por_persona.planos_2, por_persona.planos_3];
         let total = |i: usize| pide[i].checked_mul(personas).filter(|&n| n <= libre[i]);
@@ -161,7 +183,30 @@ impl Nucleo {
         if [h, u, p2, p3] != [0; 4] {
             self.estado.encargos.cupos.insert(plaza, c);
         }
-        Ok(())
+        Ok(Cupo { heroe: h, unidad: u, planos_2: p2, planos_3: p3, ..c })
+    }
+
+    fn apuntar_prometido(&mut self, id: u64, gasto: Cupo) {
+        if [gasto.heroe, gasto.unidad, gasto.planos_2, gasto.planos_3] == [0; 4] {
+            return;
+        }
+        let p = self.estado.encargos.prometido.entry(id).or_default();
+        *p = p.en(gasto.dia);
+        p.heroe += gasto.heroe;
+        p.unidad += gasto.unidad;
+        p.planos_2 += gasto.planos_2;
+        p.planos_3 += gasto.planos_3;
+    }
+
+    fn devolver_cupo(&mut self, t: Instante, plaza: u64, id: u64) {
+        let Some(p) = self.estado.encargos.prometido.get(&id) else { return };
+        let p = p.en(t.div_euclid(DIA));
+        let mut c = self.cupo_de(plaza, t);
+        c.heroe -= p.heroe;
+        c.unidad -= p.unidad;
+        c.planos_2 -= p.planos_2;
+        c.planos_3 -= p.planos_3;
+        self.estado.encargos.cupos.insert(plaza, c);
     }
 
     fn tocar_encargo(&mut self, dueno: DuenoEncargo, pagadora: u64) {
@@ -233,7 +278,7 @@ impl Nucleo {
         self.exigir_texto_de_jugador(texto, "el texto del encargo", maximo, rechazos::ENCARGO_TEXTO_LARGO, rechazos::ENCARGO_TEXTO_CONTROL)?;
         let obra = matches!(objetivo, ObjetivoEncargo::Material { sitio, .. } if self.hay_obra(sitio));
         let e = EncargoDeTablon { dueno, objetivo, cantidad, puestos, hasta: t + plazo, paga, texto: texto.trim().to_owned(), autor: heroe, cargo, faccion, pagadora, obra, cerrado: false, aceptaciones: Default::default() };
-        if !self.vigente(&e) {
+        if !self.vigente(&e) || !self.conocido(&e) {
             return Err(self.no_encargo(rechazos::ENCARGO_OBJETIVO_INVALIDO, "ese objetivo no vale para este tablón"));
         }
         if self.abiertos_de(dueno) >= self.tope_de_abiertos(dueno) {
@@ -241,13 +286,17 @@ impl Nucleo {
         }
         let monedas = paga.monedas.checked_mul(i64::from(puestos)).filter(|&n| n <= self.estado.asentamientos[&pagadora].forja.fondo);
         let monedas = monedas.ok_or_else(|| self.no_encargo(rechazos::ENCARGO_SIN_FONDOS, "el fondo no cubre la paga de todos los puestos"))?;
-        match dueno {
-            DuenoEncargo::Ciudad(x) => self.gastar_cupo(t, x, paga, puestos)?,
-            _ if paga != (Paga { monedas: paga.monedas, ..Default::default() }) => return Err(self.no_encargo(rechazos::ENCARGO_SIN_CUPO, "el tablón de la Facción paga solo monedas")),
-            _ => {}
+        if cargo != 0 && paga != (Paga { monedas: paga.monedas, ..Default::default() }) {
+            return Err(self.no_encargo(rechazos::ENCARGO_SIN_CUPO, "medallas y planos solo los promete el Gobernador, y nunca el tablón de la Facción"));
         }
+        let gasto = match dueno {
+            DuenoEncargo::Ciudad(x) => self.gastar_cupo(t, x, paga, puestos)?,
+            _ => Cupo::default(),
+        };
         self.estado.asentamientos.get_mut(&pagadora).expect("existe").forja.fondo -= monedas;
-        Ok(vec![self.publicar_encargo(t, e)])
+        let id = self.publicar_encargo(t, e);
+        self.apuntar_prometido(id, gasto);
+        Ok(vec![id])
     }
 
     fn encargo_o_rechazo(&self, id: u64) -> Result<&EncargoDeTablon, Respuesta> {
@@ -309,6 +358,9 @@ impl Nucleo {
         if !e.aceptaciones.is_empty() {
             return Err(self.no_encargo(rechazos::ENCARGO_CON_ACEPTADOS, "ya lo ha aceptado alguien"));
         }
+        if let DuenoEncargo::Ciudad(x) = e.dueno {
+            self.devolver_cupo(t, x, id);
+        }
         self.hecho_de_encargo(t, "encargo.retirado", id, None);
         self.quitar_encargo(id);
         Ok(())
@@ -326,6 +378,14 @@ impl Nucleo {
         if dia.medallas + paga.medallas_heroe > tope {
             return Err(self.no_encargo(rechazos::ENCARGO_TOPE_MEDALLAS, "hoy ya no puedes cobrar más medallas de héroe del tablón: mañana sigue ahí"));
         }
+        let objetos = [("medalla_heroe_muy_pequena", paga.medallas_heroe), ("medalla_tropa_pequena", paga.medallas_unidad), ("plano_2", paga.planos_2), ("plano_3", paga.planos_3)];
+        let objetos: Vec<(String, u32)> = objetos.into_iter().filter(|&(_, n)| n > 0).map(|(o, n)| (o.to_owned(), n)).collect();
+        let catalogo = &self.estado.reglas.economia.militar.objetos;
+        let h = &self.heroe(heroe).expect("autorizado").heroe;
+        let (mut mochila, mut almacen) = (h.mochila.clone(), h.almacen_objetos.clone());
+        if !objetos.iter().all(|(o, n)| matches!(entregar(&mut mochila, &mut almacen, catalogo, Pieza::del_catalogo(o), *n), Ok(Destino::Mochila | Destino::Almacen))) {
+            return Err(self.no_encargo(rechazos::MOCHILA_LLENA, "no te cabe la paga en la mochila ni en el almacén de objetos: haz sitio y cobra después"));
+        }
         if paga.medallas_heroe > 0 {
             self.estado.encargos.dias.insert(heroe, DiaDeHeroe { medallas: dia.medallas + paga.medallas_heroe, ..dia });
         }
@@ -333,8 +393,7 @@ impl Nucleo {
         e.aceptaciones.get_mut(&heroe).expect("aceptado").cobrada = true;
         let acabado = e.cerrado && e.aceptaciones.values().all(|a| !a.cumplida || a.cobrada);
         self.heroe_mut(heroe).heroe.monedas += paga.monedas;
-        let objetos = [("medalla_heroe_muy_pequena", paga.medallas_heroe), ("medalla_tropa_pequena", paga.medallas_unidad), ("plano_2", paga.planos_2), ("plano_3", paga.planos_3)];
-        self.entregar_objetos(t, heroe, "encargo", objetos.into_iter().filter(|&(_, n)| n > 0).map(|(o, n)| (o.to_owned(), n)).collect());
+        self.entregar_objetos(t, heroe, "encargo", objetos);
         self.tr.tocar(Clase::Heroe, heroe);
         self.tocar_encargo(dueno, pagadora);
         self.hecho_de_encargo(t, "encargo.cobrado", id, Some(heroe));
@@ -363,7 +422,8 @@ impl Nucleo {
         }
         let paga = Paga { monedas: e.paga.monedas, medallas_heroe, medallas_unidad: suma(e.paga.medallas_unidad, premio.medallas_unidad), planos_2: suma(e.paga.planos_2, premio.planos_2), planos_3: suma(e.paga.planos_3, premio.planos_3) };
         let (pagadora, personas) = (e.pagadora, e.puestos.saturating_sub(u32::try_from(e.aceptaciones.values().filter(|a| a.cobrada).count()).unwrap_or(u32::MAX)));
-        self.gastar_cupo(t, plaza, premio, personas)?;
+        let gasto = self.gastar_cupo(t, plaza, premio, personas)?;
+        self.apuntar_prometido(id, gasto);
         self.estado.encargos.encargos.get_mut(&id).expect("existe").paga = paga;
         self.tocar_encargo(DuenoEncargo::Ciudad(plaza), pagadora);
         self.hecho_de_encargo(t, "encargo.premiado", id, None);
@@ -381,20 +441,25 @@ impl Nucleo {
         let cuentan = |a: &&Aceptacion| if e.cerrado { a.cumplida && !a.cobrada } else { a.cobrada };
         let n = e.aceptaciones.values().filter(cuentan).count();
         self.devolver(e.pagadora, e.paga.monedas, if e.cerrado { n } else { e.puestos as usize - n });
+        self.estado.encargos.prometido.remove(&id);
         self.estado.generaciones.subir(entidad_encargo(id));
         self.tocar_encargo(e.dueno, e.pagadora);
     }
 
-    fn cerrar_encargo(&mut self, t: Instante, id: u64) {
+    fn cerrar_encargo(&mut self, t: Instante, id: u64, codigo: &'static str) {
+        let hasta = t + self.estado.reglas.economia.encargos.plazo_maximo;
         let Some(e) = self.estado.encargos.encargos.get_mut(&id) else { return };
-        e.cerrado = true;
+        (e.cerrado, e.hasta) = (true, hasta);
         let (dueno, pagadora, monedas) = (e.dueno, e.pagadora, e.paga.monedas);
         let libres = e.puestos as usize - e.aceptaciones.values().filter(|a| a.cumplida).count();
         let pendientes = e.aceptaciones.values().any(|a| a.cumplida && !a.cobrada);
         self.devolver(pagadora, monedas, libres);
         self.tocar_encargo(dueno, pagadora);
-        self.hecho_de_encargo(t, "encargo.cerrado", id, None);
-        if !pendientes {
+        self.hecho_de_encargo(t, codigo, id, None);
+        if pendientes {
+            let entidad = entidad_encargo(id);
+            self.estado.cola.programar(hasta, PRIO_ENCARGO, self.estado.generaciones.clave(entidad), Carga::Encargo);
+        } else {
             self.quitar_encargo(id);
         }
     }
@@ -598,7 +663,7 @@ impl Nucleo {
             .encargos
             .iter()
             .filter_map(|(&id, e)| match e.objetivo {
-                ObjetivoEncargo::Guarnicion { sitio } => Some((e.hasta, id, sitio)),
+                ObjetivoEncargo::Guarnicion { sitio } if !e.aceptaciones.is_empty() => Some((e.hasta, id, sitio)),
                 _ => None,
             })
             .collect();
@@ -627,12 +692,31 @@ impl Nucleo {
         }
     }
 
+    fn puede_haber_cambiado(&self, e: &EncargoDeTablon) -> bool {
+        let tocado = |clase, id| self.tr.tocados.contiene(clase, id);
+        let plaza = |x| tocado(Clase::Asentamiento, x);
+        let DuenoEncargo::Ciudad(ciudad) = e.dueno else { return true };
+        match e.objetivo {
+            ObjetivoEncargo::Porte { destino, origen, .. } => plaza(ciudad) || plaza(destino) || origen.is_some_and(plaza),
+            ObjetivoEncargo::Material { sitio, .. } | ObjetivoEncargo::Guarnicion { sitio } => {
+                plaza(ciudad)
+                    || match sitio {
+                        Sitio::Plaza(x) => plaza(x),
+                        Sitio::Pueblo(x) => tocado(Clase::Pueblo, x),
+                        Sitio::Avanzada(x) => tocado(Clase::Avanzada, x),
+                    }
+            }
+            _ => true,
+        }
+    }
+
     pub(super) fn vigilar_encargos(&mut self, t: Instante) {
-        // shortcut: repasa todos los encargos y plazas en cada versión, vigilar solo lo tocado si pesa
-        let revisar: Vec<(u64, bool)> = self.estado.encargos.encargos.iter().filter_map(|(&id, e)| (!self.dueno_en_pie(e)).then_some((id, false)).or_else(|| (!e.cerrado && !self.vigente(e)).then_some((id, true)))).collect();
+        debug_assert!(self.estado.encargos.encargos.values().filter(|e| !self.puede_haber_cambiado(e)).all(|e| self.dueno_en_pie(e) && (e.cerrado || self.vigente(e))), "un encargo dejó de valer sin que se tocara nada de lo suyo");
+        // shortcut: los ataques, las escoltas, las limpiezas y el tablón de la Facción se repasan en cada versión, filtrarlos por lo tocado si pesan
+        let revisar: Vec<(u64, bool)> = self.estado.encargos.encargos.iter().filter(|(_, e)| self.puede_haber_cambiado(e)).filter_map(|(&id, e)| (!self.dueno_en_pie(e)).then_some((id, false)).or_else(|| (!e.cerrado && !self.vigente(e)).then_some((id, true)))).collect();
         for (id, solo_cierra) in revisar {
             if solo_cierra {
-                self.cerrar_encargo(t, id);
+                self.cerrar_encargo(t, id, "encargo.cerrado");
             } else {
                 self.quitar_encargo(id);
             }
@@ -654,7 +738,7 @@ impl Nucleo {
 
     pub(super) fn cita_de_encargo(&mut self, id: u64, t: Instante) {
         let Some(e) = self.estado.encargos.encargos.get(&id) else { return };
-        let hasta = e.hasta;
+        let (hasta, cerrado) = (e.hasta, e.cerrado);
         if let ObjetivoEncargo::Guarnicion { sitio } = e.objetivo {
             let cumplen: Vec<u64> = e.aceptaciones.iter().filter(|(&h, a)| !a.cumplida && a.desde.is_some_and(|d| d + e.cantidad * MINUTO <= t) && self.elegible(e, h) && self.en_guardia(h, sitio)).map(|(&h, _)| h).collect();
             for h in cumplen {
@@ -662,8 +746,11 @@ impl Nucleo {
             }
         }
         if hasta <= t {
-            self.hecho_de_encargo(t, "encargo.vencido", id, None);
-            self.quitar_encargo(id);
+            if cerrado {
+                self.quitar_encargo(id);
+            } else {
+                self.cerrar_encargo(t, id, "encargo.vencido");
+            }
         }
     }
 

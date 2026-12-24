@@ -88,6 +88,7 @@ pub struct Exterior<'a> {
     pub valor_guarnicion: Mil,
     pub campamentos: u32,
     pub cupo_para_recuperar: bool,
+    pub batalla_abierta: bool,
     pub importado_24h: &'a dyn Fn(Recurso) -> Mil,
 }
 
@@ -480,7 +481,11 @@ impl Asentamiento {
         let exento = self.ocupado || t < self.sin_cobro_hasta;
         self.tesoro_vacio = vida >= r.mantenimiento.gracia_minutos && !exento && coste.iter().any(|&(rec, n)| rec == Recurso::Oro && self.almacen.disponible(rec) < n);
         let techo = if x.cupo_para_recuperar { self.nivel } else { self.nivel.min(self.medidor.nivel_actual) };
-        match mantenimiento::avanzar_minuto(&r.mantenimiento, &mut self.medidor, techo, &coste, &mut self.almacen, vida, exento) {
+        let mut medido = mantenimiento::avanzar_minuto(&r.mantenimiento, &mut self.medidor, techo, &coste, &mut self.almacen, vida, exento);
+        if x.batalla_abierta && matches!(medido, mantenimiento::Resultado::Ruinas { .. }) {
+            medido = mantenimiento::Resultado::Deficit;
+        }
+        match medido {
             mantenimiento::Resultado::Deficit if self.medidor.valor < antes => ev.push(Evento::MantenimientoDeficit),
             mantenimiento::Resultado::Colapsado => ev.push(Evento::MantenimientoColapsado { nivel: self.medidor.nivel_actual }),
             mantenimiento::Resultado::Recuperado => ev.push(Evento::MantenimientoRecuperado { nivel: self.medidor.nivel_actual }),

@@ -176,6 +176,49 @@ pub(super) mod pruebas {
     }
 
     #[test]
+    fn la_ruina_por_mantenimiento_espera_a_que_acabe_la_batalla_y_la_conquistada_no_cae() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let ord = |n: &mut Nucleo, id: &str, c: Comando| {
+            let r = n.aplicar_en(n.ahora(), Peticion::nueva("admin", id, c).de_admin());
+            assert!(r.aceptada(), "{r:?}");
+        };
+        ord(&mut n, "g", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(crate::Relacion::Guerra) });
+        let mut asaltos = vec![];
+        for plaza in [a, b] {
+            let p = n.estado.asentamientos[&plaza].posicion;
+            let ejercito = n.crear_ejercito(n.ahora(), &format!("rival{plaza}"), 2, Punto::new(p.x + 3_000, p.y), 500, 100_000).unwrap();
+            let heroe = n.estado.ejercitos[&ejercito].columna.lider;
+            n.estado.politica.facciones.asignar_rey(2, heroe).unwrap();
+            let tropa = militar::catalogo::Tropa::MiliciaLanceros;
+            let cantidad = militar::Reglas::cargar().tropas.tropa(tropa).unidades;
+            ord(&mut n, &format!("e{plaza}"), Comando::DarEscuadra { heroe, tropa, cantidad });
+            n.estado.asentamientos.get_mut(&plaza).unwrap().protegida_hasta = None;
+            ord(&mut n, &format!("s{plaza}"), Comando::AbrirAsalto { heroe, asentamiento: plaza });
+            let eco = &mut n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
+            (eco.fundado_en, eco.medidor.valor) = (-100 * 24 * 60 * MIN, 1);
+            for recurso in asentamiento::recurso::TODOS {
+                eco.almacen.quitar(recurso, i64::MAX);
+            }
+            asaltos.push(heroe);
+        }
+        n.avanzar_hasta(n.ahora() + 2 * MIN);
+        assert_eq!(n.bloqueos().asentamientos.len(), 2, "las dos batallas siguen abiertas");
+        for plaza in [a, b] {
+            assert_eq!(n.estado.asentamientos.get(&plaza).map(|x| x.economia.medidor.valor), Some(0), "agotado, pero la batalla la sostiene");
+        }
+        let asalto = n.batallas().find(|x| x.bloqueo.asentamiento.map(u64::from) == Some(a)).unwrap().id;
+        n.estado.batallas.batallas.get_mut(&asalto).unwrap().iniciada_por = asaltos[0];
+        ord(&mut n, "x", Comando::CancelarBatalla { heroe: asaltos[0], batalla: asalto });
+        n.avanzar_hasta(n.ahora() + 2 * MIN);
+        assert!(!n.estado.asentamientos.contains_key(&a), "resistió, y cae al acabar");
+        while !n.bloqueos().asentamientos.is_empty() {
+            n.avanzar_hasta(n.ahora() + MIN);
+        }
+        n.avanzar_hasta(n.ahora() + 5 * MIN);
+        assert_eq!(n.estado.asentamientos.get(&b).map(|x| x.faccion), Some(2), "la conquistada no cae por lo que debía el anterior dueño");
+    }
+
+    #[test]
     fn un_recluta_no_recibe_embajada_ni_cargo_y_su_rango_se_proyecta() {
         let Some((mut n, plaza, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
         let fundador = n.faccion(1).unwrap().ciudadanos.clone();

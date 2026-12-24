@@ -37,7 +37,7 @@ fn simular(r: &Reglas, m: &militar::datos::Reglas, c: &comercio::datos::Reglas, 
         a.edificios.push(Edificio::nuevo(900 + i as u32, tipo, Estado::Activo));
     }
     let (mut sitios, mut veta) = (SitiosLibres, Veta);
-    let mut x = Exterior { reglas: r, fuentes: &mut veta, sitios: &mut sitios, fertilidad: UNO, tiene_tecnologia: &|_| true, factor_tecnologia: &|_| UNO, nivel_faccion: 1, maravilla_desbloqueada: false, estatuas_permitidas: 0, es_capital: true, sin_gobernador: false, vasalla: false, faccion_tiene_gran_fundicion: false, ciudadanos: 0, distancia_capital: 0, comida_guarnicion: vec![], nutrido: Default::default(), felicidad_extra: UNO, nobleza_extra: UNO, recaudacion_extra: UNO, ocupacion_conquista: false, aedas_residentes: 0, valor_guarnicion: 0, campamentos: 0, cupo_para_recuperar: true, importado_24h: &|_| 0 };
+    let mut x = Exterior { reglas: r, fuentes: &mut veta, sitios: &mut sitios, fertilidad: UNO, tiene_tecnologia: &|_| true, factor_tecnologia: &|_| UNO, nivel_faccion: 1, maravilla_desbloqueada: false, estatuas_permitidas: 0, es_capital: true, sin_gobernador: false, vasalla: false, faccion_tiene_gran_fundicion: false, ciudadanos: 0, distancia_capital: 0, comida_guarnicion: vec![], nutrido: Default::default(), felicidad_extra: UNO, nobleza_extra: UNO, recaudacion_extra: UNO, ocupacion_conquista: false, aedas_residentes: 0, valor_guarnicion: 0, campamentos: 0, cupo_para_recuperar: true, batalla_abierta: false, importado_24h: &|_| 0 };
     for minuto in 1..=60 {
         a.avanzar_hasta(minuto * MS_POR_MINUTO, &mut x);
     }

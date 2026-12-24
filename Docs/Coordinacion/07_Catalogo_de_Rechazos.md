@@ -446,7 +446,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `equipo.incompatible` | `EQUIPO_INCOMPATIBLE` | La clase del arma puesta no admite el peso de esa armadura (Objetos_Del_Heroe §3.2). |
 | `equipo.arma_fija` | `EQUIPO_ARMA_FIJA` | El arma no se quita: solo se cambia por otra. |
 | `equipo.hueco_vacio` | `EQUIPO_HUECO_VACIO` | No hay nada puesto en ese hueco. |
-| `mochila.llena` | `MOCHILA_LLENA` | Lo que va a la mochila no cabe en ella (D17): no cambia nada. |
+| `mochila.llena` | `MOCHILA_LLENA` | Lo que va a la mochila no cabe en ella (D17): no cambia nada. Al cobrar un encargo, que la paga no quepa ni en ella ni en el almacén de objetos. |
 | `almacen_objetos.lleno` | `ALMACEN_OBJETOS_LLENO` | `guardar_objeto`: no cabe en el almacén de objetos. |
 | `almacen_objetos.fuera_de_tu_residencia` | `ALMACEN_OBJETOS_FUERA_DE_TU_RESIDENCIA` | `guardar_objeto` o `sacar_objeto` fuera de la residencia del héroe, donde está su almacén de objetos (D22). |
 | `inventario.casilla_vacia` | `INVENTARIO_CASILLA_VACIA` | La casilla de la mochila o del almacén de objetos está vacía o pasa de su capacidad. |
@@ -861,10 +861,10 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 |---|---|---|
 | `encargo.desconocido` | `ENCARGO_DESCONOCIDO` | No hay encargo con ese id. |
 | `encargo.sin_cargo` | `ENCARGO_SIN_CARGO` | Colgar, retirar o premiar sin el cargo que toca (o con marca de mercenario). |
-| `encargo.objetivo_invalido` | `ENCARGO_OBJETIVO_INVALIDO` | El objetivo no vale para ese tablón o no existe. |
+| `encargo.objetivo_invalido` | `ENCARGO_OBJETIVO_INVALIDO` | El objetivo no vale para ese tablón, no existe o la Facción no lo conoce (ni lo ve ni, si es fijo, lo recuerda). |
 | `encargo.cifras_invalidas` | `ENCARGO_CIFRAS_INVALIDAS` | Cantidad, puestos, plazo, paga o premio fuera de rango. |
 | `encargo.sin_fondos` | `ENCARGO_SIN_FONDOS` | El fondo de la ciudad no cubre la paga de todos los puestos, o la Facción no tiene capital. |
-| `encargo.sin_cupo` | `ENCARGO_SIN_CUPO` | El cupo de medallas y planos de la ciudad no da, o el tablón de la Facción pide algo que no son monedas. |
+| `encargo.sin_cupo` | `ENCARGO_SIN_CUPO` | El cupo de medallas y planos de la ciudad no da, o los promete quien no es el Gobernador (ni el tablón de la Facción, que paga solo monedas). |
 | `encargo.tope_abiertos` | `ENCARGO_TOPE_ABIERTOS` | El tablón ya tiene todos sus encargos abiertos. |
 | `encargo.sin_puestos` | `ENCARGO_SIN_PUESTOS` | No quedan puestos. |
 | `encargo.ya_aceptado` | `ENCARGO_YA_ACEPTADO` | El héroe ya lo tiene aceptado. |

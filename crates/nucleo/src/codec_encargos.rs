@@ -3,6 +3,7 @@ use crate::codec_economia::{recurso_a_u8, recurso_de_u8};
 use crate::comando::{objetivo_de_ataque_escribir, objetivo_de_ataque_leer};
 use crate::estado_encargos::{Aceptacion, Cupo, DiaDeHeroe, DuenoEncargo, EncargoDeTablon, EstadoEncargos, ObjetivoEncargo, Paga};
 use crate::memoria::Sitio;
+use std::collections::BTreeMap;
 
 pub(crate) fn escribir_dueno_de_encargo(w: &mut Escritor, d: DuenoEncargo) {
     let (tag, id) = match d {
@@ -126,16 +127,7 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoEncargos) {
             w.opt_i64(a.desde);
         }
     }
-    w.u64(e.cupos.len() as u64);
-    for (&plaza, c) in &e.cupos {
-        w.u64(plaza);
-        w.i64(c.dia);
-        w.u32(c.heroe);
-        w.u32(c.unidad);
-        w.i64(c.semana);
-        w.u32(c.planos_2);
-        w.u32(c.planos_3);
-    }
+    escribir_cupos(w, &e.cupos);
     w.u64(e.sacado.len() as u64);
     for (&(heroe, ciudad, recurso), &(n, hasta)) in &e.sacado {
         w.u64(heroe);
@@ -156,6 +148,29 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoEncargos) {
         w.u64(plaza);
         w.i64(desde);
     }
+    escribir_cupos(w, &e.prometido);
+}
+
+fn escribir_cupos(w: &mut Escritor, cupos: &BTreeMap<u64, Cupo>) {
+    w.u64(cupos.len() as u64);
+    for (&id, c) in cupos {
+        w.u64(id);
+        w.i64(c.dia);
+        w.u32(c.heroe);
+        w.u32(c.unidad);
+        w.i64(c.semana);
+        w.u32(c.planos_2);
+        w.u32(c.planos_3);
+    }
+}
+
+fn leer_cupos(r: &mut Lector) -> Result<BTreeMap<u64, Cupo>, ErrorFormato> {
+    let mut cupos = BTreeMap::new();
+    for _ in 0..r.cuenta()? {
+        let id = r.u64()?;
+        cupos.insert(id, Cupo { dia: r.i64()?, heroe: r.u32()?, unidad: r.u32()?, semana: r.i64()?, planos_2: r.u32()?, planos_3: r.u32()? });
+    }
+    Ok(cupos)
 }
 
 pub(crate) fn leer(r: &mut Lector) -> Result<EstadoEncargos, ErrorFormato> {
@@ -184,10 +199,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoEncargos, ErrorFormato> {
         }
         e.encargos.insert(id, x);
     }
-    for _ in 0..r.cuenta()? {
-        let plaza = r.u64()?;
-        e.cupos.insert(plaza, Cupo { dia: r.i64()?, heroe: r.u32()?, unidad: r.u32()?, semana: r.i64()?, planos_2: r.u32()?, planos_3: r.u32()? });
-    }
+    e.cupos = leer_cupos(r)?;
     for _ in 0..r.cuenta()? {
         let clave = (r.u64()?, r.u64()?, recurso_de_u8(r.u8()?)?);
         e.sacado.insert(clave, (r.i64()?, r.i64()?));
@@ -199,5 +211,6 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoEncargos, ErrorFormato> {
     for _ in 0..r.cuenta()? {
         e.sin_ninguno.insert(r.u64()?, r.i64()?);
     }
+    e.prometido = leer_cupos(r)?;
     Ok(e)
 }
