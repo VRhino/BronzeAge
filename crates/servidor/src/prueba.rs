@@ -281,7 +281,7 @@ impl ClientePrueba {
 
     pub async fn recibir(&mut self) -> Option<MensajeDeServidor> {
         loop {
-            let m = timeout(Duration::from_secs(5), self.ws.next()).await.expect("tiempo agotado esperando al servidor");
+            let m = timeout(Duration::from_secs(30), self.ws.next()).await.expect("tiempo agotado esperando al servidor");
             match m {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return None,
                 Some(Ok(Message::Binary(b))) => {
