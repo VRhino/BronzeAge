@@ -407,7 +407,7 @@ async fn el_socket_de_unity_lleva_la_presencia_de_su_heroe_y_cerrar_sesion_le_sa
     b.cerrar().await;
     let n = w.parar().await;
     let p = n.heroe(beto).unwrap().heroe.presencia;
-    assert!(!p.fuera && p.desconecta_en.is_none(), "ni la sesión sustituida ni apagar el servidor le desconectan");
+    assert!(!p.fuera() && p.desconecta_en.is_none(), "ni la sesión sustituida ni apagar el servidor le desconectan");
     assert_eq!(n.heroe(dora).unwrap().heroe.presencia.desconecta_en, None);
 }
 
@@ -712,5 +712,5 @@ async fn srv_02_si_el_relevo_falla_no_queda_un_heroe_sin_socket_como_conectado()
     let n = w.parar().await;
     let p = n.heroe(beto).unwrap().heroe.presencia;
     assert!(sigue_activa, "un mundo incompatible no puede expulsar al titular");
-    assert!(!p.fuera && p.desconecta_en.is_none());
+    assert!(!p.fuera() && p.desconecta_en.is_none());
 }

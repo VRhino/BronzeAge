@@ -118,7 +118,7 @@ impl Nucleo {
 
     fn heroes_en_el_mundo<'a>(&'a self, cuenta: &str) -> impl Iterator<Item = u64> + 'a {
         let ids = self.estado.militar.heroes_de_cuenta(cuenta);
-        ids.iter().copied().filter(|&h| self.heroe(h).is_some_and(|x| !x.heroe.presencia.fuera))
+        ids.iter().copied().filter(|&h| self.heroe(h).is_some_and(|x| !x.heroe.presencia.fuera()))
     }
 
     pub(super) fn vaciar_cargos_de(&mut self, heroe: u64, a: u64) {
@@ -163,6 +163,7 @@ impl Nucleo {
                     ErrorCargo::NoReside => rechazo(rechazos::CARGO_NO_RESIDE, format!("{} no reside en as-{asentamiento}: solo se designa a quien reside", ids::heroe(*designado))),
                     ErrorCargo::SinGobernador => rechazo(rechazos::CARGO_SIN_GOBERNADOR, "la plaza no tiene Gobernador: primero lo nombra el Rey".into()),
                     ErrorCargo::PlazaAjena => unreachable!("la Facción es la dueña de la plaza"),
+                    ErrorCargo::Recluta => rechazo(rechazos::FACCION_RECLUTA, format!("{} es un Recluta: no recibe cargos", ids::heroe(*designado))),
                     ErrorCargo::Marcado => rechazo(rechazos::MERCENARIO_MARCADO, format!("{} es un mercenario con contrato: no recibe cargos", ids::heroe(*designado))),
                 })?;
                 self.tr.tocar(Clase::Asentamiento, *asentamiento);

@@ -145,6 +145,64 @@ mod pruebas {
         Some((n, plazas[0], plazas[1]))
     }
 
+    #[test]
+    fn bajar_de_nivel_en_el_nucleo_deja_al_dia_los_contadores_y_la_zona_no_se_encoge() {
+        let Some((mut n, plaza, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let admin = Peticion::nueva("admin", "n4", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 4 }).de_admin();
+        assert!(n.aplicar_en(0, admin).aceptada());
+        let radio = n.estado.asentamientos[&plaza].radio;
+        assert_eq!((n.plazas_en_nivel(4), n.plazas_con_alcanzado(4)), (1, 1));
+        assert!(n.bajar_nivel_de_plaza(0, plaza, 2));
+        assert_eq!((n.plazas_en_nivel(3), n.plazas_con_alcanzado(3), n.plazas_en_nivel(2)), (0, 0, 1));
+        let a = &n.estado.asentamientos[&plaza];
+        assert_eq!((a.nivel(), a.nivel_actual(), a.radio), (2, 2, radio));
+        assert!(!n.bajar_nivel_de_plaza(0, plaza, 2), "no hay nada que bajar");
+        assert!(!n.bajar_nivel_de_plaza(0, 999_999, 1));
+    }
+
+    #[test]
+    fn la_ruina_dice_su_motivo_y_quien_la_derribo_en_el_hecho_y_en_la_cronica() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.arruinar(0, a, MotivoRuina::Abandonada, None);
+        n.arruinar(0, b, MotivoRuina::Arrasada, Some(2));
+        n.cerrar_version(0, true);
+        let texto = |e: &EventoNucleo| e.valores.iter().find_map(|(k, d)| match d {
+            crate::estado::Dato::Texto(s) if *k == "motivo" => Some(s.clone()),
+            _ => None,
+        });
+        let ruinas = hechos(&n, "asentamiento.ruinas");
+        assert_eq!(ruinas.iter().map(texto).collect::<Vec<_>>(), [Some("abandonada".into()), Some("arrasada".into())]);
+        assert_eq!((ruinas[0].dato("por"), &ruinas[0].facciones[..]), (None, &[1][..]));
+        assert_eq!((ruinas[1].dato("por"), &ruinas[1].facciones[..]), (Some(2), &[1, 2][..]));
+        assert_eq!(n.faccion(1).unwrap().derrota, Some(politica::faccion::Derrota::Por(2)));
+        assert_eq!(hechos(&n, "faccion.derrotada")[0].dato("por"), Some(2));
+        let cronica: Vec<_> = hechos(&n, "cronica.entrada").into_iter().filter(|e| texto(e).is_some()).collect();
+        assert_eq!((texto(&cronica[1]), cronica[1].dato("por")), (Some("arrasada".into()), Some(2)));
+        let tipado = crate::proyeccion::eventos::evento_dominio(&n, &ruinas[1], 1).tipado;
+        assert_eq!(tipado, Some(contrato::v1::evento_dominio::Tipado::PlazaEnRuinas(contrato::v1::PlazaEnRuinas { asentamiento_id: crate::proyeccion::ids::asentamiento(b), recursos_faltantes: vec![], motivo: "arrasada".into(), ganador_faccion_id: Some("f-2".into()) })));
+    }
+
+    #[test]
+    fn un_recluta_no_recibe_embajada_ni_cargo_y_su_rango_se_proyecta() {
+        let Some((mut n, plaza, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let fundador = n.faccion(1).unwrap().ciudadanos.clone();
+        let (rey, otro) = (fundador[0], fundador[1]);
+        let mut f = n.faccion(1).unwrap().clone();
+        f.reclutas.insert(otro);
+        n.estado.politica.facciones.insertar(f);
+        let cuenta = n.heroe(rey).unwrap().cuenta.clone();
+        let codigo = |n: &mut Nucleo, id: &str, c: Comando| match n.aplicar_en(0, Peticion::nueva(&cuenta, id, c)).resultado {
+            crate::comando::Resultado::Rechazada { codigo, .. } => codigo,
+            otro => panic!("se esperaba un rechazo: {otro:?}"),
+        };
+        assert_eq!(codigo(&mut n, "e", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: otro }), crate::comando::rechazos::FACCION_RECLUTA);
+        let cargo = Comando::AsignarCargoLocal { heroe: rey, asentamiento: plaza, cargo: politica::Cargo::Gobernador, designado: otro };
+        assert_eq!(codigo(&mut n, "c", cargo), crate::comando::rechazos::FACCION_RECLUTA);
+        let miembros = crate::proyeccion::propios::faccion(&n, 1).miembros;
+        let rango = |h: u64| miembros.iter().find(|m| m.heroe_id == crate::proyeccion::ids::heroe(h)).and_then(|m| m.rango.clone());
+        assert_eq!((rango(rey), rango(otro)), (Some("rey".into()), Some("recluta".into())));
+    }
+
     fn hechos(n: &Nucleo, codigo: &str) -> Vec<EventoNucleo> {
         n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).cloned().collect()
     }

@@ -852,7 +852,7 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         informes_region: informes_de_region(n, f),
         acuerdos_comerciales: e.politica.relaciones.acuerdos_de(f).map(|(con, desde)| pb::AcuerdoComercial { faccion_id: ids::faccion(con), desde_ms: desde }).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Faccion(f)),
-        miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()) }).collect(),
+        miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()), rango: x.rango(m.heroe).map(|r| r.nombre().to_owned()) }).collect(),
         tablon: tablon(n, crate::misiones::Dueno::Faccion(f)),
         es_bot: n.es_faccion_de_bots(f),
         cap_fundacion: Some(pb::CapFundacion { cap: cupos.cap, plazas: cupos.plazas, caravanas: cupos.caravanas }),

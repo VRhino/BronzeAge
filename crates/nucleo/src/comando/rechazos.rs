@@ -544,6 +544,7 @@ pub const FACCION_NO_CIUDADANO: &str = "faccion.no_ciudadano";
 pub const FACCION_SIN_REY: &str = "faccion.sin_rey";
 pub const FACCION_DE_BOTS: &str = "faccion.de_bots";
 pub const FACCION_LLENA: &str = "faccion.llena";
+pub const FACCION_RECLUTA: &str = "faccion.recluta";
 pub const FACCION_NO_ES_DE_BOTS: &str = "faccion.no_es_de_bots";
 pub const RESIDENCIA_COOLDOWN: &str = "residencia.cooldown";
 pub const RESIDENCIA_PLAZA_AJENA: &str = "residencia.plaza_ajena";

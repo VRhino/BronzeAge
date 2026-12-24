@@ -3,7 +3,7 @@ use crate::nivel;
 use crate::sigilo::{MotivoSigilo, Sigilo};
 use crate::tipos::{FaccionId, HeroeId};
 use base::{Instante, Mil};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Derrota {
@@ -16,6 +16,20 @@ pub enum Marca {
     Temporal,
     Permanente,
     Sequito,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Rango {
+    Recluta,
+    Miembro,
+    Embajador,
+    Rey,
+}
+
+impl Rango {
+    pub fn nombre(self) -> &'static str {
+        ["recluta", "miembro", "embajador", "rey"][self as usize]
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -33,6 +47,7 @@ pub struct Faccion {
     pub admite_otras_en_ataques: bool,
     pub marcas: BTreeMap<HeroeId, Marca>,
     pub prestigio: i64,
+    pub reclutas: BTreeSet<HeroeId>,
 }
 
 impl Faccion {
@@ -42,6 +57,21 @@ impl Faccion {
 
     pub fn es_ciudadano(&self, h: HeroeId) -> bool {
         self.ciudadanos.contains(&h)
+    }
+
+    pub fn rango(&self, h: HeroeId) -> Option<Rango> {
+        if !self.es_ciudadano(h) || self.marcas.contains_key(&h) {
+            return None;
+        }
+        Some(if self.rey == Some(h) {
+            Rango::Rey
+        } else if self.embajador == Some(h) {
+            Rango::Embajador
+        } else if self.reclutas.contains(&h) {
+            Rango::Recluta
+        } else {
+            Rango::Miembro
+        })
     }
 
     pub fn sin_marca(&self) -> impl Iterator<Item = HeroeId> + '_ {
@@ -77,6 +107,7 @@ pub enum ErrorFaccion {
     SinRey,
     Llena,
     Marcado,
+    Recluta,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -162,6 +193,7 @@ impl Facciones {
                 admite_otras_en_ataques: false,
                 marcas: BTreeMap::new(),
                 prestigio: 0,
+                reclutas: BTreeSet::new(),
             },
         );
         self.de_heroe.insert(actor, id);
@@ -187,6 +219,7 @@ impl Facciones {
             admite_otras_en_ataques: false,
             marcas: BTreeMap::new(),
             prestigio: 0,
+            reclutas: BTreeSet::new(),
         };
         self.por_id.entry(id).or_insert(f)
     }
@@ -283,10 +316,12 @@ impl Facciones {
         let f = self.por_id.get_mut(&id).expect("índice coherente");
         f.ciudadanos.retain(|&x| x != h);
         f.marcas.remove(&h);
+        f.reclutas.remove(&h);
         let era_rey = f.rey == Some(h);
         if era_rey {
-            let nuevo = f.sin_marca().next();
+            let nuevo = f.sin_marca().find(|x| !f.reclutas.contains(x)).or_else(|| f.sin_marca().next());
             f.rey = nuevo;
+            nuevo.map(|n| f.reclutas.remove(&n));
         }
         if f.embajador == Some(h) || era_rey && f.embajador == f.rey {
             f.embajador = None;
@@ -317,6 +352,10 @@ impl Facciones {
         if f.marcas.contains_key(&h) {
             return Err(ErrorFaccion::Marcado);
         }
+        if f.reclutas.contains(&h) && f.sin_marca().any(|x| !f.reclutas.contains(&x)) {
+            return Err(ErrorFaccion::Recluta);
+        }
+        f.reclutas.remove(&h);
         f.rey = Some(h);
         Ok(())
     }
@@ -331,6 +370,9 @@ impl Facciones {
         }
         if f.marcas.contains_key(&h) {
             return Err(ErrorFaccion::Marcado);
+        }
+        if f.reclutas.contains(&h) {
+            return Err(ErrorFaccion::Recluta);
         }
         f.embajador = Some(h);
         Ok(())
@@ -393,6 +435,9 @@ impl Facciones {
                 Some(otra) => {
                     if let Some(o) = self.por_id.get_mut(&otra) {
                         o.ciudadanos.retain(|&x| x != h);
+                        if o.reclutas.remove(&h) {
+                            self.por_id.get_mut(&faccion).expect("existe").reclutas.insert(h);
+                        }
                     }
                 }
                 None => {}
@@ -454,6 +499,55 @@ pub(crate) mod pruebas {
         assert_eq!(fs.get(3).unwrap().rey, None);
         fs.otorgar(3, 11).unwrap();
         assert_eq!(fs.get(3).unwrap().rey, Some(11));
+    }
+
+    fn hacer_recluta(fs: &mut Facciones, h: HeroeId) {
+        fs.get_mut(1).unwrap().reclutas.insert(h);
+    }
+
+    #[test]
+    fn el_rango_sale_del_trono_la_embajada_y_los_reclutas_y_el_marcado_no_tiene() {
+        let mut fs = Facciones::default();
+        con_faccion(&mut fs, 1, "Micenas", 10, &[11, 12, 13]);
+        fs.otorgar_marcado(1, 20, Marca::Temporal).unwrap();
+        hacer_recluta(&mut fs, 12);
+        fs.asignar_embajador(1, 11).unwrap();
+        let f = fs.get(1).unwrap();
+        let rangos: Vec<_> = [10, 11, 12, 13, 20, 99].map(|h| f.rango(h)).into_iter().collect();
+        assert_eq!(rangos, [Some(Rango::Rey), Some(Rango::Embajador), Some(Rango::Recluta), Some(Rango::Miembro), None, None]);
+        assert!(Rango::Recluta < Rango::Miembro && Rango::Miembro < Rango::Embajador);
+        assert_eq!(fs.asignar_embajador(1, 12), Err(ErrorFaccion::Recluta));
+        assert_eq!(fs.asignar_rey(1, 12), Err(ErrorFaccion::Recluta), "quedan Miembros");
+    }
+
+    #[test]
+    fn el_trono_pasa_al_primer_miembro_por_ingreso_y_solo_sin_ellos_a_un_recluta() {
+        let mut fs = Facciones::default();
+        con_faccion(&mut fs, 1, "Micenas", 10, &[11, 12, 13]);
+        hacer_recluta(&mut fs, 11);
+        hacer_recluta(&mut fs, 13);
+        fs.dejar(10, 0, false).unwrap();
+        assert_eq!(fs.get(1).unwrap().rey, Some(12), "11 entró antes, pero es Recluta");
+        fs.dejar(12, 0, false).unwrap();
+        let f = fs.get(1).unwrap();
+        assert_eq!((f.rey, f.rango(11)), (Some(11), Some(Rango::Rey)));
+        assert_eq!(f.reclutas.iter().copied().collect::<Vec<_>>(), [13], "quien sube al trono deja de ser Recluta y el que se va no deja rastro");
+        assert_eq!(fs.asignar_rey(1, 13), Err(ErrorFaccion::Recluta));
+        let mut sin_miembros = fs.get(1).unwrap().clone();
+        (sin_miembros.rey, sin_miembros.ciudadanos) = (None, vec![13]);
+        fs.insertar(sin_miembros);
+        assert_eq!(fs.asignar_rey(1, 13), Ok(()), "sin Miembros, el trono puede ir a un Recluta");
+    }
+
+    #[test]
+    fn al_cambiar_de_faccion_el_recluta_sigue_siendolo() {
+        let mut fs = Facciones::default();
+        con_faccion(&mut fs, 1, "Micenas", 10, &[11]);
+        con_faccion(&mut fs, 2, "Troya", 20, &[]);
+        hacer_recluta(&mut fs, 11);
+        fs.unir_ciudadanos(2, &[11]);
+        assert!(fs.get(1).unwrap().reclutas.is_empty());
+        assert_eq!(fs.get(2).unwrap().rango(11), Some(Rango::Recluta));
     }
 
     #[test]

@@ -79,6 +79,8 @@ mod lugar;
 mod medidas;
 mod misiones;
 mod participacion;
+mod presencia;
+pub use construccion::MotivoRuina;
 pub use participacion::Miembro;
 
 mod recompensas;

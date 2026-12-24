@@ -110,6 +110,7 @@ pub fn fusionar(p: &mut Politica, r: &Reglas, id: FaccionId, union: &Union) -> O
         admite_otras_en_ataques: false,
         marcas: Default::default(),
         prestigio: fa.prestigio.max(fb.prestigio),
+        reclutas: Default::default(),
     };
     debug_assert!(c.nivel(r) >= fa.nivel(r).max(fb.nivel(r)));
     p.facciones.insertar(c);

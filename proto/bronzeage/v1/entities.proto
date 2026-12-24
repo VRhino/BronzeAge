@@ -104,6 +104,7 @@ message MiembroFaccion {
   repeated string cargos = 3;          // `rey`, `embajador` y los locales de su plaza de residencia como `gobernador@as-3`
   uint64 participacion = 4;            // la suma de su participación en las plazas que son de la Facción hoy
   optional string marca = 5;           // mercenario con contrato (Mercenarios_Por_Contrato §2): temporal | permanente | sequito; ausente en un ciudadano sin marca
+  optional string rango = 6;           // recluta | miembro | embajador | rey; ausente en un mercenario con contrato
 }
 
 // ───────────────────────────── Mercenarios por contrato (Mercenarios_Por_Contrato, 2026-11-01) ─────────────────────────────

@@ -490,6 +490,7 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
     assert_eq!(n.faccion(1).unwrap().derrota, Some(politica::faccion::Derrota::Colapso), "derrotada sin que nadie la derrotara (5C)");
     let canto = de("cronica.entrada").into_iter().find(|e| e.valores.iter().any(|(_, d)| d == &nucleo::Dato::Texto("asentamiento.ruinas".into()))).expect("la crónica canta las ruinas");
     assert!(canto.publico && canto.facciones.is_empty());
+    assert!(canto.valores.iter().any(|(k, d)| *k == "motivo" && d == &nucleo::Dato::Texto("mantenimiento".into())), "la crónica dice por qué cayó: {:?}", canto.valores);
 
     assert!(!n.estado().asentamientos.contains_key(&id));
     assert!(n.estado().parcelas_ocupadas.values().all(|&d| d != id));

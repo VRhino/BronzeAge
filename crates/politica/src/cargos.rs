@@ -8,6 +8,7 @@ pub enum ErrorCargo {
     NoReside,
     SinGobernador,
     Marcado,
+    Recluta,
 }
 
 pub fn asignar_cargo_local(cargos: &mut Cargos, faccion_de_la_plaza: FaccionId, dueña: &Faccion, cargo: Cargo, h: HeroeId, reside: bool) -> Result<(), ErrorCargo> {
@@ -19,6 +20,9 @@ pub fn asignar_cargo_local(cargos: &mut Cargos, faccion_de_la_plaza: FaccionId, 
     }
     if dueña.marcas.contains_key(&h) {
         return Err(ErrorCargo::Marcado);
+    }
+    if dueña.reclutas.contains(&h) {
+        return Err(ErrorCargo::Recluta);
     }
     if !reside {
         return Err(ErrorCargo::NoReside);
@@ -40,6 +44,15 @@ mod pruebas {
         let mut fs = Facciones::default();
         con_faccion(&mut fs, 1, "Micenas", 10, &[11]);
         fs
+    }
+
+    #[test]
+    fn un_recluta_no_recibe_cargo_local() {
+        let mut fs = micenas();
+        let mut f = fs.get(1).unwrap().clone();
+        f.reclutas.insert(11);
+        fs.insertar(f);
+        assert_eq!(asignar_cargo_local(&mut Cargos::default(), 1, fs.get(1).unwrap(), Cargo::Gobernador, 11, true), Err(ErrorCargo::Recluta));
     }
 
     #[test]

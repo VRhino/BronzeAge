@@ -588,7 +588,7 @@ impl Nucleo {
         let a = &self.estado.asentamientos[&plaza];
         let tope = cr.batalla.capacidad_asedio;
         let en_pie = |s: &&Escuadra| s.con_soldados();
-        let (dentro, sana_y_conectada) = (Ubicacion::Asentamiento(plaza as u32), |h: &HeroeNucleo| !h.heroe.esta_herido(t) && !h.heroe.presencia.fuera);
+        let (dentro, sana_y_conectada) = (Ubicacion::Asentamiento(plaza as u32), |h: &HeroeNucleo| !h.heroe.esta_herido(t) && !h.heroe.presencia.fuera());
 
         let residentes: Vec<&HeroeNucleo> = self.estado.militar.residentes_de(plaza).collect();
         let mut escuadras: Vec<Escuadra> = self.escuadras_de_guarnicion(plaza).into_iter().filter(en_pie).cloned().collect();
@@ -614,7 +614,7 @@ impl Nucleo {
             vec![]
         } else {
             let propio = |h: &HeroeNucleo| residentes_de.is_some_and(|p| h.heroe.residencia == Some(militar::heroe::Residencia::Asentamiento(p)));
-            let sano_y_conectado = |h: &HeroeNucleo| !h.heroe.esta_herido(t) && !h.heroe.presencia.fuera;
+            let sano_y_conectado = |h: &HeroeNucleo| !h.heroe.esta_herido(t) && !h.heroe.presencia.fuera();
             self.heroes().filter(|h| !propio(h) && h.heroe.presencia.ubicacion == dentro && sano_y_conectado(h) && self.estado.defiende_a(faccion, h.faccion)).map(|h| Candidato::de(cr, &h.heroe, &de_su_columna(h), self.puesto_en_sequito(h.heroe.id))).collect()
         };
         let (mut escuadras, mut lucharon) = (vec![], vec![]);

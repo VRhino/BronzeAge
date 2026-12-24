@@ -127,7 +127,7 @@ impl Nucleo {
         if !p.admin && (h.cuenta != p.actor || (h.del_motor() && !self.motor_manda)) {
             return Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el héroe no es tuyo", v));
         }
-        if h.heroe.presencia.fuera && !aunque_este_fuera {
+        if h.heroe.presencia.fuera() && !aunque_este_fuera {
             return Err(Respuesta::rechazo(rechazos::HEROE_FUERA_DEL_MUNDO, "fuera del mundo solo se puede conectar", v));
         }
         Ok(())

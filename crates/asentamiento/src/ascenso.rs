@@ -112,6 +112,27 @@ impl Asentamiento {
         Ok(())
     }
 
+    pub fn bajar_nivel(&mut self, r: &Reglas, nivel: u32) -> bool {
+        let nivel = nivel.max(1);
+        if nivel >= self.nivel {
+            return false;
+        }
+        self.nivel = nivel;
+        self.medidor.nivel_actual = self.medidor.nivel_actual.min(nivel);
+        self.ascenso = None;
+        if let Some(tomada) = &mut self.tomada {
+            tomada.nivel_reservado = tomada.nivel_reservado.min(nivel);
+        }
+        let (cupo, total) = (r.nivel.techo(nivel) / 1000, self.poblacion.total());
+        if total > cupo {
+            let tras = |n: i64| n * cupo / total;
+            let p = &mut self.poblacion;
+            (p.pesants, p.artesanos, p.nobleza) = (tras(p.pesants), tras(p.artesanos), tras(p.nobleza));
+            p.restos = [0; 3];
+        }
+        true
+    }
+
     pub(crate) fn terminar_ascenso(&mut self, t: Instante, ev: &mut Vec<Evento>) {
         let Some(a) = self.ascenso else { return };
         if t < a.completa_en {
@@ -123,5 +144,45 @@ impl Asentamiento {
         self.nivel = a.nivel_objetivo;
         self.ascenso = None;
         ev.push(Evento::NivelSubio { nivel: a.nivel_objetivo });
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::asentamiento::Tomada;
+
+    fn plaza(r: &Reglas) -> Asentamiento {
+        let mut a = Asentamiento::fundar(r, 0, &[], 0);
+        (a.nivel, a.medidor.nivel_actual) = (5, 5);
+        a.ascenso = Some(Ascenso { nivel_objetivo: 5, iniciado_en: 0, completa_en: 10 });
+        a.tomada = Some(Tomada { desde: 0, suelo_poblacion: 0, nivel_reservado: 5 });
+        (a.poblacion.pesants, a.poblacion.artesanos, a.poblacion.nobleza) = (6_000, 3_000, 1_000);
+        a
+    }
+
+    #[test]
+    fn bajar_de_nivel_baja_los_dos_niveles_cancela_la_obra_y_echa_a_quien_no_cabe() {
+        let r = Reglas::cargar();
+        let mut a = plaza(&r);
+        assert!(a.bajar_nivel(&r, 3));
+        assert_eq!((a.nivel, a.nivel_actual(), a.ascenso, a.tomada.map(|t| t.nivel_reservado)), (3, 3, None, Some(3)));
+        assert_eq!(r.nivel.techo(3), 12_000_000);
+        assert_eq!(a.poblacion.enteros(), (6_000, 3_000, 1_000), "caben en el techo del 3: nadie se va");
+        assert!(a.bajar_nivel(&r, 2));
+        assert_eq!(a.poblacion.enteros(), (1_800, 900, 300), "techo 3000: se van en proporción");
+    }
+
+    #[test]
+    fn bajar_al_mismo_nivel_o_a_uno_mayor_no_hace_nada_y_el_operativo_ya_mas_bajo_se_queda() {
+        let r = Reglas::cargar();
+        let mut a = plaza(&r);
+        assert!(!a.bajar_nivel(&r, 5) && !a.bajar_nivel(&r, 6));
+        assert!(a.ascenso.is_some());
+        a.medidor.nivel_actual = 2;
+        assert!(a.bajar_nivel(&r, 4));
+        assert_eq!((a.nivel, a.nivel_actual()), (4, 2));
+        assert!(a.bajar_nivel(&r, 0));
+        assert_eq!((a.nivel, a.nivel_actual()), (1, 1), "el 1 es el suelo");
     }
 }

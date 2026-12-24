@@ -40,6 +40,7 @@ fn rechazo_de_faccion(e: ErrorFaccion) -> (&'static str, String) {
         ErrorFaccion::NoCiudadano => (FACCION_NO_CIUDADANO, "el designado no es ciudadano de la Facción".into()),
         ErrorFaccion::SinRey => (FACCION_SIN_REY, "la Facción no tiene Rey".into()),
         ErrorFaccion::Llena => (FACCION_LLENA, "la Facción tiene ya los miembros que caben en su nivel".into()),
+        ErrorFaccion::Recluta => (FACCION_RECLUTA, "es un Recluta: no recibe el trono ni la embajada".into()),
         ErrorFaccion::Marcado => (MERCENARIO_MARCADO, "es un mercenario con contrato: ni deja la Facción por su cuenta ni recibe el trono ni la embajada".into()),
     }
 }

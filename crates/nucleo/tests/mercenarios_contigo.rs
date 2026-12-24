@@ -223,7 +223,7 @@ fn al_salir_del_mundo_su_mercenario_sale_con_el_y_vuelven_juntos() {
     let (mut n, rey, mercenario) = con_rey_y_mercenario(m);
     let columna = n.estado().ejercito_de_heroe(rey).unwrap();
     mc::ok(&mut n, "rey", Comando::CerrarSesion { heroe: rey });
-    let fuera = |n: &Nucleo, h| n.heroe(h).unwrap().heroe.presencia.fuera;
+    let fuera = |n: &Nucleo, h| n.heroe(h).unwrap().heroe.presencia.fuera();
     assert!(fuera(&n, rey) && fuera(&n, mercenario) && n.ejercito(columna).is_none(), "salen los dos y no queda columna");
     mc::ok(&mut n, "rey", Comando::Conectarse { heroe: rey });
     assert!(!fuera(&n, rey) && !fuera(&n, mercenario) && juntos(&n, rey, mercenario), "{:?} {:?}", donde(&n, rey), donde(&n, mercenario));
@@ -240,7 +240,7 @@ fn si_su_contrato_acaba_estando_fuera_el_mercenario_vuelve_al_mundo_y_a_casa() {
     let t = n.ahora() + 60 * 24 * 60 * MIN;
     n.avanzar_hasta(t);
     assert!(mc::contrato(&n, mercenario).is_none(), "el contrato venció");
-    assert!(!n.heroe(mercenario).unwrap().heroe.presencia.fuera, "no se queda fuera del mundo sin nadie que lo traiga: {:?}", donde(&n, mercenario));
+    assert!(!n.heroe(mercenario).unwrap().heroe.presencia.fuera(), "no se queda fuera del mundo sin nadie que lo traiga: {:?}", donde(&n, mercenario));
 }
 
 #[test]
