@@ -429,4 +429,4 @@ El motor tiene el rediseño entero desde el 2026-12-24 (fronteras y visión, umb
 
 ## 109. Armas de asedio en el cerco (diseño del 2026-12-24)
 
-Diseño cerrado en [`Disenos_Por_Implementar/Armas_De_Asedio.md`](Disenos_Por_Implementar/Armas_De_Asedio.md): escalas, ariete y torre se arman en el campamento con madera llevada hasta allí, si la Facción tiene la tecnología, cuatro como mucho por asedio. **Pide partida nueva** y va antes de abrir la próxima (decisión del autor, 2026-12-24).
+Diseño cerrado en [`Disenos_Por_Implementar/Armas_De_Asedio.md`](Disenos_Por_Implementar/Armas_De_Asedio.md): escalas, ariete y torre se arman en el campamento con madera llevada hasta allí, si la Facción tiene la tecnología, con cuatro torres y dos arietes como mucho por asedio y las escalas sin tope. **Pide partida nueva** y va antes de abrir la próxima (decisión del autor, 2026-12-24).

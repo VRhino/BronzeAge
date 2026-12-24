@@ -10,7 +10,7 @@ Decidido por el autor:
 
 - **Se arman en el campamento, no en la Carpintería.** Solo hace falta la tecnología.
 - **La madera viaja como hoy**: en los carros de la columna y sus caravanas adjuntas, hasta el almacén del campamento (`DepositarEnCerco`). No hay recurso ni transporte nuevos.
-- **Cuatro armas como mucho por asedio**, entre todas.
+- **Por asedio, cuatro torres y dos arietes como mucho.** Las escalas, sin tope.
 - **Al asalto van las armadas y se gastan.**
 - **Una salida ganada por el defensor destruye una.**
 - **Va antes de abrir la próxima partida.**
@@ -27,15 +27,7 @@ Las dos tecnologías existen y hoy no dan nada. No cambian su Era, su logro ni s
 
 ## 3. Armar
 
-- La muralla de la ciudad limita cada arma, dentro del tope de cuatro:
-
-| Muralla | Escalas | Ariete | Torres |
-|---|---|---|---|
-| Ninguna | 0 | 0 | 0 |
-| Empalizada | 0 | 1 | 0 |
-| Piedra | 4 | 1 | 1 |
-| Adarve | 4 | 1 | 2 |
-
+- Los topes son los mismos con piedra que con adarve y sustituyen al número por muralla de hoy. Sin muralla no se arma nada; contra una empalizada, solo arietes, porque en la batalla no se le apoyan escalas ni torres (propuesto).
 - El tope cuenta las que hay a la vez, armadas o armándose: una destruida deja su hueco (propuesto).
 - Lo ordena quien puede ampliar el almacén: el Rey, un General o el Líder que plantó el cerco, dentro o a la puerta (propuesto).
 - Se arma una cada vez. La madera sale del almacén al empezar y no se devuelve (propuesto).
@@ -45,7 +37,8 @@ Las dos tecnologías existen y hoy no dan nada. No cambian su Era, su logro ni s
 
 - El ticket del asalto lleva cuántas hay de cada una. La que se está armando a la hora no va (propuesto).
 - Se gastan en el asalto, se usen o no. En una ciudad de nivel 5 van a la fase de Murallas; la de Interior no lleva.
-- Si el terreno no deja sitio a una torre o al ariete, la batalla pone un juego de escalas en su lugar, como ya hace.
+- La batalla marca hasta cuatro sitios para torres en la muralla. Por cada torre o ariete que el terreno no deja usar pone un juego de escalas, como ya hace cuando no cabe ninguno (propuesto).
+- Con dos arietes, cada uno sale frente a una puerta; con una sola puerta de fuera, los dos frente a ella (propuesto).
 - Una salida ganada destruye primero la que se está armando y, si no hay, la de más madera (propuesto).
 - Al levantarse el cerco se pierden (propuesto).
 - En el combate con números no cambian nada (decisión del autor del 2026-10-19).
@@ -64,7 +57,7 @@ Fuertes, ciudadelas, retomas y levantamientos siguen con las armas que ya trae c
 
 ## 7. Cómo se sabrá que está hecho
 
-- Sin la tecnología, sin madera, con cuatro armas o sobre el límite de la muralla, armar se rechaza.
+- Sin la tecnología, sin madera, con cuatro torres o dos arietes ya, o con un arma que esa muralla no admite, armar se rechaza. El quinto juego de escalas se arma.
 - El arma se paga al empezar, tarda lo suyo y aparece en el ticket del asalto; una a medias no aparece.
 - Una salida ganada destruye una y deja su hueco.
 - La batalla de un cerco sin armas empieza sin escalas, torre ni ariete, y la de un fuerte, con las de hoy.
