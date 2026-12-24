@@ -912,7 +912,7 @@ async fn el_heroe_y_la_faccion_se_reanudan_por_deltas_aunque_el_heroe_cambiara_y
     aceptada(&dar_todo(&mut admin_c, "a3", colocar(ana_id, &ids::campamento(0))).await.1);
     aceptada(&dar_todo(&mut admin_c, "a4", colocar(ana_id, &as_a)).await.1);
 
-    let (_, b, mensajes) = w.conectar(hola_con("ana", TipoCliente::ClienteBot, &[(&k_heroe, v), (&k_faccion, v), (&k_plaza, v)])).await;
+    let (_viva, b, mensajes) = w.conectar(hola_con("ana", TipoCliente::ClienteBot, &[(&k_heroe, v), (&k_faccion, v), (&k_plaza, v)])).await;
     let decisiones: Vec<i32> = b.ambitos.iter().map(|a| a.decision).collect();
     assert_eq!(decisiones, [D::ReanudaConDeltas as i32; 3]);
     assert_eq!(etiquetas(&mensajes), [format!("delta {k_heroe}"), format!("delta {k_faccion}"), format!("delta {k_plaza}")]);

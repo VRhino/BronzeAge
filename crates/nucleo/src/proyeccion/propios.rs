@@ -985,7 +985,7 @@ pub fn estado_tecnologia(n: &Nucleo, quien: Espectador) -> pb::EstadoTecnologia 
         logros_cumplidos,
         era_minimo_hasta_ms: t.fin_del_plazo(r).map(|_| t.era_desde + r.eras[t.era as usize].minimo),
         era_plazo_hasta_ms: t.fin_del_plazo(r),
-        ciudades_activas: t.ciudades[usize::from(t.era)],
+        ciudades_activas: t.ciudades.iter().map(|c| c.unwrap_or(0)).collect(),
         logros_pendientes: t.umbrales_pendientes(r).map(|(c, umbral)| pb::LogroPendiente { contador: c.nombre().to_owned(), umbral: umbral as i64 }).collect(),
     }
 }

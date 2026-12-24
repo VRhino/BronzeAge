@@ -182,12 +182,12 @@ fn las_ciudades_activas_se_fijan_al_tercer_dia_y_solo_bajan() {
     n.avanzar_hasta(3 * DIA - 1);
     assert_eq!((vigente(&n), pendiente(&n, Contador::BandidosCampamentosDestruidos)), (None, None), "sin cifra no hay umbral por ciudad");
     assert_eq!(pendiente(&n, Contador::ConquistasConMurallaCompleta), Some(1), "las hazañas, sí");
-    assert_eq!(estado_tecnologia(&n, Espectador::Heroe(None)).ciudades_activas, None);
+    assert_eq!(estado_tecnologia(&n, Espectador::Heroe(None)).ciudades_activas, [0, 0, 0, 0, 0]);
     n.avanzar_hasta(3 * DIA);
     assert_eq!((vigente(&n), pendiente(&n, Contador::BandidosCampamentosDestruidos)), (Some(2), Some(40)), "20 × 2");
     assert_eq!(pendiente(&n, Contador::ExtraidoPiedra), Some(300_000), "150.000 × 2");
     let publico = estado_tecnologia(&n, Espectador::Heroe(None));
-    assert_eq!(publico.ciudades_activas, Some(2));
+    assert_eq!(publico.ciudades_activas, [2, 0, 0, 0, 0]);
     let de = |c: &str| publico.logros_pendientes.iter().filter(|l| l.contador == c).map(|l| l.umbral).collect::<Vec<_>>();
     assert_eq!((de("bandidos.campamentosDestruidos"), de("extraido.cobre"), de("asedios.resistidosConResidentes")), (vec![40], vec![2_000, 4_000], vec![]), "las de otra Era aún no tienen cifra");
     let p3 = comun::real::sitio_rico(&n, &m.0, 1, 3);
@@ -204,4 +204,12 @@ fn las_ciudades_activas_se_fijan_al_tercer_dia_y_solo_bajan() {
     n.avanzar_hasta(14 * DIA);
     assert_eq!(vigente(&n), Some(1), "con 8 días sin conexión ya no, y la cifra baja");
     assert_eq!(pendiente(&n, Contador::BandidosCampamentosDestruidos), Some(20));
+    for (cuenta, heroe) in [("beto", beto), ("cira", cira)] {
+        let r = n.aplicar_en(n.ahora(), Peticion::nueva(cuenta, "dentro", Comando::Conectarse { heroe }));
+        assert!(r.aceptada(), "{r:?}");
+    }
+    let plazo = estado_tecnologia(&n, Espectador::Heroe(None)).era_plazo_hasta_ms.expect("la Era I tiene plazo");
+    n.avanzar_hasta(plazo + 3 * DIA);
+    assert_eq!(n.tecnologia().era, 1);
+    assert_eq!(estado_tecnologia(&n, Espectador::Heroe(None)).ciudades_activas, [1, 3, 0, 0, 0], "cada Era conserva la suya");
 }

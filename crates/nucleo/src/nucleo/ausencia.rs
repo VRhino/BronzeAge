@@ -110,7 +110,7 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { valores, asentamientos: plaza.into_iter().collect(), ..EventoNucleo::nuevo("cargo.relevo", t, datos) });
     }
 
-    fn revisar_abandono(&mut self, t: Instante, f: u32) {
+    pub(super) fn revisar_abandono(&mut self, t: Instante, f: u32) {
         let presente = self.estado.politica.facciones.get(f).is_some_and(|x| x.sin_marca().any(|h| self.heroe(h).is_some_and(|x| !x.heroe.presencia.fuera())));
         if presente {
             let Some(a) = self.estado.ausencia.abandonos.remove(&f) else { return };
@@ -150,7 +150,7 @@ impl Nucleo {
         self.tr.tocar(Clase::Faccion, u64::from(f));
         for (plaza, nivel) in suyas {
             if nivel <= 1 {
-                self.arruinar(t, plaza, MotivoRuina::Abandonada, None);
+                self.arruinar_por_ausencia(t, plaza, MotivoRuina::Abandonada);
             } else {
                 self.bajar_nivel_de_plaza(t, plaza, nivel - 1);
             }
@@ -170,11 +170,26 @@ impl Nucleo {
         Some(if a.caida { primero + ((self.estado.ahora - primero) / r.abandono_paso + 1) * r.abandono_paso } else { primero })
     }
 
-    pub(super) fn cita_de_ruina_de_tomada(&mut self, plaza: u64, t: Instante) {
+    pub(super) fn cita_de_ruina(&mut self, plaza: u64, t: Instante) {
         let plazo = self.estado.reglas.economia.datos.orden.tomada.ruina;
-        if self.estado.asentamientos.get(&plaza).and_then(|a| a.economia.tomada).is_some_and(|x| t >= x.desde + plazo) {
-            self.arruinar(t, plaza, MotivoRuina::Tomada, None);
+        let Some(a) = self.estado.asentamientos.get(&plaza) else { return };
+        let motivo = if a.economia.tomada.is_some_and(|x| t >= x.desde + plazo) {
+            MotivoRuina::Tomada
+        } else if a.nivel() <= 1 && self.estado.ausencia.abandonada(a.faccion) {
+            MotivoRuina::Abandonada
+        } else {
+            return;
+        };
+        self.arruinar_por_ausencia(t, plaza, motivo);
+    }
+
+    fn arruinar_por_ausencia(&mut self, t: Instante, plaza: u64, motivo: MotivoRuina) {
+        if !self.bloqueos().asentamientos.contains(&super::mercado::id32(plaza)) {
+            return self.arruinar(t, plaza, motivo, None);
         }
+        // shortcut: mira cada segundo si ya acabó la batalla, colgarlo del cierre de la batalla si esas citas pesan.
+        let clave = self.estado.generaciones.clave(plaza);
+        self.estado.cola.programar(t + 1_000, PRIO_CONTRATO, clave, Carga::Ruina);
     }
 }
 
@@ -291,6 +306,62 @@ mod pruebas {
         assert_eq!(a_los_ojos_de_un_rival(&n, b).1, Some(t0 + 12 * DIA), "de nivel 1: cuándo cae en ruinas");
         n.avanzar_hasta(t0 + 12 * DIA);
         assert_eq!(nivel(&n, b), None);
+    }
+
+    #[test]
+    fn la_faccion_con_miembros_fuera_que_gana_una_ciudad_arma_el_reloj_y_la_vacia_no() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let uno = miembro(&mut n, "uno", a);
+        ord(&mut n, "admin", Comando::FijarFaccionDeHeroe { heroe: uno, faccion: Some(2) });
+        salir(&mut n, uno);
+        assert_eq!(n.abandono_cae_en(2), None, "sin ciudades no hay nada que abandonar");
+        for (plaza, faccion) in [(a, 2), (b, 3)] {
+            n.estado.asentamientos.get_mut(&plaza).unwrap().faccion = faccion;
+            n.cambiar_plaza_de_faccion(plaza, 1, Some(faccion));
+        }
+        assert_eq!(n.abandono_cae_en(2), Some(n.ahora() + 10 * DIA));
+        assert_eq!(n.abandono_cae_en(3), None, "sin ningún Miembro no corre el reloj");
+    }
+
+    #[test]
+    fn la_ruina_por_abandono_espera_a_que_acabe_la_batalla_y_la_bajada_de_nivel_no() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        ord(&mut n, "admin", Comando::FijarNivelAsentamiento { asentamiento: b, nivel: 3 });
+        sin_revueltas(&mut n);
+        miembro(&mut n, "uno", a);
+        for h in todos(&n) {
+            salir(&mut n, h);
+        }
+        let t0 = n.ahora();
+        n.avanzar_hasta(t0 + 10 * DIA - 10_000);
+        ord(&mut n, "admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(crate::Relacion::Guerra) });
+        let mut atacantes = vec![];
+        for plaza in [a, b] {
+            let p = n.estado.asentamientos[&plaza].posicion;
+            let ejercito = n.crear_ejercito(n.ahora(), &format!("rival{plaza}"), 2, Punto::new(p.x + 3_000, p.y), 500, 100_000).unwrap();
+            let heroe = n.estado.ejercitos[&ejercito].columna.lider;
+            n.estado.politica.facciones.asignar_rey(2, heroe).unwrap();
+            let tropa = militar::catalogo::Tropa::MiliciaLanceros;
+            let cantidad = militar::Reglas::cargar().tropas.tropa(tropa).unidades;
+            ord(&mut n, "admin", Comando::DarEscuadra { heroe, tropa, cantidad });
+            ord(&mut n, "admin", Comando::AbrirAsalto { heroe, asentamiento: plaza });
+            atacantes.push(heroe);
+        }
+        n.avanzar_hasta(t0 + 10 * DIA);
+        assert_eq!(n.bloqueos().asentamientos.len(), 2, "las dos batallas siguen abiertas");
+        assert_eq!((nivel(&n, a), nivel(&n, b)), (Some(1), Some(2)), "la ruina espera; la bajada no");
+        let asalto = n.batallas().find(|x| x.bloqueo.asentamiento.map(u64::from) == Some(a)).unwrap().id;
+        pasan(&mut n, 1_000);
+        n.estado.batallas.batallas.get_mut(&asalto).unwrap().iniciada_por = atacantes[0];
+        ord(&mut n, "admin", Comando::CancelarBatalla { heroe: atacantes[0], batalla: asalto });
+        pasan(&mut n, 2_000);
+        assert_eq!(nivel(&n, a), None, "nadie la conquistó: cae al acabar");
+        assert_eq!(n.bloqueos().asentamientos.len(), 1);
+        while !n.bloqueos().asentamientos.is_empty() {
+            pasan(&mut n, 1_000);
+        }
+        pasan(&mut n, 2_000);
+        assert_eq!((n.estado.asentamientos[&b].faccion, nivel(&n, b)), (2, Some(2)), "la que conquistan no cae");
     }
 
     #[test]
