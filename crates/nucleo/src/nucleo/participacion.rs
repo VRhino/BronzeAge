@@ -8,6 +8,7 @@ pub struct Miembro {
     pub residencia: Option<Residencia>,
     pub cargos: Vec<String>,
     pub participacion: u64,
+    pub clase: String,
 }
 
 impl Nucleo {
@@ -28,7 +29,8 @@ impl Nucleo {
             .iter()
             .filter(|h| x.marcas.get(h) != Some(&politica::Marca::Sequito))
             .map(|&h| {
-                let residencia = self.heroe(h).and_then(|hn| hn.heroe.residencia);
+                let heroe = self.heroe(h).map(|hn| &hn.heroe);
+                let residencia = heroe.and_then(|x| x.residencia);
                 let mut cargos = Vec::new();
                 if x.rey == Some(h) {
                     cargos.push("rey".to_owned());
@@ -42,7 +44,7 @@ impl Nucleo {
                         cargos.extend(locales.map(|c| format!("{}@{}", c.clave(), ids::asentamiento(u64::from(a)))));
                     }
                 }
-                Miembro { heroe: h, residencia, cargos, participacion: suma.get(&h).copied().unwrap_or(0) }
+                Miembro { heroe: h, residencia, cargos, participacion: suma.get(&h).copied().unwrap_or(0), clase: heroe.map(|x| x.clase(&e.reglas.economia.militar).to_owned()).unwrap_or_default() }
             })
             .collect()
     }

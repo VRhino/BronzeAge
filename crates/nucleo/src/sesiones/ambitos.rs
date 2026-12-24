@@ -1109,6 +1109,7 @@ fn ficha_de_chat(n: &Nucleo, h: u64, grupos: &BTreeMap<u64, u64>, combatientes: 
         heroe: h,
         nombre: n.estado().militar.nombres.get(&h).cloned().unwrap_or_else(|| format!("Héroe {h}")),
         nivel: x.heroe.nivel,
+        clase: x.heroe.clase(&n.estado().reglas.economia.militar).to_owned(),
         faccion: x.faccion.and_then(|f| n.estado().politica.facciones.get(f)).map(|f| (u64::from(f.id), f.nombre.clone())),
         lugar,
         grupo: grupos.get(&h).copied(),

@@ -45,6 +45,9 @@ impl Nucleo {
     }
 
     fn hecho_de_equipo(&mut self, t: Instante, mercenario: u64, comandante: u64) {
+        if let Some(f) = self.heroe(mercenario).and_then(|h| h.faccion) {
+            self.tr.tocar(Clase::Faccion, u64::from(f));
+        }
         self.emitir_nombrando(t, "heroe.equipo_cambiado", vec![], vec![comandante], vec![("heroe", mercenario as i64)]);
     }
 
