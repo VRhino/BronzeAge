@@ -44,7 +44,7 @@ pub use estado_batallas::{entidad_batalla, EstadoBatallas};
 pub use estado_cercos::{entidad_cerco, es_entidad_cerco, Brecha, Cerco, Cita, Descanso, Eleccion, EstadoCercos, HoraDeAsalto, PlazaCercada};
 pub use estado_combate::{entidad_avanzada, entidad_bandidos, entidad_conquista, entidad_descontento, entidad_guarnicion, entidad_incidentes, es_entidad_avanzada, es_entidad_bandidos, CampamentoBandidos, EstadoCombate, GuarnicionDeAvanzada, GuarnicionDePueblo, OrigenBandidos, PlazosDeDescontento, PlazosDeIncidentes, PlazosDeLevantamiento};
 pub use estado_fundacion::{entidad_fundacion, CaravanaFundacion, EstadoFundacion, Origen as OrigenFundacion, Situacion as SituacionFundacion};
-pub use estado_comercio::{entidad_caravana, entidad_orden, entidad_reputacion, entidad_trueque, CaravanaPerdida, CausaPerdida, EstadoComercio, VIDA_PERDIDA};
+pub use estado_comercio::{entidad_caravana, entidad_orden, entidad_reputacion, CaravanaPerdida, CausaPerdida, EstadoComercio, VIDA_PERDIDA};
 pub use estado_militar::{entidad_formacion, entidad_peticion_de_convocatoria, entidad_peticion_de_union, Aspecto, EstadoMilitar, HeroeNucleo, Relacion, Trato};
 pub use generadores::{Cx, GeneradorDeEventos};
 pub use nucleo::{Alijo, Ajustes, Arranque, ErrorPresupuesto, InformeViabilidad, Miembro, Metricas, MotivoRuina, Nucleo, Presupuesto, RecintoEnPie, TokenDeJugador, HISTORICO_DE_BATALLAS};

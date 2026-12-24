@@ -113,7 +113,6 @@ mod pruebas {
         let p = FactoresPolitica { capacidad: 1_500_000, velocidad: 1_500_000, ..FactoresPolitica::NINGUNO };
         assert_eq!(capacidad(&c, &r), 500_000, "aunque la madre tenga {p:?}");
         assert_eq!(c.velocidad_efectiva(&r, p.velocidad), 24_000);
-        assert!(c.candidata_de_reparto(&r, 3, UNO).is_none(), "no entra en el reparto automático (no es comercial)");
     }
 
     #[test]

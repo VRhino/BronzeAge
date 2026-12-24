@@ -159,7 +159,7 @@ impl E {
         if venta {
             mc::dar(&mut self.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso, cantidad });
         }
-        mc::ok(&mut self.n, "admin", Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad, precio: Some(UN_ORO) }).creadas[0]
+        mc::ok(&mut self.n, "admin", Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad, precio: Some(UN_ORO), a_cambio: false, duracion: None }).creadas[0]
     }
 
     fn acuerdo(&mut self, f: u32) {

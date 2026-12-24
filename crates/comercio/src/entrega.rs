@@ -108,7 +108,7 @@ mod pruebas {
     }
 
     #[test]
-    fn un_trueque_de_armas_por_ganado_ya_acuna_comision() {
+    fn entregar_armas_por_ganado_ya_acuna_comision() {
         let r = Reglas::cargar();
         let p = precios_a_uno(&r);
         let mut dest = alm(&[]);
@@ -139,7 +139,7 @@ mod pruebas {
     }
 
     #[test]
-    fn lo_que_no_cabe_se_pierde_y_el_abono_del_trueque_usa_lo_que_llevaba() {
+    fn lo_que_no_cabe_se_pierde_y_el_abono_usa_lo_que_llevaba() {
         let r = Reglas::cargar();
         let p = precios_a_uno(&r);
         let mut dest = alm(&[(Recurso::Madera, 950_000)]);
@@ -163,7 +163,7 @@ mod pruebas {
     }
 
     #[test]
-    fn un_trueque_de_oro_por_oro_no_acuna_nada() {
+    fn entregar_oro_por_oro_no_acuna_nada() {
         let r = Reglas::cargar();
         let p = precios_a_uno(&r);
         let mut dest = alm(&[]);

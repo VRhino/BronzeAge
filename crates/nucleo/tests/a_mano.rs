@@ -269,7 +269,6 @@ fn con_caravana(m: &M) -> ConCaravana {
     e.dar(a, Cobre, 100_000);
     e.dar(a, Madera, 100_000);
     let k = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
-    e.ok("ana", Comando::ReservarCaravana { caravana: k, reservada: true });
     e.ok("ana", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
     e.ok("ana", Comando::TerminarCaravana { caravana: k });
@@ -410,7 +409,6 @@ fn soltar_una_caravana_solo_vale_dentro_de_la_plaza_donde_entro_la_columna_y_en_
     e.dar(c, Cobre, 100_000);
     e.dar(c, Madera, 100_000);
     let k2 = e.ok("ana", Comando::CrearCaravana { asentamiento: c }).creadas[0];
-    e.ok("ana", Comando::ReservarCaravana { caravana: k2, reservada: true });
     e.ok("ana", Comando::AnadirCarro { caravana: k2, tipo: TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: k2, carro: 0, animal: Animal::Buey });
     e.ok("ana", Comando::TerminarCaravana { caravana: k2 });
@@ -681,26 +679,6 @@ fn com_02_preparar_mas_cobre_no_borra_el_que_volvio_del_ejercito() {
     let respuesta = e.ord("ana", Comando::PrepararCaravana { caravana: k, destino: c, carga: vec![(Cobre, 10_000)], salir_en: None, escolta: None });
     assert!(!respuesta.aceptada());
     assert_eq!(balance_de_caravanas(&e, Cobre), antes, "{respuesta:?}, a bordo {}", e.contenido(k, Cobre));
-}
-
-#[test]
-fn com_01_el_reparto_de_trigo_respeta_el_cobre_que_volvio_del_ejercito() {
-    let m = con_mundo!();
-    let ConCaravana { mut e, a, c, k, ana, .. } = caravana_con_resto(m);
-    e.dar(a, Trigo, 50_000);
-    e.ok("ana", Comando::ReservarCaravana { caravana: k, reservada: false });
-    let tr = e.ok("ana", Comando::ProponerTrueque { a, b: c, lineas_a: vec![(Trigo, 10_000)], lineas_b: vec![(Piedra, 10_000)] }).creadas[0];
-    let antes = [Cobre, Trigo].map(|r| balance_de_caravanas(&e, r));
-    e.ok("ana", Comando::AceptarTrueque { acuerdo: tr });
-    assert_eq!([Cobre, Trigo].map(|r| balance_de_caravanas(&e, r)), antes, "a bordo {:?}", e.n.caravana(k).unwrap().contenido);
-    assert_eq!(e.contenido(k, Cobre), 30_000);
-    e.ok("admin", Comando::AsignarCargoLocal { heroe: ana, asentamiento: a, cargo: asentamiento::Cargo::Tesorero, designado: ana });
-    let desechar = |cantidad| Comando::Desechar { heroe: ana, caravana: Some(k), recurso: Cobre, cantidad };
-    e.ok("ana", desechar(Some(10_000)));
-    assert_eq!(e.n.caravana(k).unwrap().estado, EstadoCaravana::Disponible);
-    e.ok("ana", desechar(None));
-    assert_eq!(e.n.caravana(k).unwrap().estado, EstadoCaravana::EnTransito);
-    assert_eq!((e.contenido(k, Cobre), e.contenido(k, Trigo)), (0, 10_000));
 }
 
 #[test]

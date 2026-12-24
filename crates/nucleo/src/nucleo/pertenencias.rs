@@ -71,7 +71,7 @@ impl Nucleo {
         let dueno = |a: &[Ambito]| a.iter().filter(|x| matches!(x, Ambito::Faccion(_))).copied().collect::<Vec<_>>();
         let cambia_de_dueno = ahora.iter().any(|(&(c, id), a)| c == Clase::Asentamiento && !antes_de(c, id).is_empty() && dueno(a) != dueno(antes_de(c, id)));
         if cambia_de_dueno {
-            revisar.extend([Clase::Pueblo, Clase::Avanzada, Clase::OrdenMercado, Clase::Acuerdo, Clase::Caravana]);
+            revisar.extend([Clase::Pueblo, Clase::Avanzada, Clase::OrdenMercado, Clase::Caravana]);
         }
         if cambia(Clase::Heroe, &cuenta_con_varios) {
             revisar.extend([Clase::Ejercito, Clase::Escuadra, Clase::Caravana]);

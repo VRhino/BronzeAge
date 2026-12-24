@@ -270,28 +270,15 @@ impl Peticion {
                 w.texto(politica);
                 w.u8(cargo_a_u8(*cargo));
             }
-            Comando::ProponerTrueque { a, b, lineas_a, lineas_b } => {
-                w.u8(21);
-                w.u64(*a);
-                w.u64(*b);
-                lineas(&mut w, lineas_a);
-                lineas(&mut w, lineas_b);
-            }
-            Comando::AceptarTrueque { acuerdo } => {
-                w.u8(22);
-                w.u64(*acuerdo);
-            }
-            Comando::RechazarTrueque { acuerdo } => {
-                w.u8(23);
-                w.u64(*acuerdo);
-            }
-            Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio } => {
+            Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio, a_cambio, duracion } => {
                 w.u8(24);
                 w.u64(*asentamiento);
                 w.bool(*venta);
                 w.u8(recurso_a_u8(*recurso));
                 w.i64(*cantidad);
                 w.opt_i64(*precio);
+                w.bool(*a_cambio);
+                w.opt_i64(*duracion);
             }
             Comando::CancelarOrdenMercado { orden } => {
                 w.u8(25);
@@ -352,26 +339,24 @@ impl Peticion {
                 w.u8(61);
                 w.u64(*caravana);
             }
+            Comando::ComerciarACambio { ejercito, venta, compra, cantidad } => {
+                w.u8(EXTENDIDO);
+                w.u8(130);
+                w.u64(*ejercito);
+                w.u64(*venta);
+                w.u64(*compra);
+                w.i64(*cantidad);
+            }
             Comando::TerminarCaravana { caravana } => {
                 w.u8(EXTENDIDO);
                 w.u8(62);
                 w.u64(*caravana);
-            }
-            Comando::RetirarTrueque { acuerdo } => {
-                w.u8(EXTENDIDO);
-                w.u8(63);
-                w.u64(*acuerdo);
             }
             Comando::RecuperarEstructura { heroe, objetivo } => {
                 w.u8(EXTENDIDO);
                 w.u8(64);
                 w.u64(*heroe);
                 objetivo_de_ataque_escribir(&mut w, objetivo);
-            }
-            Comando::ReservarCaravana { caravana, reservada } => {
-                w.u8(31);
-                w.u64(*caravana);
-                w.bool(*reservada);
             }
             Comando::PrepararCaravana { caravana, destino, carga, salir_en, escolta } => {
                 w.u8(if escolta.is_some() { 179 } else { 32 });
@@ -398,12 +383,6 @@ impl Peticion {
             Comando::EnviarCaravanaAlOrigen { caravana } => {
                 w.u8(35);
                 w.u64(*caravana);
-            }
-            Comando::EntregarDeCaravana { ejercito, caravana, acuerdo } => {
-                w.u8(36);
-                w.u64(*ejercito);
-                w.u64(*caravana);
-                w.u64(*acuerdo);
             }
             Comando::DarRecursos { asentamiento, recurso, cantidad } => {
                 w.u8(37);
@@ -1853,22 +1832,17 @@ impl Peticion {
             18 => Comando::CalibrarReserva { asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, valor: r.i64()? },
             19 => Comando::SolicitarAscenso { asentamiento: r.u64()? },
             20 => Comando::ActivarPolitica { asentamiento: r.u64()?, politica: r.texto()?, cargo: cargo_de_u8(r.u8()?)? },
-            21 => Comando::ProponerTrueque { a: r.u64()?, b: r.u64()?, lineas_a: leer_lineas(&mut r)?, lineas_b: leer_lineas(&mut r)? },
-            22 => Comando::AceptarTrueque { acuerdo: r.u64()? },
-            23 => Comando::RechazarTrueque { acuerdo: r.u64()? },
-            24 => Comando::ColocarOrdenMercado { asentamiento: r.u64()?, venta: r.bool()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, precio: r.opt_i64()? },
+            24 => Comando::ColocarOrdenMercado { asentamiento: r.u64()?, venta: r.bool()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, precio: r.opt_i64()?, a_cambio: r.bool()?, duracion: r.opt_i64()? },
             25 => Comando::CancelarOrdenMercado { orden: r.u64()? },
             26 => Comando::ComerciarEnPlaza { ejercito: r.u64()?, orden: r.u64()?, cantidad: r.i64()? },
             27 => Comando::CrearCaravana { asentamiento: r.u64()? },
             28 => Comando::AnadirCarro { caravana: r.u64()?, tipo: tipo_carro_de_u8(r.u8()?)? },
             29 => Comando::AnadirAnimal { caravana: r.u64()?, carro: r.u32()?, animal: animal_de_u8(r.u8()?)? },
             30 => Comando::MoverCarro { de: r.u64()?, a: r.u64()?, carro: r.u32()? },
-            31 => Comando::ReservarCaravana { caravana: r.u64()?, reservada: r.bool()? },
             32 => Comando::PrepararCaravana { caravana: r.u64()?, destino: r.u64()?, carga: leer_lineas(&mut r)?, salir_en: r.opt_i64()?, escolta: None },
             33 => Comando::CancelarCaravana { caravana: r.u64()? },
             34 => Comando::MoverCargaAparcada { caravana: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, cargar: r.bool()? },
             35 => Comando::EnviarCaravanaAlOrigen { caravana: r.u64()? },
-            36 => Comando::EntregarDeCaravana { ejercito: r.u64()?, caravana: r.u64()?, acuerdo: r.u64()? },
             37 => Comando::DarRecursos { asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             38 => Comando::DarSuministro { ejercito: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             39 => Comando::AdjuntarCaravana { caravana: r.u64()?, ejercito: r.u64()? },
@@ -2152,7 +2126,6 @@ impl Peticion {
                 60 => Comando::TerminarOrdenMercenario { heroe: r.u64()?, mercenarios: r.lista_u64()? },
                 61 => Comando::LlevarCaravanaAlTaller { caravana: r.u64()? },
                 62 => Comando::TerminarCaravana { caravana: r.u64()? },
-                63 => Comando::RetirarTrueque { acuerdo: r.u64()? },
                 64 => Comando::RecuperarEstructura { heroe: r.u64()?, objetivo: objetivo_de_ataque_leer(&mut r)? },
                 73 => Comando::PedirAmistad { heroe: r.u64()?, nombre: r.texto()? },
                 74 => Comando::ResponderAmistad { heroe: r.u64()?, de: r.u64()?, si: r.bool()? },
@@ -2196,6 +2169,7 @@ impl Peticion {
                 101 => Comando::AbrirAsalto { heroe: r.u64()?, asentamiento: r.u64()? },
                 102 => Comando::AjustarHora { desfase: r.i64()? },
                 103 => Comando::AmpliarAlmacenDeCerco { heroe: r.u64()?, cerco: r.u64()? },
+                130 => Comando::ComerciarACambio { ejercito: r.u64()?, venta: r.u64()?, compra: r.u64()?, cantidad: r.i64()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),

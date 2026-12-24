@@ -1371,8 +1371,7 @@ fn un_asedio_tiene_convocatoria_de_10_minutos_quien_se_une_entra_en_el_ticket_y_
     }
     assert!(!e.n.en_el_mapa(visitante.0) && !e.n.en_el_mapa(tarde.0) && e.n.en_el_mapa(a_la_puerta.0));
     e.dar(b, Recurso::Madera, 10_000);
-    let orden = e.ok("admin", Comando::ColocarOrdenMercado { asentamiento: b, venta: true, recurso: Recurso::Madera, cantidad: 1_000, precio: Some(1_000) }).creadas[0];
-    let trueque = e.ok("admin", Comando::ProponerTrueque { a: e.a, b, lineas_a: vec![(Recurso::Madera, 1_000)], lineas_b: vec![(Recurso::Madera, 1_000)] }).creadas[0];
+    let orden = e.ok("admin", Comando::ColocarOrdenMercado { asentamiento: b, venta: true, recurso: Recurso::Madera, cantidad: 1_000, precio: Some(1_000), a_cambio: false, duracion: None }).creadas[0];
     e.n.avanzar_hasta(e.n.ahora() + MIN);
     let otro = e.ejercito("gus", 3, e.pos(b), &[Tropa::EspadachinesBronce]);
     comun::cerco::con_mando(&mut e.n, otro.1);
@@ -1392,9 +1391,7 @@ fn un_asedio_tiene_convocatoria_de_10_minutos_quien_se_une_entra_en_el_ticket_y_
     assert_eq!(codigo(&e.ord("beto", Comando::PasarAViveres { heroe: beto, cantidad: 1 })), rechazos::BATALLA_BLOQUEADO, "quien está dentro de la plaza asediada no da órdenes");
     assert_eq!(codigo(&e.ord("admin", Comando::AbrirAsalto { heroe: otro.1, asentamiento: b })), rechazos::BATALLA_BLOQUEADO, "una plaza que ya está en una batalla no se asedia otra vez");
     assert_eq!(codigo(&e.ord("ana", Comando::MarcharA { ejercito: ana.0, destino: e.pos(b) })), rechazos::BATALLA_BLOQUEADO);
-    for c in [Comando::CancelarOrdenMercado { orden }, Comando::AceptarTrueque { acuerdo: trueque }, Comando::RechazarTrueque { acuerdo: trueque }] {
-        assert_eq!(codigo(&e.ord("gus", c.clone())), rechazos::BATALLA_BLOQUEADO, "{c:?} toca la plaza asediada");
-    }
+    assert_eq!(codigo(&e.ord("gus", Comando::CancelarOrdenMercado { orden })), rechazos::BATALLA_BLOQUEADO, "toca la plaza asediada");
     assert!(e.n.batallas_pendientes().is_empty() && e.n.ticket_publicado(id).is_none(), "el ticket no se publica durante la convocatoria");
     let revision = e.n.batalla(id).unwrap().ticket.revision;
     assert_eq!(rechazado(&mut e.n, t + 10_000, "as0", Comando::RegistrarAsignacion { batalla: id, asignacion: asignacion("a1", revision, &[ana.1]) }), rechazos::BATALLA_EN_CONVOCATORIA);
@@ -1902,7 +1899,6 @@ fn unirse_a_la_defensa_desde_dentro_da_el_mismo_hash_normal_acelerado_y_a_trozos
 impl Esc {
     fn caravana(&mut self, actor: &str, plaza: u64, carros: u32) -> u64 {
         let id = self.ok(actor, Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
-        self.ok(actor, Comando::ReservarCaravana { caravana: id, reservada: true });
         for k in 0..carros {
             self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
             self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: k, animal: Animal::Buey });

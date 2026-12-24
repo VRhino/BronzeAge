@@ -969,7 +969,6 @@ fn la_escolta_se_cede_con_la_caravana_parada_en_su_origen_y_vuelve_al_campamento
         let c = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
         e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: comercio::caravana::TipoCarro::Basico });
         e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: comercio::caravana::Animal::Buey });
-        e.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
         c
     };
     let c = caravana(&mut e);
@@ -1190,7 +1189,6 @@ fn la_escolta_tambien_se_cede_al_preparar_la_caravana_y_si_algo_falla_no_se_cede
     e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: comercio::caravana::Animal::Buey });
     e.ok("ana", Comando::TerminarCaravana { caravana: c });
-    e.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
     e.dar(a, Cobre, 100_000);
     let contenedor = |e: &Escenario, id| e.n.escuadra(id).unwrap().1.contenedor;
     let salir = e.n.ahora() + HORA;
@@ -1734,7 +1732,6 @@ fn reponer_a_distancia_una_escuadra_de_escolta_de_una_caravana_en_marcha() {
     e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: comercio::caravana::Animal::Buey });
     e.ok("ana", Comando::TerminarCaravana { caravana: c });
-    e.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
     e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: c });
     e.ok("ana", Comando::AsignarEscolta { caravana: c, heroe: h, escuadras: vec![milicia] });
     e.ok("admin", Comando::TerminarCaravana { caravana: c });

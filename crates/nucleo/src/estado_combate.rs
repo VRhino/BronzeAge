@@ -129,14 +129,13 @@ mod pruebas {
     use super::*;
     use crate::estado::{entidad_aeda, entidad_contrato, entidad_era, entidad_precios, entidad_residentes, entidad_tablon, entidad_tecnologia, entidad_titulos};
     use crate::estado_batallas::entidad_batalla;
-    use crate::estado_comercio::{entidad_caravana, entidad_mercenarios, entidad_orden, entidad_reputacion, entidad_trueque};
+    use crate::estado_comercio::{entidad_caravana, entidad_mercenarios, entidad_orden, entidad_reputacion};
     use crate::estado_fundacion::{entidad_fundacion, entidad_fundacion_pendiente};
     use crate::estado_militar::{entidad_formacion, entidad_peticion_de_convocatoria, entidad_peticion_de_union};
 
     #[test]
     fn ninguna_etiqueta_de_entidad_se_repite() {
         let claves = [
-            entidad_trueque(1),
             entidad_orden(1),
             entidad_caravana(1),
             entidad_reputacion(1),

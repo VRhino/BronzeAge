@@ -1213,13 +1213,10 @@ impl Nucleo {
                 Ok(None) => {}
                 Err(r) => return r,
             },
-            Comando::ProponerTrueque { .. }
-            | Comando::AceptarTrueque { .. }
-            | Comando::RechazarTrueque { .. }
-            | Comando::RetirarTrueque { .. }
-            | Comando::ColocarOrdenMercado { .. }
+            Comando::ColocarOrdenMercado { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::ComerciarEnPlaza { .. }
+            | Comando::ComerciarACambio { .. }
             | Comando::DarRecursos { .. }
             | Comando::DarSuministro { .. } => match self.ejecutar_mercado(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
@@ -1236,13 +1233,11 @@ impl Nucleo {
             | Comando::DisolverCaravana { .. }
             | Comando::LlevarCaravanaAlTaller { .. }
             | Comando::TerminarCaravana { .. }
-            | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
             | Comando::CancelarCaravana { .. }
             | Comando::MoverCargaAparcada { .. }
             | Comando::EnviarCaravanaAlOrigen { .. }
-            | Comando::EntregarDeCaravana { .. }
             | Comando::AdjuntarCaravana { .. } => match self.ejecutar_flota(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
                 Ok(None) => {}

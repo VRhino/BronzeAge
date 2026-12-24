@@ -1,7 +1,7 @@
 use super::escolta_mercenaria::Sale;
 use super::*;
 use crate::estado::{Dato, SucesoComercio};
-use crate::estado_comercio::{entidad_caravana, entidad_trueque, CaravanaPerdida, CausaPerdida, VIDA_PERDIDA};
+use crate::estado_comercio::{entidad_caravana, CaravanaPerdida, CausaPerdida, VIDA_PERDIDA};
 use crate::nucleo::mercado::{id32, nivel_mercado};
 use asentamiento::edificio::Edificios;
 use asentamiento::Recurso;
@@ -9,9 +9,8 @@ use comercio::caravana::{caravanas_comerciales_de, carros_en_uso, mover_carro, C
 use comercio::encargo::Punta;
 use comercio::evento::{Evento as EventoComercio, MotivoEncargo};
 use comercio::orden_mercado::EstadoOrden;
-use comercio::ruina::{cerrar_dependientes, Accion, AccionCaravana, Motivo, TruequeCancelado};
-use comercio::trueque::EstadoTrueque;
-use comercio::{total, Carga as Mercancia, Lado};
+use comercio::ruina::{cerrar_dependientes, Accion, AccionCaravana, Motivo};
+use comercio::{total, Carga as Mercancia};
 
 pub(super) fn rechazo_de_caravana(e: ErrorCaravana) -> (&'static str, &'static str) {
     use rechazos::*;
@@ -138,7 +137,6 @@ impl Nucleo {
                 self.tr.tocar(Clase::Asentamiento, origen);
                 self.emitir_comercio(t, EventoComercio::CaravanaAnimalComprado { caravana: *caravana }, vec![origen], &[]);
                 self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::AnimalesComprados));
-                self.reparto_de_plaza(origen, t);
                 Ok(None)
             }
             Comando::MoverCarro { de, a, carro } => {
@@ -157,7 +155,6 @@ impl Nucleo {
                 };
                 mover_carro(origen_de, destino_de, *carro as usize).map_err(de_caravana)?;
                 self.emitir_comercio(t, EventoComercio::CaravanaCarroMovido { caravana: *de }, vec![origen], &[("hacia", *a as i64)]);
-                self.reparto_de_plaza(origen, t);
                 Ok(None)
             }
             Comando::QuitarCarro { caravana, carro } => {
@@ -167,7 +164,6 @@ impl Nucleo {
                 self.estado.comercio.carros_libres.entry(origen).or_default().push(libre);
                 self.tr.tocar(Clase::Asentamiento, origen);
                 self.emitir_comercio(t, EventoComercio::CaravanaCarroMovido { caravana: *caravana }, vec![origen], &[("hacia", 0)]);
-                self.reparto_de_plaza(origen, t);
                 Ok(None)
             }
             Comando::AsignarCarroLibre { caravana, carro } => {
@@ -178,7 +174,6 @@ impl Nucleo {
                 self.sacar_carro_libre(origen, *carro);
                 self.tr.tocar(Clase::Asentamiento, origen);
                 self.emitir_comercio(t, EventoComercio::CaravanaCarroMovido { caravana: *caravana }, vec![origen], &[("hacia", *caravana as i64)]);
-                self.reparto_de_plaza(origen, t);
                 Ok(None)
             }
             Comando::DestruirCarroLibre { asentamiento, carro } => {
@@ -199,7 +194,6 @@ impl Nucleo {
                 }
                 self.sacar_mercenarios(t, *caravana, Sale::EnLaPlaza);
                 self.perder_caravana(t, *caravana, None);
-                self.reparto_de_plaza(origen, t);
                 Ok(None)
             }
             Comando::LlevarCaravanaAlTaller { caravana } => {
@@ -210,23 +204,9 @@ impl Nucleo {
                 Ok(None)
             }
             Comando::TerminarCaravana { caravana } => {
-                let (i, origen) = self.caravana_de_orden(p, *caravana)?;
+                let (i, _) = self.caravana_de_orden(p, *caravana)?;
                 self.estado.comercio.flota[i].terminar().map_err(de_caravana)?;
                 self.tr.tocar(Clase::Caravana, *caravana);
-                self.reparto_de_plaza(origen, t);
-                Ok(None)
-            }
-            Comando::ReservarCaravana { caravana, reservada } => {
-                let (i, origen) = self.caravana_de_orden(p, *caravana)?;
-                let c = &mut self.estado.comercio.flota[i];
-                if c.reservada_manual == *reservada {
-                    return Err(sin_cambios());
-                }
-                c.reservar(*reservada);
-                self.emitir_comercio(t, EventoComercio::CaravanaReserva { caravana: *caravana, reservada: *reservada }, vec![origen], &[]);
-                if !*reservada {
-                    self.reparto_de_plaza(origen, t);
-                }
                 Ok(None)
             }
             Comando::RenombrarCaravana { caravana, nombre } => {
@@ -253,7 +233,6 @@ impl Nucleo {
                 self.tr.tocar(Clase::Caravana, *caravana);
                 self.tr.tocar(Clase::Asentamiento, origen);
                 self.emitir_comercio(t, EventoComercio::CaravanaCancelada { caravana: *caravana }, vec![origen], &[("devuelto", devuelto), ("a_bordo", a_bordo)]);
-                self.reparto_de_plaza(origen, t);
                 Ok(None)
             }
             Comando::MoverCargaAparcada { caravana, recurso, cantidad, cargar } => {
@@ -265,7 +244,6 @@ impl Nucleo {
                     self.tr.tocar(Clase::Caravana, *caravana);
                     self.tr.tocar(Clase::Asentamiento, origen);
                     self.emitir_comercio(t, EventoComercio::CargaCaravanaAparcada { caravana: *caravana }, vec![origen], &[("cantidad", n), ("cargar", 0)]);
-                    self.repartir_si_vacia(*caravana, t);
                     return Ok(None);
                 }
                 if c.estado != EstadoCaravana::Aparcada {
@@ -288,16 +266,8 @@ impl Nucleo {
                 self.enviar_aparcada_al_origen(t, *caravana, i, origen)?;
                 Ok(None)
             }
-            Comando::EntregarDeCaravana { ejercito, caravana, acuerdo } => self.entregar_de_caravana(t, p, *ejercito, *caravana, *acuerdo),
             Comando::AdjuntarCaravana { caravana, ejercito } => self.adjuntar_caravana(t, p, *caravana, *ejercito),
             _ => unreachable!("solo se llama con órdenes de la flota"),
-        }
-    }
-
-    pub(super) fn repartir_si_vacia(&mut self, id: u64, t: Instante) {
-        let k = self.caravana(id).expect("existe");
-        if k.estado == EstadoCaravana::Disponible && !k.reservada_manual && k.contenido.is_empty() {
-            self.reparto_de_plaza(k.origen as u64, t);
         }
     }
 
@@ -315,7 +285,6 @@ impl Nucleo {
         if c.puede_volver_al_instante() {
             self.estado.comercio.flota[i].enviar_al_origen(posicion, None).map_err(de_caravana)?;
             self.emitir_comercio(t, EventoComercio::CaravanaEnviadaAlOrigen { caravana }, vec![origen], &[]);
-            self.reparto_de_plaza(origen, t);
             return Ok(());
         }
         let anfitriona = c.anfitriona.map(u64::from).and_then(|a| self.estado.asentamientos.get(&a)).map(|a| a.posicion).ok_or_else(|| de_caravana(ErrorCaravana::NoAparcada))?;
@@ -403,76 +372,6 @@ impl Nucleo {
         Ok((llevaba - a_bordo, a_bordo))
     }
 
-    fn entregar_de_caravana(&mut self, t: Instante, p: &Peticion, ejercito: u64, caravana: u64, acuerdo: u64) -> Result<Option<u64>, Respuesta> {
-        let v = self.estado.version;
-        let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
-        let e = self.estado.ejercitos.get(&ejercito).ok_or_else(|| rechazo(rechazos::EJERCITO_DESCONOCIDO, ids::ejercito(ejercito)))?;
-        if !self.manda_columna(p, e, false) {
-            return Err(rechazo(rechazos::NO_AUTORIZADO, "la columna no es tuya".into()));
-        }
-        let (posicion_columna, faccion_columna) = (e.posicion_en(t), e.bandera());
-        let ci = self.estado.comercio.posicion_caravana(caravana).ok_or_else(|| rechazo(rechazos::CARAVANA_DESCONOCIDA, ids::caravana(caravana)))?;
-        let c = &self.estado.comercio.flota[ci];
-        if c.estado != EstadoCaravana::Adjunta || !e.caravanas_adjuntas.contains(&caravana) {
-            return Err(rechazo(rechazos::CARAVANA_NO_ESTA_ADJUNTA, "la caravana no va enganchada a esa columna".into()));
-        }
-        let ai = self.estado.comercio.posicion_acuerdo(acuerdo).ok_or_else(|| rechazo(rechazos::TRUEQUE_DESCONOCIDO, format!("trueque-{acuerdo}")))?;
-        let ac = &self.estado.comercio.acuerdos[ai];
-        if ac.estado != EstadoTrueque::Activo {
-            return Err(rechazo(rechazos::TRUEQUE_NO_ACTIVO, "el trueque no está activo".into()));
-        }
-        let (a, b) = (ac.a as u64, ac.b as u64);
-        let (faccion_a, faccion_b) = (self.plaza_o_rechazo(a)?.faccion, self.plaza_o_rechazo(b)?.faccion);
-        let lado = ac.lado_que_debe(faccion_columna, faccion_a, faccion_b).ok_or_else(|| rechazo(rechazos::ENTREGA_NO_DEBE, "tu Facción no debe nada a ese trueque".into()))?;
-        let (origen, destino) = (ac.origen_de(lado) as u64, ac.destino_de(lado) as u64);
-        if !self.en_la_puerta_de_plaza(self.plaza_o_rechazo(destino)?, posicion_columna) {
-            return Err(rechazo(rechazos::ENTREGA_FUERA_DE_LA_PUERTA, "la columna no está en la puerta de la plaza que recibe".into()));
-        }
-        let entregable = ac.entregable(lado, &c.contenido);
-        if entregable.is_empty() {
-            return Err(rechazo(rechazos::ENTREGA_INVALIDA, "la caravana no lleva nada que el trueque pida".into()));
-        }
-        let c = &mut self.estado.comercio.flota[ci];
-        for (&r, &n) in &entregable {
-            let queda = c.contenido[&r] - n;
-            if queda > 0 {
-                c.contenido.insert(r, queda);
-            } else {
-                c.contenido.remove(&r);
-            }
-        }
-        let entrega = self.liquidar_entrega(t, origen, destino, &entregable).expect("las dos plazas existen");
-        self.emitir_comercio(
-            t,
-            EventoComercio::EntregaEscoltada { acuerdo, caravana },
-            vec![origen, destino],
-            &[("comision", entrega.comision), ("recargo", entrega.recargo), ("perdido", total(&entrega.perdido))],
-        );
-        self.abonar_a_trueque(t, acuerdo, lado, &entregable);
-        Ok(None)
-    }
-
-    pub fn entregar_contenido(&mut self, t: Instante, caravana: u64, destino: u64, vinculo: Option<(u64, Lado)>) -> Option<comercio::entrega::ResultadoEntrega> {
-        let t = t.max(self.estado.ahora);
-        self.procesar_hasta(t);
-        let i = self.estado.comercio.posicion_caravana(caravana)?;
-        let origen = self.estado.comercio.flota[i].origen as u64;
-        let contenido = std::mem::take(&mut self.estado.comercio.flota[i].contenido);
-        let Some(entrega) = self.liquidar_entrega(t, origen, destino, &contenido) else {
-            self.estado.comercio.flota[i].contenido = contenido;
-            return None;
-        };
-        self.tr.tocar(Clase::Caravana, caravana);
-        if let Some((acuerdo, lado)) = vinculo {
-            self.abonar_a_trueque(t, acuerdo, lado, &contenido);
-        }
-        let comercial = self.estado.comercio.flota[i].tipo == TipoCaravana::Comercial;
-        self.hecho_de_caravana(caravana, comercial, origen, total(&contenido));
-        self.emitir_comercio(t, EventoComercio::CaravanaLlega { caravana, destino: id32(destino), comision: entrega.comision, recargo: entrega.recargo }, vec![origen, destino], &[]);
-        self.cerrar_version(t, true);
-        Some(entrega)
-    }
-
     pub(super) fn cerrar_comercio(&mut self, plaza: u64, motivo: Motivo, t: Instante) {
         self.destruir_fundaciones_en(plaza, t);
         let pid = id32(plaza);
@@ -493,13 +392,8 @@ impl Nucleo {
         let cierre = {
             let Estado { comercio, asentamientos, .. } = &mut self.estado;
             let existe = |o: u32| asentamientos.contains_key(&(o as u64));
-            cerrar_dependientes(motivo, pid, &mut comercio.acuerdos, &comercio.flota, &existe, &|c| caminos.contains(&c.id))
+            cerrar_dependientes(motivo, pid, &comercio.flota, &existe, &|c| caminos.contains(&c.id))
         };
-        for TruequeCancelado { acuerdo, socia } in cierre.trueques {
-            self.tr.tocar(Clase::Acuerdo, acuerdo);
-            self.invalidar_comercio(entidad_trueque(acuerdo));
-            self.emitir_comercio(t, EventoComercio::TruequeCancelado { acuerdo, socia }, vec![socia as u64], &[]);
-        }
         for AccionCaravana { caravana, accion, .. } in cierre.caravanas {
             match accion {
                 Accion::Pierde | Accion::Destruye => self.perder_caravana_de_ruina(t, caravana, plaza),
@@ -521,7 +415,6 @@ impl Nucleo {
                 self.tr.tocar_todos(Clase::OrdenMercado, borradas);
                 self.estado.comercio.ultima_caravana.remove(&plaza);
                 self.estado.comercio.carros_libres.remove(&plaza);
-                self.estado.comercio.reparto.remove(&plaza);
             }
             Motivo::Conquista => {
                 let activas: Vec<u64> = self.estado.comercio.libro.ordenes.iter().filter(|o| o.asentamiento == pid && o.estado == EstadoOrden::Activa).map(|o| o.id).collect();
@@ -612,7 +505,6 @@ impl Nucleo {
         self.invalidar_comercio(entidad_caravana(id));
         self.tr.tocar(Clase::Asentamiento, origen);
         self.emitir_comercio(t, EventoComercio::CaravanaVuelve { caravana: id }, vec![origen], &[("devuelto", devuelto), ("a_bordo", a_bordo)]);
-        self.reparto_de_plaza(origen, t);
     }
 
     pub(super) fn regresar_caravana(&mut self, t: Instante, id: u64, ruina: u32) {

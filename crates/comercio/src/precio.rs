@@ -194,7 +194,7 @@ mod pruebas {
         let mismo = ContextoComision { misma_faccion: true, factor_comision_externa: UNO, distancia_recta: 0 };
         assert_eq!(comision_de_entrega(&c, 1_000_000, &mismo), 0);
         let otro = ContextoComision { misma_faccion: false, ..mismo };
-        assert_eq!(comision_de_entrega(&c, 0, &otro), 0, "un trueque de oro por oro vale 0 y no acuña nada");
+        assert_eq!(comision_de_entrega(&c, 0, &otro), 0, "oro por oro vale 0 y no acuña nada");
     }
 
     #[test]

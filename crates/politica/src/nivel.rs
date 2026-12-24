@@ -9,7 +9,7 @@ pub enum Hecho {
     Conquista,
     Ascenso { nivel: u32 },
     Fundacion { primera: bool },
-    TruequeCumplido,
+    PrimerTratoDelDia,
     Bandidos { nivel_faccion: u32 },
 }
 
@@ -22,7 +22,7 @@ pub fn xp_de(r: &ReglasNivel, h: Hecho) -> Mil {
         Hecho::Conquista => x.conquista,
         Hecho::Ascenso { nivel } => x.ascenso_por_nivel * nivel as Mil,
         Hecho::Fundacion { primera } => if primera { 0 } else { x.fundacion },
-        Hecho::TruequeCumplido => x.trueque_cumplido,
+        Hecho::PrimerTratoDelDia => x.primer_trato_del_dia,
         Hecho::Bandidos { nivel_faccion } if nivel_faccion >= r.nivel_sin_xp_bandidos => 0,
         Hecho::Bandidos { nivel_faccion } => x.bandidos / nivel_faccion.max(1) as Mil,
     }
@@ -125,7 +125,7 @@ mod pruebas {
         assert_eq!(xp_de(&r, Hecho::Fundacion { primera: true }), 0, "la primera plaza no cuenta");
         assert_eq!(xp_de(&r, Hecho::Fundacion { primera: false }), 20_000);
         assert_eq!(xp_de(&r, Hecho::Ascenso { nivel: 2 }), 60_000, "30 × el nivel alcanzado");
-        assert_eq!(xp_de(&r, Hecho::TruequeCumplido), 2_000);
+        assert_eq!(xp_de(&r, Hecho::PrimerTratoDelDia), 2_000);
         assert_eq!(xp_de(&r, Hecho::EdificioCompletado), 1_000);
         assert_eq!(xp_de(&r, Hecho::Conquista), 10_000);
     }

@@ -110,6 +110,27 @@ fn escenario(m: &M) -> Esc {
     x
 }
 
+fn enviar_con_encargo(x: &mut Esc, caravana: u64, destino: u64) {
+    use asentamiento::Recurso::{Cobre, Oro};
+    use comercio::encargo::{LineaDejar, LineaRecoger, Modo, Parada};
+    let reyes = [(1, x.ana), (2, 0)].map(|(faccion, nuevo)| {
+        if let Some(rey) = x.n.faccion(faccion).and_then(|f| f.rey) {
+            return (faccion, rey);
+        }
+        let heroe = if nuevo > 0 { nuevo } else { x.ok("beto", Comando::CrearHeroe { cuenta: "beto".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0] };
+        x.ok("admin", Comando::FijarFaccionDeHeroe { heroe, faccion: Some(faccion) });
+        x.ok("admin", Comando::AsignarRey { heroe, faccion, designado: heroe });
+        (faccion, heroe)
+    });
+    let propuesta = x.ok("admin", Comando::ProponerAcuerdoComercial { heroe: reyes[0].1, a: 1, b: 2 }).creadas[0];
+    x.ok("admin", Comando::ResponderRelacion { heroe: reyes[1].1, propuesta, aceptar: true });
+    x.ok("admin", Comando::DarRecursos { asentamiento: destino, recurso: Oro, cantidad: 100_000 });
+    x.ok("admin", Comando::ColocarOrdenMercado { asentamiento: destino, venta: false, recurso: Cobre, cantidad: 10_000, precio: None, a_cambio: false, duracion: None });
+    let en_origen = Parada { recoger: vec![LineaRecoger { recurso: Cobre, cantidad: 10_000, precio_max: None }], ..Parada::default() };
+    let en_destino = Parada { dejar: vec![LineaDejar { recurso: Cobre, tope: None, precio_min: Some(1) }], ..Parada::default() };
+    x.ok("admin", Comando::EncargarCaravana { caravana, destino, modo: Modo::Envio, salir_en: None, en_origen, en_destino, mas: vec![] });
+}
+
 fn ambito(a: &Option<pb::Ambito>) -> String {
     let a = a.as_ref().expect("un ámbito");
     format!("{}:{}", pb::AmbitoTipo::try_from(a.tipo).unwrap().as_str_name().trim_start_matches("AMBITO_"), a.id)
@@ -756,7 +777,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_trazado_y_sus_ordenes_de_mercado_a
     let t = x.n.ahora() + 9 * 60 * MS_POR_MINUTO;
     x.n.avanzar_hasta(t);
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
-    let orden = x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: plaza, venta: true, recurso: asentamiento::Recurso::Madera, cantidad: 10_000, precio: None }).creadas[0];
+    let orden = x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: plaza, venta: true, recurso: asentamiento::Recurso::Madera, cantidad: 10_000, precio: None, a_cambio: false, duracion: None }).creadas[0];
     let eva = x.ok("eva", Comando::CrearHeroe { cuenta: "eva".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: eva, faccion: Some(2) });
     let (id_plaza, id_orden) = (ids::asentamiento(plaza), ids::orden_de_mercado(orden));
@@ -952,8 +973,7 @@ fn la_caravana_ajena_que_vuelve_de_tu_plaza_no_se_ve_a_traves_de_la_niebla() {
     x.ok("admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
     x.ok("admin", Comando::TerminarCaravana { caravana: k });
     x.ok("admin", Comando::DarRecursos { asentamiento: suya, recurso: Cobre, cantidad: 100_000 });
-    let trueque = x.ok("admin", Comando::ProponerTrueque { a: suya, b: plaza, lineas_a: vec![(Cobre, 10_000)], lineas_b: vec![(Madera, 1_000)] }).creadas[0];
-    x.ok("admin", Comando::AceptarTrueque { acuerdo: trueque });
+    enviar_con_encargo(&mut x, k, plaza);
     for _ in 0..(3 * 24 * 6) {
         if x.n.caravana(k).is_some_and(|c| c.estado == EstadoCaravana::Retornando) {
             break;
@@ -991,8 +1011,7 @@ fn al_mover_el_rectangulo_la_red_de_caminos_se_vuelve_a_mandar() {
     x.ok("admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
     x.ok("admin", Comando::TerminarCaravana { caravana: k });
     x.ok("admin", Comando::DarRecursos { asentamiento: suya, recurso: Cobre, cantidad: 100_000 });
-    let trueque = x.ok("admin", Comando::ProponerTrueque { a: suya, b: plaza, lineas_a: vec![(Cobre, 10_000)], lineas_b: vec![(Madera, 1_000)] }).creadas[0];
-    x.ok("admin", Comando::AceptarTrueque { acuerdo: trueque });
+    enviar_con_encargo(&mut x, k, plaza);
     for _ in 0..(3 * 24 * 6) {
         if x.n.caravana(k).is_some_and(|c| c.estado == EstadoCaravana::Retornando) {
             break;

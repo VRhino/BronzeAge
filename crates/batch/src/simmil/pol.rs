@@ -962,8 +962,7 @@ impl Sim<'_> {
             "reputacion.cambio" => {
                 p.m.rep_cambios += 1;
                 let maximo = [
-                    Suceso::TruequeCumplido,
-                    Suceso::TruequeIncumplido { fraccion: asentamiento::datos::UNO },
+                    Suceso::PrimerTratoDelDia,
                     Suceso::LiberarVasalloVoluntario,
                     Suceso::RebelionParaSenora,
                     Suceso::RomperAlianza,

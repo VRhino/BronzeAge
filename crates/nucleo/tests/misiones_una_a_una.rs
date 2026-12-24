@@ -720,36 +720,28 @@ fn f6_activar_una_politica() {
     });
 }
 
-fn trueque(x: &mut X, a: u64, b: u64) {
-    for (p, r) in [(a, Recurso::Cobre), (b, Recurso::Estano)] {
-        x.ok("admin", Comando::DarRecursos { asentamiento: p, recurso: r, cantidad: 100_000 });
-    }
-    let tr = x.ok("admin", Comando::ProponerTrueque { a, b, lineas_a: vec![(Recurso::Cobre, 10_000)], lineas_b: vec![(Recurso::Estano, 10_000)] }).creadas[0];
-    x.ok("admin", Comando::AceptarTrueque { acuerdo: tr });
-    let cumplido = x.hasta(HORA, 24 * 10, |x| x.n.acuerdo(tr).is_none_or(|t| t.estado == comercio::trueque::EstadoTrueque::Cumplido));
-    assert!(cumplido, "el trueque se cumple: {:?}", x.n.acuerdo(tr));
+fn trato(x: &mut X, plaza: u64) {
+    x.ok("admin", Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Cobre, cantidad: 10_000 });
+    let orden = x.ok("admin", Comando::ColocarOrdenMercado { asentamiento: plaza, venta: true, recurso: Recurso::Cobre, cantidad: 10_000, precio: Some(5_000_000), a_cambio: false, duracion: None }).creadas[0];
+    let puerta = x.n.estado().asentamientos[&plaza].posicion;
+    let columna = x.n.crear_ejercito(x.n.ahora(), "ana", 1, puerta, 500, 100_000).unwrap();
+    x.ok("admin", Comando::DarSuministro { ejercito: columna, recurso: Recurso::Oro, cantidad: 100_000 });
+    x.ok("admin", Comando::ComerciarEnPlaza { ejercito: columna, orden, cantidad: 10_000 });
 }
 
 #[test]
-fn f7_f8_cumplir_uno_y_cinco_trueques_con_otra_faccion() {
+fn f7_f8_cumplir_uno_y_cinco_tratos_con_otra_faccion() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
-    let (a, b) = dos_plazas(&mut x, m);
-    for p in [a, b] {
-        use comercio::caravana::{Animal, TipoCarro};
-        x.levantar(p, Tipo::Mercado);
-        let c = x.ok("admin", Comando::CrearCaravana { asentamiento: p }).creadas[0];
-        x.ok("admin", Comando::AnadirCarro { caravana: c, tipo: TipoCarro::Basico });
-        x.ok("admin", Comando::AnadirAnimal { caravana: c, carro: 0, animal: Animal::Buey });
-        x.ok("admin", Comando::TerminarCaravana { caravana: c });
-    }
+    let (_, b) = dos_plazas(&mut x, m);
+    x.levantar(b, Tipo::Mercado);
     let d = Dueno::Faccion(1);
-    x.cumple(d, "F7", |x| trueque(x, a, b));
+    x.cumple(d, "F7", |x| trato(x, b));
     assert!(x.cumplida(Dueno::Faccion(2), "F7"), "cuenta para las dos");
     for _ in 0..3 {
-        trueque(&mut x, a, b);
+        trato(&mut x, b);
     }
-    x.cumple(d, "F8", |x| trueque(x, a, b));
+    x.cumple(d, "F8", |x| trato(x, b));
 }
 
 #[test]

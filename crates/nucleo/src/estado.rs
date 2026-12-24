@@ -569,11 +569,9 @@ impl CitaReputacion {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SucesoComercio {
     FinPreparacion,
-    CaducaTrueque,
     CaducaOrden,
     LlegadaCaravana,
     PeajeCaravana,
-    PulsoReparto,
     ReponeMercenarios,
     FinPasoEncargo,
     PulsoEncargo,
@@ -586,18 +584,16 @@ impl SucesoComercio {
         match self {
             SucesoComercio::LlegadaCaravana | SucesoComercio::PeajeCaravana | SucesoComercio::EntradaEnPlaza => 0,
             SucesoComercio::FinPreparacion | SucesoComercio::FinPasoEncargo | SucesoComercio::SalidaDeLaPlaza => 1,
-            SucesoComercio::CaducaTrueque | SucesoComercio::CaducaOrden => 2,
-            SucesoComercio::PulsoReparto | SucesoComercio::ReponeMercenarios | SucesoComercio::PulsoEncargo => 3,
+            SucesoComercio::CaducaOrden => 2,
+            SucesoComercio::ReponeMercenarios | SucesoComercio::PulsoEncargo => 3,
         }
     }
     pub(crate) fn a_u8(self) -> u8 {
         match self {
             SucesoComercio::FinPreparacion => 0,
-            SucesoComercio::CaducaTrueque => 1,
             SucesoComercio::CaducaOrden => 2,
             SucesoComercio::LlegadaCaravana => 3,
             SucesoComercio::PeajeCaravana => 4,
-            SucesoComercio::PulsoReparto => 5,
             SucesoComercio::ReponeMercenarios => 6,
             SucesoComercio::FinPasoEncargo => 7,
             SucesoComercio::PulsoEncargo => 8,
@@ -608,11 +604,9 @@ impl SucesoComercio {
     pub(crate) fn de_u8(i: u8) -> Option<Self> {
         match i {
             0 => Some(SucesoComercio::FinPreparacion),
-            1 => Some(SucesoComercio::CaducaTrueque),
             2 => Some(SucesoComercio::CaducaOrden),
             3 => Some(SucesoComercio::LlegadaCaravana),
             4 => Some(SucesoComercio::PeajeCaravana),
-            5 => Some(SucesoComercio::PulsoReparto),
             6 => Some(SucesoComercio::ReponeMercenarios),
             7 => Some(SucesoComercio::FinPasoEncargo),
             8 => Some(SucesoComercio::PulsoEncargo),
@@ -684,7 +678,6 @@ pub enum Clase {
     Heroe,
     Escuadra,
     Caravana,
-    Acuerdo,
     OrdenMercado,
     Pueblo,
     Avanzada,
@@ -702,7 +695,7 @@ pub enum Clase {
 }
 
 impl Clase {
-    pub const TODAS: [Clase; 22] = [
+    pub const TODAS: [Clase; 21] = [
         Clase::Ejercito,
         Clase::Asentamiento,
         Clase::Interior,
@@ -710,7 +703,6 @@ impl Clase {
         Clase::Heroe,
         Clase::Escuadra,
         Clase::Caravana,
-        Clase::Acuerdo,
         Clase::OrdenMercado,
         Clase::Pueblo,
         Clase::Avanzada,
@@ -729,7 +721,7 @@ impl Clase {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Tocados([Vec<u64>; 22]);
+pub struct Tocados([Vec<u64>; 21]);
 
 impl Tocados {
     pub fn marcar(&mut self, clase: Clase, id: u64) {
@@ -1424,7 +1416,6 @@ impl Recordada {
             Some(Caravana) => w.u8(5),
             Some(Convocatoria) => w.u8(6),
             Some(CampamentoBandidos) => w.u8(7),
-            Some(Acuerdo) => w.u8(8),
             Some(OrdenMercado) => w.u8(9),
             Some(Pueblo) => w.u8(10),
             Some(Avanzada) => w.u8(11),
@@ -1456,7 +1447,6 @@ impl Recordada {
             5 => Some(Caravana),
             6 => Some(Convocatoria),
             7 => Some(CampamentoBandidos),
-            8 => Some(Acuerdo),
             9 => Some(OrdenMercado),
             10 => Some(Pueblo),
             11 => Some(Avanzada),

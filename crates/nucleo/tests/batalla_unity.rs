@@ -649,7 +649,6 @@ async fn dos_servidores_compiten_por_la_asignacion_y_cada_combatiente_recibe_su_
 impl Esc {
     fn caravana(&mut self, actor: &str, plaza: u64) -> u64 {
         let id = self.ok(actor, Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
-        self.ok(actor, Comando::ReservarCaravana { caravana: id, reservada: true });
         self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
         self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey });
         self.ok(actor, Comando::TerminarCaravana { caravana: id });

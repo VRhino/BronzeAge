@@ -35,7 +35,7 @@ pub struct XpPorHecho {
     pub conquista: Mil,
     pub ascenso_por_nivel: Mil,
     pub fundacion: Mil,
-    pub trueque_cumplido: Mil,
+    pub primer_trato_del_dia: Mil,
     pub bandidos: Mil,
 }
 
@@ -125,7 +125,7 @@ impl Reglas {
                     conquista: xp("conquista"),
                     ascenso_por_nivel: xp("ascensoPorNivel"),
                     fundacion: xp("fundacion"),
-                    trueque_cumplido: xp("truequeCumplido"),
+                    primer_trato_del_dia: xp("primerTratoDelDia"),
                     bandidos: xp("bandidos"),
                 },
                 nivel_sin_xp_bandidos: num(&nivel, "nivelSinXpBandidos") as u32,
@@ -183,7 +183,7 @@ mod pruebas {
         assert_eq!(n.nivel_maximo, 10);
         assert_eq!(n.umbrales, [100, 180, 300, 480, 760, 1200, 1900, 3000, 4800].map(|x| x * 1000));
         assert_eq!(
-            (n.xp.combate, n.xp.edificio_completado, n.xp.conquista, n.xp.ascenso_por_nivel, n.xp.fundacion, n.xp.trueque_cumplido, n.xp.bandidos),
+            (n.xp.combate, n.xp.edificio_completado, n.xp.conquista, n.xp.ascenso_por_nivel, n.xp.fundacion, n.xp.primer_trato_del_dia, n.xp.bandidos),
             (2_500, 1_000, 10_000, 30_000, 20_000, 2_000, 1_000)
         );
         assert_eq!((n.nivel_sin_xp_bandidos, n.ratio_combate_digno), (5, 500_000));

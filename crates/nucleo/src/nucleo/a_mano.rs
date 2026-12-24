@@ -27,7 +27,7 @@ pub(super) fn exigir_positiva(n: Mil, texto: &str, version: u64) -> Result<(), R
 impl Nucleo {
     pub(super) fn ejecutar_a_mano(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
-            Comando::Desechar { heroe, caravana, recurso, cantidad } => self.desechar(t, p, *heroe, *caravana, *recurso, *cantidad),
+            Comando::Desechar { heroe, caravana, recurso, cantidad } => self.desechar(p, *heroe, *caravana, *recurso, *cantidad),
             Comando::GuardarEnAlmacenPersonal { heroe, recurso, cantidad } => self.mover_almacen_personal(t, p, *heroe, *recurso, *cantidad, true),
             Comando::SacarDelAlmacenPersonal { heroe, recurso, cantidad } => self.mover_almacen_personal(t, p, *heroe, *recurso, *cantidad, false),
             Comando::CargarCaravana { ejercito, caravana, asentamiento, recurso, cantidad } => self.cargar_caravana(t, p, *ejercito, *caravana, *asentamiento, *recurso, *cantidad),
@@ -42,7 +42,7 @@ impl Nucleo {
         }
     }
 
-    fn desechar(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: Option<u64>, recurso: Recurso, cantidad: Option<Mil>) -> Result<Vec<u64>, Respuesta> {
+    fn desechar(&mut self, p: &Peticion, heroe: u64, caravana: Option<u64>, recurso: Recurso, cantidad: Option<Mil>) -> Result<Vec<u64>, Respuesta> {
         use comercio::caravana::EstadoCaravana;
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
@@ -85,9 +85,7 @@ impl Nucleo {
         if let Some(c) = adjunta {
             self.tr.tocar(Clase::Ejercito, c);
         }
-        if let Some(k) = caravana {
-            self.repartir_si_vacia(k, t);
-        } else if clase == Clase::Ejercito {
+        if caravana.is_none() && clase == Clase::Ejercito {
             self.tr.tocar(Clase::Heroe, heroe);
         }
         Ok(vec![])

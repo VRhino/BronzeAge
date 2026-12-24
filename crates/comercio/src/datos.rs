@@ -72,21 +72,6 @@ pub struct ReglasPrecio {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReglasTrueque {
-    pub plazo: i64,
-    pub retencion_terminados: i64,
-    pub max_propuestos_por_plaza: usize,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReglasAsignacion {
-    pub peso_urgencia_expiracion: i64,
-    pub peso_urgencia_volumen: i64,
-    pub peso_cercania: i64,
-    pub distancia_referencia: Mil,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DefCarro {
     pub capacidad_base: Mil,
     pub costo: Vec<(Recurso, Mil)>,
@@ -145,14 +130,15 @@ pub struct ReglasRed {
 pub struct ReglasMercado {
     pub historial_por_plaza: usize,
     pub plazo_orden: i64,
+    pub plazo_orden_maximo: i64,
     pub max_activas_por_plaza: usize,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasReputacion {
     pub decaimiento_por_minuto: i64,
-    pub bonus_trueque_cumplido: i64,
-    pub penalizacion_trueque_incumplido: i64,
+    pub bonus_primer_trato_del_dia: i64,
+    pub valor_minimo_primer_trato: Mil,
     pub bonus_liberar_vasallo_voluntario: i64,
     pub penalizacion_rebelion_para_senora: i64,
     pub penalizacion_romper_alianza: i64,
@@ -195,8 +181,6 @@ pub struct Navegacion {
 pub struct Reglas {
     pub comision: ReglasComision,
     pub precio: ReglasPrecio,
-    pub trueque: ReglasTrueque,
-    pub asignacion: ReglasAsignacion,
     pub flota: ReglasFlota,
     pub encargo: ReglasEncargo,
     pub peaje: i64,
@@ -232,15 +216,6 @@ impl Reglas {
         let pr = b("PRECIO_REFERENCIA");
         let derivados = precios_derivados(&base, &asentamiento::Catalogo::de(&asentamiento::datos::bloque("EDIFICIO_CATALOGO")));
         let precio = ReglasPrecio { base, derivados, stock_objetivo_global: mil(num(&pr, "stockObjetivoGlobal")), factor_min: ppm(num(&pr, "factorMin")), factor_max: ppm(num(&pr, "factorMax")) };
-        let t = b("TRUEQUE");
-        let trueque = ReglasTrueque { plazo: num(&t, "plazoMinutosPorDefecto") as i64 * MS_POR_MINUTO, retencion_terminados: num(&t, "retencionTerminadosMinutos") as i64 * MS_POR_MINUTO, max_propuestos_por_plaza: num(&t, "maxPropuestosPorPlaza") as usize };
-        let a = b("ASIGNACION_CARAVANA");
-        let asignacion = ReglasAsignacion {
-            peso_urgencia_expiracion: ppm(num(&a, "pesoUrgenciaExpiracion")),
-            peso_urgencia_volumen: ppm(num(&a, "pesoUrgenciaVolumen")),
-            peso_cercania: ppm(num(&a, "pesoCercania")),
-            distancia_referencia: mil(num(&a, "distanciaReferencia")),
-        };
         let (cc, ac) = (b("CARRO_CATALOGO"), b("ANIMAL_CATALOGO"));
         let carro = |k: &str| DefCarro { capacidad_base: mil(num(&cc, &format!("{k}.capacidadBase"))), costo: costo(&cc[k]["costo"]), exige_carpinteria: cc[k]["fabrica"] == "carpinteria" };
         let animal = |k: &str| DefAnimal {
@@ -283,12 +258,12 @@ impl Reglas {
             logro_facciones: num(&rc, "logroFacciones") as u32,
         };
         let m = b("MERCADO");
-        let mercado = ReglasMercado { historial_por_plaza: num(&m, "historialPorPlaza") as usize, plazo_orden: num(&m, "plazoOrdenMinutos") as i64 * MS_POR_MINUTO, max_activas_por_plaza: num(&m, "maxActivasPorPlaza") as usize };
+        let mercado = ReglasMercado { historial_por_plaza: num(&m, "historialPorPlaza") as usize, plazo_orden: num(&m, "plazoOrdenMinutos") as i64 * MS_POR_MINUTO, plazo_orden_maximo: num(&m, "plazoOrdenMaximoMinutos") as i64 * MS_POR_MINUTO, max_activas_por_plaza: num(&m, "maxActivasPorPlaza") as usize };
         let p = |k: &str| (num(&b("REPUTACION"), k) * PUNTO as f64).round() as i64;
         let reputacion = ReglasReputacion {
             decaimiento_por_minuto: p("decaimientoPorMinuto"),
-            bonus_trueque_cumplido: p("bonusTruequeCumplido"),
-            penalizacion_trueque_incumplido: p("penalizacionTruequeIncumplido"),
+            bonus_primer_trato_del_dia: p("bonusPrimerTratoDelDia"),
+            valor_minimo_primer_trato: mil(num(&b("REPUTACION"), "valorMinimoPrimerTratoOro")),
             bonus_liberar_vasallo_voluntario: p("bonusLiberarVasalloVoluntario"),
             penalizacion_rebelion_para_senora: p("penalizacionRebelionParaSenora"),
             penalizacion_romper_alianza: p("penalizacionRomperAlianza"),
@@ -330,8 +305,6 @@ impl Reglas {
         Reglas {
             comision,
             precio,
-            trueque,
-            asignacion,
             flota,
             encargo,
             peaje: ppm(num(&b("PEAJE_PASO"), "tasa")),
@@ -353,12 +326,9 @@ mod pruebas {
         let r = Reglas::cargar();
         assert_eq!((r.comision.tasa_misma_faccion, r.comision.tasa_externa, r.comision.bonus_por_distancia_max), (30_000, 80_000, 1_500_000));
         assert_eq!(r.comision.distancia_para_bonus_max, 120_000);
-        assert_eq!(r.asignacion.distancia_referencia, 120_000);
-        assert_eq!((r.asignacion.peso_urgencia_expiracion, r.asignacion.peso_urgencia_volumen, r.asignacion.peso_cercania), (500_000, 300_000, 200_000));
         assert_eq!(r.precio.base[&Recurso::Piedra], 1_200_000);
         assert!(!r.precio.base.contains_key(&Recurso::Oro), "el oro no cotiza");
         assert_eq!((r.precio.stock_objetivo_global, r.precio.factor_min, r.precio.factor_max), (500_000, 400_000, 3_000_000));
-        assert_eq!((r.trueque.plazo, r.trueque.retencion_terminados), (1440 * 60_000, 10_080 * 60_000));
         assert_eq!((r.flota.basico.capacidad_base, r.flota.reforzado.capacidad_base), (500_000, 800_000));
         assert!(r.flota.reforzado.exige_carpinteria && !r.flota.basico.exige_carpinteria);
         assert_eq!((r.flota.buey.velocidad, r.flota.caballo.velocidad, r.flota.camello.velocidad), (24_000, 36_000, 28_500));
@@ -372,7 +342,7 @@ mod pruebas {
         assert_eq!((r.flota.militar.velocidad, r.flota.construccion.capacidad), (12_000, 150_000));
         assert_eq!(r.peaje, 20_000);
         assert_eq!((r.red.caducidad, r.red.escalon_camino, r.red.escalon_calzada, r.red.logro_rutas, r.red.logro_facciones), (4320 * 60_000, 2, 6, 10, 3));
-        assert_eq!((r.mercado.historial_por_plaza, r.mercado.plazo_orden), (200, 200 * 60_000));
+        assert_eq!((r.mercado.historial_por_plaza, r.mercado.plazo_orden, r.mercado.plazo_orden_maximo), (200, 3 * 24 * 60 * 60_000, 7 * 24 * 60 * 60_000));
     }
 
     #[test]
@@ -380,7 +350,7 @@ mod pruebas {
         let r = Reglas::cargar().reputacion;
         assert_eq!((r.decaimiento_por_minuto, r.bonus_por_minuto_alianza_activa), (2_000, 500));
         assert!(r.bonus_por_minuto_alianza_activa < r.decaimiento_por_minuto);
-        assert_eq!((r.bonus_trueque_cumplido, r.penalizacion_trueque_incumplido), (5 * PUNTO, -8 * PUNTO));
+        assert_eq!((r.bonus_primer_trato_del_dia, r.valor_minimo_primer_trato), (3 * PUNTO, 100_000));
         assert_eq!((r.umbral_bajo_para_comision, r.umbral_bajo_para_embajador), (-40 * PUNTO, -40 * PUNTO));
         assert_eq!(r.factor_comision_por_reputacion_baja, 1_500_000);
         assert_eq!(r.ventana_guerra_tras_romper_alianza, 3 * 86_400_000);

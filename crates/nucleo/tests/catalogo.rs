@@ -113,3 +113,24 @@ fn cada_rechazo_del_nucleo_esta_en_el_catalogo_de_rechazos() {
     assert!(unicos.len() > 300 && unicos.contains("no_autorizado") && unicos.contains("guerra.confirmar"), "{} rechazos", unicos.len());
     assert_eq!((unicos.len(), unicos.len()), (codigo.len(), filas.len()), "un código en dos constantes o en dos filas");
 }
+
+#[test]
+fn no_queda_ninguna_orden_hecho_ni_parametro_de_trueque() {
+    let mut fuentes = Vec::new();
+    for dir in FUENTES {
+        ficheros(&raiz().join(dir), &mut fuentes);
+    }
+    fuentes.extend(["orders", "entities", "common", "session"].map(|n| raiz().join(format!("../../proto/bronzeage/v1/{n}.proto"))));
+    let mut restos: Vec<String> = Vec::new();
+    for f in &fuentes {
+        for l in std::fs::read_to_string(f).unwrap().lines() {
+            let l = l.split("//").next().unwrap_or_default();
+            if l.to_lowercase().contains("trueque") && !l.trim_start().starts_with("reserved") && !l.contains("orden_forma_invalida") && !l.contains("ORDEN_FORMA_INVALIDA") && !l.contains("fn ") {
+                restos.push(format!("{}: {}", f.display(), l.trim()));
+            }
+        }
+    }
+    let bloques = std::fs::read_to_string(raiz().join("../../Docs/Mechanics/Comercio_Caravanas.md")).unwrap().replace('\r', "");
+    restos.extend(bloques.split("<!-- parametros:").skip(1).filter_map(|b| b.split("```").nth(1)).filter(|b| b.to_lowercase().contains("trueque")).map(str::to_owned));
+    assert!(restos.is_empty(), "quedan restos del trueque:\n{}", restos.join("\n"));
+}

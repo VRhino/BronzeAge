@@ -135,7 +135,6 @@ pub fn referencia_creada(tipo: TipoCreado, id: u64, uuid_de_batalla: &dyn Fn(u64
         TipoCreado::Caravana => (T::Caravana, ids::caravana(id)),
         TipoCreado::Convocatoria => (T::Convocatoria, ids::convocatoria(id)),
         TipoCreado::CampamentoBandidos => (T::CampamentoBandidos, ids::bandidos(id)),
-        TipoCreado::Acuerdo => (T::AcuerdoTrueque, ids::acuerdo(id)),
         TipoCreado::OrdenMercado => (T::OrdenMercado, ids::orden_de_mercado(id)),
         TipoCreado::Pueblo | TipoCreado::Avanzada => (T::ObraDeMapa, ids::obra(id)),
         TipoCreado::Cerco => (T::Cerco, ids::cerco(id)),
@@ -167,7 +166,6 @@ mod pruebas {
         assert_eq!(ref_de(TipoCreado::Caravana, 5), Some((T::Caravana, "car-5".into())));
         assert_eq!(ref_de(TipoCreado::Convocatoria, 6), Some((T::Convocatoria, "conv-6".into())));
         assert_eq!(ref_de(TipoCreado::CampamentoBandidos, 7), Some((T::CampamentoBandidos, "band-7".into())));
-        assert_eq!(ref_de(TipoCreado::Acuerdo, 8), Some((T::AcuerdoTrueque, "acu-8".into())));
         assert_eq!(ref_de(TipoCreado::OrdenMercado, 9), Some((T::OrdenMercado, "ord-9".into())));
         assert_eq!(ref_de(TipoCreado::Loadout, 10), Some((T::Loadout, "loadout-10".into())));
         assert_eq!(ref_de(TipoCreado::Pueblo, 11), Some((T::ObraDeMapa, "obra-11".into())));

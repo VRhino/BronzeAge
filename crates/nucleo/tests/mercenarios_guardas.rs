@@ -99,7 +99,6 @@ impl E {
             .map(|_| {
                 self.n.avanzar_hasta(self.n.ahora() + 11 * MS_POR_MINUTO);
                 let k = mc::ok(&mut self.n, "admin", Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
-                mc::ok(&mut self.n, "admin", Comando::ReservarCaravana { caravana: k, reservada: true });
                 mc::ok(&mut self.n, "admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
                 mc::ok(&mut self.n, "admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
                 mc::ok(&mut self.n, "admin", Comando::TerminarCaravana { caravana: k });

@@ -2,7 +2,6 @@ use asentamiento::datos::UNO;
 use asentamiento::edificio::Estado as EstadoEdificio;
 use asentamiento::recurso::TODOS;
 use comercio::caravana::{EstadoCaravana, TipoCaravana};
-use comercio::trueque::EstadoTrueque;
 use nucleo::{Carga, Nucleo, SucesoComercio};
 use std::collections::BTreeSet;
 
@@ -12,10 +11,8 @@ const ID_DE_ENTIDAD: u64 = (1 << 56) - 1;
 pub struct Violaciones {
     pub almacen: u64,
     pub carga: u64,
-    pub trueque: u64,
     pub sin_plan: u64,
     pub cola: u64,
-    pub ociosa: u64,
     pub minuto: u64,
     pub fines: u64,
     pub registro: u64,
@@ -27,10 +24,8 @@ impl Violaciones {
     pub fn sumar(&mut self, o: &Violaciones) {
         self.almacen += o.almacen;
         self.carga += o.carga;
-        self.trueque += o.trueque;
         self.sin_plan += o.sin_plan;
         self.cola += o.cola;
-        self.ociosa += o.ociosa;
         self.minuto += o.minuto;
         self.fines += o.fines;
         self.registro += o.registro;
@@ -60,17 +55,12 @@ pub fn auditar_contenedores(n: &Nucleo) -> Violaciones {
         let total: i64 = c.contenido.values().sum();
         v.carga += (c.contenido.values().any(|&x| x < 0) || total > c.capacidad_efectiva(flota, UNO)) as u64;
     }
-    for a in &e.comercio.acuerdos {
-        let incoherente = [&a.lineas_a, &a.lineas_b].iter().any(|ls| ls.iter().any(|l| l.cantidad_entregada > l.cantidad_total || l.cantidad_entregada < 0));
-        let sin_plaza = a.estado == EstadoTrueque::Activo && !(e.asentamientos.contains_key(&(a.a as u64)) && e.asentamientos.contains_key(&(a.b as u64)));
-        v.trueque += (incoherente || sin_plaza) as u64;
-    }
     v
 }
 
 pub fn auditar_cola(n: &Nucleo) -> Violaciones {
     let (e, mut v) = (n.estado(), Violaciones::default());
-    let mut por_suceso: [BTreeSet<u64>; 9] = Default::default();
+    let mut por_suceso: [BTreeSet<u64>; 7] = Default::default();
     let mut minutos: Vec<u64> = Vec::new();
     let mut fines: BTreeSet<(u64, i64)> = BTreeSet::new();
     let mut caducan: BTreeSet<(u64, i64)> = BTreeSet::new();
@@ -83,16 +73,14 @@ pub fn auditar_cola(n: &Nucleo) -> Violaciones {
             Carga::Comercio { suceso: SucesoComercio::LlegadaCaravana, .. } => drop(por_suceso[0].insert(id)),
             Carga::Comercio { suceso: SucesoComercio::PeajeCaravana, .. } => drop(por_suceso[1].insert(id)),
             Carga::Comercio { suceso: SucesoComercio::FinPreparacion, .. } => drop(por_suceso[2].insert(id)),
-            Carga::Comercio { suceso: SucesoComercio::CaducaTrueque, .. } => drop(por_suceso[3].insert(id)),
-            Carga::Comercio { suceso: SucesoComercio::PulsoReparto, .. } => drop(por_suceso[4].insert(id)),
-            Carga::Comercio { suceso: SucesoComercio::FinPasoEncargo, .. } => drop(por_suceso[5].insert(id)),
-            Carga::Comercio { suceso: SucesoComercio::PulsoEncargo, .. } => drop(por_suceso[6].insert(id)),
-            Carga::Comercio { suceso: SucesoComercio::SalidaDeLaPlaza, .. } => drop(por_suceso[7].insert(id)),
-            Carga::Comercio { suceso: SucesoComercio::EntradaEnPlaza, .. } => drop(por_suceso[8].insert(id)),
+            Carga::Comercio { suceso: SucesoComercio::FinPasoEncargo, .. } => drop(por_suceso[3].insert(id)),
+            Carga::Comercio { suceso: SucesoComercio::PulsoEncargo, .. } => drop(por_suceso[4].insert(id)),
+            Carga::Comercio { suceso: SucesoComercio::SalidaDeLaPlaza, .. } => drop(por_suceso[5].insert(id)),
+            Carga::Comercio { suceso: SucesoComercio::EntradaEnPlaza, .. } => drop(por_suceso[6].insert(id)),
             _ => {}
         }
     }
-    let [llegadas, peajes, preparaciones, caducidades, pulsos, fines_de_paso, pulsos_de_encargo, salidas, entradas] = &por_suceso;
+    let [llegadas, peajes, preparaciones, fines_de_paso, pulsos_de_encargo, salidas, entradas] = &por_suceso;
     let en_camino = |s: EstadoCaravana| matches!(s, EstadoCaravana::EnTransito | EstadoCaravana::Retornando);
     let dentro = |c: &comercio::caravana::Caravana| !Nucleo::caravana_en_el_mapa(c, e.ahora);
     for c in e.comercio.flota.iter().filter(|c| matches!(c.tipo, TipoCaravana::Comercial | TipoCaravana::Acarreo) && en_camino(c.estado)) {
@@ -110,12 +98,6 @@ pub fn auditar_cola(n: &Nucleo) -> Violaciones {
     v.cola += fines_de_paso.iter().chain(pulsos_de_encargo).filter(|id| !esperando_con_encargo(id)).count() as u64;
     v.sin_plan += e.comercio.flota.iter().filter(|c| c.estado == EstadoCaravana::Esperando && !fines_de_paso.contains(&c.id) && !pulsos_de_encargo.contains(&c.id)).count() as u64;
     v.cola += preparaciones.iter().filter(|&&id| !e.comercio.caravana(id).is_some_and(|c| c.estado == EstadoCaravana::Preparando)).count() as u64;
-    v.cola += caducidades.iter().filter(|&&id| !e.comercio.acuerdo(id).is_some_and(|a| matches!(a.estado, EstadoTrueque::Propuesto | EstadoTrueque::Activo))).count() as u64;
-    for &plaza in pulsos {
-        let activo = e.comercio.acuerdos.iter().any(|a| a.estado == EstadoTrueque::Activo && (a.a as u64 == plaza || a.b as u64 == plaza));
-        v.ociosa += (!activo) as u64;
-        v.cola += (!e.asentamientos.contains_key(&plaza) || !e.comercio.reparto.contains_key(&plaza)) as u64;
-    }
     minutos.sort_unstable();
     let plazas: Vec<u64> = e.asentamientos.keys().copied().collect();
     v.minuto += (minutos != plazas) as u64;

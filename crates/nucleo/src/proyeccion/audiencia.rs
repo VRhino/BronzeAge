@@ -4,14 +4,13 @@ use crate::estado_militar::HeroeNucleo;
 use ::mercenarios::Objetivo;
 use std::collections::BTreeSet;
 
-pub const CLASES: [Clase; 17] = [
+pub const CLASES: [Clase; 16] = [
     Clase::Ejercito,
     Clase::Asentamiento,
     Clase::Faccion,
     Clase::Heroe,
     Clase::Escuadra,
     Clase::Caravana,
-    Clase::Acuerdo,
     Clase::OrdenMercado,
     Clase::Pueblo,
     Clase::Avanzada,
@@ -108,7 +107,6 @@ pub fn de(e: &Estado, clase: Clase, id: u64) -> Vec<Ambito> {
                 v.extend(mercenarios_con_objetivo(e, c.faccion, Objetivo::Convocatoria(id)));
             }
         }
-        Clase::Acuerdo => v.extend(e.comercio.acuerdo(id).into_iter().flat_map(|a| [a.a, a.b]).filter_map(|p| faccion_de_plaza(e, u64::from(p)))),
         Clase::Faccion => {
             if existe_faccion(e, id as u32) {
                 v.push(Ambito::Faccion(id as u32));
@@ -161,7 +159,6 @@ pub fn todas(e: &Estado, clase: Clase) -> Vec<u64> {
         Clase::Heroe => e.militar.heroes.keys().copied().collect(),
         Clase::Escuadra => unreachable!("las escuadras se recorren desde sus héroes"),
         Clase::Caravana => e.comercio.flota.iter().map(|c| c.id).chain(e.fundacion.caravanas.keys().copied()).collect(),
-        Clase::Acuerdo => e.comercio.acuerdos.iter().map(|a| a.id).collect(),
         Clase::OrdenMercado => e.comercio.libro.ordenes.iter().chain(&e.comercio.libro.historial).map(|o| o.id).collect(),
         Clase::Pueblo => e.asentamientos.values().flat_map(|a| a.economia.pueblos.iter().map(|p| p.id)).collect(),
         Clase::Avanzada => e.asentamientos.values().flat_map(|a| a.economia.avanzadas.iter().map(|v| v.id)).collect(),

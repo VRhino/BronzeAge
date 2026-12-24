@@ -30,7 +30,7 @@ pub struct Entrada<'a> {
 pub fn armar(x: &Entrada) -> Informe {
     let mut metricas = Vec::new();
     metricas.extend(arranque(x));
-    metricas.extend(trueques(x));
+    metricas.extend(envios(x));
     metricas.extend(caravanas(x));
     metricas.extend(peajes(x));
     metricas.extend(reputacion(x));
@@ -44,7 +44,7 @@ pub fn armar(x: &Entrada) -> Informe {
     let anomalias = anomalias(&metricas);
     let c = x.corrida;
     let resumen = format!(
-        "Se simularon {} días de mundo con {} plazas colocadas de {} Facciones ({} pedidas) sobre el núcleo real: trueques, flota que viaja por el mapa, peajes, red de caminos, mercenarios y pueblos extractores con su acarreo. Resumen automático; la lectura la añade quien revise los resultados.",
+        "Se simularon {} días de mundo con {} plazas colocadas de {} Facciones ({} pedidas) sobre el núcleo real: envíos con encargo y tratos a cambio, flota que viaja por el mapa, peajes, red de caminos, mercenarios y pueblos extractores con su acarreo. Resumen automático; la lectura la añade quien revise los resultados.",
         x.e.dias,
         c.plazas.len(),
         c.facciones,
@@ -59,7 +59,7 @@ pub fn armar(x: &Entrada) -> Informe {
         resumen,
         parametros: parametros(x),
         metricas,
-        series: vec![grafico_preparacion(x), grafico_trueques(x), grafico_duracion_trueques(x), grafico_viajes(x), grafico_reputacion(x), grafico_red(x), grafico_peajes(x), grafico_compras(x), grafico_pueblos(x), grafico_llenado(x), grafico_flota(x)],
+        series: vec![grafico_preparacion(x), grafico_envios(x), grafico_duracion_envios(x), grafico_viajes(x), grafico_reputacion(x), grafico_red(x), grafico_peajes(x), grafico_compras(x), grafico_pueblos(x), grafico_llenado(x), grafico_flota(x)],
         mapa: Some(mapa(x)),
         anomalias,
         decisiones: vec![],
@@ -80,15 +80,14 @@ fn parametros(x: &Entrada) -> Vec<informe::Parametro> {
         parametro("Economía de las plazas", "la real del núcleo (una por plaza, con su ciudad): producción, construcción automática, mantenimiento, población y ascenso, igual que en `batch territorio`; el «jugador» pide el ascenso cada hora"),
         parametro("Jugador mínimo: Mercado", format!("construye el Mercado (100 de madera) en cuanto le sobran {} de madera por encima de su coste", sc::RESERVA_MADERA / 1000)),
         parametro("Jugador mínimo: flota", format!("una caravana por plaza con {} carros básicos con buey (12 de oro cada buey, 20 de madera cada carro)", sc::CARROS_POR_CARAVANA)),
-        parametro("Jugador mínimo: trueques", format!("cada hora, con probabilidad del {} %, si la flota está libre, propone un trueque de {} unidades como mucho a la vecina más cercana (de otra Facción el {} % de las veces) con la que haya doble coincidencia: un recurso que le sobra (≥ {} % del almacén) a quien le falta (≤ {} %) y otro que le falta a quien le sobra; los recursos básicos y el oro, siempre llenos, no entran; la otra parte contesta a los {} minutos y rechaza lo que ya no puede cumplir", sc::PROPONE_PCT, sc::OFERTA_MAX / 1000, sc::OTRA_FACCION_PCT, sc::SOBRA_PCT, sc::FALTA_PCT, sc::RESPUESTA_MIN)),
+        parametro("Jugador mínimo: envíos", format!("cada hora, con probabilidad del {} %, si la flota está libre, manda una caravana con encargo de {} unidades como mucho a la vecina más cercana (de otra Facción el {} % de las veces) con la que haya doble coincidencia: un recurso que le sobra (≥ {} % del almacén) a quien le falta (≤ {} %) y otro que le falta a quien le sobra; en una plaza ajena la otra parte pone una orden de venta y otra «a cambio» y las dos Facciones firman antes el acuerdo comercial", sc::PROPONE_PCT, sc::OFERTA_MAX / 1000, sc::OTRA_FACCION_PCT, sc::SOBRA_PCT, sc::FALTA_PCT)),
         parametro("Jugador mínimo: pueblos", format!("marca la aldea agrícola en el sitio que propone el panel y luego pueblos de cantera (desde el nivel 1, hasta {} por plaza más la aldea y sin pasar del cupo del nivel) y manda a su columna al campamento de mercenarios más cercano a comprar los materiales (con el oro del carro) y a entregarlos en la obra; si el campamento no los tiene vuelve a intentarlo {} h después", sc::PUEBLOS_OBJETIVO, sc::REINTENTO_OBRA_H)),
-        parametro("Sondeos de columna", format!("las columnas de la primera plaza de las {} primeras Facciones sondean el cupo diario de un residente (día {}) y las de las dos primeras plazas de cada una de las {} primeras Facciones compran cobre (la primera) o estaño (la segunda) para venderlo a su plaza por el mostrador (día {}) y entrar en los trueques", sc::FACCIONES_SONDEO, sc::DIA_SONDEO, sc::FACCIONES_MINERALES, sc::DIA_MINERALES)),
+        parametro("Sondeos de columna", format!("las columnas de la primera plaza de las {} primeras Facciones sondean el cupo diario de un residente (día {}) y las de las dos primeras plazas de cada una de las {} primeras Facciones compran cobre (la primera) o estaño (la segunda) para venderlo a su plaza por el mostrador (día {}) y entrar en los envíos", sc::FACCIONES_SONDEO, sc::DIA_SONDEO, sc::FACCIONES_MINERALES, sc::DIA_MINERALES)),
         parametro("Andamiaje de administración", format!("oro en el carro de las columnas (`DarSuministro`), el héroe de cada plaza (creado y colocado en su columna por administración, sin residencia salvo durante el sondeo de cupo, que le fija residencia y almacén personal), nivel de las Facciones; oro inyectado en total: {} u", r3(c.oro_inyectado as f64 / U))),
         parametro("Comisión / peaje", format!("{} % misma Facción, {} % otra; peaje {} % de lo que lleva a cada ciudad ajena que cruza", r.comision.tasa_misma_faccion as f64 / 1e4, r.comision.tasa_externa as f64 / 1e4, r.peaje as f64 / 1e4)),
-        parametro("Trueque", format!("plazo de {} min para contestar y para cumplir", r.trueque.plazo / 60_000)),
         parametro("Flota", format!("cooldown de {} min entre caravanas; Mercado de nivel 1: {} caravanas y {} carros", r.flota.cooldown_creacion / 60_000, mercado.cupo_caravanas, mercado.cupo_carros)),
         parametro("Red de caminos", format!("las rutas caducan a los {} min sin lanzarse (las aristas no salen nunca); {} rutas hacen un camino y {} una calzada; sobre una arista el coste del tramo se multiplica por {}", r.red.caducidad / 60_000, r.red.escalon_camino, r.red.escalon_calzada, r.navegacion.factor_camino as f64 / 1e6)),
-        parametro("Reputación", format!("+{} por trueque cumplido, {} por incumplido, decaimiento {} puntos por minuto, umbral bajo {}", r.reputacion.bonus_trueque_cumplido as f64 / 1e6, r.reputacion.penalizacion_trueque_incumplido as f64 / 1e6, r.reputacion.decaimiento_por_minuto as f64 / 1e6, r.reputacion.umbral_bajo_para_comision as f64 / 1e6)),
+        parametro("Reputación", format!("+{} por el primer trato del día con cada Facción, decaimiento {} puntos por minuto, umbral bajo {}", r.reputacion.bonus_primer_trato_del_dia as f64 / 1e6, r.reputacion.decaimiento_por_minuto as f64 / 1e6, r.reputacion.umbral_bajo_para_comision as f64 / 1e6)),
         parametro("Mercenarios", format!("el mercado se repone cada {} min con el {} % de lo comerciado entre Facciones (tope {} por bien); madera y piedra con pila propia y cupo diario de {} y {} por residente", r.mercenarios.cada / 60_000, r.mercenarios.proporcion_repone as f64 / 1e4, r.mercenarios.tope_por_bien / 1000, r.mercenarios.cupo_diario.get(&Recurso::Madera).copied().unwrap_or(0) / 1000, r.mercenarios.cupo_diario.get(&Recurso::Piedra).copied().unwrap_or(0) / 1000)),
         parametro("Tecnologías (6H)", format!("por la vía de juego, sin `FijarTecnologias`: el Rey de la fundación, que va en la columna de la plaza, pasa la corona al Gobernador de oficio de la capital (`AsignarRey`, {} veces) y este adopta dentro: adopciones {}; turnos de una capital con algo por adoptar y sin Rey dentro {}", c.ordenes.get("PasarLaCorona").map_or(0, |o| o.aceptadas), c.ordenes.get("AdoptarTecnologia").map_or(0, |o| o.aceptadas), c.adopcion_rey_fuera)),
         parametro("Límites del batch", "un héroe sin tropa por plaza y sin cargos (manda el propietario de la columna), las tecnologías por la vía de juego (el Rey adopta en su capital lo que aparece) pero sin nada que las busque (solo hay pueblos de Cantera), sin guerra (ningún encuentro se resuelve: no hay caravanas perdidas por combate), sin mercado de la plaza más allá del sondeo de minerales"),
@@ -107,10 +106,6 @@ fn rechazo(x: &Entrada, etiqueta: &str, codigo: &str) -> f64 {
     x.corrida.ordenes.get(etiqueta).and_then(|c| c.rechazos.get(codigo)).copied().unwrap_or(0) as f64
 }
 
-fn minutos(ms: &[i64]) -> Vec<f64> {
-    ms.iter().map(|&m| m as f64 / MIN).collect()
-}
-
 fn dia_de(t: i64) -> usize {
     (t as f64 / DIA) as usize
 }
@@ -126,36 +121,29 @@ fn arranque(x: &Entrada) -> Vec<Metrica> {
         metrica("plazas_vivas", "Plazas vivas al final", "plazas", INFO, Some(vivas as f64), "Economia_Construccion §5", "Las que no cayeron en ruinas."),
         metrica("mercado_pct", "Plazas con Mercado activo al final", "%", min(90.0), pct(con_mercado, vivas), "Comercio_Caravanas §5.1 (el Mercado activo es el requisito de la flota)", "El jugador lo encola cuando sobra madera; tarda 8 h en construirse."),
         metrica("mercado_dia_mitad", "Día en que la mitad de las plazas ya tiene Mercado", "días", INFO, dia_mitad, "Comercio_Caravanas §5.1", "Primer día de la foto diaria con al menos la mitad de las plazas vivas con Mercado activo."),
-        metrica("flota_pct", "Plazas con una caravana con buey al final", "%", min(90.0), pct(con_flota, vivas), "Comercio_Caravanas §5.2", "Una caravana con al menos un carro con animal: es la que el reparto automático puede lanzar."),
+        metrica("flota_pct", "Plazas con una caravana con buey al final", "%", min(90.0), pct(con_flota, vivas), "Comercio_Caravanas §5.2", "Una caravana con al menos un carro con animal: es la que puede salir con un encargo."),
     ]
 }
 
-fn trueques(x: &Entrada) -> Vec<Metrica> {
+fn envios(x: &Entrada) -> Vec<Metrica> {
     let (c, v) = (x.corrida, &x.corrida.vigia);
-    let propuestos = n_hecho(x, "comercio.trueque_propuesto");
-    let aceptados = n_hecho(x, "comercio.trueque_aceptado");
-    let cumplidos: Vec<_> = v.trueques.values().filter(|t| t.cumplido.is_some()).collect();
-    let entre = cumplidos.iter().filter(|t| t.entre_facciones).count();
-    let duran: Vec<f64> = cumplidos.iter().filter_map(|t| Some((t.cumplido? - t.aceptado?) as f64 / MIN)).collect();
-    let repartos = minutos(&v.repartos_ms);
+    let (dados, cumplidos) = (v.envios_dados.len(), v.envios_cumplidos.len());
+    let duran = duraciones(x);
     let viajes = n_hecho(x, "comercio.caravana_sale");
-    let dias = x.e.dias as f64;
     vec![
-        metrica("trueques_propuestos", "Trueques propuestos", "trueques", INFO, Some(propuestos), "Comercio_Caravanas §4.1", "Órdenes `ProponerTrueque` aceptadas: la doble coincidencia entre dos plazas vecinas con Mercado y flota libre."),
-        metrica("trueques_aceptados", "Trueques aceptados", "trueques", INFO, Some(aceptados), "Comercio_Caravanas §4.2", "La plaza B acepta si tiene flota libre y puede cumplir su lado."),
-        metrica("trueques_aceptacion_pct", "Propuestas que la otra parte acepta", "%", min(80.0), pct(aceptados as usize, propuestos as usize), "Comercio_Caravanas §4.2", "El jugador solo propone lo que ambas partes pueden cumplir en ese momento; rechaza la otra parte lo que dejó de cumplirse en los diez minutos de respuesta."),
-        metrica("trueques_cumplidos", "Trueques cumplidos", "trueques", INFO, Some(cumplidos.len() as f64), "Comercio_Caravanas §4.4", "Los dos lados saldados."),
-        metrica("trueques_cumplimiento_pct", "Trueques aceptados que se cumplen", "%", min(95.0), pct(cumplidos.len(), aceptados as usize), "Comercio_Caravanas §4.3 (el reparto cumple lo pactado en el plazo)", "Cumplidos entre aceptados: los que quedan a medias al final de los 30 días también restan."),
-        metrica("trueques_incumplidos", "Trueques vencidos sin cumplir", "trueques", max(0.0), Some(v.incumplidos as f64), "Comercio_Caravanas §4.3 (vencer)", "Aceptados que llegan a su plazo con lo pactado sin entregar (penalizan la reputación de ambas Facciones si son distintas)."),
-        metrica("trueques_entre_facciones_pct", "Trueques cumplidos entre Facciones distintas", "%", INFO, pct(entre, cumplidos.len()), "Comercio_Caravanas §3.2", "Pagan la comisión externa y suman reputación; el jugador busca pareja de otra Facción el 60 % de las veces."),
-        metrica("trueques_de_minerales", "Trueques cumplidos en los que se movió cobre, estaño o hierro", "trueques", INFO, Some(v.trueques_de_minerales as f64), "Comercio_Caravanas §4 y §9", "Los minerales solo existen si una columna los compra a los mercenarios (y los vende a su plaza por el mostrador): son lo único escaso que las plazas se pueden ofrecer."),
-        metrica("trueques_por_plaza_dia", "Trueques cumplidos por plaza y día", "trueques", INFO, Some(cumplidos.len() as f64 / (c.plazas.len().max(1) as f64 * dias)), "Comercio_Caravanas §4", "Intensidad media del comercio. Sin consumo que vacíe los almacenes (el batch no gasta nada más que la construcción automática) la demanda se agota: véase la serie de trueques por día."),
-        metrica("trueque_dura_mediana_min", "Tiempo mediano de un trueque, de la aceptación a cumplirse", "min", INFO, mediana(&duran), "Comercio_Caravanas §4.3", "Reparto más viaje de ida de cada lado, con las caravanas de repesca por el peaje."),
-        metrica("trueque_dura_p90_min", "Tiempo del trueque en el percentil 90", "min", max(720.0), percentil(&mut duran.clone(), 0.9), "Comercio_Caravanas §4 (plazo de 1.440 min)", "Que no se acerque al plazo de 24 h: el límite verde es la mitad."),
-        metrica("reparto_mediana_min", "Tiempo mediano de reparto, de la aceptación a la salida de la caravana", "min", max(5.0), mediana(&repartos), "Comercio_Caravanas §4.3 (se reevalúa al aceptar)", "Con la caravana libre y la mercancía en el almacén sale en el mismo instante; si no, espera el pulso de un minuto."),
-        metrica("reparto_p90_min", "Tiempo de reparto en el percentil 90", "min", max(30.0), percentil(&mut repartos.clone(), 0.9), "Comercio_Caravanas §4.3", "Salidas de repesca incluidas (el segundo viaje de un lado que quedó corto por el peaje)."),
-        metrica("viajes_por_trueque", "Salidas de caravana por trueque cumplido", "salidas", max(2.5), (!cumplidos.is_empty()).then(|| viajes / cumplidos.len() as f64), "Comercio_Caravanas §4.3 y §7.3 (una salida por lado)", "Dos si cada lado sale una vez. Más cuando el peaje (el 2 % de la carga a cada ciudad ajena que cruza) deja la entrega por debajo de lo pactado: la caravana vuelve y sale otra vez con el resto, y vuelve a pagar peaje."),
+        metrica("envios_dados", "Envíos con encargo dados", "envíos", INFO, Some(dados as f64), "Comercio_Caravanas §6", "La doble coincidencia entre dos plazas vecinas con Mercado y flota libre."),
+        metrica("envios_cumplidos", "Envíos cumplidos", "envíos", INFO, Some(cumplidos as f64), "Comercio_Caravanas §6", "Los que volvieron a casa con el encargo hecho."),
+        metrica("envios_cumplimiento_pct", "Envíos dados que se cumplen", "%", min(80.0), pct(cumplidos, dados), "Comercio_Caravanas §6", "Los que siguen en camino al acabar también restan."),
+        metrica("envios_entre_facciones_pct", "Envíos cumplidos a otra Facción", "%", INFO, pct(v.envios_entre_facciones as usize, cumplidos), "Comercio_Caravanas §3.2", "Pagan la comisión externa y el primer trato del día suma reputación."),
+        metrica("tratos_de_caravana", "Órdenes servidas a caravanas", "tratos", INFO, Some(v.tratos_de_caravana as f64), "Comercio_Caravanas §6", "Cada orden de mercado que una caravana sirve en una plaza ajena."),
+        metrica("envios_por_plaza_dia", "Envíos cumplidos por plaza y día", "envíos", INFO, Some(cumplidos as f64 / (c.plazas.len().max(1) as f64 * x.e.dias as f64)), "Comercio_Caravanas §6", "Intensidad media del comercio."),
+        metrica("envio_dura_mediana_min", "Tiempo mediano de un envío, de darlo a cumplirse", "min", INFO, mediana(&duran), "Comercio_Caravanas §6", "Carga, ida, descarga y vuelta."),
+        metrica("viajes_por_envio", "Salidas de caravana por envío cumplido", "salidas", INFO, (cumplidos > 0).then(|| viajes / cumplidos as f64), "Comercio_Caravanas §6", "Ida y vuelta."),
     ]
+}
+
+fn duraciones(x: &Entrada) -> Vec<f64> {
+    x.corrida.vigia.envios_cumplidos.iter().map(|&(dado, fin)| (fin - dado) as f64 / MIN).collect()
 }
 
 fn caravanas(x: &Entrada) -> Vec<Metrica> {
@@ -168,8 +156,8 @@ fn caravanas(x: &Entrada) -> Vec<Metrica> {
     let cola = v.viajes.iter().filter(|y| y.carga < 1_000).count();
     let carga = v.carga_entregada as f64 / U;
     vec![
-        metrica("caravanas_lanzadas", "Caravanas lanzadas", "salidas", INFO, Some(lanzadas), "Comercio_Caravanas §4.3 y §6", "Salidas del reparto automático (`comercio.caravana_sale`)."),
-        metrica("caravanas_entregadas", "Caravanas que llegan a su destino", "llegadas", INFO, Some(n_hecho(x, "comercio.caravana_llega")), "Comercio_Caravanas §6", "Entregas hechas; las que siguen en camino al acabar no cuentan."),
+        metrica("caravanas_lanzadas", "Caravanas lanzadas", "salidas", INFO, Some(lanzadas), "Comercio_Caravanas §4.3 y §6", "Salidas de las caravanas (`comercio.caravana_sale`)."),
+        metrica("caravanas_entregadas", "Caravanas que llegan a su destino", "llegadas", INFO, Some(n_hecho(x, "comercio.caravana_llega") + n_hecho(x, "comercio.caravana_descarga")), "Comercio_Caravanas §6", "Entregas hechas; las que siguen en camino al acabar no cuentan."),
         metrica("caravanas_perdidas", "Caravanas perdidas", "caravanas", max(0.0), Some(n_hecho(x, "comercio.caravana_perdida")), "Comercio_Caravanas §10", "Sin ruinas ni conquistas ni combate en el batch, ninguna debe perderse."),
         metrica("caravanas_retenidas", "Caravanas en camino al final de la simulación", "caravanas", INFO, Some(en_ruta as f64), "Comercio_Caravanas §6", "En tránsito, retornando o preparando en el último instante: no están retenidas por nada, solo cogidas a mitad de viaje; las demás esperan libres en su plaza."),
         metrica("viaje_mediana_min", "Duración mediana de un viaje de ida", "min", INFO, mediana(&viajes), "Comercio_Caravanas §6.1 (coste por tramo y velocidad del animal)", "De la salida a la entrega, con el peaje incluido."),
@@ -211,12 +199,12 @@ fn reputacion(x: &Entrada) -> Vec<Metrica> {
     let con_dato = c.nucleo.estado().comercio.reputacion.len();
     let positivas = finales.iter().filter(|&&v| v > 0.0).count();
     vec![
-        metrica("rep_facciones", "Facciones con reputación (han cumplido algún trueque entre Facciones)", "Facciones", INFO, Some(con_dato as f64), "Comercio_Caravanas §4.6", "Las demás valen 0."),
+        metrica("rep_facciones", "Facciones con reputación (han hecho algún trato entre Facciones)", "Facciones", INFO, Some(con_dato as f64), "Comercio_Caravanas §4.6", "Las demás valen 0."),
         metrica("rep_max_alcanzada", "Reputación más alta alcanzada por una Facción", "puntos", max(99.0), todas.iter().copied().reduce(f64::max), "Doc 2.7 (de −100 a +100)", "Medida en la foto diaria de cada Facción: que no se sature en el tope."),
         metrica("rep_min_alcanzada", "Reputación más baja alcanzada por una Facción", "puntos", min(-39.9), todas.iter().copied().reduce(f64::min), "Comercio_Caravanas §4.6 (umbral bajo: −40)", "Por encima del umbral que activa el recargo de la comisión."),
         metrica("rep_mediana_final", "Reputación mediana de las Facciones con dato al final", "puntos", INFO, mediana(&finales.iter().copied().filter(|&v| v != 0.0).collect::<Vec<_>>()), "Comercio_Caravanas §4.6", "Sin contar las Facciones a 0."),
         metrica("rep_positivas_final_pct", "Facciones con reputación positiva al final", "%", INFO, pct(positivas, finales.len()), "Doc 2.7 (decae lentamente)", "Con la reputación decayendo hacia 0, solo queda positiva la que comerció hace poco."),
-        metrica("rep_vida_de_un_trueque_dias", "Días que tarda en borrarse el bonus de un trueque cumplido", "días", INFO, (r.decaimiento_por_minuto > 0).then(|| r.bonus_trueque_cumplido as f64 / r.decaimiento_por_minuto as f64 / 1440.0), "Comercio_Caravanas §4.6 (decaimiento)", "Bonus entre decaimiento: lo que dura un trueque cumplido si no se suma otro."),
+        metrica("rep_vida_de_un_trueque_dias", "Días que tarda en borrarse el bonus de un primer trato", "días", INFO, (r.decaimiento_por_minuto > 0).then(|| r.bonus_primer_trato_del_dia as f64 / r.decaimiento_por_minuto as f64 / 1440.0), "Comercio_Caravanas §4.6 (decaimiento)", "Bonus entre decaimiento: lo que dura un primer trato si no se suma otro."),
     ]
 }
 
@@ -262,7 +250,7 @@ fn mercenarios(x: &Entrada) -> Vec<Metrica> {
         metrica("merc_compras", "Compras a los mercenarios", "compras", INFO, Some(v.compras.values().map(|k| k.veces).sum::<u64>() as f64), "Comercio_Caravanas §9.2", "Órdenes `ComprarEnCampamento` aceptadas (materiales de las obras de pueblo, minerales y sondeos de cupo)."),
         metrica("merc_madera", "Madera comprada", "unidades", INFO, Some(unidades(Recurso::Madera)), "Comercio_Caravanas §9.2", "Casi toda para las obras de pueblo (90 por obra)."),
         metrica("merc_piedra", "Piedra comprada", "unidades", INFO, Some(unidades(Recurso::Piedra)), "Comercio_Caravanas §9.2", "Solo en el sondeo de cupo: la obra de Cantera no pide piedra."),
-        metrica("merc_minerales", "Cobre y estaño comprados", "unidades", INFO, Some(unidades(Recurso::Cobre) + unidades(Recurso::Estano)), "Comercio_Caravanas §9.1", "Para los trueques de minerales, que solo existen si se compran aquí."),
+        metrica("merc_minerales", "Cobre y estaño comprados", "unidades", INFO, Some(unidades(Recurso::Cobre) + unidades(Recurso::Estano)), "Comercio_Caravanas §9.1", "Para los envíos de minerales, que solo existen si se compran aquí."),
         metrica("cobre_gastado", "Cobre que ya no está en el mundo (fundido y gastado en obras)", "unidades", INFO, c.balance_minerales.iter().find(|b| b.0 == Recurso::Cobre).map(|b| (b.1 - b.2) as f64 / U), "Economia_Construccion §6 (recetas y mejoras)", "Lo inicial más lo comprado menos lo que hay entre cobre y lingotes (2 de cobre por lingote): la Fundición lo funde sin tecnología y la mejora de la Armería gasta los lingotes; por eso solo el hierro entra en el invariante de conservación (el estaño también se funde, en la Fundición 2 con «aleación de bronce»)."),
         metrica("merc_oro", "Oro cobrado por los campamentos (sumidero)", "oro", INFO, Some(v.oro_de_compras as f64 / U), "Comercio_Caravanas §9.1 (el oro cobrado se destruye)", "Lo gastado por las columnas con el oro del carro."),
         metrica("merc_rechazo_stock_pct", "Compras rechazadas por falta de existencias", "%", INFO, pct(rechazo(x, "ComprarEnCampamento", "mercenarios.sin_stock") as usize, (ok + no) as usize), "Comercio_Caravanas §9.3 (pila de 300 de madera, repuesta cada 3 h)", "Intentos de compra que no pudieron servirse porque el campamento más cercano ya no tenía el bien: varias plazas comparten campamento."),
@@ -337,11 +325,9 @@ fn invariantes(x: &Entrada) -> Vec<Metrica> {
     vec![
         uno("inv_almacen", "Almacenes de plazas y pueblos fuera de [0, capacidad]", v.almacen, "Economia_Construccion §15", "Comprobado cada 6 horas de mundo en todas las plazas y pueblos."),
         uno("inv_carga", "Carros y caravanas por encima de su capacidad o con cantidades negativas", v.carga, "Comercio_Caravanas §5", "Carro de cada columna y contenido de cada caravana de la flota."),
-        uno("inv_fracciones", "Cantidades almacenadas que no son unidades enteras", v.fraccion, "Economia_Construccion §4 y Comercio_Caravanas §1 (economía entera, C3b)", "Almacenes de plaza, pueblo y avanzada (con su resto oculto en (−1000, 1000)), carros, caravanas, almacenes personales, existencias de los campamentos, trueques y órdenes del mercado: cada 6 horas de mundo."),
-        uno("inv_trueque", "Trueques incoherentes", v.trueque, "Comercio_Caravanas §4", "Más entregado que pactado, o un trueque activo con una de sus plazas ya inexistente."),
+        uno("inv_fracciones", "Cantidades almacenadas que no son unidades enteras", v.fraccion, "Economia_Construccion §4 y Comercio_Caravanas §1 (economía entera, C3b)", "Almacenes de plaza, pueblo y avanzada (con su resto oculto en (−1000, 1000)), carros, caravanas, almacenes personales, existencias de los campamentos y órdenes del mercado: cada 6 horas de mundo."),
         uno("inv_sin_plan", "Caravanas en camino sin plan o sin su evento de llegada", v.sin_plan, "Comercio_Caravanas §6 y Reloj_Y_Eventos", "Toda caravana en tránsito o retornando debe tener un plan de al menos dos vértices y su llegada vigente en la cola."),
         uno("inv_cola", "Eventos de comercio vigentes que no corresponden al estado", v.cola, "Reloj_Y_Eventos §2 (invalidación por generación)", "Llegadas, peajes, fin de preparación, caducidades y pulsos cuya entidad ya no está en el estado que los justifica."),
-        uno("inv_plaza_ociosa", "Repartos programados en plazas sin ningún trueque activo", v.ociosa, "Comercio_Caravanas §4.3 (nada recurre por plaza ociosa)", "El pulso de un minuto del reparto solo existe mientras hay un lado pendiente sin cargar."),
         uno("inv_minuto", "Plazas sin su evento de minuto, o con uno de más", v.minuto, "Economia_Construccion §3 (un paso de minuto por plaza)", "Los eventos de minuto vigentes de la cola deben coincidir con las plazas vivas, una por plaza."),
         uno("inv_fines", "Obras, mejoras, ascensos o políticas en curso sin su cita de fin", v.fines, "Reloj_Y_Eventos §2 y Economia_Construccion §3 (fines exactos)", "Todo lo que está en curso y aún no vence debe tener en la cola su cita de fin, programada al empezar, que lo cumple en su instante exacto."),
         uno("inv_registro", "Versiones del registro de cambios perdidas antes de leerlas", v.registro, "Reloj_Y_Eventos (registro por versión)", "El vigía lee el registro cada media hora de mundo; el núcleo retiene 65.536 versiones."),
@@ -396,15 +382,15 @@ fn grafico_preparacion(x: &Entrada) -> Grafico {
     }
 }
 
-fn grafico_trueques(x: &Entrada) -> Grafico {
+fn grafico_envios(x: &Entrada) -> Grafico {
     let v = &x.corrida.vigia;
     Grafico {
-        id: "trueques_dia".into(),
-        titulo: "Trueques por día".into(),
+        id: "envios_dia".into(),
+        titulo: "Envíos por día".into(),
         tipo: TipoGrafico::Linea,
         eje_x: "día de mundo".into(),
-        eje_y: "trueques".into(),
-        series: vec![serie("Propuestos", por_dia(v.trueques.values().map(|t| t.propuesto), x.e.dias)), serie("Cumplidos", por_dia(v.trueques.values().filter_map(|t| t.cumplido), x.e.dias))],
+        eje_y: "envíos".into(),
+        series: vec![serie("Dados", por_dia(v.envios_dados.iter().copied(), x.e.dias)), serie("Cumplidos", por_dia(v.envios_cumplidos.iter().map(|&(_, fin)| fin), x.e.dias))],
     }
 }
 
@@ -412,12 +398,11 @@ fn histograma(id: &str, titulo: &str, eje_x: &str, valores: &[f64], ancho: f64) 
     let mut cubos: BTreeMap<i64, usize> = BTreeMap::new();
     valores.iter().for_each(|v| *cubos.entry((v / ancho) as i64).or_insert(0) += 1);
     let puntos = cubos.into_iter().map(|(k, n)| (r3(k as f64 * ancho), n as f64)).collect();
-    Grafico { id: id.into(), titulo: titulo.into(), tipo: TipoGrafico::Histograma, eje_x: eje_x.into(), eje_y: "trueques o viajes".into(), series: vec![serie("Casos", puntos)] }
+    Grafico { id: id.into(), titulo: titulo.into(), tipo: TipoGrafico::Histograma, eje_x: eje_x.into(), eje_y: "envíos o viajes".into(), series: vec![serie("Casos", puntos)] }
 }
 
-fn grafico_duracion_trueques(x: &Entrada) -> Grafico {
-    let duran: Vec<f64> = x.corrida.vigia.trueques.values().filter_map(|t| Some((t.cumplido? - t.aceptado?) as f64 / MIN)).collect();
-    histograma("dura_trueques", "Duración de un trueque (de la aceptación a cumplirse)", "minutos", &duran, 10.0)
+fn grafico_duracion_envios(x: &Entrada) -> Grafico {
+    histograma("dura_envios", "Duración de un envío (de darlo a cumplirse)", "minutos", &duraciones(x), 10.0)
 }
 
 fn grafico_viajes(x: &Entrada) -> Grafico {

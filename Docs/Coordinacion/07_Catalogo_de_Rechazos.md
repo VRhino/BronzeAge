@@ -126,21 +126,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `politica.ya_activa` | `POLITICA_YA_ACTIVA` | — |
 | `politica.sin_slot` | `POLITICA_SIN_SLOT` | — |
 
-### Trueque (`ErrorTrueque`)
-
-| Código | Constante | Qué dice |
-|---|---|---|
-| `trueque.desconocido` | `TRUEQUE_DESCONOCIDO` | — |
-| `trueque.mismo_asentamiento` | `TRUEQUE_MISMO_ASENTAMIENTO` | — |
-| `trueque.lado_vacio` | `TRUEQUE_LADO_VACIO` | — |
-| `trueque.cantidad_no_positiva` | `TRUEQUE_CANTIDAD_NO_POSITIVA` | — |
-| `trueque.cantidad_excesiva` | `TRUEQUE_CANTIDAD_EXCESIVA` | Una línea pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`: lo más que lleva de una vez la flota de una plaza). |
-| `trueque.demasiados` | `TRUEQUE_DEMASIADOS` | La plaza ya tiene `TRUEQUE.maxPropuestosPorPlaza` trueques propuestos sin contestar. |
-| `trueque.recurso_repetido` | `TRUEQUE_RECURSO_REPETIDO` | — |
-| `trueque.no_esta_propuesto` | `TRUEQUE_NO_ESTA_PROPUESTO` | — |
-| `trueque.propuesta_vencida` | `TRUEQUE_PROPUESTA_VENCIDA` | — |
-| `trueque.no_activo` | `TRUEQUE_NO_ACTIVO` | — |
-
 ### Mercado de la plaza (`ErrorOrden`) y mostrador (`ErrorMostrador`)
 
 | Código | Constante | Qué dice |
@@ -149,7 +134,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.desconocida` | `ORDEN_DESCONOCIDA` | — |
 | `orden.no_activa` | `ORDEN_NO_ACTIVA` | — |
 | `orden.cantidad_no_positiva` | `ORDEN_CANTIDAD_NO_POSITIVA` | — |
-| `orden.cantidad_excesiva` | `ORDEN_CANTIDAD_EXCESIVA` | La cantidad pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`). |
+| `orden.cantidad_excesiva` | `ORDEN_CANTIDAD_EXCESIVA` | La cantidad pasa de 50.000 u. (`comercio::orden_mercado::TOPE_CANTIDAD`). |
 | `orden.demasiadas` | `ORDEN_DEMASIADAS` | La plaza ya tiene `MERCADO.maxActivasPorPlaza` órdenes activas. |
 | `orden.sin_stock` | `ORDEN_SIN_STOCK` | — |
 | `orden.sin_oro` | `ORDEN_SIN_ORO` | Una compra aparta el oro que cuesta y la plaza no lo tiene en el almacén. |
@@ -157,6 +142,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.precio_no_positivo` | `ORDEN_PRECIO_NO_POSITIVO` | Una orden con precio ≤ 0 (dado o de referencia) nunca se puede servir. |
 | `orden.sin_espacio` | `ORDEN_SIN_ESPACIO` | Lo que la orden aparta no cabe en lo que le queda al Mercado de la plaza del espacio de comercio de su sentido: el de mercancía para una venta, el de oro para una compra. |
 | `orden.repetida` | `ORDEN_REPETIDA` | Ya hay una orden activa de la plaza de ese recurso y sentido. |
+| `orden.duracion_invalida` | `ORDEN_DURACION_INVALIDA` | La duración pedida no es positiva o pasa del máximo (`MERCADO.plazoOrdenMaximoMinutos`). |
+| `orden.a_cambio_solo_compra` | `ORDEN_A_CAMBIO_SOLO_COMPRA` | Solo una orden de compra puede ser «a cambio». |
 | `mostrador.no_es_lider` | `MOSTRADOR_NO_ES_LIDER` | — |
 | `mostrador.orden_ajena` | `MOSTRADOR_ORDEN_AJENA` | — |
 | `mostrador.orden_caducada` | `MOSTRADOR_ORDEN_CADUCADA` | — |
@@ -164,6 +151,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mostrador.cantidad_no_positiva` | `MOSTRADOR_CANTIDAD_NO_POSITIVA` | — |
 | `mostrador.precio_no_positivo` | `MOSTRADOR_PRECIO_NO_POSITIVO` | — |
 | `mostrador.nada_que_servir` | `MOSTRADOR_NADA_QUE_SERVIR` | — |
+| `mostrador.solo_a_cambio` | `MOSTRADOR_SOLO_A_CAMBIO` | Una orden «a cambio» no se sirve con un pago normal. |
+| `mostrador.ordenes_no_casan` | `MOSTRADOR_ORDENES_NO_CASAN` | El trato a cambio pide una orden de venta y una de compra de la misma plaza y de recursos distintos. |
 
 ### Caravanas (`ErrorCaravana`)
 
@@ -221,13 +210,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `encargo.ya_tiene` | `ENCARGO_YA_TIENE` | La caravana ya tiene un encargo: se cambia o se cancela. |
 | `encargo.no_tiene` | `ENCARGO_NO_TIENE` | La caravana no tiene encargo. |
 
-### Entrega manual (§4.5)
-
-| Código | Constante | Qué dice |
-|---|---|---|
-| `entrega.invalida` | `ENTREGA_INVALIDA` | — |
-| `entrega.no_debe` | `ENTREGA_NO_DEBE` | — |
-| `entrega.fuera_de_la_puerta` | `ENTREGA_FUERA_DE_LA_PUERTA` | — |
 | `cantidad.no_positiva` | `CANTIDAD_NO_POSITIVA` | — |
 
 ### Pueblos extractores y obras de mapa (`ErrorPueblo` y lo que el núcleo comprueba sobre el mapa)

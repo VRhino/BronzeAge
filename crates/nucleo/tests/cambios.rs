@@ -180,11 +180,7 @@ fn la_economia_el_comercio_y_las_convocatorias_dejan_sus_entidades_en_el_registr
     assert_eq!(r.tipo_creadas, Some(TipoCreado::Caravana));
     assert!(tocado_en(&x.n, v, Clase::Caravana, caravana));
     assert_eq!(x.n.version_de(Clase::Caravana, caravana), v);
-    let tr = x.ok("ana", Comando::ProponerTrueque { a, b, lineas_a: vec![(Madera, 40_000)], lineas_b: vec![(Piedra, 20_000)] });
-    assert_eq!(tr.tipo_creadas, Some(TipoCreado::Acuerdo));
-    x.ok("ana", Comando::AceptarTrueque { acuerdo: tr.creadas[0] });
-    assert!(tocado_en(&x.n, x.n.version(), Clase::Acuerdo, tr.creadas[0]));
-    let orden = x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: None });
+    let orden = x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: None, a_cambio: false, duracion: None });
     assert_eq!(orden.tipo_creadas, Some(TipoCreado::OrdenMercado));
     x.ok("ana", Comando::CancelarOrdenMercado { orden: orden.creadas[0] });
     assert!(tocado_en(&x.n, x.n.version(), Clase::OrdenMercado, orden.creadas[0]));

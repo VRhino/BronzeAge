@@ -427,7 +427,7 @@ mod pruebas {
         aparcada.estado = EstadoCaravana::Aparcada;
         aparcada.anfitriona = Some(9);
         let flota = Caravana::nueva(2, 9, Punto::default());
-        let cierre = cerrar_dependientes(Motivo::Conquista, 9, &mut [], &[aparcada, flota], &|_| true, &|_| true);
+        let cierre = cerrar_dependientes(Motivo::Conquista, 9, &[aparcada, flota], &|_| true, &|_| true);
         assert_eq!(cierre.caravanas.iter().map(|c| (c.caravana, c.accion)).collect::<Vec<_>>(), vec![(1, Accion::Destruye)]);
         assert_eq!(cierre.flota_traspasada, vec![2]);
     }

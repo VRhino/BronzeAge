@@ -3,7 +3,6 @@ mod comun;
 use asentamiento::Recurso::{self, *};
 use asentamiento::Tipo;
 use comun::real::{self, M};
-use comercio::caravana::{Animal, TipoCarro};
 use base::{Instante, Punto, MS_POR_MINUTO};
 use combate::ciclo::{Asignacion, EstadoBatalla, Instancia, Token};
 use combate::resolucion::Lado;
@@ -293,18 +292,6 @@ fn montar(m: &M, reglas: Reglas, semilla: u64, campamento_b: usize) -> Esc {
     Esc { n, a, b, k: 0 }
 }
 
-fn montar_con_mercado(m: &M, semilla: u64) -> Esc {
-    let mut e = montar(m, sin_bandidos(comun::reglas()), semilla, 3);
-    for plaza in [e.a, e.b] {
-        e.dar(plaza, Madera, 350_000);
-        e.ok("admin", Comando::AnadirEdificio { asentamiento: plaza, tipo: Tipo::Mercado });
-    }
-    e.avanzar(9 * HORA);
-    for plaza in [e.a, e.b] {
-        assert!(e.n.economia(plaza).unwrap().edificios.iter().any(|x| x.tipo == Tipo::Mercado && x.activo()), "el Mercado de as-{plaza} debería estar activo");
-    }
-    e
-}
 
 #[test]
 fn fundar_una_plaza_suma_la_fundacion_a_su_faccion() {
@@ -376,37 +363,6 @@ fn subir_una_plaza_de_nivel_suma_el_prestigio_por_nivel_por_el_nivel_nuevo() {
     assert_eq!(ganado(&n, motivo::ASCENSO), vec![(1, por_nivel, p.fundacion + por_nivel)], "`ascensoPorNivel` × el nivel nuevo, una vez");
 }
 
-fn hasta_cumplido(e: &mut Esc, id: u64) {
-    for _ in 0..72 {
-        if e.n.acuerdo(id).unwrap().estado == comercio::trueque::EstadoTrueque::Cumplido {
-            return;
-        }
-        e.avanzar(HORA);
-    }
-    panic!("el trueque no se cumplió en tres días: {:?}", e.n.acuerdo(id));
-}
-
-#[test]
-fn un_trueque_cumplido_entre_facciones_distintas_suma_el_comercio_a_las_dos() {
-    let m = con_mundo!();
-    let mut e = montar_con_mercado(m, 7);
-    let (a, b) = (e.a, e.b);
-    e.dar(a, Cobre, 100_000);
-    e.dar(b, Estano, 100_000);
-    for (cuenta, plaza) in [("ana", a), ("beto", b)] {
-        let id = e.ok(cuenta, Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
-        e.ok(cuenta, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
-        e.ok(cuenta, Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey });
-        e.ok(cuenta, Comando::TerminarCaravana { caravana: id });
-    }
-    let acuerdo = e.ok("ana", Comando::ProponerTrueque { a, b, lineas_a: vec![(Cobre, 60_000)], lineas_b: vec![(Estano, 30_000)] }).creadas[0];
-    e.ok("beto", Comando::AceptarTrueque { acuerdo });
-    assert!(ganado(&e.n, motivo::COMERCIO).is_empty(), "proponer y aceptar no es cumplir");
-    hasta_cumplido(&mut e, acuerdo);
-    let p = prestigio();
-    assert_eq!(ganado(&e.n, motivo::COMERCIO), vec![(1, p.comercio, p.fundacion + p.comercio), (2, p.comercio, p.fundacion + p.comercio)], "a cada una de las dos");
-}
-
 #[test]
 fn tomar_una_orden_de_mercado_de_otra_faccion_suma_el_comercio_por_cantidad_a_las_dos_y_de_la_propia_no_suma() {
     let m = con_mundo!();
@@ -420,7 +376,7 @@ fn tomar_una_orden_de_mercado_de_otra_faccion_suma_el_comercio_por_cantidad_a_la
     e.avanzar(9 * HORA);
     let a = e.a;
     e.dar(a, Madera, 100_000);
-    let orden = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: Some(2_000_000) }).creadas[0];
+    let orden = e.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: Some(2_000_000), a_cambio: false, duracion: None }).creadas[0];
     let propia = e.columna_en("ana", 1, a).0;
     e.ok("admin", Comando::DarSuministro { ejercito: propia, recurso: Oro, cantidad: 300_000 });
     e.ok("ana", Comando::ComerciarEnPlaza { ejercito: propia, orden, cantidad: 10_000 });

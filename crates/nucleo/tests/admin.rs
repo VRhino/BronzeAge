@@ -175,7 +175,6 @@ fn clave(c: &Cuerpo) -> (i32, String) {
         Cuerpo::Escuadron(x) => (TipoEntidad::Escuadron, &x.id),
         Cuerpo::Caravana(x) => (TipoEntidad::Caravana, &x.id),
         Cuerpo::Convocatoria(x) => (TipoEntidad::Convocatoria, &x.id),
-        Cuerpo::AcuerdoTrueque(x) => (TipoEntidad::AcuerdoTrueque, &x.id),
         Cuerpo::OrdenMercado(x) => (TipoEntidad::OrdenMercado, &x.id),
         Cuerpo::Batalla(x) => (TipoEntidad::Batalla, &x.id),
         Cuerpo::Relacion(x) => (TipoEntidad::RelacionPolitica, &x.id),

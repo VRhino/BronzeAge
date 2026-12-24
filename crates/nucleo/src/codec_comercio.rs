@@ -9,49 +9,10 @@ use comercio::mercenarios::{MercadoMercenario, StockCampamento};
 use comercio::orden_mercado::{EstadoOrden, LibroOrdenes, OrdenMercado, TipoOrden};
 use comercio::red_caminos::{Arista, RedCaminos, RutaComercial};
 use comercio::reputacion::Reputacion;
-use comercio::trueque::{AcuerdoTrueque, EstadoTrueque, Linea};
 use comercio::viaje::{Escala, Peaje};
-use comercio::{Carga, Lado, Reglas};
+use comercio::{Carga, Reglas};
 
 const NINGUNO: u8 = 255;
-
-fn estado_trueque_a_u8(e: EstadoTrueque) -> u8 {
-    match e {
-        EstadoTrueque::Propuesto => 0,
-        EstadoTrueque::Activo => 1,
-        EstadoTrueque::Cumplido => 2,
-        EstadoTrueque::Expirado => 3,
-        EstadoTrueque::Rechazado => 4,
-        EstadoTrueque::Retirado => 5,
-    }
-}
-
-fn estado_trueque_de_u8(i: u8) -> Result<EstadoTrueque, ErrorFormato> {
-    Ok(match i {
-        0 => EstadoTrueque::Propuesto,
-        1 => EstadoTrueque::Activo,
-        2 => EstadoTrueque::Cumplido,
-        3 => EstadoTrueque::Expirado,
-        4 => EstadoTrueque::Rechazado,
-        5 => EstadoTrueque::Retirado,
-        _ => return Err(ErrorFormato("estado de trueque desconocido")),
-    })
-}
-
-fn lado_a_u8(l: Lado) -> u8 {
-    match l {
-        Lado::A => 0,
-        Lado::B => 1,
-    }
-}
-
-fn lado_de_u8(i: u8) -> Result<Lado, ErrorFormato> {
-    match i {
-        0 => Ok(Lado::A),
-        1 => Ok(Lado::B),
-        _ => Err(ErrorFormato("lado de trueque desconocido")),
-    }
-}
 
 pub(crate) fn tipo_orden_a_u8(t: TipoOrden) -> u8 {
     match t {
@@ -186,55 +147,8 @@ pub(crate) fn carga_leer(r: &mut Lector) -> Result<Carga, ErrorFormato> {
     Ok(c)
 }
 
-fn lineas_escribir(w: &mut Escritor, lineas: &[Linea]) {
-    w.u64(lineas.len() as u64);
-    for l in lineas {
-        let Linea { recurso, cantidad_total, cantidad_entregada } = l;
-        w.u8(recurso_a_u8(*recurso));
-        w.i64(*cantidad_total);
-        w.i64(*cantidad_entregada);
-    }
-}
-
-fn lineas_leer(r: &mut Lector) -> Result<Vec<Linea>, ErrorFormato> {
-    let mut v = Vec::new();
-    for _ in 0..r.cuenta()? {
-        v.push(Linea { recurso: recurso_de_u8(r.u8()?)?, cantidad_total: r.i64()?, cantidad_entregada: r.i64()? });
-    }
-    Ok(v)
-}
-
-fn acuerdo_escribir(w: &mut Escritor, a: &AcuerdoTrueque) {
-    let AcuerdoTrueque { id, a: lado_a, b, lineas_a, lineas_b, creado_en, aceptado_en, expira_en, estado, propuesto_por } = a;
-    w.u64(*id);
-    w.u32(*lado_a);
-    w.u32(*b);
-    lineas_escribir(w, lineas_a);
-    lineas_escribir(w, lineas_b);
-    w.i64(*creado_en);
-    w.opt_i64(*aceptado_en);
-    w.i64(*expira_en);
-    w.u8(estado_trueque_a_u8(*estado));
-    w.opt_u64(*propuesto_por);
-}
-
-fn acuerdo_leer(r: &mut Lector) -> Result<AcuerdoTrueque, ErrorFormato> {
-    Ok(AcuerdoTrueque {
-        id: r.u64()?,
-        a: r.u32()?,
-        b: r.u32()?,
-        lineas_a: lineas_leer(r)?,
-        lineas_b: lineas_leer(r)?,
-        creado_en: r.i64()?,
-        aceptado_en: r.opt_i64()?,
-        expira_en: r.i64()?,
-        estado: estado_trueque_de_u8(r.u8()?)?,
-        propuesto_por: r.opt_u64()?,
-    })
-}
-
 fn orden_escribir(w: &mut Escritor, o: &OrdenMercado) {
-    let OrdenMercado { id, asentamiento, tipo, recurso, cantidad, cantidad_cumplida, precio_unitario, apartado, comision_propia, comision_ajena, creado_en, expira_en, estado } = o;
+    let OrdenMercado { id, asentamiento, tipo, recurso, cantidad, cantidad_cumplida, precio_unitario, apartado, comision_propia, comision_ajena, creado_en, expira_en, estado, a_cambio } = o;
     w.u64(*id);
     w.u32(*asentamiento);
     w.u8(tipo_orden_a_u8(*tipo));
@@ -248,6 +162,7 @@ fn orden_escribir(w: &mut Escritor, o: &OrdenMercado) {
     w.i64(*creado_en);
     w.i64(*expira_en);
     w.u8(estado_orden_a_u8(*estado));
+    w.bool(*a_cambio);
 }
 
 fn orden_leer(r: &mut Lector) -> Result<OrdenMercado, ErrorFormato> {
@@ -265,6 +180,7 @@ fn orden_leer(r: &mut Lector) -> Result<OrdenMercado, ErrorFormato> {
         creado_en: r.i64()?,
         expira_en: r.i64()?,
         estado: estado_orden_de_u8(r.u8()?)?,
+        a_cambio: r.bool()?,
     })
 }
 
@@ -297,11 +213,9 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         plan,
         peajes,
         escalas,
-        origen_acuerdo,
         prepara_hasta,
         escolta,
         escolta_mercenarios,
-        reservada_manual,
         en_creacion,
         anfitriona,
         antes_de_batalla,
@@ -347,14 +261,6 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
         w.i64(*entra);
         w.i64(*sale);
     }
-    match origen_acuerdo {
-        Some((a, lado)) => {
-            w.bool(true);
-            w.u64(*a);
-            w.u8(lado_a_u8(*lado));
-        }
-        None => w.bool(false),
-    }
     w.opt_i64(*prepara_hasta);
     w.u64(escolta.len() as u64);
     for Escuadra { id, heroe, liderazgo } in escolta {
@@ -364,7 +270,6 @@ fn caravana_escribir(w: &mut Escritor, c: &Caravana) {
     }
     w.u64(escolta_mercenarios.len() as u64);
     escolta_mercenarios.iter().for_each(|&h| w.u64(h));
-    w.bool(*reservada_manual);
     w.bool(*en_creacion);
     w.opt_u64(anfitriona.map(u64::from));
     w.u8(antes_de_batalla.map_or(NINGUNO, estado_caravana_a_u8));
@@ -397,7 +302,7 @@ pub(crate) fn modo_de_u8(i: u8) -> Result<Modo, ErrorFormato> {
 }
 
 fn encargo_escribir(w: &mut Escritor, e: &Encargo) {
-    let Encargo { modo, destino, salir_en, en_origen, en_destino, vueltas, punta, fase, fin_paso, cancelado, inicio_paso, detener, llego_en, mas, tramo } = e;
+    let Encargo { modo, destino, salir_en, en_origen, en_destino, vueltas, punta, fase, fin_paso, cancelado, inicio_paso, detener, llego_en, mas, tramo, trocado } = e;
     w.u8(modo_a_u8(*modo));
     w.u32(*destino);
     w.opt_i64(*salir_en);
@@ -424,6 +329,7 @@ fn encargo_escribir(w: &mut Escritor, e: &Encargo) {
         parada_escribir(w, parada);
     }
     w.u8(*tramo);
+    carga_escribir(w, trocado);
 }
 
 pub(crate) fn parada_escribir(w: &mut Escritor, p: &Parada) {
@@ -466,8 +372,8 @@ fn encargo_leer(r: &mut Lector) -> Result<Encargo, ErrorFormato> {
     for _ in 0..r.cuenta()? {
         mas.push(ParadaEn { plaza: r.u32()?, parada: parada_leer(r)? });
     }
-    let tramo = r.u8()?;
-    Ok(Encargo { modo, destino, salir_en, en_origen, en_destino, vueltas, punta, fase, fin_paso, cancelado, inicio_paso, detener, llego_en, mas, tramo })
+    let (tramo, trocado) = (r.u8()?, carga_leer(r)?);
+    Ok(Encargo { modo, destino, salir_en, en_origen, en_destino, vueltas, punta, fase, fin_paso, cancelado, inicio_paso, detener, llego_en, mas, tramo, trocado })
 }
 
 pub(crate) fn mas_escribir(w: &mut Escritor, mas: &[(u64, Parada)]) {
@@ -539,7 +445,6 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
     for _ in 0..r.cuenta()? {
         escalas.push(Escala { plaza: r.u32()?, entra: r.i64()?, sale: r.i64()? });
     }
-    let origen_acuerdo = if r.bool()? { Some((r.u64()?, lado_de_u8(r.u8()?)?)) } else { None };
     let prepara_hasta = r.opt_i64()?;
     let mut escolta = Vec::new();
     for _ in 0..r.cuenta()? {
@@ -549,7 +454,7 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
     for _ in 0..r.cuenta()? {
         escolta_mercenarios.push(r.u64()?);
     }
-    let (reservada_manual, en_creacion) = (r.bool()?, r.bool()?);
+    let en_creacion = r.bool()?;
     let anfitriona = r.opt_u64()?.map(id32).transpose()?;
     let antes_de_batalla = match r.u8()? {
         NINGUNO => None,
@@ -574,11 +479,9 @@ fn caravana_leer(r: &mut Lector) -> Result<Caravana, ErrorFormato> {
         plan,
         peajes,
         escalas,
-        origen_acuerdo,
         prepara_hasta,
         escolta,
         escolta_mercenarios,
-        reservada_manual,
         en_creacion,
         anfitriona,
         antes_de_batalla,
@@ -660,12 +563,9 @@ fn mercenarios_leer(r: &mut Lector) -> Result<EstadoMercenarios, ErrorFormato> {
 }
 
 pub(crate) fn escribir(w: &mut Escritor, c: &EstadoComercio) {
-    let EstadoComercio { acuerdos, libro, flota, reputacion, ultima_caravana, red, reparto, mercenarios, rutas_acarreo, carros_libres, llamadas, perdidas, flujo, importado, siguiente_acuerdo, siguiente_orden, siguiente_caravana } = c;
-    w.u64(*siguiente_acuerdo);
+    let EstadoComercio { libro, flota, reputacion, ultima_caravana, red, primer_trato, mercenarios, rutas_acarreo, carros_libres, llamadas, perdidas, flujo, importado, siguiente_orden, siguiente_caravana } = c;
     w.u64(*siguiente_orden);
     w.u64(*siguiente_caravana);
-    w.u64(acuerdos.len() as u64);
-    acuerdos.iter().for_each(|a| acuerdo_escribir(w, a));
     let LibroOrdenes { ordenes, historial } = libro;
     w.u64(ordenes.len() as u64);
     ordenes.iter().for_each(|o| orden_escribir(w, o));
@@ -687,10 +587,11 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoComercio) {
         w.i64(t);
     }
     red_escribir(w, red);
-    w.u64(reparto.len() as u64);
-    for (&plaza, &t) in reparto {
-        w.u64(plaza);
-        w.i64(t);
+    w.u64(primer_trato.len() as u64);
+    for (&(a, b), &dia) in primer_trato {
+        w.u32(a);
+        w.u32(b);
+        w.i64(dia);
     }
     mercenarios_escribir(w, mercenarios);
     w.u64(rutas_acarreo.len() as u64);
@@ -763,10 +664,7 @@ fn causa_de_u8(i: u8) -> Result<CausaPerdida, ErrorFormato> {
 }
 
 pub(crate) fn leer(r: &mut Lector, reglas: &Reglas) -> Result<EstadoComercio, ErrorFormato> {
-    let mut c = EstadoComercio { siguiente_acuerdo: r.u64()?, siguiente_orden: r.u64()?, siguiente_caravana: r.u64()?, ..EstadoComercio::default() };
-    for _ in 0..r.cuenta()? {
-        c.acuerdos.push(acuerdo_leer(r)?);
-    }
+    let mut c = EstadoComercio { siguiente_orden: r.u64()?, siguiente_caravana: r.u64()?, ..EstadoComercio::default() };
     for _ in 0..r.cuenta()? {
         c.libro.ordenes.push(orden_leer(r)?);
     }
@@ -785,7 +683,7 @@ pub(crate) fn leer(r: &mut Lector, reglas: &Reglas) -> Result<EstadoComercio, Er
     }
     c.red = red_leer(r)?;
     for _ in 0..r.cuenta()? {
-        c.reparto.insert(r.u64()?, r.i64()?);
+        c.primer_trato.insert((r.u32()?, r.u32()?), r.i64()?);
     }
     c.mercenarios = mercenarios_leer(r)?;
     for _ in 0..r.cuenta()? {
@@ -884,6 +782,7 @@ mod pruebas {
             llego_en: Some(95_000),
             mas: vec![ParadaEn { plaza: 9, parada: Parada { recoger: vec![linea_recoger(Recurso::Madera, 7_000, None)], ..Parada::default() } }],
             tramo: 1,
+            trocado: [(asentamiento::Recurso::Madera, 7_000)].into_iter().collect(),
         }
     }
 

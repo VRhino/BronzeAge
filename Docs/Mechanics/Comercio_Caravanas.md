@@ -294,27 +294,6 @@ cercanía           = 100 × (1 − min(1, distanciaRecta / ASIGNACION_CARAVANA.
 Notas: **la urgencia se cuenta desde la aceptación** (decidido el 2026-10-18; el TypeScript no reescribía `creadoEn` y el tramo ya consumido del plazo contaba desde la propuesta): se guarda `aceptadoEn` y `urgenciaExpiracion` mide `expiraEn − aceptadoEn`; y el reparto **no mira Mercado ni cupos**: una caravana ya creada es
 reparto aunque el Mercado ya no esté. El reparto **no compone** caravanas ni asigna escolta; despacha la escolta que la caravana ya tenga cedida (`escoltaIds` se conserva). **Una caravana con encargo no entra en el reparto**: solo se eligen las `disponible` (`candidata_de_reparto`) y la que tiene encargo está `esperando`, `en_transito` o `retornando` (§5.8.3); al terminar su encargo queda `disponible` y se reevalúa el reparto de su origen.
 
-<!-- parametros:TRUEQUE -->
-```json
-{
-  "plazoMinutosPorDefecto": 1440,
-  "retencionTerminadosMinutos": 10080,
-  "maxPropuestosPorPlaza": 50
-}
-```
-<!-- /parametros -->
-
-<!-- parametros:ASIGNACION_CARAVANA -->
-```json
-{
-  "pesoUrgenciaExpiracion": 0.5,
-  "pesoUrgenciaVolumen": 0.3,
-  "pesoCercania": 0.2,
-  "distanciaReferencia": 120
-}
-```
-<!-- /parametros -->
-
 ### 4.4 Entrega y cierre (`avanzarCaravanas` → `aplicarEntregaATrueque`)
 
 Al llegar al destino (§6.3) la caravana entrega todo su `contenido` (cada recurso con `agregarRecurso`, **topado por la capacidad** de ese recurso en el almacén del destino; **lo que no cabe se
@@ -1073,7 +1052,8 @@ La proyección del jugador incluye: los `acuerdos` donde **alguno de los dos lad
 ```json
 {
   "historialPorPlaza": 200,
-  "plazoOrdenMinutos": 200,
+  "plazoOrdenMinutos": 4320,
+  "plazoOrdenMaximoMinutos": 10080,
   "maxActivasPorPlaza": 50
 }
 ```
@@ -1254,8 +1234,8 @@ Los bloques de las secciones anteriores son los de este sistema, también `ENCAR
 ```json
 {
   "decaimientoPorMinuto": 0.002,
-  "bonusTruequeCumplido": 5,
-  "penalizacionTruequeIncumplido": -8,
+  "bonusPrimerTratoDelDia": 3,
+  "valorMinimoPrimerTratoOro": 100,
   "bonusLiberarVasalloVoluntario": 6,
   "penalizacionRebelionParaSenora": -10,
   "penalizacionRomperAlianza": -12,
@@ -1431,10 +1411,10 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
   "comercio.caravana_animal_comprado", "comercio.caravana_cancelada", "comercio.caravana_carga", "comercio.caravana_carro_agregado", "comercio.caravana_carro_movido",
   "comercio.caravana_construida", "comercio.caravana_descarga", "comercio.caravana_en_batalla", "comercio.caravana_en_casa", "comercio.caravana_entra_en_plaza", "comercio.caravana_enviada_al_origen",
   "comercio.caravana_escolta_cedida", "comercio.caravana_escolta_retirada", "comercio.caravana_espera", "comercio.caravana_llega", "comercio.caravana_perdida",
-  "comercio.caravana_preparando", "comercio.caravana_renombrada", "comercio.caravana_reserva", "comercio.caravana_sale", "comercio.caravana_sale_de_batalla", "comercio.caravana_sale_de_plaza", "comercio.caravana_vuelve",
-  "comercio.carga_caravana_aparcada", "comercio.carros_perdidos", "comercio.encargo_cancelado", "comercio.encargo_dado", "comercio.encargo_terminado", "comercio.entrega_escoltada",
-  "comercio.flota_traspasada", "comercio.parada_saltada", "comercio.peaje_paso", "comercio.trueque_aceptado", "comercio.trueque_cancelado", "comercio.trueque_cumplido",
-  "comercio.trueque_expirado", "comercio.trueque_propuesto", "comercio.trueque_rechazado", "comercio.trueque_retirado", "mercado.comercio_en_plaza", "mercado.orden_cancelada",
+  "comercio.caravana_preparando", "comercio.caravana_renombrada", "comercio.caravana_sale", "comercio.caravana_sale_de_batalla", "comercio.caravana_sale_de_plaza", "comercio.caravana_vuelve",
+  "comercio.carga_caravana_aparcada", "comercio.carros_perdidos", "comercio.encargo_cancelado", "comercio.encargo_dado", "comercio.encargo_terminado", 
+  "comercio.flota_traspasada", "comercio.parada_saltada", "comercio.peaje_paso", 
+  "mercado.comercio_en_plaza", "mercado.orden_cancelada",
   "mercado.orden_colocada", "mercado.orden_expirada", "mercenarios.comprado", "mercenarios.repuesto", "reputacion.cambio", "reputacion.umbral_bajo"
 ]
 ```

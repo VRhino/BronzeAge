@@ -398,7 +398,6 @@ fn una_caravana_adjunta_tambien_lleva_materiales() {
     e.ok("ana", Comando::AnadirCarro { caravana: car, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: car, carro: 0, animal: comercio::caravana::Animal::Buey });
     e.ok("ana", Comando::TerminarCaravana { caravana: car });
-    e.ok("ana", Comando::ReservarCaravana { caravana: car, reservada: true });
     let pos = e.n.estado().asentamientos[&plaza].posicion;
     let col = e.columna("ana", 1, Punto::new(pos.x + 1_000, pos.y));
     e.ok("ana", Comando::AdjuntarCaravana { caravana: car, ejercito: col });
