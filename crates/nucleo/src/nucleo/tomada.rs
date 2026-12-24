@@ -1,5 +1,6 @@
 use super::mercado::id32;
 use super::*;
+use crate::estado::PRIO_CONTRATO;
 use asentamiento::edificio::Estado as EstadoEdificio;
 use comercio::orden_mercado::EstadoOrden;
 
@@ -23,6 +24,8 @@ impl Nucleo {
         let datos = self.estado.reglas.economia.datos.clone();
         let Some(a) = self.estado.asentamientos.get_mut(&plaza) else { return };
         a.economia.quedar_tomada(&datos, t);
+        let clave = self.estado.generaciones.clave(plaza);
+        self.estado.cola.programar(t + datos.orden.tomada.ruina, PRIO_CONTRATO, clave, Carga::RuinaDeTomada);
         let e = &mut a.economia;
         if let Some(asc) = e.ascenso.take() {
             e.almacen.devolver(&datos.nivel.ascenso[&asc.nivel_objetivo].costo);

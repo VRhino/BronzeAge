@@ -37,7 +37,7 @@ impl Nucleo {
     fn plaza_en_tierra(&self, id: u64) -> Option<Plaza> {
         let a = self.estado.asentamientos.get(&id)?;
         let r = &self.estado.reglas.territorio;
-        let libre = a.economia.tomada.is_none();
+        let libre = self.estado.ausencia.funciona(a);
         let obra = |pos, radio, funciona| Pieza { pos, radio, techo: radio, funciona: libre && funciona };
         let pueblos = a.economia.pueblos.iter().filter_map(|p| Some(obra(self.posicion_del_pueblo_en(p)?, if p.es_aldea() { r.empuje_aldea } else { r.empuje_pueblo }, p.funciona())));
         let avanzadas = a.economia.avanzadas.iter().map(|v| obra(v.posicion, r.empuje_avanzada[v.etapa.indice()], v.funciona()));

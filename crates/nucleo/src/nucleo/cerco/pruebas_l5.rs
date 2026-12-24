@@ -325,6 +325,7 @@ fn una_ciudad_arrasada_sin_ordenes_no_cae_en_ruinas_en_30_dias() {
         con_almacen(&mut e, plaza, Recurso::Oro, 0);
         let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Arrasarla, None);
         assert!(r.aceptada(), "{r:?}");
+        std::sync::Arc::make_mut(&mut e.n.estado.reglas.economia.datos).orden.levantamiento.aviso = 1_000 * DIA;
         e.n.avanzar_hasta(e.n.ahora() + 30 * DIA);
         assert!(e.n.estado().asentamientos.contains_key(&plaza), "arrasada de nivel {nivel}");
         assert!(e.hechos("asentamiento.ruinas").is_empty(), "arrasada de nivel {nivel}");

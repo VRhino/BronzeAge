@@ -470,7 +470,12 @@ veta** (salvo a un mercenario permanente, que vuelve a su campamento base: `Merc
 {
   "cooldownIngresoFaccionHoras": 24,
   "cooldownCambioResidenciaMinutos": 120,
-  "textoJugadorMaximo": 120
+  "textoJugadorMaximo": 120,
+  "relevoCargosHoras": 120,
+  "relevoReyHoras": 240,
+  "abandonoHoras": 240,
+  "abandonoAvisoHoras": 48,
+  "abandonoPasoHoras": 24
 }
 ```
 <!-- /parametros -->
@@ -863,7 +868,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
 <!-- eventos -->
 ```json
 [
-  "asentamiento.veto", "cargo.embajador_asignado", "cargo.local_asignado", "cargo.rey_asignado", "ciudadania.residencia_cambiada", "ciudadania.residencia_dejada",
+  "asentamiento.veto", "cargo.embajador_asignado", "cargo.local_asignado", "cargo.relevo", "cargo.rey_asignado", "faccion.abandono_aviso", "ciudadania.residencia_cambiada", "ciudadania.residencia_dejada",
   "ciudadania.residencia_en_campamento", "diplomacia.acuerdo_roto", "diplomacia.anexion", "diplomacia.anexion_propuesta", "diplomacia.anexion_rechazada", "diplomacia.anexion_retirada",
   "diplomacia.fusion", "diplomacia.fusion_propuesta", "diplomacia.fusion_rechazada", "diplomacia.fusion_retirada", "diplomacia.guerra_declarada", "diplomacia.paz_firmada",
   "diplomacia.paz_propuesta", "diplomacia.rebelion_vasallo", "diplomacia.relacion_aceptada", "diplomacia.relacion_propuesta", "diplomacia.relacion_rechazada",

@@ -385,6 +385,10 @@ pub enum Carga {
     Residentes,
     Contrato(SucesoContrato),
     Medalla,
+    Relevo,
+    Abandono,
+    RuinaDeTomada,
+    Revision,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -804,6 +808,7 @@ pub struct Estado {
     pub social: crate::social::EstadoSocial,
     pub contactos_vision: BTreeSet<(u32, u32)>,
     pub grupos: crate::grupos::EstadoGrupos,
+    pub ausencia: crate::estado_ausencia::EstadoAusencia,
     pub generaciones: Generaciones,
     pub cola: Cola<Carga>,
     vistos: BTreeMap<String, VecDeque<Recordada>>,
@@ -860,6 +865,7 @@ impl Estado {
             social: Default::default(),
             contactos_vision: BTreeSet::new(),
             grupos: Default::default(),
+            ausencia: Default::default(),
             generaciones: Generaciones::nuevas(),
             cola: Cola::nueva(),
             vistos: BTreeMap::new(),
@@ -1063,6 +1069,7 @@ impl Estado {
             w.u32(b);
         }
         crate::grupos::escribir(&mut w, &self.grupos);
+        self.ausencia.escribir(&mut w);
         crate::social::escribir(&mut w, &self.social);
 
         let gens = self.generaciones.volcar();
@@ -1129,6 +1136,10 @@ impl Estado {
                 Carga::Aeda => w.u8(19),
                 Carga::Residentes => w.u8(22),
                 Carga::Medalla => w.u8(43),
+                Carga::Relevo => w.u8(50),
+                Carga::Abandono => w.u8(51),
+                Carga::RuinaDeTomada => w.u8(52),
+                Carga::Revision => w.u8(53),
                 Carga::Contrato(c) => {
                     w.u8(25);
                     w.u8(match c {
@@ -1330,6 +1341,7 @@ impl Estado {
             s.contactos_vision.insert((r.u32()?, r.u32()?));
         }
         s.grupos = crate::grupos::leer(&mut r)?;
+        s.ausencia = crate::estado_ausencia::EstadoAusencia::leer(&mut r)?;
         s.social = crate::social::leer(&mut r)?;
 
         let mut gens = Vec::new();
@@ -1366,6 +1378,10 @@ impl Estado {
                 19 => Carga::Aeda,
                 22 => Carga::Residentes,
                 43 => Carga::Medalla,
+                50 => Carga::Relevo,
+                51 => Carga::Abandono,
+                52 => Carga::RuinaDeTomada,
+                53 => Carga::Revision,
                 25 => Carga::Contrato(match r.u8()? {
                     0 => SucesoContrato::Vence,
                     1 => SucesoContrato::VenceOrden,

@@ -163,6 +163,8 @@ mod pruebas {
             entidad_contrato(1),
             entidad_descontento(1),
             entidad_incidentes(1),
+            crate::estado_ausencia::entidad_relevo(1),
+            crate::estado_ausencia::entidad_abandono(1),
         ];
         let mut etiquetas: Vec<u64> = claves.iter().map(|c| c / ETIQUETA).collect();
         etiquetas.sort_unstable();

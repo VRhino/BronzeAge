@@ -193,7 +193,7 @@ impl Nucleo {
 
     pub(crate) fn ojos_de<'a>(&'a self, a: &'a crate::estado::Asentamiento) -> impl Iterator<Item = (Sitio, Punto, Mil)> + 'a {
         let nodos = self.geografia.as_ref().map_or(&[][..], |g| &g.mapa.nodos[..]);
-        ojos_de_plaza(&self.estado.reglas.economia.militar.vision, nodos, a)
+        ojos_de_plaza(&self.estado.reglas.economia.militar.vision, nodos, a, self.estado.ausencia.funciona(a))
     }
 
     fn fijos_de<'a>(&'a self, a: &'a crate::estado::Asentamiento) -> impl Iterator<Item = (Sitio, Fijo)> + 'a {

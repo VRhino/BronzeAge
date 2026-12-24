@@ -90,7 +90,7 @@ impl Nucleo {
         m.extend(e.residentes.aedas.iter().map(|a| ((Clase::Residente, u64::from(a.id)), huella(a))));
         m.extend(e.grupos.grupos.values().map(|g| ((Clase::Grupo, g.id), huella(&(g, e.grupos.solicitudes.iter().filter(|s| s.grupo == g.id).collect::<Vec<_>>())))));
         let t = &e.tecnologia;
-        m.insert((Clase::Tecnologia, 0), huella(&(t.era, t.era_desde, &t.logros, &t.plazas_al_cumplir, t.plazas, t.cantadas)));
+        m.insert((Clase::Tecnologia, 0), huella(&(t.era, t.era_desde, &t.logros, &t.plazas_al_cumplir, &t.ciudades, t.cantadas)));
         m
     }
 

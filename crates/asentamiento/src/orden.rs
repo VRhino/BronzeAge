@@ -171,6 +171,7 @@ pub struct ReglasLevantamiento {
 #[derive(Clone, Copy, Debug)]
 pub struct ReglasTomada {
     pub deterioro: Instante,
+    pub ruina: Instante,
     pub suelo_habitantes: i64,
     pub suelo_fraccion: i64,
     pub orden_al_retomar: Mil,
@@ -247,6 +248,7 @@ fn del_nivel(tabla: &[Mil], nivel: u32) -> Mil {
 
 impl ReglasOrden {
     pub fn de(b: &Value) -> Self {
+        let minutos = |clave: &str| num(b, clave) as Instante * MS_POR_MINUTO;
         let puntos = |ruta: &str| mil(num(b, ruta));
         let estados = b["estados"]
             .as_array()
@@ -349,7 +351,8 @@ impl ReglasOrden {
                 calma: num(b, "levantamiento.calmaMinutos") as Instante * MS_POR_MINUTO,
             },
             tomada: ReglasTomada {
-                deterioro: num(b, "tomada.deterioroMinutos") as Instante * MS_POR_MINUTO,
+                deterioro: minutos("tomada.deterioroMinutos"),
+                ruina: minutos("tomada.ruinaMinutos"),
                 suelo_habitantes: num(b, "tomada.sueloHabitantes") as i64,
                 suelo_fraccion: ppm(num(b, "tomada.sueloFraccion")),
                 orden_al_retomar: puntos("tomada.ordenAlRetomar"),

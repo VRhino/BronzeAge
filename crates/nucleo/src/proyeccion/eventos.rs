@@ -50,7 +50,7 @@ fn id_del_contrato(n: &Nucleo, ev: &EventoNucleo, clave: &str, v: i64) -> Option
     let (u, plaza) = (v as u64, ev.asentamientos.first().copied());
     let faccion = || id_de_faccion(v).unwrap_or_default();
     Some(match clave {
-        "heroe" | "lider" | "sucesor" | "solicitante" | "observador" | "iniciador" | "de" => ids::heroe(u),
+        "heroe" | "relevado" | "lider" | "sucesor" | "solicitante" | "observador" | "iniciador" | "de" => ids::heroe(u),
         "grupo" => ids::grupo(u),
         "ejercito" | "ejercitoA" | "ejercitoB" | "columna" | "presa" => ids::ejercito(u),
         "caravana" | "caravanaB" => ids::caravana(u),
@@ -321,7 +321,7 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
                 nombre: texto_de(ev, "nombre"),
             })
         }
-        ("cargo.local_asignado" | "cargo.rey_asignado" | "cargo.embajador_asignado", _) => Tipado::CargoAsignado(pb::CargoAsignado {
+        ("cargo.local_asignado" | "cargo.rey_asignado" | "cargo.embajador_asignado" | "cargo.relevo", _) => Tipado::CargoAsignado(pb::CargoAsignado {
             heroe_id: heroe("heroe"),
             cargo: match codigo {
                 "cargo.rey_asignado" => "rey".to_owned(),
@@ -329,7 +329,8 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
                 _ => texto_de(ev, "cargo")?,
             },
             faccion_id: faccion("faccion")?,
-            asentamiento_id: (codigo == "cargo.local_asignado").then(plaza_id),
+            asentamiento_id: plaza.filter(|_| codigo == "cargo.local_asignado" || codigo == "cargo.relevo").map(ids::asentamiento),
+            relevado_id: id("relevado").map(ids::heroe),
         }),
         ("titulo.nace" | "titulo.cambia_manos", _) => Tipado::TituloCambiado(pb::TituloCambiado { titulo_id: texto_de(ev, "titulo")?, faccion_id: faccion("faccion")?, faccion_anterior_id: faccion("faccionAnterior") }),
         ("faccion.solicitud_ingreso", _) => Tipado::SolicitudDeIngreso(pb::SolicitudDeIngreso { heroe_id: heroe("heroe"), faccion_id: faccion("faccion")? }),

@@ -59,7 +59,7 @@ impl AdminVisto {
             restos: [0; tecnologia::Contador::N],
             logros: t.logros.clone(),
             plazas_al_cumplir: t.plazas_al_cumplir.clone(),
-            plazas: t.plazas,
+            ciudades: t.ciudades.clone(),
             primeros: t.primeros.clone(),
             cantadas: t.cantadas,
             por_faccion: BTreeMap::new(),
@@ -69,7 +69,7 @@ impl AdminVisto {
 
     fn igual_tecnologia(&self, n: &Nucleo) -> bool {
         let (v, t) = (&self.tecnologia, &n.estado().tecnologia);
-        v.era == t.era && v.era_desde == t.era_desde && v.contadores == t.contadores && v.logros == t.logros && v.plazas == t.plazas && v.primeros == t.primeros && v.cantadas == t.cantadas
+        v.era == t.era && v.era_desde == t.era_desde && v.contadores == t.contadores && v.logros == t.logros && v.ciudades == t.ciudades && v.primeros == t.primeros && v.cantadas == t.cantadas
     }
 }
 

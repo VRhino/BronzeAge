@@ -23,6 +23,7 @@ use std::thread::JoinHandle;
 
 mod a_mano;
 mod aedas;
+mod ausencia;
 mod alijos;
 mod andamiaje;
 mod armeria;
@@ -667,13 +668,13 @@ impl Nucleo {
         self.estado.ahora = t;
         self.metricas.eventos += 1;
         let id = ev.clave.entidad;
-        if !matches!(ev.carga, Carga::Titulos | Carga::Aeda | Carga::Precios | Carga::Tablon) {
+        if !matches!(ev.carga, Carga::Titulos | Carga::Aeda | Carga::Precios | Carga::Tablon | Carga::Revision) {
             self.armar_titulos(t);
         }
-        if !matches!(ev.carga, Carga::Era | Carga::Aeda | Carga::Precios | Carga::Tablon) {
+        if !matches!(ev.carga, Carga::Era | Carga::Aeda | Carga::Precios | Carga::Tablon | Carga::Revision) {
             self.armar_era(t);
         }
-        if !matches!(ev.carga, Carga::Precios | Carga::Titulos | Carga::Era | Carga::Aeda | Carga::Tablon) {
+        if !matches!(ev.carga, Carga::Precios | Carga::Titulos | Carga::Era | Carga::Aeda | Carga::Tablon | Carga::Revision) {
             self.armar_precios(t);
         }
         self.armar_tablon(t);
@@ -700,6 +701,10 @@ impl Nucleo {
             Carga::Aeda => self.aeda_vence(id, t),
             Carga::Residentes => self.cita_de_residentes(id, t),
             Carga::Medalla => self.medalla_vence(crate::estado_comercio::id_de_entidad(id)),
+            Carga::Relevo => self.cita_de_relevo(crate::estado_comercio::id_de_entidad(id), t),
+            Carga::Abandono => self.cita_de_abandono(u32::try_from(crate::estado_comercio::id_de_entidad(id)).unwrap_or_default(), t),
+            Carga::RuinaDeTomada => self.cita_de_ruina_de_tomada(id, t),
+            Carga::Revision => self.cita_de_revision(t),
             Carga::Contrato(suceso @ (crate::estado::SucesoContrato::VenceCesion | crate::estado::SucesoContrato::Seguir)) => self.suceso_de_sequito(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Contrato(suceso) => self.suceso_de_contrato(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Encuentro { otra, otra_generacion } => self.encuentro_vence(id, otra, otra_generacion, t),

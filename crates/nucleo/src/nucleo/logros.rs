@@ -1,5 +1,6 @@
 use super::*;
 use crate::estado::{entidad_era, Dato, PRIO_ERA};
+use crate::estado_ausencia::ENTIDAD_REVISION;
 use militar::catalogo::Tropa;
 use tecnologia::contador::{BandoDeBatalla, Contador, Delta, EscuadraDeBatalla};
 use tecnologia::{Conjunto, TecId};
@@ -119,9 +120,6 @@ impl Nucleo {
         if let Some(n) = ahora {
             indice[indice_de_nivel(n)] += 1;
         }
-        if antes.is_none() || ahora.is_none() {
-            self.contar_plazas(t);
-        }
         if ahora.unwrap_or(0) <= antes.unwrap_or(0) {
             return;
         }
@@ -135,15 +133,50 @@ impl Nucleo {
         self.tras_logros(t, &fijados);
     }
 
-    fn contar_plazas(&mut self, t: Instante) {
+    fn ciudades_activas(&self) -> u32 {
+        let plazo = self.estado.reglas.economia.tecnologia.ciudad_activa;
+        let activas: std::collections::BTreeSet<u64> = self
+            .estado
+            .militar
+            .heroes
+            .values()
+            .filter(|h| !h.faccion.and_then(|f| self.estado.politica.facciones.get(f)).is_some_and(|f| f.marcas.contains_key(&h.heroe.id)))
+            .filter(|h| self.conectado_en(h.heroe.id, plazo))
+            .filter_map(|h| match h.heroe.residencia {
+                Some(militar::heroe::Residencia::Asentamiento(a)) => Some(u64::from(a)),
+                _ => None,
+            })
+            .filter(|a| self.estado.asentamientos.contains_key(a))
+            .collect();
+        u32::try_from(activas.len()).unwrap_or(u32::MAX)
+    }
+
+    fn revisar_ciudades(&mut self, t: Instante) {
         let r = self.estado.reglas.economia.tecnologia.clone();
-        let plazas = self.plazas_en_nivel(0);
-        if plazas == self.estado.tecnologia.plazas {
+        let (activas, antes) = (self.ciudades_activas(), self.estado.tecnologia.ciudades.clone());
+        let fijados = self.estado.tecnologia.revisar_ciudades(&r, activas, t);
+        if antes != self.estado.tecnologia.ciudades {
+            self.tr.tocar(Clase::Tecnologia, 0);
+        }
+        self.tras_logros(t, &fijados);
+    }
+
+    fn armar_revision(&mut self, t: Instante) {
+        if self.estado.ausencia.revision_en.is_some() || self.estado.politica.facciones.iter().next().is_none() {
             return;
         }
-        let fijados = self.estado.tecnologia.poner_plazas(&r, plazas, t);
-        self.tr.tocar(Clase::Tecnologia, 0);
-        self.tras_logros(t, &fijados);
+        let te = &self.estado.tecnologia;
+        let primera = te.era_desde + self.estado.reglas.economia.tecnologia.fija_la_primera;
+        let en = if te.ciudades[usize::from(te.era)].is_none() && te.era == 0 { t.max(primera) } else { t + tecnologia::datos::DIA };
+        let clave = self.estado.generaciones.clave(ENTIDAD_REVISION);
+        self.estado.cola.programar(en, PRIO_ERA, clave, Carga::Revision);
+        self.estado.ausencia.revision_en = Some(en);
+    }
+
+    pub(super) fn cita_de_revision(&mut self, t: Instante) {
+        self.estado.ausencia.revision_en = None;
+        self.revisar_ciudades(t);
+        self.armar_revision(t);
     }
 
     fn tras_logros(&mut self, t: Instante, fijados: &[TecId]) {
@@ -181,6 +214,7 @@ impl Nucleo {
             }
             return;
         };
+        self.revisar_ciudades(t);
         let era = &r.eras[cambio.era as usize];
         let datos = vec![("orden", i64::from(era.orden)), ("porPlazo", cambio.por_plazo as i64)];
         self.tr.emitir(&self.estado, EventoNucleo { valores: vec![("era", Dato::Texto(era.id.clone()))], publico: true, ..EventoNucleo::nuevo("era.comienza", t, datos) });
@@ -193,6 +227,7 @@ impl Nucleo {
     }
 
     pub(super) fn armar_era(&mut self, t: Instante) {
+        self.armar_revision(t);
         if self.estado.era_en.is_some() || self.estado.politica.facciones.iter().next().is_none() {
             return;
         }

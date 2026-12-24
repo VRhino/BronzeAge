@@ -219,6 +219,7 @@ message CargoAsignado {
   string cargo = 2;                      // gobernador | tesorero | general | maestroObras | maestroCaravanas | rey | embajador
   string faccion_id = 3;
   optional string asentamiento_id = 4;   // solo los locales
+  optional string relevado_id = 5;       // solo `cargo.relevo`: quien lo pierde por ausencia; `heroe_id` vacío = queda vacante
 }
 
 // Un título de prestigio que nace o cambia de manos (público).

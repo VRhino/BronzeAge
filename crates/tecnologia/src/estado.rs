@@ -37,7 +37,7 @@ pub struct EstadoTecnologia {
     pub restos: [u64; Contador::N],
     pub logros: Vec<Option<Instante>>,
     pub plazas_al_cumplir: Vec<u32>,
-    pub plazas: u32,
+    pub ciudades: Vec<Option<u32>>,
     pub primeros: Vec<Option<Primero>>,
     pub cantadas: Conjunto,
     pub por_faccion: BTreeMap<FaccionId, TecnologiasFaccion>,
@@ -46,7 +46,7 @@ pub struct EstadoTecnologia {
 impl EstadoTecnologia {
     pub fn nuevo(r: &Reglas, desde: Instante) -> Self {
         let n = r.catalogo.len();
-        EstadoTecnologia { era: 0, era_desde: desde, contadores: [0; Contador::N], restos: [0; Contador::N], logros: vec![None; n], plazas_al_cumplir: vec![0; n], plazas: 0, primeros: vec![None; n], cantadas: Conjunto::VACIO, por_faccion: BTreeMap::new() }
+        EstadoTecnologia { era: 0, era_desde: desde, contadores: [0; Contador::N], restos: [0; Contador::N], logros: vec![None; n], plazas_al_cumplir: vec![0; n], ciudades: vec![None; r.eras.len()], primeros: vec![None; n], cantadas: Conjunto::VACIO, por_faccion: BTreeMap::new() }
     }
 
     pub fn de(&self, r: &Reglas, f: FaccionId) -> TecnologiasFaccion {
@@ -77,33 +77,53 @@ impl EstadoTecnologia {
         r.por_contador[c.indice()]
             .iter()
             .filter(|&&t| !self.logro_cumplido(t))
-            .flat_map(|&t| r.def(t).logro.into_iter().flat_map(|l| l.partes()))
-            .filter(|p| p.contador == c)
-            .map(|p| p.umbral_con(self.plazas))
+            .filter_map(|&t| Some((r.def(t).logro?, self.cifra(r, t)?)))
+            .flat_map(|(l, n)| l.partes().map(move |p| (p, n)))
+            .filter(|(p, _)| p.contador == c)
+            .map(|(p, n)| p.umbral_con(n))
             .min()
     }
 
     pub fn umbrales_pendientes<'a>(&'a self, r: &'a Reglas) -> impl Iterator<Item = (Contador, u64)> + 'a {
         (0..r.catalogo.len() as TecId)
             .filter(|&t| !self.logro_cumplido(t))
-            .flat_map(|t| r.def(t).logro.into_iter().flat_map(|l| l.partes()))
-            .map(|p| (p.contador, p.umbral_con(self.plazas)))
+            .filter_map(move |t| Some((r.def(t).logro?, self.cifra(r, t)?)))
+            .flat_map(|(l, n)| l.partes().map(move |p| (p.contador, p.umbral_con(n))))
     }
 
     pub fn partes_del_logro<'a>(&'a self, r: &'a Reglas, t: TecId) -> impl Iterator<Item = (Contador, u64)> + 'a {
-        let plazas = if self.logro_cumplido(t) { self.plazas_al_cumplir[t as usize] } else { self.plazas };
-        r.def(t).logro.into_iter().flat_map(|l| l.partes()).map(move |p| (p.contador, p.umbral_con(plazas)))
+        let ciudades = if self.logro_cumplido(t) { self.plazas_al_cumplir[t as usize] } else { self.cifra(r, t).unwrap_or(1) };
+        r.def(t).logro.into_iter().flat_map(|l| l.partes()).map(move |p| (p.contador, p.umbral_con(ciudades)))
+    }
+
+    fn cifra(&self, r: &Reglas, t: TecId) -> Option<u32> {
+        if r.por_plazas.contiene(t) {
+            self.ciudades[usize::from(r.def(t).era)]
+        } else {
+            Some(1)
+        }
     }
 
     fn cumple(&self, r: &Reglas, t: TecId) -> bool {
-        r.def(t).logro.is_some_and(|l| l.partes().all(|p| self.contadores[p.contador.indice()] >= p.umbral_con(self.plazas)))
+        let Some((l, n)) = r.def(t).logro.zip(self.cifra(r, t)) else { return false };
+        l.partes().all(|p| self.contadores[p.contador.indice()] >= p.umbral_con(n))
     }
 
-    pub fn poner_plazas(&mut self, r: &Reglas, plazas: u32, ahora: Instante) -> Vec<TecId> {
-        if plazas == self.plazas {
+    pub fn revisar_ciudades(&mut self, r: &Reglas, activas: u32, ahora: Instante) -> Vec<TecId> {
+        let activas = activas.max(1);
+        let era = usize::from(self.era);
+        let fija_la_actual = self.ciudades[era].is_none() && (era > 0 || ahora >= self.era_desde + r.fija_la_primera);
+        let mut cambia = fija_la_actual;
+        if fija_la_actual {
+            self.ciudades[era] = Some(activas);
+        }
+        for n in self.ciudades.iter_mut().flatten().filter(|n| activas < **n) {
+            *n = activas;
+            cambia = true;
+        }
+        if !cambia {
             return Vec::new();
         }
-        self.plazas = plazas;
         let candidatas: Vec<TecId> = r.por_plazas.iter().collect();
         self.fijar(r, &candidatas, ahora)
     }
@@ -146,7 +166,7 @@ impl EstadoTecnologia {
         for &t in candidatas {
             if self.logros[t as usize].is_none() && self.cumple(r, t) {
                 self.logros[t as usize] = Some(ahora);
-                self.plazas_al_cumplir[t as usize] = self.plazas.max(1);
+                self.plazas_al_cumplir[t as usize] = self.cifra(r, t).unwrap_or(1);
                 fijados.push(t);
             }
         }
@@ -222,10 +242,14 @@ impl EstadoTecnologia {
 pub(crate) mod pruebas {
     use super::*;
     use crate::contador::Delta;
-    use crate::datos::SEMANA;
+    use crate::datos::{DIA, SEMANA};
 
     pub fn r() -> Reglas {
         Reglas::default()
+    }
+
+    pub fn con(r: &Reglas, ciudades: u32) -> EstadoTecnologia {
+        EstadoTecnologia { ciudades: vec![Some(ciudades); r.eras.len()], ..EstadoTecnologia::nuevo(r, 0) }
     }
 
     pub fn t(r: &Reglas, id: &str) -> TecId {
@@ -246,7 +270,7 @@ pub(crate) mod pruebas {
     fn el_logro_se_fija_al_cruzar_el_umbral_una_vez_y_para_siempre() {
         let r = r();
         let (cobre, bronce) = (t(&r, "metalurgia_cobre"), t(&r, "aleacion_bronce"));
-        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        let mut e = con(&r, 1);
         assert_eq!(e.umbral_pendiente(&r, Contador::ExtraidoCobre), Some(1_000));
         assert!(e.sumar(&r, Contador::ExtraidoCobre, 999, 5).is_empty());
         assert_eq!(e.sumar(&r, Contador::ExtraidoCobre, 1, 7), vec![cobre]);
@@ -260,24 +284,74 @@ pub(crate) mod pruebas {
     }
 
     #[test]
-    fn el_umbral_por_plaza_sigue_a_las_plazas_vivas_y_queda_fijo_al_cumplirse() {
+    fn la_cifra_se_fija_al_tercer_dia_y_al_empezar_cada_era_y_solo_baja() {
         let r = r();
         let (escudos, cobre, bronce) = (t(&r, "escudos_ligeros"), t(&r, "metalurgia_cobre"), t(&r, "aleacion_bronce"));
         let mut e = EstadoTecnologia::nuevo(&r, 0);
-        assert!(e.poner_plazas(&r, 10, 1).is_empty());
+        assert!(e.sumar(&r, Contador::BandidosCampamentosDestruidos, 150, 1).is_empty(), "sin cifra fijada no se cumple");
+        assert!(e.revisar_ciudades(&r, 10, 3 * DIA - 1).is_empty());
+        assert_eq!(e.ciudades[0], None);
+        assert!(e.revisar_ciudades(&r, 10, 3 * DIA).is_empty());
+        assert_eq!((e.ciudades[0], e.ciudades[1]), (Some(10), None), "solo la de la Era vigente");
         assert_eq!(e.umbral_pendiente(&r, Contador::BandidosCampamentosDestruidos), Some(200), "20 × 10");
-        assert_eq!(e.umbral_pendiente(&r, Contador::AnimalesComprados), Some(50), "5 × 10");
-        assert!(e.sumar(&r, Contador::BandidosCampamentosDestruidos, 150, 2).is_empty());
-        assert_eq!(e.poner_plazas(&r, 7, 3), vec![escudos]);
-        assert_eq!((e.logros[escudos as usize], e.plazas_al_cumplir[escudos as usize]), (Some(3), 7));
+        assert!(e.revisar_ciudades(&r, 40, 4 * DIA).is_empty());
+        assert_eq!(e.ciudades[0], Some(10), "nunca sube");
+        assert_eq!(e.revisar_ciudades(&r, 7, 5 * DIA), vec![escudos], "al bajar, lo que ya se cumple se fija");
+        assert_eq!((e.logros[escudos as usize], e.plazas_al_cumplir[escudos as usize]), (Some(5 * DIA), 7));
+        assert!(e.revisar_ciudades(&r, 2, 6 * DIA).is_empty());
         assert_eq!(e.partes_del_logro(&r, escudos).collect::<Vec<_>>(), [(Contador::BandidosCampamentosDestruidos, 140)], "con el umbral con que se cumplió");
-        assert!(e.poner_plazas(&r, 40, 4).is_empty());
-        assert_eq!(e.partes_del_logro(&r, escudos).collect::<Vec<_>>(), [(Contador::BandidosCampamentosDestruidos, 140)], "ya no se mueve");
-        assert_eq!(e.partes_del_logro(&r, bronce).collect::<Vec<_>>(), [(Contador::ExtraidoCobre, 80_000), (Contador::ExtraidoEstano, 40_000)]);
-        assert!(e.sumar(&r, Contador::ExtraidoEstano, 40_000, 5).is_empty());
-        assert_eq!(e.sumar(&r, Contador::ExtraidoCobre, 80_000, 6), vec![cobre, bronce], "en el orden del catálogo");
-        let pendientes: Vec<_> = e.umbrales_pendientes(&r).filter(|(c, _)| *c == Contador::AnimalesComprados).collect();
-        assert_eq!(pendientes, [(Contador::AnimalesComprados, 200)], "5 × 40");
+        assert!(e.sumar(&r, Contador::ExtraidoEstano, 2_000, 7 * DIA).is_empty());
+        assert_eq!(e.sumar(&r, Contador::ExtraidoCobre, 4_000, 8 * DIA), vec![cobre, bronce], "en el orden del catálogo");
+        e.era = 1;
+        assert!(e.revisar_ciudades(&r, 9, 9 * DIA).is_empty());
+        assert_eq!((e.ciudades[0], e.ciudades[1]), (Some(2), Some(9)), "la Era anterior conserva la suya");
+        assert_eq!(e.revisar_ciudades(&r, 0, 10 * DIA).len(), 0);
+        assert_eq!((e.ciudades[0], e.ciudades[1]), (Some(1), Some(1)), "sin ciudades activas cuenta una");
+    }
+
+    #[test]
+    fn con_doce_ciudades_activas_cada_tecnologia_pide_la_columna_del_diseno() {
+        let tabla: [(&str, &[u64]); 37] = [
+            ("Metalurgia del cobre", &[12_000]), ("Aleación del bronce", &[24_000, 12_000]), ("Escudos ligeros", &[240]), ("Armamento palacial", &[3]),
+            ("Arquería palacial", &[480]), ("Cría caballar", &[60]), ("Carros de guerra", &[36]), ("Cantería", &[1_800_000]),
+            ("Bronce de calidad militar", &[1_200]), ("Forja del hierro temprana", &[24]), ("Panoplia de bronce", &[240]), ("Disciplina de formación", &[12]),
+            ("Arco compuesto", &[240]), ("Equitación militar", &[480]), ("Carpintería militar", &[1]),
+            ("Instituciones cívicas", &[3]), ("Ciudadanía militar", &[18]), ("Falange hoplita", &[36]), ("Pantalla de escaramuzadores", &[240]),
+            ("Arquería especializada", &[120]), ("Forja del hierro estandarizada", &[240_000]), ("Bronce laminado", &[240]), ("Caballería organizada", &[480]),
+            ("Trabajos de asedio", &[6]),
+            ("Ejército permanente", &[24]), ("Cuerpo de oficiales", &[12]), ("Logística de campaña", &[1]), ("Infantería profesional", &[12]),
+            ("Hostigadores profesionales", &[24]), ("Carga de caballería", &[12]), ("Camino Real", &[480_000]),
+            ("Reforma macedónica", &[12]), ("Falange de sarisas", &[3]), ("Cuerpo de hipaspistas", &[10]), ("Formación en cuña", &[24]),
+            ("Compañeros reales", &[12]), ("Acero templado", &[240]),
+        ];
+        let r = r();
+        assert_eq!(r.catalogo.iter().filter(|d| d.logro.is_some()).count(), tabla.len());
+        for (nombre, pide) in tabla {
+            let d = r.catalogo.iter().find(|d| d.nombre == nombre).unwrap_or_else(|| panic!("{nombre}"));
+            assert_eq!(d.logro.unwrap().partes().map(|p| p.umbral_con(12)).collect::<Vec<_>>(), pide, "{nombre}");
+        }
+        let armamento = r.def(t(&r, "armamento_palacial")).logro.unwrap().parte;
+        assert_eq!([4, 8, 12, 24, 48, 60].map(|n| armamento.umbral_con(n)), [2, 2, 3, 6, 12, 12]);
+        let medio = r.def(t(&r, "trabajos_asedio")).logro.map(|l| l.parte.umbral_con(13));
+        assert_eq!(medio, Some(7), "media por ciudad, hacia arriba");
+    }
+
+    #[test]
+    fn con_doce_y_con_sesenta_ciudades_la_era_i_sale_el_mismo_dia() {
+        let r = r();
+        let ritmos = [("extraido.cobre", 90), ("extraido.estano", 45), ("bandidos.campamentosDestruidos", 1), ("batallas.libradas", 3), ("batallas.campoAbierto", 1), ("animales.comprados", 1), ("extraido.piedra", 12_000)];
+        let dias = |ciudades: u32| {
+            let mut e = con(&r, ciudades);
+            for dia in 1..=60 {
+                for (contador, por_ciudad) in ritmos {
+                    let cada = if contador == "batallas.campoAbierto" { dia % 7 == 0 } else { true };
+                    let suma = if cada { por_ciudad * u64::from(ciudades) } else { 0 };
+                    e.sumar(&r, Contador::desde_nombre(contador).unwrap(), suma, dia);
+                }
+            }
+            r.catalogo.iter().enumerate().filter(|(_, d)| d.era == 0 && d.logro.is_some_and(|l| l.parte.contador != Contador::PlazasEnNivel2)).map(|(x, _)| e.logros[x].unwrap_or_else(|| panic!("{x} sin cumplir"))).collect::<Vec<_>>()
+        };
+        assert_eq!(dias(12), dias(60));
     }
 
     #[test]
@@ -295,7 +369,7 @@ pub(crate) mod pruebas {
     #[test]
     fn plazas_en_nivel_es_un_record() {
         let r = r();
-        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        let mut e = con(&r, 48);
         assert!(e.subir_record(&r, Contador::PlazasEnNivel2, 11, 1).is_empty());
         assert!(e.subir_record(&r, Contador::PlazasEnNivel2, 3, 2).is_empty());
         assert_eq!(e.contador(Contador::PlazasEnNivel2), 11, "bajar no resta");
@@ -305,7 +379,7 @@ pub(crate) mod pruebas {
     #[test]
     fn la_era_avanza_al_agotar_el_plazo_o_al_cumplir_todos_sus_logros_lo_que_llegue_antes() {
         let r = r();
-        let inicial = EstadoTecnologia::nuevo(&r, 0);
+        let inicial = con(&r, 1);
         assert_eq!(inicial.fin_del_plazo(&r), Some(5 * SEMANA));
         let mut e = inicial.clone();
         assert_eq!(e.avanzar_era(&r, 5 * SEMANA - 1), None);
@@ -317,9 +391,9 @@ pub(crate) mod pruebas {
         for d in r.catalogo.iter().filter(|d| d.era == 0) {
             for p in d.logro.iter().flat_map(|l| l.partes()) {
                 if p.contador.es_record() {
-                    e.subir_record(&r, p.contador, p.umbral_con(e.plazas), 10);
+                    e.subir_record(&r, p.contador, p.umbral_con(1), 10);
                 } else {
-                    todos = todos.con(p.contador, p.umbral_con(e.plazas));
+                    todos = todos.con(p.contador, p.umbral_con(1));
                 }
             }
         }
@@ -344,7 +418,7 @@ pub(crate) mod pruebas {
     fn un_logro_de_una_era_posterior_queda_fijado_pero_no_es_candidata_hasta_que_empieza() {
         let r = r();
         let civicas = t(&r, "instituciones_civicas");
-        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        let mut e = con(&r, 48);
         assert_eq!(e.subir_record(&r, Contador::PlazasEnNivel3, 99, 1), vec![civicas]);
         assert!(!e.candidatas(&r, 1).any(|x| x == civicas));
         e.era = 2;
@@ -369,7 +443,7 @@ pub(crate) mod pruebas {
     fn los_aedas_cantan_cada_descubrimiento_una_vez_tras_el_retraso() {
         let r = r();
         let cobre = t(&r, "metalurgia_cobre");
-        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        let mut e = con(&r, 1);
         e.sumar(&r, Contador::ExtraidoCobre, 41_000, 0);
         e.hacer_aparecer(&r, 1, cobre, 0);
         let retraso = r.aedas.retraso_conocimiento;

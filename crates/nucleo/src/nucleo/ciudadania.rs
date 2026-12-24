@@ -203,6 +203,7 @@ impl Nucleo {
             Some(Residencia::Asentamiento(_)) | None => {}
         }
         self.sequito_sigue_a_su_comandante(t, heroe);
+        self.ausencia_al_cambiar_de_faccion(t, heroe, antes);
     }
 
     fn en_ejercito(&self, heroe: u64) -> bool {
@@ -401,6 +402,7 @@ impl Nucleo {
                 self.estado.politica.facciones.asignar_rey(*faccion, *designado).map_err(de_faccion)?;
                 self.tr.tocar(Clase::Faccion, u64::from(*faccion));
                 self.emitir_propio(t, "cargo.rey_asignado", vec![], vec![("faccion", i64::from(*faccion)), ("heroe", *designado as i64)]);
+                self.armar_relevo(t, *designado);
                 Ok(vec![])
             }
             Comando::AsignarEmbajador { heroe, faccion, designado } => {

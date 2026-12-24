@@ -93,7 +93,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
   "imperioPorEscala": -2,
   "imperioMaximo": -15,
   "capital": 10,
-  "tomada": { "deterioroMinutos": 1440, "sueloHabitantes": 100, "sueloFraccion": 0.1, "ordenAlRetomar": -40, "retomaPuntos": 20, "retomaMinutos": 2880 },
+  "tomada": { "deterioroMinutos": 1440, "ruinaMinutos": 10080, "sueloHabitantes": 100, "sueloFraccion": 0.1, "ordenAlRetomar": -40, "retomaPuntos": 20, "retomaMinutos": 2880 },
   "fiestas": {
     "duracionMinutos": 1440,
     "descansoMinutos": 2880,
