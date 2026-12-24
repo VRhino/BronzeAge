@@ -3,11 +3,13 @@ use super::Nucleo;
 use crate::estado::{Clase, EventoNucleo, ReglasTerritorio};
 use base::{Instante, Mil, Punto};
 use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use territorio::{Friccion, Pieza, Plaza, ReglasTierra, Tierra};
 
 const LADO_SIN_MUNDO: Mil = 8_000_000;
+static LLANA: LazyLock<Arc<Friccion>> = LazyLock::new(|| Arc::new(Friccion::llana(LADO_SIN_MUNDO, LADO_SIN_MUNDO)));
 pub(super) const SUPUESTA: u64 = u64::MAX;
+const HOLGURA_DE_EMPATES: Mil = 1_000;
 
 pub(super) fn reglas_de(r: &ReglasTerritorio) -> ReglasTierra {
     ReglasTierra {
@@ -21,7 +23,7 @@ pub(super) fn reglas_de(r: &ReglasTerritorio) -> ReglasTierra {
 }
 
 pub(super) fn vacia(geografia: Option<&Geografia>, r: &ReglasTerritorio) -> Tierra {
-    let friccion = geografia.map_or_else(|| Arc::new(Friccion::llana(LADO_SIN_MUNDO, LADO_SIN_MUNDO)), |g| g.friccion.clone());
+    let friccion = geografia.map_or_else(|| LLANA.clone(), |g| g.friccion.clone());
     Tierra::nueva(friccion, reglas_de(r))
 }
 
@@ -89,7 +91,7 @@ impl Nucleo {
     }
 
     pub(super) fn suponer(&self, tierra: &mut Tierra, p: Punto, radio: Mil, faccion: u32) {
-        tierra.actualizar(&[(SUPUESTA, Some(Plaza { faccion, ciudad: self.pieza_de_ciudad(p, radio, true), obras: vec![] }))]);
+        tierra.actualizar(&[(SUPUESTA, Some(Plaza { faccion, ciudad: Pieza { techo: self.estado.reglas.territorio.techo(1) + HOLGURA_DE_EMPATES, ..self.pieza_de_ciudad(p, radio, true) }, obras: vec![] }))]);
     }
 
     pub(super) fn supuesta(&self, p: Punto, radio: Mil, faccion: u32) -> Tierra {

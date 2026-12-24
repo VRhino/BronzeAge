@@ -8,6 +8,7 @@ use base::{Instante, Punto};
 use militar::columna::TipoColumna;
 use mundo::Mundo;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Mutex, PoisonError, Weak};
 use territorio::{DistanciasDeFundacion, Friccion, Motivo, ReglasTierra, Terreno, Tierra, Viabilidad};
 use super::tierra::SUPUESTA;
 
@@ -25,6 +26,20 @@ struct FundacionValida {
 
 const DIRECCIONES_FERTILIDAD: [(i64, i64); MUESTRAS_FERTILIDAD] = [(1000000, 0), (987688, 156434), (951057, 309017), (891007, 453990), (809017, 587785), (707107, 707107), (587785, 809017), (453990, 891007), (309017, 951057), (156434, 987688), (0, 1000000), (-156434, 987688), (-309017, 951057), (-453990, 891007), (-587785, 809017), (-707107, 707107), (-809017, 587785), (-891007, 453990), (-951057, 309017), (-987688, 156434), (-1000000, 0), (-987688, -156434), (-951057, -309017), (-891007, -453990), (-809017, -587785), (-707107, -707107), (-587785, -809017), (-453990, -891007), (-309017, -951057), (-156434, -987688), (0, -1000000), (156434, -987688), (309017, -951057), (453990, -891007), (587785, -809017), (707107, -707107), (809017, -587785), (891007, -453990), (951057, -309017), (987688, -156434)];
 
+type FriccionViva = (Weak<Mundo>, ReglasTierra, Weak<Friccion>);
+static FRICCIONES: Mutex<Vec<FriccionViva>> = Mutex::new(Vec::new());
+
+fn friccion_de(mundo: &Arc<Mundo>, reglas: &ReglasTierra) -> Arc<Friccion> {
+    let mut vivas = FRICCIONES.lock().unwrap_or_else(PoisonError::into_inner);
+    vivas.retain(|(_, _, f)| f.strong_count() > 0);
+    if let Some(f) = vivas.iter().find(|(m, r, _)| std::ptr::eq(m.as_ptr(), Arc::as_ptr(mundo)) && r == reglas).and_then(|(_, _, f)| f.upgrade()) {
+        return f;
+    }
+    let f = Arc::new(Friccion::de(mundo, reglas));
+    vivas.push((Arc::downgrade(mundo), *reglas, Arc::downgrade(&f)));
+    f
+}
+
 pub(crate) struct Geografia {
     mundo: Arc<Mundo>,
     pub(super) mapa: Arc<Mapa>,
@@ -35,7 +50,7 @@ pub(crate) struct Geografia {
 
 impl Geografia {
     pub(crate) fn de(mundo: Arc<Mundo>, monedas_de_un_trigo: i64, tierra: &ReglasTierra) -> Self {
-        Self { friccion: Arc::new(Friccion::de(&mundo, tierra)), mapa: Mapa::de(&mundo), alijos: super::alijos::AlijosDelMundo::de(&mundo, monedas_de_un_trigo), cauces: super::rios::Cauces::de(&mundo), mundo }
+        Self { friccion: friccion_de(&mundo, tierra), mapa: Mapa::de(&mundo), alijos: super::alijos::AlijosDelMundo::de(&mundo, monedas_de_un_trigo), cauces: super::rios::Cauces::de(&mundo), mundo }
     }
 
     pub(super) fn junto_al_rio(&self, p: Punto, radio: Mil, orilla: &asentamiento::datos::OrillaRio) -> bool {
@@ -166,7 +181,9 @@ impl Nucleo {
 
     pub fn viabilidad(&self, p: Punto, faccion: u32) -> Option<InformeViabilidad> {
         let geo = self.geografia.as_ref()?;
-        let motivo = self.validar_fundacion(geo, p).err();
+        if let Err(m) = self.validar_fundacion(geo, p) {
+            return Some(InformeViabilidad { color: Viabilidad::Rojo, motivo: Some(m), parcelas_libres: 0, piedra: 0, parcelas_en_techo: 0, madera_potencial: 0, condenada: false });
+        }
         let r = &self.estado.reglas.territorio;
         let libre = |i: u32| !self.estado.parcelas_ocupadas.contains_key(&i);
         let mut con = self.supuesta(p, r.radio_inicial, faccion);
@@ -177,8 +194,8 @@ impl Nucleo {
         let parcelas_en_techo = libres_en_techo.len();
         let base_lenera = self.estado.reglas.economia.datos.catalogo.tipo(asentamiento::Tipo::Lenera).produccion.map_or(0, |(_, b)| b);
         let madera_potencial = base_lenera * libres_en_techo.iter().map(|pa| pa.densidad as Mil).sum::<Mil>() / 1000;
-        let condenada = motivo.is_none() && (parcelas_en_techo == 0 || madera_potencial < crate::economia::MADERA_MINIMA_POTENCIAL);
-        Some(InformeViabilidad { color: territorio::viabilidad(motivo.is_none(), parcelas_libres, piedra), motivo, parcelas_libres, piedra, parcelas_en_techo, madera_potencial, condenada })
+        let condenada = parcelas_en_techo == 0 || madera_potencial < crate::economia::MADERA_MINIMA_POTENCIAL;
+        Some(InformeViabilidad { color: territorio::viabilidad(true, parcelas_libres, piedra), motivo: None, parcelas_libres, piedra, parcelas_en_techo, madera_potencial, condenada })
     }
 
     fn validar_fundacion(&self, geo: &Geografia, p: Punto) -> Result<(), Motivo> {

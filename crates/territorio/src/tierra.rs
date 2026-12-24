@@ -202,6 +202,9 @@ impl Tierra {
     }
 
     pub fn actualizar(&mut self, cambios: &[(u64, Option<Plaza>)]) -> BTreeSet<u64> {
+        if cambios.iter().all(|(id, plaza)| self.ficha_de(*id).map(|f| &f.plaza) == plaza.as_ref()) {
+            return BTreeSet::new();
+        }
         let (antes_teselas, antes_fichas) = (self.teselas.clone(), self.fichas.clone());
         let mut cajas: Vec<Caja> = Vec::new();
         let mut semillas: Vec<(usize, usize)> = Vec::new();
