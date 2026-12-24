@@ -50,6 +50,14 @@ impl Nucleo {
     pub(super) fn rehacer_tierra(&mut self) {
         let cambios: Vec<(u64, Option<Plaza>)> = self.estado.asentamientos.keys().map(|&id| (id, self.plaza_en_tierra(id))).collect();
         self.tierra.actualizar(&cambios);
+        cambios.iter().for_each(|&(id, _)| self.fijar_bases(id));
+    }
+
+    fn fijar_bases(&mut self, id: u64) {
+        let Some(a) = self.estado.asentamientos.get(&id) else { return };
+        let r = &self.estado.reglas.territorio;
+        let radios: Vec<Mil> = (1..=a.nivel()).map(|n| r.techo(n)).collect();
+        self.tierra.fijar_bases(id, &radios);
     }
 
     pub(super) fn actualizar_tierra(&mut self, t: Instante) {
@@ -61,7 +69,9 @@ impl Nucleo {
             return;
         }
         let cambios: Vec<(u64, Option<Plaza>)> = ids.into_iter().map(|id| (id, self.plaza_en_tierra(id))).collect();
-        for id in self.tierra.actualizar(&cambios) {
+        let tocadas = self.tierra.actualizar(&cambios);
+        cambios.iter().for_each(|&(id, _)| self.fijar_bases(id));
+        for id in tocadas {
             if self.estado.asentamientos.contains_key(&id) {
                 self.tr.tocar(Clase::Asentamiento, id);
                 self.anunciar_contactos(id, t);
@@ -86,6 +96,10 @@ impl Nucleo {
         self.tierra.radio_que_cubre(id)
     }
 
+    pub(crate) fn bases_de_la_ciudad(&self, id: u64) -> impl Iterator<Item = &[Vec<Punto>]> {
+        self.tierra.bases(id)
+    }
+
     pub(crate) fn contorno_de_faccion(&self, faccion: u32) -> Vec<Vec<Punto>> {
         self.tierra.contorno_de_faccion(faccion)
     }
@@ -105,7 +119,9 @@ impl Nucleo {
 mod pruebas {
     use super::*;
     use crate::estado::{Asentamiento, Forja};
+    use crate::proyeccion::propios::{proyectar, Espectador};
     use crate::{Ajustes, Arranque, Reglas};
+    use contrato::v1 as pb;
     use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, Etapa};
     use asentamiento::Almacen;
     use base::Rng;
@@ -187,6 +203,24 @@ mod pruebas {
         n.actualizar_tierra(0);
         assert_eq!((n.tierra.dueno_de(pa), n.lazos_zona(1).len()), (None, 0));
         assert!(n.radio_que_cubre(2) >= antes);
+    }
+
+    #[test]
+    fn la_base_por_nivel_no_viaja_a_un_rival() {
+        let Some((mut n, plaza, _)) = crate::nucleo::tomada::pruebas::dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let posicion = n.estado.asentamientos[&plaza].posicion;
+        let mut heroe = |cuenta: &str, faccion| {
+            let col = n.crear_ejercito(0, cuenta, faccion, posicion, 500, 100_000).unwrap();
+            n.ejercito(col).unwrap().columna.lider
+        };
+        let (propio, rival) = (heroe("propio", 1), heroe("rival", 2));
+        let de = |n: &Nucleo, quien: u64| match proyectar(n, Espectador::Heroe(Some(quien)), Clase::Asentamiento, plaza).existen.into_iter().next() {
+            Some((_, _, pb::entidad::Cuerpo::Asentamiento(a))) => a,
+            _ => panic!("la plaza se proyecta"),
+        };
+        assert!(!de(&n, propio).base_por_nivel.is_empty(), "la dueña la recibe");
+        assert!(de(&n, rival).base_por_nivel.is_empty() && !de(&n, rival).zona.is_empty());
+        assert!(crate::proyeccion::vista::plaza_avistada(&n, plaza).base_por_nivel.is_empty());
     }
 
     #[test]

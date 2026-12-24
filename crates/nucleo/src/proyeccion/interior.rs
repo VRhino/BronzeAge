@@ -1,5 +1,5 @@
 use super::propios::{batalla_sobre, cantidades, carro, celdas, constante, existencia, tipo_caravana, Espectador};
-use super::{con_brechas_y_descanso, ficha_de_asentamiento, ids, punto, sin_signo};
+use super::{con_brechas_y_descanso, contornos, ficha_de_asentamiento, ids, punto, sin_signo};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
 use asentamiento::edificio::{Estado as EstadoEdificio, Fuente};
@@ -139,6 +139,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     let mut p = con_brechas_y_descanso(n, id, ficha_de_asentamiento(a, &n.lazos_zona(id), batalla_sobre(n, Ubicacion::Asentamiento(id as u32))));
     p.version = n.version_de(Clase::Asentamiento, id);
     p.version_interior = n.version_interior(id)?;
+    p.base_por_nivel = (1..).zip(n.bases_de_la_ciudad(id)).map(|(nivel, z)| pb::BaseDeNivel { nivel, zona: contornos(z) }).collect();
 
     p.racha_mantenimiento_sano = Some(eco.medidor.racha);
     let (t, entera) = (&eco.tendencia, |v: i64| v * 1_000);

@@ -504,9 +504,9 @@ async fn la_plaza_propia_en_faccion_llega_parcial_tras_la_primera_vez_y_sin_dive
             almacen.aplicar(&msj);
         }
     }
-    assert!(!de_la_plaza.is_empty() && de_la_plaza[0].0, "la primera vez, entera: {de_la_plaza:?}");
-    for (reemplaza, campos) in &de_la_plaza[1..] {
-        assert!(!reemplaza && !campos.iter().any(|c| c == "zona" || c == "edificios"), "después, solo lo que cambió: {campos:?}");
+    assert!(!de_la_plaza.is_empty(), "{de_la_plaza:?}");
+    for (reemplaza, campos) in &de_la_plaza {
+        assert!(!reemplaza && !campos.iter().any(|c| c == "zona" || c == "base_por_nivel" || c == "edificios"), "tras la foto, solo lo que cambió: el contorno no vuelve a viajar: {campos:?}");
     }
     let plaza_de = |a: &contrato::almacen::Almacen| {
         let f = a.ambitos.iter().find(|(k, _)| k.starts_with("FACCION")).expect("su FACCION").1;

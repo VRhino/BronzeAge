@@ -303,6 +303,14 @@ impl Nucleo {
 
         for (s, antes, ahora) in &cambiados {
             let s = *s;
+            if let (Sitio::Plaza(id), Some(d)) = (s, ahora) {
+                if antes.as_ref().is_none_or(|a| a.faccion != d.faccion || a.zona != d.zona) {
+                    let explorada = mem.exploracion.entry(d.faccion).or_insert_with(vacia);
+                    self.tierra.celdas_de_plaza(id).for_each(|p| {
+                        explorada.marcar_vision(p, 0);
+                    });
+                }
+            }
             if let Some(d) = antes {
                 let tope = mem.sitios.get(&s).copied().unwrap_or(Instante::MIN);
                 for (id, ojo) in viejos.columnas.iter().filter(|(_, o)| o.faccion.is_some_and(|f| f != d.faccion)) {
@@ -467,7 +475,7 @@ impl Memoria {
 mod pruebas {
     use super::*;
     use crate::proyeccion::vista::{Mirada, Perspectiva};
-    use asentamiento::avanzadas::{Obra, TipoObra, Etapa};
+    use asentamiento::avanzadas::{Estado as EstadoAvanzada, Obra, TipoObra, Etapa};
     use asentamiento::pueblos::{Cultivo, EstadoPueblo, Pueblo, Sitio as SitioDePueblo};
     use base::MS_POR_MINUTO;
     use comercio::caravana::{Animal, Caravana, Carro, EstadoCaravana, TipoCarro};
@@ -530,6 +538,128 @@ mod pruebas {
 
     fn avanzada(id: u64, posicion: Punto, etapa: Etapa) -> Avanzada {
         Avanzada { id, posicion, etapa, estado: EstadoAvanzada::Operativa, obra: None, almacen: asentamiento::Almacen::nuevo(0), incidente: None }
+    }
+
+    fn columna(o: &mut Ojo, faccion: u32, donde: Punto) -> (u64, u64) {
+        let t = o.n.ahora();
+        let col = o.n.crear_ejercito(t, "intruso", faccion, donde, 500, 100_000).unwrap();
+        o.n.cerrar_version(t, true);
+        (col, o.n.ejercito(col).unwrap().columna.lider)
+    }
+
+    fn crecer(o: &mut Ojo, radio: Mil) {
+        let plaza = o.plaza;
+        o.cambiar(plaza, |a| a.radio = radio);
+    }
+
+    fn tierra_sin_ojos(o: &Ojo) -> Punto {
+        let m = Mirada::de(&o.n, Perspectiva::Faccion(1));
+        o.n.tierra.celdas_de_plaza(o.plaza).filter(|&p| !m.ve(p)).max_by_key(|p| p.dist(o.base)).expect("hay tierra propia sin vigilar")
+    }
+
+    #[test]
+    fn la_ficha_recordada_lleva_el_contorno_que_se_vio() {
+        let Some(mut o) = ojo() else { return };
+        let base = o.base;
+        let (col, _) = columna(&mut o, 2, Punto::new(base.x + 10 * U, base.y));
+        let visto = o.n.lazos_zona(o.plaza);
+        let t = o.n.ahora();
+        o.n.estado.ejercitos.remove(&col);
+        o.n.tr.tocar(Clase::Ejercito, col);
+        o.n.cerrar_version(t, true);
+        crecer(&mut o, 60 * U);
+        assert_ne!(o.n.lazos_zona(o.plaza), visto, "la tierra ha cambiado sin que nadie mire");
+        let m = Mirada::de(&o.n, Perspectiva::Faccion(2));
+        let todo = Rect { min: Punto::new(0, 0), max: Punto::new(Mil::MAX, Mil::MAX) };
+        let fichas: Vec<_> = m.contenido(None, todo, &BTreeMap::new()).iter().filter_map(|v| v.cuerpo()).filter_map(|c| match c {
+            contrato::v1::entidad::Cuerpo::FichaConocida(f) if f.asentamiento_id == crate::proyeccion::ids::asentamiento(o.plaza) => Some(f),
+            _ => None,
+        }).collect();
+        assert_eq!(fichas.len(), 1);
+        assert_eq!(fichas[0].zona, crate::proyeccion::contornos(&visto));
+    }
+
+    #[test]
+    fn la_tierra_propia_queda_explorada_en_cuanto_es_tuya_sin_verla() {
+        let Some(mut o) = ojo() else { return };
+        for radio in [30, 70, 90] {
+            crecer(&mut o, radio * U);
+            let explorada = &o.n.estado.memoria.exploracion[&1];
+            assert!(o.n.tierra.celdas_de_plaza(o.plaza).all(|p| explorada.explorado_en(p)), "radio {radio}");
+        }
+        let lejos = tierra_sin_ojos(&o);
+        assert!(o.n.estado.memoria.exploracion[&1].explorado_en(lejos) && !o.ve(lejos, 0));
+    }
+
+    fn intruso_sin_ojos() -> Option<(Ojo, u64, u64)> {
+        let mut o = ojo()?;
+        crecer(&mut o, 70 * U);
+        let lejos = tierra_sin_ojos(&o);
+        let (col, heroe) = columna(&mut o, 2, lejos);
+        assert_eq!(o.n.faccion_del_suelo(&[lejos]), [Some(1)], "dentro de la provincia");
+        assert!(!o.ve(lejos, 0), "y fuera de todo ojo");
+        Some((o, col, heroe))
+    }
+
+    #[test]
+    fn una_columna_ajena_sin_ojos_no_viaja_en_la_vista() {
+        let Some((mut o, col, heroe)) = intruso_sin_ojos() else { return };
+        let se_ve = |n: &Nucleo| {
+            let todo = Rect { min: Punto::new(0, 0), max: Punto::new(Mil::MAX, Mil::MAX) };
+            let claves: Vec<_> = Mirada::de(n, Perspectiva::Faccion(1)).contenido(None, todo, &BTreeMap::new()).iter().map(|v| v.clave).collect();
+            (claves.contains(&(contrato::v1::TipoEntidad::Ejercito as i32, col)), claves.contains(&(contrato::v1::TipoEntidad::Heroe as i32, heroe)))
+        };
+        assert_eq!(se_ve(&o.n), (false, false));
+        let base = o.base;
+        let t = o.n.ahora();
+        o.n.estado.ejercitos.get_mut(&col).unwrap().posicion = base;
+        o.n.tr.tocar(Clase::Ejercito, col);
+        o.n.cerrar_version(t, true);
+        assert_eq!(se_ve(&o.n), (true, true), "a la vista sí viaja");
+    }
+
+    #[test]
+    fn una_columna_ajena_sin_ojos_no_viaja_en_los_ambitos() {
+        use crate::estado::Clase;
+        use crate::proyeccion::ambito::Ambito;
+        let Some((o, col, heroe)) = intruso_sin_ojos() else { return };
+        let suyo = o.n.estado.militar.heroes.values().find(|h| h.faccion == Some(1)).expect("un héroe de la dueña").heroe.id;
+        for a in [Ambito::Faccion(1), Ambito::Asentamiento(o.plaza), Ambito::Heroe(suyo)] {
+            let entidades = o.n.entidades_de(a);
+            assert!(!entidades.contains(&(Clase::Ejercito, col)) && !entidades.contains(&(Clase::Heroe, heroe)), "{a:?}");
+        }
+    }
+
+    #[test]
+    fn una_columna_ajena_sin_ojos_no_viaja_en_el_directorio() {
+        let Some((o, col, heroe)) = intruso_sin_ojos() else { return };
+        let directorio = format!("{:?}", crate::proyeccion::propios::directorio_facciones(&o.n));
+        for id in [crate::proyeccion::ids::ejercito(col), crate::proyeccion::ids::heroe(heroe)] {
+            assert!(!directorio.contains(&format!("\"{id}\"")), "{directorio}");
+        }
+    }
+
+    #[test]
+    fn una_columna_ajena_sin_ojos_no_viaja_en_los_hechos() {
+        let Some(mut o) = ojo() else { return };
+        let (plaza, base, torre) = (o.plaza, o.base, Punto::new(o.lejos.x, o.lejos.y));
+        let (col, _) = columna(&mut o, 2, base);
+        let (en_la_torre, _) = columna(&mut o, 2, torre);
+        o.cambiar(plaza, |a| a.economia.avanzadas.push(avanzada(9_200, torre, Etapa::Fuerte)));
+        let entidad = crate::estado_combate::entidad_avanzada(9_200);
+        let encuentros = |o: &mut Ojo, col: u64, otra: u64, codigo: &str| {
+            o.n.tr.eventos.clear();
+            let g = o.n.estado.generaciones.actual(otra);
+            o.n.encuentro_vence(col, otra, g, o.n.ahora());
+            o.n.tr.eventos.iter().filter(|e| e.codigo == codigo && e.ejercitos == [col]).count()
+        };
+        assert_eq!(encuentros(&mut o, col, plaza, "asentamiento.encuentro"), 1, "a la vista, se anuncia");
+        assert_eq!(encuentros(&mut o, en_la_torre, entidad, "avanzada.encuentro"), 1);
+        o.cambiar(plaza, |a| a.economia.avanzadas[0].estado = EstadoAvanzada::EnRuinas { invulnerable_hasta: None });
+        assert_eq!(encuentros(&mut o, en_la_torre, entidad, "avanzada.encuentro"), 0, "unas ruinas no ven");
+        o.n.quedar_tomada(MS_POR_MINUTO, plaza);
+        o.n.cerrar_version(MS_POR_MINUTO, true);
+        assert_eq!(encuentros(&mut o, col, plaza, "asentamiento.encuentro"), 0, "una ciudad tomada no ve");
     }
 
     #[test]

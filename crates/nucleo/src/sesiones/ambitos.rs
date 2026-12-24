@@ -699,7 +699,17 @@ impl Mesa {
                 s.contadores = Some((n.estado().tecnologia.contadores, n.ahora()));
             }
             Ambito::Admin => s.admin_visto = Some(AdminVisto::de(n)),
-            Ambito::Faccion(f) => s.propias = n.plazas_de(f).filter_map(|a| Some((a.id, n.version_interior(a.id)?))).collect(),
+            Ambito::Faccion(f) => {
+                s.propias = n.plazas_de(f).filter_map(|a| Some((a.id, n.version_interior(a.id)?))).collect();
+                let quien = s.espectador();
+                s.faccion = n
+                    .plazas_de(f)
+                    .filter_map(|a| match propios::proyectar(n, quien, Clase::Asentamiento, a.id).existen.into_iter().next() {
+                        Some((_, _, pb::entidad::Cuerpo::Asentamiento(x))) => Some((a.id, x)),
+                        _ => None,
+                    })
+                    .collect();
+            }
             Ambito::Campamento(c) => {
                 s.campamento = interior::CampamentoVisto::de(n, c, s.espectador());
             }

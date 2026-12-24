@@ -1,4 +1,5 @@
 use crate::friccion::{Friccion, AGUA, CELDA};
+use crate::linde::lazos;
 use base::{Mil, Punto};
 use std::cmp::Reverse;
 use std::collections::BinaryHeap;
@@ -103,6 +104,12 @@ impl Campo {
     pub(crate) fn coste(&self, x: usize, y: usize) -> u32 {
         let fila = y.checked_sub(self.y0).and_then(|j| self.filas.get(j));
         fila.and_then(|(x0, v)| x.checked_sub(*x0).and_then(|i| v.get(i))).copied().unwrap_or(FUERA)
+    }
+
+    pub(crate) fn lazos_hasta(&self, radio: Mil) -> Vec<Vec<Punto>> {
+        let alcance = self.alcance(radio);
+        let celdas = self.filas.iter().enumerate().flat_map(move |(j, (x0, fila))| fila.iter().enumerate().filter(move |(_, &v)| v <= alcance).map(move |(i, _)| (x0 + i, self.y0 + j)));
+        lazos(celdas, |x, y| self.coste(x, y) <= alcance)
     }
 
     pub(crate) fn alcance(&self, radio: Mil) -> u32 {
