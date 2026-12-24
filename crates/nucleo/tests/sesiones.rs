@@ -342,3 +342,27 @@ async fn srv_01_la_cronica_con_cola_llena_debe_llegar_o_cerrar_la_sesion() {
     w.parar().await;
     assert!(matches!(salida, Ok(None) | Ok(Some(Difusion::Cronica(_))) | Ok(Some(Difusion::Cerrar(_)))), "canal abierto sin respuesta: {salida:?}");
 }
+
+#[tokio::test]
+async fn entre_dos_fronteras_previstas_hay_un_minimo_y_la_pendiente_nueva_sustituye_a_la_anterior() {
+    let w = arrancar().await;
+    let (mut ana, _) = w.entrar("ana", TipoCliente::ClienteUnity).await;
+    let pedir = |x: i64| mc::Cuerpo::PedirFrontera(pb::PedirFrontera { asentamiento_id: String::new(), punto: Some(pb::Punto { x, y: 20_000 }), etapa: 0 });
+    async fn prevista(c: &mut ClientePrueba) -> i64 {
+        loop {
+            if let Some(ms::Cuerpo::FronteraPrevista(f)) = c.esperar().await.cuerpo {
+                assert!(!f.zona.is_empty());
+                return f.punto.expect("el punto pedido").x;
+            }
+        }
+    }
+    ana.enviar(pedir(20_000)).await;
+    assert_eq!(prevista(&mut ana).await, 20_000);
+    let primera = std::time::Instant::now();
+    ana.enviar(pedir(30_000)).await;
+    ana.enviar(pedir(40_000)).await;
+    assert_eq!(prevista(&mut ana).await, 40_000, "la de 30.000 se sustituyó");
+    assert!(primera.elapsed() >= std::time::Duration::from_millis(200), "no antes del mínimo");
+    silencio(&mut ana).await;
+    w.parar().await;
+}

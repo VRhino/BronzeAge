@@ -94,11 +94,11 @@ impl Nucleo {
     fn avisar_avanzada_rival(&mut self, t: Instante, madre: u64, id: u64, posicion: Punto) {
         let empuje = self.estado.reglas.territorio.empuje_avanzada[Etapa::Atalaya.indice()];
         let faccion = self.estado.asentamientos[&madre].faccion;
-        for rival in self.tierra.alcanzaria(madre, Pieza { pos: posicion, radio: empuje, techo: empuje, funciona: true }) {
+        for (rival, perdida) in self.tierra.alcanzaria(madre, Pieza { pos: posicion, radio: empuje, techo: empuje, funciona: true }) {
             if !Mirada::de(self, Perspectiva::Faccion(rival)).ve(posicion) {
                 continue;
             }
-            let datos = vec![("avanzada", id as i64), ("etapa", Etapa::Atalaya.indice() as i64)];
+            let datos = vec![("avanzada", id as i64), ("etapa", Etapa::Atalaya.indice() as i64), ("tierraPerdida", perdida as i64)];
             let valores = vec![("faccionId", crate::estado::Dato::Texto(ids::faccion(faccion)))];
             self.tr.emitir(&self.estado, EventoNucleo { punto: Some(posicion), facciones: vec![rival], valores, ..EventoNucleo::nuevo("zona.avanzada_rival", t, datos) });
         }

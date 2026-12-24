@@ -198,6 +198,7 @@ Sin plaza (globales del héroe):
 |---|---|---|
 | `heroe.puntos_repartidos` | `repartirPuntos` | `{ heroeId, atributos }` |
 | `heroe.nivel_subio` | (el combate, §4.3) | `{ heroe, nivel }` (el nivel nuevo) |
+| `heroe.experiencia_de_batalla` | (cada combate, §4.3) | `{ heroe, ganada, medalla }` en milésimas: el total, con grupo y medalla, y lo que puso la medalla; solo a la cuenta del héroe |
 | `heroe.equipo_cambiado` | `equiparObjeto` / `desequiparObjeto` (§4.5) | `{ heroe }` (el equipo nuevo va en la proyección `HEROE`) |
 | `heroe.objeto_comprado` | `comprarObjeto` (§4.6) | `{ heroe, plaza, precio, objeto }` (`objeto`, el id del catálogo, es un texto); en un campamento de mercenarios (2026-11-19), `campamento` en vez de `plaza` |
 | `heroe.objeto_vendido` | `venderObjeto` (§4.6) | `{ heroe, plaza, cantidad, cobro, objeto }`; en un campamento, `campamento` en vez de `plaza` |
@@ -1726,7 +1727,7 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
 <!-- eventos -->
 ```json
 [
-  "asentamiento.forja_configurada", "heroe.almacen_personal", "heroe.botin", "heroe.creado", "heroe.equipo_cambiado", "heroe.herido", "heroe.nivel_subio", "heroe.objeto_comprado", "heroe.objeto_forjado",
+  "asentamiento.forja_configurada", "heroe.almacen_personal", "heroe.botin", "heroe.creado", "heroe.equipo_cambiado", "heroe.experiencia_de_batalla", "heroe.herido", "heroe.nivel_subio", "heroe.objeto_comprado", "heroe.objeto_forjado",
   "heroe.objeto_usado", "heroe.objeto_vendido", "heroe.puntos_repartidos", "heroe.reubicado", "heroe.sale_del_mundo", "heroe.se_desconecta", "heroe.viveres", "heroe.vuelve_al_mundo",
   "escuadra.repuesta_a_distancia", "reclutamiento.cierre_a_ciudadanos", "tropas.desercion", "tropas.reclutadas"
 ]

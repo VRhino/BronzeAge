@@ -1,6 +1,8 @@
 use super::zonas::Geografia;
 use super::Nucleo;
 use crate::estado::{Clase, EventoNucleo, ReglasTerritorio};
+use crate::proyeccion::{contornos, ids};
+use contrato::v1 as pb;
 use base::{Instante, Mil, Punto};
 use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock};
@@ -104,6 +106,31 @@ impl Nucleo {
         self.tierra.contorno_de_faccion(faccion)
     }
 
+    pub(crate) fn frontera_prevista(&self, heroe: u64, pedir: pb::PedirFrontera) -> Option<pb::FronteraPrevista> {
+        let faccion = self.heroe(heroe)?.faccion?;
+        let p = pedir.punto.as_ref()?;
+        let punto = Punto::new(p.x, p.y);
+        let (ancho, alto) = self.geografia.as_ref().map_or((LADO_SIN_MUNDO, LADO_SIN_MUNDO), |g| g.tamano());
+        if !(0..ancho).contains(&punto.x) || !(0..alto).contains(&punto.y) {
+            return None;
+        }
+        let plaza = if pedir.asentamiento_id.is_empty() { None } else { Some(ids::parse_asentamiento(&pedir.asentamiento_id)?) };
+        let zona = contornos(&self.contorno_previsto(faccion, plaza, punto, pedir.etapa)?);
+        Some(pb::FronteraPrevista { asentamiento_id: pedir.asentamiento_id, punto: pedir.punto, etapa: pedir.etapa, zona })
+    }
+
+    fn contorno_previsto(&self, faccion: u32, plaza: Option<u64>, punto: Punto, etapa: u32) -> Option<Arc<Vec<Vec<Punto>>>> {
+        let r = &self.estado.reglas.territorio;
+        let Some(id) = plaza else { return Some(self.supuesta(punto, r.techo(1), faccion).contorno(SUPUESTA)) };
+        let mut plaza = self.plaza_en_tierra(id).filter(|p| p.faccion == faccion)?;
+        let radio = *r.empuje_avanzada.get(usize::try_from(etapa).ok()?.checked_sub(1)?)?;
+        plaza.obras.retain(|o| o.pos != punto);
+        plaza.obras.push(Pieza { pos: punto, radio, techo: radio, funciona: plaza.ciudad.funciona });
+        let mut tierra = self.tierra.clone();
+        tierra.actualizar(&[(id, Some(plaza))]);
+        Some(tierra.contorno(id))
+    }
+
     pub(super) fn suponer(&self, tierra: &mut Tierra, p: Punto, radio: Mil, faccion: u32) {
         tierra.actualizar(&[(SUPUESTA, Some(Plaza { faccion, ciudad: Pieza { techo: self.estado.reglas.territorio.techo(1) + HOLGURA_DE_EMPATES, ..self.pieza_de_ciudad(p, radio, true) }, obras: vec![] }))]);
     }
@@ -121,7 +148,6 @@ mod pruebas {
     use crate::estado::{Asentamiento, Forja};
     use crate::proyeccion::propios::{proyectar, Espectador};
     use crate::{Ajustes, Arranque, Reglas};
-    use contrato::v1 as pb;
     use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, Etapa};
     use asentamiento::Almacen;
     use base::Rng;
@@ -205,6 +231,59 @@ mod pruebas {
         assert!(n.radio_que_cubre(2) >= antes);
     }
 
+    fn con_fundador(n: &mut Nucleo, faccion: u32) -> u64 {
+        let mr = n.estado.reglas.economia.militar.clone();
+        let heroe = militar::heroe::Heroe::nuevo(&mr, 7, militar::heroe::Controlador::Humano, 0, 7, "dagas").expect("una clase del catálogo");
+        n.estado.militar.insertar(crate::estado_militar::HeroeNucleo::nuevo(heroe, "ana", Some(faccion)));
+        7
+    }
+
+    fn pedir(plaza: &str, p: Punto, etapa: u32) -> pb::PedirFrontera {
+        pb::PedirFrontera { asentamiento_id: plaza.into(), punto: Some(pb::Punto { x: p.x, y: p.y }), etapa }
+    }
+
+    #[test]
+    fn la_frontera_prevista_de_una_avanzada_es_la_zona_de_despues_de_construirla() {
+        let mut n = nucleo(None);
+        poner(&mut n, 1, 1, Punto::new(100_000, 100_000));
+        poner(&mut n, 2, 2, Punto::new(140_000, 100_000));
+        n.actualizar_tierra(0);
+        let ana = con_fundador(&mut n, 1);
+        let p = Punto::new(100_000, 122_000);
+        for (i, etapa) in Etapa::TODAS.into_iter().enumerate() {
+            let (version, antes) = (n.version(), contornos(&n));
+            let prevista = n.frontera_prevista(ana, pedir("as-1", p, i as u32 + 1)).expect("plaza propia");
+            assert_eq!((n.version(), contornos(&n)), (version, antes.clone()), "preguntar no cambia nada");
+            assert_eq!((prevista.etapa, prevista.punto), (i as u32 + 1, Some(pb::Punto { x: p.x, y: p.y })));
+            let obras = &mut n.estado.asentamientos.get_mut(&1).unwrap().economia.avanzadas;
+            obras.clear();
+            obras.push(Avanzada { etapa, ..avanzada(9, p) });
+            n.tr.tocar(Clase::Asentamiento, 1);
+            n.actualizar_tierra(0);
+            assert_ne!(contornos(&n), antes, "la obra mueve la línea");
+            assert_eq!(prevista.zona, crate::proyeccion::contornos(&n.lazos_zona(1)), "{etapa:?}");
+        }
+        assert_eq!(n.frontera_prevista(ana, pedir("as-2", p, 1)), None, "plaza ajena");
+        assert_eq!(n.frontera_prevista(ana, pedir("as-1", p, 0)), None);
+        assert_eq!(n.frontera_prevista(ana, pedir("as-1", p, 4)), None);
+        assert_eq!(n.frontera_prevista(ana, pedir("", Punto::new(-1, 0), 0)), None, "fuera del mundo");
+    }
+
+    #[test]
+    fn la_frontera_prevista_sin_plaza_es_una_ciudad_nueva_a_techo_de_nivel_1() {
+        let mut n = nucleo(None);
+        poner(&mut n, 1, 2, Punto::new(100_000, 100_000));
+        n.actualizar_tierra(0);
+        let ana = con_fundador(&mut n, 1);
+        let p = Punto::new(120_000, 100_000);
+        let prevista = n.frontera_prevista(ana, pedir("", p, 0)).expect("con Facción");
+        poner(&mut n, 2, 1, p);
+        n.estado.asentamientos.get_mut(&2).unwrap().radio = n.estado.reglas.territorio.techo(1);
+        n.actualizar_tierra(0);
+        assert!(!prevista.zona.is_empty());
+        assert_eq!(prevista.zona, crate::proyeccion::contornos(&n.lazos_zona(2)));
+    }
+
     #[test]
     fn la_base_por_nivel_no_viaja_a_un_rival() {
         let Some((mut n, plaza, _)) = crate::nucleo::tomada::pruebas::dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
@@ -268,5 +347,19 @@ mod pruebas {
             .collect();
         tiempos.sort();
         println!("actualizar_tierra al crecer una ciudad: mediana {:?}, p99 {:?}", tiempos[100], tiempos[198]);
+        for (nombre, de_plaza) in [("avanzada", true), ("ciudad nueva", false)] {
+            let mut tiempos: Vec<_> = (0..200)
+                .map(|_| {
+                    let id = 1 + rng.por_debajo(134);
+                    let a = &n.estado.asentamientos[&id];
+                    let (p, faccion) = (Punto::new(a.posicion.x + 25_000, a.posicion.y), a.faccion);
+                    let t = std::time::Instant::now();
+                    n.contorno_previsto(faccion, de_plaza.then_some(id), p, 3).expect("de su Facción");
+                    t.elapsed()
+                })
+                .collect();
+            tiempos.sort();
+            println!("frontera prevista de {nombre}: mediana {:?}, p99 {:?}, peor {:?}", tiempos[100], tiempos[198], tiempos[199]);
+        }
     }
 }

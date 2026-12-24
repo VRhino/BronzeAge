@@ -272,7 +272,7 @@ fn consultas_del_nucleo() {
     assert!(!t.base_gana(1, None, 20_000)(u(70, 40)));
     let corona = t.base_gana(1, Some(10_000), 20_000);
     assert!(corona(u(55, 40)) && !corona(u(45, 40)) && !corona(u(70, 40)), "solo lo que gana entre los dos radios");
-    assert_eq!(t.alcanzaria(1, obra(52, 40, 18)), BTreeSet::from([2]));
+    assert_eq!(t.alcanzaria(1, obra(52, 40, 18)).into_keys().collect::<Vec<_>>(), [2]);
     assert!(t.alcanzaria(1, obra(20, 40, 8)).is_empty());
     assert_eq!(t.a_menos_de(u(48, 40), 8_001), BTreeSet::from([1]));
     assert!(t.a_menos_de(u(48, 40), 8_000).is_empty());

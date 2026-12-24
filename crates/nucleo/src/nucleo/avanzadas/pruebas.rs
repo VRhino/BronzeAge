@@ -113,7 +113,7 @@ fn el_aviso_de_avanzada_llega_a_quien_ve_la_obra_y_no_a_quien_no_la_ve() {
     let empuje = n.estado.reglas.territorio.empuje_avanzada[0];
     let p = sitios
         .into_iter()
-        .find(|&p| n.tierra.alcanzaria(a, Pieza { pos: p, radio: empuje, techo: empuje, funciona: true }).contains(&2) && colocar(&mut n, a, p).is_none())
+        .find(|&p| n.tierra.alcanzaria(a, Pieza { pos: p, radio: empuje, techo: empuje, funciona: true }).contains_key(&2) && colocar(&mut n, a, p).is_none())
         .expect("un sitio que muerde sin que la vecina lo vea");
     let avisos = |n: &Nucleo| n.cambios_desde(0).expect("registro").flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == "zona.avanzada_rival").cloned().collect::<Vec<_>>();
     assert!(avisos(&n).is_empty(), "fuera de sus ojos no se entera");
@@ -121,6 +121,8 @@ fn el_aviso_de_avanzada_llega_a_quien_ve_la_obra_y_no_a_quien_no_la_ve() {
     let heroe = heroe(&n);
     assert_eq!(ordenar(&mut n, Comando::DestruirAvanzada { heroe, avanzada }), None);
     n.estado.memoria.miradas.push(crate::memoria::Mirada { id: 1, faccion: 2, origen: OrigenIntel::Plaza(b), centro: p, radio: 2_000, comprada_en: 0, expira_en: i64::MAX, libre_en: 0 });
+    let celdas = |n: &Nucleo| n.tierra.celdas_de_plaza(b).map(|p| (p.x, p.y)).collect::<std::collections::BTreeSet<_>>();
+    let antes = celdas(&n);
     assert_eq!(colocar(&mut n, a, p), None);
     let avisos = avisos(&n);
     assert_eq!(avisos.len(), 1);
@@ -130,4 +132,10 @@ fn el_aviso_de_avanzada_llega_a_quien_ve_la_obra_y_no_a_quien_no_la_ve() {
     let campos = dto.payload.expect("datos").fields;
     assert_eq!(campos["faccionId"].kind, Some(prost_types::value::Kind::StringValue("f-1".into())));
     assert!(campos.contains_key("avanzadaId") && campos.contains_key("etapa"));
+    n.estado.asentamientos.get_mut(&a).expect("existe").economia.avanzadas[0] = super::super::pueblos::pruebas::avanzada(9_001, p, EstadoAvanzada::Operativa);
+    n.estado.asentamientos.get_mut(&a).expect("existe").economia.avanzadas[0].etapa = Etapa::Atalaya;
+    n.rehacer_tierra();
+    let perdidas = antes.difference(&celdas(&n)).count();
+    assert!(perdidas > 0);
+    assert_eq!(campos["tierraPerdida"].kind, Some(prost_types::value::Kind::NumberValue(perdidas as f64)), "lo que pierde al terminarse la obra");
 }

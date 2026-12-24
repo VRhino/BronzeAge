@@ -55,10 +55,11 @@ impl Nucleo {
             Rival::Rebeldes => m.experiencia_heroe_rebeldes,
         };
         let ganada = if con_numeros { ganada / m.experiencia_heroe_parte_con_numeros } else { ganada };
-        let mut ganada = self.con_bono_de_grupo(ganada, heroe);
-        if let Some(medalla) = self.heroe(heroe).and_then(|h| h.medalla).filter(|x| x.corre_en(t)) {
-            ganada = ganada * (100 + medalla.pct) / 100;
-        }
+        let Some(h) = self.heroe(heroe) else { return };
+        let pct = h.medalla.filter(|x| x.corre_en(t)).map_or(0, |x| x.pct);
+        let sin_medalla = self.con_bono_de_grupo(ganada, heroe);
+        let ganada = sin_medalla * (100 + pct) / 100;
+        self.emitir_propio(t, "heroe.experiencia_de_batalla", vec![], vec![("heroe", heroe as i64), ("ganada", ganada), ("medalla", ganada - sin_medalla)]);
         self.experiencia_de_heroe(t, heroe, ganada);
     }
 
@@ -202,6 +203,26 @@ mod pruebas {
                 assert_eq!(n.heroe(HEROE).unwrap().heroe.experiencia, esperado);
             }
         }
+    }
+
+    #[test]
+    fn cada_combate_le_dice_a_su_heroe_y_solo_a_el_lo_que_gana_y_lo_que_puso_la_medalla() {
+        let mut n = nucleo_con_heroe();
+        let mr = n.estado.reglas.economia.militar.clone();
+        for (h, faccion) in [(8, FACCION), (9, FACCION + 1)] {
+            n.estado.militar.insertar(HeroeNucleo::nuevo(Heroe::nuevo(&mr, h, Controlador::Humano, 0, h, "dagas").expect("una clase del catálogo"), "x", Some(faccion)));
+        }
+        n.estado.militar.heroes.get_mut(&HEROE).unwrap().medalla = Some(crate::estado_militar::MedallaActiva { pct: 50, queda: 1_000, desde: Some(0) });
+        n.experiencia_de_bando(0, &mut [], &[], &[HEROE, 8, 9], Rival::Bandidos(1), true);
+        let hechos: Vec<_> = n.tr.eventos.iter().filter(|e| e.codigo == "heroe.experiencia_de_batalla").collect();
+        assert_eq!(hechos.len(), 3);
+        for (e, h) in hechos.iter().zip([HEROE, 8, 9]) {
+            assert_eq!((&e.heroes[..], e.dato("heroe")), (&[h][..], Some(h as i64)));
+            assert!(e.facciones.is_empty() && e.asentamientos.is_empty() && e.ejercitos.is_empty() && !e.publico, "solo a su cuenta: {e:?}");
+            assert_eq!(e.dato("ganada"), Some(n.heroe(h).unwrap().heroe.experiencia));
+        }
+        assert_eq!((hechos[0].dato("ganada"), hechos[0].dato("medalla")), (Some(1_125), Some(375)), "con números, la cuarta parte de 3.000 y la mitad más");
+        assert_eq!((hechos[1].dato("ganada"), hechos[1].dato("medalla")), (Some(750), Some(0)));
     }
 
     #[test]

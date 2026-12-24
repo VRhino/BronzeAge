@@ -104,6 +104,7 @@ message MensajeDeCliente {
     PedirCronica pedir_cronica = 6;
     Hablar hablar = 7;                   // chat (no es una orden: no gasta el tope de órdenes ni cuenta como pendiente)
     PedirFicha pedir_ficha = 8;
+    PedirFrontera pedir_frontera = 9;
   }
 }
 
@@ -131,6 +132,19 @@ message Hablar {
 // Subida: la tarjeta de un héroe conectado (Mayús+clic en su nombre).
 message PedirFicha {
   string heroe_id = 1;
+}
+
+message PedirFrontera {
+  string asentamiento_id = 1;
+  Punto punto = 2;
+  uint32 etapa = 3;
+}
+
+message FronteraPrevista {
+  string asentamiento_id = 1;
+  Punto punto = 2;
+  uint32 etapa = 3;
+  repeated ContornoZona zona = 4;
 }
 
 // ───────────────────────────── Servidor → cliente ─────────────────────────────
@@ -402,6 +416,7 @@ message MensajeDeServidor {
     ChatRechazado chat_rechazado = 14;
     FichaDeHeroe ficha = 15;
     AmigosConectados amigos_conectados = 16;
+    FronteraPrevista frontera_prevista = 17;
   }
   // Los nombres de los héroes con nombre cuyo id (`heroe-N`) aparece en este mensaje, por id (2026-10-27): el contrato nombra a los héroes por id
   // (la Facción, la convocatoria, las columnas, los cargos, los hechos...) y el cliente los pinta con esto. El que falta no tiene nombre: «Héroe N».
