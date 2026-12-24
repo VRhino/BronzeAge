@@ -20,8 +20,8 @@ option csharp_namespace = "BronzeAge.Contract.V1";
 
 // La Facción. En `FACCION` (la propia) y en `ADMIN`, entera. En `VISTA`, la de cada OTRA Facción que nombra lo que se ve (sus columnas, caravanas, plazas, pueblos, avanzadas,
 // fichas y batallas, y las relaciones y los títulos, que son públicos) como **forma pública** (5H; Proyecciones §6, «facciones: públicas en
-// la ficción»): `id`, `version`, `nombre`, `sigilo`, `nivel`, `reputacion`, `rey_id`, `embajador_id`, `ciudadanos_ids`, `solicitudes_ids`, `derrotada_por`, `admite_otras_en_ataques`
-// y `liga`; sin `experiencia`, `capital_designada_en_ms` ni `capital_id` (dónde está su capital es de la niebla).
+// la ficción»): `id`, `version`, `nombre`, `sigilo`, `nivel`, `reputacion`, `rey_id`, `embajador_id`, `ciudadanos_ids`, `derrotada_por`, `admite_otras_en_ataques`
+// y `liga`; sin `solicitudes`, `tratos_de_hoy`, `experiencia`, `capital_designada_en_ms` ni `capital_id` (dónde está su capital es de la niebla).
 message Faccion {
   string id = 1;
   uint64 version = 2;
@@ -33,7 +33,8 @@ message Faccion {
   uint32 nivel = 8;
   sint64 experiencia = 9;
   repeated string ciudadanos_ids = 10;
-  repeated string solicitudes_ids = 11;
+  reserved 11;
+  reserved "solicitudes_ids";
   Ritmo reputacion = 12;                 // -100..100 (milésimas); decae como ritmo
   optional string derrotada_por = 13;    // "" = colapsó sin ganador; ausente = no derrotada
   bool admite_otras_en_ataques = 14;
@@ -67,6 +68,19 @@ message Faccion {
   optional int64 hora_nueva_en_ms = 31;
   string puerta = 33;                    // abierta | con_permiso | cerrada (Diplomacia_Facciones §3.2). Público.
   string busca = 34;                     // la frase «qué buscan» del Rey; vacía sin ella. Público.
+  repeated SolicitanteDeIngreso solicitudes = 35;
+  repeated TratoDeHoy tratos_de_hoy = 36;
+}
+
+message SolicitanteDeIngreso {
+  string heroe_id = 1;
+  uint32 nivel = 2;
+  string clase = 3;
+}
+
+message TratoDeHoy {
+  string faccion_id = 1;
+  int64 hasta_ms = 2;
 }
 
 message AcuerdoComercial {
@@ -1112,7 +1126,7 @@ message Heroe {
   sint64 capacidad_almacen_personal = 36;
   // Su ciudadanía (5H, 5B-11): la Facción de la que es ciudadano (`f-N`); ausente sin bandera. En el héroe propio (`HEROE`), en `ADMIN` y, desde el 2026-10-27, también en el héroe público de la `VISTA`.
   optional string faccion_id = 37;
-  // Las Facciones a las que ha pedido el ingreso y aún no han contestado (5H, Diplomacia §3.2): lo que el solicitante ve de sus solicitudes (la Facción las ve en `Faccion.solicitudes_ids`).
+  // Las Facciones a las que ha pedido el ingreso y aún no han contestado (5H, Diplomacia §3.2): lo que el solicitante ve de sus solicitudes (la Facción las ve en `Faccion.solicitudes`).
   repeated string solicitudes_faccion_ids = 38;
   // Sus misiones (Misiones §5): solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated Mision misiones = 39;
@@ -1735,6 +1749,7 @@ message FaccionDelDirectorio {
   optional uint32 hora_de_asalto_nueva = 10;
   optional int64 hora_nueva_en_ms = 11;
   string puerta = 12;                    // abierta | con_permiso | cerrada
+  string busca = 13;
 }
 
 // Estado global de tecnología (Eras I a V).

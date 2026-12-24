@@ -842,7 +842,9 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         capital_designada_en_ms: x.capital_designada_en,
         experiencia: x.experiencia,
         ciudadanos_ids: heroes(&x.ciudadanos),
-        solicitudes_ids: heroes(&x.solicitudes),
+        // shortcut: nivel y clase son los de la última vez que cambió la Facción, tocarla al subir de nivel o cambiar de arma si el cliente lo pide.
+        solicitudes: x.solicitudes.iter().filter_map(|&h| n.heroe(h)).map(|h| pb::SolicitanteDeIngreso { heroe_id: ids::heroe(h.heroe.id), nivel: h.heroe.nivel, clase: h.heroe.clase(&e.reglas.economia.militar).to_owned() }).collect(),
+        tratos_de_hoy: tratos_de_hoy(n, f),
         derrotada_por: x.derrota.map(|d| match d {
             politica::faccion::Derrota::Por(g) => ids::faccion(g),
             politica::faccion::Derrota::Colapso => String::new(),
@@ -868,6 +870,13 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         }),
         ..base
     }
+}
+
+fn tratos_de_hoy(n: &Nucleo, f: u32) -> Vec<pb::TratoDeHoy> {
+    let hoy = n.ahora().div_euclid(crate::recurrentes::DIA);
+    let hasta_ms = (hoy + 1) * crate::recurrentes::DIA;
+    let tratos = n.estado().comercio.primer_trato.iter().filter(|&(&(a, b), &dia)| dia == hoy && (a == f || b == f));
+    tratos.map(|(&(a, b), _)| pb::TratoDeHoy { faccion_id: ids::faccion(if a == f { b } else { a }), hasta_ms }).collect()
 }
 
 fn horas_de_asalto(n: &Nucleo, f: u32) -> (u32, Option<u32>, Option<i64>) {
@@ -919,12 +928,13 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
             hora_de_asalto_nueva,
             hora_nueva_en_ms,
             puerta: x.admision.nombre().to_owned(),
+            busca: x.busca.clone(),
         })
         .collect()
 }
 
 pub fn faccion_publica(n: &Nucleo, f: u32) -> pb::Faccion {
-    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], ..faccion(n, f) }
+    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], solicitudes: vec![], tratos_de_hoy: vec![], ..faccion(n, f) }
 }
 
 pub fn tecnologias(n: &Nucleo, f: u32) -> pb::TecnologiasFaccion {

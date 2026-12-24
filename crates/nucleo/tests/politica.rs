@@ -382,6 +382,19 @@ fn los_ciudadanos_de_la_columna_pasan_a_residir_en_la_plaza_que_fundan_y_sin_nin
 }
 
 #[test]
+fn un_tercero_no_ve_las_solicitudes_y_el_directorio_dice_lo_que_busca_la_faccion() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (ana, bea) = (e.heroe("ana"), e.heroe("bea"));
+    let f = e.crear("ana", ana, "Micenas");
+    e.ok("bea", Comando::SolicitarIngreso { heroe: bea, faccion: f });
+    e.ok("ana", Comando::FijarBuscaDeFaccion { heroe: ana, faccion: f, texto: "arqueros".into() });
+    assert_eq!(propios::faccion(&e.n, f).solicitudes.len(), 1);
+    assert!(propios::faccion_publica(&e.n, f).solicitudes.is_empty(), "lo de quien pide el ingreso no es público");
+    assert_eq!(propios::directorio_facciones(&e.n).iter().find(|x| x.id == ids::faccion(f)).unwrap().busca, "arqueros");
+}
+
+#[test]
 fn la_faccion_se_proyecta_con_su_nombre_sigilo_rey_embajador_y_ciudadanos_en_orden_de_ingreso() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
@@ -389,7 +402,7 @@ fn la_faccion_se_proyecta_con_su_nombre_sigilo_rey_embajador_y_ciudadanos_en_ord
     let f = e.crear("ana", ana, "Micenas");
     e.ok("bea", Comando::SolicitarIngreso { heroe: bea, faccion: f });
     let pb = propios::faccion(&e.n, f);
-    assert_eq!((pb.nombre.as_str(), pb.rey_id.clone(), pb.ciudadanos_ids.clone(), pb.solicitudes_ids.clone()), ("Micenas", Some(ids::heroe(ana)), vec![ids::heroe(ana)], vec![ids::heroe(bea)]));
+    assert_eq!((pb.nombre.as_str(), pb.rey_id.clone(), pb.ciudadanos_ids.clone(), pb.solicitudes.clone()), ("Micenas", Some(ids::heroe(ana)), vec![ids::heroe(ana)], vec![contrato::v1::SolicitanteDeIngreso { heroe_id: ids::heroe(bea), nivel: e.n.heroe(bea).unwrap().heroe.nivel, clase: e.n.heroe(bea).unwrap().heroe.clase(&e.n.estado().reglas.economia.militar).to_owned() }]));
     let s = pb.sigilo.expect("con sigilo");
     assert_eq!(s.emblema_id, e.faccion(f).sigilo.emblema);
     e.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: f, solicitante: bea, aceptar: true });
