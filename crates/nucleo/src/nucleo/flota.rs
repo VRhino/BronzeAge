@@ -99,6 +99,7 @@ impl Nucleo {
             Comando::CrearCaravana { asentamiento } => {
                 self.plaza_o_rechazo(*asentamiento)?;
                 self.autorizar_en_plaza(p, *asentamiento, None)?;
+                self.exigir_miembro_de_cuenta(p, Some(self.estado.asentamientos[asentamiento].faccion))?;
                 let plaza = &self.estado.asentamientos[asentamiento];
                 let ctx = ContextoCrear {
                     mercado_activo: nivel_mercado(plaza).is_some(),
@@ -116,6 +117,7 @@ impl Nucleo {
             }
             Comando::AnadirCarro { caravana, tipo } => {
                 let (i, origen) = self.caravana_de_orden(p, *caravana)?;
+                self.exigir_miembro_de_cuenta(p, Some(self.estado.asentamientos[&origen].faccion))?;
                 let plaza = &self.estado.asentamientos[&origen];
                 let ctx = ContextoCarro {
                     carpinteria_activa: plaza.economia.edificios.activos(asentamiento::Tipo::Carpinteria) > 0,
@@ -131,6 +133,7 @@ impl Nucleo {
             }
             Comando::AnadirAnimal { caravana, carro, animal } => {
                 let (i, origen) = self.caravana_de_orden(p, *caravana)?;
+                self.exigir_miembro_de_cuenta(p, Some(self.estado.asentamientos[&origen].faccion))?;
                 let Estado { comercio, asentamientos, .. } = &mut self.estado;
                 let almacen = &mut asentamientos.get_mut(&origen).expect("existe").economia.almacen;
                 comercio.flota[i].comprar_animal(&cr.flota, *carro as usize, *animal, almacen).map_err(de_caravana)?;
@@ -251,6 +254,9 @@ impl Nucleo {
                 }
                 let Some(anfitriona) = c.anfitriona.map(u64::from) else { return Err(de_caravana(ErrorCaravana::NoAparcada)) };
                 self.plaza_o_rechazo(anfitriona)?;
+                if *cargar {
+                    self.exigir_miembro_de_cuenta(p, self.estado.asentamientos.get(&origen).map(|a| a.faccion))?;
+                }
                 let factor = self.factores_de(&self.estado.asentamientos[&origen]).capacidad;
                 let Estado { comercio, asentamientos, .. } = &mut self.estado;
                 let almacen = &mut asentamientos.get_mut(&anfitriona).expect("existe").economia.almacen;
@@ -303,6 +309,9 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         let cr = self.estado.reglas.economia.comercio.clone();
         let (i, origen_id) = self.caravana_de_orden(p, caravana)?;
+        if !carga.is_empty() {
+            self.exigir_miembro_de_cuenta(p, Some(self.estado.asentamientos[&origen_id].faccion))?;
+        }
         if self.plaza_o_rechazo(destino)?.faccion != self.estado.asentamientos[&origen_id].faccion {
             return Err(rechazo(rechazos::CARAVANA_DESTINO_DE_OTRA_FACCION, "una caravana sin encargo solo va a una plaza de tu Facción: para comerciar con otra, un encargo".into()));
         }

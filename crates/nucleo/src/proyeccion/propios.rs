@@ -853,6 +853,8 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         misiones: misiones(n, crate::misiones::Dueno::Faccion(f)),
         miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()), rango: x.rango(m.heroe).map(|r| r.nombre().to_owned()) }).collect(),
         tablon: tablon(n, crate::misiones::Dueno::Faccion(f)),
+        puerta: x.admision.nombre().to_owned(),
+        busca: x.busca.clone(),
         es_bot: n.es_faccion_de_bots(f),
         cap_fundacion: Some(pb::CapFundacion { cap: cupos.cap, plazas: cupos.plazas, caravanas: cupos.caravanas }),
         cupos_de_nivel: cupos.niveles.into_iter().map(|(nivel, cupo, ocupadas)| pb::CupoDeNivel { nivel, cupo, ocupadas }).collect(),
@@ -914,6 +916,7 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
             hora_de_asalto,
             hora_de_asalto_nueva,
             hora_nueva_en_ms,
+            puerta: x.admision.nombre().to_owned(),
         })
         .collect()
 }

@@ -17,7 +17,7 @@ pub mod traslado;
 pub mod tributo;
 
 pub use datos::Reglas;
-pub use faccion::{Faccion, Facciones, Marca, Rango};
+pub use faccion::{Admision, Faccion, Facciones, Marca, Rango};
 pub use propuestas::{Propuesta, Propuestas};
 pub use relaciones::{RelacionPolitica, Relaciones};
 pub use tipos::*;

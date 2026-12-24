@@ -652,6 +652,7 @@ impl Nucleo {
         if hn.faccion != Some(faccion) {
             return Err(rechazo(rechazos::FUNDACION_NO_CIUDADANO, "solo un ciudadano de la Facción de la plaza lanza su Caravana de Fundación".into()));
         }
+        self.exigir_miembro(heroe)?;
         let aqui = Residencia::Asentamiento(plaza as u32);
         if hn.heroe.residencia != Some(aqui) || hn.heroe.presencia.ubicacion != Ubicacion::Asentamiento(plaza as u32) {
             return Err(rechazo(rechazos::FUNDACION_NO_RESIDES, "la lanza quien reside en la plaza, estando dentro".into()));
@@ -797,6 +798,7 @@ impl Nucleo {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
+        self.exigir_miembro(heroe)?;
         let (campamento, faccion) = self.campamento_y_faccion(heroe)?;
         if self.plazas_de(faccion).next().is_some() {
             return Err(rechazo(rechazos::REFUNDACION_CON_PLAZAS, "solo una Facción sin plazas refunda desde un campamento".into()));

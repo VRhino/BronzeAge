@@ -373,6 +373,7 @@ impl Nucleo {
         if !self.manda_columna(p, e, true) {
             return Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "la columna no es tuya", v));
         }
+        self.exigir_miembro(e.columna.lider)?;
         let f = self.preparar_fundacion(t, ejercito)?;
         let preguntas: BTreeMap<u64, Option<bool>> = f.fundadores.iter().filter(|&&h| self.reside_en_plaza(h) && !self.es_mercenario(h)).map(|&h| (h, None)).collect();
         if preguntas.is_empty() {

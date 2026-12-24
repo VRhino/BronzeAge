@@ -134,12 +134,17 @@ impl Nucleo {
     }
 
     pub(super) fn exigir_nombre_de_jugador(&self, nombre: &str, que: &str, largo: &'static str, control: &'static str) -> Result<(), Respuesta> {
-        let (v, limpio, maximo) = (self.estado.version, nombre.trim(), self.estado.reglas.economia.datos.largo_maximo_nombre);
+        let maximo = self.estado.reglas.economia.datos.largo_maximo_nombre;
+        self.exigir_texto_de_jugador(nombre, &format!("el nombre de {que}"), maximo, largo, control)
+    }
+
+    pub(super) fn exigir_texto_de_jugador(&self, texto: &str, que: &str, maximo: usize, largo: &'static str, control: &'static str) -> Result<(), Respuesta> {
+        let (v, limpio) = (self.estado.version, texto.trim());
         if limpio.chars().count() > maximo {
-            return Err(Respuesta::rechazo(largo, format!("el nombre de {que} tiene como mucho {maximo} caracteres"), v));
+            return Err(Respuesta::rechazo(largo, format!("{que} tiene como mucho {maximo} caracteres"), v));
         }
         if limpio.chars().any(char::is_control) {
-            return Err(Respuesta::rechazo(control, format!("el nombre de {que} no puede llevar caracteres de control"), v));
+            return Err(Respuesta::rechazo(control, format!("{que} no puede llevar caracteres de control"), v));
         }
         Ok(())
     }

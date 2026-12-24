@@ -302,6 +302,20 @@ fn las_batallas_en_unity_son_una_regla_de_la_partida_y_una_foto_no_se_arranca_co
 }
 
 #[test]
+fn en_unity_atacar_una_columna_neutral_no_crea_guerra_y_quita_dos_de_reputacion_al_abrirse_la_batalla() {
+    let mut n = nucleo_unity();
+    let (ana, beto) = (columna(&mut n, "ana", 1, c(10, 2)), columna(&mut n, "beto", 2, Punto::new(c(10, 2).x + 1_000, c(10, 2).y)));
+    dar(&mut n, "d1", ana.1, Tropa::ArquerosCompuesto);
+    dar(&mut n, "d2", beto.1, Tropa::MiliciaLanceros);
+    humano(&mut n, ana.1);
+    n.avanzar_hasta(10 * MIN);
+    let antes = n.reputacion(1);
+    let r = atacar(&mut n, 10 * MIN, "ana", "a1", ana.1, ObjetivoAtaque::Ejercito(beto.0), false);
+    assert!(r.aceptada(), "{r:?}");
+    assert_eq!((n.batallas().count(), n.relacion(1, 2), n.reputacion(1) - antes), (1, None, -2_000_000));
+}
+
+#[test]
 fn las_validaciones_del_combate_con_numeros_valen_tambien_para_abrir_y_una_rechazada_no_deja_rastro() {
     let mut x = choque();
     let (ana, beto) = (x.ana, x.beto);
@@ -309,6 +323,7 @@ fn las_validaciones_del_combate_con_numeros_valen_tambien_para_abrir_y_una_recha
     humano(&mut x.n, lejana.1);
     let antes = rastro(&x.n);
     let tercera = columna(&mut x.n, "gus", 3, Punto::new(c(10, 2).x, c(10, 2).y + 1_000));
+    assert!(x.n.aplicar_en(0, admin("fundacion", Comando::DarCaravanaFundacion { ejercito: tercera.0 })).aceptada());
     let antes_tercera = rastro(&x.n);
     assert_eq!(codigo(&atacar(&mut x.n, 10 * MIN, "ana", "r1", ana.1, ObjetivoAtaque::Ejercito(tercera.0), false)), rechazos::GUERRA_CONFIRMAR);
     assert_eq!(codigo(&atacar(&mut x.n, 10 * MIN, "ana", "r2", ana.1, ObjetivoAtaque::Ejercito(lejana.0), true)), rechazos::COMBATE_LEJOS);

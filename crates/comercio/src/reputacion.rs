@@ -13,6 +13,7 @@ pub enum Suceso {
     DefenderVasallo,
     NoDefenderVasallo,
     GuerraTrasRomperAlianza,
+    AtaqueSinGuerra,
     NoPresentarseAlAsalto { puntos: i64 },
 }
 
@@ -27,6 +28,7 @@ impl Suceso {
             Suceso::DefenderVasallo => r.bonus_defender_vasallo,
             Suceso::NoDefenderVasallo => r.penalizacion_no_defender_vasallo,
             Suceso::GuerraTrasRomperAlianza => r.penalizacion_guerra_tras_romper_alianza,
+            Suceso::AtaqueSinGuerra => r.penalizacion_ataque_sin_guerra,
             Suceso::NoPresentarseAlAsalto { puntos } => puntos * PUNTO,
         }
     }

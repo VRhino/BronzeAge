@@ -1923,6 +1923,33 @@ fn dentro_se_deja_en_el_almacen_local_solo_lo_que_produce_el_pueblo_y_se_carga_l
 }
 
 #[test]
+fn un_recluta_no_carga_del_almacen_de_un_pueblo_y_un_miembro_si() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let pueblo = e.pueblo_levantado();
+    let (c0, h0) = e.visita("ana", 1, pueblo);
+    e.ok("admin", Comando::DarSuministro { ejercito: c0, recurso: Cobre, cantidad: 3_000 });
+    e.ok("ana", Comando::DejarEnPueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 2_000 });
+    let rey = e.n.faccion(1).unwrap().rey.unwrap();
+    let dueno = e.n.heroe(rey).unwrap().cuenta.clone();
+    let campamento = 0;
+    let rita = e.ok("rita", Comando::CrearHeroe { cuenta: "rita".into(), campamento, controlador: militar::heroe::Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    e.ok("rita", Comando::SolicitarIngreso { heroe: rita, faccion: 1 });
+    e.ok(&dueno, Comando::ResponderSolicitud { heroe: rey, faccion: 1, solicitante: rita, aceptar: true });
+    let columna = e.ok("rita", Comando::SalirDelCampamento { campamento, heroe: rita, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None }).creadas[0];
+    let destino = e.n.posicion_de_pueblo(pueblo).unwrap();
+    e.ok("rita", Comando::MarcharA { ejercito: columna, destino });
+    let fin = e.n.ejercito(columna).unwrap().plan.fin().unwrap();
+    e.n.avanzar_hasta(fin);
+    let cargar = Comando::CargarDePueblo { heroe: rita, pueblo, recurso: Cobre, cantidad: 1_000 };
+    let p = Peticion::nueva("rita", "recluta", cargar.clone());
+    let r = e.n.aplicar_en(e.n.ahora(), p);
+    assert_eq!(codigo(&r), rechazos::FACCION_RECLUTA);
+    e.ok(&dueno, Comando::AscenderRecluta { heroe: rey, faccion: 1, recluta: rita });
+    e.ok("rita", cargar);
+}
+
+#[test]
 fn cargar_y_dejar_en_un_pueblo_con_fracciones_no_crea_ni_destruye_mercancia() {
     let m = con_mundo!();
     let mut e = montar(m, 7, 2);

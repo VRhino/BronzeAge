@@ -80,6 +80,7 @@ impl ReglasPrestigio {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reglas {
     pub cooldown_ingreso: Instante,
+    pub texto_jugador_maximo: usize,
     pub cooldown_residencia: Instante,
     pub cooldown_capital: Instante,
     pub puerta_por_defecto: Grupos,
@@ -108,6 +109,7 @@ impl Reglas {
             .collect::<Vec<_>>();
         Self {
             cooldown_ingreso: horas(&ciudadania, "cooldownIngresoFaccionHoras"),
+            texto_jugador_maximo: usize::try_from(ciudadania["textoJugadorMaximo"].as_u64().expect("textoJugadorMaximo")).expect("cabe"),
             cooldown_residencia: horas(&ciudadania, "cooldownCambioResidenciaMinutos") / 60,
             cooldown_capital: dias(&bloque("CAPITAL"), "cooldownDias"),
             puerta_por_defecto: Grupos::de(puerta),

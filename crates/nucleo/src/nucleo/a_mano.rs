@@ -202,6 +202,7 @@ impl Nucleo {
                 }
             }
             if saca {
+                self.exigir_miembro(heroe)?;
                 if hn.faccion != Some(duena) {
                     return Err(rechazo(rechazos::ALMACEN_SOLO_CIUDADANOS, "solo los ciudadanos de su Facción sacan del almacén de la plaza".into()));
                 }
@@ -326,6 +327,7 @@ impl Nucleo {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn cargar_caravana(&mut self, t: Instante, p: &Peticion, ejercito: u64, caravana: u64, plaza: u64, recurso: Recurso, cantidad: Mil) -> Result<Vec<u64>, Respuesta> {
         let (i, pedido) = self.caravana_a_la_puerta(t, p, (ejercito, caravana, plaza), cantidad)?;
+        self.exigir_miembro_de_cuenta(p, self.estado.ejercitos[&ejercito].columna.faccion)?;
         let a = &self.estado.asentamientos[&plaza];
         let existencias = a.economia.almacen.cantidad(recurso);
         let libre_columna = self.capacidad_de_carga(ejercito).unwrap_or(0) - total(&self.estado.ejercitos[&ejercito].columna.carga);

@@ -1,4 +1,5 @@
 use crate::estado_comercio::CausaPerdida;
+use comercio::reputacion::Suceso;
 use asentamiento::orden::Agravio;
 use super::bandidos::datos_del_botin;
 use super::contratos::puerta::{duenos_en_pie, Desenlace};
@@ -270,6 +271,7 @@ impl Nucleo {
         match self.estado.relacion(yo, otra) {
             Some(Relacion::Guerra) => Ok(None),
             Some(Relacion::Vasallaje) => Err(rechazo(rechazos::COMBATE_VASALLAJE, "no se ataca a la propia señora ni a la propia vasalla: la vasalla se rebela y la señora la libera".into())),
+            _ if !self.es_miembro(e.columna.lider) => Err(rechazo(rechazos::COMBATE_RECLUTA, "un Recluta no puede dar la orden que empieza una guerra".into())),
             _ if declara_guerra => Ok(Some((yo, otra))),
             rel => {
                 let traicion = if rel == Some(Relacion::Alianza) { " Es una aliada: atacarla es una traición que rompe la alianza y cuesta reputación." } else { "" };
@@ -302,7 +304,12 @@ impl Nucleo {
             return Err(rechazo(rechazos::COMBATE_SIN_HEROE_SANO, m));
         }
         self.exigir_sin_companeros(&Self::participantes_de(e), &Self::participantes_de(o))?;
-        let guerra = self.comprobar_agresion(e, t, o.posicion_en(t), 0, o.columna.faccion, declara_guerra)?;
+        let sin_caravanas = o.caravanas_adjuntas.is_empty() && self.estado.fundacion.de_columna(x).is_none();
+        let sin_guerra = e.columna.faccion.zip(o.columna.faccion).filter(|&(a, b)| sin_caravanas && a != b && self.relacion(a, b).is_none());
+        let guerra = self.comprobar_agresion(e, t, o.posicion_en(t), 0, o.columna.faccion.filter(|_| sin_guerra.is_none()), declara_guerra)?;
+        if let Some((a, _)) = sin_guerra {
+            self.aplicar_reputacion(t, a, Suceso::AtaqueSinGuerra);
+        }
         if self.estado.reglas.batallas_en_unity {
             let ap = self.apertura_de_columna(t, heroe, id, x);
             self.abrir_batalla_de_ataque(t, ap, guerra);

@@ -21,6 +21,9 @@ impl Vista for DesdeLaPuerta<'_> {
     fn cargos(&self, a: u32) -> politica::Cargos {
         self.0.cargos(a)
     }
+    fn gobierna(&self, h: u64, f: u32) -> bool {
+        self.0.gobierna(h, f)
+    }
 }
 
 impl Nucleo {

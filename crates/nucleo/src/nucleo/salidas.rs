@@ -112,6 +112,9 @@ impl Nucleo {
         match lugar {
             Lugar::Asentamiento(a) => {
                 let a = a as u64;
+                if !pedido.is_empty() {
+                    self.exigir_miembro(heroe)?;
+                }
                 if self.es_tomada(a) {
                     if !pedido.is_empty() {
                         return Err(rechazo(rechazos::ORDEN_PLAZA_TOMADA, format!("{} está tomada por los rebeldes: no se saca nada de su almacén", ids::asentamiento(a))));

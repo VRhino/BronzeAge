@@ -174,6 +174,7 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         let (madre, cid) = self.en_el_pueblo_o_a_su_puerta(t, p, heroe, pueblo)?;
         self.solo_el_lider_a_la_puerta(p, heroe, pueblo, cid)?;
+        self.exigir_miembro(heroe)?;
         if cantidad <= 0 {
             return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que cargar una cantidad positiva".into()));
         }

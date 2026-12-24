@@ -153,6 +153,7 @@ fn crear_pedir_responder_nombrar_y_dejar_la_faccion_con_la_sucesion_del_trono() 
     assert_eq!(e.no("ana", Comando::ResponderSolicitud { heroe: ana, faccion: 9, solicitante: bea, aceptar: true }), rechazos::FACCION_NO_EXISTE);
     e.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: 1, solicitante: bea, aceptar: true });
     e.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: 1, solicitante: cai, aceptar: false });
+    e.ok("ana", Comando::AscenderRecluta { heroe: ana, faccion: 1, recluta: bea });
     assert_eq!(e.no("ana", Comando::ResponderSolicitud { heroe: ana, faccion: 1, solicitante: cai, aceptar: true }), rechazos::FACCION_NO_HA_PEDIDO);
     let f = e.faccion(1);
     assert_eq!((f.ciudadanos.clone(), f.solicitudes.clone()), (vec![ana, bea], vec![]));
@@ -392,6 +393,7 @@ fn la_faccion_se_proyecta_con_su_nombre_sigilo_rey_embajador_y_ciudadanos_en_ord
     let s = pb.sigilo.expect("con sigilo");
     assert_eq!(s.emblema_id, e.faccion(f).sigilo.emblema);
     e.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: f, solicitante: bea, aceptar: true });
+    e.ok("ana", Comando::AscenderRecluta { heroe: ana, faccion: f, recluta: bea });
     e.ok("ana", Comando::AsignarEmbajador { heroe: ana, faccion: f, designado: bea });
     let pb = propios::faccion(&e.n, f);
     assert_eq!((pb.embajador_id, pb.ciudadanos_ids, pb.derrotada_por, pb.version), (Some(ids::heroe(bea)), vec![ids::heroe(ana), ids::heroe(bea)], None, e.n.version()));

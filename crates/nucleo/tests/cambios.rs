@@ -223,6 +223,7 @@ fn atacar_sin_guerra_pide_confirmar_con_el_detalle_de_contra_quien() {
     let mut n = nucleo(10, 10);
     let ana = columna(&mut n, "ana", 1, c(5, 5), 350_000);
     let beto = columna(&mut n, "beto", 3, Punto::new(c(5, 5).x + 1_000, c(5, 5).y), 350_000);
+    assert!(n.aplicar_en(0, admin("f", Comando::DarCaravanaFundacion { ejercito: beto.0 })).aceptada());
     let ataque = |guerra| Peticion::nueva("ana", if guerra { "g" } else { "s" }, Comando::Atacar { heroe: ana.1, objetivo: ObjetivoAtaque::Ejercito(beto.0), declara_guerra: guerra });
     let r = n.aplicar_en(0, ataque(false));
     assert!(matches!(&r.resultado, Resultado::Rechazada { codigo: rechazos::GUERRA_CONFIRMAR, detalle: Some(Detalle::Guerra { objetivo: 3, arrastre }), .. } if arrastre.is_empty()), "{r:?}");

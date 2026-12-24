@@ -158,6 +158,7 @@ async fn un_cliente_que_solo_habla_el_contrato_nace_comercia_explora_funda_const
     };
     assert_eq!(faccion(&ana, "FACCION:f-1", "f-1").solicitudes_ids, [h_beto.clone()]);
     ana.aceptada(O::ResponderSolicitud(pb::OrdenResponderSolicitud { faccion_id: "f-1".into(), heroe_id: h_beto.clone(), aceptar: true })).await;
+    ana.aceptada(O::AscenderRecluta(pb::OrdenAscenderRecluta { faccion_id: "f-1".into(), heroe_id: h_beto.clone() })).await;
     beto.al_dia().await;
     assert!(beto.almacen.ambitos.contains_key("FACCION:f-1"), "ciudadano: abre la Facción");
     assert_eq!((suyo(&beto, &h_beto).faccion_id.as_deref(), suyo(&beto, &h_beto).solicitudes_faccion_ids.len()), (Some("f-1"), 0));

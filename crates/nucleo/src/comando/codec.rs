@@ -1271,6 +1271,34 @@ impl Peticion {
                 w.u64(*solicitante);
                 w.bool(*si);
             }
+            Comando::AscenderRecluta { heroe, faccion, recluta } => {
+                w.u8(EXTENDIDO);
+                w.u8(190);
+                w.u64(*heroe);
+                w.u32(*faccion);
+                w.u64(*recluta);
+            }
+            Comando::ExpulsarDeFaccion { heroe, faccion, expulsado } => {
+                w.u8(EXTENDIDO);
+                w.u8(191);
+                w.u64(*heroe);
+                w.u32(*faccion);
+                w.u64(*expulsado);
+            }
+            Comando::FijarPuertaDeFaccion { heroe, faccion, puerta } => {
+                w.u8(EXTENDIDO);
+                w.u8(192);
+                w.u64(*heroe);
+                w.u32(*faccion);
+                w.u8(crate::codec_politica::admision_a_u8(*puerta));
+            }
+            Comando::FijarBuscaDeFaccion { heroe, faccion, texto } => {
+                w.u8(EXTENDIDO);
+                w.u8(193);
+                w.u64(*heroe);
+                w.u32(*faccion);
+                w.texto(texto);
+            }
             Comando::SalirDelGrupo { heroe } => {
                 w.u8(EXTENDIDO);
                 w.u8(70);
@@ -2170,6 +2198,10 @@ impl Peticion {
                 102 => Comando::AjustarHora { desfase: r.i64()? },
                 103 => Comando::AmpliarAlmacenDeCerco { heroe: r.u64()?, cerco: r.u64()? },
                 130 => Comando::ComerciarACambio { ejercito: r.u64()?, venta: r.u64()?, compra: r.u64()?, cantidad: r.i64()? },
+                190 => Comando::AscenderRecluta { heroe: r.u64()?, faccion: r.u32()?, recluta: r.u64()? },
+                191 => Comando::ExpulsarDeFaccion { heroe: r.u64()?, faccion: r.u32()?, expulsado: r.u64()? },
+                192 => Comando::FijarPuertaDeFaccion { heroe: r.u64()?, faccion: r.u32()?, puerta: crate::codec_politica::admision_de_u8(r.u8()?)? },
+                193 => Comando::FijarBuscaDeFaccion { heroe: r.u64()?, faccion: r.u32()?, texto: r.texto()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),

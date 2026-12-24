@@ -1373,6 +1373,10 @@ impl Nucleo {
             | Comando::CancelarSolicitud { .. }
             | Comando::ResponderSolicitud { .. }
             | Comando::DejarFaccion { .. }
+            | Comando::AscenderRecluta { .. }
+            | Comando::ExpulsarDeFaccion { .. }
+            | Comando::FijarPuertaDeFaccion { .. }
+            | Comando::FijarBuscaDeFaccion { .. }
             | Comando::AsignarRey { .. }
             | Comando::AsignarEmbajador { .. }
             | Comando::CambiarResidencia { .. }
