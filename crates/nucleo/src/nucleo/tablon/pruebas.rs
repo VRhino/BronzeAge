@@ -23,7 +23,7 @@ impl Esc {
         r.creadas.first().copied().unwrap_or(0)
     }
 
-    fn aceptado(&mut self, objetivo: ObjetivoEncargo) -> u64 {
+    pub fn aceptado(&mut self, objetivo: ObjetivoEncargo) -> u64 {
         let (plaza, ana, t) = (self.plaza, self.ana, self.n.ahora());
         let e = EncargoDeTablon { dueno: DuenoEncargo::Ciudad(plaza), objetivo, cantidad: 1, puestos: 1, hasta: t + HORA, paga: Paga::default(), texto: String::new(), autor: 0, cargo: 0, faccion: 1, pagadora: plaza, obra: false, cerrado: false, aceptaciones: [(ana, Aceptacion::default())].into() };
         self.n.publicar_encargo(t, e)
@@ -165,4 +165,19 @@ fn lo_que_deja_de_valer_se_cierra_al_tocar_solo_lo_suyo() {
     e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.pueblos.clear();
     cambia(&mut e, Clase::Pueblo, 900);
     assert_eq!(vivos(&e), [false, false, false]);
+}
+
+#[test]
+fn a_medianoche_se_toca_la_ciudad_que_gasto_cupo_para_que_fuera_no_se_quede_en_el_de_ayer() {
+    let dia = crate::estado::DIA;
+    for (gasto, hasta) in [(Cupo { heroe: 3, ..Default::default() }, dia), (Cupo { planos_2: 1, ..Default::default() }, 7 * dia)] {
+        let Some(mut e) = montar() else { return };
+        let (plaza, t) = (e.plaza, e.n.ahora());
+        e.n.estado.encargos.cupos.insert(plaza, gasto);
+        e.n.cerrar_version(t, true);
+        e.n.avanzar_hasta(hasta - 1);
+        let v = e.n.version();
+        e.n.avanzar_hasta(hasta);
+        assert!(e.n.cambios_desde(v).expect("registro").any(|c| c.tocados.de(Clase::Asentamiento).contains(&plaza)), "{gasto:?}");
+    }
 }

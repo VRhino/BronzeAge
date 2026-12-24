@@ -280,12 +280,14 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.multiplicador_recaudacion = pob.factor_recaudacion(alim, eco.politica_alimentaria);
     p.reserva_manual = Some(cantidades(TODOS.iter().copied().zip(eco.reserva_manual).filter(|&(_, v)| v != 0)));
     p.misiones = super::propios::misiones(n, crate::misiones::Dueno::Asentamiento(id));
-    p.encargos = Some(super::propios::tablon(n, crate::estado_encargos::DuenoEncargo::Ciudad(id)));
+    let fondo = u64::try_from(a.forja.fondo).unwrap_or(0);
+    p.encargos = Some(pb::TablonDeEncargos { fondo, ..super::propios::tablon(n, crate::estado_encargos::DuenoEncargo::Ciudad(id)) });
     if n.tiene_taberna_activa(id) {
         p.mercenarios_region = super::mercenarios::tablon_de(n, &n.campamentos_de_la_region(id));
     }
     p.contratos = super::mercenarios::contratos_de(n, id);
     p.participacion = n.participacion_en(id).map_or_else(Default::default, |m| m.iter().map(|(&h, &puntos)| (ids::heroe(h), puntos)).collect());
+    p.destacados_de_la_semana = n.estado().actividad.destacados.get(&id).into_iter().flatten().map(|&(h, puntos)| pb::DestacadoDeLaSemana { heroe_id: ids::heroe(h), puntos }).collect();
     Some(p)
 }
 

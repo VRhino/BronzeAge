@@ -22,6 +22,14 @@ impl Reglas {
     }
 }
 
+#[derive(Clone, Copy)]
+pub(crate) enum Origen {
+    Encargo,
+    Batalla,
+    Guarnicion,
+    SinHeroe,
+}
+
 pub type EstadoParticipacion = BTreeMap<u64, BTreeMap<u64, u64>>;
 
 pub(crate) fn escribir(w: &mut Escritor, e: &EstadoParticipacion) {
@@ -62,6 +70,8 @@ pub struct Actividad {
     pub sin_heroe: BTreeMap<u64, (i64, u64)>,
     pub semana: EstadoParticipacion,
     pub cita: bool,
+    pub destacados: BTreeMap<u64, Vec<(u64, u64)>>,
+    pub origenes: BTreeMap<u64, [u64; 4]>,
 }
 
 pub(crate) fn escribir_actividad(w: &mut Escritor, a: &Actividad) {
@@ -85,6 +95,20 @@ pub(crate) fn escribir_actividad(w: &mut Escritor, a: &Actividad) {
     }
     escribir(w, &a.semana);
     w.bool(a.cita);
+    w.u64(a.destacados.len() as u64);
+    for (plaza, tres) in &a.destacados {
+        w.u64(*plaza);
+        w.u64(tres.len() as u64);
+        for (h, p) in tres {
+            w.u64(*h);
+            w.u64(*p);
+        }
+    }
+    w.u64(a.origenes.len() as u64);
+    for (h, partes) in &a.origenes {
+        w.u64(*h);
+        partes.iter().for_each(|&n| w.u64(n));
+    }
 }
 
 pub(crate) fn leer_actividad(r: &mut Lector) -> Result<Actividad, ErrorFormato> {
@@ -104,6 +128,18 @@ pub(crate) fn leer_actividad(r: &mut Lector) -> Result<Actividad, ErrorFormato> 
     }
     a.semana = leer(r)?;
     a.cita = r.bool()?;
+    for _ in 0..r.cuenta()? {
+        let plaza = r.u64()?;
+        let mut tres = Vec::new();
+        for _ in 0..r.cuenta()? {
+            tres.push((r.u64()?, r.u64()?));
+        }
+        a.destacados.insert(plaza, tres);
+    }
+    for _ in 0..r.cuenta()? {
+        let h = r.u64()?;
+        a.origenes.insert(h, [r.u64()?, r.u64()?, r.u64()?, r.u64()?]);
+    }
     Ok(a)
 }
 
@@ -123,7 +159,7 @@ mod pruebas {
         r.fin().unwrap();
 
         let guardia = Guardia { desde: 9, ritmo: [(3, 500_000)].into(), acumulado: [(4, 77)].into() };
-        let a = Actividad { guardias: [(7, guardia)].into(), sin_heroe: [(7, (2, 10))].into(), semana: e, cita: true };
+        let a = Actividad { guardias: [(7, guardia)].into(), sin_heroe: [(7, (2, 10))].into(), semana: e, cita: true, destacados: [(3, vec![(7, 10)])].into(), origenes: [(7, [1, 2, 3, 4])].into() };
         let mut w = Escritor(Vec::new());
         escribir_actividad(&mut w, &a);
         let bytes = w.0;

@@ -52,6 +52,7 @@ cambio_parcial!(Asentamiento, siempre: [version, version_interior], campos: [
     flota_ids,
     misiones,
     participacion,
+    destacados_de_la_semana,
     encargos,
     almacen_cerrado_a_ciudadanos,
     mercenarios_region,

@@ -358,11 +358,16 @@ async fn entre_dos_fronteras_previstas_hay_un_minimo_y_la_pendiente_nueva_sustit
     }
     ana.enviar(pedir(20_000)).await;
     assert_eq!(prevista(&mut ana).await, 20_000);
-    let primera = std::time::Instant::now();
+    let mut antes = std::time::Instant::now();
     ana.enviar(pedir(30_000)).await;
     ana.enviar(pedir(40_000)).await;
-    assert_eq!(prevista(&mut ana).await, 40_000, "la de 30.000 se sustituyó");
-    assert!(primera.elapsed() >= std::time::Duration::from_millis(200), "no antes del mínimo");
+    let mut llegadas = vec![];
+    while llegadas.last() != Some(&40_000) {
+        llegadas.push(prevista(&mut ana).await);
+        assert!(antes.elapsed() >= std::time::Duration::from_millis(200), "no antes del mínimo");
+        antes = std::time::Instant::now();
+    }
+    assert!(llegadas == [40_000] || llegadas == [30_000, 40_000], "la de 30.000 se sustituyó o, si el mínimo ya había pasado al llegar, se contestó sola: {llegadas:?}");
     silencio(&mut ana).await;
     w.parar().await;
 }

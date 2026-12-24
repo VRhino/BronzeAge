@@ -189,6 +189,8 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     let sacado = n.estado().encargos.sacado.iter().filter(|(k, v)| k.0 == h.heroe.id && v.1 > n.ahora());
     pb::Heroe {
         medallas_de_encargos_hoy: n.dia_de_heroe(h.heroe.id, n.ahora()).medallas,
+        encargos_con_participacion_hoy: n.dia_de_heroe(h.heroe.id, n.ahora()).con_participacion,
+        semana: Some(semana(n, h.heroe.id)),
         sacado_de_ciudades: sacado.map(|(&(_, ciudad, r), &(cantidad, hasta_ms))| pb::SacadoDeCiudad { ciudad_id: ids::asentamiento(ciudad), recurso: r.nombre().to_owned(), cantidad, hasta_ms }).collect(),
         id: ids::heroe(h.heroe.id),
         version: n.version_de(Clase::Heroe, h.heroe.id),
@@ -392,9 +394,23 @@ fn encargo_de_tablon(id: u64, e: &EncargoDeTablon) -> pb::EncargoDeTablon {
     }
 }
 
+fn semana(n: &Nucleo, heroe: u64) -> pb::SemanaDeHeroe {
+    let a = &n.estado().actividad;
+    let [encargos, batallas, guarnicion, sin_heroe] = a.origenes.get(&heroe).copied().unwrap_or_default();
+    let dia = n.ahora().div_euclid(crate::estado::DIA);
+    let sin_heroe_hoy = a.sin_heroe.get(&heroe).filter(|x| x.0 == dia).map_or(0, |x| x.1);
+    pb::SemanaDeHeroe { encargos, batallas, guarnicion, sin_heroe, sin_heroe_hoy, guarnicion_al_dia: n.guarnicion_al_dia(heroe) }
+}
+
 pub(crate) fn tablon(n: &Nucleo, d: DuenoEncargo) -> pb::TablonDeEncargos {
     let encargos = n.estado().encargos.encargos.iter().filter(|(_, e)| e.dueno == d).map(|(&id, e)| encargo_de_tablon(id, e)).collect();
     let mut t = pb::TablonDeEncargos { encargos, abiertos_maximo: u32::try_from(n.tope_de_abiertos(d)).unwrap_or(u32::MAX), ..Default::default() };
+    let pagadora = match d {
+        DuenoEncargo::Ciudad(x) => Some(x),
+        DuenoEncargo::Faccion(f) => n.capital_de(f),
+        DuenoEncargo::Cerco(_) => None,
+    };
+    t.fondo = pagadora.map_or(0, |p| n.fondo_publicado(p));
     if let DuenoEncargo::Ciudad(plaza) = d {
         let [medallas_heroe, medallas_unidad, planos_2, planos_3] = n.cupo_restante(plaza, n.ahora());
         t.cupo = Some(pb::CupoDeEncargos { medallas_heroe, medallas_unidad, planos_2, planos_3 });
@@ -1521,6 +1537,7 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         tesoro_sin_saqueo_hasta_ms: i.tesoro_sin_saqueo_hasta_ms,
         fiesta: i.fiesta,
         fiesta_descanso_hasta_ms: i.fiesta_descanso_hasta_ms,
+        encargos: i.encargos.map(|t| pb::TablonDeEncargos { borradores: vec![], fondo: n.fondo_publicado(id), ..t }),
         ..ficha
     }
 }

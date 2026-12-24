@@ -55,6 +55,8 @@ La participación **se acumula para siempre**: no caduca ni se reinicia. Se suma
   "guarnicionAutomaticaMinutos": 240,
   "participacion": 10,
   "experienciaFaccion": 2,
+  "encargosConParticipacionPorDia": 5,
+  "encargosConExperienciaPorDia": 7,
   "medallasHeroePorDia": 5,
   "planosIIIDesdeEra": 3,
   "cupoPorNivel": [[10, 10, 2, 0], [20, 20, 4, 0], [30, 30, 6, 1], [40, 40, 8, 2], [50, 50, 10, 3]],

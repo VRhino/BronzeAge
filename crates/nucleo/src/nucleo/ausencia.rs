@@ -296,7 +296,7 @@ mod pruebas {
         n.avanzar_hasta(t0 + 10 * DIA);
         assert_eq!((nivel(&n, a), nivel(&n, b)), (None, Some(2)), "la de nivel 1 cae ese día");
         let ruina = &hechos(&n, "asentamiento.ruinas")[0];
-        assert_eq!(ruina.valores, vec![("motivo", Dato::Texto("abandonada".into()))]);
+        assert_eq!(ruina.valores, vec![("motivo", Dato::Texto("abandonada".into())), ("nombre", Dato::Texto("Asdod".into()))]);
         assert!(!n.en_zona(b, lejos), "abandonada, se queda en su núcleo");
         assert!(n.ojos_de(&n.estado.asentamientos[&b]).next().is_none(), "y no ve");
         assert_eq!(a_los_ojos_de_un_rival(&n, b), (Some(t0 + 10 * DIA), Some(t0 + 11 * DIA), 0));
@@ -398,7 +398,7 @@ mod pruebas {
         assert!(nivel(&n, a).is_some());
         n.avanzar_hasta(t0 + 7 * DIA);
         assert_eq!((nivel(&n, a).is_some(), nivel(&n, b).is_some()), (false, true));
-        assert_eq!(hechos(&n, "asentamiento.ruinas")[0].valores, vec![("motivo", Dato::Texto("tomada".into()))]);
+        assert_eq!(hechos(&n, "asentamiento.ruinas")[0].valores, vec![("motivo", Dato::Texto("tomada".into())), ("nombre", Dato::Texto("Asdod".into()))]);
     }
 
     #[test]

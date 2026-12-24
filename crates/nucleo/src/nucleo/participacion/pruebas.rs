@@ -1,4 +1,5 @@
 use super::*;
+use crate::participacion::Origen;
 use crate::nucleo::tablon::pruebas::{montar, Esc};
 use crate::Comando;
 use asentamiento::avanzadas::{Avanzada, Estado, Etapa};
@@ -111,23 +112,79 @@ fn dejar_en_un_pueblo_o_en_el_almacen_material_que_nadie_pidio_no_da_nada() {
 }
 
 #[test]
-fn cada_semana_la_cronica_destaca_a_las_tres_personas_que_mas_aportaron() {
+fn cada_semana_solo_su_faccion_oye_y_ve_a_las_tres_personas_que_mas_aportaron() {
     let Some(mut e) = montar() else { return };
     let plaza = e.plaza;
     let heroes: Vec<u64> = ["b", "c", "d", "f"].iter().map(|c| e.ok(c, Comando::CrearHeroe { cuenta: (*c).into(), campamento: 0, controlador: militar::heroe::Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() })).collect();
     for (&h, n) in heroes.iter().zip([5, 20, 10, 15]) {
-        e.n.sumar_participacion(plaza, &[h], n);
+        e.n.sumar_participacion(Origen::Batalla, plaza, &[h], n);
     }
     let t = e.n.ahora();
     e.n.cerrar_version(t, true);
-    let cantadas = |e: &Esc| e.n.registro.iter().flat_map(|c| &c.eventos).filter(|x| x.codigo == "cronica.entrada" && x.valores.contains(&("tipo", Dato::Texto("participacion.semana".into())))).cloned().collect::<Vec<_>>();
+    let hechos = |e: &Esc, codigo: &str| e.n.registro.iter().flat_map(|c| &c.eventos).filter(|x| x.codigo == codigo).cloned().collect::<Vec<_>>();
+    let tres = |e: &Esc| crate::proyeccion::interior::asentamiento(&e.n, plaza).unwrap().destacados_de_la_semana.into_iter().map(|d| (d.heroe_id, d.puntos)).collect::<Vec<_>>();
     e.n.avanzar_hasta(7 * DIA - 1);
-    assert!(cantadas(&e).is_empty());
+    assert!(hechos(&e, "participacion.semana").is_empty() && tres(&e).is_empty());
     e.n.avanzar_hasta(7 * DIA);
-    let cronica = cantadas(&e);
-    assert_eq!(cronica.len(), 1);
-    let tres = [heroes[1], heroes[3], heroes[2]].map(|h| Dato::Texto(ids::heroe(h))).to_vec();
-    assert!(cronica[0].valores.contains(&("heroeIds", Dato::Lista(tres))), "{:?}", cronica[0]);
+    let semana = hechos(&e, "participacion.semana");
+    assert_eq!(semana.len(), 1);
+    assert_eq!((&semana[0].facciones[..], semana[0].publico, semana[0].asentamientos.len(), semana[0].heroes.len()), (&[1][..], false, 0, 0), "ni la crónica ni un forastero que esté dentro");
+    assert!(hechos(&e, "cronica.entrada").iter().all(|x| !x.valores.contains(&("tipo", Dato::Texto("participacion.semana".into())))));
+    let esperados = [(heroes[1], 20), (heroes[3], 15), (heroes[2], 10)].map(|(h, p)| (ids::heroe(h), p)).to_vec();
+    assert_eq!(tres(&e), esperados);
+    let foto = e.n.estado.serializar();
+    assert_eq!(crate::Estado::deserializar(&foto, &e.n.estado.reglas, &e.n.estado.mundo_hash).unwrap().actividad, e.n.estado.actividad);
+    e.n.sumar_participacion(Origen::Batalla, plaza, &[heroes[0]], 7);
+    e.n.cerrar_version(7 * DIA, false);
     e.n.avanzar_hasta(14 * DIA);
-    assert_eq!(cantadas(&e).len(), 1, "una semana sin aportes no canta nada");
+    assert_eq!(tres(&e), [(ids::heroe(heroes[0]), 7)], "se reemplaza cada semana");
+    e.n.avanzar_hasta(21 * DIA);
+    assert!(tres(&e).is_empty(), "una semana sin aportes la vacía");
+    e.n.sumar_participacion(Origen::Batalla, plaza, &[heroes[0]], 7);
+    e.n.cerrar_version(21 * DIA, false);
+    e.n.avanzar_hasta(28 * DIA);
+    assert!(e.n.estado.actividad.destacados.contains_key(&plaza));
+    e.n.arruinar(28 * DIA, plaza, crate::nucleo::construccion::MotivoRuina::Abandonada, None);
+    assert!(e.n.estado.actividad.destacados.is_empty());
+}
+
+#[test]
+fn una_escuadra_de_guarnicion_cuenta_segun_sus_soldados() {
+    for (soldados, sale) in [(1, 0), (13, 2)] {
+        let Some((mut e, s)) = guarnecida(Tropa::MiliciaLanceros) else { return };
+        let ana = e.ana;
+        e.n.heroe_mut(ana).heroe.escuadra_mut(s).unwrap().cantidad = soldados;
+        poner(&mut e, s, Contenedor::Avanzada(ATALAYA));
+        hasta(&mut e, DIA);
+        assert_eq!(puntos(&e), sale, "{soldados} soldados de 25");
+    }
+}
+
+#[test]
+fn la_semana_del_heroe_dice_lo_que_ha_sumado_por_origen_y_solo_a_el() {
+    let Some((mut e, s)) = guarnecida(Tropa::MiliciaLanceros) else { return };
+    let (plaza, ana) = (e.plaza, e.ana);
+    poner(&mut e, s, Contenedor::Avanzada(ATALAYA));
+    let t = e.n.ahora();
+    e.aceptado(crate::estado_encargos::ObjetivoEncargo::Material { recurso: asentamiento::Recurso::Madera, sitio: crate::memoria::Sitio::Plaza(plaza) });
+    e.n.entregar_a_encargos(t, ana, crate::memoria::Sitio::Plaza(plaza), asentamiento::Recurso::Madera, base::UNIDAD);
+    e.n.participacion_de_batalla(&[plaza], &[ana], &[ana]);
+    e.n.participacion_sin_heroe(t, plaza, &[ana], &[]);
+    e.n.cerrar_version(t, false);
+    let semana = |e: &Esc| crate::proyeccion::propios::heroe(&e.n, e.n.heroe(ana).unwrap()).semana.expect("su semana");
+    let hoy = semana(&e);
+    assert_eq!((hoy.encargos, hoy.batallas, hoy.guarnicion, hoy.sin_heroe, hoy.sin_heroe_hoy, hoy.guarnicion_al_dia), (10, 10, 0, 5, 5, 5_000));
+    let v = e.n.version();
+    hasta(&mut e, DIA);
+    let manana = semana(&e);
+    assert!(manana.guarnicion > 0 && manana.sin_heroe_hoy == 0, "{manana:?}");
+    assert_eq!(manana.encargos + manana.batallas + manana.guarnicion + manana.sin_heroe, puntos(&e), "los cuatro suman lo ganado");
+    assert!(e.n.cambios_desde(v).expect("registro").any(|c| c.en == DIA && c.tocados.de(Clase::Heroe).contains(&ana)), "a medianoche se le manda");
+    assert_eq!(crate::proyeccion::audiencia::de(&e.n.estado, Clase::Heroe, ana), [crate::proyeccion::ambito::Ambito::Heroe(ana)]);
+    let foto = e.n.estado.serializar();
+    assert_eq!(crate::Estado::deserializar(&foto, &e.n.estado.reglas, &e.n.estado.mundo_hash).unwrap().actividad, e.n.estado.actividad);
+    poner(&mut e, s, Contenedor::Campamento);
+    hasta(&mut e, 7 * DIA);
+    let nueva = semana(&e);
+    assert_eq!((nueva.encargos, nueva.batallas, nueva.guarnicion, nueva.sin_heroe, nueva.guarnicion_al_dia), (0, 0, 0, 0, 0));
 }

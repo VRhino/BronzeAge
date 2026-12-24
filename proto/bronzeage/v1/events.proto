@@ -107,6 +107,8 @@ message PlazaEnRuinas {
   repeated string recursos_faltantes = 2;  // solo con `motivo` = mantenimiento
   string motivo = 3;                       // mantenimiento | arrasada | abandonada | tomada
   optional string ganador_faccion_id = 4;  // la Facción que la derribó, si la hubo
+  string nombre = 5;                       // la ciudad ya no existe cuando llega el hecho
+  string faccion_id = 6;                   // la dueña que la pierde
 }
 
 message AsedioResistido {

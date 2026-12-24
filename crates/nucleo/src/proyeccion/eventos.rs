@@ -233,7 +233,7 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
         ("asentamiento.ruinas", _) => {
             let faltantes = dato("faltantes").unwrap_or(0);
             let recursos_faltantes = RECURSOS.iter().filter(|r| faltantes & (1 << crate::codec_economia::recurso_a_u8(**r)) != 0).map(|r| r.nombre().to_owned()).collect();
-            Tipado::PlazaEnRuinas(pb::PlazaEnRuinas { asentamiento_id: plaza_id(), recursos_faltantes, motivo: texto_de(ev, "motivo")?, ganador_faccion_id: faccion("por") })
+            Tipado::PlazaEnRuinas(pb::PlazaEnRuinas { asentamiento_id: plaza_id(), recursos_faltantes, motivo: texto_de(ev, "motivo")?, ganador_faccion_id: faccion("por"), nombre: texto_de(ev, "nombre")?, faccion_id: faccion("faccion")? })
         }
         ("combate.asedio_resistido", _) => Tipado::AsedioResistido(pb::AsedioResistido { asentamiento_id: plaza_id(), atacante_faccion_id: faccion("faccionAtacante") }),
         ("columna.union_pedida", _) => Tipado::UnionPedida(pb::UnionPedida { destino_id: columna(), destino_es_convocatoria: false, solicitante_id: heroe("heroe"), expira_en_ms: dato("expiraEn")? }),

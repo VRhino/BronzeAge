@@ -146,6 +146,7 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoEncargos) {
         w.i64(d.dia);
         w.u32(d.medallas);
         w.bool(d.cumplido);
+        w.u32(d.con_participacion);
     }
     w.u64(e.sin_ninguno.len() as u64);
     for (&plaza, &desde) in &e.sin_ninguno {
@@ -169,6 +170,18 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoEncargos) {
             w.u64(id);
         }
         w.opt_i64(f.asalto);
+    }
+    w.u64(e.experiencia.len() as u64);
+    for (&(de_faccion, id), &(dia, n)) in &e.experiencia {
+        w.bool(de_faccion);
+        w.u64(id);
+        w.i64(dia);
+        w.u32(n);
+    }
+    w.u64(e.fondos.len() as u64);
+    for (&plaza, &fondo) in &e.fondos {
+        w.u64(plaza);
+        w.i64(fondo);
     }
 }
 
@@ -227,7 +240,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoEncargos, ErrorFormato> {
     }
     for _ in 0..r.cuenta()? {
         let heroe = r.u64()?;
-        e.dias.insert(heroe, DiaDeHeroe { dia: r.i64()?, medallas: r.u32()?, cumplido: r.bool()? });
+        e.dias.insert(heroe, DiaDeHeroe { dia: r.i64()?, medallas: r.u32()?, cumplido: r.bool()?, con_participacion: r.u32()? });
     }
     for _ in 0..r.cuenta()? {
         e.sin_ninguno.insert(r.u64()?, r.i64()?);
@@ -248,6 +261,12 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoEncargos, ErrorFormato> {
         }
         f.asalto = r.opt_i64()?;
         e.cercos.insert(clave, f);
+    }
+    for _ in 0..r.cuenta()? {
+        e.experiencia.insert((r.bool()?, r.u64()?), (r.i64()?, r.u32()?));
+    }
+    for _ in 0..r.cuenta()? {
+        e.fondos.insert(r.u64()?, r.i64()?);
     }
     Ok(e)
 }

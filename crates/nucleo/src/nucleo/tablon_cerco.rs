@@ -51,7 +51,7 @@ impl Nucleo {
         let fila = self.fila_de_cerco(cerco, defensor, heroe);
         fila.puntos += puntos;
         if let Some(Residencia::Asentamiento(a)) = self.heroe(heroe).and_then(|h| h.heroe.residencia) {
-            self.sumar_participacion(u64::from(a), &[heroe], puntos);
+            self.sumar_participacion(crate::participacion::Origen::Encargo, u64::from(a), &[heroe], puntos);
         }
         let datos = vec![("cerco", cerco as i64), ("plaza", plaza as i64), ("heroe", heroe as i64), ("puntos", puntos as i64)];
         let valores = vec![("tarea", Dato::Texto(TAREAS_DE_CERCO[tarea].into()))];
@@ -273,9 +273,6 @@ impl Nucleo {
     pub(super) fn ayuda_de_asalto(&mut self, t: Instante, cerco: u64) {
         let Some(c) = self.cerco(cerco) else { return };
         let Some(en) = c.cita.map(|x| x.en) else { return };
-        if !self.defensa_de_plaza(c.plaza, t).tropa.escuadras.iter().any(|s| s.con_soldados()) {
-            return;
-        }
         let dentro = [(false, self.dentro_de(Ubicacion::Cerco(cerco))), (true, self.dentro_de(Ubicacion::Asentamiento(id32(c.plaza))))];
         for (defensor, heroes) in dentro {
             for heroe in heroes {

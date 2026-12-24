@@ -282,6 +282,30 @@ fn trigo(e: &Esc, cerco: u64) -> i64 {
 }
 
 #[test]
+fn la_guarnicion_del_campamento_que_pelea_una_salida_sin_su_heroe_le_da_cinco() {
+    let m = con_mundo!();
+    for en_unity in [false, true] {
+        let mut e = montar(m);
+        e.n.estado.reglas.batallas_en_unity = en_unity;
+        muralla(&mut e, 2, 60, &[0]);
+        let cerco = cerco_abastecido(&mut e);
+        let (lider, plaza) = (e.lider, e.plaza);
+        guarnicion(&mut e, cerco, 25);
+        let h = &mut e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe;
+        h.residencia = Some(militar::heroe::Residencia::Asentamiento(u32::try_from(plaza).unwrap()));
+        h.presencia.ubicacion = Ubicacion::Mercenarios(0);
+        let heroe = sitiador(&mut e, cerco);
+        let r = salida(&mut e, heroe, cerco);
+        assert!(r.aceptada(), "{r:?}");
+        if en_unity {
+            let id = e.n.batallas().next().expect("la guarnición pelea").id;
+            jugar(&mut e, id, Lado::Defensor);
+        }
+        assert_eq!(e.n.participacion_en(plaza).and_then(|x| x.get(&lider)).copied(), Some(5), "unity {en_unity}");
+    }
+}
+
+#[test]
 fn una_salida_ganada_se_lleva_el_treinta_por_ciento_y_no_se_repite_en_un_dia() {
     let m = con_mundo!();
     let mut e = montar(m);

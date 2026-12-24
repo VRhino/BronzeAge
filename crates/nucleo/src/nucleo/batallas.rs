@@ -1552,6 +1552,7 @@ impl Nucleo {
         let tropa_defensora: Vec<u64> = b.ticket.defensor.sin_heroe.iter().filter_map(|e| e.dueno).collect();
         let plaza_defendida = match b.ticket.contexto {
             Contexto::Avanzada { avanzada, .. } => self.avanzada(avanzada).and_then(|(madre, _)| madre),
+            Contexto::Levantamiento { asentamiento, .. } => Some(u64::from(asentamiento)),
             _ => defendidas.first().copied(),
         };
         let presas = if res.ganador == Lado::Atacante && !res.empate { self.presas_de_cerco(t, &atacados) } else { vec![] };
@@ -1561,9 +1562,12 @@ impl Nucleo {
         self.consecuencias_de_batalla(t, &b, &res, &efectos.carros);
         if !solo_xp {
             self.participacion_de_batalla(&defendidas, &defendieron, &ganadores);
-            if let Some(plaza) = plaza_defendida {
-                self.participacion_sin_heroe(t, plaza, &tropa_defensora, &defendieron);
-            }
+        }
+        if let Some(plaza) = plaza_defendida {
+            self.participacion_sin_heroe(t, plaza, &tropa_defensora, &defendieron);
+        }
+        if matches!(b.ticket.contexto, Contexto::Cerco { .. }) {
+            self.participacion_sin_heroe_en_su_casa(t, &tropa_defensora, &defendieron);
         }
         let atacantes: Vec<u64> = self.participantes_del_lado(&b, Lado::Atacante).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
         let mut defensores = defendieron.clone();

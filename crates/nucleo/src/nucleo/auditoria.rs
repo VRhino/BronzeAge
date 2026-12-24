@@ -40,9 +40,9 @@ impl Nucleo {
             (a.faccion, a.radio, zona, a.nivel(), a.nivel_actual(), (a.protegida_hasta, a.conquistada_hasta), a.ocupada_hasta, &a.puerta, a.cargos, &a.fundadores, (a.permite_reabastecer_aliados, a.almacen_cerrado_a_ciudadanos, a.reclutamiento_cerrado_a_ciudadanos, &a.forja, a.estilo), e.comercio.ultima_caravana.get(&a.id)),
             (edificios, &eco.recintos, (&eco.decisiones, eco.via_rapida), eco.ascenso, &eco.recetas_pausadas, &eco.consumo_pausado, (eco.politica_alimentaria, eco.politica_alimentaria_cambiada_en), eco.auto_pausada, eco.reserva_manual),
             (residentes, presentes, guarnicion, flota, aparcadas, pueblos, avanzadas, self.batalla_sobre(militar::presencia::Ubicacion::Asentamiento(a.id as u32)).map(|b| b.id)),
-            e.participacion.get(&a.id),
+            (e.participacion.get(&a.id), e.actividad.destacados.get(&a.id)),
             e.cercos.plazas.get(&a.id).map(|p| (&p.brechas, p.descanso)),
-            (e.encargos.encargos.iter().filter(|(_, x)| x.dueno == DuenoEncargo::Ciudad(a.id)).collect::<Vec<_>>(), e.encargos.cupos.get(&a.id)),
+            (e.encargos.encargos.iter().filter(|(_, x)| x.dueno == DuenoEncargo::Ciudad(a.id)).collect::<Vec<_>>(), e.encargos.cupos.get(&a.id), e.encargos.fondos.get(&a.id)),
         ))
     }
 

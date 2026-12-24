@@ -88,6 +88,10 @@ impl Cupo {
         }
         self
     }
+
+    pub(crate) fn gastado(&self, dia: i64) -> bool {
+        (self.dia == dia && (self.heroe, self.unidad) != (0, 0)) || (self.semana == dia.div_euclid(7) && (self.planos_2, self.planos_3) != (0, 0))
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -95,6 +99,7 @@ pub struct DiaDeHeroe {
     pub dia: i64,
     pub medallas: u32,
     pub cumplido: bool,
+    pub con_participacion: u32,
 }
 
 pub const ABASTECER: usize = 0;
@@ -125,6 +130,8 @@ pub struct EstadoEncargos {
     pub sin_ninguno: BTreeMap<u64, Instante>,
     pub prometido: BTreeMap<u64, Cupo>,
     pub cercos: BTreeMap<(u64, bool, u64), FilaDeCerco>,
+    pub experiencia: BTreeMap<(bool, u64), (i64, u32)>,
+    pub fondos: BTreeMap<u64, i64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -139,6 +146,8 @@ pub struct Reglas {
     pub guarnicion_automatica: i64,
     pub participacion: u64,
     pub experiencia: Mil,
+    pub encargos_con_participacion_por_dia: u32,
+    pub encargos_con_experiencia_por_dia: u32,
     pub medallas_heroe_por_dia: u32,
     pub planos_3_desde_era: u32,
     pub cupo_por_nivel: Vec<[u32; 4]>,
@@ -180,6 +189,8 @@ impl Reglas {
             guarnicion_automatica: ms("guarnicionAutomaticaMinutos", 1),
             participacion: n("participacion"),
             experiencia: ms("experienciaFaccion", base::UNIDAD),
+            encargos_con_participacion_por_dia: n32("encargosConParticipacionPorDia"),
+            encargos_con_experiencia_por_dia: n32("encargosConExperienciaPorDia"),
             medallas_heroe_por_dia: n32("medallasHeroePorDia"),
             planos_3_desde_era: n32("planosIIIDesdeEra"),
             cupo_por_nivel: v["cupoPorNivel"].as_array().filter(|a| !a.is_empty()).expect("ENCARGOS.cupoPorNivel").iter().map(fila).collect(),

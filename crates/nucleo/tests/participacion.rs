@@ -159,13 +159,13 @@ fn la_conquista_con_combate_da_la_defensa_a_quien_cae_y_la_batalla_ganada_al_ata
 }
 
 #[test]
-fn una_plaza_que_cae_sin_combate_no_da_nada() {
+fn una_plaza_que_cae_sin_combate_solo_da_el_acudir_al_asalto() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let (a, b) = dos_plazas(&mut x, m);
-    asediar(&mut x, b, &[Tropa::EspadachinesBronce], Some(a));
+    let ana = asediar(&mut x, b, &[Tropa::EspadachinesBronce], Some(a));
     assert_eq!(x.n.estado().asentamientos[&b].faccion, 1, "la plaza cae");
-    assert!(x.n.estado().participacion.is_empty(), "{:?}", x.n.estado().participacion);
+    assert_eq!(x.n.estado().participacion, BTreeMap::from([(a, BTreeMap::from([(ana, 20)]))]));
 }
 
 #[test]

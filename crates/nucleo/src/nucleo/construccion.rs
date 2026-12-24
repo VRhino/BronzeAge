@@ -506,9 +506,9 @@ impl Nucleo {
             MotivoRuina::Mantenimiento(f) => f.iter().fold(0i64, |m, &r| m | 1 << recurso_a_u8(r)),
             _ => 0,
         };
-        let mut datos = vec![("faltantes", faltantes)];
+        let mut datos = vec![("faltantes", faltantes), ("faccion", i64::from(a.faccion))];
         datos.extend(ganador.map(|g| ("por", i64::from(g))));
-        let hecho = EventoNucleo { asentamientos: vec![id], punto: Some(a.posicion), datos, valores: vec![("motivo", Dato::Texto(motivo.nombre().to_owned()))], facciones: ganador.into_iter().collect(), ..EventoNucleo::nuevo("asentamiento.ruinas", t, vec![]) };
+        let hecho = EventoNucleo { asentamientos: vec![id], punto: Some(a.posicion), datos, valores: vec![("motivo", Dato::Texto(motivo.nombre().to_owned())), ("nombre", Dato::Texto(a.nombre.clone()))], facciones: ganador.into_iter().collect(), ..EventoNucleo::nuevo("asentamiento.ruinas", t, vec![]) };
         self.tr.emitir(&self.estado, hecho);
         self.disolver_convocatorias_de_plaza(t, id);
         let Some(a) = self.estado.asentamientos.remove(&id) else { return };
@@ -538,6 +538,8 @@ impl Nucleo {
         self.actualizar_tierra(t);
         self.residentes_tras_la_ruina(id);
         self.estado.participacion.remove(&id);
+        self.estado.actividad.destacados.remove(&id);
+        self.estado.encargos.fondos.remove(&id);
         self.contar_nivel(t, a.faccion, Some(nivel_actual), None);
         self.estado.generaciones.subir(id);
         self.reubicar_residentes(id, a.posicion, t);

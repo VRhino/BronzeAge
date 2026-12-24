@@ -3,6 +3,7 @@ use super::Nucleo;
 use crate::estado::{Clase, EventoNucleo, ReglasTerritorio};
 use crate::proyeccion::{contornos, ids};
 use contrato::v1 as pb;
+use crate::proyeccion::vista::{Mirada, Perspectiva};
 use base::{Instante, Mil, Punto};
 use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock};
@@ -122,12 +123,18 @@ impl Nucleo {
     fn contorno_previsto(&self, faccion: u32, plaza: Option<u64>, punto: Punto, etapa: u32) -> Option<Arc<Vec<Vec<Punto>>>> {
         let r = &self.estado.reglas.territorio;
         let Some(id) = plaza else { return Some(self.supuesta(punto, r.techo(1), faccion).contorno(SUPUESTA)) };
-        let mut plaza = self.plaza_en_tierra(id).filter(|p| p.faccion == faccion)?;
+        self.plaza_en_tierra(id).filter(|p| p.faccion == faccion)?;
+        let rival = self.estado.asentamientos.values().find(|a| a.faccion != faccion && a.economia.avanzadas.iter().any(|v| v.posicion == punto));
+        if rival.is_some() && !Mirada::de(self, Perspectiva::Faccion(faccion)).ve(punto) {
+            return None;
+        }
+        let destino = rival.map_or(id, |a| a.id);
+        let mut plaza = self.plaza_en_tierra(destino)?;
         let radio = *r.empuje_avanzada.get(usize::try_from(etapa).ok()?.checked_sub(1)?)?;
         plaza.obras.retain(|o| o.pos != punto);
         plaza.obras.push(Pieza { pos: punto, radio, techo: radio, funciona: plaza.ciudad.funciona });
         let mut tierra = self.tierra.clone();
-        tierra.actualizar(&[(id, Some(plaza))]);
+        tierra.actualizar(&[(destino, Some(plaza))]);
         Some(tierra.contorno(id))
     }
 

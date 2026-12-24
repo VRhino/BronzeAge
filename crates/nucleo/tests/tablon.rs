@@ -807,3 +807,77 @@ fn las_24_horas_se_cuentan_desde_que_se_quedo_sin_ninguno() {
     e.avanzar(MS_POR_MINUTO);
     assert_eq!(e.tablon().encargos.len(), 1);
 }
+
+#[test]
+fn un_dia_de_guardias_de_un_minuto_da_cincuenta_de_participacion_y_catorce_de_experiencia() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob, ana) = (e.a, e.gob, e.vecino("ana"));
+    e.edificar(m, Tipo::Barracon);
+    e.guarnecer(ana);
+    let (desde, antes) = (e.experiencia(), e.participacion(a, ana));
+    let mut cumplidos = 0;
+    while e.n.ahora() < DIA - MS_POR_MINUTO {
+        let k = e.colgar(gob, Cuelga { plazo: MS_POR_MINUTO, ..en(a, guardia(a), 1, 1) });
+        e.aceptar(ana, k);
+        e.avanzar(MS_POR_MINUTO);
+        assert!(!e.abierto(k), "cumplido y cerrado");
+        cumplidos += 1;
+    }
+    assert!(cumplidos > 1_000, "{cumplidos}");
+    assert_eq!((e.participacion(a, ana) - antes, e.experiencia() - desde), (50, 14 * UNIDAD));
+    let lleva = |e: &Esc| propios::heroe(&e.n, e.n.heroe(ana).unwrap()).encargos_con_participacion_hoy;
+    assert_eq!(lleva(&e), 5);
+    e.avanzar(2 * MS_POR_MINUTO);
+    assert_eq!(lleva(&e), 0);
+    let k = e.colgar(gob, Cuelga { plazo: MS_POR_MINUTO, ..en(a, guardia(a), 1, 1) });
+    let (desde, antes) = (e.experiencia(), e.participacion(a, ana));
+    e.aceptar(ana, k);
+    e.avanzar(MS_POR_MINUTO);
+    assert_eq!((e.participacion(a, ana) - antes, e.experiencia() - desde, lleva(&e)), (10, 2 * UNIDAD, 1), "mañana vuelve a contar");
+}
+
+fn vista_de(e: &Esc, quien: u64) -> Option<contrato::v1::TablonDeEncargos> {
+    use nucleo::proyeccion::propios::{proyectar, Espectador};
+    match proyectar(&e.n, Espectador::Heroe(Some(quien)), nucleo::Clase::Asentamiento, e.a).existen.into_iter().next() {
+        Some((_, _, contrato::v1::entidad::Cuerpo::Asentamiento(x))) => x.encargos,
+        _ => panic!("la plaza se proyecta"),
+    }
+}
+
+#[test]
+fn un_miembro_fuera_de_la_ciudad_ve_su_tablon_sin_borradores_y_un_ajeno_nada() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob, ana) = (e.a, e.gob, e.vecino("ana"));
+    e.ok("admin", Comando::CalibrarReserva { asentamiento: a, recurso: Piedra, valor: 900 * UNIDAD });
+    let k = e.colgar(gob, en(a, piedra(a), 100 * UNIDAD, 1));
+    e.aceptar(ana, k);
+    let forastero = e.ok("eva", Comando::CrearHeroe { cuenta: "eva".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: forastero, faccion: Some(2) });
+    assert!(!e.tablon().borradores.is_empty());
+    let columna = e.salir(ana, a, vec![]);
+    let fuera = vista_de(&e, ana).expect("su ciudad, desde fuera");
+    assert!(fuera.borradores.is_empty(), "{:?}", fuera.borradores);
+    assert_eq!((fuera.encargos.len(), fuera.encargos[0].aceptaciones[0].avance), (1, 0));
+    e.ok("admin", Comando::DarSuministro { ejercito: columna, recurso: Piedra, cantidad: 40 * UNIDAD });
+    e.dejar_en_plaza(ana, a, Piedra, 40 * UNIDAD);
+    assert_eq!(vista_de(&e, ana).unwrap().encargos[0].aceptaciones[0].avance, 40 * UNIDAD);
+    assert_eq!(vista_de(&e, forastero), None);
+}
+
+#[test]
+fn el_tablon_dice_su_fondo_y_desde_fuera_solo_cambia_cuando_se_toca_el_tablon() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob, ana) = (e.a, e.gob, e.vecino("ana"));
+    let rey = e.n.faccion(1).unwrap().rey.unwrap();
+    let _ = e.colgar(gob, Cuelga { paga: paga(100, 0), ..en(a, piedra(a), 100 * UNIDAD, 2) });
+    assert_eq!((e.tablon().fondo, vista_de(&e, ana).unwrap().fondo), (9_800, 9_800));
+    e.ok("admin", Comando::DarFondoMonedas { asentamiento: a, cantidad: 5 });
+    assert_eq!((e.tablon().fondo, vista_de(&e, ana).unwrap().fondo), (9_805, 9_800), "forjar no reenvía el tablón a toda la Facción");
+    let de_faccion = |e: &Esc| propios::faccion(&e.n, 1).encargos.unwrap().fondo;
+    assert_eq!(de_faccion(&e), 9_800, "el de la capital");
+    let _ = e.colgar(rey, Cuelga { dueno: DuenoEncargo::Faccion(1), paga: paga(10, 0), ..en(a, piedra(a), 100 * UNIDAD, 1) });
+    assert_eq!((vista_de(&e, ana).unwrap().fondo, de_faccion(&e)), (9_795, 9_795));
+}
