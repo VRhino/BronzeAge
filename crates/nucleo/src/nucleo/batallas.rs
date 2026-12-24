@@ -1553,6 +1553,7 @@ impl Nucleo {
         let plaza_defendida = match b.ticket.contexto {
             Contexto::Avanzada { avanzada, .. } => self.avanzada(avanzada).and_then(|(madre, _)| madre),
             Contexto::Levantamiento { asentamiento, .. } => Some(u64::from(asentamiento)),
+            Contexto::IntentoOcupacion { estructura, .. } => self.madre_de_ocupable(estructura),
             _ => defendidas.first().copied(),
         };
         let presas = if res.ganador == Lado::Atacante && !res.empate { self.presas_de_cerco(t, &atacados) } else { vec![] };
@@ -1591,7 +1592,7 @@ impl Nucleo {
                         }
                     }
                 }
-                self.avance_de_heroes(t, &atacantes, "bandidos", 1);
+                self.avance_de_bandidos(t, &atacantes);
                 if let Some(f) = b.ticket.atacante.faccion {
                     self.avance(t, Dueno::Faccion(f), "bandidos", 1);
                 }

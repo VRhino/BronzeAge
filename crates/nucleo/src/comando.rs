@@ -313,6 +313,8 @@ pub enum Comando {
     RetirarEncargo { heroe: u64, encargo: u64 },
     CobrarEncargo { heroe: u64, encargo: u64 },
     PremiarEncargo { heroe: u64, encargo: u64, premio: Paga },
+    ElegirRama { heroe: u64, rama: crate::misiones::Rama },
+    SaltarCapitulo { heroe: u64, capitulo: u8 },
     FijarMisionesUnicas { catalogo: String },
     GuarnecerPueblo { heroe: u64, pueblo: u64, escuadras: Vec<u64> },
     RetirarDePueblo { heroe: u64, pueblo: u64, escuadras: Vec<u64> },

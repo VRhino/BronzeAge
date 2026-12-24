@@ -297,6 +297,7 @@ impl Nucleo {
                 let ev = EventoComercio::MercenariosComprado { campamento: *campamento, heroe: *heroe, recurso: *recurso, cantidad: compra.cantidad };
                 self.emitir_comercio(t, ev, vec![], &[("oro", compra.oro_cobrado), ("residente", residente as i64)]);
                 self.armar_reposicion(t);
+                self.mirar_misiones(t, crate::misiones::Dueno::Heroe(*heroe));
                 Ok(vec![])
             }
             Comando::RepostarEnCampamento { heroe, campamento } => {

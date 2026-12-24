@@ -397,6 +397,12 @@ impl Nucleo {
             let caravanas = self.estado.ejercitos[&columna].caravanas_adjuntas.len() as i64;
             self.emitir_propio(t, "jugador.entra_en_asentamiento", vec![plaza], vec![("heroe", heroe as i64), ("ejercito", columna as i64), ("residencia", 0), ("caravanas", caravanas)]);
         }
+        let duena = self.estado.asentamientos.get(&plaza).map(|a| a.faccion);
+        let suya = self.heroe(heroe).and_then(|h| h.faccion);
+        if duena.is_some_and(|f| suya != Some(f) && !self.es_faccion_de_bots(f) && self.faccion(f).is_some_and(|x| x.admision == politica::Admision::Abierta)) {
+            self.avance(t, crate::misiones::Dueno::Heroe(heroe), "ciudades_visitadas", 1);
+        }
+        self.mirar_misiones(t, crate::misiones::Dueno::Heroe(heroe));
     }
 
     pub(super) fn entrar_en_campamento(&mut self, t: Instante, heroe: u64, campamento: u32) {
@@ -416,6 +422,7 @@ impl Nucleo {
         }
         self.anunciar_columna(columna, Motivo::Plan);
         self.emitir_propio(t, "jugador.entra_en_campamento", vec![], vec![("heroe", heroe as i64), ("campamento", campamento as i64), ("ejercito", columna as i64), ("residencia", reside as i64), ("carro", carro)]);
+        self.mirar_misiones(t, crate::misiones::Dueno::Heroe(heroe));
     }
 
     pub(super) fn ejecutar_salidas(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {

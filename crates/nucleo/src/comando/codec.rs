@@ -1203,6 +1203,18 @@ impl Peticion {
                 w.u64(*encargo);
                 escribir_paga(&mut w, *premio);
             }
+            Comando::ElegirRama { heroe, rama } => {
+                w.u8(EXTENDIDO);
+                w.u8(207);
+                w.u64(*heroe);
+                w.u8(*rama as u8);
+            }
+            Comando::SaltarCapitulo { heroe, capitulo } => {
+                w.u8(EXTENDIDO);
+                w.u8(208);
+                w.u64(*heroe);
+                w.u8(*capitulo);
+            }
             Comando::GuarnecerPueblo { heroe, pueblo, escuadras } | Comando::RetirarDePueblo { heroe, pueblo, escuadras } => {
                 w.u8(if matches!(self.comando, Comando::GuarnecerPueblo { .. }) { 188 } else { 189 });
                 w.u64(*heroe);
@@ -2161,6 +2173,8 @@ impl Peticion {
                 204 => Comando::RetirarEncargo { heroe: r.u64()?, encargo: r.u64()? },
                 205 => Comando::CobrarEncargo { heroe: r.u64()?, encargo: r.u64()? },
                 206 => Comando::PremiarEncargo { heroe: r.u64()?, encargo: r.u64()?, premio: leer_paga(&mut r)? },
+                207 => Comando::ElegirRama { heroe: r.u64()?, rama: match r.u8()? { 0 => crate::misiones::Rama::Unirse, 1 => crate::misiones::Rama::Fundar, _ => return Err(ErrorFormato("rama de tutorial desconocida")) } },
+                208 => Comando::SaltarCapitulo { heroe: r.u64()?, capitulo: r.u8()? },
                 40 => Comando::FijarMisionesUnicas { catalogo: r.texto()? },
                 56 => Comando::LlamarCaravanaACasa { heroe: r.u64()?, caravana: r.u64()? },
                 57 => Comando::ResponderLlamadaDeCaravana { heroe: r.u64()?, caravana: r.u64()?, entregar: r.bool()? },

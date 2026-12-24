@@ -19,6 +19,7 @@ pub enum Elemento {
     Experiencia(Mil),
     Tropa(Tropa, i64),
     Objeto(String, u32),
+    Monedas(u64),
 }
 
 impl Elemento {
@@ -29,6 +30,7 @@ impl Elemento {
             Elemento::Experiencia(_) => ("xp", ""),
             Elemento::Tropa(t, _) => ("tropa", t.nombre()),
             Elemento::Objeto(o, _) => ("objeto", o),
+            Elemento::Monedas(_) => ("monedas", ""),
         }
     }
 
@@ -39,6 +41,7 @@ impl Elemento {
             Elemento::Experiencia(n) => json!({ "tipo": "xp", "cantidad": mil_a_json(*n) }),
             Elemento::Tropa(t, n) => json!({ "tipo": "tropa", "tropa": t.nombre(), "cantidad": n }),
             Elemento::Objeto(o, n) => json!({ "tipo": "objeto", "objeto": o, "cantidad": n }),
+            Elemento::Monedas(n) => json!({ "tipo": "monedas", "cantidad": n }),
         }
     }
 }
@@ -83,6 +86,7 @@ impl Recompensa {
                 Elemento::Experiencia(_) if clase == ClaseDueno::Faccion => return Err(format!("{id}: la xp ya es la recompensa fija de una misión de Facción")),
                 Elemento::Tropa(..) if clase != ClaseDueno::Heroe => return Err(format!("{id}: solo una misión de héroe da tropa")),
                 Elemento::Objeto(..) if clase != ClaseDueno::Heroe => return Err(format!("{id}: solo una misión de héroe da objetos")),
+                Elemento::Monedas(_) if clase != ClaseDueno::Heroe => return Err(format!("{id}: solo una misión de héroe da monedas")),
                 _ => {}
             }
             if !vistas.insert(e.clave()) {
@@ -143,7 +147,8 @@ fn elemento(id: &str, e: &Value, militar: &militar::Reglas) -> Result<Elemento, 
             let n = cantidad.as_u64().filter(|&n| n > 0).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| format!("{id}: las piezas de «{nombre}» son un entero mayor que 0"))?;
             Elemento::Objeto(nombre.to_owned(), n)
         }
-        otro => return Err(format!("{id}: el tipo de recompensa «{otro}» no existe (recurso, oro, xp, tropa u objeto)")),
+        "monedas" => Elemento::Monedas(cantidad.as_u64().filter(|&n| n > 0).ok_or_else(|| format!("{id}: las monedas son un entero mayor que 0"))?),
+        otro => return Err(format!("{id}: el tipo de recompensa «{otro}» no existe (recurso, oro, xp, tropa, objeto o monedas)")),
     })
 }
 

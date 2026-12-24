@@ -1192,6 +1192,11 @@ impl Nucleo {
                     return r;
                 }
             }
+            Comando::ElegirRama { .. } | Comando::SaltarCapitulo { .. } => {
+                if let Err(r) = self.ejecutar_tutorial(t, p) {
+                    return r;
+                }
+            }
             Comando::ColgarEncargo { .. } | Comando::AceptarEncargo { .. } | Comando::DejarEncargo { .. } | Comando::RetirarEncargo { .. } | Comando::CobrarEncargo { .. } | Comando::PremiarEncargo { .. } => match self.ejecutar_tablon(t, p) {
                 Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,

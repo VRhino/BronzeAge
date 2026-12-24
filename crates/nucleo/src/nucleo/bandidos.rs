@@ -790,7 +790,7 @@ impl Nucleo {
         self.destruir_bandidos(idc, t);
         self.experiencia_de_bandidos(t, faccion);
         self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::BandidosCampamentosDestruidos));
-        self.avance_de_heroes(t, heroes, "bandidos", 1);
+        self.avance_de_bandidos(t, heroes);
         if let Some(f) = faccion {
             self.avance(t, Dueno::Faccion(f), "bandidos", 1);
         }

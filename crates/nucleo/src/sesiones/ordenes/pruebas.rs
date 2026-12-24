@@ -570,6 +570,8 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             orden!(ColgarEncargo, OrdenColgarEncargo, dueno_id: s("as-4"), objetivo: Some(pb::ObjetivoDeEncargo { tipo: s("porte"), objetivo_id: s("as-5"), recurso: Some(s("piedra")), origen_id: Some(s("as-4")) }), cantidad: 100_000, puestos: 3, plazo_ms: 60_000, paga: Some(pb::PagaDeEncargo { monedas: 100, medallas_heroe: 2, medallas_unidad: 1, planos_2: 1, planos_3: 0 }), texto: s("muralla")),
             Comando::ColgarEncargo { heroe: 7, dueno: crate::estado_encargos::DuenoEncargo::Ciudad(4), objetivo: crate::estado_encargos::ObjetivoEncargo::Porte { recurso: Recurso::Piedra, destino: 5, origen: Some(4) }, cantidad: 100_000, puestos: 3, plazo: 60_000, paga: crate::estado_encargos::Paga { monedas: 100, medallas_heroe: 2, medallas_unidad: 1, planos_2: 1, planos_3: 0 }, texto: "muralla".into() },
         ),
+        (orden!(ElegirRama, OrdenElegirRama, rama: s("fundar")), Comando::ElegirRama { heroe: 7, rama: crate::misiones::Rama::Fundar }),
+        (orden!(SaltarCapitulo, OrdenSaltarCapitulo, capitulo: 3), Comando::SaltarCapitulo { heroe: 7, capitulo: 3 }),
         (orden!(AceptarEncargo, OrdenAceptarEncargo, encargo_id: s("encargo-9")), Comando::AceptarEncargo { heroe: 7, encargo: 9 }),
         (orden!(DejarEncargo, OrdenDejarEncargo, encargo_id: s("encargo-9")), Comando::DejarEncargo { heroe: 7, encargo: 9 }),
         (orden!(RetirarEncargo, OrdenRetirarEncargo, encargo_id: s("encargo-9")), Comando::RetirarEncargo { heroe: 7, encargo: 9 }),
@@ -846,7 +848,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let del_servidor: BTreeSet<String> = ["AjustarHora"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (294, 264, 24, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (296, 266, 24, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).chain(&del_servidor).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -857,7 +859,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (261, 261), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (263, 263), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 #[test]
@@ -942,5 +944,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 265 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 267 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
 }

@@ -911,7 +911,7 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_y_u
     }
     let n = w.parar().await;
     let sin_quien = interior::campamento(&n, 0).map(|k| pb::CampamentoMercenarios { presentes_ids: Vec::new(), ..k });
-    assert_eq!(sin_quien, Some(pb::CampamentoMercenarios { precios_mercado: Default::default(), reclutables: Vec::new(), ..c }), "lo que cobra solo va dentro");
+    assert_eq!(sin_quien, Some(pb::CampamentoMercenarios { precios_mercado: Default::default(), reclutables: Vec::new(), facciones_que_buscan: Vec::new(), encargos: Vec::new(), ..c }), "lo que cobra solo va dentro");
 
     let (admin, beto) = (nucleo::proyeccion::propios::Espectador::Admin, nucleo::proyeccion::propios::Espectador::Heroe(Some(x.beto)));
     let (cambio, _) = interior::CampamentosRepartidos::default().cambio(&n, 0, interior::CampamentoVisto::de(&n, 0, admin).as_ref(), beto);

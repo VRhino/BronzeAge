@@ -1206,6 +1206,13 @@ message Heroe {
   uint32 encargos_con_participacion_hoy = 67;
   // Su Participación de la semana en curso. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   SemanaDeHeroe semana = 74;
+  // El tutorial: la carta elegida (`unirse` | `fundar`), si ya no se puede cambiar, los capítulos saltados y por cuál va (ausente = acabados). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional string rama = 68;
+  bool rama_fija = 69;
+  repeated uint32 capitulos_saltados = 70;
+  optional uint32 capitulo = 71;
+  // Hasta cuándo no puede entrar en otra Facción quien dejó la suya o fue expulsado; ausente cuando ya pasó. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional int64 faccion_libre_en_ms = 73;
 }
 
 // Una invitación a un grupo, a contestar con `responder_invitacion_grupo` hasta `vence_en_ms`. Si quien invita no tiene grupo, `grupo_id` es el que tendrá al aceptar.
@@ -1673,6 +1680,9 @@ message CampamentoMercenarios {
   repeated TropaDeCampamento reclutables = 24;
   // Los mercenarios ofrecidos en este campamento (Mercenarios_Por_Contrato §3), solo en `CAMPAMENTO`.
   repeated OfertaMercenario tablon = 25;
+  // El tablón del que llega, solo en `CAMPAMENTO`: las Facciones con sitio, puerta no cerrada y sin bots, las pequeñas primero, y los encargos del héroe que mira que aún no ha cobrado.
+  repeated FaccionDelDirectorio facciones_que_buscan = 26;
+  repeated Mision encargos = 27;
 }
 
 // Una tropa del edificio militar de un campamento tal como la recluta su residente (`reclutar_en_campamento`, 2026-10-27).
@@ -1780,6 +1790,9 @@ message FaccionDelDirectorio {
   optional int64 hora_nueva_en_ms = 11;
   string puerta = 12;                    // abierta | con_permiso | cerrada
   string busca = 13;
+  // Solo en `CampamentoMercenarios.facciones_que_buscan`: cuántos de los suyos se conectaron en las últimas 24 h y dónde está su capital.
+  uint32 conectados_hoy = 14;
+  optional Punto ciudad = 15;
 }
 
 // Estado global de tecnología (Eras I a V).

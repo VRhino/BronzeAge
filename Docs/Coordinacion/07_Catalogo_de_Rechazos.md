@@ -840,6 +840,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 
 | Código | Constante | Qué dice |
 |---|---|---|
+| `tutorial.rama_fijada` | `TUTORIAL_RAMA_FIJADA` | La carta del tutorial se cambia hasta entrar en una Facción o fundar. |
+| `tutorial.capitulo` | `TUTORIAL_CAPITULO` | Solo se salta el capítulo del tutorial por el que se va. |
 | `mision.desconocida` | `MISION_DESCONOCIDA` | No hay misión con ese id para esa clase de dueño (`duenoId` de un héroe, una plaza o una Facción). |
 | `mision.no_cumplida` | `MISION_NO_CUMPLIDA` | La misión aún no se ha cumplido. |
 | `mision.ya_reclamada` | `MISION_YA_RECLAMADA` | La recompensa de la misión ya se reclamó. |

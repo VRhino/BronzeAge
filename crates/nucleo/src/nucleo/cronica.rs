@@ -29,7 +29,8 @@ impl Nucleo {
                 "titulo.nace" | "titulo.cambia_manos" => datos(h, &["faccion", "faccionAnterior"]),
                 "tecnologia.logro" | "era.comienza" => Vec::new(),
                 "aedas.canta_descubrimiento" | "aedas.epica_cumplida" => datos(h, &["faccion"]),
-                "asentamiento.ruinas" | "cerco.plantado" | "cerco.turno_cerrado" | "cerco.asalto_convocado" | "cerco.asalto_aplazado" | "cerco.brecha_abierta" | "cerco.eleccion" | "cerco.acabado" => h.facciones.clone(),
+                "cerco.plantado" | "cerco.turno_cerrado" | "cerco.asalto_convocado" | "cerco.asalto_aplazado" | "cerco.brecha_abierta" | "cerco.eleccion" | "cerco.acabado" => datos(h, &["faccionAtacante", "faccionDefensora"]),
+                "asentamiento.ruinas" => h.facciones.clone(),
                 "asentamiento.nivel_subio" => match h.dato("nivel") {
                     Some(n) if n >= NIVEL_MINIMO_CANTADO && self.primera_en_llegar(hechos, plaza(h), n) && self.estado.niveles_cantados.insert(n) => h.facciones.clone(),
                     _ => continue,

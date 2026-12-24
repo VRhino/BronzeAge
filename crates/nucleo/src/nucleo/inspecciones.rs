@@ -105,6 +105,11 @@ impl Nucleo {
 
         let informes = &mut self.heroe_mut(heroe).informes;
         inspeccion::anotar(&mr, informes, objetivo, t, donde, contenido);
+        if let Objetivo::Ejercito(x) = objetivo {
+            if faccion.is_none() || self.estado.ejercitos.get(&x).and_then(|o| o.columna.faccion) != faccion {
+                self.avance(t, crate::misiones::Dueno::Heroe(heroe), "gente", 1);
+            }
+        }
         let (codigo, columna, plazas) = aviso;
         let datos = vec![("observador", heroe as i64)];
         match columna {

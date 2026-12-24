@@ -249,6 +249,7 @@ impl Facciones {
         if self.de_heroe.contains_key(&h) {
             return Err(ErrorFaccion::YaPertenece);
         }
+        let libre = self.libre_en(r, h, ahora);
         let f = self.por_id.get_mut(&faccion).ok_or(ErrorFaccion::NoExiste)?;
         if f.admision == Admision::Cerrada {
             return Err(ErrorFaccion::PuertaCerrada);
@@ -256,10 +257,8 @@ impl Facciones {
         if en_ejercito {
             return Err(ErrorFaccion::EnEjercito);
         }
-        if let Some(&salio) = self.salidas.get(&h) {
-            if ahora < salio + r.cooldown_ingreso {
-                return Err(ErrorFaccion::CooldownIngreso { libre_en: salio + r.cooldown_ingreso });
-            }
+        if let Some(libre_en) = libre {
+            return Err(ErrorFaccion::CooldownIngreso { libre_en });
         }
         if f.solicitudes.contains(&h) {
             return Ok(false);
@@ -269,6 +268,10 @@ impl Facciones {
         }
         f.solicitudes.push(h);
         Ok(true)
+    }
+
+    pub fn libre_en(&self, r: &Reglas, h: HeroeId, ahora: Instante) -> Option<Instante> {
+        self.salidas.get(&h).map(|&salio| salio + r.cooldown_ingreso).filter(|&x| ahora < x)
     }
 
     pub fn cancelar_solicitud(&mut self, faccion: FaccionId, h: HeroeId) -> Result<(), ErrorFaccion> {

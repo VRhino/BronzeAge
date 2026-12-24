@@ -378,28 +378,28 @@ pub struct CampamentoVisto {
 
 impl CampamentoVisto {
     pub fn de(n: &Nucleo, c: u32, quien: Espectador) -> Option<Self> {
-        Some(CampamentoVisto { comun: Arc::new(comun(n, c, quien == Espectador::Admin)?), suyo: Arc::new(suyo(n, c, Mira::de(n, c, quien))) })
+        Some(CampamentoVisto { comun: Arc::new(comun(n, c, quien == Espectador::Admin)?), suyo: Arc::new(suyo(n, c, Mira::de(n, c, quien), &super::propios::facciones_que_buscan(n))) })
     }
 
     fn entero(&self) -> pb::CampamentoMercenarios {
         let s = &*self.suyo;
-        pb::CampamentoMercenarios { fondos: s.fondos.clone(), precios_mercado: s.precios_mercado.clone(), reclutables: s.reclutables.clone(), ..(*self.comun).clone() }
+        pb::CampamentoMercenarios { facciones_que_buscan: s.facciones_que_buscan.clone(), encargos: s.encargos.clone(), fondos: s.fondos.clone(), precios_mercado: s.precios_mercado.clone(), reclutables: s.reclutables.clone(), ..(*self.comun).clone() }
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Mira {
     Admin,
-    Jugador { faccion: Option<u32>, reside: bool },
+    Jugador { heroe: Option<u64>, faccion: Option<u32>, reside: bool },
 }
 
 impl Mira {
     fn de(n: &Nucleo, c: u32, quien: Espectador) -> Self {
         match quien {
             Espectador::Admin => Mira::Admin,
-            Espectador::Heroe(h) => {
-                let h = h.and_then(|h| n.heroe(h));
-                Mira::Jugador { faccion: h.and_then(|h| h.faccion), reside: h.is_some_and(|h| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c))) }
+            Espectador::Heroe(heroe) => {
+                let h = heroe.and_then(|h| n.heroe(h));
+                Mira::Jugador { heroe, faccion: h.and_then(|h| h.faccion), reside: h.is_some_and(|h| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c))) }
             }
         }
     }
@@ -414,7 +414,7 @@ fn comun(n: &Nucleo, c: u32, admin: bool) -> Option<pb::CampamentoMercenarios> {
     Some(p)
 }
 
-fn suyo(n: &Nucleo, c: u32, quien: Mira) -> pb::CampamentoMercenarios {
+fn suyo(n: &Nucleo, c: u32, quien: Mira, buscan: &[pb::FaccionDelDirectorio]) -> pb::CampamentoMercenarios {
     let de_quien = |f: &u32| match quien {
         Mira::Admin => true,
         Mira::Jugador { faccion, .. } => faccion == Some(*f),
@@ -422,7 +422,7 @@ fn suyo(n: &Nucleo, c: u32, quien: Mira) -> pb::CampamentoMercenarios {
     let facciones: std::collections::BTreeSet<u32> = n.estado().fundacion.fondos.get(&c).into_iter().flatten().filter_map(|(h, _)| n.heroe(*h).and_then(|h| h.faccion)).filter(de_quien).collect();
     let (precios_mercado, reclutables) = match quien {
         Mira::Admin => Default::default(),
-        Mira::Jugador { faccion, reside } => lo_que_cobra(n, c, faccion, reside),
+        Mira::Jugador { faccion, reside, .. } => lo_que_cobra(n, c, faccion, reside),
     };
     pb::CampamentoMercenarios {
         id: ids::campamento(c),
@@ -430,12 +430,25 @@ fn suyo(n: &Nucleo, c: u32, quien: Mira) -> pb::CampamentoMercenarios {
         fondos: facciones.into_iter().map(|f| (ids::faccion(f), n.fondo_de_faccion(c, f))).filter(|(_, m)| !m.is_empty()).map(|(f, m)| (f, cantidades(m))).collect(),
         precios_mercado,
         reclutables,
+        facciones_que_buscan: if quien == Mira::Admin { vec![] } else { buscan.to_vec() },
+        encargos: match quien {
+            Mira::Jugador { heroe: Some(h), .. } => encargos_de(n, h),
+            _ => vec![],
+        },
         ..Default::default()
     }
 }
 
+fn encargos_de(n: &Nucleo, heroe: u64) -> Vec<pb::Mision> {
+    let r = &n.estado().misiones.catalogo;
+    let mut v = super::propios::misiones(n, crate::misiones::Dueno::Heroe(heroe));
+    v.retain(|m| m.estado != pb::EstadoMision::MisionReclamada as i32 && r.buscar(crate::misiones::ClaseDueno::Heroe, &m.id).is_some_and(|i| r.misiones[i as usize].tablon));
+    v
+}
+
 #[derive(Default)]
 pub struct CampamentosRepartidos {
+    buscan: Option<Arc<Vec<pb::FaccionDelDirectorio>>>,
     comunes: BTreeMap<(u32, bool), Option<Arc<pb::CampamentoMercenarios>>>,
     suyos: BTreeMap<(u32, Mira), Arc<pb::CampamentoMercenarios>>,
     mascaras: BTreeMap<(usize, usize), ParConMascara>,
@@ -447,7 +460,8 @@ type ParConMascara = (Arc<pb::CampamentoMercenarios>, Arc<pb::CampamentoMercenar
 impl CampamentosRepartidos {
     fn suyo(&mut self, n: &Nucleo, c: u32, quien: Espectador) -> Arc<pb::CampamentoMercenarios> {
         let mira = Mira::de(n, c, quien);
-        self.suyos.entry((c, mira)).or_insert_with(|| Arc::new(suyo(n, c, mira))).clone()
+        let buscan = self.buscan.get_or_insert_with(|| Arc::new(super::propios::facciones_que_buscan(n)));
+        self.suyos.entry((c, mira)).or_insert_with(|| Arc::new(suyo(n, c, mira, buscan))).clone()
     }
 
     fn mascara(&mut self, antes: &Arc<pb::CampamentoMercenarios>, ahora: &Arc<pb::CampamentoMercenarios>) -> Mascara {

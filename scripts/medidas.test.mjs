@@ -64,9 +64,9 @@ test('el cerco: quién ayuda en cada bando antes del asalto, cuántos pelean y c
 test('quién sigue: tras perder, sin cargo, al día siguiente y en el tutorial', () => {
   const p = partida();
   for (const h of [1, 2, 3, 4]) p.crear(0, h);
-  p.orden(10 * MIN, 1, 'Fundar', { faccion: 1, plaza: 50, cargo: true }, [['mision.cumplida', { mision: 'H14' }, [1]], ['mision.cumplida', { mision: 'H18' }, [1]]]);
-  p.orden(20 * MIN, 2, 'CambiarResidencia', { faccion: 1, plaza: 50 }, [['mision.cumplida', { mision: 'H14' }, [2]]]);
-  p.orden(20 * MIN, 3, 'SolicitarIngreso', { faccion: 1 }, [['mision.cumplida', { mision: 'H14' }, [3]]]);
+  p.orden(10 * MIN, 1, 'Fundar', { faccion: 1, plaza: 50, cargo: true }, [['mision.cumplida', { mision: 'C1' }, [1]], ['mision.cumplida', { mision: 'C6' }, [1]]]);
+  p.orden(20 * MIN, 2, 'CambiarResidencia', { faccion: 1, plaza: 50 }, [['mision.cumplida', { mision: 'C1' }, [2]]]);
+  p.orden(20 * MIN, 3, 'SolicitarIngreso', { faccion: 1 }, [['mision.saltada', { capitulo: 1 }, [3]], ['mision.cumplida', { mision: 'T1' }, [3]]]);
   for (const h of [1, 2, 3, 4]) p.orden(30 * MIN, h, 'Desconectarse', h < 4 ? { faccion: 1, cargo: h === 1 } : {});
   p.apunta(DIA, null, [], [{ atacantes: [1, 2], defensores: [90], ganaAtacante: false, empate: false }, { atacantes: [3], defensores: [], ganaAtacante: false, empate: false }]);
   p.juega(DIA, 1, 20 * MIN, { faccion: 1, plaza: 50, cargo: true });
@@ -78,7 +78,7 @@ test('quién sigue: tras perder, sin cargo, al día siguiente y en el tutorial',
   assert.deepEqual(de(l, 'Vuelven al día siguiente'), ['vuelven 1 de 4 (25 %) jugadores', false]);
   assert.deepEqual(de(l, 'Duración de la sesión'), ['30 min de mediana, en 6 sesiones', false]);
   assert.deepEqual(de(l, 'Quién se va en cada paso del tutorial'), [
-    'unirse a una Facción: se van 1 de 4 (25 %); ganar a bandidos: se van 2 de 3 (67 %); aportar al Fondo: se van 0 de 1 (0 %); comprar la caravana: se van 0 de 1 (0 %); fundar: se van 0 de 1 (0 %)', true]);
+    'primera batalla: se van 1 de 4 (25 %); no vayas solo: se van 2 de 3 (67 %); elige casa: se van 0 de 1 (0 %); tu ciudad come: se van 0 de 1 (0 %); primer encargo: se van 0 de 1 (0 %); hay gente: se van 0 de 1 (0 %)', true]);
 });
 
 test('el Mercado cuenta solo las órdenes que pone un jugador', () => {

@@ -145,7 +145,6 @@ impl Nucleo {
         self.tras_cambiar_de_faccion(t, heroe, None);
         self.emitir_propio(t, "faccion.ciudadania_union", vec![], vec![("faccion", i64::from(faccion)), ("heroe", heroe as i64)]);
         self.avance(t, Dueno::Heroe(heroe), "ciudadania", 1);
-        self.misiones_con_plaza(t, heroe);
         Ok(())
     }
 
@@ -203,6 +202,7 @@ impl Nucleo {
         }
         self.sequito_sigue_a_su_comandante(t, heroe);
         self.ausencia_al_cambiar_de_faccion(t, heroe, antes);
+        self.fijar_rama_al_entrar(t, heroe);
     }
 
     fn en_ejercito(&self, heroe: u64) -> bool {
@@ -238,7 +238,7 @@ impl Nucleo {
         self.estado.politica.facciones.get(f).and_then(|x| x.rey).is_some_and(|r| self.es_bot(r))
     }
 
-    pub(super) fn es_bot(&self, heroe: u64) -> bool {
+    pub(crate) fn es_bot(&self, heroe: u64) -> bool {
         self.heroe(heroe).is_some_and(|h| h.heroe.controlador == Controlador::Bot && !h.sintetico)
     }
 

@@ -6,7 +6,10 @@ use std::sync::Arc;
 
 pub const DOC_MISIONES: &str = include_str!("../../../Docs/Mechanics/Misiones.md");
 
-pub const DE_ESTADO: &[&str] = &["mercado", "barracon", "nivel", "artesanos", "nobles", "aldeas", "capital"];
+pub const DE_ESTADO: &[&str] = &[
+    "mercado", "barracon", "nivel", "artesanos", "nobles", "aldeas", "capital",
+    "en_ciudad_propia", "caravana_de_fundacion", "ciudad_fundada", "aldea_en_pie", "cantera_en_pie", "trazado_elegido", "caravana_reunida",
+];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Dueno {
@@ -32,13 +35,34 @@ pub enum ClaseDueno {
     Faccion,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Rama {
+    Unirse,
+    Fundar,
+}
+
+impl Rama {
+    pub fn nombre(self) -> &'static str {
+        match self {
+            Rama::Unirse => "unirse",
+            Rama::Fundar => "fundar",
+        }
+    }
+
+    pub fn de_nombre(s: &str) -> Option<Self> {
+        [Rama::Unirse, Rama::Fundar].into_iter().find(|x| x.nombre() == s)
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Mision {
     pub id: String,
     pub clase: ClaseDueno,
     pub previa: Option<u16>,
     pub habilitada: bool,
-    pub con_plaza: bool,
+    pub capitulo: u8,
+    pub rama: Option<Rama>,
+    pub tablon: bool,
     pub condiciones: Vec<(String, u64)>,
     pub recompensa: Recompensa,
     pub titulo: Option<String>,
@@ -72,16 +96,24 @@ impl Reglas {
                 let recompensa = Recompensa::leer(m, clase, militar)?;
                 previas.push(m.get("previa").and_then(Value::as_str).map(str::to_owned));
                 let habilitada = m.get("habilitada").and_then(Value::as_bool).unwrap_or(true);
-                let con_plaza = m.get("conPlaza").and_then(Value::as_bool).unwrap_or(false);
-                if con_plaza && clase != ClaseDueno::Heroe {
-                    return Err(format!("{id}: «conPlaza» solo vale en una misión de héroe"));
+                let capitulo = match m.get("capitulo") {
+                    None => 0,
+                    Some(n) => n.as_u64().and_then(|n| u8::try_from(n).ok()).filter(|&n| n > 0).ok_or_else(|| format!("{id}: «capitulo» es un entero de 1 a 255"))?,
+                };
+                let rama = match m.get("rama") {
+                    None => None,
+                    Some(x) => Some(x.as_str().and_then(Rama::de_nombre).ok_or_else(|| format!("{id}: «rama» es «unirse» o «fundar»"))?),
+                };
+                let tablon = m.get("tablon").and_then(Value::as_bool).unwrap_or(false);
+                if (capitulo > 0 || tablon) && clase != ClaseDueno::Heroe || rama.is_some() && capitulo == 0 {
+                    return Err(format!("{id}: «capitulo» y «tablon» son de misiones de héroe, y «rama», de un capítulo"));
                 }
                 let opcional = |k: &str| match m.get(k) {
                     None | Some(Value::Null) => Ok(None),
                     Some(t) => t.as_str().map(|t| Some(t.to_owned())).ok_or_else(|| format!("{id}: «{k}» es un texto")),
                 };
                 let (titulo, texto) = (opcional("titulo")?, opcional("texto")?);
-                misiones.push(Mision { id, clase, previa: None, habilitada, con_plaza, condiciones, recompensa, titulo, texto });
+                misiones.push(Mision { id, clase, previa: None, habilitada, capitulo, rama, tablon, condiciones, recompensa, titulo, texto });
             }
         }
         for (i, previa) in previas.into_iter().enumerate() {
@@ -112,8 +144,14 @@ impl Reglas {
                         if !m.habilitada {
                             o.insert("habilitada".into(), json!(false));
                         }
-                        if m.con_plaza {
-                            o.insert("conPlaza".into(), json!(true));
+                        if m.capitulo > 0 {
+                            o.insert("capitulo".into(), json!(m.capitulo));
+                        }
+                        if let Some(x) = m.rama {
+                            o.insert("rama".into(), json!(x.nombre()));
+                        }
+                        if m.tablon {
+                            o.insert("tablon".into(), json!(true));
                         }
                         o.insert("condiciones".into(), Value::Object(m.condiciones.iter().map(|(c, n)| (c.clone(), json!(n))).collect()));
                         m.recompensa.escribir(&mut o);
@@ -151,12 +189,24 @@ pub struct DeDueno {
     pub contadores: BTreeMap<String, u64>,
     pub cumplidas: BTreeSet<u16>,
     pub reclamadas: BTreeSet<u16>,
+    pub rama: Option<Rama>,
+    pub rama_fija: bool,
+    pub saltados: BTreeSet<u8>,
 }
 
 impl DeDueno {
     pub fn activa(&self, r: &Reglas, i: u16) -> bool {
         let m = &r.misiones[i as usize];
-        m.habilitada && !self.cumplidas.contains(&i) && m.previa.is_none_or(|p| self.cumplidas.contains(&p))
+        m.habilitada
+            && !self.cumplidas.contains(&i)
+            && m.previa.is_none_or(|p| self.cumplidas.contains(&p))
+            && m.rama.is_none_or(|x| self.rama == Some(x))
+            && (m.capitulo == 0 || self.capitulo_actual(r) == Some(m.capitulo))
+    }
+
+    pub fn capitulo_actual(&self, r: &Reglas) -> Option<u8> {
+        let pasado = |n| self.saltados.contains(&n) || self.cumplidas.iter().any(|&i| r.misiones[i as usize].capitulo == n);
+        r.de(ClaseDueno::Heroe).filter(|(_, m)| m.habilitada && m.capitulo > 0 && !pasado(m.capitulo)).map(|(_, m)| m.capitulo).min()
     }
 
     pub fn contador(&self, nombre: &str) -> u64 {
@@ -190,7 +240,7 @@ impl EstadoMisiones {
     }
 
     pub fn record(&mut self, r: &Reglas, d: Dueno, contador: &str, valor: u64) -> Vec<u16> {
-        if !self.cuenta(r, d, contador) || self.duenos.get(&d).is_some_and(|x| x.contador(contador) >= valor) {
+        if valor == 0 || !self.cuenta(r, d, contador) || self.duenos.get(&d).is_some_and(|x| x.contador(contador) >= valor) {
             return Vec::new();
         }
         self.duenos.entry(d).or_default().contadores.insert(contador.to_owned(), valor);
@@ -212,22 +262,6 @@ impl EstadoMisiones {
             let usados: BTreeSet<&str> = r.de(d.clase()).filter(|(i, m)| m.habilitada && !x.cumplidas.contains(i)).flat_map(|(_, m)| m.condiciones.iter().map(|(c, _)| c.as_str())).collect();
             x.contadores.retain(|c, _| usados.contains(c.as_str()));
         }
-        nuevas
-    }
-
-    pub fn cumplir_con_plaza(&mut self, r: &Reglas, d: Dueno) -> Vec<u16> {
-        let x = self.duenos.entry(d).or_default();
-        let mut nuevas: Vec<u16> = r.de(d.clase()).filter(|(i, m)| m.habilitada && m.con_plaza && !x.cumplidas.contains(i)).map(|(i, _)| i).collect();
-        if nuevas.is_empty() {
-            if *x == DeDueno::default() {
-                self.duenos.remove(&d);
-            }
-            return nuevas;
-        }
-        x.cumplidas.extend(&nuevas);
-        let usados: BTreeSet<&str> = r.de(d.clase()).filter(|(i, m)| m.habilitada && !x.cumplidas.contains(i)).flat_map(|(_, m)| m.condiciones.iter().map(|(c, _)| c.as_str())).collect();
-        x.contadores.retain(|c, _| usados.contains(c.as_str()));
-        nuevas.extend(self.cumplir(r, d));
         nuevas
     }
 
@@ -267,7 +301,7 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoMisiones) {
     w.texto(&catalogo.a_json().to_string());
     w.u64(duenos.len() as u64);
     for (d, x) in duenos {
-        let DeDueno { contadores, cumplidas, reclamadas } = x;
+        let DeDueno { contadores, cumplidas, reclamadas, rama, rama_fija, saltados } = x;
         escribir_dueno(w, *d);
         w.u64(contadores.len() as u64);
         for (c, n) in contadores {
@@ -278,6 +312,10 @@ pub(crate) fn escribir(w: &mut Escritor, e: &EstadoMisiones) {
             w.u64(conjunto.len() as u64);
             conjunto.iter().for_each(|&i| w.u16(i));
         }
+        w.u8(rama.map_or(0, |x| x as u8 + 1));
+        w.bool(*rama_fija);
+        w.u64(saltados.len() as u64);
+        saltados.iter().for_each(|&n| w.u8(n));
     }
 }
 
@@ -300,6 +338,16 @@ pub(crate) fn leer(r: &mut Lector, militar: &militar::Reglas) -> Result<EstadoMi
                 conjunto.insert(i);
             }
         }
+        x.rama = match r.u8()? {
+            0 => None,
+            1 => Some(Rama::Unirse),
+            2 => Some(Rama::Fundar),
+            _ => return Err(ErrorFormato("rama de tutorial desconocida")),
+        };
+        x.rama_fija = r.bool()?;
+        for _ in 0..r.cuenta()? {
+            x.saltados.insert(r.u8()?);
+        }
         duenos.insert(d, x);
     }
     Ok(EstadoMisiones { catalogo: reglas, duenos })
@@ -318,7 +366,7 @@ mod pruebas {
     #[test]
     fn el_catalogo_del_documento_se_lee_entero_con_sus_cadenas() {
         let r = cargar();
-        assert_eq!(r.de(ClaseDueno::Heroe).count(), 18, "H1 y H3 a H13, la cadena «Tu primera plaza» (H14 a H18) y H19, el primer contrato");
+        assert_eq!(r.de(ClaseDueno::Heroe).count(), 24, "H1 y H3 a H13, los nueve capítulos de las dos ramas y los tres encargos del campamento");
         assert_eq!(r.de(ClaseDueno::Asentamiento).count(), 11);
         assert_eq!(r.de(ClaseDueno::Faccion).count(), 12);
         let f4 = r.buscar(ClaseDueno::Faccion, "F4").unwrap();

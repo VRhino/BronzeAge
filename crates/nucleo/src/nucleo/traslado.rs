@@ -169,7 +169,7 @@ impl Nucleo {
         c
     }
 
-    fn trasladar(&mut self, t: Instante, plan: &Plan, anexion: bool) {
+    pub(super) fn trasladar(&mut self, t: Instante, plan: &Plan, anexion: bool) {
         let (origen, destino) = (plan.origen, plan.destino);
         let sin_plazas_antes = self.plazas_de(origen).next().is_none() || self.plazas_de(destino).next().is_none();
         self.tr.tocar_todos(Clase::Faccion, [u64::from(origen), u64::from(destino)]);
@@ -194,6 +194,7 @@ impl Nucleo {
         for &id in &plazas {
             let a = self.estado.asentamientos.get_mut(&id).expect("existe");
             a.faccion = destino;
+            self.estado.encargos.fondos.remove(&id);
             a.resto_tributo = 0;
             if anexion {
                 a.de_la_faccion_desde = t;
@@ -214,7 +215,7 @@ impl Nucleo {
         for &h in &nuevos {
             self.tras_cambiar_de_faccion(t, h, Some(origen));
         }
-        self.misiones_con_plaza_de_faccion(t, destino);
+        self.mirar_misiones_de_faccion(t, destino);
 
         let columnas: Vec<u64> = self.estado.ejercitos.values().filter(|e| e.columna.faccion == Some(origen)).map(|e| e.id).collect();
         for id in columnas {
