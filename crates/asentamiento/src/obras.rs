@@ -96,11 +96,11 @@ impl Asentamiento {
             e.estado = Estado::Activo;
             e.completa_en = None;
             let reparado = std::mem::take(&mut e.danado);
-            e.arrasado = false;
+            let arrasado = std::mem::take(&mut e.arrasado);
             let (id, tipo, nivel) = (e.id, e.tipo, e.nivel_interno);
             self.aplicar_capacidad(r, tipo, nivel, 1);
-            self.completados_pendientes += u32::from(!reparado);
-            ev.push(Evento::EdificioCompletado { id, tipo, nivel, reparado });
+            self.completados_pendientes += u32::from(!arrasado);
+            ev.push(Evento::EdificioCompletado { id, tipo, nivel, arrasado });
             if tipo == Tipo::Mercado && !reparado {
                 self.levantar_puestos(r, x, nivel, ev);
             }

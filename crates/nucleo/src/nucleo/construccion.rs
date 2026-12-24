@@ -455,9 +455,9 @@ impl Nucleo {
         let mut palacio = false;
         for s in sucesos {
             let hecho = match *s {
-                EventoEco::EdificioCompletado { id: e, tipo, reparado, .. } => {
+                EventoEco::EdificioCompletado { id: e, tipo, arrasado, .. } => {
                     palacio |= tipo == Tipo::Palacio;
-                    (!reparado).then(|| tecnologia::epicas::Hecho::obra(id as u32, faccion, e, tipo, None))
+                    (!arrasado).then(|| tecnologia::epicas::Hecho::obra(id as u32, faccion, e, tipo, None))
                 }
                 EventoEco::MejoraCompletada { id: e, nivel } => {
                     let tipo = self.estado.asentamientos.get(&id).and_then(|a| a.economia.edificios.iter().find(|x| x.id == e)).map(|x| x.tipo);
@@ -482,7 +482,7 @@ impl Nucleo {
                 self.dar_prestigio(t, faccion, por_nivel.saturating_mul(i64::from(nivel)), super::prestigio::motivo::ASCENSO);
             }
             let hecho = match s {
-                EventoEco::EdificioCompletado { reparado: false, .. } => (politica::nivel::Hecho::EdificioCompletado, super::experiencia::motivo::EDIFICIO),
+                EventoEco::EdificioCompletado { arrasado: false, .. } => (politica::nivel::Hecho::EdificioCompletado, super::experiencia::motivo::EDIFICIO),
                 &EventoEco::NivelSubio { nivel } => (politica::nivel::Hecho::Ascenso { nivel }, super::experiencia::motivo::ASCENSO),
                 _ => continue,
             };

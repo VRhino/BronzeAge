@@ -499,6 +499,7 @@ message Edificio {
   // `prioridad` de cola; al arrancar pasa a `mejora` (en curso). Distingue «mejora a nivel N» de un edificio nuevo en cola.
   optional uint32 mejora_en_cola = 21;
   bool nota_nutricion = 22;              // taller cuya producción cambia con la nutrición de la plaza (los de comida no)
+  bool arrasado = 23;
 }
 
 enum ClaseCelda {
@@ -525,6 +526,7 @@ message Recinto {
   optional int64 completado_en_ms = 8;
   // Con una mejora en curso (`mejorando_a`), cuántas celdas, en el orden de `celdas`, ya son del nivel nuevo (paridad P7: el `avance` de la mejora del TypeScript).
   optional uint32 mejoradas = 9;
+  bool arrasado = 10;
 }
 
 message Cargos {

@@ -5,12 +5,14 @@ use crate::estado_cercos::Cita;
 use crate::{FinDeAsalto, Respuesta, Resultado};
 use asentamiento::catalogo::Tipo;
 use asentamiento::edificio::Edificio;
+use asentamiento::recintos::Recinto;
 use asentamiento::Recurso;
 use base::Punto;
 use combate::cerco::primera_hora;
 use base::MS_POR_MINUTO;
 use comercio::datos::PUNTO;
 use politica::relaciones::TipoRelacion;
+use trazado::{Celda, CeldaMuro, ClaseCelda};
 
 const DIA: i64 = 24 * 60 * MS_POR_MINUTO;
 
@@ -265,6 +267,30 @@ fn arrasar_roba_el_oro_antes_de_dañar_y_deja_en_pie_lo_que_sostiene_la_ciudad()
         assert_eq!((x.danado, x.arrasado), (!se_salva, !se_salva), "{:?}", x.tipo);
     }
     assert!(e.n.estado().cercos.plazas[&plaza].brechas.is_empty());
+}
+
+#[test]
+fn la_proyeccion_marca_arrasado_lo_arrasado_y_no_lo_danado_por_conquista() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let plaza = e.plaza;
+    de_nivel(&mut e, 3);
+    let id_cuartel = cuartel(&mut e);
+    let recinto = |id| Recinto { id, nivel: 1, celdas: (0..4).map(|k| CeldaMuro { celda: Celda::new(k, 0), clase: ClaseCelda::Muro }).collect(), red_de_puertas: vec![], tras_pieza: 0, avance: 3, mejora: None, siguiente_celda_en: None, comprometido_en: 0, completado_en: Some(0), arrasado: false };
+    e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.recintos = vec![recinto(1)];
+    let (id, _) = ganado(&mut e, |_| {});
+    let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Arrasarla, None);
+    assert!(r.aceptada(), "{r:?}");
+    let ver = |e: &Esc| {
+        let p = crate::proyeccion::vista::plaza_desde_dentro(&e.n, plaza);
+        let cuartel = p.edificios.iter().find(|x| x.tipo == "barracon").expect("el cuartel");
+        ((cuartel.danado, cuartel.arrasado), p.recintos.iter().map(|x| x.arrasado).collect::<Vec<_>>())
+    };
+    assert_eq!(ver(&e), ((true, true), vec![true]));
+    let eco = &mut e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
+    eco.edificios.iter_mut().find(|x| x.id == id_cuartel).unwrap().arrasado = false;
+    eco.recintos = vec![recinto(2)];
+    assert_eq!(ver(&e), ((true, false), vec![false]));
 }
 
 #[test]
@@ -707,7 +733,7 @@ fn cuartel(e: &mut Esc) -> u32 {
 }
 
 #[test]
-fn reparar_lo_arrasado_o_lo_conquistado_no_premia_y_levantar_uno_nuevo_si() {
+fn reparar_lo_arrasado_no_premia_y_lo_conquistado_o_lo_nuevo_si() {
     let m = con_mundo!();
     let mut e = montar(m);
     let plaza = e.plaza;
@@ -720,13 +746,13 @@ fn reparar_lo_arrasado_o_lo_conquistado_no_premia_y_levantar_uno_nuevo_si() {
         let a = &mut e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
         let x = a.edificios.iter_mut().find(|x| x.id == id_cuartel).unwrap();
         (x.danado, x.arrasado) = (true, arrasado);
-        a.tomar_completados();
+        e.n.estado.asentamientos.get_mut(&plaza).unwrap().radio = 1;
         let antes = premios(&e);
         terminar_obra(&mut e, id_cuartel);
         let a = &mut e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
         assert!(a.edificios.iter().any(|x| x.id == id_cuartel && x.activo() && !x.danado));
-        assert_eq!(a.tomar_completados(), 0, "la zona no crece por reparar");
-        assert_eq!(premios(&e), antes, "arrasado {arrasado}");
+        assert_eq!(e.n.estado.asentamientos[&plaza].radio > 1, !arrasado, "la zona crece por reparar solo lo conquistado");
+        assert_eq!(premios(&e).0 > antes.0, !arrasado, "arrasado {arrasado}");
     }
     let antes = premios(&e);
     terminar_obra(&mut e, id_cuartel);

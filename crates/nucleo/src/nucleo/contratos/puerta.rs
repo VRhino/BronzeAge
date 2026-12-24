@@ -26,6 +26,10 @@ pub(in crate::nucleo) fn duenos_en_pie<'a>(escuadras: impl IntoIterator<Item = &
 }
 
 impl Nucleo {
+    pub(in crate::nucleo) fn sacar_de_su_columna(&mut self, t: Instante, heroe: u64) {
+        self.separar_de_su_columna(t, heroe);
+    }
+
     pub(in crate::nucleo) fn soltar_orden_de_caravana(&mut self, mercenario: u64, t: Instante, caravana: u64) {
         self.acabar_guardia_de_caravana(mercenario, t, caravana);
     }

@@ -351,6 +351,14 @@ impl Nucleo {
                 if heroe == expulsado || !(es_rey || f.rango(*expulsado) == Some(politica::Rango::Recluta) && self.manda_sobre(*heroe, *faccion, *expulsado)) {
                     return Err(rechazo(rechazos::NO_AUTORIZADO, "el Rey echa a cualquiera menos a sí mismo; el Embajador, a Reclutas, y el Gobernador, a los Reclutas de su ciudad".into()));
                 }
+                if self.en_ejercito(*expulsado) && self.estado.politica.facciones.marca_de(*expulsado).is_none() {
+                    self.sin_batalla_en_su_plaza(*expulsado)?;
+                    self.sacar_de_su_columna(t, *expulsado);
+                    let solo = self.columna_a_bordo(*expulsado).ok().filter(|(id, e)| e.columna.participantes.len() == 1 && e.caravanas_adjuntas.is_empty() && self.estado.fundacion.de_columna(*id).is_none()).map(|(id, _)| id);
+                    if let Some(id) = solo {
+                        self.desarmar_columna(t, id);
+                    }
+                }
                 self.salir_de_la_faccion(t, *expulsado, "faccion.expulsado")?;
                 Ok(vec![])
             }
