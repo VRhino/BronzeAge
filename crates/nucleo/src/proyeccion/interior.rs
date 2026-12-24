@@ -280,7 +280,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.multiplicador_recaudacion = pob.factor_recaudacion(alim, eco.politica_alimentaria);
     p.reserva_manual = Some(cantidades(TODOS.iter().copied().zip(eco.reserva_manual).filter(|&(_, v)| v != 0)));
     p.misiones = super::propios::misiones(n, crate::misiones::Dueno::Asentamiento(id));
-    p.tablon = super::propios::tablon(n, crate::misiones::Dueno::Asentamiento(id));
+    p.encargos = Some(super::propios::tablon(n, crate::estado_encargos::DuenoEncargo::Ciudad(id)));
     if n.tiene_taberna_activa(id) {
         p.mercenarios_region = super::mercenarios::tablon_de(n, &n.campamentos_de_la_region(id));
     }

@@ -18,7 +18,6 @@ const DOCUMENTOS: &[(&str, &str)] = &[
     ("Heroe_Y_Tropa", include_str!("../../../Docs/Mechanics/Heroe_Y_Tropa.md")),
     ("Mercenarios_Por_Contrato", include_str!("../../../Docs/Mechanics/Mercenarios_Por_Contrato.md")),
     ("Misiones", include_str!("../../../Docs/Mechanics/Misiones.md")),
-    ("Misiones_Recurrentes", include_str!("../../../Docs/Mechanics/Misiones_Recurrentes.md")),
     ("Misiones_Textos", include_str!("../../../Docs/Mechanics/Misiones_Textos.md")),
     ("Movimiento_Ejercitos", include_str!("../../../Docs/Mechanics/Movimiento_Ejercitos.md")),
     ("Murallas", include_str!("../../../Docs/Mechanics/Murallas.md")),

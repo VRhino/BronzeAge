@@ -79,7 +79,6 @@ impl Nucleo {
             return;
         }
         self.tr.tocar(Clase::Faccion, u64::from(f));
-        self.estado.recurrentes.tablones.remove(&Dueno::Faccion(f));
         if self.estado.comercio.reputacion.remove(&f).is_some() {
             self.estado.generaciones.subir(crate::estado_comercio::entidad_reputacion(f));
         }
@@ -273,7 +272,6 @@ impl Nucleo {
                 self.exigir_nombre_de_jugador(nombre, "una Facción", rechazos::FACCION_NOMBRE_LARGO, rechazos::FACCION_NOMBRE_CONTROL)?;
                 let (id, pidio) = (self.siguiente_faccion(), self.pedidas_por(*heroe));
                 self.estado.politica.facciones.crear(&r, id, *heroe, nombre, sigilo.clone()).map_err(de_faccion)?;
-                self.asegurar_tablon(t, crate::misiones::Dueno::Faccion(id));
                 self.tr.tocar_todos(Clase::Faccion, pidio);
                 self.tras_cambiar_de_faccion(t, *heroe, None);
                 let nombre = self.estado.politica.facciones.get(id).expect("acaba de nacer").nombre.clone();

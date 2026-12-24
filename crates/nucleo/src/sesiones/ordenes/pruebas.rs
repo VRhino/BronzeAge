@@ -566,11 +566,15 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(RetirarFusion, OrdenRetirarFusion, propuesta_id: s("prop-41")), Comando::RetirarFusion { heroe: 7, propuesta: 41 }),
         (orden!(AbrirAlijo, OrdenAbrirAlijo, alijo_id: s("alijo-veta-2")), Comando::AbrirAlijo { heroe: 7, alijo: 12 }),
         (orden!(ReclamarRecompensa, OrdenReclamarRecompensa, dueno_id: s("as-4"), mision_id: s("A2")), Comando::ReclamarRecompensa { heroe: 7, dueno: crate::misiones::Dueno::Asentamiento(4), mision: "A2".into() }),
-        (orden!(AceptarMision, OrdenAceptarMision, dueno_id: s("as-4"), mision_id: s("PD1")), Comando::AceptarMision { heroe: 7, dueno: crate::misiones::Dueno::Asentamiento(4), mision: "PD1".into() }),
         (
-            orden!(ElegirTablon, OrdenElegirTablon, dueno_id: s("f-2"), diarias_ids: vec![s("FD2"), s("FD1")], semanales_ids: vec![]),
-            Comando::ElegirTablon { heroe: 7, dueno: crate::misiones::Dueno::Faccion(2), diarias: vec!["FD2".into(), "FD1".into()], semanales: vec![] },
+            orden!(ColgarEncargo, OrdenColgarEncargo, dueno_id: s("as-4"), objetivo: Some(pb::ObjetivoDeEncargo { tipo: s("porte"), objetivo_id: s("as-5"), recurso: Some(s("piedra")), origen_id: Some(s("as-4")) }), cantidad: 100_000, puestos: 3, plazo_ms: 60_000, paga: Some(pb::PagaDeEncargo { monedas: 100, medallas_heroe: 2, medallas_unidad: 1, planos_2: 1, planos_3: 0 }), texto: s("muralla")),
+            Comando::ColgarEncargo { heroe: 7, dueno: crate::estado_encargos::DuenoEncargo::Ciudad(4), objetivo: crate::estado_encargos::ObjetivoEncargo::Porte { recurso: Recurso::Piedra, destino: 5, origen: Some(4) }, cantidad: 100_000, puestos: 3, plazo: 60_000, paga: crate::estado_encargos::Paga { monedas: 100, medallas_heroe: 2, medallas_unidad: 1, planos_2: 1, planos_3: 0 }, texto: "muralla".into() },
         ),
+        (orden!(AceptarEncargo, OrdenAceptarEncargo, encargo_id: s("encargo-9")), Comando::AceptarEncargo { heroe: 7, encargo: 9 }),
+        (orden!(DejarEncargo, OrdenDejarEncargo, encargo_id: s("encargo-9")), Comando::DejarEncargo { heroe: 7, encargo: 9 }),
+        (orden!(RetirarEncargo, OrdenRetirarEncargo, encargo_id: s("encargo-9")), Comando::RetirarEncargo { heroe: 7, encargo: 9 }),
+        (orden!(CobrarEncargo, OrdenCobrarEncargo, encargo_id: s("encargo-9")), Comando::CobrarEncargo { heroe: 7, encargo: 9 }),
+        (orden!(PremiarEncargo, OrdenPremiarEncargo, encargo_id: s("encargo-9"), premio: Some(pb::PagaDeEncargo { medallas_heroe: 1, ..Default::default() })), Comando::PremiarEncargo { heroe: 7, encargo: 9, premio: crate::estado_encargos::Paga { medallas_heroe: 1, ..Default::default() } }),
         (orden!(AdoptarTecnologia, OrdenAdoptarTecnologia, faccion_id: s("f-1"), tecnologia_id: s("metalurgia_cobre")), Comando::AdoptarTecnologia { heroe: 7, faccion: 1, tecnologia: 2 }),
         (orden!(EmpezarEpica, OrdenEmpezarEpica, asentamiento_id: s("as-3"), aeda_id: s("aeda-r4"), tecnologia_id: s("metalurgia_cobre")), Comando::EmpezarEpica { heroe: 7, asentamiento: 3, aeda: 4, tecnologia: 2 }),
         (orden!(AbandonarEpica, OrdenAbandonarEpica, asentamiento_id: s("as-3"), aeda_id: s("aeda-r4")), Comando::AbandonarEpica { heroe: 7, asentamiento: 3, aeda: 4 }),
@@ -633,7 +637,6 @@ fn ordenes_de_administracion() -> Vec<(Cuerpo, Comando)> {
         (administracion("colocar_bandidos", vec![("posicion", punto_kind(1_000, 2_000)), ("nivel", n(2))]), Comando::ColocarBandidos { posicion: Punto::new(1_000, 2_000), nivel: 2 }),
         (administracion("dar_escuadra", vec![("heroe_id", t("heroe-7")), ("tropa_id", t("milicia_lanceros")), ("cantidad", n(25))]), Comando::DarEscuadra { heroe: 7, tropa: Tropa::MiliciaLanceros, cantidad: 25 }),
         (administracion("fijar_controlador", vec![("heroe_id", t("heroe-7")), ("controlador", t("bot"))]), Comando::FijarControlador { heroe: 7, controlador: Controlador::Bot }),
-        (administracion("fijar_catalogo_misiones", vec![("catalogo", t("{}"))]), Comando::FijarCatalogoMisiones { catalogo: "{}".into() }),
         (administracion("dar_monedas", vec![("heroe_id", t("heroe-7")), ("cantidad", n(250))]), Comando::DarMonedas { heroe: 7, cantidad: 250 }),
         (administracion("dar_fondo_monedas", vec![("asentamiento_id", t("as-3")), ("cantidad", n(1_000))]), Comando::DarFondoMonedas { asentamiento: 3, cantidad: 1_000 }),
         (administracion("colocar_aeda", vec![("asentamiento_id", t("as-3"))]), Comando::ColocarAeda { asentamiento: 3, residente: false }),
@@ -679,7 +682,7 @@ fn las_ordenes_sin_comando_en_el_nucleo_se_rechazan_con_un_codigo_estable() {
 #[test]
 fn la_administracion_solo_se_traduce_en_una_sesion_de_administracion() {
     let filas = ordenes_de_administracion();
-    assert_eq!(filas.len(), 26);
+    assert_eq!(filas.len(), 25);
     for (cuerpo, esperado) in filas {
         assert_eq!(traduce(cuerpo.clone(), true), Ok(esperado), "{cuerpo:?}");
         assert_eq!(traduce(cuerpo.clone(), false), Err(rechazos::NO_AUTORIZADO), "un jugador no administra: {cuerpo:?}");
@@ -843,7 +846,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let del_servidor: BTreeSet<String> = ["AjustarHora"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (291, 260, 25, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (294, 264, 24, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).chain(&del_servidor).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -854,7 +857,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (257, 257), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (261, 261), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 #[test]
@@ -908,8 +911,6 @@ fn quien(a: crate::comando::Autoriza) -> &'static str {
         CompraTecnologiaAeda => "la cuenta del héroe, dentro de la plaza y Rey o Gobernador",
         LiderDeLaColumna => "el Líder de la columna",
         ReclamaMision => "la cuenta del héroe: la suya, de su plaza si es su Gobernador (o residente sin Gobernador), de su Facción si es su Rey",
-        AceptaMision => "la cuenta del héroe, residente de la plaza o ciudadano de la Facción del tablón",
-        EligeTablon => "la cuenta del héroe, Gobernador de la plaza o Rey de la Facción",
         ParticipanteDeLaColumna => "un participante de la columna",
     }
 }
@@ -941,5 +942,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 261 + 25 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 265 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
 }

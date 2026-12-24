@@ -966,7 +966,7 @@ fn numero_de_sitio(s: Sitio) -> u64 {
     }
 }
 
-fn id_de_sitio(s: Sitio) -> String {
+pub(crate) fn id_de_sitio(s: Sitio) -> String {
     match s {
         Sitio::Plaza(x) => ids::asentamiento(x),
         Sitio::Pueblo(x) => ids::pueblo(x),

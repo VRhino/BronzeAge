@@ -534,7 +534,6 @@ impl Nucleo {
         self.actualizar_tierra(t);
         self.residentes_tras_la_ruina(id);
         self.estado.participacion.remove(&id);
-        self.estado.recurrentes.tablones.remove(&crate::misiones::Dueno::Asentamiento(id));
         self.contar_nivel(t, a.faccion, Some(nivel_actual), None);
         self.estado.generaciones.subir(id);
         self.reubicar_residentes(id, a.posicion, t);

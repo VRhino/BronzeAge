@@ -32,6 +32,7 @@ ids! {
     u64, "rel", relacion, parse_relacion;
     u64, "prop", propuesta, parse_propuesta;
     u64, "grupo", grupo, parse_grupo;
+    u64, "encargo", encargo, parse_encargo;
 }
 
 pub fn objeto(n: u64) -> String {

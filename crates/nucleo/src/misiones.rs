@@ -69,7 +69,7 @@ impl Reglas {
                     .iter()
                     .map(|(k, n)| n.as_u64().filter(|&n| n > 0).map(|n| (k.clone(), n)).ok_or_else(|| format!("{id}: umbral de «{k}»")))
                     .collect::<Result<_, _>>()?;
-                let recompensa = Recompensa::leer(m, clase, clase == ClaseDueno::Heroe, militar)?;
+                let recompensa = Recompensa::leer(m, clase, militar)?;
                 previas.push(m.get("previa").and_then(Value::as_str).map(str::to_owned));
                 let habilitada = m.get("habilitada").and_then(Value::as_bool).unwrap_or(true);
                 let con_plaza = m.get("conPlaza").and_then(Value::as_bool).unwrap_or(false);

@@ -570,18 +570,37 @@ message OrdenReclamarRecompensa {
   string mision_id = 2;
 }
 
-// Acepta una misión individual del tablón de una plaza o una Facción (Misiones_Recurrentes §3). `dueno_id`: `as-N` o `f-N`; el héroe es el de la cuenta.
-message OrdenAceptarMision {
+// El tablón de encargos. El héroe es el de la cuenta. `dueno_id`: `as-N` la ciudad, `f-N` la Facción. `cantidad` por persona (milésimas en porte y material, minutos en guarnición, 1 en los demás).
+message OrdenColgarEncargo {
   string dueno_id = 1;
-  string mision_id = 2;
+  ObjetivoDeEncargo objetivo = 2;
+  sint64 cantidad = 3;
+  uint32 puestos = 4;
+  int64 plazo_ms = 5;
+  PagaDeEncargo paga = 6;
+  string texto = 7;
 }
 
-// El Gobernador de la plaza o el Rey de la Facción elige lo que sale en su tablón desde la próxima renovación semanal: hasta 7 diarias y hasta 7 semanales
-// (Misiones_Recurrentes §4). Sustituye la elección anterior entera.
-message OrdenElegirTablon {
-  string dueno_id = 1;
-  repeated string diarias_ids = 2;
-  repeated string semanales_ids = 3;
+message OrdenAceptarEncargo {
+  string encargo_id = 1;
+}
+
+message OrdenDejarEncargo {
+  string encargo_id = 1;
+}
+
+message OrdenRetirarEncargo {
+  string encargo_id = 1;
+}
+
+message OrdenCobrarEncargo {
+  string encargo_id = 1;
+}
+
+// El Gobernador añade medallas o planos del cupo, por persona, a un encargo abierto de otro cargo.
+message OrdenPremiarEncargo {
+  string encargo_id = 1;
+  PagaDeEncargo premio = 2;
 }
 
 // Dentro de un pueblo o una aldea (Economia_Construccion §14.0.1). Las da el héroe de la cuenta, dentro del pueblo y ciudadano de la Facción de su plaza madre, con la
@@ -1641,7 +1660,6 @@ message OrdenSalirDeAvanzada {
 //   colocar_heroe {heroe_id, ubicacion}   herir_heroe {heroe_id}   fijar_relacion {faccion_a_id, faccion_b_id, relacion?}
 //   colocar_bandidos {posicion{x,y}, nivel}   dar_escuadra {heroe_id, tropa_id, cantidad}   fijar_controlador {heroe_id, controlador}
 //   fijar_via_rapida {asentamiento_id, activa}   (acorta las obras de la plaza; herramienta de administración, sin caducidad)
-//   fijar_catalogo_misiones {catalogo}   (el catálogo de las misiones recurrentes, JSON entero en texto; Misiones_Recurrentes §6)
 // Las formas exactas las fija el núcleo al traducirlas (`Docs/Mechanics/Comandos_Parametros.md`, sección de administración).
 message OrdenDeAdministracion {
   string codigo = 1;
@@ -1798,8 +1816,6 @@ message Orden {
     OrdenReclamarRecompensa reclamar_recompensa = 156;
     OrdenMarcarAldea marcar_aldea = 157;
     OrdenMejorarAldea mejorar_aldea = 158;
-    OrdenAceptarMision aceptar_mision = 159;
-    OrdenElegirTablon elegir_tablon = 160;
     OrdenGuarnecerPueblo guarnecer_pueblo = 161;
     OrdenRetirarDePueblo retirar_de_pueblo = 162;
     OrdenCargarDePueblo cargar_de_pueblo = 163;
@@ -1914,6 +1930,12 @@ message Orden {
     OrdenExpulsarDeFaccion expulsar_de_faccion = 291;
     OrdenFijarPuertaDeFaccion fijar_puerta_de_faccion = 292;
     OrdenFijarBuscaDeFaccion fijar_busca_de_faccion = 293;
+    OrdenColgarEncargo colgar_encargo = 301;
+    OrdenAceptarEncargo aceptar_encargo = 302;
+    OrdenDejarEncargo dejar_encargo = 303;
+    OrdenRetirarEncargo retirar_encargo = 304;
+    OrdenCobrarEncargo cobrar_encargo = 305;
+    OrdenPremiarEncargo premiar_encargo = 306;
   }
   reserved 13, 70, 102, 106, 117, 255;   // antes las órdenes del trueque: desde el 2026-12-23 se paga con órdenes del mercado (`comerciar_a_cambio`)
   reserved "aceptar_trueque", "entregar_de_caravana", "proponer_trueque", "rechazar_trueque", "reservar_caravana", "retirar_trueque";
@@ -1929,6 +1951,8 @@ message Orden {
   reserved "ofrecerse_como_mercenario", "retirar_oferta";
   reserved 95, 114;                      // antes `pedir_prestamo` y `reponer_prestamo`: desde el 2026-12-16 el héroe nace con sus levas y las repone reclutando en su campamento
   reserved "pedir_prestamo", "reponer_prestamo";
+  reserved 159, 160;                     // antes `aceptar_mision` y `elegir_tablon`: las misiones recurrentes se quitaron
+  reserved "aceptar_mision", "elegir_tablon";
 }
 
 message OrdenPlantarCerco {

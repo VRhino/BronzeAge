@@ -169,6 +169,7 @@ pub fn referencia_creada(tipo: TipoCreado, id: u64, uuid_de_batalla: &dyn Fn(u64
         TipoCreado::Mirada => (T::MiradaIntel, ids::mirada(id)),
         TipoCreado::Faccion => (T::Faccion, ids::faccion(u32::try_from(id).ok()?)),
         TipoCreado::Propuesta => (T::Propuesta, ids::propuesta(id)),
+        TipoCreado::Encargo => (T::Encargo, ids::encargo(id)),
         TipoCreado::Parcela | TipoCreado::Aeda => return None,
     };
     Some(pb::ReferenciaCreada { entidad: entidad as i32, id })

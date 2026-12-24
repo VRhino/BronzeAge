@@ -86,7 +86,7 @@ pub use construccion::MotivoRuina;
 pub use participacion::Miembro;
 
 mod recompensas;
-mod recurrentes;
+mod tablon;
 mod social;
 mod tecnologias;
 mod titulos;
@@ -668,16 +668,15 @@ impl Nucleo {
         self.estado.ahora = t;
         self.metricas.eventos += 1;
         let id = ev.clave.entidad;
-        if !matches!(ev.carga, Carga::Titulos | Carga::Aeda | Carga::Precios | Carga::Tablon | Carga::Revision) {
+        if !matches!(ev.carga, Carga::Titulos | Carga::Aeda | Carga::Precios | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision) {
             self.armar_titulos(t);
         }
-        if !matches!(ev.carga, Carga::Era | Carga::Aeda | Carga::Precios | Carga::Tablon | Carga::Revision) {
+        if !matches!(ev.carga, Carga::Era | Carga::Aeda | Carga::Precios | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision) {
             self.armar_era(t);
         }
-        if !matches!(ev.carga, Carga::Precios | Carga::Titulos | Carga::Era | Carga::Aeda | Carga::Tablon | Carga::Revision) {
+        if !matches!(ev.carga, Carga::Precios | Carga::Titulos | Carga::Era | Carga::Aeda | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision) {
             self.armar_precios(t);
         }
-        self.armar_tablon(t);
         if self.ajustes.auditar_cambios {
             self.causa_auditada = format!("el evento {:?} de la entidad {id}", ev.carga);
         }
@@ -695,7 +694,8 @@ impl Nucleo {
             Carga::Fundacion(suceso) => self.suceso_de_fundacion(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Titulos => self.recalcular_titulos(t),
             Carga::Precios => self.recalcular_precios(t),
-            Carga::Tablon => self.renovar_tablones(t),
+            Carga::Encargo => self.cita_de_encargo(crate::estado_comercio::id_de_entidad(id), t),
+            Carga::EncargoAutomatico => self.encargo_automatico(crate::estado_comercio::id_de_entidad(id), t),
             Carga::Era => self.cita_de_era(t),
             Carga::Tecnologia(suceso) => self.cita_de_tecnologia(suceso, t),
             Carga::Aeda => self.aeda_vence(id, t),
@@ -738,6 +738,7 @@ impl Nucleo {
         self.vigilar_fundaciones(t);
         self.vigilar_contratos(t);
         self.vigilar_sequito(t);
+        self.vigilar_encargos(t);
         self.actualizar_tierra(t);
         self.marcar_interiores();
         self.marcar_ligas();
@@ -996,7 +997,6 @@ impl Nucleo {
                 self.armar_titulos(ahora);
                 self.armar_era(ahora);
                 self.armar_precios(ahora);
-                self.armar_tablon(ahora);
                 self.metricas.ordenes_aceptadas += 1;
                 self.estado.recordar(&p.actor, &p.peticion_id, r.version_tras, r.tipo_creadas, r.creadas.clone());
                 self.registrar(t, ENTRADA_PETICION, p.codificar());
@@ -1189,19 +1189,8 @@ impl Nucleo {
                     return r;
                 }
             }
-            Comando::AceptarMision { heroe, dueno, mision } => {
-                if let Err(r) = self.aceptar_mision(t, p, *heroe, *dueno, mision) {
-                    return r;
-                }
-            }
-            Comando::ElegirTablon { heroe, dueno, diarias, semanales } => match self.elegir_tablon(p, *heroe, *dueno, diarias, semanales) {
-                Ok(true) => {}
-                Ok(false) => return Respuesta::sin_cambios(self.estado.version),
-                Err(r) => return r,
-            },
-            Comando::FijarCatalogoMisiones { catalogo } => match self.fijar_catalogo_misiones(catalogo) {
-                Ok(true) => {}
-                Ok(false) => return Respuesta::sin_cambios(self.estado.version),
+            Comando::ColgarEncargo { .. } | Comando::AceptarEncargo { .. } | Comando::DejarEncargo { .. } | Comando::RetirarEncargo { .. } | Comando::CobrarEncargo { .. } | Comando::PremiarEncargo { .. } => match self.ejecutar_tablon(t, p) {
+                Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
             Comando::FijarMisionesUnicas { catalogo } => match self.fijar_misiones_unicas(t, catalogo) {

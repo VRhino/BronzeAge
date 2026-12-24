@@ -257,6 +257,9 @@ impl Nucleo {
                 self.quitar_de_columna(*ejercito, &tomado);
                 let lider = self.estado.ejercitos[ejercito].columna.lider;
                 self.avance(t, Dueno::Heroe(lider), "entregas", 1);
+                for &(recurso, n) in &tomado {
+                    self.entregar_a_encargos(t, lider, crate::memoria::Sitio::Pueblo(*pueblo), recurso, n);
+                }
                 self.tr.tocar(Clase::Ejercito, *ejercito);
                 self.anotar_sucesos(plaza, t, &ev);
                 Ok(None)

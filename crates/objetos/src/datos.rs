@@ -242,7 +242,7 @@ pub struct Botin {
     pub bandidos: BTreeMap<u8, Tabla>,
     pub pieza_bandidos: BTreeMap<u8, BTreeMap<u8, Mil>>,
     pub unity: Tabla,
-    pub mision_diaria: Tabla,
+    pub primer_encargo: Tabla,
     pub alijo: Tabla,
 }
 
@@ -438,7 +438,7 @@ impl Catalogo {
             bandidos: por_nivel(campo(&bo, "bandidos"), &objetos),
             pieza_bandidos: pieza_por_nivel(campo(&bo, "piezaBandidos")),
             unity: tabla(campo(&bo, "unity"), &objetos),
-            mision_diaria: tabla(campo(&bo, "misionDiaria"), &objetos),
+            primer_encargo: tabla(campo(&bo, "primerEncargoDelDia"), &objetos),
             alijo: tabla(campo(&bo, "alijo"), &objetos),
         };
         let forja = ReglasForja::leer(campo(&ob, "forja"), &objetos);

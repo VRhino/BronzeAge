@@ -56,10 +56,16 @@ pub fn entidad_precios() -> u64 {
     22 * crate::estado_comercio::ETIQUETA
 }
 
-pub const PRIO_TABLON: u8 = 10;
+pub const DIA: Instante = 24 * 60 * 60 * 1_000;
 
-pub fn entidad_tablon() -> u64 {
-    23 * crate::estado_comercio::ETIQUETA
+pub const PRIO_ENCARGO: u8 = 10;
+
+pub fn entidad_encargo(id: u64) -> u64 {
+    (44 * crate::estado_comercio::ETIQUETA) | id
+}
+
+pub fn entidad_encargo_automatico(plaza: u64) -> u64 {
+    (45 * crate::estado_comercio::ETIQUETA) | plaza
 }
 
 pub const PRIO_ERA: u8 = 10;
@@ -136,7 +142,7 @@ pub struct ReglasEconomia {
     pub misiones: Arc<crate::misiones::Reglas>,
     pub participacion: Arc<crate::participacion::Reglas>,
     pub grupos: Arc<crate::grupos::Reglas>,
-    pub recurrentes: Arc<crate::recurrentes::Catalogo>,
+    pub encargos: Arc<crate::estado_encargos::Reglas>,
     pub contratos: Arc<mercenarios::Datos>,
     pub social: Arc<crate::social::Reglas>,
     huella: String,
@@ -152,7 +158,6 @@ impl ReglasEconomia {
             + &politica::datos::texto_de_parametros()
             + &asentamiento::datos::texto_de_parametros_de(crate::misiones::DOC_MISIONES)
             + &asentamiento::datos::texto_de_parametros_de(crate::participacion::DOC_PARTICIPACION)
-            + &asentamiento::datos::texto_de_parametros_de(crate::recurrentes::DOC_RECURRENTES)
             + &mercenarios::datos::texto_de_parametros()
             + &asentamiento::datos::texto_de_parametros_de(crate::grupos::DOC_GRUPOS)
             + &asentamiento::datos::texto_de_parametros_de(crate::social::DOC_SOCIAL);
@@ -161,10 +166,7 @@ impl ReglasEconomia {
         let urbanismo = Arc::new(Urbanismo::cargar(&datos));
         let militar = militar::Reglas::cargar();
         let misiones = crate::misiones::Reglas::cargar(&militar);
-        let unicas: Vec<&str> = misiones.misiones.iter().map(|m| m.id.as_str()).collect();
-        let recurrentes = crate::recurrentes::Catalogo::desde(&crate::recurrentes::Catalogo::cargar(&militar).a_json(), &unicas, &militar)
-            .unwrap_or_else(|e| panic!("bloque MISIONES_RECURRENTES: {e}"));
-        Self { datos: Arc::new(datos), urbanismo, comercio: Arc::new(comercio::Reglas::cargar()), militar: Arc::new(militar), combate: Arc::new(combate::Reglas::cargar()), politica: Arc::new(politica::Reglas::cargar()), tecnologia: Arc::new(tecnologia::Reglas::cargar()), misiones: Arc::new(misiones), participacion: Arc::new(crate::participacion::Reglas::cargar()), grupos: Arc::new(crate::grupos::Reglas::cargar()), recurrentes: Arc::new(recurrentes), contratos: Arc::new(mercenarios::Datos::cargar()), social: Arc::new(crate::social::Reglas::cargar()), huella }
+        Self { datos: Arc::new(datos), urbanismo, comercio: Arc::new(comercio::Reglas::cargar()), militar: Arc::new(militar), combate: Arc::new(combate::Reglas::cargar()), politica: Arc::new(politica::Reglas::cargar()), tecnologia: Arc::new(tecnologia::Reglas::cargar()), misiones: Arc::new(misiones), participacion: Arc::new(crate::participacion::Reglas::cargar()), grupos: Arc::new(crate::grupos::Reglas::cargar()), encargos: Arc::new(crate::estado_encargos::Reglas::cargar()), contratos: Arc::new(mercenarios::Datos::cargar()), social: Arc::new(crate::social::Reglas::cargar()), huella }
     }
     pub fn huella(&self) -> &str {
         &self.huella
@@ -378,7 +380,8 @@ pub enum Carga {
     Fundacion(SucesoFundacion),
     Titulos,
     Precios,
-    Tablon,
+    Encargo,
+    EncargoAutomatico,
     Era,
     Tecnologia(SucesoTecnologia),
     Aeda,
@@ -803,7 +806,7 @@ pub struct Estado {
     pub precios_rearmar: bool,
     pub misiones: crate::misiones::EstadoMisiones,
     pub participacion: crate::participacion::EstadoParticipacion,
-    pub recurrentes: crate::recurrentes::EstadoRecurrentes,
+    pub encargos: crate::estado_encargos::EstadoEncargos,
     pub contratos: mercenarios::EstadoContratos,
     pub social: crate::social::EstadoSocial,
     pub contactos_vision: BTreeSet<(u32, u32)>,
@@ -819,7 +822,6 @@ impl Estado {
         let mut comercio = EstadoComercio::default();
         comercio.mercenarios.mercado = comercio::mercenarios::MercadoMercenario::nuevo(&reglas.economia.comercio.mercenarios, ahora);
         let tecnologia = tecnologia::EstadoTecnologia::nuevo(&reglas.economia.tecnologia, ahora);
-        let recurrentes = crate::recurrentes::EstadoRecurrentes::nuevo(reglas.economia.recurrentes.clone(), ahora);
         let misiones = crate::misiones::EstadoMisiones { catalogo: reglas.economia.misiones.clone(), ..Default::default() };
         Self {
             reglas,
@@ -860,7 +862,7 @@ impl Estado {
             precios_rearmar: false,
             misiones,
             participacion: Default::default(),
-            recurrentes,
+            encargos: Default::default(),
             contratos: Default::default(),
             social: Default::default(),
             contactos_vision: BTreeSet::new(),
@@ -1061,7 +1063,7 @@ impl Estado {
         }
         crate::misiones::escribir(&mut w, &self.misiones);
         crate::participacion::escribir(&mut w, &self.participacion);
-        crate::recurrentes::escribir(&mut w, &self.recurrentes);
+        crate::codec_encargos::escribir(&mut w, &self.encargos);
         crate::codec_contratos::escribir(&mut w, &self.contratos);
         w.u64(self.contactos_vision.len() as u64);
         for &(a, b) in &self.contactos_vision {
@@ -1129,7 +1131,8 @@ impl Estado {
                 }),
                 Carga::Titulos => w.u8(15),
                 Carga::Precios => w.u8(23),
-                Carga::Tablon => w.u8(24),
+                Carga::Encargo => w.u8(24),
+                Carga::EncargoAutomatico => w.u8(44),
                 Carga::Era => w.u8(16),
                 Carga::Tecnologia(SucesoTecnologia::Conocimiento) => w.u8(17),
                 Carga::Tecnologia(SucesoTecnologia::Campamento) => w.u8(18),
@@ -1335,7 +1338,7 @@ impl Estado {
         }
         s.misiones = crate::misiones::leer(&mut r, &s.reglas.economia.militar)?;
         s.participacion = crate::participacion::leer(&mut r)?;
-        s.recurrentes = crate::recurrentes::leer(&mut r, &s.reglas.economia.militar)?;
+        s.encargos = crate::codec_encargos::leer(&mut r)?;
         s.contratos = crate::codec_contratos::leer(&mut r)?;
         for _ in 0..r.cuenta()? {
             s.contactos_vision.insert((r.u32()?, r.u32()?));
@@ -1371,7 +1374,8 @@ impl Estado {
                 14 => Carga::Fundacion(SucesoFundacion::Llega),
                 15 => Carga::Titulos,
                 23 => Carga::Precios,
-                24 => Carga::Tablon,
+                24 => Carga::Encargo,
+                44 => Carga::EncargoAutomatico,
                 16 => Carga::Era,
                 17 => Carga::Tecnologia(SucesoTecnologia::Conocimiento),
                 18 => Carga::Tecnologia(SucesoTecnologia::Campamento),
@@ -1448,6 +1452,7 @@ impl Recordada {
             Some(Propuesta) => w.u8(19),
             Some(Aeda) => w.u8(20),
             Some(Cerco) => w.u8(21),
+            Some(Encargo) => w.u8(22),
         }
         if self.tipo.is_some() {
             w.lista_u64(&self.creadas);
@@ -1479,6 +1484,7 @@ impl Recordada {
             19 => Some(Propuesta),
             20 => Some(Aeda),
             21 => Some(Cerco),
+            22 => Some(Encargo),
             _ => return Err(ErrorFormato("tipo de creación desconocido")),
         };
         let creadas = if tipo.is_some() { r.lista_u64()? } else { Vec::new() };

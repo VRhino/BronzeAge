@@ -43,9 +43,13 @@ impl Nucleo {
         self.mando_de_batalla(t, d);
         self.cumplir_ordenes_tras_batalla(t, d);
         self.conducta_tras_batalla(d);
+        if d.gana_atacante && !d.empate {
+            self.ataque_de_encargos(t, d.atacados, d.atacantes);
+        }
     }
 
     pub(in crate::nucleo) fn escolta_llega(&mut self, t: Instante, caravana: u64) {
+        self.escolta_de_encargos(t, caravana);
         let guardaban = self.renombre_tras_escolta(t, caravana);
         self.mando_de_escolta(t, &guardaban);
     }

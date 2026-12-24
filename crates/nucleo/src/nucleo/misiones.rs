@@ -39,9 +39,6 @@ impl Nucleo {
     }
 
     pub(super) fn avance(&mut self, t: Instante, d: Dueno, contador: &str, n: u64) {
-        if let Dueno::Heroe(h) = d {
-            self.avance_recurrente(t, h, contador, n);
-        }
         let r = self.estado.misiones.catalogo.clone();
         let antes = self.estado.misiones.de(d).cloned();
         let cumplidas = self.estado.misiones.sumar(&r, d, contador, n);
@@ -166,9 +163,6 @@ impl Nucleo {
         let invalida = |m: String| Respuesta::rechazo(rechazos::MISION_UNICAS_INVALIDAS, m, v);
         let json = serde_json::from_str(texto).map_err(|e| invalida(e.to_string()))?;
         let nuevo = crate::misiones::Reglas::desde(&json, &self.estado.reglas.economia.militar).map_err(invalida)?;
-        if let Some(m) = nuevo.misiones.iter().find(|m| self.estado.recurrentes.catalogo.buscar(&m.id).is_some()) {
-            return Err(invalida(format!("{}: ese id es de una misión recurrente", m.id)));
-        }
         let viejo = self.estado.misiones.catalogo.clone();
         for m in &viejo.misiones {
             match nuevo.misiones.iter().find(|n| n.id == m.id) {
@@ -214,9 +208,6 @@ impl Nucleo {
         if !p.admin {
             self.autorizar_heroe(p, heroe, false)?;
         }
-        if self.es_del_tablon(dueno, mision) {
-            return self.reclamar_recurrente(t, p, heroe, dueno, mision);
-        }
         let r = self.estado.misiones.catalogo.clone();
         let i = r.buscar(dueno.clase(), mision).ok_or_else(|| rechazo(rechazos::MISION_DESCONOCIDA, format!("{mision} no es una misión de {}", id_de_dueno(dueno))))?;
         let x = self.estado.misiones.de(dueno);
@@ -231,7 +222,7 @@ impl Nucleo {
         }
         let cobro = match dueno {
             Dueno::Heroe(h) => Cobro { destino: Destino::Heroe(h), faccion: self.heroe(h).and_then(|x| x.faccion), participacion: None },
-            Dueno::Asentamiento(a) => Cobro { destino: Destino::Plaza(a), faccion: self.estado.asentamientos.get(&a).map(|x| x.faccion), participacion: Some((a, Some(heroe).filter(|&h| self.heroe(h).is_some()).into_iter().collect())) },
+            Dueno::Asentamiento(a) => Cobro { destino: Destino::Plaza(a), faccion: self.estado.asentamientos.get(&a).map(|x| x.faccion), participacion: Some(heroe).filter(|&h| self.heroe(h).is_some()).map(|h| (a, h)) },
             Dueno::Faccion(f) => Cobro { destino: Destino::Capital(f), faccion: Some(f), participacion: None },
         };
         let dado = self.repartir(t, &r.misiones[i as usize].recompensa, cobro)?;

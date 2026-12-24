@@ -620,7 +620,7 @@ dependencies = [
 
 [[package]]
 name = "objetos"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "base",
  "serde_json",
@@ -981,7 +981,7 @@ dependencies = [
 
 [[package]]
 name = "servicio"
-version = "0.21.0"
+version = "0.22.0"
 dependencies = [
  "acceso",
  "asentamiento",

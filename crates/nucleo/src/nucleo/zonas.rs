@@ -245,7 +245,6 @@ impl Nucleo {
                 }
                 let r = self.estado.reglas.economia.politica.clone();
                 self.estado.politica.facciones.crear_vacia(&r, *faccion);
-                self.asegurar_tablon(t, Dueno::Faccion(*faccion));
                 self.estado.politica.facciones.fijar_experiencia(*faccion, politica::nivel::experiencia_minima(&r.nivel, *nivel));
                 self.tr.tocar(Clase::Faccion, u64::from(*faccion));
                 self.tr.emitir(&self.estado, EventoNucleo { codigo: "faccion.nivel".into(), en: t, ejercitos: vec![], asentamientos: vec![], punto: None, datos: vec![("faccion", *faccion as i64), ("nivel", *nivel as i64)], ..Default::default() });
@@ -492,8 +491,6 @@ impl Nucleo {
             ..Default::default()
         });
         self.entrar_al_fundar(t, ejercito, id);
-        self.asegurar_tablon(t, Dueno::Asentamiento(id));
-        self.asegurar_tablon(t, Dueno::Faccion(faccion));
         self.avance(t, Dueno::Faccion(faccion), "fundaciones", 1);
         self.avance_de_heroes(t, &fundadores, "fundaciones", 1);
         self.misiones_con_plaza_de_faccion(t, faccion);

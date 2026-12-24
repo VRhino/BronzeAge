@@ -85,7 +85,6 @@ pub enum FinDeSesion {
 pub enum PeticionAdmin {
     Estado { respuesta: oneshot::Sender<EstadoNucleo> },
     Respaldo { destino: PathBuf, continuar: oneshot::Receiver<()>, respuesta: oneshot::Sender<io::Result<EstadoNucleo>> },
-    CatalogoMisiones { respuesta: oneshot::Sender<String> },
     MisionesUnicas { respuesta: oneshot::Sender<String> },
     Carga { activo: Option<bool>, detalle: Option<bool>, respuesta: oneshot::Sender<String> },
 }

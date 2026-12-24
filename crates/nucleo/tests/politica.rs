@@ -200,10 +200,8 @@ fn crear_y_dejar_una_faccion_sin_nada_la_borra() {
     let mut e = E::nuevo(m);
     let ana = e.heroe("ana");
     let f = e.crear("ana", ana, "Micenas");
-    assert!(e.n.tablon_de(nucleo::misiones::Dueno::Faccion(f)).is_some());
     e.ok("ana", Comando::DejarFaccion { heroe: ana });
     assert!(e.n.faccion(f).is_none(), "se borra");
-    assert!(e.n.tablon_de(nucleo::misiones::Dueno::Faccion(f)).is_none(), "con su tablón");
     assert_eq!(dato(&e.hechos("faccion.disuelta")[0], "faccion"), i64::from(f));
     e.avanzar(DIA);
     assert_eq!(e.crear("ana", ana, "Micenas"), f + 1, "su id no se vuelve a dar, y su nombre queda libre");

@@ -1547,7 +1547,7 @@ impl Nucleo {
         let ganadores: Vec<u64> = if saqueo || res.empate { vec![] } else { self.participantes_del_lado(&b, res.ganador).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect() };
         self.consecuencias_de_batalla(t, &b, &res, &efectos.carros);
         if !solo_xp {
-            self.participacion_de_batalla(t, &defendidas, &defendieron, &ganadores);
+            self.participacion_de_batalla(&defendidas, &defendieron, &ganadores);
         }
         let atacantes: Vec<u64> = self.participantes_del_lado(&b, Lado::Atacante).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
         let mut defensores = defendieron.clone();

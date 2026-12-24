@@ -130,12 +130,6 @@ fn quien_defiende_una_plaza_que_resiste_suma_la_defensa_y_la_batalla_ganada_y_se
     assert_eq!(x.n.estado().asentamientos[&b].faccion, 2, "la plaza resiste");
     assert_eq!(x.de(b), BTreeMap::from([(beto, 10)]), "defensa (5) y batalla ganada (5), las dos en B, donde reside");
     assert!(x.de(a).is_empty() && !x.n.estado().participacion.values().any(|p| p.contains_key(&ana)));
-    let aportes = |x: &X, id: &str| match &x.n.tablon_de(nucleo::misiones::Dueno::Faccion(2)).unwrap().misiones.iter().find(|m| m.def.id == id).unwrap().progreso {
-        nucleo::recurrentes::Progreso::Grupal { aportes, .. } => aportes.clone(),
-        otro => panic!("{otro:?}"),
-    };
-    assert_eq!((aportes(&x, "FS1"), aportes(&x, "FS2")), (BTreeMap::from([(beto, 1)]), BTreeMap::from([(beto, 1)])));
-
     let p = interior::asentamiento(&x.n, b).unwrap();
     assert_eq!(p.participacion, BTreeMap::from([(ids::heroe(beto), 10)]));
     let f = propios::faccion(&x.n, 2);

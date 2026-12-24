@@ -1,5 +1,5 @@
 use super::*;
-use crate::recurrentes::DIA;
+use crate::estado::DIA;
 use ::mercenarios::lealtad::Suma;
 
 impl Nucleo {
