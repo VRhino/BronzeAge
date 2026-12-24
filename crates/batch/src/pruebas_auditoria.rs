@@ -101,3 +101,15 @@ fn bch_16_la_entrega_normal_deja_json_html_y_svg_sin_provisionales() {
     fs::remove_dir_all(dir).unwrap();
     assert_eq!(nombres, ["ciudad.svg", "informe.html", "informe.json"]);
 }
+
+#[test]
+fn los_invariantes_de_suelo_miran_tambien_los_pueblos_y_las_avanzadas() {
+    let c = comun::mundo();
+    let geo = geo::Geo::de(&c.mundo);
+    let n = simmil::simular(c, &geo, 6, 1, 42, false).nucleo;
+    let (pueblos, avanzadas) = n.estado().asentamientos.values().fold((0, 0), |(p, a), x| (p + x.economia.pueblos.len(), a + x.economia.avanzadas.len()));
+    assert!(pueblos > 0, "la corrida no marca ningún pueblo");
+    assert_eq!(crate::medidas::obras_en_pie(&n).len(), n.estado().asentamientos.len() + pueblos + avanzadas);
+    let m = crate::armar::invariantes_de_suelo(&n);
+    assert_eq!(m.map(|x| (x.id, x.medido)), [("inv_suelo_ajeno".to_string(), Some(0.0)), ("inv_quince".to_string(), Some(0.0))]);
+}

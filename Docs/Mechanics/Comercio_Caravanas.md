@@ -130,7 +130,7 @@ si no                                    :  COMISION.tasaExterna × factorComisi
 
 ### 3.3 Comisión de una entrega de caravana (`comisionDeEntrega`)
 
-> **Desde el 2026-12-24 ninguna entrega cruza Facciones.** La caravana sin encargo solo va a una plaza propia (§5.6) y una parada en plaza ajena comercia con órdenes (§5.8.8), así que las dos entregas que quedan (la caravana lanzada a mano y el envío a una plaza propia) no acuñan ni cobran recargo. `entregar` (`crates/comercio/src/entrega.rs`) conserva la cuenta entre Facciones que sigue, sin ningún camino que la use hoy; el recargo por mala reputación, por tanto, no se cobra.
+> **Desde el 2026-12-24 una entrega solo cruza Facciones tras una conquista.** La caravana sin encargo solo se lanza a una plaza propia (§5.6) y una parada en plaza ajena comercia con órdenes (§5.8.8). Queda un caso, que sigue su viaje como siempre (decisión del autor): la caravana de una ciudad conquistada, pendiente de salir o en ruta hacia otra ciudad del antiguo dueño. Al entregar, las dos Facciones son distintas: se acuña la comisión y, si la reputación de la conquistadora (la del origen) es mala, paga el recargo. **El recargo por mala reputación solo se paga en ese caso.**
 
 ```
 valorTotal = Σ cantidad × calcularPrecioReferencia(recurso)       ; el oro vale 0

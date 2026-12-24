@@ -229,7 +229,7 @@ rep += (nº de alianzas activas en las que está) × bonusPorMinutoAlianzaActiva
 ```
 Qué la mueve (cifras en `REPUTACION`, bloque en `Comercio_Caravanas.md` §13): el primer trato del día entre dos Facciones con una orden servida de 100 de oro o más (+3 a cada una; decisión del autor, 2026-12-24) · un ataque sin guerra a una columna neutral (−2, `penalizacionAtaqueSinGuerra`, §5.4) · romper una alianza (− a quien rompe) · liberar a un vasallo voluntariamente (+ a la
 señora) · rebelión de un vasallo (− a la señora) · atacar a un aliado (−, en `Combate.md`) · no presentarse al asalto de un cerco propio (− `CERCO.noPresentarseReputacion`, [`Cerco.md`](Cerco.md)) · **defender a un vasallo** (§5.9) · **declarar la guerra tras romper una alianza** (§5.4). Qué cambia según ella: proponer una alianza exige `reputacion ≥ umbralBajoParaEmbajador`; el recargo de comisión
-(`Comercio_Caravanas.md` §3.3) y del reclutamiento en campamentos (`REPUTACION.factorComisionPorReputacionBaja`, con `reputacion ≤ umbralBajoParaComision`; desde que no hay trueque, ninguna entrega cruza Facciones, así que en las entregas ya no se cobra); la llegada de Aedas residentes (`Tecnologia_Aedas.md`).
+(`Comercio_Caravanas.md` §3.3) y del reclutamiento en campamentos (`REPUTACION.factorComisionPorReputacionBaja`, con `reputacion ≤ umbralBajoParaComision`; en las entregas solo se paga en la caravana de una ciudad conquistada, pendiente de salir o en ruta hacia otra ciudad del antiguo dueño); la llegada de Aedas residentes (`Tecnologia_Aedas.md`).
 
 ### 3.7 Capital (`designarCapital`)
 

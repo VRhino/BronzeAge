@@ -297,7 +297,7 @@ pub fn mascara_o_version(antes: &pb::Asentamiento, ahora: &pb::Asentamiento) -> 
     mascara(antes, ahora).or_else(|| (antes.version != ahora.version).then(|| (vec!["version".to_owned()], pb::Asentamiento { id: ahora.id.clone(), version: ahora.version, ..Default::default() })))
 }
 
-pub fn cambio_de_plaza(n: &Nucleo, id: u64, antes: Option<&pb::Asentamiento>) -> (Option<pb::Cambio>, Option<pb::Asentamiento>) {
+pub fn cambio_de_plaza(id: u64, ahora: Option<pb::Asentamiento>, antes: Option<&pb::Asentamiento>) -> (Option<pb::Cambio>, Option<pb::Asentamiento>) {
     let cambio = |datos: pb::Asentamiento, reemplaza: bool, campos: Vec<String>| pb::Cambio {
         tipo: pb::TipoCambio::CambioActualiza as i32,
         entidad: pb::TipoEntidad::Asentamiento as i32,
@@ -307,7 +307,7 @@ pub fn cambio_de_plaza(n: &Nucleo, id: u64, antes: Option<&pb::Asentamiento>) ->
         campos,
         ..Default::default()
     };
-    match (asentamiento(n, id), antes) {
+    match (ahora, antes) {
         (None, _) => (Some(super::cambio_quita(pb::TipoEntidad::Asentamiento, ids::asentamiento(id))), None),
         (Some(ahora), None) => (Some(cambio(ahora.clone(), true, Vec::new())), Some(ahora)),
         (Some(ahora), Some(antes)) => (mascara_o_version(antes, &ahora).map(|(campos, datos)| cambio(datos, false, campos)), Some(ahora)),

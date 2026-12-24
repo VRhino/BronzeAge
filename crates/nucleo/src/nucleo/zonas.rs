@@ -153,6 +153,10 @@ impl Nucleo {
         Some(geo.fertilidad_de_zona(a.posicion, self.radio_que_cubre(id), &|p| self.en_zona(id, p)))
     }
 
+    pub fn es_agua(&self, p: Punto) -> bool {
+        self.tierra.es_agua(p)
+    }
+
     pub fn en_zona(&self, id: u64, p: Punto) -> bool {
         self.tierra.dueno_de(p) == Some(id)
     }

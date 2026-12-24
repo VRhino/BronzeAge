@@ -1,4 +1,4 @@
-use crate::armar::{hex, hoy, max, metrica, parametro, r3, serie, INFO};
+use crate::armar::{hex, hoy, invariantes_de_suelo, max, metrica, parametro, r3, serie, INFO};
 use crate::armarpob::{mediana, pct, percentil};
 use crate::comida;
 use crate::fondo;
@@ -38,6 +38,7 @@ pub fn armar(x: &Entrada) -> Informe {
     metricas.extend(persecuciones(x));
     metricas.extend(economia(x));
     metricas.extend(invariantes(x));
+    metricas.extend(invariantes_de_suelo(&x.corrida.nucleo));
     metricas.extend(rendimiento(x));
     metricas.extend(determinismo(x));
     let anomalias = anomalias(&metricas);

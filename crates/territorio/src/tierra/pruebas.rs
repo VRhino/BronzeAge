@@ -126,6 +126,9 @@ fn rehecho_por_partes_es_igual_que_calcularlo_entero_y_no_depende_del_orden() {
         for &i in plazas.keys() {
             assert_eq!(t.contorno(i), entera.contorno(i), "paso {paso}: contorno de {i}");
         }
+        for faccion in 1..=3 {
+            assert_eq!(t.contorno_de_faccion(faccion), entera.contorno_de_faccion(faccion), "paso {paso}, op {op}: contorno de la Facción {faccion}");
+        }
         if paso % 25 == 0 {
             let mut una = Tierra::nueva(f.clone(), R);
             for (&i, p) in plazas.iter().rev() {
@@ -258,6 +261,25 @@ fn las_provincias_vecinas_comparten_los_puntos_y_los_huecos_giran_al_reves() {
     assert!((areas.iter().sum::<f64>() / celdas - 1.0).abs() < 0.05);
     let union = t.contorno_de_faccion(1);
     assert!(union.len() < a.len() + b.len(), "la de la Facción no tiene la linde interior");
+}
+
+#[test]
+fn el_contorno_de_una_faccion_se_guarda_y_solo_se_rehace_cuando_cambia_la_tierra_de_sus_ciudades() {
+    let f = llano(220, 80);
+    let mut t = tierra(&f, &[(1, plaza(1, 40, 40, 20)), (2, plaza(2, 170, 40, 20))]);
+    let rehecho = |t: &mut Tierra, cambio: (u64, Option<Plaza>)| {
+        let antes = [t.contorno_de_faccion(1), t.contorno_de_faccion(2)];
+        t.actualizar(&[cambio]);
+        let ahora = [t.contorno_de_faccion(1), t.contorno_de_faccion(2)];
+        let de_cero = [1, 2].map(|f| Arc::new(t.lazos_de(&t.ranuras.values().copied().filter(|&r| t.faccion_de_ranura(r) == Some(f)).collect::<Vec<_>>())));
+        assert_eq!(ahora, de_cero, "lo guardado es lo calculado de cero");
+        [0, 1].map(|i| !Arc::ptr_eq(&antes[i], &ahora[i]))
+    };
+    assert_eq!(rehecho(&mut t, (1, Some(plaza(1, 40, 40, 20)))), [false, false], "sin cambio, lo guardado");
+    assert_eq!(rehecho(&mut t, (1, Some(plaza(1, 40, 40, 25)))), [true, false], "cambia la zona de una ciudad");
+    assert_eq!(rehecho(&mut t, (3, Some(plaza(1, 90, 40, 10)))), [true, false], "una ciudad entra en la Facción");
+    assert_eq!(rehecho(&mut t, (3, Some(plaza(2, 90, 40, 10)))), [true, true], "pasa de una a otra");
+    assert_eq!(rehecho(&mut t, (3, None)), [false, true], "cae en ruinas");
 }
 
 #[test]

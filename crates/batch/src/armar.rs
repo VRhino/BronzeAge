@@ -146,22 +146,22 @@ fn parametros(x: &Entrada) -> Vec<Parametro> {
 }
 
 fn invariantes(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
-    let (minima, ajenas) = md::separacion_y_zonas_ajenas(&x.corrida.nucleo, plazas);
+    let minima = md::separacion_minima(plazas);
     let excl = x.corrida.nucleo.estado().reglas.territorio.exclusion_campamento;
     let cerca = md::cerca_de_campamento(plazas, x.geo, excl);
     let separacion = x.corrida.nucleo.estado().reglas.territorio.separacion_plazas as f64 / 1000.0;
-    vec![
+    let mut v = vec![
         metrica("separacion_min", "Distancia mínima entre plazas", "u", min(separacion), minima, "Doc 1.0a (separación entre plazas)", &format!("Mínimo sobre todos los pares de plazas al final de la simulación. Invariante: el núcleo rechaza fundar a menos de {separacion} u de otra plaza.")),
-        metrica(
-            "plazas_en_zona_ajena",
-            "Plazas dentro de la zona de otra Facción",
-            "plazas",
-            max(0.0),
-            Some(ajenas as f64),
-            "Doc 1.2 (no se funda dentro de una zona ajena)",
-            "Comprobación a posteriori con las zonas reales del instante final (disco recortado por las fronteras, `Nucleo::en_zona`) de las plazas de OTRAS Facciones. El núcleo ya rechaza fundar dentro de una zona; si una plaza fundada antes queda luego bajo el disco de otra ajena, la frontera dura debe dejarla fuera de su zona real. Un valor distinto de 0 es un fallo de la frontera.",
-        ),
         metrica("plazas_cerca_campamento", &format!("Plazas a menos de {} u de un campamento de mercenarios", excl / 1000), "plazas", max(0.0), Some(cerca as f64), "Doc 1.8 (exclusión junto al campamento)", "Plazas finales cuya distancia a algún campamento es menor que la exclusión (20 u). Invariante."),
+    ];
+    v.extend(invariantes_de_suelo(&x.corrida.nucleo));
+    v
+}
+
+pub(crate) fn invariantes_de_suelo(n: &nucleo::Nucleo) -> [Metrica; 2] {
+    [
+        metrica("inv_suelo_ajeno", "Construcciones en suelo de otra Facción", "construcciones", max(0.0), Some(md::en_suelo_ajeno(n) as f64), "Economia_Construccion §3.2 (sitios guardados)", "Ciudades, pueblos, aldeas y avanzadas en pie al final cuya celda es de otra Facción."),
+        metrica("inv_quince", "Ciudades que han perdido parte de sus 15 u", "ciudades", max(0.0), Some(md::ciudades_sin_sus_quince(n) as f64), "Economia_Construccion §3.2 (sitios guardados)", "Ciudades con alguna celda de tierra a 15 u o menos que no es de su provincia al final."),
     ]
 }
 
@@ -194,10 +194,18 @@ fn fundaciones(x: &Entrada) -> Vec<Metrica> {
 }
 
 fn recursos_en_la_zona(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
-    let (sin_piedra, sin_bosque) = md::sin_recursos_en_zona_maxima(&x.corrida.nucleo, plazas, x.geo);
+    let n = &x.corrida.nucleo;
+    let metales: Vec<base::Punto> = x.geo.metales.iter().map(|m| m.p).collect();
+    let parcelas: Vec<base::Punto> = x.geo.parcelas.iter().map(|&(c, _)| c).collect();
+    let (piedra, metales, bosque) = (md::nodos_por_ciudad(n, plazas, &x.geo.piedra), md::nodos_por_ciudad(n, plazas, &metales), md::nodos_por_ciudad(n, plazas, &parcelas));
+    let sin = |v: &[usize]| pct(v.iter().filter(|&&k| k == 0).count(), v.len());
+    let media = |v: &[usize]| (!v.is_empty()).then(|| v.iter().sum::<usize>() as f64 / v.len() as f64);
     vec![
-        metrica("sin_piedra", "Plazas sin ninguna piedra en su zona máxima", "%", max(15.0), pct(sin_piedra, plazas.len()), "Doc 1.2 (sin piedra no hay pueblo de cantera ni nivel 2)", "Plazas sin ningún nodo de piedra a menos que el techo de su nivel actual (disco, sin recortes)."),
-        metrica("sin_bosque", "Plazas sin ninguna parcela de bosque en su zona máxima", "%", max(10.0), pct(sin_bosque, plazas.len()), "Doc 1.2 (sin bosque no hay Leñera)", "Plazas sin el centro de ninguna parcela a menos que el techo de su nivel actual (disco, sin recortes)."),
+        metrica("sin_piedra", "Plazas sin ninguna piedra en su tierra", "%", max(15.0), sin(&piedra), "Doc 1.2 (sin piedra no hay pueblo de cantera ni nivel 2)", "Plazas sin ningún nodo de piedra en la tierra de su provincia al final."),
+        metrica("sin_bosque", "Plazas sin ninguna parcela de bosque en su tierra", "%", max(10.0), sin(&bosque), "Doc 1.2 (sin bosque no hay Leñera)", "Plazas sin el centro de ninguna parcela en la tierra de su provincia al final."),
+        metrica("piedra_por_ciudad", "Nodos de piedra por ciudad (media)", "nodos", INFO, media(&piedra), "Doc 1.2", "Nodos de piedra en la tierra de cada provincia (informativa)."),
+        metrica("metales_por_ciudad", "Nodos de metal por ciudad (media)", "nodos", INFO, media(&metales), "Doc 1.9c", "Nodos de estaño y oro en la tierra de cada provincia (informativa)."),
+        metrica("parcelas_por_ciudad", "Parcelas de bosque por ciudad (media)", "parcelas", INFO, media(&bosque), "Doc 1.9c", "Parcelas con el centro en la tierra de cada provincia (informativa)."),
     ]
 }
 
@@ -230,12 +238,13 @@ fn bosque(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
 fn fronteras(x: &Entrada, plazas: &[Plaza]) -> Vec<Metrica> {
     let n = &x.corrida.nucleo;
     let (media, maximo) = md::contactos(n, plazas);
-    let (perdida, perdida_max) = md::area_perdida(n, plazas);
+    let (tierra, tierra_min, tierra_max) = md::tierra_frente_al_circulo(n, plazas);
     vec![
-        metrica("contactos_media", "Contactos de frontera por plaza (media)", "contactos", INFO, media, "Doc 1.2 (fronteras duras)", "Cada par de plazas de Facciones distintas cuyas zonas se han tocado cuenta un contacto en cada una (informativa). Con techos de zona de 10 y 15 u (niveles 1 y 2) y plazas a 30 u o más no hay contactos: hacen falta plazas de nivel 3."),
+        metrica("contactos_media", "Contactos de frontera por plaza (media)", "contactos", INFO, media, "Doc 1.2 (fronteras duras)", "Cada par de plazas de Facciones distintas cuyas tierras se han tocado cuenta un contacto en cada una (informativa)."),
         metrica("contactos_max", "Contactos de frontera por plaza (máximo)", "contactos", INFO, Some(maximo as f64), "Doc 1.2", "La plaza con más vecinas de otra Facción en contacto (informativa)."),
-        metrica("area_perdida", "Área de la zona perdida por recortes (media)", "%", max(25.0), perdida, "Doc 1.2 (las zonas no se estrangulan)", "Área de la zona real (`lazos_zona`, huecos descontados) frente al círculo de su radio, media sobre todas las plazas al final. Sin contactos (ver «Contactos de frontera») no hay recortes y la métrica sale en verde sin haberse puesto a prueba."),
-        metrica("area_perdida_max", "Área de la zona perdida por recortes (máxima)", "%", INFO, perdida_max, "Doc 1.2", "La plaza más recortada (informativa)."),
+        metrica("tierra_por_plaza", "Tierra de la plaza frente a π·r² (media)", "%", min(75.0), tierra, "Doc 1.2 (las zonas no se estrangulan)", "Área de la provincia (`lazos_zona`, huecos descontados) frente a π·r² de su radio, media sobre todas las plazas al final. Pasa de 100 con lo que ganan sus construcciones; baja con los vecinos y el agua."),
+        metrica("tierra_por_plaza_min", "Tierra de la plaza frente a π·r² (mínima)", "%", INFO, tierra_min, "Doc 1.2", "La plaza con menos tierra (informativa)."),
+        metrica("tierra_por_plaza_max", "Tierra de la plaza frente a π·r² (máxima)", "%", INFO, tierra_max, "Doc 1.2", "La plaza con más tierra (informativa)."),
     ]
 }
 
@@ -349,7 +358,7 @@ fn mapa(x: &Entrada, plazas: &[Plaza]) -> Mapa {
 fn anomalias(metricas: &[Metrica]) -> Vec<Anomalia> {
     metricas
         .iter()
-        .filter(|m| ["separacion_min", "plazas_en_zona_ajena", "plazas_cerca_campamento"].contains(&m.id.as_str()) || m.id.starts_with("determinismo"))
+        .filter(|m| ["separacion_min", "plazas_cerca_campamento"].contains(&m.id.as_str()) || m.id.starts_with("inv_") || m.id.starts_with("determinismo"))
         .filter(|m| !matches!(informe::semaforo(m), Semaforo::Verde | Semaforo::Informativa | Semaforo::SinDato))
         .map(|m| Anomalia {
             titulo: format!("Invariante incumplido: {}", m.nombre),
