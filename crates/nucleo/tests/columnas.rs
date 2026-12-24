@@ -1462,6 +1462,30 @@ fn rut_10_marchar_no_permite_salir_por_la_ultima_celda() {
 }
 
 #[test]
+fn quien_llega_a_un_campamento_se_para_en_su_puerta_donde_se_puede_pisar_y_puede_volver_a_marchar() {
+    let m = con_mundo!();
+    let mut e = Escenario { n: Nucleo::nuevo(arranque(m, 7)), a: 0, cuenta: 0 };
+    let mut atascadas = Vec::new();
+    for i in 0..m.0.campamentos().len() {
+        let centro = campamento(&m.0, i);
+        for origen in (0..360).step_by(15).map(|g| comun::real::hacia(centro, 20_000, g)) {
+            if m.1.ruta(origen, centro, &rutas::Opciones::de_columna()).is_none() {
+                continue;
+            }
+            let col = e.n.crear_ejercito(e.n.ahora(), "ana", 1, origen, 5_000, 100_000).unwrap();
+            e.ok("ana", Comando::MarcharA { ejercito: col, destino: centro });
+            e.n.avanzar_hasta(e.ejercito(col).plan.fin().unwrap());
+            let llega = e.ejercito(col).posicion;
+            assert!((2_199..=3_200).contains(&llega.dist(centro)), "a la puerta del campamento {i}: {llega:?}");
+            if !e.ord("ana", Comando::MarcharA { ejercito: col, destino: origen }).aceptada() {
+                atascadas.push((i, origen, llega));
+            }
+        }
+    }
+    assert!(atascadas.is_empty(), "{} columnas no pueden salir de la puerta: {atascadas:?}", atascadas.len());
+}
+
+#[test]
 fn mil_03_repostar_sin_transferir_una_unidad_no_da_exito_ni_notifica() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
