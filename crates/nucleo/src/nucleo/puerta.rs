@@ -81,10 +81,10 @@ impl Nucleo {
     }
 
     pub(crate) fn cortar_en_el_contorno(&self, camino: rutas::Camino, destino: Punto) -> rutas::Camino {
-        match self.huella_que_contiene(destino) {
-            Some((c, r)) => camino.hasta_el_contorno(c, r),
-            None => camino,
-        }
+        let Some((c, r)) = self.huella_que_contiene(destino) else { return camino };
+        let se_pisa = |k: &rutas::Camino| self.geografia.as_ref().is_none_or(|g| k.puntos.last().is_some_and(|&p| g.transitable(p)));
+        let en_la_puerta = (r..=r + self.radio_puerta()).step_by(50).map(|r| camino.clone().hasta_el_contorno(c, r)).find(se_pisa);
+        en_la_puerta.unwrap_or_else(|| camino.hasta_el_contorno(c, r))
     }
 
     pub(crate) fn salida_de(&self, lugar: Lugar) -> Option<Punto> {
