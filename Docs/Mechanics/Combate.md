@@ -363,7 +363,8 @@ Los bloques de este documento son los vigentes (2026-10-19). `radioEncuentro` (2
   "ventajaAguante": 1.25,
   "fraccionCargaPerdidaAguante": 0.7,
   "fraccionCarrosPerdidos": 0.5,
-  "fraccionProtegidaPueblo": 0.5
+  "fraccionProtegidaPueblo": 0.5,
+  "saqueoSinSujetarMinutos": 720
 }
 ```
 <!-- /parametros -->

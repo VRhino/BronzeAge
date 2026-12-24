@@ -2482,6 +2482,7 @@ fn el_saqueo_de_un_pueblo_en_unity_se_lleva_lo_que_hay_sobre_la_mitad_y_la_guarn
     assert!(aplicar(&mut e.n, t + 2 * MIN, "res", id, res).aceptada());
     assert_eq!(e.carga(saqueador.0, Cobre), guardado - 250_000, "lo saqueado");
     assert_eq!(e.n.pueblo(pueblo).unwrap().1.almacen.cantidad(Cobre), 250_000, "el pueblo conserva la mitad protegida");
+    assert_eq!(e.n.pueblo(pueblo).unwrap().1.saqueado_hasta, Some(t + 2 * MIN + 12 * 60 * MIN), "también deja de sujetar");
     let g = &e.n.estado().combate.guarniciones[&pueblo];
     assert_eq!((g.escuadra.cantidad, g.repone_en), (20, Some(t + 2 * MIN + 12 * MIN)));
     assert_eq!(e.n.estado().asentamientos[&madre].faccion, 1);

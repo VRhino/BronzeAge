@@ -269,6 +269,7 @@ pub struct Pueblo {
     pub lleno: bool,
     pub nombre: String,
     pub incidente: Option<Incidente>,
+    pub saqueado_hasta: Option<Instante>,
 }
 
 impl Pueblo {
@@ -278,6 +279,10 @@ impl Pueblo {
 
     pub fn ocupado(&self) -> bool {
         matches!(self.incidente, Some(Incidente::Ocupacion { .. }))
+    }
+
+    pub fn funciona(&self) -> bool {
+        self.activo() && !self.ocupado() && self.saqueado_hasta.is_none()
     }
 
     pub fn produccion(&self, r: &Reglas, mano: i64, factor_trigo: i64, factor_orden: i64, factor_tecnologia: &dyn Fn(Recurso) -> i64) -> Vec<(Recurso, Mil)> {
@@ -548,7 +553,7 @@ impl Asentamiento {
         }
         self.admite_otro_pueblo(r, r.pueblos.nivel_madre_minimo)?;
         let estado = pendiente(Self::costo_de_pueblo(r, tipo, carro));
-        self.pueblos.push(Pueblo { id, tipo, sitio: Sitio::Nodo(nodo), nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false, nombre: String::new(), incidente: None });
+        self.pueblos.push(Pueblo { id, tipo, sitio: Sitio::Nodo(nodo), nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false, nombre: String::new(), incidente: None, saqueado_hasta: None });
         ev.push(Evento::PuebloMarcado { id, tipo, nodo });
         Ok(())
     }
@@ -564,7 +569,7 @@ impl Asentamiento {
         }
         let estado = pendiente(Self::costo_de_aldea(r, carro));
         let sitio = Sitio::Punto { pos, fertilidad, cultivo };
-        self.pueblos.push(Pueblo { id, tipo: Tipo::Granja, sitio, nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false, nombre: String::new(), incidente: None });
+        self.pueblos.push(Pueblo { id, tipo: Tipo::Granja, sitio, nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false, nombre: String::new(), incidente: None, saqueado_hasta: None });
         ev.push(Evento::AldeaMarcada { id, pos });
         Ok(())
     }

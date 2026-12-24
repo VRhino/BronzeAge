@@ -1270,6 +1270,34 @@ fn un_heroe_solo_pierde_contra_los_mineros_y_sin_ellos_el_pueblo_cae_sin_combate
 }
 
 #[test]
+fn un_pueblo_saqueado_no_funciona_durante_12_horas_y_un_segundo_saqueo_alarga_el_plazo() {
+    let m = con_mundo!();
+    let (mut e, pueblo) = con_pueblo(m, 9);
+    let madre = e.a;
+    e.avanzar(HORA);
+    let sitio = e.n.posicion_de_pueblo(pueblo).unwrap();
+    let fuerte = e.ejercito("beto", 2, sitio, &[Tropa::ArquerosCompuesto, Tropa::EspadachinesBronce, Tropa::Hequetai]);
+    let estado = |e: &Esc| (e.n.pueblo(pueblo).unwrap().1.funciona(), e.n.pueblo(pueblo).unwrap().1.saqueado_hasta);
+    assert_eq!(estado(&e), (true, None));
+    let t = e.n.ahora();
+    assert!(e.atacar("beto", fuerte.1, ObjetivoAtaque::Pueblo(pueblo), true).aceptada());
+    assert_eq!(hechos(&e.n, "combate.pueblo_saqueado").len(), 1);
+    assert_eq!(estado(&e), (false, Some(t + 12 * HORA)));
+    assert_eq!(nucleo::proyeccion::propios::pueblo(&e.n, madre, e.n.pueblo(pueblo).unwrap().1).sin_sujetar_hasta_ms, Some(t + 12 * HORA));
+    let bytes = e.n.estado().serializar();
+    let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
+    assert_eq!(vuelta.asentamientos[&madre].economia.pueblo(pueblo).unwrap().saqueado_hasta, Some(t + 12 * HORA), "la foto lo conserva");
+    assert_eq!(vuelta.serializar(), bytes);
+    e.n.avanzar_hasta(t + HORA);
+    assert!(e.atacar("beto", fuerte.1, ObjetivoAtaque::Pueblo(pueblo), true).aceptada());
+    assert_eq!(estado(&e), (false, Some(t + 13 * HORA)));
+    e.n.avanzar_hasta(t + 13 * HORA - 1);
+    assert_eq!(estado(&e), (false, Some(t + 13 * HORA)), "el primer plazo ya pasó y no lo levanta");
+    e.n.avanzar_hasta(t + 13 * HORA);
+    assert_eq!(estado(&e), (true, None));
+}
+
+#[test]
 fn la_guarnicion_que_deja_un_jugador_defiende_el_pueblo_aunque_hayan_caido_los_mineros() {
     let m = con_mundo!();
     let (mut e, pueblo) = con_pueblo(m, 9);

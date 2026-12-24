@@ -514,7 +514,7 @@ use asentamiento::pueblos::{Cultivo, EstadoPueblo, Pueblo, Sitio};
 fn pueblo(id: u64, aldea: bool, incidente: Option<Incidente>) -> Pueblo {
     let sitio = if aldea { Sitio::Punto { pos: Punto::new(0, 0), fertilidad: 100, cultivo: Cultivo::Trigo } } else { Sitio::Nodo(0) };
     let tipo = if aldea { asentamiento::Tipo::Granja } else { asentamiento::Tipo::Mina };
-    Pueblo { id, tipo, sitio, nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente }
+    Pueblo { id, tipo, sitio, nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente, saqueado_hasta: None }
 }
 
 fn avanzada(id: u64, etapa: Etapa) -> Avanzada {

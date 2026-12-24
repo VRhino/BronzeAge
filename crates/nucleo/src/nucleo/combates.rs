@@ -216,6 +216,7 @@ impl Nucleo {
             SucesoCombate::DescontentoDispersa => self.descontento_dispersa(id, t),
             SucesoCombate::ResistenciaToca => self.resistencia_toca(id, t),
             SucesoCombate::OcupacionToca => self.ocupacion_toca(id, t),
+            SucesoCombate::FinDeSaqueo => self.fin_de_saqueo(id, t),
             SucesoCombate::LiberacionToca => self.liberacion_toca(id, t),
         }
     }
@@ -778,6 +779,7 @@ impl Nucleo {
                 *llevado.entry(r).or_insert(0) += n;
             }
             let [CarroDeColumna { carga, .. }] = carros;
+            self.dejar_sin_sujetar(madre, x, t);
             self.estado.ejercitos.get_mut(&id).expect("existe").columna.carga = carga;
             self.tr.tocar(Clase::Ejercito, id);
             let chatarra_cogida = self.cargar_botin_en(id, &chatarra);
@@ -821,6 +823,20 @@ impl Nucleo {
             self.estado.combate.guarniciones.insert(x, crate::estado_combate::GuarnicionDePueblo { escuadra, repone_en: None });
             self.tr.tocar(Clase::Pueblo, x);
         }
+    }
+
+    pub(super) fn dejar_sin_sujetar(&mut self, madre: u64, pueblo: u64, t: Instante) {
+        let hasta = t + self.estado.reglas.economia.combate.numericas.saqueo_sin_sujetar;
+        self.estado.asentamientos.get_mut(&madre).and_then(|a| a.economia.pueblos.iter_mut().find(|p| p.id == pueblo)).expect("existe").saqueado_hasta = Some(hasta);
+        self.tr.tocar(Clase::Pueblo, pueblo);
+        let clave = self.estado.generaciones.clave(pueblo);
+        self.estado.cola.programar(hasta, PRIO_UMBRAL, clave, Carga::Combate(SucesoCombate::FinDeSaqueo));
+    }
+
+    fn fin_de_saqueo(&mut self, pueblo: u64, t: Instante) {
+        let Some((madre, _)) = self.pueblo(pueblo).filter(|(_, p)| p.saqueado_hasta.is_some_and(|h| h <= t)) else { return };
+        self.estado.asentamientos.get_mut(&madre).and_then(|a| a.economia.pueblos.iter_mut().find(|p| p.id == pueblo)).expect("existe").saqueado_hasta = None;
+        self.tr.tocar(Clase::Pueblo, pueblo);
     }
 
     pub(super) fn guardar_guarnicion(&mut self, pueblo: u64, escuadra: Escuadra, t: Instante) {

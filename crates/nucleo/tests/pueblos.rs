@@ -1412,7 +1412,7 @@ fn el_pueblo_ajeno_se_recuerda_como_una_ciudad_y_se_olvida_cuando_se_vuelve_a_mi
         Mirada::de(n, Perspectiva::Faccion(2)).contenido(None, rect, &Default::default()).into_iter().filter_map(|v| v.cuerpo()).find(|c| matches!(c, Cuerpo::FichaConocida(f) if f.asentamiento_id == id))
     };
     let Some(Cuerpo::FichaConocida(f)) = recordado(&e.n) else { panic!("la vista lo recuerda") };
-    assert_eq!((f.tipo, f.faccion_id.as_str(), f.nivel, f.radio_potencial, f.estado), (TipoEntidad::Pueblo as i32, "f-1", 0, None, contrato::v1::EstadoSitio::SitioActivo as i32));
+    assert_eq!((f.tipo, f.faccion_id.as_str(), f.nivel, f.zona.len(), f.estado), (TipoEntidad::Pueblo as i32, "f-1", 0, 0, contrato::v1::EstadoSitio::SitioActivo as i32));
 
     e.ok("ana", Comando::DestruirPueblo { pueblo });
     assert!(e.n.estado().memoria.fichas[&2].contains_key(&Sitio::Pueblo(pueblo)));

@@ -304,8 +304,9 @@ efecto:  para cada yacimiento nuevo, memoria.exploracion[mi Facción] marca expl
 {
   "ejercito": 30,
   "jugadorSolo": 15,
-  "avanzada": 24,
-  "margenAsentamiento": 0,
+  "ciudad": 20,
+  "pueblo": 12,
+  "avanzada": { "atalaya": 24, "fuerte": 30, "ciudadela": 36 },
   "caravanaGrande": {
     "carros": 3,
     "radio": 60

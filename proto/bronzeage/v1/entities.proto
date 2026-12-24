@@ -582,7 +582,7 @@ message Asentamiento {
   uint32 nivel_actual = 8;               // operativo (baja con el mantenimiento)
   optional uint32 racha_mantenimiento_sano = 9;
   int64 fundado_en_ms = 10;
-  sint64 radio_potencial = 11;           // zona de influencia, en milésimas de unidad de mapa
+  sint64 radio_potencial = 11;           // cantidad de tierra de la base (π·r²), como radio en milésimas de unidad de mapa
   reserved 12;                           // antes `zona` como un solo polígono: desde el 2026-12-21 va en `zona` (98), con sus huecos (TER-02)
   Poblacion poblacion = 13;
   // Por id de recurso. Cambia en el paso de minuto: cada `Existencia.cantidad` viene `en_escalones = true`, con su tendencia «+N/min»
@@ -894,6 +894,8 @@ message Pueblo {
   string nombre = 25;
   // Su resistencia u ocupación (Orden_Publico §8.5: la ve todo el mundo); ausente sin incidente.
   Incidente incidente = 26;
+  // Saqueado: ni sujeta ni empuja hasta este instante de mundo; ausente si no lo está.
+  optional int64 sin_sujetar_hasta_ms = 27;
 }
 
 enum EstadoAvanzada {
@@ -909,7 +911,7 @@ message Avanzada {
   uint32 etapa = 4;                      // 1 atalaya, 2 fuerte, 3 ciudadela
   Punto posicion = 5;
   EstadoAvanzada estado = 6;
-  sint64 radio_vision = 7;               // 12 unidades (en milésimas), fijo
+  sint64 radio_vision = 7;               // lo que ve, en milésimas de unidad, según la etapa
   Existencia almacen = 8;                // sin uso: el almacén de una avanzada es por recurso (`almacen_por_recurso`)
   repeated string guarnicion_serie_ids = 9;    // escuadras de serie (IA, fuera de cupo)
   optional string tropa_elegida_escalon2 = 10; // la elige el Gobernador de la madre (= `tropa_elegida_por_escalon[2]`; se conserva por v1)
@@ -1929,9 +1931,10 @@ message FichaConocida {
   Punto posicion = 4;
   uint32 nivel = 5;                      // de una plaza, su nivel; de una avanzada, su etapa (1 atalaya, 2 fuerte, 3 ciudadela); de un pueblo, 0
   int64 conocido_en_ms = 6;
-  optional sint64 radio_potencial = 7;   // solo de una plaza: hasta dónde llegaba su zona cuando se vio
+  reserved 7;                            // antes `radio_potencial`: el contorno va en `zona`
   TipoEntidad tipo = 8;                  // ASENTAMIENTO, PUEBLO o AVANZADA (sin especificar = ASENTAMIENTO, la de v1)
   EstadoSitio estado = 9;                // tal como estaba cuando se vio
+  repeated ContornoZona zona = 10;       // solo de una plaza: el contorno de su tierra cuando se vio
 }
 
 // Memoria de la Facción: lo explorado y lo conocido. Lo explorado es una máscara de bits sobre la rejilla (celda de 5

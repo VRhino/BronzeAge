@@ -370,8 +370,9 @@ El bloque `LIDERAZGO` vive solo en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12 (
 {
   "ejercito": 30,
   "jugadorSolo": 15,
-  "avanzada": 24,
-  "margenAsentamiento": 0,
+  "ciudad": 20,
+  "pueblo": 12,
+  "avanzada": { "atalaya": 24, "fuerte": 30, "ciudadela": 36 },
   "caravanaGrande": {
     "carros": 3,
     "radio": 60

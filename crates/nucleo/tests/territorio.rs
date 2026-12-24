@@ -352,6 +352,26 @@ fn el_territorio_sobrevive_a_la_foto_y_al_registro() {
 }
 
 #[test]
+fn el_contorno_que_recorta_una_vecina_que_crece_llega_a_lo_que_se_recuerda() {
+    let m = con_mundo!();
+    let mut n = nuevo(m);
+    let (a, b, pa, pb) = par(&mut n, &m.0, 100_000, (1, 2), 0);
+    for (id, x) in [(a, "pausa-a"), (b, "pausa-b")] {
+        assert!(n.aplicar_en(0, admin(x, Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true })).aceptada());
+    }
+    let (t, _) = crecer_hasta_tocarse(&mut n, a, b, MIN);
+    let junto = (0..36).map(|k| comun::real::hacia(pa, 10_000, k * 10)).find(|&q| m.0.transitable_en(q.x, q.y) && q.dist(pb) > pa.dist(pb)).expect("tierra al otro lado de la vecina");
+    let col = n.crear_ejercito(t, "carla", 3, junto, 500, 100_000).unwrap();
+    let antes = n.lazos_zona(a);
+    assert!(edificios(&mut n, t + MIN, b, 1) == 1 && n.lazos_zona(a) != antes, "la vecina recorta más a la primera, que no se toca");
+    let lejos = (0..36).map(|k| comun::real::hacia(pa, 90_000, k * 10)).find(|&q| m.0.transitable_en(q.x, q.y) && m.1.ruta(junto, q, &rutas::Opciones::de_columna()).is_some()).expect("un destino lejos");
+    assert!(n.aplicar_en(t + 2 * MIN, Peticion::nueva("carla", "irse", Comando::MarcharA { ejercito: col, destino: lejos })).aceptada());
+    n.avanzar_hasta(t + 60 * MIN);
+    let ficha = &n.estado().memoria.fichas[&3][&nucleo::memoria::Sitio::Plaza(a)];
+    assert_eq!(*ficha.datos.zona, n.lazos_zona(a));
+}
+
+#[test]
 fn la_plaza_se_proyecta_al_contrato() {
     let m = con_mundo!();
     let mut n = nuevo(m);
