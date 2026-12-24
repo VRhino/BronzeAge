@@ -66,22 +66,26 @@ impl Nucleo {
         let orilla = &self.estado.reglas.economia.datos.orilla;
         let libre = |n: &u32| {
             let pos = geo.mapa.nodos[*n as usize].pos;
-            !self.estado.nodos_reclamados.contains_key(n) && self.en_zona(plaza, pos) && !geo.junto_al_rio(pos, orilla.pueblo, orilla)
+            !self.estado.nodos_reclamados.contains_key(n) && self.en_zona(plaza, pos) && !self.huerfana_a_menos_de(pos, self.estado.reglas.territorio.sitio) && !geo.junto_al_rio(pos, orilla.pueblo, orilla)
         };
         let alcanzable = |t: Tipo| catalogo.tipo(t).tecnologia.as_deref().is_none_or(|tec| self.tiene_tecnologia(a.faccion, tec));
         nodos.into_iter().filter(libre).map(|n| (n, geo.mapa.nodos[n as usize].tipo)).filter(|&(_, t)| alcanzable(t)).collect()
     }
 
-    pub(crate) fn anillo_de_aldea(&self, plaza: u64) -> Option<(Mil, Mil)> {
-        let a = self.estado.asentamientos.get(&plaza)?;
-        let k = a.economia.pueblos.iter().filter(|p| p.es_aldea()).count() as u32 + 1;
+    fn anillo_de_aldea(&self, plaza: u64) -> (u32, usize) {
+        let k = self.pueblos_de(plaza).iter().filter(|p| p.es_aldea()).count() as u32 + 1;
         let cupo = &self.estado.reglas.economia.datos.pueblos.cupo_por_nivel;
-        let techos = &self.estado.reglas.territorio.techos;
-        let nivel = cupo.iter().find(|&(_, &c)| c >= k).map_or(techos.len() as u32, |(&n, _)| n).clamp(1, techos.len() as u32) as usize;
-        Some((if nivel == 1 { 0 } else { techos[nivel - 2] }, techos[nivel - 1]))
+        let niveles = self.estado.reglas.territorio.techos.len() as u32;
+        (k, cupo.iter().find(|&(_, &c)| c >= k).map_or(niveles, |(&n, _)| n).clamp(1, niveles) as usize)
     }
 
-    fn sitio_de_aldea_sin_ruta(&self, plaza: u64, pos: Punto, cultivo: Cultivo) -> Result<i64, (&'static str, String)> {
+    fn tierra_de_aldea(&self, plaza: u64) -> impl Fn(Punto) -> bool + '_ {
+        let (_, nivel) = self.anillo_de_aldea(plaza);
+        let techos = &self.estado.reglas.territorio.techos;
+        self.tierra.base_gana(plaza, (nivel > 1).then(|| techos[nivel - 2]), techos[nivel - 1])
+    }
+
+    fn sitio_de_aldea_sin_ruta(&self, plaza: u64, pos: Punto, cultivo: Cultivo, gana: &dyn Fn(Punto) -> bool) -> Result<i64, (&'static str, String)> {
         let geo = self.geografia.as_ref().ok_or((rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado".into()))?;
         let Some(fertilidad) = geo.fertilidad_en(pos, cultivo).filter(|_| geo.es_tierra_firme(pos)) else { return Err((rechazos::PUEBLO_FUERA_DE_LA_ZONA, "ese punto no es tierra firme".into())) };
         if !self.en_zona(plaza, pos) {
@@ -91,38 +95,38 @@ impl Nucleo {
         if geo.junto_al_rio(pos, orilla.aldea, orilla) {
             return Err((rechazos::PUEBLO_JUNTO_AL_RIO, "el punto está tan cerca del río que la aldea quedaría dentro del cauce".into()));
         }
-        if let Some((desde, hasta)) = self.anillo_de_aldea(plaza) {
-            let d = self.estado.asentamientos[&plaza].posicion.dist(pos);
-            if d <= desde || d > hasta {
-                let u = |x: Mil| (x as f64 / 1000.0).to_string().replace('.', ",");
-                return Err((rechazos::PUEBLO_FUERA_DE_SU_ANILLO, format!("la siguiente aldea de as-{plaza} va a más de {} u y hasta {} u de la plaza; el punto está a {} u", u(desde), u(hasta), u(d))));
-            }
+        if !gana(pos) {
+            let (k, nivel) = self.anillo_de_aldea(plaza);
+            return Err((rechazos::PUEBLO_FUERA_DE_SU_ANILLO, format!("La {k}.ª aldea va en la tierra que la ciudad gana en el nivel {nivel}")));
         }
         let (a_plaza, a_pueblo) = { let r = &self.estado.reglas.economia.datos.pueblos.aldea; (r.separacion_a_plaza, r.separacion_a_pueblo) };
         let nodos = &geo.mapa.nodos;
         let cerca = self.estado.asentamientos.values().any(|a| {
             a.posicion.dist(pos) < a_plaza || a.economia.pueblos.iter().filter_map(|x| crate::economia::posicion_de_pueblo(nodos, x)).any(|q| q.dist(pos) < a_pueblo)
         });
-        if cerca {
-            return Err((rechazos::PUEBLO_DEMASIADO_CERCA, "el punto está demasiado cerca de otro pueblo o de una plaza".into()));
+        if cerca || self.huerfana_a_menos_de(pos, self.estado.reglas.territorio.sitio) {
+            return Err((rechazos::PUEBLO_DEMASIADO_CERCA, "el punto está demasiado cerca de otro pueblo, de una plaza o de unas ruinas".into()));
         }
         Ok(fertilidad)
     }
 
     pub fn sitio_de_aldea(&mut self, plaza: u64, cultivo: Cultivo) -> Option<Punto> {
         let a = self.estado.asentamientos.get(&plaza)?;
-        let (centro, radio) = (a.posicion, a.radio);
+        let (centro, radio) = (a.posicion, self.radio_que_cubre(plaza));
         let (separacion, minima) = { let r = &self.estado.reglas.economia.datos.pueblos.aldea; (r.separacion_a_plaza, r.fertilidad_minima) };
-        let mut sitios: Vec<(i64, Punto)> = (0..)
-            .map(|k| separacion + 500 + k * 500)
-            .take_while(|&d| d <= radio)
-            .flat_map(|d| (0..24).map(move |g| (d, g)))
-            .filter_map(|(d, g)| {
-                let (co, se) = trazado::cos_sen_1000(g * 15);
-                let p = Punto::new(centro.x + d * i64::from(co) / 1000, centro.y + d * i64::from(se) / 1000);
-                self.sitio_de_aldea_sin_ruta(plaza, p, cultivo).ok().filter(|&f| f >= minima).map(|f| (f, p))
-            })
-            .collect();
+        let mut sitios: Vec<(i64, Punto)> = {
+            let gana = self.tierra_de_aldea(plaza);
+            (0..)
+                .map(|k| separacion + 500 + k * 500)
+                .take_while(|&d| d <= radio)
+                .flat_map(|d| (0..24).map(move |g| (d, g)))
+                .filter_map(|(d, g)| {
+                    let (co, se) = trazado::cos_sen_1000(g * 15);
+                    let p = Punto::new(centro.x + d * i64::from(co) / 1000, centro.y + d * i64::from(se) / 1000);
+                    self.sitio_de_aldea_sin_ruta(plaza, p, cultivo, &gana).ok().filter(|&f| f >= minima).map(|f| (f, p))
+                })
+                .collect()
+        };
         sitios.sort_by_key(|&(f, _)| std::cmp::Reverse(f));
         sitios.into_iter().map(|(_, p)| p).find(|&p| self.camino_sin_red(p, centro).is_some())
     }
@@ -168,6 +172,9 @@ impl Nucleo {
                 if self.camino_sin_red(pos, madre).is_none() {
                     return Err(rechazo(rechazos::PUEBLO_SIN_RUTA, format!("el nodo {nodo} no tiene ruta por tierra hasta as-{asentamiento}")));
                 }
+                if self.huerfana_a_menos_de(pos, self.estado.reglas.territorio.sitio) {
+                    return Err(rechazo(rechazos::PUEBLO_DEMASIADO_CERCA, format!("el nodo {nodo} está bajo las ruinas de una avanzada")));
+                }
                 let carro = acarreo::coste_reposicion(&self.estado.reglas.economia.comercio.flota);
                 let id = self.estado.siguiente_id;
                 let mut ev = vec![];
@@ -185,7 +192,7 @@ impl Nucleo {
                 self.plaza_o_rechazo(*asentamiento)?;
                 self.autorizar_en_plaza(p, *asentamiento, None)?;
                 let pos = *punto;
-                let fertilidad = self.sitio_de_aldea_sin_ruta(*asentamiento, pos, *cultivo).map_err(|(c, m)| rechazo(c, m))?;
+                let fertilidad = self.sitio_de_aldea_sin_ruta(*asentamiento, pos, *cultivo, &self.tierra_de_aldea(*asentamiento)).map_err(|(c, m)| rechazo(c, m))?;
                 let madre = self.estado.asentamientos[asentamiento].posicion;
                 if self.camino_sin_red(pos, madre).is_none() {
                     return Err(rechazo(rechazos::PUEBLO_SIN_RUTA, format!("el punto no tiene ruta por tierra hasta as-{asentamiento}")));
@@ -541,3 +548,6 @@ impl Nucleo {
         self.salir_acarreo(madre, pueblo, t);
     }
 }
+
+#[cfg(test)]
+pub(super) mod pruebas;

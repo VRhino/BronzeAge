@@ -181,7 +181,7 @@ impl Nucleo {
 
     pub fn viabilidad(&self, p: Punto, faccion: u32) -> Option<InformeViabilidad> {
         let geo = self.geografia.as_ref()?;
-        if let Err(m) = self.validar_fundacion(geo, p) {
+        if let Err(m) = self.validar_fundacion(geo, p, faccion) {
             return Some(InformeViabilidad { color: Viabilidad::Rojo, motivo: Some(m), parcelas_libres: 0, piedra: 0, parcelas_en_techo: 0, madera_potencial: 0, condenada: false });
         }
         let r = &self.estado.reglas.territorio;
@@ -198,7 +198,7 @@ impl Nucleo {
         Some(InformeViabilidad { color: territorio::viabilidad(true, parcelas_libres, piedra), motivo: None, parcelas_libres, piedra, parcelas_en_techo, madera_potencial, condenada })
     }
 
-    fn validar_fundacion(&self, geo: &Geografia, p: Punto) -> Result<(), Motivo> {
+    fn validar_fundacion(&self, geo: &Geografia, p: Punto, faccion: u32) -> Result<(), Motivo> {
         let r = &self.estado.reglas.territorio;
         let plazas: Vec<Punto> = self.estado.asentamientos.values().map(|a| a.posicion).collect();
         let dist = DistanciasDeFundacion { separacion_plazas: r.separacion_plazas, exclusion_campamento: r.exclusion_campamento, distancia_nodo: r.distancia_nodo };
@@ -210,7 +210,9 @@ impl Nucleo {
             Terreno::Firme if geo.junto_al_rio(p, datos.orilla.plaza, &datos.orilla) => Terreno::JuntoAlRio,
             t => t,
         };
-        territorio::validar(p, terreno, self.tierra.dueno_de(p).is_some(), &plazas, geo.mapa.campamentos.iter().copied(), geo.mapa.nodos.iter().map(|n| n.pos), &dist)
+        let junto = r.nucleo_ciudad + r.sitio;
+        let con_dueno = self.tierra.dueno_de(p).is_some() || self.tierra.a_menos_de(p, junto).iter().any(|&f| f != faccion) || self.huerfana_a_menos_de(p, r.sitio);
+        territorio::validar(p, terreno, con_dueno, &plazas, geo.mapa.campamentos.iter().copied(), geo.mapa.nodos.iter().map(|n| n.pos), &dist)
     }
 
     pub(super) fn agrandar_zona(&mut self, id: u64, edificios: i64, t: Instante) -> bool {
@@ -440,7 +442,7 @@ impl Nucleo {
         if tiene >= cap {
             return Err(Respuesta::rechazo(rechazos::CAP_ALCANZADO, format!("la Facción tiene {tiene} plazas y su cap es {cap}"), v));
         }
-        if let Err(m) = self.validar_fundacion(geo, punto) {
+        if let Err(m) = self.validar_fundacion(geo, punto, faccion) {
             return Err(Respuesta::rechazo(m.codigo(), format!("no se puede fundar en ({}, {})", punto.x, punto.y), v));
         }
         Ok(FundacionValida { caravana, punto, faccion, fundadores, tiene })
@@ -520,6 +522,9 @@ impl Nucleo {
 
 #[cfg(test)]
 mod pruebas {
+    use super::super::pueblos::pruebas::{alrededor, avanzada};
+    use super::super::tomada::pruebas::dos_plazas;
+    use asentamiento::avanzadas::Estado as EstadoAvanzada;
     use super::*;
     use crate::economia::NodoMapa;
     use asentamiento::Tipo;
@@ -583,5 +588,56 @@ mod pruebas {
             }
         }
         assert!(vistos.iter().all(|&k| k > 0), "se prueban los dos desenlaces: {vistos:?}");
+    }
+
+    #[test]
+    fn no_se_funda_a_menos_de_19_u_de_lo_construido_por_otra_faccion() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.estado.asentamientos.get_mut(&b).expect("existe").faccion = 2;
+        let centro = n.estado.asentamientos[&a].posicion;
+        let motivo = |n: &Nucleo, p: Punto, f: u32| n.viabilidad(p, f).expect("mundo").motivo;
+        let p = alrededor(centro, 150_000, 200_000).find(|&p| motivo(&n, p, 1).is_none()).expect("sitio libre");
+        let obra = |d| avanzada(9_001, Punto::new(p.x + d, p.y), EstadoAvanzada::EnConstruccion);
+        n.estado.asentamientos.get_mut(&b).expect("existe").economia.avanzadas = vec![obra(18_000)];
+        n.rehacer_tierra();
+        assert_eq!(motivo(&n, p, 1), Some(Motivo::DentroDeZona));
+        assert_eq!(motivo(&n, p, 2), None, "lo propio no estorba");
+        n.estado.asentamientos.get_mut(&b).expect("existe").economia.avanzadas = vec![obra(19_000)];
+        n.rehacer_tierra();
+        assert_eq!(motivo(&n, p, 1), None);
+        n.estado.asentamientos.get_mut(&b).expect("existe").economia.avanzadas.clear();
+        n.rehacer_tierra();
+        n.estado.combate.huerfanas.insert(9_001, obra(3_999));
+        assert_eq!(motivo(&n, p, 1), Some(Motivo::DentroDeZona), "no se funda encima de unas ruinas sin dueño");
+        n.estado.combate.huerfanas.insert(9_001, obra(4_000));
+        assert_eq!(motivo(&n, p, 1), None, "las ruinas no guardan tierra: a 4 u ya se funda");
+    }
+
+    #[test]
+    fn la_viabilidad_cuenta_la_tierra_que_la_ciudad_tendria_de_verdad() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.estado.asentamientos.remove(&b);
+        let geo = n.geografia.clone().expect("mundo");
+        let mut vecina = n.estado.asentamientos[&a].clone();
+        let separacion = n.estado.reglas.territorio.separacion_plazas;
+        vecina.radio = separacion * 3 / 4;
+        n.estado.asentamientos.insert(a, vecina.clone());
+        let vacio = super::super::tierra::vacia(Some(&geo), &n.estado.reglas.territorio);
+        let puesta = std::mem::replace(&mut n.tierra, vacio);
+        let sola: Vec<(Punto, usize)> = alrededor(vecina.posicion, separacion, separacion + 20_000).step_by(5).filter_map(|p| n.viabilidad(p, 1).filter(|v| v.motivo.is_none()).map(|v| (p, v.parcelas_en_techo))).collect();
+        n.tierra = puesta;
+        n.rehacer_tierra();
+        let (p, v) = sola.into_iter().find_map(|(p, de_sola)| n.viabilidad(p, 1).filter(|v| v.motivo.is_none() && v.parcelas_en_techo < de_sola).map(|v| (p, v))).expect("un sitio donde la vecina le quita parcelas");
+        let r = n.estado.reglas.territorio.clone();
+        for (radio, esperadas) in [(r.radio_inicial, v.parcelas_libres), (r.techo(1), v.parcelas_en_techo)] {
+            n.estado.asentamientos.insert(999_999, Asentamiento { id: 999_999, posicion: p, radio, ..vecina.clone() });
+            n.rehacer_tierra();
+            let mias = geo.mapa.parcelas.iter().zip(0u32..).filter(|(pa, i)| !n.estado.parcelas_ocupadas.contains_key(i) && n.en_zona(999_999, pa.centro)).count();
+            assert_eq!(mias, esperadas);
+            if radio == r.radio_inicial {
+                let piedra = geo.mapa.piedra_en(p, 200_000).into_iter().filter(|&x| n.en_zona(999_999, geo.mapa.nodos[x as usize].pos)).count();
+                assert_eq!(piedra, v.piedra);
+            }
+        }
     }
 }
