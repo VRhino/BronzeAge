@@ -131,7 +131,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 - `cadencias.resistencias`: `tramos` (de mejor a peor, cada uno desde su `desde`) con el `tope` de resistencias de la plaza; una nueva cada `intervaloMinutos` hasta el tope y, si sobran, una se retira cada `retiradaMinutos`, la más antigua primero.
 - `cadencias.ocupaciones`: por debajo de `bajoDe` y tras `esperaMinutos` seguidos hay un intento de ocupación, y otro cada `intervaloMinutos` mientras haya menos de `tope`; con `bajoDe` o más se libera una cada `liberacionMinutos`, la más antigua primero. `gravedad` son los límites de baja, media, alta y colapso (§8.2).
 - `levantamiento`: `avisoMinutos`, lo que va de la convocatoria a la batalla; `calmaMinutos`, lo que la plaza queda sin convocatorias nuevas tras sofocar un levantamiento o retomarla (§9).
-- `tomada`: `deterioroMinutos`, cada cuánto pierde un nivel operativo; `sueloHabitantes` y `sueloFraccion`, el suelo de su mortalidad (los habitantes dados o esa fracción de los que tenía al quedar tomada, lo que sea menos); `ordenAlRetomar`, el efectivo en que queda al retomarla; `retomaPuntos` y `retomaMinutos`, lo que suma al objetivo (factor `retoma`) y cuánto dura (§10).
+- `tomada`: `deterioroMinutos`, cada cuánto pierde un nivel operativo; `ruinaMinutos`, a cuánto de quedar tomada cae en ruinas; `sueloHabitantes` y `sueloFraccion`, el suelo de su mortalidad (los habitantes dados o esa fracción de los que tenía al quedar tomada, lo que sea menos); `ordenAlRetomar`, el efectivo en que queda al retomarla; `retomaPuntos` y `retomaMinutos`, lo que suma al objetivo (factor `retoma`) y cuánto dura (§10).
 
 ## 1. El medidor
 
@@ -145,7 +145,7 @@ Puntos de orden en la escala −100 a +100 (el motor los guarda en milésimas). 
 | Factor (id) | Puntos | Cuándo |
 |---|---|---|
 | `hambre` | `hambre.<estado>` | según el estado alimentario |
-| `politica:<id>` | `politicas.<id>` | la política está activa en la plaza |
+| `decision:<id>` | `decisiones.<id>` | la ciudad tiene tomada esa decisión (`recaudacion`, `plazas_mayores`; [`Economia_Construccion.md`](Economia_Construccion.md)) |
 | `mantenimiento` | `mantenimientoDegradado` | el nivel operativo está por debajo del nivel de la plaza |
 | `conquista` | `ocupacionTrasConquista` | las 24 h que siguen a una conquista (`conquistada_hasta`; fundar no lo pone, y no se quita si la protección acaba antes) |
 | `retoma` | `tomada.retomaPuntos` | las `tomada.retomaMinutos` que siguen a retomar una plaza tomada (`retomada_hasta`); entra en «hacia dónde va», con el máximo alimentario por encima (§10.6) |
@@ -175,7 +175,7 @@ El nivel de los factores es el **alcanzado** (`nivel`). El registro de saqueos y
 
 Austeridad y Racionamiento no puntúan: su efecto entra por el estado alimentario que fuerzan.
 
-Una política solo puede estar activa una vez por plaza, la active el cargo que la active (Economia_Construccion §12).
+Las políticas desaparecieron con el rediseño del 23-12: en su lugar, cada nivel de la ciudad tiene una decisión que no caduca. **Implementado en Rust (2026-12-24)**: factor `decision:<id>`.
 
 ### 2.1 La cesta (2026-12-16, decisión del autor)
 
@@ -237,7 +237,7 @@ El tramo de `descontento.tramos` sale del orden efectivo de la plaza: da cada cu
 - **Nivel**: tirada igual entre el mínimo y el máximo de `nivelesPorNivelDePlaza` para el nivel de la plaza (1: 1; 2: 1 o 2; 3: 2; 4: 3 o 4; 5: 4 o 5). Si la Era no permite el nivel que sale (el 4 desde la II, el 5 desde la III, `CAMPAMENTOS_BANDIDOS.niveles.N.desdeEra`), sale el más alto permitido.
 - **Ubicación**: hasta `intentos` (20) puntos a entre 3 y 6 u de un camino de la red o de una ruta de acarreo de la plaza, a 12 u o más de ella, con las mismas comprobaciones de sitio que los fundacionales. Sin caminos cerca, en una corona de 12 u de ancho al borde de la zona.
 - shortcut: no mira la distancia a pueblos, aldeas ni nodos; pendiente de que el autor dé la cifra de «lejos».
-- Nace con `bandidos.campamento_aparece` (`campamento`, `nivel`; lo oye la plaza).
+- Nace con `bandidos.campamento_aparece` (`campamento`, `nivel`; lo oye la plaza). El hecho de un campamento de descontento solo lleva el punto si la Facción dueña lo ve: la ciudad avisa de que lo hay sin decir dónde.
 
 ### 6.3 Dispersión
 
@@ -424,28 +424,29 @@ Si los rebeldes ganan el levantamiento, la plaza queda **tomada**. No cambia el 
 - El orden efectivo se **fija en −100** y ahí se queda.
 - Se fija el suelo de la mortalidad: `tomada.sueloHabitantes` o `tomada.sueloFraccion` de la población de ese momento, lo que sea menos; y el nivel que conserva, `nivel_reservado`: el operativo de ese momento.
 - **Se cancela y se devuelve lo pagado** de la cola de obras, de las obras en marcha (el edificio desaparece y su parcela se libera), de las mejoras (en marcha o en cola) y del ascenso. Lo que no cabe en el almacén se pierde. Un edificio dañado que espera su reconstrucción no ha pagado nada y no se toca; si ya la había empezado, vuelve a esperar y se devuelve lo pagado.
-- Se cancelan las **órdenes de mercado** activas (lo apartado vuelve al almacén) y se anulan **todos los trueques**, propuestos y activos, con el aviso a la otra plaza. La flota no se toca.
-- Se anulan las **políticas**, la política alimentaria vuelve a Normal y se vacía el consumo pausado.
+- Se cancelan las **órdenes de mercado** activas (lo apartado vuelve al almacén). La flota no se toca.
+- La política alimentaria vuelve a Normal y se vacía el consumo pausado. Las **decisiones** de la ciudad se conservan, sin efecto mientras está tomada.
+- **A los `tomada.ruinaMinutos` (7 días) cae en ruinas** (motivo `tomada`), salvo que antes la retomen o la conquisten. Si en ese momento hay una batalla abierta, la ruina espera a que acabe. La proyección lleva `ruina_en_ms`. **Implementado en Rust (2026-12-24, rediseño del 23-12)**; prueba `una_ciudad_tomada_cae_en_ruinas_a_los_siete_dias_y_retomada_antes_no` (`ausencia.rs`).
 - Se borran los plazos del levantamiento. Hecho `orden.plaza_tomada`.
 
 ### 10.2 Qué sigue vivo y qué se congela
 
 - **Sigue**: la población come y puede morir de hambre, pero **nunca por debajo de `suelo_poblacion`**; la guarnición come y deserta con las reglas de siempre; los mercenarios del pool se quedan y defienden; los residentes y la guarnición se quedan dentro. Los **campamentos** (de descontento, fundacionales y exteriores) siguen vivos, saquean con sus reglas y caen con el botín de siempre; los incidentes que ya hay (resistencias y ocupaciones) se conservan.
-- **Se congela**: el orden (fijo), el crecimiento, la producción, el gasto, la recaudación, el mantenimiento (por eso no hay ruinas) y toda obra: nada se acaba mientras está tomada, y lo que vence (obras de pueblos y de avanzadas, celdas de muralla) espera a la retoma. No hay acarreo de los pueblos, ni reposición de carros, ni repostaje de columnas de la zona, ni tributo.
+- **Se congela**: el orden (fijo), el crecimiento, la producción, el gasto, la recaudación, el mantenimiento (así que no cae en ruinas por él; sí a los 7 días, §10.1) y toda obra: nada se acaba mientras está tomada, y lo que vence (obras de pueblos y de avanzadas, celdas de muralla) espera a la retoma. No hay acarreo de los pueblos, ni reposición de carros, ni repostaje de columnas de la zona, ni tributo.
 - **Sin incidentes nuevos**: no aparece ni se dispersa ningún campamento de descontento, no aparece ni se libera por sí sola ninguna resistencia u ocupación (no hay recuperación administrativa), y no se convoca ningún levantamiento. Se borran los plazos (de `descontento`, `incidentes` y `levantamientos`). La Facción dueña no «recupera» sus ocupaciones una a una (`orden.plaza_tomada`, §10.4): se liberan al retomar la plaza; el ataque de un enemigo a una estructura ocupada sigue valiendo (§8.4).
 - **Capital**: una plaza tomada no hace de capital de su Facción mientras lo esté: la capital pasa a la siguiente plaza (la designada vigente o la más antigua de las que no están tomadas) y con ella la tesorería de la Facción, y vuelve sola al retomarla (`Diplomacia_Facciones.md` §3.7). Con todas tomadas, la de siempre. Una tomada no se designa capital.
 - **Caravanas**: un encargo que cargaba del almacén de la plaza tomada termina (o la caravana sale sin carga, si cargaba fuera de su origen).
 
 ### 10.3 Deterioro y cupo
 
-- Pierde **un nivel operativo cada `tomada.deterioroMinutos`** (24 h) contado desde que quedó tomada, hasta el nivel 1. No llega a ruinas: no hay mantenimiento. No se restaura solo.
+- Pierde **un nivel operativo cada `tomada.deterioroMinutos`** (24 h) contado desde que quedó tomada, hasta el nivel 1. El deterioro no la lleva a ruinas; lo hace el plazo de §10.1. No se restaura solo.
 - Su Facción **conserva reservado su cupo de nivel**: para el cupo de la Facción cuenta con `nivel_reservado`, no con el operativo, así que otra plaza no puede ocupar ese puesto.
 
 ### 10.4 Qué órdenes se rechazan
 
 Con `orden.plaza_tomada` (no se rechaza la administración del servidor):
 
-- **Toda la administración de la plaza**: lo que autorizan un cargo, residir y estar dentro, fijar la puerta, designar cargos o dirigir Aedas (obras, ascenso, políticas y política alimentaria, recintos y el cierre de sus brechas, reservas, pausas, auto-construcción, recetas, marcar pueblos y avanzadas, puerta, vetos, almacén cerrado, crear y editar caravanas, renombrar), las órdenes de mercado y los trueques desde o hacia ella, y comprar a un Aeda.
+- **Toda la administración de la plaza**: lo que autorizan un cargo, residir y estar dentro, fijar la puerta, designar cargos o dirigir Aedas (obras, ascenso, decisiones de ciudad y política alimentaria, recintos y el cierre de sus brechas, reservas, pausas, auto-construcción, recetas, marcar pueblos y avanzadas, puerta, vetos, almacén cerrado, crear y editar caravanas, renombrar), las órdenes de mercado desde o hacia ella, y comprar a un Aeda.
 - **Sacar algo de su almacén**: cargarlo en una columna o una caravana, repostar y salir al mundo con carga del almacén (salir con lo propio vale). **Dejar** solo vale para un bien de consumo de la población (la comida).
 - **Reclutar** en ella y **reponer una escuadra cedida** con su gente (quien reside en ella).
 - **Su Taberna**: comprar miradas, informes o rumores y contratar mercenarios desde ella, se pague con lo que se pague.

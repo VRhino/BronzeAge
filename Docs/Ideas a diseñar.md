@@ -179,3 +179,9 @@ Hay que decidir qué pasa si no queda ejército, quién puede retirar los carros
 ## 97. Las rutas del reino en un solo sitio
 
 **Estado: idea, sin diseñar del todo (2026-12-22).** Salió del anexo B.6 del diseño «Orden, hambre y levantamiento»: una consulta de solo lectura con todas las rutas activas de la Facción, que se pide al abrir la pestaña y no se envía siempre, y que ven el Rey y los cargos. El autor la sacó de ese encargo porque quiere desarrollarla mejor antes de implementarla, dentro del mapa estratégico mejorado.
+
+## 109. Descartado y aparcado en el rediseño del 2026-12-23
+
+**Descartado por el autor:** la asamblea, la obra popular, los objetivos marcados para toda la Facción y un premio a la Facción por acoger nuevos.
+
+**Aparcado hasta tener datos:** los gremios (§21), el mar, los materiales exóticos (§23) y más capas políticas.

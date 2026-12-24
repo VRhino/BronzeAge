@@ -49,7 +49,7 @@ convocatorias, visión y misiones. La marca solo añade guardas (`Diplomacia_Fac
 
 - nunca es Rey: la sucesión y el caso «Facción sin nadie» lo saltan;
 - no tiene cargos: ni Embajador ni ninguno local, y nadie le cede el liderazgo de un ejército (`mercenario.marcado`);
-- no deja la Facción ni cambia de residencia por su cuenta: no tiene cuenta. Sale cuando acaba el contrato (§7); al temporal lo aloja su campamento y al permanente lo muda el Rey o el Embajador (`mudar`);
+- no deja la Facción ni cambia de residencia por su cuenta, ni se le puede echar de ella: no tiene cuenta. Sale cuando acaba el contrato (§7); al temporal lo aloja su campamento y al permanente lo muda el Rey o el Embajador (`mudar`);
 - el directorio de Facciones cuenta solo a los ciudadanos **sin** marca (`sin_marca`), y una Facción cuyos ciudadanos sin marca se van todos pierde todos sus contratos (§7).
 
 **El contrato cuelga de una plaza.** Desde el 2026-12-03 un contrato es **de plaza** o **personal**; no hay contrato de la Facción entera. Lo que firma un cargo local cuelga de **su plaza**; lo que
@@ -360,7 +360,7 @@ toda orden nueva obliga a decidir. La administración no pasa por ellas. Un merc
 | Orden | Para un marcado |
 |---|---|
 | `DeclararGuerra`, `Atacar` con `declara_guerra` | nunca (`mercenario.prohibido`): solo ataca con la guerra ya declarada |
-| `AceptarMision` del tablón de la Facción o de una plaza | nunca (`mercenario.prohibido`) |
+| Encargos del tablón ([`Participacion.md`](Participacion.md) §5) | no los cuelga, retira, premia (`encargo.sin_cargo`), acepta (`encargo.no_elegible`) ni cobra (`encargo.nada_que_cobrar`) |
 | `Atacar` | con `atacar` de ese campamento de bandidos (`mercenario.sin_orden`) |
 | `UnirseAEjercito`, `UnirseEnCampo`, `UnirseAConvocatoria` | con `unirse` de ese ejército o esa convocatoria |
 | `UnirseABatalla` | con `guardar` del objetivo, en el bando que lo defiende; con `atacar`, en el que lo ataca; sin orden y dentro de su plaza (disponible), en el que la defiende |
@@ -542,7 +542,7 @@ Cada pareja de comandante y mercenario tiene su lealtad, de 0 a `tope` (100), en
 | Despido de un contrato personal, cuando se cumple (con una batalla en marcha, al acabar ella) | −`despidoAnticipado` (10), sin bajar de 0 |
 | Derrota, inactividad, devolución al pool, vencimiento | 0 |
 
-«Día» es el día del mundo de las misiones recurrentes (`recurrentes::DIA`, de 00:00 a 00:00). Como la XP de Mando, la lealtad solo se gana con el comandante conectado.
+«Día» es el día del mundo (de 00:00 a 00:00). Como la XP de Mando, la lealtad solo se gana con el comandante conectado.
 
 | Lealtad | Descuento en el contrato personal |
 |---|---:|
@@ -602,9 +602,7 @@ firmar y sigue creciendo con sus ojos, y al irse no se lleva la de la Facción (
 
 ## 11. Otras reglas
 
-- **Misiones y Participación**: (el del Séquito no cuenta en ellas, §3.4) lo que hace cuenta para las misiones colectivas de su Facción, de la plaza donde reside y de la plaza de su contrato (sin contar dos veces la misma);
-  no avanza las individuales de esos tablones ni las acepta. **No gana Participación** y no cuenta en el reparto de una grupal: su parte es de los demás. Sus misiones personales siguen
-  como siempre.
+- **Encargos y Participación**: no cuelga ni acepta encargos del tablón, no puntúa en el tablón del cerco y **no gana Participación** ([`Participacion.md`](Participacion.md), `un_mercenario_con_marca_no_acepta_encargos`). Sus misiones personales siguen como siempre.
 - **Conquistas**: una plaza que toma es de su Facción; como no puede ser Gobernador, queda sin Gobernador hasta que el Rey nombre uno.
 - **Guarniciones**: como ciudadano guarnece pueblos y entra en las plazas de su Facción; las avanzadas, con `guardar` de esa avanzada.
 - **Almacén de la plaza**: el permanente lo usa como cualquier ciudadano; cerrarlo a los ciudadanos también le corta el reclutamiento en ella.

@@ -22,9 +22,9 @@ El mercenario contratado por una Facción es **ciudadano** de ella con una marca
 Facción que le paga. La marca le pone límites:
 
 - nunca es Rey ni Embajador ni tiene cargos locales;
-- no deja la Facción por su cuenta: sale cuando acaba el contrato;
-- nunca declara la guerra ni acepta las misiones del tablón de la Facción o de la plaza;
-- no gana Participación, aunque lo que hace cuenta para las misiones colectivas;
+- no deja la Facción por su cuenta ni se le puede echar: sale cuando acaba el contrato;
+- nunca declara la guerra ni cuelga, acepta o cobra encargos del tablón (Doc 2.5.2);
+- no gana Participación;
 - el directorio cuenta solo a los ciudadanos sin marca, y si se van todos los ciudadanos sin marca, todos los contratos caen.
 
 ## 7.3 Aparecer y contratar
@@ -114,7 +114,7 @@ Cada **jugador** puede llevar consigo hasta **cuatro mercenarios** a sus órdene
 él, y la **cesión** de un permanente de su Facción. Un bot no tiene Séquito, y si el héroe deja de ser de un jugador su Séquito acaba en ese momento.
 
 **El contrato personal.** Lo firma cualquier jugador en el tablón (o desde la taberna de una plaza de su Facción, solo con sus monedas), a 1, 3 o 7 días, nunca permanente, y lo paga
-él: la Facción no pone nada ni se entera. El mercenario comparte su bando, sus puertas y sus batallas, pero **no es miembro de su Facción**: no tiene cargos, no cuenta en sus misiones
+él: la Facción no pone nada ni se entera. El mercenario comparte su bando, sus puertas y sus batallas, pero **no es miembro de su Facción**: no tiene cargos, no acepta sus encargos
 ni gana Participación, no usa sus almacenes (plaza, pueblo, avanzada ni caravana) y no se lleva su mapa. Si el comandante cambia de Facción, le sigue (y la columna en la que solo van él y los suyos cambia con él); si se queda sin ella, también.
 Si el comandante sale del mundo, los que van en su columna salen con él y vuelven con él; los que tiene prestados a otro se quedan.
 **Solo le manda su comandante**: unirse a su columna, guardar algo de su Facción; nunca atacar por su cuenta. Despedirlo deja la misma espera de recontrato que en una Facción, pero solo con ese jugador.

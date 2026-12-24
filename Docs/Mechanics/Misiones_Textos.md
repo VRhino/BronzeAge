@@ -12,7 +12,7 @@ El catálogo de textos que el cliente enseña de cada misión: su **título**, u
 
 ## 2. Catálogo
 
-`misiones`: por id, `titulo`, `texto` y `explicacion`. `contadores`: por contador, el nombre que acompaña a la barra («3 / 5 trueques»).
+`misiones`: por id, `titulo`, `texto` y `explicacion`. `contadores`: por contador, el nombre que acompaña a la barra («3 / 5 tratos»).
 
 <!-- parametros:TEXTOS_MISIONES -->
 ```json

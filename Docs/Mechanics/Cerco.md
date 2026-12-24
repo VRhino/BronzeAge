@@ -1,14 +1,16 @@
 # El cerco
 
-El cerco es la única forma de asediar una ciudad, para conquistarla o para saquearla (decisión del autor, 2026-12-22). `Atacar` contra una ciudad se rechaza con `cerco.hace_falta`. La guerra contra todo lo demás (columnas, caravanas, pueblos, avanzadas, campamentos) no cambia.
+El cerco es la única forma de asediar una ciudad, para conquistarla, arrasarla o hacer vasalla a su Facción (decisión del autor, 2026-12-22; arrasar sustituye a saquear desde el 2026-12-23). `Atacar` contra una ciudad se rechaza con `cerco.hace_falta`. La guerra contra todo lo demás (columnas, caravanas, pueblos, avanzadas, campamentos) no cambia.
 
 Las cifras salen del bloque `CERCO` (§6) y aquí se citan por su nombre.
+
+> **Implementado en Rust (2026-12-24, rediseño del 23-12).** Arrasar (§3.8), reconquista y turno sin tope (§3.4) y el tablón del cerco de los dos bandos (§3.11).
 
 ## 1. Alcance y fuentes
 
 - **Reglas puras:** `crates/combate/src/cerco.rs` (cifras, hora local, peso, turno, descanso, horario de Madrid).
 - **Estado:** `crates/nucleo/src/estado_cercos.rs` (foto `BAN96`).
-- **Núcleo:** `crates/nucleo/src/nucleo/cerco.rs` y `cerco/{plantar,campamento,turno,asalto,brechas,salidas,finales}.rs`.
+- **Núcleo:** `crates/nucleo/src/nucleo/cerco.rs` y `cerco/{plantar,campamento,turno,asalto,brechas,salidas,finales}.rs`; el tablón del cerco, en `crates/nucleo/src/nucleo/{tablon,tablon_cerco}.rs` (§3.11).
 - **Fuera de esa carpeta:** `batallas.rs` (ticket, unirse, fin de batalla, bloqueos), `combates.rs` (números), `dentro.rs` (entrar y salir), `murallas.rs`, `levantamiento.rs`, `rebeldes.rs`, `pueblos.rs`, `columnas.rs`, `traslado.rs`, `proyeccion/`.
 - Cómo se resuelve el choque: [`Combate.md`](Combate.md) §6 y [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md).
 
@@ -18,8 +20,8 @@ Las cifras salen del bloque `CERCO` (§6) y aquí se citan por su nombre.
 
 | Campo | Qué guarda |
 |---|---|
-| `cercos` | Cada `Cerco`: plaza, atacante, defensor, líder que lo plantó, posición del campamento, `plantado_en`, `hora`, `primera_hora`, lo pagado, la `dotacion` (soldados y héroes al plantar), almacén y sus `ampliaciones`, `sin_viveres_desde`, última salida ganada, cita, batalla, elección |
-| `plazas` | Brechas abiertas y descanso de una ciudad |
+| `cercos` | Cada `Cerco`: plaza, atacante, defensor, líder que lo plantó, posición del campamento, `plantado_en`, `hora`, `primera_hora`, lo pagado, si es de `reconquista`, la `dotacion` (soldados y héroes al plantar), almacén y sus `ampliaciones`, `sin_viveres_desde`, última salida ganada, cita, batalla, elección |
+| `plazas` | Brechas abiertas, descanso, `arrasada_hasta` y `reconquista` (Facción y hasta cuándo) de una ciudad |
 | `vetos` | `(facción, plaza)` → no puede cercarla hasta |
 | `horas` | Hora de asalto de cada Facción y su cambio pendiente |
 | `dias_cerrados` | Por Facción defensora, último día con el turno cerrado |
@@ -42,11 +44,11 @@ Todo lo mueve el paso de minuto de la plaza (`sincronizar_cercos`), sin citas pr
 `PlantarCerco` lo da el Líder de un ejército, sano, fuera de batalla y que no sea formación, con la columna a `radioEncuentro` o menos del borde de la ciudad. El campamento queda donde está la columna. Se exige, además:
 
 1. Que la ciudad sea de otra Facción, sin alianza ni vasallaje en ningún sentido y sin señora común (`son_amigas`). No vale la traición al atacar.
-2. `prestigioMinimo` de prestigio.
+2. `prestigioMinimo` de prestigio (no se pide al reconquistar, §3.4).
 3. Que la ciudad no esté protegida.
 4. Que la Facción no tenga ya un cerco allí ni un veto.
 5. Que el héroe sea el Rey o un General.
-6. Que los carros (los de la columna y sus caravanas adjuntas) traigan `costePorNivel` por el nivel de la ciudad.
+6. Que los carros (los de la columna y sus caravanas adjuntas) traigan `costePorNivel` por el nivel de la ciudad; reconquistando, esa cifra × `fraccionCosteReconquista`.
 7. Que no esté junto a un campamento de mercenarios.
 8. Que el campamento admita a todos los héroes del ejército.
 
@@ -82,17 +84,21 @@ Una Facción defensora sufre un asalto al día como mucho, sea cual sea la ciuda
 
 ```
 peso          = prestigio × (1 + reputación ÷ divisorDeReputacion)
-peso de turno = peso × (1 + esperaPorDia × días enteros desde primera_hora), con tope ×esperaMaxima
+peso de turno = peso × (1 + esperaPorDia × días enteros desde primera_hora)
 ```
 
 1. Aspiran los cercos contra esa Facción cuya `primera_hora` cae a esa hora o antes.
 2. No pueden: el que ya tiene cita, batalla o elección, el que frena el descanso y el de una ciudad protegida a esa hora.
-3. Va detrás de todos quien, hace menos de `lazoRotoMinutos`, rompió con el defensor una alianza o un vasallaje, o se rebeló contra él.
+3. Va delante de todos quien reconquista. Va detrás de todos quien, hace menos de `lazoRotoMinutos`, rompió con el defensor una alianza o un vasallaje, o se rebeló contra él.
 4. Después, mayor peso de turno. Empate: el que plantó antes.
 
 El elegido recibe la cita con su peso de ese momento (`cerco.turno_cerrado`). El día queda cerrado aunque nadie pueda. Una ciudad de nivel 5 recibe dos fases y reserva también el día siguiente.
 
-**Descanso.** Frena a quien pese igual o menos que quien asaltó, hasta `descansoMinutos` contados por días: un asalto del día en que vence ya pasa. Es por ciudad. La espera sigue sumando pero no lo salta.
+La espera suma **sin tope** (decisión del autor, 2026-12-23): un cerco que lleva el tiempo suficiente adelanta a cualquiera.
+
+**Descanso.** Frena a quien pese igual o menos que quien asaltó, hasta `descansoMinutos` contados por días: un asalto del día en que vence ya pasa. Es por ciudad. La espera sigue sumando pero no lo salta. **Una ciudad arrasada** descansa `descansoArrasadaMinutos` y frena a cualquiera, pese lo que pese, también a quien reconquista.
+
+**Reconquista.** Quien pierde una ciudad porque otra Facción **se la queda** tiene `plazoReconquistaMinutos` para plantarle un cerco con ventaja: cuesta `fraccionCosteReconquista`, no pide `prestigioMinimo`, va el primero del turno (por delante del lazo roto y del peso) y no lo frena el descanso normal. El derecho se gasta al plantar; los demás rechazos (protección, veto) siguen. No lo da una anexión, una fusión, un levantamiento ni una ruina. Si la ciudad vuelve a cambiar de manos por `quedarsela`, pasa a la nueva perdedora y los cercos de reconquista ajenos pierden la ventaja.
 
 ### 3.5 El asalto
 
@@ -155,11 +161,22 @@ Una brecha resta sus celdas a la muralla con números (`multiplicador_de_plaza`)
 
 | Fin | Qué pasa |
 |---|---|
-| **Quedársela** | La conquista de siempre ([`Combate.md`](Combate.md) §8) con el saqueo del oro. El almacén del campamento pasa a la ciudad, lo que quepa |
-| **Saquearla** | El saqueo del oro y, de cada otro recurso, lo que pase de `fraccionAlmacenProtegido` de su capacidad y quepa en los carros. El almacén del campamento vuelve a los carros. La ciudad sigue con su dueño y descansa (`cerco.saqueo`) |
+| **Quedársela** | La conquista de siempre ([`Combate.md`](Combate.md) §8) con el saqueo del oro. El almacén del campamento pasa a la ciudad, lo que quepa. Da el derecho de reconquista (§3.4) |
+| **Arrasarla** | El saqueo del oro. El almacén del campamento vuelve a los carros. La ciudad baja a `nivelTrasArrasar` (abajo) y sigue con su dueño, o cae en ruinas (`cerco.arrasada`) |
 | **Vasalla** | Acaba la guerra entre las dos y nace el vasallaje, con un tributo opcional de un recurso, hasta `tributoMaximo` de lo que la vasalla produce de él. No puede rebelarse en `sinRebelionMinutos`. Solo si la ciudad ganada es su **capital** (`capital_de`; decisión del autor, 2026-12-23): con otra, `cerco.no_es_la_capital`. No se ofrece si ya es vasalla de otra. El almacén vuelve a los carros. Hay descanso con `descansoHeroes` (`cerco.vasallaje`) |
 
-**Antes de elegir se ve lo que daría cada final** (`opciones_de_fin`, decisión del autor, 2026-12-23): el oro del saqueo, lo que cabría en los carros al saquearla, el tributo máximo por minuto de cada recurso y, si no puede hacerse vasalla, por qué. Sale de las mismas cuentas que aplica cada final y se rehace cada minuto mientras dura la elección.
+**Arrasar** (decisión del autor, 2026-12-23; `finales.rs::arrasarla`, `combate::conquista::aplicar_arrasado`). `nivelTrasArrasar` da el nivel en que queda según el que tenía: del 1 al 5, ruinas, 1, 2, 2 y 3. En orden:
+
+1. Se saquea el oro, antes de dañar el Tesoro. Los demás recursos de la ciudad no se tocan.
+2. Bajan el nivel alcanzado y el operativo; la obra de ascenso se pierde, las decisiones de la ciudad de los niveles perdidos se borran y sobra la población que no cabe en el techo nuevo. El nivel más alto que tuvo queda apuntado: volver a subir no premia ni canta otra vez.
+3. Los edificios que no están en `edificiosQueSeSalvan` quedan arrasados: repararlos cuesta y tarda `fraccionReconstruccionArrasado` de **todo lo invertido, mejoras incluidas**, y vuelven con su nivel interno ([`Economia_Construccion.md`](Economia_Construccion.md) §8). Uno que pide un nivel perdido no se repara.
+4. La muralla se queda sin levantar; volver a levantarla cuesta y tarda `fraccionReconstruccionArrasado` ([`Murallas.md`](Murallas.md)). Las brechas se borran.
+5. El medidor de mantenimiento vuelve al inicial y no se cobra durante `sinMantenimientoArrasadaMinutos`.
+6. La ciudad descansa `descansoArrasadaMinutos` (§3.4) y pierden su cita los cercos que la tenían sin batalla abierta.
+
+Dueño, cargos, residentes, pueblos y avanzadas siguen igual, y la tierra no encoge. Los residentes que siguen son los héroes: los Aedas residentes viven donde hay un Palacio activo, así que al arrasar se van. Una ciudad tomada por los rebeldes se arrasa igual y sigue tomada. La de nivel 1 cae en ruinas (motivo `arrasada`, con quien la arrasó de ganador): sus residentes se reubican y, si era la última plaza de su Facción, queda derrotada.
+
+**Antes de elegir se ve lo que daría cada final** (`opciones_de_fin`, decisión del autor, 2026-12-23): el oro del saqueo, el nivel en que quedaría la ciudad al arrasarla (`nivel_al_arrasar`; 0 = ruinas), el tributo máximo por minuto de cada recurso y, si no puede hacerse vasalla, por qué. Sale de las mismas cuentas que aplica cada final y se rehace cada minuto mientras dura la elección.
 
 El oro saqueado es `OCUPACION.fraccionSaqueoOro` del robable, directo a las plazas de residencia de los héroes de las columnas vencedoras ([`Combate.md`](Combate.md) §8.1).
 
@@ -187,8 +204,14 @@ Cuando un cerco se levanta, por lo que sea, quien estaba dentro del campamento s
 
 Para probar en vivo y en las pruebas. Planta sin prestigio, coste ni veto, mete a todos en el campamento y cita a `convocatoriaMinutos`, con la convocatoria ya abierta. Mantiene los demás rechazos y exige soldados.
 
+### 3.11 El tablón del cerco
+
+El cerco tiene tablón desde que se planta, con dos clasificaciones: la del campamento (`Cerco.clasificacion`, la ven la Facción atacante y quien está dentro) y la de la ciudad cercada (`Cerco.clasificacion_defensora`, solo la Facción defensora). Las acciones que ayudan (abastecer, materiales, y en la salida y el asalto los dos bandos; escolta y cortar convoyes solo el atacante) suman en el momento, sin aceptarlas, y dan Participación en la plaza de residencia. El Rey, un General o quien plantó cuelgan hasta `delMando` encargos, que pagan solo Participación. Al acabar, `cerco.acabado` lleva los tres primeros atacantes (`primeros`), que van a la crónica; si la ciudad cambia de defensor, la clasificación defensora empieza de cero. Tareas, puntos, cifras (`ENCARGOS.cerco`) y pruebas, en [`Participacion.md`](Participacion.md) §6. Cada suma emite `cerco.ayuda`.
+
 ## 4. Qué ve cada uno
 
+- **El tablón**: clasificación, encargos del mando y lo que falta en el campamento (atacante y quien está dentro); clasificación defensora y lo que falta en la ciudad (defensora).
+- **La reconquista** (`reconquista_faccion_id`, `reconquista_hasta_ms`), `arrasada_hasta_ms` y `Cerco.reconquista` se ven en la ciudad y en el cerco.
 - **Las dos Facciones** reciben el cerco. En la vista, también quien ve el campamento o la ciudad.
 - **Público:** atacante, defensor, líder, posición, hora, `primera_hora`, cita, peso, peso de turno, lazo roto, elección, salidas vetadas y batalla.
 - **Solo la Facción atacante y quien está dentro:** almacén, sus ampliaciones, consumo, `sin_viveres_desde`, guarnición y, con la elección abierta, lo que daría cada final.
@@ -303,7 +326,7 @@ Entrar y salir usan además `jugador.entra_en_cerco`, `ejercito.entra_en_cerco` 
 ```
 <!-- /eventos -->
 
-`cerco.acabado` lleva `motivo`: 0 retirada, 1 sin castigo, 2 hambre, 3 asalto perdido, 4 no presentado, 5 quedársela, 6 saquearla, 7 vasalla.
+`cerco.acabado` lleva `motivo`: 0 retirada, 1 sin castigo, 2 hambre, 3 asalto perdido, 4 no presentado, 5 quedársela, 7 vasalla, 8 arrasarla (el 6, saquearla, ya no existe). `cerco.acabado` lleva además `primeros` (§3.11).
 
 ## 8. Invariantes y pruebas
 
@@ -315,12 +338,14 @@ Pruebas en `crates/nucleo/src/nucleo/cerco/pruebas*.rs`.
 | Plantar y sus rechazos | `plantar_cobra_declara_la_guerra_mete_al_ejercito_y_guarda_la_dotacion`, `plantar_rechaza_cada_condicion_que_no_se_cumple`, `planta_el_lider_del_ejercito_y_no_otro_general_que_va_en_el`, `dos_vasallas_de_la_misma_senyora_no_se_cercan` |
 | Comida y mínimo de la dotación | `el_campamento_come_cuatro_veces_una_columna_acampada_y_no_baja_de_su_dotacion`, `sin_viveres_la_guarnicion_deserta_y_el_cerco_que_espera_turno_se_levanta_a_las_24_horas`, `con_el_carro_y_los_viveres_llenos_el_campamento_aguanta_casi_tres_dias` |
 | Almacén: tope, ampliaciones y quién las manda | `el_almacen_del_campamento_tiene_tope_y_se_amplia_con_la_madera_y_la_piedra_que_guarda`, `levantar_y_ampliar_son_del_rey_un_general_o_quien_lo_planto` |
-| Turno, un asalto al día, descanso | `el_turno_se_cierra_24_horas_antes_y_lo_gana_el_de_mas_peso`, `un_asalto_al_dia_por_faccion_aunque_le_cerquen_dos_ciudades`, `el_descanso_frena_a_quien_pesa_igual_pero_no_a_quien_pesa_mas_y_esperar_no_lo_salta`, `el_descanso_es_por_ciudad_la_otra_de_la_misma_faccion_se_puede_asaltar`, `jugado_de_verdad_pide_cinco_heroes_y_diez_minutos_de_batalla`, `con_numeros_el_descanso_pide_cinco_heroes` |
+| Turno, un asalto al día, descanso | `el_turno_se_cierra_24_horas_antes_y_lo_gana_el_de_mas_peso`, `un_asalto_al_dia_por_faccion_aunque_le_cerquen_dos_ciudades`, `el_descanso_frena_a_quien_pesa_igual_pero_no_a_quien_pesa_mas_y_esperar_no_lo_salta`, `con_el_triple_de_peso_enfrente_nueve_dias_de_espera_se_llevan_el_turno`, `arrasada_nadie_la_asalta_durante_7_dias_tampoco_quien_pesa_mas_ni_quien_reconquista`, `el_descanso_es_por_ciudad_la_otra_de_la_misma_faccion_se_puede_asaltar`, `jugado_de_verdad_pide_cinco_heroes_y_diez_minutos_de_batalla`, `con_numeros_el_descanso_pide_cinco_heroes` |
 | Hora de reloj | `al_cambiar_la_hora_de_verano_los_asaltos_conservan_la_hora_de_reloj`, `con_el_servidor_parado_a_la_hora_del_asalto_pasa_al_siguiente_dia_libre`, `al_ajustar_la_hora_el_nivel_5_sin_jugar_reserva_tambien_su_segundo_dia`, `cambiar_la_hora_de_asalto_no_mueve_un_cerco_ya_plantado`, `si_otra_batalla_tiene_la_ciudad_a_la_hora_el_asalto_pasa_al_siguiente_dia_libre` |
 | Asalto | `solo_quien_esta_en_el_campamento_ataca`, `nadie_en_el_campamento_a_la_hora_es_no_presentado`, `si_ningun_servidor_la_coge_se_resuelve_con_numeros_al_vencer`, `el_nivel_5_se_juega_en_dos_dias_y_solo_la_segunda_decide`, `perder_las_murallas_no_lleva_al_interior`, `con_numeros_quien_cambio_de_faccion_no_pelea_en_ningun_bando` |
 | Mercenarios | `crates/nucleo/tests/mercenarios_cerco.rs` |
 | Brechas y salidas | `sin_hacer_nada_llegan_varias_brechas_reparando_solo_la_ultima_y_ganando_salidas_ninguna`, `diez_cercos_abren_una_sola_brecha_al_dia_y_la_abre_el_primero_que_puede`, `una_salida_ganada_se_lleva_el_treinta_por_ciento_y_no_se_repite_en_un_dia`, `la_brecha_no_exige_trigo_en_el_almacen_solo_no_estar_sin_viveres`, `en_una_salida_defiende_el_campamento_quien_este_dentro` |
-| Finales | `quedarsela_conquista_y_pasa_el_almacen_del_campamento`, `saquear_deja_la_ciudad_a_su_duenyo_con_la_mitad_del_almacen_y_descanso`, `hacerla_vasalla_acaba_la_guerra_y_no_se_rebela_en_siete_dias`, `solo_la_capital_hace_vasalla_a_su_faccion`, `mientras_se_elige_la_ciudad_y_el_campamento_no_se_tocan`, `saquear_se_lleva_el_treinta_por_ciento_del_oro_y_lo_que_pasa_de_la_mitad_de_cada_almacen` |
+| Finales | `quedarsela_conquista_y_pasa_el_almacen_del_campamento`, `arrasar_deja_cada_nivel_en_el_que_dice_la_tabla_y_la_ciudad_sigue_con_su_duenyo`, `arrasar_la_de_nivel_1_la_deja_en_ruinas_reubica_a_sus_residentes_y_derrota_a_su_faccion`, `arrasar_roba_el_oro_antes_de_dañar_y_deja_en_pie_lo_que_sostiene_la_ciudad`, `una_ciudad_tomada_que_se_arrasa_sigue_tomada`, `una_ciudad_arrasada_sin_ordenes_no_cae_en_ruinas_en_30_dias`, `hacerla_vasalla_acaba_la_guerra_y_no_se_rebela_en_siete_dias`, `solo_la_capital_hace_vasalla_a_su_faccion`, `mientras_se_elige_la_ciudad_y_el_campamento_no_se_tocan`, `arrasar_se_lleva_el_treinta_por_ciento_del_oro_y_nada_de_los_demas_recursos` |
+| Reconquista | `quien_la_perdio_la_cerca_a_mitad_de_precio_y_asalta_antes_que_uno_de_mas_peso`, `al_octavo_dia_la_reconquista_ya_no_vale`, `el_derecho_pasa_al_siguiente_perdedor_y_quedarsela_se_lo_quita_al_cerco_de_reconquista_ajeno` |
+| Tablón del cerco | `crates/nucleo/src/nucleo/cerco/pruebas_tablon.rs`: `abastecer_guarda_el_resto_y_suma_en_el_momento_y_lo_comido_del_campamento_hay_que_reponerlo`, `los_materiales_solo_suman_mientras_hagan_falta`, `el_mando_cuelga_hasta_tres_y_su_encargo_se_suma_al_automatico`, `la_ciudad_cercada_suma_en_su_tablon_lo_que_no_se_llevo_un_encargo_ni_habia_sacado`, `en_la_ciudad_los_materiales_suman_lo_que_piden_las_brechas`, `escoltar_suma_a_quien_llega_con_carga_sin_ser_el_lider_una_vez_al_dia`, `cortar_un_convoy_suma_una_vez_al_dia_por_rival_y_cumple_el_encargo_de_cortarlo`, `rechazar_una_salida_suma_a_los_de_dentro_una_vez_al_dia_por_rival`, `acudir_al_asalto_suma_a_quien_esta_dentro_a_la_hora_de_cada_bando_y_cada_dia` |
 | Castigos | `perder_el_asalto_reparte_el_almacen_veta_y_descansa`, `no_presentarse_cuesta_reputacion_y_no_da_descanso` |
 | Cambio de dueño | `dejarse_conquistar_por_un_amigo_no_levanta_los_cercos_de_los_demas`, `anexionada_la_atacante_el_cerco_pasa_a_la_que_queda`, `anexionada_o_fusionada_la_defensora_los_cercos_siguen_contra_la_que_queda`, `el_dueno_retoma_la_ciudad_tomada_y_el_cerco_sigue` |
 | Entrar y salir del campamento | `un_tercero_entra_en_el_campamento_si_el_rey_admite_otras_y_no_es_amigo_del_defensor`, `al_levantarse_el_cerco_los_de_dentro_salen_con_el_motivo_cerco_levantado` |
@@ -332,7 +357,7 @@ Pruebas en `crates/nucleo/src/nucleo/cerco/pruebas*.rs`.
 ## 9. Casos límite
 
 - Un amigo con mucho prestigio puede dar descanso con un asalto amañado. Le cuesta tropa, campamento y el veto.
-- Saquearla da descanso aunque el asalto no llegara a «jugado de verdad».
+- Arrasarla da su propio descanso, aunque el asalto no llegara a «jugado de verdad».
 - Al retirarse solo vuelve lo que cabe en el carro de quien da la orden. El ejército ya está deshecho dentro del campamento.
 - Con números atacan todos los de dentro del campamento, también un «Contigo» cuyo comandante no esté.
 - Quien estaba en el mapa justo en el punto del campamento y se desconecta, al volver aparece dentro si el campamento le admite.
