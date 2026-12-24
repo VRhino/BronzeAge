@@ -35,6 +35,7 @@ mecánica se está diseñando, sus acuerdos provisionales pueden vivir aquí com
 | 85 | MERCENARIOS / CLIENTES | Mercenarios del motor (2026-12-03, implementado): nacen sin cuenta, los mueve la conducta del motor, sin economía propia; fuera el proceso de bots mercenarios. Queda fuera del motor lo de la sección «85» | implementado en `Mechanics/Mercenarios_Por_Contrato.md` (entrada 85) y Doc 7 |
 | 88 | TECNOLOGÍA / CLIENTES | Que BotsBrain y el AdminClient sepan que renombrar una plaza o un pueblo es del Gobernador (playtest del 2026-12-07). Sección «88» | el umbral por ciudad activa está en el motor desde el 2026-12-24 (`Mechanics/Tecnologia_Aedas.md`) |
 | 108 | CLIENTES / BOTS / CONQUEST / SERVIDOR | El rediseño del 2026-12-23 (implementado en el motor el 2026-12-24), lo que queda fuera de él. Sección «108» | motor y documentos hechos; faltan clientes, bots, Conquest y la medición del servidor |
+| 109 | GUERRA | Armas de asedio armadas en el campamento del cerco (diseño del 2026-12-24; `Docs/Disenos_Por_Implementar/Armas_De_Asedio.md`). Sección «109» | nada en el motor; las batallas del navegador traen un número fijo |
 | 93 | SOCIAL / CLIENTES | Grupos, amigos y chat (2026-12-16, implementado en `Mechanics/Grupos_Y_Chat.md`), lo que queda fuera del motor: el cliente de jugador, Conquest, el AdminClient, BotsBrain y la moderación. Sección «93» | el motor lo tiene todo; faltan los clientes y la moderación |
 | 24 | SERVIDOR | Final de temporada (ciclo de 12 meses, Maravilla y legado). **Hay que diseñarlo** después de la prueba del cerco (decisión del autor, 2026-12-23). Sección «24» | solo el edificio Maravilla: terminarla no cierra la partida |
 | — | PARIDAD | Recortes temporales del motor Rust frente al TypeScript (sección «Paridad con TypeScript») | el motor no está migrado hasta cerrarlos |
@@ -425,3 +426,7 @@ El motor tiene el rediseño entero desde el 2026-12-24 (fronteras y visión, umb
 - **Batallas del navegador.** Los mapas de bandidos de nivel 1 y sus consejos se diseñan aparte.
 - **Servidor.** Medir con una partida llena que mover la línea de una frontera no retrase las órdenes.
 - **Atajos del motor, a mirar si pesan.** La ruina aplazada por una batalla reintenta cada segundo (`ausencia.rs`, `arruinar_por_ausencia`); lo sacado del almacén para un encargo se olvida a los 7 días (`sacar_para_encargos`); los ataques, escoltas, limpiezas y el tablón de Facción se repasan en cada versión (`vigilar_encargos`); y un cambio del cupo de guarnición que no toca al héroe cuenta desde la medianoche siguiente.
+
+## 109. Armas de asedio en el cerco (diseño del 2026-12-24)
+
+Diseño cerrado en [`Disenos_Por_Implementar/Armas_De_Asedio.md`](Disenos_Por_Implementar/Armas_De_Asedio.md): escalas, ariete y torre se arman en el campamento con madera llevada hasta allí, si la Facción tiene la tecnología, cuatro como mucho por asedio. **Pide partida nueva** y va antes de abrir la próxima (decisión del autor, 2026-12-24).
