@@ -521,7 +521,7 @@ impl Nucleo {
         let EstadoComercio { flota, libro, .. } = comercio;
         let Caravana { contenido: a_bordo, encargo, .. } = &mut flota[i];
         let (tratos, mas) = if vende {
-            let trueco = trocar(&cr, &parada.dejar, &parada.recoger, &mut libro.ordenes, almacen, a_bordo, &mut bolsa, &contexto);
+            let trueco = trocar(&cr, &parada.dejar, &parada.recoger, &mut libro.ordenes, almacen, a_bordo, &contexto);
             for l in &mut parada.dejar {
                 l.tope = l.tope.map(|n| n - de(&trueco.dado, l.recurso));
             }
