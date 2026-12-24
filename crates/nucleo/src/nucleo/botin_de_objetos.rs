@@ -6,7 +6,7 @@ use objetos::{entregar, Destino, Pieza};
 pub(super) enum Fuente {
     Unity { gana: bool },
     Bandidos(u8),
-    Diaria,
+    Encargo,
     Alijo,
 }
 
@@ -15,7 +15,7 @@ impl Fuente {
         match self {
             Fuente::Unity { .. } => "unity",
             Fuente::Bandidos(_) => "bandidos",
-            Fuente::Diaria => "diaria",
+            Fuente::Encargo => "encargo",
             Fuente::Alijo => "alijo",
         }
     }
@@ -28,7 +28,7 @@ impl Nucleo {
         let (tabla, gana) = match fuente {
             Fuente::Unity { gana } => (Some(&b.unity), gana),
             Fuente::Bandidos(nivel) => (b.bandidos.get(&nivel), false),
-            Fuente::Diaria => (Some(&b.mision_diaria), false),
+            Fuente::Encargo => (Some(&b.primer_encargo), false),
             Fuente::Alijo => (Some(&b.alijo), false),
         };
         let Some((tabla, h)) = tabla.zip(self.heroe(heroe)) else { return };
@@ -123,7 +123,7 @@ mod pruebas {
         let fuentes = [
             (Fuente::Unity { gana: true }, Some(&b.unity), "unity"),
             (Fuente::Bandidos(3), Some(&b.bandidos[&3]), "bandidos"),
-            (Fuente::Diaria, Some(&b.mision_diaria), "diaria"),
+            (Fuente::Encargo, Some(&b.primer_encargo), "encargo"),
             (Fuente::Alijo, Some(&b.alijo), "alijo"),
             (Fuente::Bandidos(9), None, "bandidos"),
         ];

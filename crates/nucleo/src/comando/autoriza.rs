@@ -37,8 +37,6 @@ pub enum Autoriza {
     LiderDeLaColumna,
     ParticipanteDeLaColumna,
     ReclamaMision,
-    AceptaMision,
-    EligeTablon,
 }
 
 impl Autoriza {
@@ -108,7 +106,6 @@ impl Comando {
             | Comando::DarFondoMonedas { .. }
             | Comando::ColocarAeda { .. }
             | Comando::FijarControlador { .. }
-            | Comando::FijarCatalogoMisiones { .. }
             | Comando::FijarMisionesUnicas { .. }
             | Comando::AbrirAsalto { .. }
             | Comando::AjustarHora { .. } => Administracion,
@@ -255,6 +252,12 @@ impl Comando {
             | Comando::RetirarDeCerco { .. }
             | Comando::RepostarEnCerco { .. }
             | Comando::AmpliarAlmacenDeCerco { .. }
+            | Comando::ColgarEncargo { .. }
+            | Comando::AceptarEncargo { .. }
+            | Comando::DejarEncargo { .. }
+            | Comando::RetirarEncargo { .. }
+            | Comando::CobrarEncargo { .. }
+            | Comando::PremiarEncargo { .. }
             | Comando::ElegirFinDeCerco { .. } => CuentaDelHeroe,
             Comando::ResponderSolicitud { .. } | Comando::AscenderRecluta { .. } | Comando::ExpulsarDeFaccion { .. } => AcogeEnLaFaccion,
             Comando::FijarPuertaDeFaccion { .. }
@@ -336,8 +339,6 @@ impl Comando {
             Comando::ComprarTecnologiaAeda { .. } => CompraTecnologiaAeda,
             Comando::EmpezarEpica { .. } | Comando::AbandonarEpica { .. } => DirigeAedas,
             Comando::ReclamarRecompensa { .. } => ReclamaMision,
-            Comando::AceptarMision { .. } => AceptaMision,
-            Comando::ElegirTablon { .. } => EligeTablon,
             Comando::MarcharA { .. }
             | Comando::Estacionar { .. }
             | Comando::MarchaForzada { .. }
@@ -380,6 +381,7 @@ impl Comando {
             Comando::ComprarMirada { .. } => Mirada,
             Comando::CrearFaccion { .. } => Faccion,
             Comando::ProponerRelacion { .. } | Comando::ProponerAcuerdoComercial { .. } | Comando::ProponerAnexion { .. } | Comando::ProponerFusion { .. } => Propuesta,
+            Comando::ColgarEncargo { .. } => Encargo,
             Comando::ResponderFusion { .. } => Faccion,
             Comando::ColocarAeda { .. } => Aeda,
             _ => return None,
@@ -681,8 +683,12 @@ impl Comando {
             | Comando::PasarMandoDelGrupo { heroe, .. }
             | Comando::AbrirAlijo { heroe, .. }
             | Comando::ReclamarRecompensa { heroe, .. }
-            | Comando::AceptarMision { heroe, .. }
-            | Comando::ElegirTablon { heroe, .. }
+            | Comando::ColgarEncargo { heroe, .. }
+            | Comando::AceptarEncargo { heroe, .. }
+            | Comando::DejarEncargo { heroe, .. }
+            | Comando::RetirarEncargo { heroe, .. }
+            | Comando::CobrarEncargo { heroe, .. }
+            | Comando::PremiarEncargo { heroe, .. }
             | Comando::GuardarEnAlmacenPersonal { heroe, .. }
             | Comando::SacarDelAlmacenPersonal { heroe, .. }
             | Comando::FijarFaccionDeHeroe { heroe, .. }
@@ -791,7 +797,6 @@ impl Comando {
             Comando::CrearEjercito { .. }
             | Comando::Reloj(_)
             | Comando::AjustarHora { .. }
-            | Comando::FijarCatalogoMisiones { .. }
             | Comando::FijarMisionesUnicas { .. }
             | Comando::FijarNivelFaccion { .. }
             | Comando::CancelarOrdenMercado { .. }

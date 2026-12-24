@@ -1,0 +1,132 @@
+use super::*;
+use crate::{Ajustes, Arranque, Comando, Peticion, Reglas};
+use base::{Punto, MS_POR_MINUTO};
+use militar::heroe::{Controlador, Residencia};
+use mundo::{Mundo, OpcionesValidacion};
+
+const HORA: Instante = 60 * MS_POR_MINUTO;
+
+struct Esc {
+    n: Nucleo,
+    plaza: u64,
+    ana: u64,
+    cuenta: u64,
+}
+
+impl Esc {
+    fn ok(&mut self, actor: &str, c: Comando) -> u64 {
+        self.cuenta += 1;
+        let p = Peticion::nueva(actor, &format!("t{}", self.cuenta), c);
+        let t = self.n.ahora();
+        let r = self.n.aplicar_en(t, if actor == "admin" { p.de_admin() } else { p });
+        assert!(r.aceptada(), "{r:?}");
+        r.creadas.first().copied().unwrap_or(0)
+    }
+
+    fn aceptado(&mut self, objetivo: ObjetivoEncargo) -> u64 {
+        let (plaza, ana, t) = (self.plaza, self.ana, self.n.ahora());
+        let e = EncargoDeTablon { dueno: DuenoEncargo::Ciudad(plaza), objetivo, cantidad: 1, puestos: 1, hasta: t + HORA, paga: Paga::default(), texto: String::new(), autor: 0, cargo: 0, faccion: 1, pagadora: plaza, obra: false, cerrado: false, aceptaciones: [(ana, Aceptacion::default())].into() };
+        self.n.publicar_encargo(t, e)
+    }
+
+    fn cumplido(&self, id: u64) -> bool {
+        self.n.estado.encargos.encargos[&id].aceptaciones[&self.ana].cumplida
+    }
+}
+
+fn montar() -> Option<Esc> {
+    let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
+    let hash = mundo::hash_acordado(&raiz).expect("generador/mundo-acordado.json");
+    let bin = std::fs::read(raiz.join(format!("salida/mundo/mundo-{hash}.bin"))).ok()?;
+    let m = std::sync::Arc::new(Mundo::cargar(&bin, &OpcionesValidacion::default()).expect("artefacto válido"));
+    let rutas = std::sync::Arc::new(rutas::Rutas::desde_mundo(&m));
+    let mut n = Nucleo::nuevo(Arranque { reglas: Reglas::default(), ajustes: Ajustes::default(), semilla: 48, inicio: 0, rutas, mundo_hash: m.hash().into(), mundo: Some(m.clone()) });
+    let centro = m.campamentos()[0].posicion.unwrap();
+    let sitio = (5..30)
+        .flat_map(|r| (0..360).map(move |g| (i64::from(r) * 10_000, trazado::cos_sen_1000(g))))
+        .map(|(r, (co, se))| Punto::new(centro.x + r * i64::from(co) / 1000, centro.y + r * i64::from(se) / 1000))
+        .find(|&q| n.viabilidad(q, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde))
+        .expect("sitio fundable");
+    let columna = n.crear_ejercito(0, "gob", 1, sitio, 500, 100_000).unwrap();
+    let mut e = Esc { n, plaza: 0, ana: 0, cuenta: 0 };
+    e.ok("admin", Comando::DarCaravanaFundacion { ejercito: columna });
+    e.plaza = e.ok("gob", Comando::Fundar { ejercito: columna });
+    e.ana = e.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() });
+    let (plaza, ana) = (e.plaza, e.ana);
+    e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(1) });
+    e.ok("admin", Comando::FijarResidencia { heroe: ana, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
+    Some(e)
+}
+
+#[test]
+fn el_campamento_de_bandidos_que_cae_cumple_la_limpieza_de_quien_lo_venció() {
+    let Some(mut e) = montar() else { return };
+    let (plaza, ana) = (e.plaza, e.ana);
+    let p = e.n.estado().asentamientos[&plaza].posicion;
+    let sitio = Punto::new(p.x + 40_000, p.y);
+    let campamento = e.ok("admin", Comando::ColocarBandidos { posicion: sitio, nivel: 1 });
+    let k = e.aceptado(ObjetivoEncargo::Limpieza { campamento });
+    let lejos = Punto::new(p.x, p.y + 40_000);
+    let segundo = e.ok("admin", Comando::ColocarBandidos { posicion: lejos, nivel: 1 });
+    let otro = e.aceptado(ObjetivoEncargo::Limpieza { campamento: segundo });
+    let columna = e.n.crear_ejercito(e.n.ahora(), "bot", 1, sitio, 500, 100_000).unwrap();
+    let t = e.n.ahora();
+    e.n.bandidos_vencidos(t, campamento, &[ana], crate::nucleo::bandidos::Botin::Columna(columna), Some(1), sitio);
+    assert!(e.cumplido(k));
+    assert!(!e.cumplido(otro), "solo el campamento marcado");
+}
+
+#[test]
+fn la_escolta_se_cumple_cuando_la_caravana_llega_con_el_heroe() {
+    let Some(mut e) = montar() else { return };
+    let (plaza, ana) = (e.plaza, e.ana);
+    let posicion = e.n.estado().asentamientos[&plaza].posicion;
+    let id = e.n.estado.siguiente_id;
+    e.n.estado.siguiente_id += 1;
+    e.n.estado.comercio.flota.push(comercio::caravana::Caravana::nueva(id, plaza as u32, posicion));
+    let k = e.aceptado(ObjetivoEncargo::Escolta { caravana: id });
+    let t = e.n.ahora();
+    e.n.escolta_llega(t, id);
+    assert!(!e.cumplido(k), "no iba con ella");
+    e.n.estado.comercio.flota.last_mut().unwrap().escolta.push(comercio::caravana::Escuadra { id: 1, heroe: ana, liderazgo: 1 });
+    e.n.escolta_llega(t, id);
+    assert!(e.cumplido(k));
+}
+
+#[test]
+fn el_ataque_solo_se_cumple_ganando_al_objetivo_marcado() {
+    let Some(mut e) = montar() else { return };
+    let ana = e.ana;
+    let k = e.aceptado(ObjetivoEncargo::Ataque { objetivo: ObjetivoAtaque::Asentamiento(900) });
+    let t = e.n.ahora();
+    for (atacada, gana_atacante, empate, sale) in [(900, false, false, false), (900, true, true, false), (901, true, false, false), (900, true, false, true)] {
+        let atacados = [::mercenarios::Objetivo::Plaza(atacada)];
+        e.n.tras_batalla(t, &crate::nucleo::contratos::puerta::Desenlace { atacados: &atacados, atacantes: &[ana], defensores: &[], tropa_defensora: &[], gana_atacante, empate, jugada: false, nivel_bandidos: None });
+        assert_eq!(e.cumplido(k), sale, "{atacada} {gana_atacante} {empate}");
+    }
+}
+
+#[test]
+fn los_borradores_salen_de_lo_que_espera_una_obra_y_de_las_brechas_abiertas() {
+    use asentamiento::avanzadas::{Avanzada, Estado, Etapa, Obra, TipoObra};
+    use asentamiento::recintos::Recinto;
+    use trazado::{Celda, CeldaMuro, ClaseCelda};
+    use crate::estado_cercos::{Brecha, PlazaCercada};
+    let Some(mut e) = montar() else { return };
+    let plaza = e.plaza;
+    let eco = &mut e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
+    let posicion = Punto::new(0, 0);
+    let obra = Obra { tipo: TipoObra::Construir, requerido: vec![(Recurso::Madera, 90 * base::UNIDAD)], entregado: vec![(Recurso::Madera, 30 * base::UNIDAD)], completa_en: None };
+    eco.avanzadas.push(Avanzada { id: 800, posicion, etapa: Etapa::Atalaya, estado: Estado::EnConstruccion, obra: Some(obra), almacen: eco.almacen.clone(), incidente: None });
+    let celdas = (0..4).map(|k| CeldaMuro { celda: Celda::new(k, 0), clase: ClaseCelda::Muro }).collect();
+    eco.recintos.push(Recinto { id: 1, nivel: 1, celdas, red_de_puertas: vec![], tras_pieza: 0, avance: 3, mejora: None, siguiente_celda_en: None, comprometido_en: 0, completado_en: Some(0), arrasado: false });
+    for recurso in asentamiento::recurso::TODOS {
+        eco.almacen.quitar(recurso, i64::MAX);
+    }
+    let brecha = Brecha { id: 1, recinto: 1, desde: 0, celdas: 4, abierta_en: 0, cierra_en: None };
+    e.n.estado.cercos.plazas.insert(plaza, PlazaCercada { brechas: vec![brecha], ..Default::default() });
+    let borradores = e.n.borradores(plaza);
+    let de = |sitio| borradores.iter().filter(move |b| matches!(b.0, ObjetivoEncargo::Material { sitio: s, .. } if s == sitio));
+    assert_eq!(de(Sitio::Avanzada(800)).map(|b| (b.1, b.2)).collect::<Vec<_>>(), [(20 * base::UNIDAD, 3)], "lo que falta, entre tres");
+    assert!(de(Sitio::Plaza(plaza)).count() > 0, "{borradores:?}");
+}

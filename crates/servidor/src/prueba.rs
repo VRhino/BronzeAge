@@ -187,9 +187,6 @@ impl NucleoFalso {
                     ComandoSesion::Admin(crate::PeticionAdmin::Respaldo { respuesta, .. }) => {
                         respuesta.send(Err(std::io::Error::other("el núcleo falso no respalda"))).ok();
                     }
-                    ComandoSesion::Admin(crate::PeticionAdmin::CatalogoMisiones { respuesta }) => {
-                        respuesta.send(r#"{"asentamiento":[],"faccion":[]}"#.to_owned()).ok();
-                    }
                     ComandoSesion::Admin(crate::PeticionAdmin::MisionesUnicas { respuesta }) => {
                         respuesta.send(r#"{"heroe":[],"asentamiento":[],"faccion":[]}"#.to_owned()).ok();
                     }

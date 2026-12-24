@@ -1,4 +1,5 @@
 use super::*;
+use crate::memoria::Sitio;
 use crate::estado::Dato;
 use crate::codec_economia::recurso_a_u8;
 use asentamiento::Recurso;
@@ -270,6 +271,11 @@ impl Nucleo {
         if let Some(c) = columna {
             self.tr.tocar(Clase::Ejercito, c);
         }
+        if saca {
+            self.sacar_para_encargos(t, heroe, plaza, recurso, movido);
+        } else {
+            self.entregar_a_encargos(t, heroe, Sitio::Plaza(plaza), recurso, movido);
+        }
         let codigo = if saca { "almacen.cargado_en_carro" } else { "almacen.dejado_del_carro" };
         self.emitir_propio(t, codigo, vec![plaza], vec![("plaza", plaza as i64), ("heroe", heroe as i64), ("recurso", recurso_a_u8(recurso) as i64), ("cantidad", movido)]);
         Ok(vec![])
@@ -337,6 +343,8 @@ impl Nucleo {
         let sacado = self.estado.asentamientos.get_mut(&plaza).expect("existe").economia.almacen.quitar(recurso, cargado);
         debug_assert_eq!(sacado, cargado);
         sumar(&mut self.estado.comercio.flota[i].contenido, recurso, cargado);
+        let lider = self.estado.ejercitos[&ejercito].columna.lider;
+        self.sacar_para_encargos(t, lider, plaza, recurso, cargado);
         self.tr.tocar(Clase::Asentamiento, plaza);
         self.tr.tocar(Clase::Caravana, caravana);
         self.evento_de_columna("ejercito.caravana_cargada", t, ejercito, vec![plaza], vec![("caravana", caravana as i64), ("plaza", plaza as i64), ("recurso", recurso_a_u8(recurso) as i64), ("cargado", cargado)]);
@@ -360,6 +368,12 @@ impl Nucleo {
         let guardado = almacen.agregar(recurso, descargado);
         debug_assert_eq!(guardado, descargado);
         quitar(&mut self.estado.comercio.flota[i].contenido, recurso, descargado);
+        let lider = self.estado.ejercitos[&ejercito].columna.lider;
+        if u64::from(self.estado.comercio.flota[i].origen) == plaza {
+            self.saldar_lo_sacado(t, lider, plaza, recurso, descargado);
+        } else {
+            self.entregar_a_encargos(t, lider, Sitio::Plaza(plaza), recurso, descargado);
+        }
         self.tr.tocar(Clase::Asentamiento, plaza);
         self.tr.tocar(Clase::Caravana, caravana);
         self.evento_de_columna("ejercito.caravana_descargada", t, ejercito, vec![plaza], vec![("caravana", caravana as i64), ("plaza", plaza as i64), ("recurso", recurso_a_u8(recurso) as i64), ("descargado", descargado)]);

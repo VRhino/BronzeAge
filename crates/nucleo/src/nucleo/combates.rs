@@ -387,7 +387,7 @@ impl Nucleo {
         self.contar(t, logros);
         self.avance_de_heroes(t, &combatieron, "batallas", 1);
         let ganadores = if informe.ganador == Lado::Atacante { &participantes_a } else { &participantes_d };
-        self.participacion_de_batalla(t, &[], &[], ganadores);
+        self.participacion_de_batalla(&[], &[], ganadores);
         self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &participantes_a, defensores: &participantes_d, tropa_defensora: &[], gana_atacante: informe.ganador == Lado::Atacante, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }
@@ -496,7 +496,7 @@ impl Nucleo {
             self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
         }
         self.contar(t, persecucion);
-        self.participacion_de_batalla(t, &[origen], &defensores, if r.gana_atacante { &participantes } else { &defensores });
+        self.participacion_de_batalla(&[origen], &defensores, if r.gana_atacante { &participantes } else { &defensores });
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(x)], atacantes: &participantes, defensores: &defensores, tropa_defensora: &[], gana_atacante: r.gana_atacante, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }
@@ -578,7 +578,7 @@ impl Nucleo {
         }
         self.avance_de_heroes(t, &participantes, "batallas", 1);
         if r.destruido {
-            self.participacion_de_batalla(t, &[], &[], &participantes);
+            self.participacion_de_batalla(&[], &[], &participantes);
             self.avance_de_heroes(t, &participantes, "bandidos", 1);
             if let Some(f) = self.estado.ejercitos.get(&id).and_then(|e| e.columna.faccion) {
                 self.avance(t, Dueno::Faccion(f), "bandidos", 1);
@@ -697,7 +697,7 @@ impl Nucleo {
         if en_combate {
             self.avance_de_heroes(t, &[participantes.clone(), defensa.tropa.heroes.to_vec()].concat(), "batallas", 1);
             let ganadores = if conquistada { participantes.clone() } else { defensa.tropa.heroes.to_vec() };
-            self.participacion_de_batalla(t, &[x], &defensa.tropa.heroes, &ganadores);
+            self.participacion_de_batalla(&[x], &defensa.tropa.heroes, &ganadores);
         }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Plaza(x)], atacantes: &participantes, defensores: &defensa.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: conquistada, empate: false, jugada: false, nivel_bandidos: None });
         if !conquistada && en_combate {
@@ -813,7 +813,7 @@ impl Nucleo {
         self.hecho_de_combate(if gana { "combate.pueblo_saqueado" } else { "combate.pueblo_resiste" }, t, vec![id], vec![madre], punto, datos);
         if informe.is_some() {
             let ganadores = if gana { participantes.clone() } else { dentro.tropa.heroes.to_vec() };
-            self.participacion_de_batalla(t, &[madre], &dentro.tropa.heroes, &ganadores);
+            self.participacion_de_batalla(&[madre], &dentro.tropa.heroes, &ganadores);
         }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Pueblo(x)], atacantes: &participantes, defensores: &dentro.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: gana, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())

@@ -729,7 +729,7 @@ impl Nucleo {
                 let a = resolver_acoso(&cr, nivel, Defensa::Escolta(&mut escolta), &mut self.estado.rng);
                 self.experiencia_de_bando(t, &mut escolta, &a.bajas_escolta, &unidos.heroes, Rival::Bandidos(nivel), !a.gana_el_bandido);
                 let columnas = self.columnas_de(&escolta);
-                self.participacion_de_batalla(t, &[origen], &defensores, &[]);
+                self.participacion_de_batalla(&[origen], &defensores, &[]);
                 self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(idk)], atacantes: &[], defensores: &defensores, tropa_defensora: &[], gana_atacante: a.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: Some(nivel) });
                 self.volcar_escuadras(&escolta);
                 self.recomponer_tras_bajas(&columnas, t);
@@ -747,7 +747,7 @@ impl Nucleo {
                 self.volcar_escuadras(&tropa.escuadras);
                 self.recomponer_tras_bajas(&columnas, t);
                 let origenes: Vec<u64> = caravanas.iter().filter_map(|&k| self.estado.comercio.caravana(k)).map(|k| k.origen as u64).collect();
-                self.participacion_de_batalla(t, &origenes, &participantes, &[]);
+                self.participacion_de_batalla(&origenes, &participantes, &[]);
                 self.avance_de_heroes(t, &participantes, "batallas", 1);
                 let atacados: Vec<Objetivo> = caravanas.iter().map(|&k| Objetivo::Caravana(k)).collect();
                 self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &[], defensores: &participantes, tropa_defensora: &[], gana_atacante: e.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: Some(nivel) });
@@ -785,6 +785,7 @@ impl Nucleo {
             Botin::Columna(c) => self.cargar_botin_en(c, &recursos),
             Botin::Caravana(k) => self.cargar_botin_en_caravana(k, &recursos),
         };
+        self.limpieza_de_encargos(t, idc, heroes);
         self.destruir_bandidos(idc, t);
         self.experiencia_de_bandidos(t, faccion);
         self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::BandidosCampamentosDestruidos));

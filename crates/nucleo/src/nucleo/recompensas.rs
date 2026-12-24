@@ -13,7 +13,7 @@ pub(super) enum Destino {
 pub(super) struct Cobro {
     pub destino: Destino,
     pub faccion: Option<u32>,
-    pub participacion: Option<(u64, Vec<u64>)>,
+    pub participacion: Option<(u64, u64)>,
 }
 
 pub(super) struct Dado {
@@ -51,12 +51,10 @@ impl Nucleo {
                 }
             }
         }
-        if let (Some(Fija::Participacion(puntos)), Some((plaza, mut heroes))) = (r.fija, cobro.participacion) {
-            heroes.retain(|&h| !self.es_marcado(h));
-            let parte = puntos.checked_div(heroes.len() as u64).unwrap_or(0);
-            if parte > 0 {
-                self.sumar_participacion(plaza, &heroes, parte);
-                dado.datos.push(("participacion", parte as i64));
+        if let (Some(Fija::Participacion(puntos)), Some((plaza, heroe))) = (r.fija, cobro.participacion) {
+            if !self.es_marcado(heroe) {
+                self.sumar_participacion(plaza, &[heroe], puntos);
+                dado.datos.push(("participacion", puntos as i64));
             }
         }
         if let Destino::Heroe(h) = cobro.destino {

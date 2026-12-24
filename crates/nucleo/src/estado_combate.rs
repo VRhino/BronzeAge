@@ -127,7 +127,7 @@ impl Default for EstadoCombate {
 #[cfg(test)]
 mod pruebas {
     use super::*;
-    use crate::estado::{entidad_aeda, entidad_contrato, entidad_era, entidad_precios, entidad_residentes, entidad_tablon, entidad_tecnologia, entidad_titulos};
+    use crate::estado::{entidad_aeda, entidad_contrato, entidad_encargo, entidad_encargo_automatico, entidad_era, entidad_precios, entidad_residentes, entidad_tecnologia, entidad_titulos};
     use crate::estado_batallas::entidad_batalla;
     use crate::estado_comercio::{entidad_caravana, entidad_mercenarios, entidad_orden, entidad_reputacion};
     use crate::estado_fundacion::{entidad_fundacion, entidad_fundacion_pendiente};
@@ -159,7 +159,8 @@ mod pruebas {
             entidad_aeda(1),
             entidad_residentes(1),
             entidad_precios(),
-            entidad_tablon(),
+            entidad_encargo(1),
+            entidad_encargo_automatico(1),
             entidad_contrato(1),
             entidad_descontento(1),
             entidad_incidentes(1),

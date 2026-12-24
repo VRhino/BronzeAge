@@ -5,11 +5,12 @@ use crate::codec_comercio::{animal_a_u8, animal_de_u8, mas_escribir, mas_leer, m
 use crate::codec_batallas::{asignacion_escribir, asignacion_leer, resultado_escribir, resultado_leer, salida_escribir, salida_leer, tokens_escribir, tokens_leer};
 use crate::codec_columna::{politica_a_u8, politica_de_u8};
 use crate::codec_contratos;
+use crate::codec_encargos::{escribir_dueno_de_encargo, escribir_objetivo_de_encargo, escribir_paga, leer_dueno_de_encargo, leer_objetivo_de_encargo, leer_paga};
 use crate::codec_politica::{sigilo_escribir, sigilo_leer};
 use crate::codec_militar::{controlador_a_u8, controlador_de_u8, hueco_a_u8, hueco_de_u8, objetivo_escribir, objetivo_leer, relacion_a_u8, relacion_de_u8, residencia_escribir, residencia_leer, tropa_a_u8, tropa_de_u8, ubicacion_escribir, ubicacion_leer};
 use crate::memoria::{tipo_informe_region_leer, tipo_rumor_leer};
 
-fn objetivo_de_ataque_escribir(w: &mut Escritor, o: &ObjetivoAtaque) {
+pub(crate) fn objetivo_de_ataque_escribir(w: &mut Escritor, o: &ObjetivoAtaque) {
     let (tag, id) = match *o {
         ObjetivoAtaque::Ejercito(x) => (0, x),
         ObjetivoAtaque::Caravana(x) => (1, x),
@@ -23,7 +24,7 @@ fn objetivo_de_ataque_escribir(w: &mut Escritor, o: &ObjetivoAtaque) {
     w.u64(id);
 }
 
-fn objetivo_de_ataque_leer(r: &mut Lector) -> Result<ObjetivoAtaque, ErrorFormato> {
+pub(crate) fn objetivo_de_ataque_leer(r: &mut Lector) -> Result<ObjetivoAtaque, ErrorFormato> {
     let (tag, id) = (r.u8()?, r.u64()?);
     Ok(match tag {
         0 => ObjetivoAtaque::Ejercito(id),
@@ -1172,24 +1173,35 @@ impl Peticion {
                 crate::misiones::escribir_dueno(&mut w, *dueno);
                 w.texto(mision);
             }
-            Comando::AceptarMision { heroe, dueno, mision } => {
-                w.u8(185);
+            Comando::ColgarEncargo { heroe, dueno, objetivo, cantidad, puestos, plazo, paga, texto } => {
+                w.u8(EXTENDIDO);
+                w.u8(201);
                 w.u64(*heroe);
-                crate::misiones::escribir_dueno(&mut w, *dueno);
-                w.texto(mision);
+                escribir_dueno_de_encargo(&mut w, *dueno);
+                escribir_objetivo_de_encargo(&mut w, objetivo);
+                w.i64(*cantidad);
+                w.u32(*puestos);
+                w.i64(*plazo);
+                escribir_paga(&mut w, *paga);
+                w.texto(texto);
             }
-            Comando::ElegirTablon { heroe, dueno, diarias, semanales } => {
-                w.u8(186);
+            Comando::AceptarEncargo { heroe, encargo } | Comando::DejarEncargo { heroe, encargo } | Comando::RetirarEncargo { heroe, encargo } | Comando::CobrarEncargo { heroe, encargo } => {
+                w.u8(EXTENDIDO);
+                w.u8(match self.comando {
+                    Comando::AceptarEncargo { .. } => 202,
+                    Comando::DejarEncargo { .. } => 203,
+                    Comando::RetirarEncargo { .. } => 204,
+                    _ => 205,
+                });
                 w.u64(*heroe);
-                crate::misiones::escribir_dueno(&mut w, *dueno);
-                for l in [diarias, semanales] {
-                    w.u64(l.len() as u64);
-                    l.iter().for_each(|x| w.texto(x));
-                }
+                w.u64(*encargo);
             }
-            Comando::FijarCatalogoMisiones { catalogo } => {
-                w.u8(187);
-                w.texto(catalogo);
+            Comando::PremiarEncargo { heroe, encargo, premio } => {
+                w.u8(EXTENDIDO);
+                w.u8(206);
+                w.u64(*heroe);
+                w.u64(*encargo);
+                escribir_paga(&mut w, *premio);
             }
             Comando::GuarnecerPueblo { heroe, pueblo, escuadras } | Comando::RetirarDePueblo { heroe, pueblo, escuadras } => {
                 w.u8(if matches!(self.comando, Comando::GuarnecerPueblo { .. }) { 188 } else { 189 });
@@ -2064,14 +2076,6 @@ impl Peticion {
             182 => Comando::ReclamarRecompensa { heroe: r.u64()?, dueno: crate::misiones::leer_dueno(&mut r)?, mision: r.texto()? },
             183 => Comando::MarcarAldea { asentamiento: r.u64()?, punto: r.punto()?, cultivo: *Cultivo::TODOS.get(usize::from(r.u8()?)).ok_or(ErrorFormato("cultivo de aldea desconocido"))? },
             184 => Comando::MejorarAldea { pueblo: r.u64()? },
-            185 => Comando::AceptarMision { heroe: r.u64()?, dueno: crate::misiones::leer_dueno(&mut r)?, mision: r.texto()? },
-            186 => {
-                let (heroe, dueno) = (r.u64()?, crate::misiones::leer_dueno(&mut r)?);
-                let diarias = (0..r.cuenta()?).map(|_| r.texto()).collect::<Result<_, _>>()?;
-                let semanales = (0..r.cuenta()?).map(|_| r.texto()).collect::<Result<_, _>>()?;
-                Comando::ElegirTablon { heroe, dueno, diarias, semanales }
-            }
-            187 => Comando::FijarCatalogoMisiones { catalogo: r.texto()? },
             188 => Comando::GuarnecerPueblo { heroe: r.u64()?, pueblo: r.u64()?, escuadras: r.lista_u64()? },
             189 => Comando::RetirarDePueblo { heroe: r.u64()?, pueblo: r.u64()?, escuadras: r.lista_u64()? },
             190 => Comando::CargarDePueblo { heroe: r.u64()?, pueblo: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
@@ -2151,6 +2155,12 @@ impl Peticion {
                 10 => Comando::ProponerAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
                 11 => Comando::RomperAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
                 20 => Comando::VolverABase { heroe: r.u64()? },
+                201 => Comando::ColgarEncargo { heroe: r.u64()?, dueno: leer_dueno_de_encargo(&mut r)?, objetivo: leer_objetivo_de_encargo(&mut r)?, cantidad: r.i64()?, puestos: r.u32()?, plazo: r.i64()?, paga: leer_paga(&mut r)?, texto: r.texto()? },
+                202 => Comando::AceptarEncargo { heroe: r.u64()?, encargo: r.u64()? },
+                203 => Comando::DejarEncargo { heroe: r.u64()?, encargo: r.u64()? },
+                204 => Comando::RetirarEncargo { heroe: r.u64()?, encargo: r.u64()? },
+                205 => Comando::CobrarEncargo { heroe: r.u64()?, encargo: r.u64()? },
+                206 => Comando::PremiarEncargo { heroe: r.u64()?, encargo: r.u64()?, premio: leer_paga(&mut r)? },
                 40 => Comando::FijarMisionesUnicas { catalogo: r.texto()? },
                 56 => Comando::LlamarCaravanaACasa { heroe: r.u64()?, caravana: r.u64()? },
                 57 => Comando::ResponderLlamadaDeCaravana { heroe: r.u64()?, caravana: r.u64()?, entregar: r.bool()? },

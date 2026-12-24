@@ -38,6 +38,26 @@ La participación **se acumula para siempre**: no caduca ni se reinicia. Se suma
 ```
 <!-- /parametros -->
 
+<!-- parametros:ENCARGOS -->
+```json
+{
+  "plazoMaximoDias": 7,
+  "abiertosCiudad": 7,
+  "abiertosCiudadConSala": 14,
+  "abiertosFaccion": 14,
+  "borradores": 5,
+  "automaticoHoras": 24,
+  "puestosAutomaticos": 3,
+  "guarnicionAutomaticaMinutos": 240,
+  "participacion": 10,
+  "experienciaFaccion": 2,
+  "medallasHeroePorDia": 5,
+  "planosIIIDesdeEra": 3,
+  "cupoPorNivel": [[10, 10, 2, 0], [20, 20, 4, 0], [30, 30, 6, 1], [40, 40, 8, 2], [50, 50, 10, 3]]
+}
+```
+<!-- /parametros -->
+
 ## 3. Qué se ve
 
 - **En la plaza** (ámbito `ASENTAMIENTO`, el interior): `Asentamiento.participacion`, la participación de cada héroe en esa plaza (por id de héroe), residente o no. El cliente la cruza con `casas_compradas` (los residentes) y `cargos` para la lista de residentes con su cargo y su participación, de mayor a menor.
@@ -48,3 +68,11 @@ La participación en una plaza se queda con la plaza aunque el héroe se mude, d
 ## 4. Foto
 
 Desde **BAN49**, al final del estado: `n u64 · n × (plaza u64 · m u64 · m × (héroe u64 · puntos u64))`. Las fotos BAN40 a BAN48 se leen con la participación vacía.
+
+Hechos del tablón de encargos:
+
+<!-- eventos -->
+```json
+["encargo.aceptado", "encargo.cerrado", "encargo.cobrado", "encargo.colgado", "encargo.cumplido", "encargo.dejado", "encargo.premiado", "encargo.retirado", "encargo.vencido"]
+```
+<!-- /eventos -->

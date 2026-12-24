@@ -378,8 +378,12 @@ Las **257 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `estacionar_ejercito` | `Estacionar` | el Líder de la columna | como `marchar_a` |
 | `marcha_forzada` | `MarchaForzada` | el Líder de la columna | como `marchar_a` |
 | `reclamar_recompensa` | `ReclamarRecompensa` | la cuenta del héroe: la suya, de su plaza si es su Gobernador (o residente sin Gobernador), de su Facción si es su Rey | Misiones §4; una recurrente individual, el héroe que la cumplió (Misiones_Recurrentes §5). Da la recompensa entera o la rechaza entera: `heroe.sin_residencia`, `almacen_personal.lleno`, `mision.almacen_lleno` y `mision.sin_capital` (Misiones §4.3) |
-| `aceptar_mision` | `AceptarMision` | la cuenta del héroe, residente de la plaza o ciudadano de la Facción del tablón | Misiones_Recurrentes §3; el cargo que pida la misión lo mira la orden |
-| `elegir_tablon` | `ElegirTablon` | la cuenta del héroe, Gobernador de la plaza o Rey de la Facción | Misiones_Recurrentes §4 |
+| `colgar_encargo` | `ColgarEncargo` | la cuenta del héroe | Encargos_Y_Participacion |
+| `aceptar_encargo` | `AceptarEncargo` | la cuenta del héroe | Encargos_Y_Participacion |
+| `dejar_encargo` | `DejarEncargo` | la cuenta del héroe | Encargos_Y_Participacion |
+| `retirar_encargo` | `RetirarEncargo` | la cuenta del héroe | Encargos_Y_Participacion |
+| `cobrar_encargo` | `CobrarEncargo` | la cuenta del héroe | Encargos_Y_Participacion |
+| `premiar_encargo` | `PremiarEncargo` | la cuenta del héroe | Encargos_Y_Participacion |
 | `fundar` | `Fundar` | el Líder de la columna | con la Caravana de Fundación (`fundacion.sin_caravana`) y Facción |
 | `marchar_a` | `MarcharA` | el Líder de la columna | a bordo, no desde dentro de un lugar (`heroe.dentro_de_un_lugar`), no una formación (`columna.en_formacion`) |
 | `soltar_caravana` | `SoltarCaravana` | el Líder de la columna | el héroe va en ella; la caravana adjunta, con la columna dentro de una plaza de su Facción (`caravana.soltar_solo_dentro`): queda aparcada; en su origen vuelve a la flota, `disponible` (2026-12-02) |
@@ -597,7 +601,6 @@ Las **257 órdenes del jugador del contrato 05** (`orders.proto`, cuenta al día
 | `administracion:dar_recursos` | `DarRecursos` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:dar_suministro` | `DarSuministro` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:fijar_controlador` | `FijarControlador` | administración | andamiaje hasta los sistemas 5 y 6; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
-| `administracion:fijar_catalogo_misiones` | `FijarCatalogoMisiones` | administración | el catálogo de las misiones recurrentes en caliente (Misiones_Recurrentes §6); la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `fijar_misiones_unicas` | `FijarMisionesUnicas` | administración | el catálogo de las misiones únicas (H, A, F) en caliente: se modifican y se crean, no se borran (`mision.unicas_invalidas`, `mision.unicas_falta`, `mision.unicas_cambia_de_dueno`) |
 | `administracion:dar_monedas` | `DarMonedas` | administración | solo pruebas (2026-11-16): monedas a un héroe; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |
 | `administracion:dar_fondo_monedas` | `DarFondoMonedas` | administración | solo pruebas (2026-11-16): el fondo de monedas de una plaza; la orden genérica solo desde una sesión `CLIENTE_ADMIN_WEB` |

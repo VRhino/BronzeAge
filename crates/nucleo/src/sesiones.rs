@@ -409,9 +409,6 @@ impl Principal {
                     continuar.await.ok();
                 }
             }
-            ComandoSesion::Admin(PeticionAdmin::CatalogoMisiones { respuesta }) => {
-                respuesta.send(self.nucleo.recurrentes().catalogo.a_json().to_string()).ok();
-            }
             ComandoSesion::Admin(PeticionAdmin::MisionesUnicas { respuesta }) => {
                 respuesta.send(self.nucleo.estado().misiones.catalogo.a_json().to_string()).ok();
             }

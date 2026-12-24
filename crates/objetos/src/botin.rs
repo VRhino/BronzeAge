@@ -59,7 +59,7 @@ mod pruebas {
     fn lo_que_sale_siempre_sale_y_lo_de_ganar_solo_si_gana() {
         let cat = Catalogo::default();
         let mut rng = Rng::nuevo(3);
-        assert_eq!(cat.botin.mision_diaria.tirar(false, &mut rng), vec![("crisol".into(), 1), ("medalla_tropa_pequena".into(), 1), ("medalla_heroe_muy_pequena".into(), 1)]);
+        assert_eq!(cat.botin.primer_encargo.tirar(false, &mut rng), vec![("crisol".into(), 1), ("medalla_tropa_pequena".into(), 1), ("medalla_heroe_muy_pequena".into(), 1)]);
         for _ in 0..200 {
             let pierde = cat.botin.unity.tirar(false, &mut rng);
             assert_eq!(pierde.iter().filter(|(o, _)| o == "crisol").count(), 1, "un crisol; el otro, solo si gana");

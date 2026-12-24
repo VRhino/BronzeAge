@@ -37,6 +37,7 @@ pub enum TipoCreado {
     Faccion,
     Propuesta,
     Aeda,
+    Encargo,
 }
 
 impl TipoCreado {
@@ -58,7 +59,7 @@ impl TipoCreado {
 
             TipoCreado::Incorporacion { batalla } => vec![(Clase::Batalla, batalla)],
             TipoCreado::Edificio { plaza } | TipoCreado::Recinto { plaza } => vec![(Clase::Asentamiento, plaza)],
-            TipoCreado::Loadout | TipoCreado::Parcela | TipoCreado::Mirada | TipoCreado::Propuesta | TipoCreado::Aeda => vec![],
+            TipoCreado::Loadout | TipoCreado::Parcela | TipoCreado::Mirada | TipoCreado::Propuesta | TipoCreado::Aeda | TipoCreado::Encargo => vec![],
         }
     }
 }

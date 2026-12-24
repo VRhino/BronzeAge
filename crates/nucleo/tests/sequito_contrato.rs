@@ -571,19 +571,6 @@ fn un_comandante_sin_faccion_y_su_mercenario_viajan_en_una_columna_con_lo_comun_
     assert!(e.n.heroe(cmd).unwrap().heroe.monedas > monedas_cmd && e.n.heroe(bot).unwrap().heroe.monedas > monedas_bot, "los dos combatieron");
 }
 
-fn salen_juntos(e: &mut E, cmd: u64, bot: u64) -> u64 {
-    let cuenta = e.cuenta(cmd);
-    let lanceros = militar::Reglas::cargar().tropas.tropa(Tropa::MiliciaLanceros).unidades;
-    mc::ok(&mut e.n, &cuenta, Comando::EntrarEnCampamento { campamento: 0, heroe: cmd });
-    let de_cmd = mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: cmd, tropa: Tropa::MiliciaLanceros, cantidad: lanceros }).creadas[0];
-    mc::ok(&mut e.n, "admin", Comando::DarEscuadra { heroe: bot, tropa: Tropa::MiliciaLanceros, cantidad: lanceros });
-    mc::ok(&mut e.n, &cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: cmd, escuadras: vec![de_cmd], carga: vec![], politica: Politica::Aceptar, caravana_fundacion: None });
-    e.n.avanzar_hasta(e.n.ahora());
-    let columna = e.n.heroe(cmd).unwrap().columna.unwrap();
-    assert_eq!(e.n.heroe(bot).unwrap().columna, Some(columna), "el mercenario sale con su comandante");
-    columna
-}
-
 #[test]
 fn si_el_comandante_deja_de_ser_jugador_su_sequito_acaba_como_si_venciera_sin_espera() {
     let m = con_mundo!();
@@ -596,25 +583,6 @@ fn si_el_comandante_deja_de_ser_jugador_su_sequito_acaba_como_si_venciera_sin_es
     mc::ok(&mut e.n, "admin", Comando::FijarControlador { heroe: cmd, controlador: Controlador::Humano });
     mc::espera_a_que_se_ofrezca(&mut e.n, bot);
     assert!(e.personal(cmd, bot, Some(1)).aceptada());
-}
-
-const CATALOGO: &str = r#"{
-  "asentamiento": [
-    {"id":"I1","duracion":"dia","tipo":"individual","limiteSemanal":3,"condiciones":{"salidas":1},"participacion":1,"recompensas":[{"tipo":"xp","cantidad":1}],"titulo":"t","texto":"t","explicacion":"e"}
-  ],
-  "faccion": [
-    {"id":"FG","duracion":"semana","tipo":"grupal","condiciones":{"salidas":9},"xp":1,"titulo":"t","texto":"t","explicacion":"e"}
-  ]
-}"#;
-
-#[test]
-fn el_del_sequito_no_cuenta_en_las_misiones_colectivas_de_la_faccion_de_su_comandante() {
-    let m = con_mundo!();
-    let mut e = E::sobre(m, mc::nucleo_con(m, |r| r.economia.recurrentes = std::sync::Arc::new(nucleo::recurrentes::Catalogo::desde_texto(CATALOGO, &[], &r.economia.militar).unwrap())));
-    let (cmd, bot) = e.con_sequito("cmd", 3);
-    salen_juntos(&mut e, cmd, bot);
-    let Some(nucleo::recurrentes::Progreso::Grupal { aportes, .. }) = e.n.tablon_de(nucleo::misiones::Dueno::Faccion(1)).unwrap().misiones.iter().find(|m| m.def.id == "FG").map(|m| m.progreso.clone()) else { panic!("la grupal de la Facción") };
-    assert!(aportes.contains_key(&cmd) && !aportes.contains_key(&bot), "{aportes:?}: sale el comandante y cuenta; sale su mercenario y no");
 }
 
 #[test]

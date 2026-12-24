@@ -204,6 +204,7 @@ enum TipoEntidad {
   // El grupo de un héroe (Grupos_Y_Chat §3, ámbito `HEROE` de cada miembro): id `grupo-N`. Es el 37 y no el 35 que se pensó: el 35 está reservado (antes `DIRECTORIO_FACCIONES`).
   GRUPO = 37;
   CERCO = 38;
+  ENCARGO = 39;                          // solo en `ResultadoOrden.creadas`: id `encargo-N`, vive dentro del tablón de su dueño
 }
 
 // Ámbito de suscripción de una sesión. El servidor suscribe solo lo que corresponde al héroe (jamás lo pide el cliente):
@@ -231,4 +232,22 @@ message Ambito {
 message Rectangulo {
   Punto min = 1;
   Punto max = 2;
+}
+
+// Lo que pide un encargo del tablón. `tipo`: porte, material, escolta, limpieza, guarnicion, ataque. `objetivo_id`: la ciudad de destino, la obra o el almacén (`as-`, `pueblo-`, `av-`),
+// la caravana, el campamento de bandidos o lo atacado. `recurso` en porte y material; `origen_id`, la ciudad de cuyo almacén ha de salir el porte.
+message ObjetivoDeEncargo {
+  string tipo = 1;
+  string objetivo_id = 2;
+  optional string recurso = 3;
+  optional string origen_id = 4;
+}
+
+// La paga por persona. Las monedas en monedas; las medallas y los planos, en piezas.
+message PagaDeEncargo {
+  sint64 monedas = 1;
+  uint32 medallas_heroe = 2;
+  uint32 medallas_unidad = 3;
+  uint32 planos_2 = 4;
+  uint32 planos_3 = 5;
 }

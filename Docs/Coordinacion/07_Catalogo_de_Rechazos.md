@@ -850,18 +850,33 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 
 | Código | Constante | Qué dice |
 |---|---|---|
-| `mision.fuera_de_ambito` | `MISION_FUERA_DE_AMBITO` | Aceptar: el héroe no es residente de la plaza ni ciudadano de la Facción del tablón (Misiones_Recurrentes §3). |
-| `mision.no_disponible` | `MISION_NO_DISPONIBLE` | Aceptar: esa misión no está hoy en el tablón. |
-| `mision.grupal` | `MISION_GRUPAL` | Aceptar: la misión es grupal: no se acepta, cuenta lo de todos. |
-| `mision.pide_cargo` | `MISION_PIDE_CARGO` | Aceptar: la misión es del titular de un cargo que el héroe no tiene. |
-| `mision.ya_aceptada` | `MISION_YA_ACEPTADA` | Aceptar: el héroe ya la aceptó en este periodo. |
-| `mision.tope_semanal` | `MISION_TOPE_SEMANAL` | Aceptar: esa misión llegó a su tope de aceptaciones de esta semana en el tablón. |
-| `mision.catalogo_invalido` | `MISION_CATALOGO_INVALIDO` | `fijar_catalogo_misiones`: el catálogo no es válido (el mensaje dice por qué); no entra nada. |
-| `mision.unicas_invalidas` | `MISION_UNICAS_INVALIDAS` | `fijar_misiones_unicas`: el catálogo no es válido (el mensaje dice por qué: forma, previas, recompensas o un id que choca con una recurrente); no entra nada. |
+| `mision.unicas_invalidas` | `MISION_UNICAS_INVALIDAS` | `fijar_misiones_unicas`: el catálogo no es válido (el mensaje dice por qué: forma, previas, recompensas); no entra nada. |
 | `mision.unicas_falta` | `MISION_UNICAS_FALTA` | `fijar_misiones_unicas`: al catálogo le falta una misión del vigente (no se borra ninguna). |
 | `mision.unicas_cambia_de_dueno` | `MISION_UNICAS_CAMBIA_DE_DUENO` | `fijar_misiones_unicas`: una misión existente cambia de dueño (héroe, plaza o Facción). |
-| `tablon.desconocido` | `TABLON_DESCONOCIDO` | El dueño no tiene tablón: no es una plaza ni una Facción que exista. |
-| `tablon.eleccion_invalida` | `TABLON_ELECCION_INVALIDA` | Elegir: más de 7 misiones en una lista, una repetida o una que no es del catálogo con ese ámbito y esa duración. |
+| `tablon.desconocido` | `TABLON_DESCONOCIDO` | El dueño no tiene tablón de encargos. |
+
+### Los encargos del tablón (Encargos_Y_Participacion)
+
+| Código | Constante | Cuándo |
+|---|---|---|
+| `encargo.desconocido` | `ENCARGO_DESCONOCIDO` | No hay encargo con ese id. |
+| `encargo.sin_cargo` | `ENCARGO_SIN_CARGO` | Colgar, retirar o premiar sin el cargo que toca (o con marca de mercenario). |
+| `encargo.objetivo_invalido` | `ENCARGO_OBJETIVO_INVALIDO` | El objetivo no vale para ese tablón o no existe. |
+| `encargo.cifras_invalidas` | `ENCARGO_CIFRAS_INVALIDAS` | Cantidad, puestos, plazo, paga o premio fuera de rango. |
+| `encargo.sin_fondos` | `ENCARGO_SIN_FONDOS` | El fondo de la ciudad no cubre la paga de todos los puestos, o la Facción no tiene capital. |
+| `encargo.sin_cupo` | `ENCARGO_SIN_CUPO` | El cupo de medallas y planos de la ciudad no da, o el tablón de la Facción pide algo que no son monedas. |
+| `encargo.tope_abiertos` | `ENCARGO_TOPE_ABIERTOS` | El tablón ya tiene todos sus encargos abiertos. |
+| `encargo.sin_puestos` | `ENCARGO_SIN_PUESTOS` | No quedan puestos. |
+| `encargo.ya_aceptado` | `ENCARGO_YA_ACEPTADO` | El héroe ya lo tiene aceptado. |
+| `encargo.no_elegible` | `ENCARGO_NO_ELEGIBLE` | Aceptar sin residir en la ciudad o sin ser ciudadano de la Facción, o con marca de mercenario. |
+| `encargo.pide_miembro` | `ENCARGO_PIDE_MIEMBRO` | Un porte que saca del almacén es para Miembros. |
+| `encargo.cerrado` | `ENCARGO_CERRADO` | El encargo ya está cerrado o vencido. |
+| `encargo.con_aceptados` | `ENCARGO_CON_ACEPTADOS` | No se retira un encargo que alguien ha aceptado. |
+| `encargo.no_aceptado` | `ENCARGO_NO_ACEPTADO` | Dejar un encargo que no se tiene en curso. |
+| `encargo.nada_que_cobrar` | `ENCARGO_NADA_QUE_COBRAR` | Cobrar sin haberlo cumplido, o dos veces. |
+| `encargo.tope_medallas` | `ENCARGO_TOPE_MEDALLAS` | Hoy ya no se pueden cobrar más medallas de héroe del tablón. |
+| `encargo.texto_largo` | `ENCARGO_TEXTO_LARGO` | El texto del encargo pasa del tope. |
+| `encargo.texto_control` | `ENCARGO_TEXTO_CONTROL` | El texto del encargo lleva caracteres de control. |
 
 ### Amigos y bloqueados (Grupos_Y_Chat §5)
 

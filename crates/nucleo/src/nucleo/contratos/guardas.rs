@@ -116,7 +116,12 @@ impl Nucleo {
             | Comando::AmpliarAlmacenDeCerco { .. }
             | Comando::FijarHoraDeAsalto { .. }
             | Comando::ElegirFinDeCerco { .. }
-            | Comando::AceptarMision { .. }
+            | Comando::ColgarEncargo { .. }
+            | Comando::AceptarEncargo { .. }
+            | Comando::DejarEncargo { .. }
+            | Comando::RetirarEncargo { .. }
+            | Comando::CobrarEncargo { .. }
+            | Comando::PremiarEncargo { .. }
             | Comando::EquiparObjeto { .. }
             | Comando::DesequiparObjeto { .. }
             | Comando::GuardarLoadout { .. }
@@ -319,8 +324,6 @@ impl Nucleo {
             | Comando::Bloquear { .. }
             | Comando::Desbloquear { .. }
             | Comando::ReclamarRecompensa { .. }
-            | Comando::ElegirTablon { .. }
-            | Comando::FijarCatalogoMisiones { .. }
             | Comando::FijarMisionesUnicas { .. }
             | Comando::GuarnecerPueblo { .. }
             | Comando::RetirarDePueblo { .. }

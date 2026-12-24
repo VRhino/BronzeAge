@@ -1,4 +1,7 @@
 use super::{audiencia, batalla, ids, mercenarios, plan, punto, ritmo, sin_signo};
+use crate::comando::ObjetivoAtaque;
+use crate::estado_encargos::{Aceptacion, DuenoEncargo, EncargoDeTablon, ObjetivoEncargo, CARGOS_DE_ENCARGO};
+use crate::proyeccion::vista::id_de_sitio;
 use crate::estado::{Clase, Ejercito};
 use crate::estado_cercos::Cerco;
 use crate::estado_militar::{HeroeNucleo, PlazaRecordada};
@@ -183,7 +186,10 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     };
     let residencia = h.heroe.residencia.map(residencia_id);
     let con_algo = |c: &Carga| (!c.is_empty()).then(|| carga(c));
+    let sacado = n.estado().encargos.sacado.iter().filter(|(k, v)| k.0 == h.heroe.id && v.1 > n.ahora());
     pb::Heroe {
+        medallas_de_encargos_hoy: n.dia_de_heroe(h.heroe.id, n.ahora()).medallas,
+        sacado_de_ciudades: sacado.map(|(&(_, ciudad, r), &(cantidad, hasta_ms))| pb::SacadoDeCiudad { ciudad_id: ids::asentamiento(ciudad), recurso: r.nombre().to_owned(), cantidad, hasta_ms }).collect(),
         id: ids::heroe(h.heroe.id),
         version: n.version_de(Clase::Heroe, h.heroe.id),
         jugador_id: (!h.sintetico && !h.del_motor()).then(|| h.cuenta.clone()),
@@ -343,76 +349,56 @@ pub fn misiones(n: &Nucleo, d: crate::misiones::Dueno) -> Vec<pb::Mision> {
         .collect()
 }
 
-fn definicion_recurrente(m: &crate::recurrentes::Recurrente) -> pb::DefinicionMisionRecurrente {
-    use crate::recurrentes::{Duracion, Tipo};
-    let (tipo, limite_semanal) = match m.tipo {
-        Tipo::Individual { limite_semanal } => (pb::TipoMision::MisionIndividual, limite_semanal),
-        Tipo::Grupal => (pb::TipoMision::MisionGrupal, 0),
+fn objetivo_de_encargo(o: ObjetivoEncargo) -> pb::ObjetivoDeEncargo {
+    let (tipo, objetivo_id, recurso, origen) = match o {
+        ObjetivoEncargo::Porte { recurso, destino, origen } => ("porte", ids::asentamiento(destino), Some(recurso), origen),
+        ObjetivoEncargo::Material { recurso, sitio } => ("material", id_de_sitio(sitio), Some(recurso), None),
+        ObjetivoEncargo::Escolta { caravana } => ("escolta", ids::caravana(caravana), None, None),
+        ObjetivoEncargo::Limpieza { campamento } => ("limpieza", ids::bandidos(campamento), None, None),
+        ObjetivoEncargo::Guarnicion { sitio } => ("guarnicion", id_de_sitio(sitio), None, None),
+        ObjetivoEncargo::Ataque { objetivo } => {
+            let id = match objetivo {
+                ObjetivoAtaque::Ejercito(x) => ids::ejercito(x),
+                ObjetivoAtaque::Caravana(x) => ids::caravana(x),
+                ObjetivoAtaque::Campamento(x) => ids::bandidos(x),
+                ObjetivoAtaque::Asentamiento(x) => ids::asentamiento(x),
+                ObjetivoAtaque::Pueblo(x) => ids::pueblo(x),
+                ObjetivoAtaque::Avanzada(x) => ids::avanzada(x),
+                ObjetivoAtaque::Cerco(x) => ids::cerco(x),
+            };
+            ("ataque", id, None, None)
+        }
     };
-    let (participacion, experiencia) = fija(&m.recompensa);
-    pb::DefinicionMisionRecurrente {
-        id: m.id.clone(),
-        duracion: (if m.duracion == Duracion::Dia { pb::DuracionMision::MisionDiaria } else { pb::DuracionMision::MisionSemanal }) as i32,
-        tipo: tipo as i32,
-        limite_semanal,
-        cargo: m.cargo.clone(),
-        condiciones: m.condiciones.iter().map(|(c, u)| pb::CondicionMision { contador: c.clone(), avance: 0, umbral: *u }).collect(),
-        participacion,
-        experiencia,
-        recompensas: m.recompensa.lista.iter().map(recompensa_mision).collect(),
-        titulo: m.titulo.clone(),
-        texto: m.texto.clone(),
-        explicacion: m.explicacion.clone(),
+    pb::ObjetivoDeEncargo { tipo: tipo.to_owned(), objetivo_id, recurso: recurso.map(|r| r.nombre().to_owned()), origen_id: origen.map(ids::asentamiento) }
+}
+
+fn encargo_de_tablon(id: u64, e: &EncargoDeTablon) -> pb::EncargoDeTablon {
+    let aceptacion = |(&h, a): (&u64, &Aceptacion)| pb::AceptacionDeEncargo { heroe_id: ids::heroe(h), avance: a.avance, cumplida: a.cumplida, cobrada: a.cobrada, sacado: a.sacado, desde_ms: a.desde };
+    let p = e.paga;
+    pb::EncargoDeTablon {
+        id: ids::encargo(id),
+        objetivo: Some(objetivo_de_encargo(e.objetivo)),
+        cantidad: e.cantidad,
+        puestos: e.puestos,
+        hasta_ms: e.hasta,
+        paga: Some(pb::PagaDeEncargo { monedas: p.monedas, medallas_heroe: p.medallas_heroe, medallas_unidad: p.medallas_unidad, planos_2: p.planos_2, planos_3: p.planos_3 }),
+        texto: e.texto.clone(),
+        autor_id: (e.autor != 0).then(|| ids::heroe(e.autor)),
+        cargo: (e.autor != 0).then(|| CARGOS_DE_ENCARGO[usize::from(e.cargo)].to_owned()),
+        cerrado: e.cerrado,
+        aceptaciones: e.aceptaciones.iter().map(aceptacion).collect(),
     }
 }
 
-pub(crate) fn tablon(n: &Nucleo, d: crate::misiones::Dueno) -> Option<pb::Tablon> {
-    use crate::recurrentes::{Ambito, EstadoRecurrentes, Progreso, Situacion};
-    let t = n.tablon_de(d)?;
-    let r = n.recurrentes();
-    let estado = |s: Situacion| {
-        (match s {
-            Situacion::Aceptada => pb::EstadoMisionRecurrente::RecurrenteEnCurso,
-            Situacion::Cumplida => pb::EstadoMisionRecurrente::RecurrenteCumplida,
-            Situacion::Reclamada => pb::EstadoMisionRecurrente::RecurrenteReclamada,
-            Situacion::Caducada => pb::EstadoMisionRecurrente::RecurrenteCaducada,
-        }) as i32
-    };
-    let avance = |def: &crate::recurrentes::Recurrente, lleva: &std::collections::BTreeMap<String, u64>| {
-        def.condiciones.iter().map(|(c, u)| pb::CondicionMision { contador: c.clone(), avance: lleva.get(c).copied().unwrap_or(0).min(*u), umbral: *u }).collect::<Vec<_>>()
-    };
-    let misiones = t
-        .misiones
-        .iter()
-        .map(|m| {
-            let mut x = pb::MisionRecurrente { definicion: Some(definicion_recurrente(&m.def)), desde_ms: m.desde, hasta_ms: m.hasta, ..Default::default() };
-            match &m.progreso {
-                Progreso::Individual(a) => {
-                    x.aceptaciones = a.iter().map(|(&h, ac)| pb::AceptacionMision { heroe_id: ids::heroe(h), estado: estado(ac.situacion), condiciones: avance(&m.def, &ac.contadores) }).collect();
-                    x.aceptadas_semana = t.aceptadas_semana.get(&m.def.id).copied().unwrap_or(0);
-                }
-                Progreso::Grupal { contadores, aportes, situacion } => {
-                    x.estado = estado(*situacion);
-                    x.condiciones = avance(&m.def, contadores);
-                    x.aportes = aportes.iter().map(|(&h, &v)| (ids::heroe(h), v)).collect();
-                }
-            }
-            x
-        })
-        .collect();
-    let ahora = n.estado().ahora;
-    let ambito = Ambito::de(d)?;
-    Some(pb::Tablon {
-        misiones,
-        diarias_ids: t.diarias.clone(),
-        semanales_ids: t.semanales.clone(),
-        con_eleccion: t.elegidas_diarias.is_some() || t.elegidas_semanales.is_some(),
-        elegidas_diarias_ids: t.elegidas_diarias.clone().unwrap_or_default(),
-        elegidas_semanales_ids: t.elegidas_semanales.clone().unwrap_or_default(),
-        renovacion_diaria_ms: EstadoRecurrentes::siguiente_dia(ahora),
-        renovacion_semanal_ms: r.siguiente_semana(ahora),
-        catalogo: r.catalogo.misiones.iter().filter(|m| m.ambito == ambito).map(|m| definicion_recurrente(m)).collect(),
-    })
+pub(crate) fn tablon(n: &Nucleo, d: DuenoEncargo) -> pb::TablonDeEncargos {
+    let encargos = n.estado().encargos.encargos.iter().filter(|(_, e)| e.dueno == d).map(|(&id, e)| encargo_de_tablon(id, e)).collect();
+    let mut t = pb::TablonDeEncargos { encargos, abiertos_maximo: u32::try_from(n.tope_de_abiertos(d)).unwrap_or(u32::MAX), ..Default::default() };
+    if let DuenoEncargo::Ciudad(plaza) = d {
+        let [medallas_heroe, medallas_unidad, planos_2, planos_3] = n.cupo_restante(plaza, n.ahora());
+        t.cupo = Some(pb::CupoDeEncargos { medallas_heroe, medallas_unidad, planos_2, planos_3 });
+        t.borradores = n.borradores(plaza).into_iter().map(|(o, cantidad, puestos)| pb::BorradorDeEncargo { objetivo: Some(objetivo_de_encargo(o)), cantidad, puestos }).collect();
+    }
+    t
 }
 
 fn interior_recordado(plaza: u64, x: &PlazaRecordada) -> pb::InteriorRecordado {
@@ -856,7 +842,7 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         acuerdos_comerciales: e.politica.relaciones.acuerdos_de(f).map(|(con, desde)| pb::AcuerdoComercial { faccion_id: ids::faccion(con), desde_ms: desde }).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Faccion(f)),
         miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()), rango: x.rango(m.heroe).map(|r| r.nombre().to_owned()), clase: m.clase }).collect(),
-        tablon: tablon(n, crate::misiones::Dueno::Faccion(f)),
+        encargos: Some(tablon(n, DuenoEncargo::Faccion(f))),
         puerta: x.admision.nombre().to_owned(),
         busca: x.busca.clone(),
         abandono_en_ms: n.abandono_cae_en(f),
@@ -875,8 +861,8 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
 }
 
 fn tratos_de_hoy(n: &Nucleo, f: u32) -> Vec<pb::TratoDeHoy> {
-    let hoy = n.ahora().div_euclid(crate::recurrentes::DIA);
-    let hasta_ms = (hoy + 1) * crate::recurrentes::DIA;
+    let hoy = n.ahora().div_euclid(crate::estado::DIA);
+    let hasta_ms = (hoy + 1) * crate::estado::DIA;
     let tratos = n.estado().comercio.primer_trato.iter().filter(|&(&(a, b), &dia)| dia == hoy && (a == f || b == f));
     tratos.map(|(&(a, b), _)| pb::TratoDeHoy { faccion_id: ids::faccion(if a == f { b } else { a }), hasta_ms }).collect()
 }
@@ -936,7 +922,7 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
 }
 
 pub fn faccion_publica(n: &Nucleo, f: u32) -> pb::Faccion {
-    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], solicitudes: vec![], tratos_de_hoy: vec![], abandono_en_ms: None, relevo_rey_en_ms: None, ..faccion(n, f) }
+    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], encargos: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], solicitudes: vec![], tratos_de_hoy: vec![], abandono_en_ms: None, relevo_rey_en_ms: None, ..faccion(n, f) }
 }
 
 pub fn tecnologias(n: &Nucleo, f: u32) -> pb::TecnologiasFaccion {

@@ -1,6 +1,7 @@
 use crate::estado::Clase;
 use crate::estado_militar::{Aspecto, Relacion};
 pub use crate::memoria::{OrigenIntel, TipoInformeRegion, TipoRumor};
+use crate::estado_encargos::{DuenoEncargo, ObjetivoEncargo, Paga};
 use asentamiento::orden::Fiesta;
 use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::pueblos::Cultivo;
@@ -29,6 +30,7 @@ pub mod rechazos;
 mod respuesta;
 
 pub use autoriza::Autoriza;
+pub(crate) use codec::{objetivo_de_ataque_escribir, objetivo_de_ataque_leer};
 pub(crate) use autoriza::Implicados;
 pub use respuesta::{Detalle, Respuesta, Resultado, TipoCreado};
 
@@ -305,9 +307,12 @@ pub enum Comando {
     RetirarFusion { heroe: u64, propuesta: u64 },
     AbrirAlijo { heroe: u64, alijo: u32 },
     ReclamarRecompensa { heroe: u64, dueno: crate::misiones::Dueno, mision: String },
-    AceptarMision { heroe: u64, dueno: crate::misiones::Dueno, mision: String },
-    ElegirTablon { heroe: u64, dueno: crate::misiones::Dueno, diarias: Vec<String>, semanales: Vec<String> },
-    FijarCatalogoMisiones { catalogo: String },
+    ColgarEncargo { heroe: u64, dueno: DuenoEncargo, objetivo: ObjetivoEncargo, cantidad: i64, puestos: u32, plazo: Instante, paga: Paga, texto: String },
+    AceptarEncargo { heroe: u64, encargo: u64 },
+    DejarEncargo { heroe: u64, encargo: u64 },
+    RetirarEncargo { heroe: u64, encargo: u64 },
+    CobrarEncargo { heroe: u64, encargo: u64 },
+    PremiarEncargo { heroe: u64, encargo: u64, premio: Paga },
     FijarMisionesUnicas { catalogo: String },
     GuarnecerPueblo { heroe: u64, pueblo: u64, escuadras: Vec<u64> },
     RetirarDePueblo { heroe: u64, pueblo: u64, escuadras: Vec<u64> },

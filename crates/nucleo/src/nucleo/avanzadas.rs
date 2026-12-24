@@ -315,6 +315,9 @@ impl Nucleo {
                 self.quitar_de_columna(*ejercito, &tomado);
                 let lider = self.estado.ejercitos[ejercito].columna.lider;
                 self.avance(t, Dueno::Heroe(lider), "entregas", 1);
+                for &(recurso, n) in &tomado {
+                    self.entregar_a_encargos(t, lider, crate::memoria::Sitio::Avanzada(*avanzada), recurso, n);
+                }
                 self.tr.tocar(Clase::Ejercito, *ejercito);
                 self.anotar_sucesos(madre, t, &ev);
                 Ok(vec![])
@@ -443,6 +446,8 @@ impl Nucleo {
                 let punto = av.posicion;
                 let metido = self.estado.asentamientos.get_mut(&madre).and_then(|a| a.economia.avanzadas.iter_mut().find(|v| v.id == *avanzada)).expect("existe").almacen.agregar(*recurso, (*cantidad).min(lleva));
                 self.quitar_de_columna(*ejercito, &vec![(*recurso, metido)]);
+                let lider = self.estado.ejercitos[ejercito].columna.lider;
+                self.entregar_a_encargos(t, lider, crate::memoria::Sitio::Avanzada(*avanzada), *recurso, metido);
                 self.tr.tocar(Clase::Ejercito, *ejercito);
                 self.hecho_de_avanzada(t, "avanzada.deposito", Some(madre), punto, vec![("avanzada", *avanzada as i64), ("recurso", crate::codec_economia::recurso_a_u8(*recurso) as i64), ("cantidad", metido)]);
                 Ok(vec![])
@@ -767,7 +772,7 @@ impl Nucleo {
         self.hecho_de_combate(codigo, t, vec![id], vec![madre], punto, datos);
         if en_combate {
             let ganadores = if gana { participantes.clone() } else { dentro.tropa.heroes.to_vec() };
-            self.participacion_de_batalla(t, &[], &[], &ganadores);
+            self.participacion_de_batalla(&[], &[], &ganadores);
         }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Avanzada(x)], atacantes: &participantes, defensores: &dentro.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: gana, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())

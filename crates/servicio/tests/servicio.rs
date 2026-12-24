@@ -284,16 +284,11 @@ async fn un_administrador_cambia_el_codigo_y_respalda_la_partida() {
     assert_eq!(pedir(dir, "DELETE", "/v1/admin/respaldos", Some(&jefa), None).await.0, 405);
     assert_eq!(pedir(dir, "GET", "/v1/admin/nada", Some(&jefa), None).await.0, 404);
 
-    let (e, c) = pedir(dir, "GET", "/v1/admin/misiones/catalogo", Some(&jefa), None).await;
-    assert_eq!(e, 200, "{c}");
-    assert_eq!(c, nucleo::recurrentes::Catalogo::default().a_json());
-    assert_eq!(pedir(dir, "GET", "/v1/admin/misiones/catalogo", Some(&pepe), None).await.0, 403);
-    assert_eq!(pedir(dir, "PUT", "/v1/admin/misiones/catalogo", Some(&jefa), None).await.0, 405);
-
     let (e, c) = pedir(dir, "GET", "/v1/admin/misiones/unicas", Some(&jefa), None).await;
     assert_eq!(e, 200, "{c}");
     assert_eq!(c, nucleo::misiones::Reglas::default().a_json());
     assert_eq!(pedir(dir, "GET", "/v1/admin/misiones/unicas", Some(&pepe), None).await.0, 403);
+    assert_eq!(pedir(dir, "PUT", "/v1/admin/misiones/unicas", Some(&jefa), None).await.0, 405);
     assert_eq!(pedir(dir, "PUT", "/v1/admin/misiones/unicas", Some(&jefa), None).await.0, 405);
 
     let (e, c) = pedir(dir, "GET", "/v1/admin/carga", Some(&jefa), None).await;

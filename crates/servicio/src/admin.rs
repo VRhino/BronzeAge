@@ -176,16 +176,6 @@ impl Admin {
                     Err(ErrorAdmin::Disco) => error(500, "interno", "no se pudo guardar la cuenta"),
                 }
             }
-            ("GET", "misiones/catalogo") => {
-                let (tx, rx) = oneshot::channel();
-                if self.nucleo.send(ComandoSesion::Admin(PeticionAdmin::CatalogoMisiones { respuesta: tx })).await.is_err() {
-                    return error(503, "interno", "el núcleo no responde");
-                }
-                match rx.await {
-                    Ok(json) => RespuestaHttp::json(200, json),
-                    Err(_) => error(503, "interno", "el núcleo no responde"),
-                }
-            }
             ("GET", "misiones/unicas") => {
                 let (tx, rx) = oneshot::channel();
                 if self.nucleo.send(ComandoSesion::Admin(PeticionAdmin::MisionesUnicas { respuesta: tx })).await.is_err() {
@@ -227,7 +217,7 @@ impl Admin {
                 Ok(r) => RespuestaHttp::json(201, r.to_string()),
                 Err(e) => error(500, "interno", &format!("no se pudo respaldar: {e}")),
             },
-            (_, "partida" | "registro/codigo" | "respaldos" | "misiones/catalogo" | "misiones/unicas" | "carga" | "trafico" | "administradores") => error(405, "metodo_no_permitido", "método no permitido"),
+            (_, "partida" | "registro/codigo" | "respaldos" | "misiones/unicas" | "carga" | "trafico" | "administradores") => error(405, "metodo_no_permitido", "método no permitido"),
             _ => error(404, "no_encontrado", "ruta desconocida"),
         }
     }

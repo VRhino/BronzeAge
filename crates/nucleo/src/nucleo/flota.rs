@@ -263,6 +263,13 @@ impl Nucleo {
                 let c = &mut comercio.flota[i];
                 let movido = if *cargar { c.cargar_aparcada(&cr.flota, factor, almacen, *recurso, *cantidad) } else { c.descargar_aparcada(almacen, *recurso, *cantidad) };
                 let n = movido.map_err(de_caravana)?;
+                for heroe in self.estado.militar.heroes_de_cuenta(&p.actor).to_vec() {
+                    if *cargar {
+                        self.sacar_para_encargos(t, heroe, anfitriona, *recurso, n);
+                    } else {
+                        self.saldar_lo_sacado(t, heroe, anfitriona, *recurso, n);
+                    }
+                }
                 self.tr.tocar(Clase::Asentamiento, anfitriona);
                 self.emitir_comercio(t, EventoComercio::CargaCaravanaAparcada { caravana: *caravana }, vec![anfitriona], &[("cantidad", n), ("cargar", *cargar as i64)]);
                 Ok(None)

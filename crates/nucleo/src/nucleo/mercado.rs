@@ -430,6 +430,7 @@ impl Nucleo {
         *sum.entry(Recurso::Oro).or_insert(0) += s.delta_carro_oro;
         *sum.entry(recurso).or_insert(0) += s.delta_carro_recurso;
         sum.retain(|_, n| *n > 0);
+        self.comprado_para_encargos(t, ejercito, plaza_id, &[(recurso, s.delta_carro_recurso)]);
         self.tr.tocar(Clase::Ejercito, ejercito);
         self.tras_servir(t, plaza_id, &antes, ("ejercito", ejercito), (faccion_columna, None), &[Trato { orden, servido: s }]);
         Ok(None)
@@ -477,6 +478,7 @@ impl Nucleo {
         *sum.entry(recurso).or_insert(0) += s.delta_carro_recurso;
         *sum.entry(dado).or_insert(0) += p.delta_carro_recurso;
         sum.retain(|_, n| *n > 0);
+        self.comprado_para_encargos(t, ejercito, plaza_id, &[(recurso, s.delta_carro_recurso), (dado, p.delta_carro_recurso)]);
         self.tr.tocar(Clase::Ejercito, ejercito);
         self.tras_servir(t, plaza_id, &antes, ("ejercito", ejercito), (faccion_columna, None), &[Trato { orden: venta, servido: s }, Trato { orden: compra, servido: p }]);
         Ok(None)
@@ -534,7 +536,7 @@ impl Nucleo {
         for f in facciones {
             self.avance(t, Dueno::Faccion(f), "tratos", 1);
         }
-        let dia = t.div_euclid(crate::recurrentes::DIA);
+        let dia = t.div_euclid(crate::estado::DIA);
         let pareja = (facciones[0].min(facciones[1]), facciones[0].max(facciones[1]));
         if valor < self.estado.reglas.economia.comercio.reputacion.valor_minimo_primer_trato || self.estado.comercio.primer_trato.get(&pareja) == Some(&dia) {
             return;

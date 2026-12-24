@@ -12,11 +12,7 @@ use militar::columna::Politica;
 use militar::escuadra::Contenedor;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
-use nucleo::misiones::Dueno;
-use nucleo::recurrentes::{Catalogo, Progreso};
 use nucleo::{rechazos, Comando, Nucleo, ObjetivoAtaque, Relacion};
-use std::collections::BTreeMap;
-use std::sync::Arc;
 
 macro_rules! con_mundo {
     () => {
@@ -351,64 +347,3 @@ fn la_politica_no_da_a_un_marcado_trono_embajada_ni_cargo_ni_le_deja_irse_y_la_s
     assert_eq!(mc::contrato(&e.n, bot), None);
 }
 
-const CATALOGO: &str = r#"{
-  "asentamiento": [
-    {"id":"I1","duracion":"dia","tipo":"individual","limiteSemanal":3,"condiciones":{"salidas":1},"participacion":1,"recompensas":[{"tipo":"xp","cantidad":1}],"titulo":"t","texto":"t","explicacion":"e"},
-    {"id":"G1","duracion":"dia","tipo":"grupal","condiciones":{"salidas":9},"participacion":1,"recompensas":[{"tipo":"xp","cantidad":1}],"titulo":"t","texto":"t","explicacion":"e"},
-    {"id":"G2","duracion":"dia","tipo":"grupal","condiciones":{"salidas":2},"participacion":20,"recompensas":[{"tipo":"xp","cantidad":1}],"titulo":"t","texto":"t","explicacion":"e"}
-  ],
-  "faccion": [
-    {"id":"FG","duracion":"semana","tipo":"grupal","condiciones":{"salidas":9},"xp":1,"titulo":"t","texto":"t","explicacion":"e"}
-  ]
-}"#;
-
-fn aportes(n: &Nucleo, d: Dueno, id: &str) -> BTreeMap<u64, u64> {
-    let t = n.ahora();
-    match &n.tablon_de(d).unwrap().misiones.iter().find(|m| m.def.id == id && m.vigente(t)).unwrap().progreso {
-        Progreso::Grupal { aportes, .. } => aportes.clone(),
-        otro => panic!("{otro:?}"),
-    }
-}
-
-#[test]
-fn un_marcado_cuenta_en_las_grupales_de_su_faccion_y_de_la_plaza_de_su_contrato_o_su_residencia_sin_repetir() {
-    let m = con_mundo!();
-    let mut e = E::con(m, mc::nucleo_con(m, |r| r.economia.recurrentes = Arc::new(Catalogo::desde_texto(CATALOGO, &[], &r.economia.militar).unwrap())));
-    let (plaza, rey) = (e.plaza, e.rey);
-    let (pa, f1) = (Dueno::Asentamiento(plaza), Dueno::Faccion(1));
-    let gob = mc::firmante(&mut e.n, "gob", 1, 0, mc::ORO, Controlador::Humano);
-    mc::con_cargo(&mut e.n, "rey", rey, plaza, Cargo::Gobernador, gob);
-
-    let bot = mc::mercenario_ofrecido(&mut e.n, "bot-1", 0);
-    let r = mc::contratar(&mut e.n, gob, bot, Trabajo::Temporal, Some(7), None);
-    assert!(r.aceptada(), "{r:?}");
-    let bot2 = mc::mercenario_ofrecido(&mut e.n, "bot-2", 0);
-    let r = mc::contratar(&mut e.n, gob, bot2, Trabajo::Temporal, Some(7), None);
-    assert!(r.aceptada(), "{r:?}");
-    mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe: bot2, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
-    let bot3 = e.contratado("bot-3", None);
-
-    e.n.avanzar_hasta(e.n.ahora());
-    assert_eq!(aportes(&e.n, pa, "G1"), BTreeMap::from([(bot, 1), (bot2, 1), (bot3, 1)]));
-    let de_la_faccion = aportes(&e.n, f1, "FG");
-    assert_eq!([bot, bot2, bot3].map(|h| de_la_faccion.get(&h).copied()), [Some(1); 3]);
-}
-
-#[test]
-fn al_reclamar_una_grupal_la_participacion_se_reparte_solo_entre_quienes_la_ganan() {
-    let m = con_mundo!();
-    let mut e = E::con(m, mc::nucleo_con(m, |r| r.economia.recurrentes = Arc::new(Catalogo::desde_texto(CATALOGO, &[], &r.economia.militar).unwrap())));
-    let (plaza, rey) = (e.plaza, e.rey);
-    let pa = Dueno::Asentamiento(plaza);
-    let carla = e.ciudadano("carla");
-    let bot = e.contratado("bot-1", None);
-    for heroe in [carla, bot] {
-        mc::ok(&mut e.n, "admin", Comando::FijarResidencia { heroe, residencia: Some(Residencia::Asentamiento(plaza as u32)) });
-    }
-    mc::ok(&mut e.n, "carla", Comando::SalirDelCampamento { campamento: 0, heroe: carla, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
-    e.n.avanzar_hasta(e.n.ahora());
-    assert_eq!(aportes(&e.n, pa, "G2"), BTreeMap::from([(carla, 1), (bot, 1)]), "los dos aportan");
-
-    mc::ok(&mut e.n, "admin", Comando::ReclamarRecompensa { heroe: rey, dueno: pa, mision: "G2".into() });
-    assert_eq!(e.n.participacion_en(plaza).cloned().unwrap_or_default(), BTreeMap::from([(carla, 20)]));
-}

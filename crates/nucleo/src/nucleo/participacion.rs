@@ -63,7 +63,7 @@ impl Nucleo {
         self.tr.tocar(Clase::Faccion, u64::from(f));
     }
 
-    pub(super) fn participacion_de_batalla(&mut self, t: Instante, defendidas: &[u64], defensores: &[u64], ganadores: &[u64]) {
+    pub(super) fn participacion_de_batalla(&mut self, defendidas: &[u64], defensores: &[u64], ganadores: &[u64]) {
         let r = self.estado.reglas.economia.participacion.clone();
         let mut sin_repetir: Vec<u64> = defensores.to_vec();
         sin_repetir.sort_unstable();
@@ -71,13 +71,9 @@ impl Nucleo {
         let mut plazas = defendidas.to_vec();
         plazas.sort_unstable();
         plazas.dedup();
-        if !plazas.is_empty() {
-            self.avance_de_heroes(t, &sin_repetir, "defensas", 1);
-        }
         let mut vencedores = ganadores.to_vec();
         vencedores.sort_unstable();
         vencedores.dedup();
-        self.avance_de_heroes(t, &vencedores, "victorias", 1);
         for plaza in plazas {
             self.sumar_participacion(plaza, &sin_repetir, r.defensa);
         }

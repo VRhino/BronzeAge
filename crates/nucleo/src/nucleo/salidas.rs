@@ -173,6 +173,9 @@ impl Nucleo {
                 });
                 almacen.quitar(Recurso::Trigo, *trigo);
                 self.tr.tocar(Clase::Asentamiento, *a as u64);
+                for (&r, &n) in carga {
+                    self.sacar_para_encargos(t, *heroe, *a as u64, r, n);
+                }
             }
             Lugar::Campamento(_) => {
                 let personal = &mut self.heroe_mut(*heroe).almacen_personal;
