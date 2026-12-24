@@ -812,6 +812,28 @@ fn retomar_abre_la_convocatoria_se_unen_los_de_la_duena_y_solo_quien_la_lanzo_la
 }
 
 #[test]
+fn la_ruina_de_una_tomada_espera_a_que_acabe_la_retoma() {
+    const SEMANA: Instante = 7 * 24 * 60 * base::MS_POR_MINUTO;
+    let m = con_mundo!();
+    for (poder, cae) in [(VENCIBLES, false), (INVENCIBLES, true)] {
+        let mut e = montar(m, false);
+        let plaza = e.plaza;
+        e.con_poder_de_plaza(poder);
+        let t0 = e.n.ahora();
+        e.n.quedar_tomada(t0, plaza);
+        e.n.avanzar_hasta(t0 + SEMANA - 10_000);
+        let (h, _) = e.heroe_con_milicia("bea");
+        assert!(e.retomar("bea", h).aceptada());
+        let t = e.n.ahora();
+        e.n.avanzar_hasta(t0 + SEMANA);
+        assert!(e.n.estado().asentamientos.contains_key(&plaza) && e.tomada(), "la batalla sigue abierta: aún no cae");
+        e.n.avanzar_hasta(t + 32_000);
+        assert_eq!(e.n.estado().asentamientos.contains_key(&plaza), !cae);
+        assert_eq!(e.hechos("orden.plaza_retomada").len(), usize::from(!cae));
+    }
+}
+
+#[test]
 fn retomar_con_numeros_si_ganan_la_plaza_deja_de_estar_tomada_con_solo_experiencia() {
     let m = con_mundo!();
     let mut e = montar(m, false);

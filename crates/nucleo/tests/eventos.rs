@@ -569,6 +569,18 @@ async fn la_version_el_hash_y_los_hechos_son_los_mismos_con_sesiones_y_sin_ellas
         assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
     }
     let con = w.parar().await;
+    let presencia = |n: &mut Nucleo, cuenta: &str, que: &str, comando: Comando| {
+        let p = Peticion::nueva(cuenta, &format!("presencia:{que}:v{}", n.version()), comando);
+        n.aplicar_en(n.ahora(), p);
+    };
+    let dentro: Vec<(u64, String)> = sin.n.heroes().filter(|h| !h.sintetico && !h.heroe.presencia.fuera()).map(|h| (h.heroe.id, h.cuenta.clone())).collect();
+    for (heroe, cuenta) in &dentro {
+        presencia(&mut sin.n, cuenta, "desconecta", Comando::Desconectarse { heroe: *heroe });
+    }
+    for cuenta in ["ana", "beto", "gus", "hugo"] {
+        let heroe = sin.n.heroe_de_cuenta(cuenta).unwrap().heroe.id;
+        presencia(&mut sin.n, cuenta, "conecta", Comando::Conectarse { heroe });
+    }
     for (peticion, cuenta, _, comando) in pasos {
         let p = Peticion { actor: cuenta.into(), admin: cuenta == "admin", peticion_id: peticion.into(), version_esperada: None, comando };
         let t = sin.n.ahora();

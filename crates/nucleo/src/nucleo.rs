@@ -703,7 +703,7 @@ impl Nucleo {
             Carga::Medalla => self.medalla_vence(crate::estado_comercio::id_de_entidad(id)),
             Carga::Relevo => self.cita_de_relevo(crate::estado_comercio::id_de_entidad(id), t),
             Carga::Abandono => self.cita_de_abandono(u32::try_from(crate::estado_comercio::id_de_entidad(id)).unwrap_or_default(), t),
-            Carga::RuinaDeTomada => self.cita_de_ruina_de_tomada(id, t),
+            Carga::Ruina => self.cita_de_ruina(id, t),
             Carga::Revision => self.cita_de_revision(t),
             Carga::Contrato(suceso @ (crate::estado::SucesoContrato::VenceCesion | crate::estado::SucesoContrato::Seguir)) => self.suceso_de_sequito(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Contrato(suceso) => self.suceso_de_contrato(crate::estado_comercio::id_de_entidad(id), suceso, t),

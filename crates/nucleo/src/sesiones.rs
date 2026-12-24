@@ -140,7 +140,6 @@ pub fn lanzar(nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<Comando
 pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>, red: Option<std::sync::Arc<servidor::MetricasRed>>, centralita: Option<servidor::Centralita>) -> JoinHandle<std::io::Result<Nucleo>> {
     nucleo.conectar_reloj(reloj.clone());
     nucleo.seguir_pertenencias();
-    nucleo.publicar_pasos(true);
     let pone_la_hora = nucleo.carpeta().is_some();
     let historial = nucleo.carpeta().and_then(|d| d.parent()).map(|p| p.join(carga::HISTORIAL_DE_CARGA));
     let cuantos = cuantos_repartidores();
@@ -148,6 +147,11 @@ pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Rece
     let (tx_avisos, avisos) = mpsc::unbounded_channel();
     let con_vistas = Arc::new(AtomicUsize::new(0));
     let mut principal = Principal { nucleo, reloj, repartidores: Vec::new(), cuantos, tx_avisos, centralita, con_vistas, sesiones: BTreeMap::new(), por_cliente: BTreeMap::new(), presentes: BTreeMap::new(), carga, tandas: 0, pone_la_hora, hora_mirada: None };
+    let dentro: Vec<String> = principal.nucleo.heroes().filter(|h| !h.sintetico && !h.heroe.presencia.fuera()).map(|h| h.cuenta.clone()).collect();
+    for cuenta in dentro {
+        principal.presencia(&cuenta, false);
+    }
+    principal.nucleo.publicar_pasos(true);
     principal.repartidores = (0..cuantos).map(|i| principal.nueva_fila(i)).collect();
     tokio::task::spawn_blocking(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("el runtime del actor");
@@ -432,7 +436,7 @@ impl Principal {
         }
         let repartidor = self.repartidor_de(&cliente, rol);
         self.sesiones.insert(sesion, Ficha { cliente: cliente.clone(), rol, moderador, repartidor, tx: difusion.downgrade() });
-        if rol == pb::TipoCliente::ClienteUnity {
+        if es_jugador(rol) {
             self.presentes.insert(sesion, cliente.clone());
             self.presencia(&cliente, true);
         }

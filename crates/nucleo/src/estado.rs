@@ -390,7 +390,7 @@ pub enum Carga {
     Medalla,
     Relevo,
     Abandono,
-    RuinaDeTomada,
+    Ruina,
     Revision,
 }
 
@@ -1141,7 +1141,7 @@ impl Estado {
                 Carga::Medalla => w.u8(43),
                 Carga::Relevo => w.u8(50),
                 Carga::Abandono => w.u8(51),
-                Carga::RuinaDeTomada => w.u8(52),
+                Carga::Ruina => w.u8(52),
                 Carga::Revision => w.u8(53),
                 Carga::Contrato(c) => {
                     w.u8(25);
@@ -1384,7 +1384,7 @@ impl Estado {
                 43 => Carga::Medalla,
                 50 => Carga::Relevo,
                 51 => Carga::Abandono,
-                52 => Carga::RuinaDeTomada,
+                52 => Carga::Ruina,
                 53 => Carga::Revision,
                 25 => Carga::Contrato(match r.u8()? {
                     0 => SucesoContrato::Vence,

@@ -291,7 +291,7 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
         let mut reg = ctx.registro.lock().unwrap_or_else(|e| e.into_inner());
         let fin = if *ctx.parada.borrow() {
             FinDeSesion::Apagado
-        } else if let Some(v) = reg.get(&c).filter(|v| v.id != id && v.rol == TipoCliente::ClienteUnity) {
+        } else if let Some(v) = reg.get(&c).filter(|v| v.id != id && matches!(v.rol, TipoCliente::ClienteUnity | TipoCliente::ClienteBot)) {
             FinDeSesion::Reemplazada(v.id)
         } else {
             FinDeSesion::Cierre

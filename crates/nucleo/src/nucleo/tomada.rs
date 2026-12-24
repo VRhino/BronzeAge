@@ -25,7 +25,7 @@ impl Nucleo {
         let Some(a) = self.estado.asentamientos.get_mut(&plaza) else { return };
         a.economia.quedar_tomada(&datos, t);
         let clave = self.estado.generaciones.clave(plaza);
-        self.estado.cola.programar(t + datos.orden.tomada.ruina, PRIO_CONTRATO, clave, Carga::RuinaDeTomada);
+        self.estado.cola.programar(t + datos.orden.tomada.ruina, PRIO_CONTRATO, clave, Carga::Ruina);
         let e = &mut a.economia;
         if let Some(asc) = e.ascenso.take() {
             e.almacen.devolver(&datos.nivel.ascenso[&asc.nivel_objetivo].costo);
