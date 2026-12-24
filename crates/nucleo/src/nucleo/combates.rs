@@ -496,7 +496,8 @@ impl Nucleo {
             self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
         }
         self.contar(t, persecucion);
-        self.participacion_de_batalla(&[origen], &defensores, if r.gana_atacante { &participantes } else { &defensores });
+        self.participacion_de_batalla(&[], &[], if r.gana_atacante { &participantes } else { &[] });
+        self.participacion_sin_heroe(t, origen, &defensores, &[]);
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(x)], atacantes: &participantes, defensores: &defensores, tropa_defensora: &[], gana_atacante: r.gana_atacante, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }
@@ -698,6 +699,7 @@ impl Nucleo {
             self.avance_de_heroes(t, &[participantes.clone(), defensa.tropa.heroes.to_vec()].concat(), "batallas", 1);
             let ganadores = if conquistada { participantes.clone() } else { defensa.tropa.heroes.to_vec() };
             self.participacion_de_batalla(&[x], &defensa.tropa.heroes, &ganadores);
+            self.participacion_sin_heroe(t, x, &tropa_defensora, &[participantes.clone(), defensa.tropa.heroes.clone()].concat());
         }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Plaza(x)], atacantes: &participantes, defensores: &defensa.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: conquistada, empate: false, jugada: false, nivel_bandidos: None });
         if !conquistada && en_combate {
@@ -814,6 +816,7 @@ impl Nucleo {
         if informe.is_some() {
             let ganadores = if gana { participantes.clone() } else { dentro.tropa.heroes.to_vec() };
             self.participacion_de_batalla(&[madre], &dentro.tropa.heroes, &ganadores);
+            self.participacion_sin_heroe(t, madre, &tropa_defensora, &dentro.tropa.heroes);
         }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Pueblo(x)], atacantes: &participantes, defensores: &dentro.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: gana, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())

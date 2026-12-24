@@ -729,7 +729,8 @@ impl Nucleo {
                 let a = resolver_acoso(&cr, nivel, Defensa::Escolta(&mut escolta), &mut self.estado.rng);
                 self.experiencia_de_bando(t, &mut escolta, &a.bajas_escolta, &unidos.heroes, Rival::Bandidos(nivel), !a.gana_el_bandido);
                 let columnas = self.columnas_de(&escolta);
-                self.participacion_de_batalla(&[origen], &defensores, &[]);
+                self.participacion_de_batalla(&[origen], &unidos.heroes, &[]);
+                self.participacion_sin_heroe(t, origen, &defensores, &unidos.heroes);
                 self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(idk)], atacantes: &[], defensores: &defensores, tropa_defensora: &[], gana_atacante: a.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: Some(nivel) });
                 self.volcar_escuadras(&escolta);
                 self.recomponer_tras_bajas(&columnas, t);

@@ -6,15 +6,15 @@ use mundo::{Mundo, OpcionesValidacion};
 
 const HORA: Instante = 60 * MS_POR_MINUTO;
 
-struct Esc {
-    n: Nucleo,
-    plaza: u64,
-    ana: u64,
+pub(in crate::nucleo) struct Esc {
+    pub n: Nucleo,
+    pub plaza: u64,
+    pub ana: u64,
     cuenta: u64,
 }
 
 impl Esc {
-    fn ok(&mut self, actor: &str, c: Comando) -> u64 {
+    pub fn ok(&mut self, actor: &str, c: Comando) -> u64 {
         self.cuenta += 1;
         let p = Peticion::nueva(actor, &format!("t{}", self.cuenta), c);
         let t = self.n.ahora();
@@ -34,7 +34,7 @@ impl Esc {
     }
 }
 
-fn montar() -> Option<Esc> {
+pub(in crate::nucleo) fn montar() -> Option<Esc> {
     let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
     let hash = mundo::hash_acordado(&raiz).expect("generador/mundo-acordado.json");
     let bin = std::fs::read(raiz.join(format!("salida/mundo/mundo-{hash}.bin"))).ok()?;

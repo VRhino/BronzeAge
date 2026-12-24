@@ -773,6 +773,7 @@ impl Nucleo {
         if en_combate {
             let ganadores = if gana { participantes.clone() } else { dentro.tropa.heroes.to_vec() };
             self.participacion_de_batalla(&[], &[], &ganadores);
+            self.participacion_sin_heroe(t, madre, &tropa_defensora, &dentro.tropa.heroes);
         }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Avanzada(x)], atacantes: &participantes, defensores: &dentro.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: gana, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())

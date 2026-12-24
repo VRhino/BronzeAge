@@ -33,7 +33,11 @@ La participación **se acumula para siempre**: no caduca ni se reinicia. Se suma
 ```json
 {
   "defensa": 5,
-  "batallaGanada": 5
+  "batallaGanada": 5,
+  "guarnicionAlDia": 5,
+  "batallaSinHeroe": 5,
+  "sinHeroeAlDia": 10,
+  "destacadosPorSemana": 3
 }
 ```
 <!-- /parametros -->
@@ -73,6 +77,6 @@ Hechos del tablón de encargos:
 
 <!-- eventos -->
 ```json
-["encargo.aceptado", "encargo.cerrado", "encargo.cobrado", "encargo.colgado", "encargo.cumplido", "encargo.dejado", "encargo.premiado", "encargo.retirado", "encargo.vencido"]
+["encargo.aceptado", "encargo.cerrado", "encargo.cobrado", "encargo.colgado", "encargo.cumplido", "encargo.dejado", "encargo.premiado", "encargo.retirado", "encargo.vencido", "participacion.semana"]
 ```
 <!-- /eventos -->
