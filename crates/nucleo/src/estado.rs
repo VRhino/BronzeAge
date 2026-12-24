@@ -68,6 +68,10 @@ pub fn entidad_encargo_automatico(plaza: u64) -> u64 {
     (45 * crate::estado_comercio::ETIQUETA) | plaza
 }
 
+pub fn entidad_participacion() -> u64 {
+    46 * crate::estado_comercio::ETIQUETA
+}
+
 pub const PRIO_ERA: u8 = 10;
 
 pub fn entidad_era() -> u64 {
@@ -382,6 +386,7 @@ pub enum Carga {
     Precios,
     Encargo,
     EncargoAutomatico,
+    Participacion,
     Era,
     Tecnologia(SucesoTecnologia),
     Aeda,
@@ -806,6 +811,7 @@ pub struct Estado {
     pub precios_rearmar: bool,
     pub misiones: crate::misiones::EstadoMisiones,
     pub participacion: crate::participacion::EstadoParticipacion,
+    pub actividad: crate::participacion::Actividad,
     pub encargos: crate::estado_encargos::EstadoEncargos,
     pub contratos: mercenarios::EstadoContratos,
     pub social: crate::social::EstadoSocial,
@@ -862,6 +868,7 @@ impl Estado {
             precios_rearmar: false,
             misiones,
             participacion: Default::default(),
+            actividad: Default::default(),
             encargos: Default::default(),
             contratos: Default::default(),
             social: Default::default(),
@@ -1063,6 +1070,7 @@ impl Estado {
         }
         crate::misiones::escribir(&mut w, &self.misiones);
         crate::participacion::escribir(&mut w, &self.participacion);
+        crate::participacion::escribir_actividad(&mut w, &self.actividad);
         crate::codec_encargos::escribir(&mut w, &self.encargos);
         crate::codec_contratos::escribir(&mut w, &self.contratos);
         w.u64(self.contactos_vision.len() as u64);
@@ -1133,6 +1141,7 @@ impl Estado {
                 Carga::Precios => w.u8(23),
                 Carga::Encargo => w.u8(24),
                 Carga::EncargoAutomatico => w.u8(44),
+                Carga::Participacion => w.u8(46),
                 Carga::Era => w.u8(16),
                 Carga::Tecnologia(SucesoTecnologia::Conocimiento) => w.u8(17),
                 Carga::Tecnologia(SucesoTecnologia::Campamento) => w.u8(18),
@@ -1338,6 +1347,7 @@ impl Estado {
         }
         s.misiones = crate::misiones::leer(&mut r, &s.reglas.economia.militar)?;
         s.participacion = crate::participacion::leer(&mut r)?;
+        s.actividad = crate::participacion::leer_actividad(&mut r)?;
         s.encargos = crate::codec_encargos::leer(&mut r)?;
         s.contratos = crate::codec_contratos::leer(&mut r)?;
         for _ in 0..r.cuenta()? {
@@ -1376,6 +1386,7 @@ impl Estado {
                 23 => Carga::Precios,
                 24 => Carga::Encargo,
                 44 => Carga::EncargoAutomatico,
+                46 => Carga::Participacion,
                 16 => Carga::Era,
                 17 => Carga::Tecnologia(SucesoTecnologia::Conocimiento),
                 18 => Carga::Tecnologia(SucesoTecnologia::Campamento),

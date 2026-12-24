@@ -668,13 +668,13 @@ impl Nucleo {
         self.estado.ahora = t;
         self.metricas.eventos += 1;
         let id = ev.clave.entidad;
-        if !matches!(ev.carga, Carga::Titulos | Carga::Aeda | Carga::Precios | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision) {
+        if !matches!(ev.carga, Carga::Titulos | Carga::Aeda | Carga::Precios | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision | Carga::Participacion) {
             self.armar_titulos(t);
         }
-        if !matches!(ev.carga, Carga::Era | Carga::Aeda | Carga::Precios | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision) {
+        if !matches!(ev.carga, Carga::Era | Carga::Aeda | Carga::Precios | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision | Carga::Participacion) {
             self.armar_era(t);
         }
-        if !matches!(ev.carga, Carga::Precios | Carga::Titulos | Carga::Era | Carga::Aeda | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision) {
+        if !matches!(ev.carga, Carga::Precios | Carga::Titulos | Carga::Era | Carga::Aeda | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision | Carga::Participacion) {
             self.armar_precios(t);
         }
         if self.ajustes.auditar_cambios {
@@ -696,6 +696,7 @@ impl Nucleo {
             Carga::Precios => self.recalcular_precios(t),
             Carga::Encargo => self.cita_de_encargo(crate::estado_comercio::id_de_entidad(id), t),
             Carga::EncargoAutomatico => self.encargo_automatico(crate::estado_comercio::id_de_entidad(id), t),
+            Carga::Participacion => self.cita_de_participacion(t),
             Carga::Era => self.cita_de_era(t),
             Carga::Tecnologia(suceso) => self.cita_de_tecnologia(suceso, t),
             Carga::Aeda => self.aeda_vence(id, t),
@@ -739,6 +740,7 @@ impl Nucleo {
         self.vigilar_contratos(t);
         self.vigilar_sequito(t);
         self.vigilar_encargos(t);
+        self.vigilar_participacion(t);
         self.actualizar_tierra(t);
         self.marcar_interiores();
         self.marcar_ligas();

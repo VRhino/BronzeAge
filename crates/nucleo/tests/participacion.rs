@@ -210,3 +210,25 @@ fn la_columna_que_gana_un_combate_suma_la_batalla_ganada_y_la_que_pierde_nada() 
     assert_eq!(x.de(a), BTreeMap::from([(ana, 5)]));
     assert!(x.de(b).is_empty(), "una columna no defiende ninguna plaza");
 }
+
+#[test]
+fn quien_dejó_tropas_en_la_guarnición_suma_cuando_pelean_sin_su_héroe() {
+    let m = con_mundo!();
+    let mut x = X::nuevo(m);
+    let (a, b) = dos_plazas(&mut x, m);
+    x.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: b, nivel: 2 });
+    x.ok("admin", Comando::AnadirEdificio { asentamiento: b, tipo: asentamiento::catalogo::Tipo::Barracon });
+    for _ in 0..80 {
+        if x.n.cupo_de_guarnicion(b) > Some(0) {
+            break;
+        }
+        x.avanzar(HORA);
+    }
+    let beto = defensor(&mut x, b, &[]);
+    let guardia = x.ok("admin", Comando::DarEscuadra { heroe: beto, tropa: Tropa::Lenadores, cantidad: unidades(Tropa::Lenadores) }).creadas[0];
+    x.ok("beto", Comando::AsignarGuarnicion { heroe: beto, escuadra: guardia });
+    x.ok("admin", Comando::ColocarHeroe { heroe: beto, ubicacion: Ubicacion::Mercenarios(3) });
+    let antes = x.de(b).get(&beto).copied().unwrap_or(0);
+    asediar(&mut x, b, &[Tropa::EspadachinesBronce, Tropa::ArquerosCompuesto], Some(a));
+    assert_eq!(x.de(b).get(&beto).copied().unwrap_or(0) - antes, 5, "sus leñadores pelearon sin él: {:?}", x.de(b));
+}

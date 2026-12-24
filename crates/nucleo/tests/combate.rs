@@ -987,6 +987,7 @@ fn una_caravana_atacada_dentro_de_su_zona_es_un_aguante_pierde_el_70_por_ciento_
     assert_eq!((s.cantidad, s.contenedor), (0, Contenedor::Campamento));
     assert!(k.escolta.is_empty());
     assert!(!e.n.heroe_herido(atacante.1));
+    assert_eq!(e.n.participacion_en(a).and_then(|x| x.get(&carla)), Some(&5), "defendió sin estar, una sola vez");
 }
 
 #[test]
@@ -1734,6 +1735,7 @@ fn una_escolta_que_gana_el_acoso_destruye_el_campamento_y_su_botin_viaja_en_la_c
     assert_eq!(vencido.len(), 1, "el campamento cae");
     assert!(e.n.campamento_de_bandidos(b1).is_none());
     assert_eq!(e.n.caravana(ca).unwrap().protegida_hasta, None, "la protección solo se concede tras un saqueo, no tras una defensa");
+    assert_eq!(e.n.participacion_en(a).and_then(|x| x.get(&carla)), Some(&5), "su escolta peleó sin su héroe: una sola vez, sin la batalla ganada");
     assert!(dato(&vencido[0], "madera") > 0 && dato(&vencido[0], "monedas") > 0, "el nivel 1 da recursos y monedas");
     let todos = hechos(&e.n, "bandidos.campamento_vencido");
     assert_eq!(e.n.tecnologia().contador(Contador::BandidosCampamentosDestruidos), todos.len() as u64);

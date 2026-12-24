@@ -715,4 +715,4 @@ impl Nucleo {
 }
 
 #[cfg(test)]
-mod pruebas;
+pub(in crate::nucleo) mod pruebas;

@@ -1545,9 +1545,17 @@ impl Nucleo {
             _ => None,
         };
         let ganadores: Vec<u64> = if saqueo || res.empate { vec![] } else { self.participantes_del_lado(&b, res.ganador).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect() };
+        let tropa_defensora: Vec<u64> = b.ticket.defensor.sin_heroe.iter().filter_map(|e| e.dueno).collect();
+        let plaza_defendida = match b.ticket.contexto {
+            Contexto::Avanzada { avanzada, .. } => self.avanzada(avanzada).and_then(|(madre, _)| madre),
+            _ => defendidas.first().copied(),
+        };
         self.consecuencias_de_batalla(t, &b, &res, &efectos.carros);
         if !solo_xp {
             self.participacion_de_batalla(&defendidas, &defendieron, &ganadores);
+            if let Some(plaza) = plaza_defendida {
+                self.participacion_sin_heroe(t, plaza, &tropa_defensora, &defendieron);
+            }
         }
         let atacantes: Vec<u64> = self.participantes_del_lado(&b, Lado::Atacante).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
         let mut defensores = defendieron.clone();
@@ -1556,7 +1564,6 @@ impl Nucleo {
             defensores.sort_unstable();
             defensores.dedup();
         }
-        let tropa_defensora: Vec<u64> = b.ticket.defensor.sin_heroe.iter().filter_map(|e| e.dueno).collect();
         self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defensores, tropa_defensora: &tropa_defensora, gana_atacante: res.ganador == Lado::Atacante && !res.empate, empate: res.empate, jugada: true, nivel_bandidos });
         self.contar(t, logros);
         let heroes: Vec<u64> = [Lado::Atacante, Lado::Defensor].into_iter().flat_map(|l| self.participantes_del_lado(&b, l)).map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
