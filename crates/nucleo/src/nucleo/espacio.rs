@@ -250,6 +250,10 @@ impl Nucleo {
         !(fa.is_some() && fa == fb)
     }
 
+    fn ve_la_plaza(&self, a: &crate::estado::Asentamiento, p: Punto) -> bool {
+        self.ojos_de(a).any(|(_, centro, radio)| super::exploracion::cerca(centro, p, radio))
+    }
+
     pub(super) fn encuentro_vence(&mut self, entidad: u64, otra: u64, otra_generacion: u32, t: Instante) {
         if es_entidad_bandidos(entidad) || es_entidad_bandidos(otra) {
             return self.acoso_vence(entidad, otra, otra_generacion, t);
@@ -289,10 +293,16 @@ impl Nucleo {
                 EventoNucleo { codigo: "caravana.encuentro".into(), en: t, ejercitos: vec![], asentamientos: vec![], punto: Some(punto), datos: vec![("faccionA", fx), ("faccionB", fy), ("caravana", x.id as i64), ("caravanaB", y.id as i64)], ..Default::default() }
             }
             (Cosa::Columna(c), Cosa::Plaza(p)) | (Cosa::Plaza(p), Cosa::Columna(c)) => {
+                if !self.ve_la_plaza(p, c.posicion_en(t)) {
+                    return;
+                }
                 let (fc, fp) = if matches!(a, Cosa::Columna(_)) { (bandera(&a), bandera(&b)) } else { (bandera(&b), bandera(&a)) };
                 EventoNucleo { codigo: "asentamiento.encuentro".into(), en: t, ejercitos: vec![c.id], asentamientos: vec![p.id], punto: Some(punto), datos: vec![("faccionA", fc), ("faccionB", fp)], ..Default::default() }
             }
             (Cosa::Columna(c), Cosa::Avanzada(v, m)) | (Cosa::Avanzada(v, m), Cosa::Columna(c)) => {
+                if !self.ve_la_plaza(m, c.posicion_en(t)) {
+                    return;
+                }
                 let (fc, fm) = if matches!(a, Cosa::Columna(_)) { (bandera(&a), bandera(&b)) } else { (bandera(&b), bandera(&a)) };
                 EventoNucleo { codigo: "avanzada.encuentro".into(), en: t, ejercitos: vec![c.id], asentamientos: vec![m.id], punto: Some(punto), datos: vec![("faccionA", fc), ("faccionB", fm), ("avanzada", v.id as i64)], ..Default::default() }
             }

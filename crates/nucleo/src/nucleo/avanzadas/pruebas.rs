@@ -1,4 +1,4 @@
-use super::super::pueblos::pruebas::{alrededor, avanzada, ordenar};
+use super::super::pueblos::pruebas::{alrededor, avanzada, ordenar, puntos_propios};
 use super::super::tomada::pruebas::dos_plazas;
 use super::*;
 use crate::memoria::OrigenIntel;
@@ -20,6 +20,8 @@ fn subir(n: &mut Nucleo, plaza: u64) {
 fn la_avanzada_no_pasa_de_donde_llegaria_la_base_de_su_ciudad_sin_rivales() {
     let Some((mut n, a, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
     subir(&mut n, a);
+    n.estado.reglas.territorio.techos = vec![15_000, 18_000, 21_000, 24_000, 27_000];
+    n.rehacer_tierra();
     let centro = n.estado.asentamientos[&a].posicion;
     let en_la_base: Vec<bool> = alrededor(centro, 1_000, 60_000).map(|p| n.en_zona(a, p)).collect();
     let empuja = alrededor(centro, 14_000, 30_000).find(|&p| n.en_zona(a, p)).expect("tierra propia");
@@ -29,6 +31,46 @@ fn la_avanzada_no_pasa_de_donde_llegaria_la_base_de_su_ciudad_sin_rivales() {
     assert!(!ganados.is_empty(), "la ciudadela gana tierra más allá de la base");
     let fuera = ganados.into_iter().any(|p| colocar(&mut n, a, p) == Some(rechazos::AVANZADA_FUERA_DE_LA_BASE));
     assert!(fuera, "en lo ganado por empuje no se encadena otra avanzada");
+}
+
+#[test]
+fn la_avanzada_llega_hasta_el_ultimo_contorno_de_la_base_por_nivel_aunque_la_ciudad_no_haya_crecido() {
+    let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    n.estado.asentamientos.remove(&b);
+    assert_eq!(ordenar(&mut n, Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 3 }), None);
+    n.estado.reglas.territorio.techos = vec![15_000, 20_000, 25_000, 30_000, 35_000];
+    n.estado.asentamientos.get_mut(&a).expect("existe").radio = 14_000;
+    let plaza = &n.estado.asentamientos[&a];
+    let (centro, radio, techo) = (plaza.posicion, plaza.radio, n.estado.reglas.territorio.techo(3));
+    assert!(radio < techo, "la ciudad aún no llena su nivel");
+    n.rehacer_tierra();
+    let bases = crate::proyeccion::interior::asentamiento(&n, a).expect("existe").base_por_nivel;
+    assert_eq!(bases.iter().map(|b| b.nivel).collect::<Vec<_>>(), [1, 2, 3]);
+    let ultima = &bases[2].zona;
+    let empuja = alrededor(centro, 14_000, 30_000).filter(|&p| n.en_zona(a, p)).max_by_key(|p| p.dist(centro)).expect("tierra propia");
+    n.estado.asentamientos.get_mut(&a).expect("existe").economia.avanzadas.push(avanzada(9_001, empuja, EstadoAvanzada::Operativa));
+    n.rehacer_tierra();
+    let puntos: Vec<Punto> = puntos_propios(&n, a, centro).collect();
+    let (mut dentro, mut fuera, mut mas_alla_del_radio) = (0, 0, 0);
+    for p in puntos.into_iter().step_by(4) {
+        let en_la_base = crate::proyeccion::dentro(ultima, p);
+        match colocar(&mut n, a, p) {
+            Some(rechazos::AVANZADA_FUERA_DEL_SITIO | rechazos::AVANZADA_JUNTO_AL_RIO | rechazos::AVANZADA_FUERA_DE_LA_ZONA) => continue,
+            Some(rechazos::AVANZADA_FUERA_DE_LA_BASE) => {
+                assert!(!en_la_base, "{p:?}");
+                fuera += 1;
+            }
+            otra => {
+                assert!(en_la_base, "{p:?} {otra:?}");
+                (dentro, mas_alla_del_radio) = (dentro + 1, mas_alla_del_radio + usize::from(p.dist(centro) > radio + 2_000));
+                if otra.is_none() {
+                    n.estado.asentamientos.get_mut(&a).expect("existe").economia.avanzadas.truncate(1);
+                    n.rehacer_tierra();
+                }
+            }
+        }
+    }
+    assert!(dentro > 20 && fuera > 0 && mas_alla_del_radio > 0, "{dentro} {fuera} {mas_alla_del_radio}");
 }
 
 #[test]

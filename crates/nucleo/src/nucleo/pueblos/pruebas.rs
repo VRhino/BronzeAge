@@ -24,6 +24,49 @@ pub(in super::super) fn ordenar(n: &mut Nucleo, c: Comando) -> Option<&'static s
     }
 }
 
+pub(in super::super) fn puntos_propios(n: &Nucleo, plaza: u64, centro: Punto) -> impl Iterator<Item = Punto> + '_ {
+    let mut rng = base::Rng::nuevo(7);
+    (0..4_000)
+        .map(move |_| {
+            let mut en = |c: Mil| (c / 1_000 - 80 + rng.por_debajo(160) as Mil) * 1_000 + 500;
+            Punto::new(en(centro.x), en(centro.y))
+        })
+        .filter(move |&p| n.en_zona(plaza, p))
+}
+
+#[test]
+fn estar_entre_las_bases_de_dos_niveles_es_lo_que_responde_el_anillo_de_aldea() {
+    let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    n.estado.asentamientos.remove(&b);
+    assert_eq!(ordenar(&mut n, Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 3 }), None);
+    let centro = n.estado.asentamientos[&a].posicion;
+    n.estado.asentamientos.get_mut(&a).expect("existe").radio = 70_000;
+    n.rehacer_tierra();
+    let mut anillos = std::collections::BTreeSet::new();
+    for aldeas in [0, 2] {
+        for k in 0..aldeas {
+            sumar_aldea(&mut n, a, 9_001 + k, Punto::new(centro.x + 1_000 * (k as Mil + 1), centro.y));
+        }
+        n.rehacer_tierra();
+        let bases = crate::proyeccion::interior::asentamiento(&n, a).expect("existe").base_por_nivel;
+        let nivel = n.anillo_de_aldea(a).1;
+        anillos.insert(nivel);
+        let gana = n.tierra_de_aldea(a);
+        let (mut si, mut no) = (0, 0);
+        for p in puntos_propios(&n, a, centro) {
+            let entre = crate::proyeccion::dentro(&bases[nivel - 1].zona, p) && !(nivel > 1 && crate::proyeccion::dentro(&bases[nivel - 2].zona, p));
+            match n.sitio_de_aldea_sin_ruta(a, p, Cultivo::Trigo, &gana) {
+                Err((rechazos::PUEBLO_FUERA_DE_SU_ANILLO, _)) => assert!(!entre, "{p:?} nivel {nivel}"),
+                Ok(_) | Err((rechazos::PUEBLO_DEMASIADO_CERCA, _)) => assert!(entre, "{p:?} nivel {nivel}"),
+                Err(_) => continue,
+            }
+            (si, no) = (si + usize::from(entre), no + usize::from(!entre));
+        }
+        assert!(si > 20 && no > 20, "nivel {nivel}: {si} {no}");
+    }
+    assert_eq!(anillos.len(), 2, "{anillos:?}");
+}
+
 fn sumar_aldea(n: &mut Nucleo, plaza: u64, id: u64, pos: Punto) {
     let datos = n.estado.reglas.economia.datos.clone();
     let carro = acarreo::coste_reposicion(&n.estado.reglas.economia.comercio.flota);

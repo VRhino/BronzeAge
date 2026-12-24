@@ -11,6 +11,7 @@ cambio_parcial!(Asentamiento, siempre: [version, version_interior], campos: [
     fundado_en_ms,
     radio_potencial,
     zona,
+    base_por_nivel,
     poblacion,
     almacen,
     edificios,

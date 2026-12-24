@@ -1,5 +1,5 @@
 use super::propios;
-use super::{con_brechas_y_descanso, ficha_de_asentamiento, ids, interior, mercenarios, plan, punto, sin_signo};
+use super::{con_brechas_y_descanso, contornos, ficha_de_asentamiento, ids, interior, mercenarios, plan, punto, sin_signo};
 use crate::estado::{Clase, Ejercito};
 
 use crate::memoria::{DatosSitio, EstadoSitio, Ficha, InformeDePlaza, Mirada as MiradaIntel, OrigenIntel, Sitio};
@@ -992,14 +992,14 @@ pub(crate) fn ficha_conocida(s: Sitio, id: String, f: &Ficha) -> pb::FichaConoci
         posicion: Some(punto(f.datos.posicion)),
         nivel: f.datos.nivel,
         conocido_en_ms: f.conocido_en,
-        zona: f.datos.zona.iter().map(|l| pb::ContornoZona { puntos: l.iter().copied().map(punto).collect() }).collect(),
+        zona: contornos(&f.datos.zona),
         tipo: tipo as i32,
         estado: estado as i32,
     }
 }
 
 pub(crate) fn zona_faccion(n: &Nucleo, f: u32) -> pb::ZonaFaccion {
-    pb::ZonaFaccion { faccion_id: ids::faccion(f), contornos: n.contorno_de_faccion(f).into_iter().map(|l| pb::ContornoZona { puntos: l.into_iter().map(punto).collect() }).collect() }
+    pb::ZonaFaccion { faccion_id: ids::faccion(f), contornos: contornos(&n.contorno_de_faccion(f)) }
 }
 
 pub(crate) fn red_caminos(n: &Nucleo, aristas: &[&Arista], ruta: impl Fn(&RutaComercial) -> bool) -> pb::RedCaminos {

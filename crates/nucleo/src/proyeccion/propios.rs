@@ -1460,6 +1460,7 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         decisiones: i.decisiones,
         decisiones_elegibles: i.decisiones_elegibles,
         via_rapida: i.via_rapida,
+        base_por_nivel: i.base_por_nivel,
         ultima_caravana_creada_en_ms: i.ultima_caravana_creada_en_ms,
         insolvencia_ascenso: i.insolvencia_ascenso,
         consumo_pausado: i.consumo_pausado,

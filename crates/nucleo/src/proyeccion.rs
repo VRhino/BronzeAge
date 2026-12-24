@@ -64,6 +64,21 @@ fn ejercito_base(e: &Ejercito) -> pb::Ejercito {
     }
 }
 
+pub(crate) fn contornos(zona: &[Vec<base::Punto>]) -> Vec<pb::ContornoZona> {
+    zona.iter().map(|l| pb::ContornoZona { puntos: l.iter().map(|&p| punto(p)).collect() }).collect()
+}
+
+#[cfg(test)]
+pub(crate) fn dentro(zona: &[pb::ContornoZona], p: base::Punto) -> bool {
+    zona.iter().fold(false, |dentro, l| {
+        (0..l.puntos.len()).fold(dentro, |d, i| {
+            let (a, b) = (&l.puntos[i], &l.puntos[(i + 1) % l.puntos.len()]);
+            let cruza = (a.y > p.y) != (b.y > p.y);
+            d ^ (cruza && (i128::from(p.x - a.x) * i128::from(b.y - a.y) < i128::from(b.x - a.x) * i128::from(p.y - a.y)) != (b.y < a.y))
+        })
+    })
+}
+
 pub fn ficha_de_asentamiento(a: &Asentamiento, zona: &[Vec<base::Punto>], batalla_id: Option<String>) -> pb::Asentamiento {
     pb::Asentamiento {
         id: ids::asentamiento(a.id),
@@ -75,7 +90,7 @@ pub fn ficha_de_asentamiento(a: &Asentamiento, zona: &[Vec<base::Punto>], batall
         fundado_en_ms: a.fundado_en,
         protegida_hasta_ms: a.protegida_hasta,
         radio_potencial: a.radio,
-        zona: zona.iter().map(|l| pb::ContornoZona { puntos: l.iter().map(|&p| punto(p)).collect() }).collect(),
+        zona: contornos(zona),
         pueblos_ids: a.economia.pueblos.iter().map(|p| ids::pueblo(p.id)).collect(),
         avanzadas_ids: a.economia.avanzadas.iter().map(|v| ids::avanzada(v.id)).collect(),
         batalla_id,

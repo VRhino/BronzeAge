@@ -783,6 +783,8 @@ message Asentamiento {
   // Las que su Gobernador puede tomar ya. Interior, plaza propia y `ADMIN`.
   repeated DecisionDeCiudad decisiones_elegibles = 110;
   bool via_rapida = 111;                 // herramienta de administración; interior, plaza propia y `ADMIN`
+  // Hasta dónde llega la ciudad sola, sin rivales, por cada nivel del 1 al alcanzado. Interior, plaza propia y `ADMIN`.
+  repeated BaseDeNivel base_por_nivel = 120;
 }
 
 // La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Orden_Publico §11): `id` es `banquete`, `festival` o `juegos`.
@@ -1988,6 +1990,12 @@ message TramoDeNiebla {
 message ZonaFaccion {
   string faccion_id = 1;
   repeated ContornoZona contornos = 2;
+}
+
+// Una aldea va entre la `zona` del nivel anterior y la del suyo; una avanzada, dentro de la del último.
+message BaseDeNivel {
+  uint32 nivel = 1;
+  repeated ContornoZona zona = 2;        // con el techo de radio del nivel
 }
 
 message ContornoZona {

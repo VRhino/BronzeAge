@@ -273,7 +273,7 @@ impl Nucleo {
                     return Err(rechazo(rechazos::AVANZADA_FUERA_DE_LA_ZONA, format!("el sitio cae fuera de la zona de as-{asentamiento}")));
                 }
                 let plaza = &self.estado.asentamientos[asentamiento];
-                if !self.tierra.base_gana(*asentamiento, None, plaza.radio)(*posicion) {
+                if !self.tierra.base_gana(*asentamiento, None, self.estado.reglas.territorio.techo(plaza.nivel()))(*posicion) {
                     return Err(rechazo(rechazos::AVANZADA_FUERA_DE_LA_BASE, format!("la tierra de as-{asentamiento} no llegaría hasta ahí sin sus vecinos")));
                 }
                 let (faccion, separacion) = (plaza.faccion, self.estado.reglas.territorio.separacion_ajena);

@@ -64,6 +64,7 @@ struct Ficha {
     orden: (Mil, Mil),
     piezas: Vec<Puesta>,
     contorno: Arc<Vec<Vec<Punto>>>,
+    bases: Vec<(Mil, Arc<Vec<Vec<Punto>>>)>,
 }
 
 #[derive(Clone)]
@@ -198,7 +199,9 @@ impl Tierra {
         let mut piezas = vec![self.puesta(plaza.ciudad, true, antes)];
         piezas.extend(plaza.obras.iter().map(|&o| self.puesta(o, false, antes)));
         let orden = (plaza.ciudad.pos.y, plaza.ciudad.pos.x);
-        Ficha { id, plaza, orden, piezas, contorno: antes.map_or_else(Arc::default, |a| a.contorno.clone()) }
+        let misma = antes.filter(|a| (a.plaza.ciudad.pos, a.plaza.ciudad.techo) == (plaza.ciudad.pos, plaza.ciudad.techo));
+        let bases = misma.map(|a| a.bases.clone()).unwrap_or_default();
+        Ficha { id, plaza, orden, piezas, contorno: antes.map_or_else(Arc::default, |a| a.contorno.clone()), bases }
     }
 
     pub fn actualizar(&mut self, cambios: &[(u64, Option<Plaza>)]) -> BTreeSet<u64> {
@@ -600,6 +603,32 @@ impl Tierra {
     pub fn contorno_de_faccion(&self, faccion: u32) -> Vec<Vec<Punto>> {
         let ranuras: Vec<u16> = self.ranuras.values().copied().filter(|&r| self.faccion_de_ranura(r) == Some(faccion)).collect();
         self.lazos_de(&ranuras)
+    }
+
+    pub fn celdas_de_plaza(&self, id: u64) -> impl Iterator<Item = Punto> {
+        let celdas = self.ranuras.get(&id).map(|&r| self.celdas_de(&[r], false)).unwrap_or_default();
+        let centro = |n: usize| Mil::try_from(n).expect("cabe") * CELDA + CELDA / 2;
+        celdas.into_iter().map(move |(x, y)| Punto::new(centro(x), centro(y)))
+    }
+
+    pub fn fijar_bases(&mut self, id: u64, radios: &[Mil]) {
+        let Some(&r) = self.ranuras.get(&id) else { return };
+        let Some(f) = self.ficha(r).filter(|f| !f.bases.iter().map(|b| b.0).eq(radios.iter().copied())) else { return };
+        let mut campo = f.piezas[0].campo.clone();
+        let bases: Vec<_> = radios
+            .iter()
+            .map(|&radio| {
+                let hecha = f.bases.iter().find(|b| b.0 == radio).map(|b| b.1.clone());
+                (radio, hecha.unwrap_or_else(|| Arc::new(campo.get_or_insert_with(|| Arc::new(Campo::nuevo(&self.friccion, f.plaza.ciudad.pos, f.plaza.ciudad.techo))).lazos_hasta(radio))))
+            })
+            .collect();
+        if let Some(f) = &mut self.fichas[idx_de_ranura(r)] {
+            Arc::make_mut(f).bases = bases;
+        }
+    }
+
+    pub fn bases(&self, id: u64) -> impl Iterator<Item = &[Vec<Punto>]> {
+        self.ficha_de(id).into_iter().flat_map(|f| f.bases.iter().map(|b| b.1.as_slice()))
     }
 
     pub fn radio_que_cubre(&self, id: u64) -> Mil {
