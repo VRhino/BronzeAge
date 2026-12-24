@@ -683,3 +683,73 @@ impl Nucleo {
     }
 
 }
+
+#[cfg(test)]
+mod pruebas {
+    use super::super::tablon::pruebas::{montar, Esc};
+    use super::*;
+    use crate::{Comando, Peticion};
+    use asentamiento::edificio::{Edificio, Estado as EstadoEdificio};
+    use base::Punto;
+    use comercio::datos::PUNTO;
+    use militar::columna::Politica;
+
+    fn codigo(e: &mut Esc, actor: &str, c: Comando) -> &'static str {
+        static ORDEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let p = Peticion::nueva(actor, &format!("acambio{}", ORDEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)), c);
+        match e.n.aplicar_en(e.n.ahora(), p).resultado {
+            crate::Resultado::Rechazada { codigo, .. } => codigo,
+            otro => panic!("se esperaba un rechazo: {otro:?}"),
+        }
+    }
+
+    fn columna(e: &mut Esc, cuenta: &str, lejos: i64) -> (u64, u64) {
+        let p = e.n.estado().asentamientos[&e.plaza].posicion;
+        let t = e.n.ahora();
+        let col = e.n.crear_ejercito(t, cuenta, 2, Punto::new(p.x + lejos, p.y), 500, 100_000).unwrap();
+        (col, e.n.ejercito(col).unwrap().columna.lider)
+    }
+
+    #[test]
+    fn comerciar_a_cambio_pide_lider_puerta_mercado_y_carro_y_emite_los_dos_tratos_con_el_primero_del_dia() {
+        let Some(mut e) = montar() else { return };
+        let plaza = e.plaza;
+        let economia = &mut e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
+        let mercado = economia.siguiente_edificio;
+        economia.siguiente_edificio += 1;
+        economia.edificios.push(Edificio::nuevo(mercado, Tipo::Mercado, EstadoEdificio::Activo));
+        e.ok("admin", Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Madera, cantidad: 500_000 });
+        let orden = |e: &mut Esc, venta, recurso, precio, a_cambio| e.ok("admin", Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad: 100_000, precio: Some(precio), a_cambio, duracion: None });
+        let venta = orden(&mut e, true, Recurso::Madera, 2 * PUNTO, false);
+        let compra = orden(&mut e, false, Recurso::Cobre, 5 * PUNTO, true);
+        let (col, lider) = columna(&mut e, "beto", 1_000);
+        let trato = |ejercito| Comando::ComerciarACambio { ejercito, venta, compra, cantidad: 100_000 };
+
+        assert_eq!(codigo(&mut e, "beto", trato(col)), rechazos::MOSTRADOR_NADA_QUE_SERVIR, "con el carro vacío no hay qué dar");
+        e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Recurso::Cobre, cantidad: 40_000 });
+
+        let (otra, segundo) = columna(&mut e, "eli", 1_000);
+        e.n.estado.ejercitos.get_mut(&col).unwrap().columna.politica = Politica::Aceptar;
+        e.ok("eli", Comando::UnirseEnCampo { heroe: segundo, ejercito: col });
+        assert!(e.n.ejercito(otra).is_none() && e.n.ejercito(col).unwrap().columna.lider == lider);
+        assert_eq!(codigo(&mut e, "eli", trato(col)), rechazos::MOSTRADOR_NO_ES_LIDER);
+
+        let (lejos, _) = columna(&mut e, "lejana", 60_000);
+        e.ok("admin", Comando::DarSuministro { ejercito: lejos, recurso: Recurso::Cobre, cantidad: 40_000 });
+        assert_eq!(codigo(&mut e, "lejana", trato(lejos)), rechazos::MOSTRADOR_FUERA_DE_LA_PUERTA);
+
+        let estado_mercado = |e: &mut Esc, estado| e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.edificios.iter_mut().find(|x| x.id == mercado).unwrap().estado = estado;
+        estado_mercado(&mut e, EstadoEdificio::EnCola);
+        assert_eq!(codigo(&mut e, "beto", trato(col)), rechazos::MERCADO_SIN_MERCADO);
+        estado_mercado(&mut e, EstadoEdificio::Activo);
+
+        let tratos = |e: &Esc| e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|x| x.codigo == "mercado.comercio_en_plaza").map(|x| (x.dato("orden").unwrap() as u64, x.dato("cantidad").unwrap())).collect::<Vec<_>>();
+        let carro = |e: &Esc, r| e.n.ejercito(col).unwrap().columna.carga.get(&r).copied().unwrap_or(0);
+        assert_eq!((e.n.reputacion(1), tratos(&e).len()), (0, 0));
+        e.ok("beto", trato(col));
+        let hechos = tratos(&e);
+        assert_eq!(hechos.iter().map(|x| x.0).collect::<Vec<_>>(), [venta, compra]);
+        assert_eq!((carro(&e, Recurso::Madera), carro(&e, Recurso::Cobre)), (hechos[0].1, 40_000 - hechos[1].1));
+        assert_eq!((e.n.reputacion(1), e.n.reputacion(2)), (3 * PUNTO, 3 * PUNTO));
+    }
+}

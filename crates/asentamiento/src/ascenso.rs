@@ -122,6 +122,7 @@ impl Asentamiento {
         self.decisiones.retain(|&n, _| n <= nivel);
         self.medidor.nivel_actual = self.medidor.nivel_actual.min(nivel);
         self.ascenso = None;
+        self.parar_obras_sin_nivel(r, nivel);
         if let Some(tomada) = &mut self.tomada {
             tomada.nivel_reservado = tomada.nivel_reservado.min(nivel);
         }

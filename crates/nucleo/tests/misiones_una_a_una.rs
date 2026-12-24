@@ -516,22 +516,16 @@ fn c6_inspeccionar_la_columna_de_otro() {
 }
 
 #[test]
-fn t2_visitar_una_ciudad_con_la_puerta_abierta() {
+fn t2_llegar_a_la_puerta_de_una_ciudad_que_admite_gente() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 1, 0);
     let h = x.heroe("zed", 0);
-    x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(2) });
     let col = x.ok("zed", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None }).creadas[0];
-    x.ok("zed", Comando::MarcharA { ejercito: col, destino: x.posicion(a) });
-    let fin = x.n.ejercito(col).unwrap().plan.fin().expect("marcha");
-    x.n.avanzar_hasta(fin);
-    let gob = x.rey("ana");
-    let solo_enemigos = politica::Grupos::de([politica::Grupo::Enemigos]);
-    x.ok("ana", Comando::FijarPuerta { heroe: gob, asentamiento: a, cerrada_a: solo_enemigos });
-    x.ok("ana", Comando::FijarPuertaDeFaccion { heroe: gob, faccion: 1, puerta: politica::Admision::Abierta });
     x.cumple(Dueno::Heroe(h), "T2", |x| {
-        x.ok("zed", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: h });
+        x.ok("zed", Comando::MarcharA { ejercito: col, destino: x.posicion(a) });
+        let fin = x.n.ejercito(col).unwrap().plan.fin().expect("marcha");
+        x.n.avanzar_hasta(fin);
     });
 }
 

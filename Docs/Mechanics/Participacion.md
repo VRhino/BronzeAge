@@ -26,7 +26,7 @@ La participación **se acumula para siempre**: no caduca ni se reinicia. Se suma
 - **Defender y ganar suman los dos**.
 - Las batallas contra los rebeldes pagan solo experiencia: no dan `defensa` ni `batallaGanada` (pero sí los puntos «sin ti», §2.2).
 - El saqueo de los bandidos a una caravana da `defensa`, nunca `batallaGanada`.
-- Un ataque **sin combate** (cae sin defensores) no da nada a nadie, y la caravana que defienden los carreteros solos tampoco.
+- Un ataque **sin combate** (cae sin defensores) no da nada a nadie (salvo acudir al asalto de un cerco, que suma aunque no haya quien defienda, §6), y la caravana que defienden los carreteros solos tampoco.
 - **Dejar material que nadie ha pedido no da nada** (`dejar_en_un_pueblo_o_en_el_almacen_material_que_nadie_pidio_no_da_nada`).
 
 ### 2.1 La guarnición
@@ -147,7 +147,7 @@ Mientras hay cerco, quien ayuda puntúa en dos clasificaciones: la del campament
 | Abastecer | `abastecer` | cada `trigoPorEntrega` de trigo que entra en el campamento (o, para el defensor, en su ciudad). Lo comido del campamento hay que reponerlo antes |
 | Materiales | `materiales` | cada `materialesPorEntrega` de madera o piedra, solo mientras hagan falta (`Cerco.faltan_en_el_campamento`, `faltan_en_la_ciudad`) |
 | Escolta | `escolta` | llegar al campamento, sin ser el Líder, en una columna con al menos `cargaDeEscolta` (200) de carga que allí haga falta, también si trae caravana adjunta; una vez al día |
-| Cortar un convoy | `convoy` | ganar a una caravana que va o viene de la ciudad cercada, o a una columna defensora en su zona; una vez al día por rival |
+| Cortar un convoy | `convoy` | ganar a una caravana que va o viene de la ciudad cercada, o a una columna en su zona de la Facción cercada, de sus aliadas o de quien esté en guerra con la atacante (una neutral de paso no cuenta); una vez al día por rival |
 | Salida | `salida` | ganar la salida (ciudad) o rechazarla (campamento; una vez al día por rival) |
 | Asalto | `asalto` | estar dentro, de su bando, a la hora de cada asalto: **acudir suma siempre**, se gane o no, una vez por asalto |
 

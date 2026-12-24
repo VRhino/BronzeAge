@@ -888,6 +888,10 @@ impl Nucleo {
         self.evento("ejercito.llega", t, id, Some(ultimo.p), vec![]);
         let heroes: Vec<u64> = self.estado.ejercitos.get(&id).map(|e| e.columna.participantes.iter().map(|p| p.heroe).collect()).unwrap_or_default();
         self.avance_de_heroes(t, &heroes, "llegadas", 1);
+        let a_la_puerta: Vec<u64> = self.estado.asentamientos.values().filter(|a| self.en_la_puerta_de_plaza(a, ultimo.p)).map(|a| a.id).collect();
+        for plaza in a_la_puerta {
+            self.conoce_la_ciudad(t, plaza, &heroes);
+        }
         self.columna_para(&heroes);
     }
 

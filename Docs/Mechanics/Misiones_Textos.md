@@ -40,7 +40,7 @@ El catálogo de textos que el cliente enseña de cada misión: su **título**, u
     "C5F": { "titulo": "Tu primer encargo", "texto": "Cuelga un encargo para tu ciudad y cúmplelo", "explicacion": "Como Gobernador cuelga un encargo en el tablón de tu ciudad, acéptalo y cúmplelo." },
     "C6": { "titulo": "Ahí fuera hay gente", "texto": "Inspecciona una columna, escolta una caravana o pelea con otro jugador", "explicacion": "Basta con una de las tres." },
     "T1": { "titulo": "No vayas solo", "texto": "Gana a unos bandidos con un mercenario contratado", "explicacion": "Con botín tienes para fundar o para llegar con algo." },
-    "T2": { "titulo": "Conoce una ciudad", "texto": "Visita una ciudad con la puerta abierta", "explicacion": "Entra en la ciudad de una Facción de jugadores que admita a cualquiera: desde ahí puedes unirte." },
+    "T2": { "titulo": "Conoce una ciudad", "texto": "Llega a la puerta de una ciudad que admita gente", "explicacion": "Ve con tu columna hasta la ciudad de una Facción de jugadores con sitio: desde su puerta puedes unirte." },
     "T3": { "titulo": "Prepara tu caravana", "texto": "Reúne 116 de madera, 24 de piedra y 4 de trigo", "explicacion": "Cuenta lo que tienes en tu almacén, en tu carro y en tu aporte al Fondo." },
     "A1": { "titulo": "La aldea", "texto": "Funda una aldea agrícola", "explicacion": "Una aldea agrícola es un pueblo en un punto fértil cerca de la plaza que manda trigo en carro. Fúndala desde la plaza: se cumple mientras la plaza tenga alguna activa." },
     "A2": { "titulo": "Abrir el mercado", "texto": "Ten un Mercado activo", "explicacion": "El Mercado permite comerciar con otras plazas y Facciones. Construye uno y mantenlo activo." },

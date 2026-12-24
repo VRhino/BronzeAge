@@ -1680,7 +1680,7 @@ message CampamentoMercenarios {
   repeated TropaDeCampamento reclutables = 24;
   // Los mercenarios ofrecidos en este campamento (Mercenarios_Por_Contrato §3), solo en `CAMPAMENTO`.
   repeated OfertaMercenario tablon = 25;
-  // El tablón del que llega, solo en `CAMPAMENTO`: las Facciones con sitio, puerta no cerrada y sin bots, las pequeñas primero, y los encargos del héroe que mira que aún no ha cobrado.
+  // El tablón del que llega, solo en `CAMPAMENTO`: las Facciones con sitio, puerta no cerrada y sin bots, primero las que tienen ciudad y gente hoy, luego las que tienen gente hoy sin ciudad y al final las que no tienen a nadie (en cada grupo, las pequeñas primero), y los encargos del héroe que mira que aún no ha cobrado.
   repeated FaccionDelDirectorio facciones_que_buscan = 26;
   repeated Mision encargos = 27;
 }

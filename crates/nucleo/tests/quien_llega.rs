@@ -121,7 +121,7 @@ fn cada_encargo_del_campamento_se_cobra_una_vez_y_deja_el_tablon() {
 }
 
 #[test]
-fn el_tablon_ensena_las_facciones_que_buscan_las_pequenas_primero_y_sin_inflar_los_de_hoy() {
+fn el_tablon_ensena_primero_las_que_tienen_ciudad_y_gente_hoy_y_al_final_las_que_no_tienen_a_nadie() {
     let m = con_mundo!();
     let mut n = mc::nucleo(m);
     let sitio = sitio_rico(&n, &m.0, 3, 1);
@@ -129,8 +129,14 @@ fn el_tablon_ensena_las_facciones_que_buscan_las_pequenas_primero_y_sin_inflar_l
     let rey1 = n.estado().politica.facciones.get(1).unwrap().rey.unwrap();
     let socio = heroe(&mut n, "socio");
     entra(&mut n, "socio", socio, ("grande", rey1), 1);
+    let doble = heroe(&mut n, "doble");
+    let par = crear_faccion(&mut n, "doble", doble);
+    let pareja = heroe(&mut n, "pareja");
+    entra(&mut n, "pareja", pareja, ("doble", doble), par);
     let sola = heroe(&mut n, "sola");
     let chica = crear_faccion(&mut n, "sola", sola);
+    let ida = heroe(&mut n, "ida");
+    let sin_nadie = crear_faccion(&mut n, "ida", ida);
     let timida = heroe(&mut n, "timida");
     let cerrada = crear_faccion(&mut n, "timida", timida);
     mc::ok(&mut n, "timida", Comando::FijarPuertaDeFaccion { heroe: timida, faccion: cerrada, puerta: politica::Admision::Cerrada });
@@ -139,15 +145,50 @@ fn el_tablon_ensena_las_facciones_que_buscan_las_pequenas_primero_y_sin_inflar_l
 
     let nuevo = heroe(&mut n, "nuevo");
     let visto = interior::campamento_por_dentro(&n, 0, Espectador::Heroe(Some(nuevo))).unwrap().facciones_que_buscan;
-    assert_eq!(visto.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [ids::faccion(chica), ids::faccion(1)], "ni cerradas ni de bots, la pequeña primero");
+    assert_eq!(visto.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [1, chica, sin_nadie, par].map(ids::faccion), "ni cerradas ni de bots; la que tiene ciudad y gente, primero; en cada grupo, la pequeña primero");
     let p = n.estado().asentamientos[&plaza].posicion;
-    assert_eq!(visto.iter().map(|f| f.ciudad.map(|c| (c.x, c.y))).collect::<Vec<_>>(), [None, Some((p.x, p.y))]);
-    assert_eq!(visto.iter().map(|f| f.conectados_hoy).collect::<Vec<_>>(), [1, 2]);
+    assert_eq!(visto.iter().map(|f| f.ciudad.map(|c| (c.x, c.y))).collect::<Vec<_>>(), [Some((p.x, p.y)), None, None, None]);
+    assert_eq!(visto.iter().map(|f| f.conectados_hoy).collect::<Vec<_>>(), [2, 1, 1, 2]);
     assert!(interior::campamento(&n, 0).unwrap().facciones_que_buscan.is_empty(), "solo quien está dentro");
 
     mc::ok(&mut n, "socio", Comando::Desconectarse { heroe: socio });
+    mc::ok(&mut n, "ida", Comando::Desconectarse { heroe: ida });
     n.avanzar_hasta(n.ahora() + 26 * HORA);
-    assert_eq!(propios::facciones_que_buscan(&n).iter().map(|f| f.conectados_hoy).collect::<Vec<_>>(), [1, 1], "quien lleva un día fuera no cuenta");
+    let despues = propios::facciones_que_buscan(&n);
+    assert_eq!(despues.iter().map(|f| f.id.clone()).collect::<Vec<_>>(), [1, chica, par, sin_nadie].map(ids::faccion));
+    assert_eq!(despues.iter().map(|f| f.conectados_hoy).collect::<Vec<_>>(), [1, 1, 2, 0], "quien lleva un día fuera no cuenta");
+}
+
+fn va_hasta(n: &mut Nucleo, cuenta: &str, destino: base::Punto) -> u64 {
+    let h = heroe(n, cuenta);
+    let salir = Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None };
+    let columna = mc::ok(n, cuenta, salir).creadas[0];
+    mc::ok(n, cuenta, Comando::MarcharA { ejercito: columna, destino });
+    let fin = n.ejercito(columna).unwrap().plan.fin().expect("marcha");
+    n.avanzar_hasta(fin);
+    h
+}
+
+#[test]
+fn t2_se_cumple_al_llegar_a_la_puerta_de_una_ciudad_que_admite_gente() {
+    let m = con_mundo!();
+    let mut n = mc::nucleo(m);
+    let sitio = sitio_rico(&n, &m.0, 3, 1);
+    let abierta = fundar(&mut n, "grande", 1, sitio);
+    let timida = heroe(&mut n, "timida");
+    let cerrada = crear_faccion(&mut n, "timida", timida);
+    let sitio = sitio_rico(&n, &m.0, 1, cerrada);
+    let negada = fundar(&mut n, "timida", cerrada, sitio);
+    mc::ok(&mut n, "timida", Comando::FijarPuertaDeFaccion { heroe: timida, faccion: cerrada, puerta: politica::Admision::Cerrada });
+    let robot = mc::heroe_en(&mut n, "robot", 0, Controlador::Bot);
+    let de_bots = crear_faccion(&mut n, "robot", robot);
+    let sitio = sitio_rico(&n, &m.0, 2, de_bots);
+    let bots = fundar(&mut n, "robot", de_bots, sitio);
+    for (cuenta, plaza, vale) in [("uno", negada, false), ("dos", bots, false), ("tres", abierta, true)] {
+        let puerta = n.estado().asentamientos[&plaza].posicion;
+        let h = va_hasta(&mut n, cuenta, puerta);
+        assert_eq!(cumplida(&n, h, "T2"), vale, "{cuenta}");
+    }
 }
 
 #[test]

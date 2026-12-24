@@ -238,6 +238,13 @@ impl Nucleo {
         self.estado.politica.facciones.get(f).and_then(|x| x.rey).is_some_and(|r| self.es_bot(r))
     }
 
+    pub(crate) fn admite_gente(&self, f: u32) -> bool {
+        let Some(x) = self.estado.politica.facciones.get(f) else { return false };
+        let ciudadanos = x.sin_marca().count();
+        let maximo = politica::nivel::maximo_miembros(&self.estado.reglas.economia.politica.nivel, self.nivel_de_faccion(f));
+        x.admision != politica::Admision::Cerrada && !self.es_faccion_de_bots(f) && ciudadanos > 0 && ciudadanos < maximo as usize
+    }
+
     pub(crate) fn es_bot(&self, heroe: u64) -> bool {
         self.heroe(heroe).is_some_and(|h| h.heroe.controlador == Controlador::Bot && !h.sintetico)
     }

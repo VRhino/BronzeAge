@@ -587,7 +587,7 @@ dependencies = [
 
 [[package]]
 name = "nucleo"
-version = "0.137.0"
+version = "0.138.0"
 dependencies = [
  "asentamiento",
  "base",

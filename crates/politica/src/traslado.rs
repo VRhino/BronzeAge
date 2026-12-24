@@ -65,11 +65,9 @@ pub fn aplicar(p: &mut Politica, plan: &Plan) {
             Cambio::AcuerdoRoto { con } => {
                 p.relaciones.romper_acuerdo(plan.origen, *con);
             }
-            Cambio::Rota { .. } | Cambio::Ciudadanos { .. } => {}
+            Cambio::Ciudadanos { nuevos } => p.facciones.unir_ciudadanos(plan.destino, nuevos),
+            Cambio::Rota { .. } => {}
         }
-    }
-    if let Some(Cambio::Ciudadanos { nuevos }) = plan.cambios.iter().find(|c| matches!(c, Cambio::Ciudadanos { .. })) {
-        p.facciones.unir_ciudadanos(plan.destino, nuevos);
     }
 }
 
@@ -246,6 +244,26 @@ mod pruebas {
         assert!(m.facciones.get(1).is_none() && m.facciones.get(2).is_none());
         assert_eq!(m.relaciones.senora_de(3), Some(9), "las vasallas pasan a C");
         assert!(!m.relaciones.estan_aliadas(1, 2));
+    }
+
+    #[test]
+    fn la_anexion_y_la_fusion_conservan_el_rango_de_cada_uno() {
+        let mut m = mundo(2);
+        for h in [21, 22] {
+            m.facciones.otorgar(2, h).unwrap();
+        }
+        m.facciones.get_mut(2).unwrap().reclutas.insert(21);
+        anexionar(&mut m, 1, 2);
+        assert_eq!(m.facciones.get(1).unwrap().reclutas.iter().copied().collect::<Vec<_>>(), [21]);
+
+        let mut m = mundo(2);
+        for (f, h) in [(1, 11), (2, 21)] {
+            m.facciones.otorgar(f, h).unwrap();
+            m.facciones.get_mut(f).unwrap().reclutas.insert(h);
+        }
+        fusionar(&mut m, &Reglas::default(), 9, &Union::Fusion { a: 1, b: 2, nombre: "Delta".into(), rey: 20 }).unwrap();
+        let c = m.facciones.get(9).unwrap();
+        assert_eq!((c.reclutas.iter().copied().collect::<Vec<_>>(), c.rey), (vec![11, 21], Some(20)));
     }
 
     #[test]

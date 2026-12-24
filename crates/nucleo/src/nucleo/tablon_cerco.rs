@@ -220,10 +220,12 @@ impl Nucleo {
     pub(super) fn presas_de_cerco(&self, t: Instante, atacados: &[Objetivo]) -> Vec<Presa> {
         let presa = |c: &Cerco| {
             let mut p = Presa { cerco: c.id, rivales: vec![], objetivos: vec![] };
+            let rel = &self.estado.politica.relaciones;
+            let defiende = |f| f == c.defensor || rel.estan_aliadas(f, c.defensor) || rel.en_guerra(f, c.atacante);
             for &o in atacados {
                 let rival = match o {
                     Objetivo::Caravana(x) => self.estado.comercio.caravana(x).filter(|k| [Some(k.origen), k.destino].into_iter().flatten().any(|a| u64::from(a) == c.plaza)).map(|_| (0, x)),
-                    Objetivo::Ejercito(x) => self.ejercito(x).filter(|e| e.columna.faccion == Some(c.defensor) && self.en_zona(c.plaza, e.posicion_en(t))).map(|e| (1, e.columna.lider)),
+                    Objetivo::Ejercito(x) => self.ejercito(x).filter(|e| e.columna.faccion.is_some_and(defiende) && self.en_zona(c.plaza, e.posicion_en(t))).map(|e| (1, e.columna.lider)),
                     _ => None,
                 };
                 if let Some(rival) = rival {

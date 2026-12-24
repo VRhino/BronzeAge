@@ -598,6 +598,7 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
         ("edificio.danado", eco(|e| e.edificios[1].danado = true)),
         ("edificio.fuente", eco(|e| e.edificios[1].fuente = Some(Fuente::Parcela(2)))),
         ("edificio.pausado_por_almacen", eco(|e| e.edificios[1].pausado_por_almacen = true)),
+        ("edificio.por_pagar", eco(|e| e.edificios[1].por_pagar = true)),
         ("edificio.tipo", eco(|e| e.edificios[1].tipo = Tipo::Almacen)),
         ("edificio.nuevo", eco(|e| e.edificios.push(Edificio::nuevo(77, Tipo::Granja, EstadoEdificio::EnCola)))),
         ("siguiente_edificio", eco(|e| e.siguiente_edificio += 1)),

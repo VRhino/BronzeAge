@@ -135,6 +135,21 @@ fn quedarsela_conquista_y_pasa_el_almacen_del_campamento() {
 }
 
 #[test]
+fn la_conquista_conserva_las_decisiones_de_la_ciudad() {
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let plaza = e.plaza;
+    de_nivel(&mut e, 3);
+    let decisiones: std::collections::BTreeMap<u32, String> = [(2, "una".into()), (3, "otra".into())].into();
+    e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.decisiones = decisiones.clone();
+    let (id, _) = ganado(&mut e, |_| {});
+    let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Quedarsela, None);
+    assert!(r.aceptada(), "{r:?}");
+    let a = &e.n.estado().asentamientos[&plaza];
+    assert_eq!((a.faccion, &a.economia.decisiones), (ATACANTE, &decisiones));
+}
+
+#[test]
 fn al_caer_la_ciudad_quien_estaba_dentro_desconectado_no_sale_al_mapa_hasta_que_vuelve() {
     let m = con_mundo!();
     let mut e = montar(m);
@@ -216,6 +231,28 @@ fn arrasar_deja_cada_nivel_en_el_que_dice_la_tabla_y_la_ciudad_sigue_con_su_duen
         assert_eq!(e.hechos("cerco.acabado")[0].dato("motivo"), Some(8));
         assert_eq!(e.n.estado().cercos.plazas[&plaza].arrasada_hasta, Some(e.n.ahora() + 7 * DIA));
     }
+}
+
+#[test]
+fn arrasar_de_3_a_2_devuelve_a_la_cola_la_obra_que_pide_el_3_y_deja_la_del_2() {
+    use asentamiento::edificio::Estado;
+    let m = con_mundo!();
+    let mut e = montar(m);
+    let plaza = e.plaza;
+    de_nivel(&mut e, 3);
+    let (id, _) = ganado(&mut e, |_| {});
+    let fin = e.n.ahora() + 5 * DIA;
+    let edificios = &mut e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.edificios;
+    for (i, tipo) in [(900, Tipo::SalaConsejo), (901, Tipo::Carpinteria)] {
+        edificios.push(Edificio { completa_en: Some(fin), ..Edificio::nuevo(i, tipo, Estado::EnConstruccion) });
+    }
+    let r = elegir_el_final(&mut e, "ana", id, FinDeAsalto::Arrasarla, None);
+    assert!(r.aceptada(), "{r:?}");
+    let t = e.n.ahora() + DIA / 24;
+    e.n.avanzar_hasta(t);
+    let a = &e.n.estado().asentamientos[&plaza].economia;
+    let de = |i| a.edificios.iter().find(|x| x.id == i).map(|x| (x.estado, x.completa_en)).unwrap();
+    assert_eq!((de(900), de(901)), ((Estado::EnCola, None), (Estado::EnConstruccion, Some(fin))));
 }
 
 #[test]

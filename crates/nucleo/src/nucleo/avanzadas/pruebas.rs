@@ -172,3 +172,40 @@ fn pedir_la_frontera_en_una_avanzada_rival_vista_dice_como_quedara_mi_zona_y_sin
     assert_eq!(antes.difference(&celdas(&n)).count() as u64, perdida);
     assert_eq!(prevista.zona, crate::proyeccion::contornos(&n.lazos_zona(b)), "mi zona con la avanzada terminada");
 }
+
+#[test]
+fn la_avanzada_muerde_tierra_de_una_aliada_sin_romper_la_alianza_y_de_una_protegida_no_quita_sus_15_u() {
+    let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+    subir(&mut n, a);
+    let centro = n.estado.asentamientos[&a].posicion;
+    let vecina = alrededor(centro, 34_000, 34_000).find(|&p| n.geografia.as_ref().expect("mundo").es_tierra_firme(p)).expect("tierra firme");
+    let plaza_b = n.estado.asentamientos.get_mut(&b).expect("existe");
+    (plaza_b.faccion, plaza_b.posicion) = (2, vecina);
+    assert_eq!(ordenar(&mut n, Comando::FijarRelacion { a: 1, b: 2, relacion: Some(crate::Relacion::Alianza) }), None);
+    n.rehacer_tierra();
+    let empuje = n.estado.reglas.territorio.empuje_avanzada[0];
+    let p = alrededor(centro, 13_000, 30_000)
+        .filter(|&p| n.en_zona(a, p) && p.dist(vecina) > 21_000)
+        .collect::<Vec<_>>()
+        .into_iter()
+        .find(|&p| n.tierra.alcanzaria(a, Pieza { pos: p, radio: empuje, techo: empuje, funciona: true }).contains_key(&2) && colocar(&mut n, a, p).is_none())
+        .expect("un sitio que muerde a la aliada");
+    let celdas = |n: &Nucleo| n.tierra.celdas_de_plaza(b).count();
+    let antes = celdas(&n);
+    n.estado.asentamientos.get_mut(&a).expect("existe").economia.avanzadas[0].estado = EstadoAvanzada::Operativa;
+    n.rehacer_tierra();
+    assert!(celdas(&n) < antes, "muerde");
+    assert!(n.estado.politica.relaciones.estan_aliadas(1, 2), "la alianza sigue");
+
+    n.estado.asentamientos.get_mut(&b).expect("existe").protegida_hasta = Some(i64::MAX);
+    n.estado.asentamientos.get_mut(&a).expect("existe").economia.avanzadas.clear();
+    n.rehacer_tierra();
+    let nucleo_de_b: Vec<Punto> = puntos_propios(&n, b, vecina).filter(|x| x.dist(vecina) <= 15_000).collect();
+    let antes = celdas(&n);
+    let pegada = Punto::new(p.x + (vecina.x - p.x) / 2, p.y + (vecina.y - p.y) / 2);
+    n.estado.asentamientos.get_mut(&a).expect("existe").economia.avanzadas.push(avanzada(9_002, pegada, EstadoAvanzada::Operativa));
+    n.estado.asentamientos.get_mut(&a).expect("existe").economia.avanzadas[0].etapa = Etapa::Atalaya;
+    n.rehacer_tierra();
+    assert!(celdas(&n) < antes, "también muerde a la protegida");
+    assert!(!nucleo_de_b.is_empty() && nucleo_de_b.iter().all(|&x| n.en_zona(b, x)), "sus 15 u no se tocan");
+}
