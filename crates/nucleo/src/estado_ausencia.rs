@@ -103,7 +103,7 @@ mod pruebas {
 
     #[test]
     fn la_foto_guarda_los_plazos_en_tiempo_de_mundo() {
-        let e = EstadoAusencia { abandonos: BTreeMap::from([(3, Abandono { desde: 5, caida: true }), (7, Abandono { desde: 9, caida: false })]), revision_en: Some(11), buzones: BTreeMap::from([(4, Buzon { desde: 2, avisos: vec![AvisoGuardado { version: 3, codigo: "a.b".into(), datos: vec![1, 2] }] })]) };
+        let e = EstadoAusencia { abandonos: BTreeMap::from([(3, Abandono { desde: 5, caida: true }), (7, Abandono { desde: 9, caida: false })]), revision_en: Some(11), buzones: BTreeMap::from([(4, Buzon { desde: 2, avisos: vec![AvisoGuardado { version: 3, codigo: "un_codigo".into(), datos: vec![1, 2] }] })]) };
         let mut w = Escritor(vec![]);
         e.escribir(&mut w);
         let mut r = Lector::nuevo(&w.0);
