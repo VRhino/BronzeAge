@@ -107,6 +107,7 @@ fn contexto_del_hecho(n: &Nucleo, ev: &EventoNucleo) -> Option<Contexto> {
             },
             con_muralla: dato("conMuralla") == Some(1),
             puerta_abierta: dato("puertaAbierta") == Some(1),
+            armas: ["escalas", "arietes", "torres"].map(|k| dato(k).and_then(|n| u32::try_from(n).ok()).unwrap_or(0)),
         },
         11 => Contexto::Cerco { cerco: u64::try_from(dato("cerco")?).ok()?, asentamiento: u32::try_from(dato("plaza")?).ok()?, punto },
         1 => Contexto::CampoAbierto { punto, solitarios: dato("solitarios")? == 1 },

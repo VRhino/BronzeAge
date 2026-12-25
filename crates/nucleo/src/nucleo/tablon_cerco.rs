@@ -104,7 +104,8 @@ impl Nucleo {
         let abre = self.brechas_abiertas(c.plaza).len() < r.brechas_abiertas;
         let brecha = if recurso == Recurso::Madera && abre { r.brecha_madera } else { 0 };
         let ampliar = r.almacen_ampliaciones.get(usize::from(c.ampliaciones)).and_then(|a| a.coste.iter().find(|(x, _)| *x == recurso)).map_or(0, |x| x.1);
-        brecha.max(ampliar)
+        let arma = if recurso == Recurso::Madera { self.madera_de_la_mejor_arma(c) } else { 0 };
+        brecha.max(ampliar).max(arma)
     }
 
     pub(crate) fn materiales_que_faltan_en_el_campamento(&self, c: &Cerco) -> BTreeMap<Recurso, Mil> {

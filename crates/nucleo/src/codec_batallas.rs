@@ -101,7 +101,7 @@ fn caravanas_leer(r: &mut Lector) -> Result<Vec<CaravanaEnBatalla>, ErrorFormato
 
 fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
     match *c {
-        Contexto::Asedio { asentamiento, cerco, fase, con_muralla, puerta_abierta } => {
+        Contexto::Asedio { asentamiento, cerco, fase, con_muralla, puerta_abierta, armas } => {
             w.u8(0);
             w.u32(asentamiento);
             w.u64(cerco);
@@ -112,6 +112,7 @@ fn contexto_escribir(w: &mut Escritor, c: &Contexto) {
             });
             w.bool(con_muralla);
             w.bool(puerta_abierta);
+            armas.iter().for_each(|&n| w.u32(n));
         }
         Contexto::Cerco { cerco, asentamiento, punto } => {
             w.u8(11);
@@ -226,6 +227,7 @@ fn contexto_leer(r: &mut Lector) -> Result<Contexto, ErrorFormato> {
             },
             con_muralla: r.bool()?,
             puerta_abierta: r.bool()?,
+            armas: [r.u32()?, r.u32()?, r.u32()?],
         },
         11 => Contexto::Cerco { cerco: r.u64()?, asentamiento: r.u32()?, punto: r.punto()? },
         1 => Contexto::CampoAbierto { punto: r.punto()?, solitarios: r.bool()? },

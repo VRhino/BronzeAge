@@ -96,7 +96,8 @@ La **primera hora** de un cerco es la primera hora de asalto del defensor pasado
 
 ### Mientras dura el cerco
 - **Brechas.** Si el campamento tiene madera (`CERCO.brechaMadera` cada una) y víveres, abre una brecha en la muralla de la ciudad: la primera tras `CERCO.brechaCadaMinutos` y después como mucho una por ciudad cada ese mismo tiempo, aunque la cerquen varios (la abre el primero del turno). Como mucho `CERCO.brechasAbiertas` abiertas, cada una de `CERCO.brechaCeldas` celdas. Sin muralla no hay brechas. El Gobernador o el Maestro de Obras la cierran pagando sus celdas; con el cerco puesto la obra tarda `CERCO.brechaObraMinutos`.
-- **Salidas.** Se puede atacar el campamento (solo un ejército; exige guerra o la declara). Lo defienden la tropa dejada y los héroes de dentro. Si gana el atacante de la salida, se lleva hasta `CERCO.fraccionSalidaViveres` del trigo que le quepa, y ese cerco no abre brecha ni admite otra salida durante `CERCO.salidaCadaMinutos`.
+- **Armas de asedio** (2026-12-25). El Rey, un General o el Líder que plantó arma en el campamento, con la madera de su almacén y una cada vez, juegos de escalas, arietes y torres (`CERCO.armas`). Hace falta la tecnología (`carpinteria_militar` para escalas y ariete, `trabajos_asedio` para la torre) y una muralla: contra una empalizada solo sirve el ariete. Caben cuatro torres y dos arietes por asedio; escalas, las que se quieran. Las armadas van al asalto y se gastan. No cambian el combate con números.
+- **Salidas.** Se puede atacar el campamento (solo un ejército; exige guerra o la declara). Lo defienden la tropa dejada y los héroes de dentro. Si gana el atacante de la salida, se lleva hasta `CERCO.fraccionSalidaViveres` del trigo que le quepa, destruye un arma de asedio, y ese cerco no abre brecha ni admite otra salida durante `CERCO.salidaCadaMinutos`.
 - **Orden público.** Con un cerco puesto no se convoca un levantamiento (4.7.5); uno ya convocado sigue. Si la ciudad está en −100 al asalto, los rebeldes **abren una puerta**.
 - Desde `CERCO.bloqueoMinutos` antes del asalto no se sale contra el campamento, ni se sofoca un levantamiento, ni se retoma la ciudad. No se traslada la capital con una ciudad de la Facción cercada.
 
@@ -139,7 +140,7 @@ El tipo de unidad reclutable depende de las **cuatro puertas** (Doc 6.1): la Era
 - Fundición: fabricación de lingotes de cobre, estaño, bronce y hierro — auto-construcción (ver Doc 4.2).
 - Curtiduría: tratamiento de cuero (piel → cuero → cuero curtido → cuero de calidad).
 - Armería: fabricación de armas y armaduras a partir de lingotes y cuero — insumo directo del reclutamiento de Barracón/Galería de tiro.
-- Carpintería: fabrica equipo (la pieza de Carro de Guerra y, en las Eras II-III, escalas y equipo de asedio), no recluta. El equipo de asedio **no tiene efecto en el combate con números** (decidido el 2026-10-19). Habilita el nivel 2 de Barracón y Galería de tiro, y su nivel 2 el nivel 3 de Barracón, Galería de tiro y Caballerizas.
+- Carpintería: fabrica equipo (la pieza de Carro de Guerra), no recluta. Las escalas, los arietes y las torres no salen de ella: se arman en el campamento del cerco (5.6). Habilita el nivel 2 de Barracón y Galería de tiro, y su nivel 2 el nivel 3 de Barracón, Galería de tiro y Caballerizas.
 - Barracón: reclutamiento de tropas cuerpo a cuerpo (ver roster 5.8). Adición MANUAL de Gobernador/Maestro de Obras a la cola (Doc 4.2).
 - Galería de tiro: reclutamiento de tropas a distancia (ver roster 5.8). Adición MANUAL de Gobernador/Maestro de Obras a la cola (Doc 4.2).
 - Caballerizas: reclutamiento de caballería y carros de guerra (ver roster 5.8); pide `cria_caballar`. Adición MANUAL de Gobernador/Maestro de Obras a la cola (Doc 4.2).

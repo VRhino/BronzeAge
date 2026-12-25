@@ -251,3 +251,10 @@ message PagaDeEncargo {
   uint32 planos_2 = 4;
   uint32 planos_3 = 5;
 }
+
+enum ArmaDeAsedio {
+  ARMA_NO_ESPECIFICADA = 0;
+  ARMA_ESCALAS = 1;
+  ARMA_ARIETE = 2;
+  ARMA_TORRE = 3;
+}

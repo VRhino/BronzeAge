@@ -57,6 +57,7 @@ message ContextoAsedio {
   FaseDeAsalto fase = 3;
   bool con_muralla = 4;
   bool puerta_abierta = 5;
+  ArmasDeAsedio armas = 6;               // las que el atacante armó en su campamento; en la fase de Interior, ninguna
 }
 
 message ContextoCerco {

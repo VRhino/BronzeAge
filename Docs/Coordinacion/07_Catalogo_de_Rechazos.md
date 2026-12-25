@@ -912,21 +912,25 @@ Los motivos de un sitio que no vale para fundar no tienen constante propia: sale
 |---|---|---|
 | `cerco.desconocido` | `CERCO_DESCONOCIDO` | `cerco-N` no es ningún cerco puesto. |
 | `cerco.hace_falta` | `CERCO_HACE_FALTA` | Una ciudad no se ataca: se cerca (`plantar_cerco`); `atacar` contra un asentamiento se rechaza siempre. |
-| `cerco.solo_rey_o_general` | `CERCO_SOLO_REY_O_GENERAL` | Planta el cerco, lo levanta o amplía su almacén el Rey, un General de la Facción o el Líder que lo plantó. |
+| `cerco.solo_rey_o_general` | `CERCO_SOLO_REY_O_GENERAL` | Planta el cerco, lo levanta, amplía su almacén o arma en él el Rey, un General de la Facción o el Líder que lo plantó. |
 | `cerco.sin_prestigio` | `CERCO_SIN_PRESTIGIO` | La Facción atacante tiene menos prestigio del que pide `CERCO.prestigioMinimo` (50). |
 | `cerco.amigos` | `CERCO_AMIGOS` | Las dos Facciones tienen una alianza o un vasallaje, en cualquier sentido, o son vasallas de la misma señora. |
 | `cerco.ya_la_cercas` | `CERCO_YA_LA_CERCAS` | La Facción ya tiene un cerco puesto en esa ciudad. |
 | `cerco.derrota_reciente` | `CERCO_DERROTA_RECIENTE` | La Facción perdió un cerco en esa ciudad hace menos de 7 días. |
-| `cerco.sin_materiales` | `CERCO_SIN_MATERIALES` | Los carros de la columna y sus caravanas adjuntas no traen la madera y el oro que cuesta plantar, el almacén del campamento no tiene la madera y la piedra que cuesta ampliarlo, o la ciudad no tiene lo que cuesta cerrar la brecha. |
+| `cerco.sin_materiales` | `CERCO_SIN_MATERIALES` | Los carros de la columna y sus caravanas adjuntas no traen la madera y el oro que cuesta plantar, el almacén del campamento no tiene la madera y la piedra que cuesta ampliarlo o la madera del arma, o la ciudad no tiene lo que cuesta cerrar la brecha. |
 | `cerco.faccion_ajena` | `CERCO_FACCION_AJENA` | El campamento del cerco solo admite a la Facción atacante y a quien puede unirse a sus ataques. |
 | `cerco.fuera_de_la_puerta` | `CERCO_FUERA_DE_LA_PUERTA` | La columna no está a la puerta del campamento del cerco. |
 | `cerco.nada_que_depositar` | `CERCO_NADA_QUE_DEPOSITAR` | Ni el carro ni las adjuntas llevan de ese recurso. |
 | `cerco.almacen_lleno` | `CERCO_ALMACEN_LLENO` | En el almacén del campamento no cabe ni una unidad más de ese recurso. |
 | `cerco.almacen_al_maximo` | `CERCO_ALMACEN_AL_MAXIMO` | El almacén del campamento ya tiene todas sus ampliaciones. |
+| `cerco.sin_tecnologia` | `CERCO_SIN_TECNOLOGIA` | La Facción que cerca no tiene la tecnología de esa arma de asedio. |
+| `cerco.arma_no_sirve` | `CERCO_ARMA_NO_SIRVE` | La ciudad no tiene muralla, o es una empalizada y el arma no es un ariete. |
+| `cerco.armas_al_maximo` | `CERCO_ARMAS_AL_MAXIMO` | El campamento ya tiene las armas de esa clase que admite un asedio (4 torres, 2 arietes), contando la que se arma. |
+| `cerco.ya_se_arma` | `CERCO_YA_SE_ARMA` | El campamento está armando otra arma de asedio: se arma una cada vez. |
 | `cerco.no_estas_dentro` | `CERCO_NO_ESTAS_DENTRO` | El héroe no está dentro del campamento del cerco. |
 | `cerco.salida_reciente` | `CERCO_SALIDA_RECIENTE` | Ese cerco ya sufrió una salida ganada en las últimas 24 h. |
 | `cerco.asalto_inminente` | `CERCO_ASALTO_INMINENTE` | Falta menos de 1 h para el asalto: no se abre otra batalla sobre esa ciudad ni sobre su campamento. |
-| `cerco.en_asalto` | `CERCO_EN_ASALTO` | El cerco está en pleno asalto o esperando la elección del vencedor. |
+| `cerco.en_asalto` | `CERCO_EN_ASALTO` | El cerco está en pleno asalto o esperando la elección del vencedor, o ya ganó las Murallas y no hay para qué armar. |
 | `cerco.hora_invalida` | `CERCO_HORA_INVALIDA` | La hora de asalto ha de ser en punto entre `CERCO.horaMinima` y `CERCO.horaMaxima` (18 a 23). |
 | `cerco.sin_eleccion` | `CERCO_SIN_ELECCION` | El cerco no tiene ninguna elección pendiente. |
 | `cerco.no_eliges_tu` | `CERCO_NO_ELIGES_TU` | Elige el Rey de la Facción atacante o, si no está conectado, el Líder que plantó el cerco. |

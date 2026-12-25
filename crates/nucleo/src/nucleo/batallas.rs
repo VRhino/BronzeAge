@@ -100,10 +100,10 @@ fn numero_de_contexto(c: &Contexto) -> i64 {
 
 fn objetivo_de_contexto(c: &Contexto) -> Vec<(&'static str, i64)> {
     match c {
-        Contexto::Asedio { asentamiento, cerco, fase, con_muralla, puerta_abierta } => {
+        Contexto::Asedio { asentamiento, cerco, fase, con_muralla, puerta_abierta, armas: [escalas, arietes, torres] } => {
             let mut d = vec![("plaza", i64::from(*asentamiento))];
             if *cerco != 0 {
-                d.extend([("cerco", *cerco as i64), ("fase", *fase as i64), ("conMuralla", i64::from(*con_muralla)), ("puertaAbierta", i64::from(*puerta_abierta))]);
+                d.extend([("cerco", *cerco as i64), ("fase", *fase as i64), ("conMuralla", i64::from(*con_muralla)), ("puertaAbierta", i64::from(*puerta_abierta)), ("escalas", i64::from(*escalas)), ("arietes", i64::from(*arietes)), ("torres", i64::from(*torres))]);
             }
             d
         }
@@ -574,7 +574,7 @@ impl Nucleo {
         let con_muralla = !self.recintos_en_pie(c.plaza).is_empty();
         let guarnicion = self.escuadras_de_guarnicion(c.plaza).into_iter().filter(|s| s.con_soldados() && !self.salio_despues(s.heroe, c.plantado_en));
         Apertura {
-            contexto: Contexto::Asedio { asentamiento: plaza, cerco: c.id, fase, con_muralla, puerta_abierta: self.puerta_abierta(c.plaza) },
+            contexto: Contexto::Asedio { asentamiento: plaza, cerco: c.id, fase, con_muralla, puerta_abierta: self.puerta_abierta(c.plaza), armas: if fase == FaseDeAsalto::Interior { [0; 3] } else { c.armas } },
             punto: a.posicion,
             iniciada_por: SIN_HEROE,
             atacante: BandoDeTicket::nuevo(Some(c.atacante), vec![], vec![]),

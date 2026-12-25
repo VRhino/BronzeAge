@@ -23,7 +23,7 @@ pub(super) struct Medidas {
 
 fn ayuda(c: &Comando) -> (Option<u64>, Option<u64>) {
     match c {
-        Comando::EntrarEnCerco { cerco, .. } | Comando::GuarnecerCerco { cerco, .. } | Comando::DepositarEnCerco { cerco, .. } | Comando::AmpliarAlmacenDeCerco { cerco, .. } => (Some(*cerco), None),
+        Comando::EntrarEnCerco { cerco, .. } | Comando::GuarnecerCerco { cerco, .. } | Comando::DepositarEnCerco { cerco, .. } | Comando::AmpliarAlmacenDeCerco { cerco, .. } | Comando::ArmarEnCerco { cerco, .. } => (Some(*cerco), None),
         Comando::Guarnecer { asentamiento, .. } | Comando::DejarEnPlaza { asentamiento, .. } | Comando::RepararBrecha { asentamiento, .. } => (None, Some(*asentamiento)),
         _ => (None, None),
     }
