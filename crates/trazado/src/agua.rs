@@ -3,6 +3,7 @@ use crate::ciudad::{alrededor, celda_de, idx, inundar, CELDAS, MITAD};
 use crate::geom::{Celda, Lado, CELDA_UL};
 use base::isqrt;
 
+const ORILLA_LIBRE: i32 = 2;
 const FONDO_DE_PLAYA: i32 = 3;
 const MEDIO_ANCHO_DE_PLAYA: i32 = 6;
 
@@ -46,7 +47,7 @@ impl Agua {
         let junto = |i: usize, n: i32| !celdas[i] && alrededor(celda_de(i), n).any(|v| celdas[v]);
         let mia = inundar(idx(Celda::new(0, 0)), |i| !celdas[i]);
         let otra_orilla = (0..CELDAS).map(|i| !celdas[i] && !mia[i]).collect();
-        let ribera = (0..CELDAS).map(|i| junto(i, 1)).collect();
+        let ribera = (0..CELDAS).map(|i| junto(i, ORILLA_LIBRE)).collect();
         let mut playa = vec![false; CELDAS];
         if mar {
             let franja = (5..=MITAD).flat_map(|v| (-MEDIO_ANCHO_DE_PLAYA..=MEDIO_ANCHO_DE_PLAYA).map(move |u| (u, v)));

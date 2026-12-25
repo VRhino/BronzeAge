@@ -282,7 +282,7 @@ Las sales de texto que se hashean (con `${id}` = id del asentamiento):
 3. una celda de **muro o torre** de cualquier recinto, **levantada o no** (basta con que el recinto esté comprometido). Las **puertas no ocupan**: son transitables,
 4. una celda de **agua**, salvo las del puente cuando está hecho (§15).
 
-Aparte está el suelo **reservado**: ningún edificio nace en él, pero las calles sí lo pisan. Es la celda de orilla y la playa (§15), la celda pegada a cada lado del muro y la explanada de fuera de cada puerta (`explanadaDePuerta`, 5 celdas = 68 m de fondo y de ancho; [`Murallas.md`](Murallas.md) §3), y el suelo guardado para otra categoría (§6.6).
+Aparte está el suelo **reservado**: ningún edificio nace en él, pero las calles sí lo pisan. Son las dos celdas de orilla y la playa (§15), la celda pegada a cada lado del muro y la explanada de fuera de cada puerta (`explanadaDePuerta`, 5 celdas = 68 m de fondo y de ancho; [`Murallas.md`](Murallas.md) §3), y el suelo guardado para otra categoría (§6.6).
 
 Hay una sola definición a propósito: tener dos (una para anclas, otra para la colocación real) ya causó un bloqueo en el que la ciudad dejó de construir viviendas para siempre.
 
@@ -599,7 +599,7 @@ Desde el 2026-12-24 una plaza se puede fundar junto a un río o al mar ([`Fundac
 
 **Qué cambia en la ciudad**
 
-- Nada se construye en el agua ni en la celda de orilla. En la costa se guarda además una **playa** de 13 × 3 celdas frente al centro (para cuando haya barcos; hoy no hace nada).
+- Nada se construye en el agua ni en las **dos celdas de orilla** (27 m; `ORILLA_LIBRE`, en `agua.rs`): entre el agua y el primer edificio queda siempre ese paso libre, por el que sí van calles, caminos y el puente (decisión del autor, 2026-12-25; hasta entonces era una celda, y la orilla dibujada, de 8 a 14 m, se la comía). Una ciudad anterior conserva los edificios que tuviera en la segunda celda; los nuevos ya la respetan. En la costa se guarda además una **playa** de 13 × 3 celdas frente al centro (para cuando haya barcos; hoy no hace nada).
 - El `radioCiudad` crece lo necesario para tener **la misma tierra** que una ciudad de secano, contando solo su orilla hasta que haya puente.
 - El lado cívico mira a lo largo de la orilla (§6.4), la calle mayor va del agua hacia tierra adentro (§5.3) y las anclas nuevas prueban primero la orilla del Centro Urbano (§6.5).
 - El agua **cierra la muralla**: no hay muro en la orilla ([`Murallas.md`](Murallas.md) §3).

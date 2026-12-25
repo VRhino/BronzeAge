@@ -368,7 +368,7 @@ fn junto_al_rio_el_agua_cierra_la_muralla_y_nada_se_construye_en_ella() {
         assert!(t.celdas.iter().all(|c| !moja(c.celda)), "ciudad {k}: muro en el agua");
         let interior = interior_de(&s.c, &t.celdas).unwrap();
         assert!(!interior.contiene(Celda::new(0, 20)), "ciudad {k}: el recinto se escapa por el río");
-        assert!(s.c.piezas().iter().all(|p| p.rect.celdas().all(|c| !moja(c) && c.row < 9)), "ciudad {k}: nadie cruza sin puente");
+        assert!(s.c.piezas().iter().all(|p| p.rect.celdas().all(|c| c.row < 7)), "ciudad {k}: dos celdas libres hasta la orilla, y nadie cruza sin puente");
         verificar(&s.c, s.radio());
         assert!(s.c.agua().unwrap().admite_puente(), "ciudad {k}: un río de cinco celdas se puede cruzar");
         s.c.abrir_puente();
