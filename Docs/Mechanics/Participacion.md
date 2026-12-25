@@ -155,7 +155,7 @@ El mando atacante cuelga hasta `delMando` (3) encargos, sin paga (`encargo.sin_c
 
 ## 7. Foto
 
-Desde **BAN49**, al final del estado: `n u64 · n × (plaza u64 · m u64 · m × (héroe u64 · puntos u64))`; los encargos, los cupos y la actividad de la semana van en la foto actual (**BAN101**, [`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md)).
+Desde **BAN49**, al final del estado: `n u64 · n × (plaza u64 · m u64 · m × (héroe u64 · puntos u64))`; los encargos, los cupos y la actividad de la semana van en la foto actual (**BAN102**, [`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md)).
 
 Hechos del tablón de encargos y de la semana:
 

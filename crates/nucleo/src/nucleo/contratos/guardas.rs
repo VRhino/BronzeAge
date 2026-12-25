@@ -114,6 +114,7 @@ impl Nucleo {
             | Comando::RepostarEnCerco { .. }
             | Comando::DepositarEnCerco { .. }
             | Comando::AmpliarAlmacenDeCerco { .. }
+            | Comando::ArmarEnCerco { .. }
             | Comando::FijarHoraDeAsalto { .. }
             | Comando::ElegirFinDeCerco { .. }
             | Comando::ColgarEncargo { .. }

@@ -119,9 +119,11 @@ impl Nucleo {
         }
         let mut datos = vec![("cerco", cerco as i64), ("plaza", plaza as i64), ("faccionAtacante", i64::from(sitiadora)), ("faccionDefensora", i64::from(defensora)), ("faccionSalida", i64::from(yo)), ("gana", i64::from(gana)), ("viveres", viveres)];
         datos.extend(extra);
+        let perdida = if gana { self.perder_un_arma(cerco) } else { None };
+        let valores = perdida.map(|a| ("armaPerdida", Dato::Texto(a.nombre().into()))).into_iter().collect();
         let mut facciones = vec![sitiadora, defensora, yo];
         facciones.sort_unstable();
         facciones.dedup();
-        self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto: Some(posicion), facciones, ..EventoNucleo::nuevo("cerco.salida", t, datos) });
+        self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![plaza], punto: Some(posicion), facciones, valores, ..EventoNucleo::nuevo("cerco.salida", t, datos) });
     }
 }

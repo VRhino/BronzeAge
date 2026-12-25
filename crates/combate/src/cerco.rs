@@ -54,6 +54,33 @@ pub struct ReglasCerco {
     pub hambre_esperando_turno: i64,
     pub almacen_inicial: Mil,
     pub almacen_ampliaciones: Vec<Ampliacion>,
+    pub armas: [ReglaDeArma; 3],
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Arma {
+    Escalas,
+    Ariete,
+    Torre,
+}
+
+impl Arma {
+    pub const TODAS: [Arma; 3] = [Arma::Escalas, Arma::Ariete, Arma::Torre];
+
+    pub fn nombre(self) -> &'static str {
+        ["escalas", "ariete", "torre"][self as usize]
+    }
+}
+
+pub type Armas = [u32; 3];
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ReglaDeArma {
+    pub madera: Mil,
+    pub obra: i64,
+    pub tecnologia: String,
+    pub muralla_minima: u8,
+    pub tope: Option<u32>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -115,6 +142,16 @@ impl ReglasCerco {
                 .iter()
                 .map(|x| Ampliacion { tope: mil(num(x, "tope")), coste: vec![(Recurso::Madera, mil(num(x, "madera"))), (Recurso::Piedra, mil(num(x, "piedra")))] })
                 .collect(),
+            armas: Arma::TODAS.map(|a| {
+                let x = &v["armas"][a.nombre()];
+                ReglaDeArma {
+                    madera: mil(num(x, "madera")),
+                    obra: entero(x, "minutos") * MS_POR_MINUTO,
+                    tecnologia: x["tecnologia"].as_str().expect("CERCO.armas.tecnologia").to_owned(),
+                    muralla_minima: entero_como(x, "murallaMinima"),
+                    tope: x.get("tope").map(|_| entero_como(x, "tope")),
+                }
+            }),
         }
     }
 
@@ -242,6 +279,8 @@ mod pruebas {
         assert_eq!((r.duracion_sin_muralla, r.duracion_con_muralla), (30 * MS_POR_MINUTO, 45 * MS_POR_MINUTO));
         assert_eq!((r.bloqueo, r.convocatoria, r.eleccion, r.hambre_esperando_turno), (HORA, 10 * MS_POR_MINUTO, 10 * MS_POR_MINUTO, DIA));
         assert_eq!([0, 1, 2, 3, 9].map(|n| r.tope_de_almacen(n)), [1_500_000, 3_000_000, 4_500_000, 6_000_000, 6_000_000]);
+        let armas = r.armas.each_ref().map(|a| (a.madera, a.obra / MS_POR_MINUTO, a.tecnologia.as_str(), a.muralla_minima, a.tope));
+        assert_eq!(armas, [(100_000, 15, "carpinteria_militar", 2, None), (400_000, 60, "carpinteria_militar", 1, Some(2)), (1_200_000, 240, "trabajos_asedio", 2, Some(4))]);
     }
 
     #[test]

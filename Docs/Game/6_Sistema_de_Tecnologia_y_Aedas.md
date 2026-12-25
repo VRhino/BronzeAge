@@ -149,7 +149,7 @@ extractores): hoy solo `canteria`, que se pensó para la piedra del nivel 3 (Doc
 | `disciplina_formacion` | formaciones cerradas (táctico, en la batalla): muro de escudos, testudo, cuadro y cuña (desde el 2026-11-11, Doc 5.3) | 1 × N asedios resistidos en combate (Batalla del Delta); no cuentan las plazas sin defensores | Barracón 2 |
 | `arco_compuesto` | arqueros con arco compuesto | 20 × N arqueros reclutados | `arqueria_palacial` + `aleacion_bronce` + Carpintería 2 + Galería 3 |
 | `equitacion_militar` | jinetes asirios | 40 × N soldados de caballería reclutados, **cada soldado de carro de guerra vale por 5 de jinete** (Assurnasirpal) | `cria_caballar` + Caballerizas activas |
-| `carpinteria_militar` | escalas y defensas de campaña (equipo) | primera conquista de una plaza con muralla completa (Dapur) | Carpintería 2 |
+| `carpinteria_militar` | armar escalas y arietes en un cerco | primera conquista de una plaza con muralla completa (Dapur) | Carpintería 2 |
 
 **Era III — Polis e imperios**
 
@@ -163,10 +163,10 @@ extractores): hoy solo `canteria`, que se pensó para la piedra del nivel 3 (Doc
 | `forja_hierro_estandarizada` | Fundición 3, Arma de Hierro de Calidad (Armería 3) | 20.000 × N de hierro extraído (los cálibes) | `forja_hierro_temprana` + Fundición 2 + Mina de hierro activa |
 | `bronce_laminado` | Armadura de Bronce de Calidad (Armería 3) | 20 × N armaduras de bronce fabricadas (coraza musculada) | `bronce_calidad_militar` + Armería 3 |
 | `caballeria_organizada` | jinetes escitas, caballería asiria | 40 × N jinetes asirios reclutados (Tiglat-Pileser III) | `forja_hierro_temprana` + `equitacion_militar` + Caballerizas 2 |
-| `trabajos_asedio` | equipo de asedio de Carpintería 2 | 0,5 × N asedios contra plazas con muralla completa (Laquis) | Carpintería 2 |
+| `trabajos_asedio` | armar torres de asedio en un cerco | 0,5 × N asedios contra plazas con muralla completa (Laquis) | Carpintería 2 |
 
-Las escalas, las defensas de campaña y el equipo de asedio de Carpintería 2 no tienen efecto en el combate con números (decidido el
-2026-10-19): la tecnología se adopta y su equipo, si llega, será cosa de Unity.
+Las escalas, los arietes y las torres se arman con madera en el campamento de un cerco (Doc 5.6). No tienen efecto en el combate con
+números (decidido el 2026-10-19).
 
 **Era IV — Profesionalización** (desde el 2026-11-12)
 
@@ -191,7 +191,7 @@ Las escalas, las defensas de campaña y el equipo de asedio de Carpintería 2 no
 | `companeros_reales` | Compañeros | 1 × N batallas a campo abierto ganadas con caballería de escalón 4 o 5 | `formacion_cuna` + Caballerizas 3 + Palacio 3 |
 | `acero_templado` | comprar y forjar las piezas de acero del héroe (las armas de tier V, Doc 5.16) | 20 × N armas de hierro de calidad fabricadas | Fundición 3 + Armería 3 |
 
-Las tecnologías de asedio de estas Eras (maestría de asedio, maestros de obras militares y la catapulta de torsión) esperan a que haya equipo de asedio, y el Batallón Sagrado se quitó (`Docs/Mecanicas a desarrollar.md`, entrada 20).
+Las tecnologías de asedio de estas Eras (maestría de asedio, maestros de obras militares y la catapulta de torsión) esperan a su diseño, y el Batallón Sagrado se quitó (`Docs/Mecanicas a desarrollar.md`, entrada 20).
 
 ## 6.7 Aedas
 

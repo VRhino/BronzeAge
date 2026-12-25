@@ -73,6 +73,8 @@ impl Nucleo {
             batalla: None,
             eleccion: None,
             reconquista: false,
+            armas: [0; 3],
+            armando: None,
         };
         if let Some(h) = heroes.iter().find(|&&h| !self.cerco_admite(&cerco, h)) {
             return Err(rechazo(rechazos::CERCO_FACCION_AJENA, &format!("el campamento del cerco no admite al héroe {h}")));
@@ -101,7 +103,8 @@ impl Nucleo {
                 continue;
             }
             let batalla = self.abrir_batalla_hasta(t, self.apertura_de_asalto(&c, t), Some(en.max(t + 1)));
-            self.cerco_mut(id).expect("existe").batalla = Some(batalla);
+            let puesto = self.cerco_mut(id).expect("existe");
+            (puesto.batalla, puesto.armas) = (Some(batalla), [0; 3]);
             let datos = vec![("batalla", batalla as i64), ("empiezaEn", en)];
             self.avisar_de_cerco(t, "cerco.asalto_convocado", &c, datos);
         }

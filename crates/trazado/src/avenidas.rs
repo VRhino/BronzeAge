@@ -42,9 +42,9 @@ pub(crate) struct CalleMayor {
 impl CalleMayor {
     fn abrir(&mut self, hacia: (i32, i32), desvios: &[i32], celda: impl Fn(i32, i32) -> Celda) {
         self.tramos.push(Tramo { hacia, pares: (0..).zip(desvios).map(|(k, &x)| [celda(k, x), celda(k, x + 1)]).collect() });
-        for (k, w) in (1..).zip(desvios.windows(2)) {
-            let (previo, x) = (w[(k == 1) as usize], w[1]);
-            self.celdas.extend((previo.min(x)..=previo.max(x) + 1).map(|z| celda(k, z)));
+        for (k, i) in (1..).zip(1..desvios.len()) {
+            let (menor, mayor) = desvios[i - 1..].iter().take(3).fold((desvios[i], desvios[i]), |(a, b), &x| (a.min(x), b.max(x)));
+            self.celdas.extend((menor..=mayor + 1).map(|z| celda(k, z)));
         }
     }
 }

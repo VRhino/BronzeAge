@@ -1,5 +1,6 @@
 use crate::avanzada::Etapa;
 use crate::caravana::Modalidad;
+use crate::cerco::Armas;
 use crate::datos::Reglas;
 use crate::resolucion::Lado;
 use asentamiento::edificio::Estado as EstadoEdificio;
@@ -43,7 +44,7 @@ pub enum FaseDeAsalto {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Contexto {
-    Asedio { asentamiento: AsentamientoId, cerco: u64, fase: FaseDeAsalto, con_muralla: bool, puerta_abierta: bool },
+    Asedio { asentamiento: AsentamientoId, cerco: u64, fase: FaseDeAsalto, con_muralla: bool, puerta_abierta: bool, armas: Armas },
     Cerco { cerco: u64, asentamiento: AsentamientoId, punto: Punto },
     CampoAbierto { punto: Punto, solitarios: bool },
     Caravana { caravanas: Vec<CaravanaEnBatalla>, punto: Punto, modalidad: Modalidad },

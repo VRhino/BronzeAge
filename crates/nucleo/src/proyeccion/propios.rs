@@ -14,6 +14,7 @@ use asentamiento::avanzadas::{Avanzada, Estado as EstadoAvanzada, TipoObra};
 use asentamiento::pueblos::{EstadoPueblo, Pueblo};
 use asentamiento::{Almacen, Recurso};
 use base::Mil;
+use combate::cerco::Arma;
 use combate::ciclo::{Batalla, EstadoBatalla};
 use comercio::caravana::{Animal, Caravana, Carro, EstadoCaravana, TipoCaravana, TipoCarro};
 use comercio::encargo::{Encargo, Fase, Modo, Parada, Punta};
@@ -1363,6 +1364,13 @@ pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool, defiende: bool) -> pb::Cerco {
         sin_viveres_desde_ms: c.sin_viveres_desde,
         guarnicion_ids: n.guarnicion_de_jugadores_de_cerco(c.id).iter().map(|s| ids::escuadra(s.id)).collect(),
         ampliaciones_de_almacen: u32::from(c.ampliaciones),
+        armas: Some(batalla::armas_de_asedio(c.armas)),
+        armando: c.armando.map(|(arma, lista_en_ms)| pb::ArmaEnObra { arma: match arma {
+                Arma::Escalas => pb::ArmaDeAsedio::ArmaEscalas,
+                Arma::Ariete => pb::ArmaDeAsedio::ArmaAriete,
+                Arma::Torre => pb::ArmaDeAsedio::ArmaTorre,
+            } as i32,
+            lista_en_ms }),
         opciones_de_fin: n.opciones_de_fin(c).map(|o| pb::OpcionesDeFin {
             oro: o.oro,
             nivel_al_arrasar: o.nivel_al_arrasar,

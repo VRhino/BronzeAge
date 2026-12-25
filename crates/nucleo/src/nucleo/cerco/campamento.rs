@@ -17,6 +17,7 @@ impl Nucleo {
             Comando::DepositarEnCerco { ejercito, cerco, recurso, cantidad } => self.depositar_en_cerco(t, p, *ejercito, *cerco, *recurso, *cantidad),
             Comando::RepostarEnCerco { heroe, cerco } => self.repostar_en_cerco(t, p, *heroe, *cerco),
             Comando::AmpliarAlmacenDeCerco { heroe, cerco } => self.ampliar_almacen_de_cerco(t, p, *heroe, *cerco),
+            Comando::ArmarEnCerco { heroe, cerco, arma } => self.armar_en_cerco(t, p, *heroe, *cerco, *arma),
             _ => unreachable!("solo se llama con órdenes del campamento de cerco"),
         }
     }

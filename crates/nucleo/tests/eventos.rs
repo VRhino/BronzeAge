@@ -179,7 +179,7 @@ fn los_quince_mensajes_tipados_dicen_lo_que_su_payload_y_van_y_vuelven_en_bytes(
             },
             Tipado::BatallaAbierta(pb::BatallaAbierta {
                 battle_id: n.uuid_de_batalla(99),
-                contexto: Some(pb::ContextoEstrategico { tipo: Some(pb::contexto_estrategico::Tipo::Asedio(pb::ContextoAsedio { asentamiento_id: "as-3".into(), fase: pb::FaseDeAsalto::Unica as i32, ..Default::default() })) }),
+                contexto: Some(pb::ContextoEstrategico { tipo: Some(pb::contexto_estrategico::Tipo::Asedio(pb::ContextoAsedio { asentamiento_id: "as-3".into(), fase: pb::FaseDeAsalto::Unica as i32, armas: Some(pb::ArmasDeAsedio::default()), ..Default::default() })) }),
                 punto: Some(pb::Punto { x: 30_000, y: 40_000 }),
                 iniciada_por: Some("heroe-9".into()),
                 atacante_faccion_id: Some("f-2".into()),

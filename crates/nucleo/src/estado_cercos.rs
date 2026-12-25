@@ -1,6 +1,7 @@
 use crate::estado_comercio::ETIQUETA;
 use asentamiento::{Costo, Recurso};
 use base::{Instante, Mil, Punto};
+use combate::cerco::{Arma, Armas};
 use std::collections::BTreeMap;
 
 const ETIQUETA_CERCO: u64 = 27 * ETIQUETA;
@@ -43,6 +44,8 @@ pub struct Cerco {
     pub batalla: Option<u64>,
     pub eleccion: Option<Eleccion>,
     pub reconquista: bool,
+    pub armas: Armas,
+    pub armando: Option<(Arma, Instante)>,
 }
 
 impl Cerco {

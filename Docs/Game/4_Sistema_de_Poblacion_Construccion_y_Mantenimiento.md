@@ -219,7 +219,7 @@ La leche sale de los rebaños de las aldeas ganaderas, la uva de las aldeas de v
 
 ### Militares
 
-**Carpintería** — su existencia habilita el nivel 2 de Barracón y Galería de tiro, y su nivel 2 el nivel 3 de Barracón, Galería de tiro y Caballerizas. Auto-construcción (ver arriba). Fabrica equipo, no recluta: el ariete en nivel 1 y la torre de asedio en nivel 2, que todavía no tienen efecto en combate, y la pieza de **Carro de Guerra** en nivel 2.
+**Carpintería** — su existencia habilita el nivel 2 de Barracón y Galería de tiro, y su nivel 2 el nivel 3 de Barracón, Galería de tiro y Caballerizas. Auto-construcción (ver arriba). Fabrica equipo, no recluta: la pieza de **Carro de Guerra** en nivel 2. Las armas de asedio se arman en el campamento del cerco (Doc 5.6).
 - Construcción: Asentamiento nivel 2. Nivel interno 2: Asentamiento nivel 3.
 - Receta nivel 2: 20 madera + 2 Cuero Curtido + 1 Lingote de Bronce → 1 Carro de Guerra (pide `carros_guerra`). Producción base 1.
 - Coste: construcción 60 madera + 20 piedra; mejora: 120 madera + 60 piedra. Obra: 20 minutos; mejora: 6 horas (desde el 2026-12-16; del 2026-11-04 al 2026-12-16 fueron de prueba: 5 y 10 minutos). Trabajadores: nivel 1 → ninguno; nivel 2 → 4 artesanos.

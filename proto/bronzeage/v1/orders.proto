@@ -1942,6 +1942,7 @@ message Orden {
     OrdenElegirFinDeCerco elegir_fin_de_cerco = 284;
     OrdenRepararBrecha reparar_brecha = 285;
     OrdenAmpliarAlmacenDeCerco ampliar_almacen_de_cerco = 286;
+    OrdenArmarEnCerco armar_en_cerco = 287;
     OrdenComerciarACambio comerciar_a_cambio = 298;
     OrdenAscenderRecluta ascender_recluta = 290;
     OrdenExpulsarDeFaccion expulsar_de_faccion = 291;
@@ -2017,6 +2018,12 @@ message OrdenDepositarEnCerco {
 message OrdenAmpliarAlmacenDeCerco {
   string heroe_id = 1;
   string cerco_id = 2;
+}
+
+message OrdenArmarEnCerco {
+  string heroe_id = 1;
+  string cerco_id = 2;
+  ArmaDeAsedio arma = 3;
 }
 
 message OrdenFijarHoraDeAsalto {

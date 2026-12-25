@@ -1,3 +1,4 @@
+mod armas;
 mod asalto;
 mod brechas;
 mod campamento;
@@ -5,6 +6,8 @@ mod finales;
 mod plantar;
 #[cfg(test)]
 mod pruebas;
+#[cfg(test)]
+mod pruebas_armas;
 #[cfg(test)]
 mod pruebas_l1;
 #[cfg(test)]
@@ -32,7 +35,7 @@ impl Nucleo {
     pub(super) fn ejecutar_cerco(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
             Comando::PlantarCerco { .. } | Comando::LevantarCerco { .. } => self.ejecutar_plantar(t, p),
-            Comando::GuarnecerCerco { .. } | Comando::RetirarDeCerco { .. } | Comando::DepositarEnCerco { .. } | Comando::RepostarEnCerco { .. } | Comando::AmpliarAlmacenDeCerco { .. } => self.ejecutar_campamento(t, p),
+            Comando::GuarnecerCerco { .. } | Comando::RetirarDeCerco { .. } | Comando::DepositarEnCerco { .. } | Comando::RepostarEnCerco { .. } | Comando::AmpliarAlmacenDeCerco { .. } | Comando::ArmarEnCerco { .. } => self.ejecutar_campamento(t, p),
             Comando::FijarHoraDeAsalto { .. } | Comando::AjustarHora { .. } => self.ejecutar_turno(t, p),
             Comando::AbrirAsalto { .. } => self.ejecutar_asalto(t, p),
             Comando::ElegirFinDeCerco { .. } => self.ejecutar_finales(t, p),
@@ -45,6 +48,7 @@ impl Nucleo {
         self.reconciliar_cercos(plaza, t);
         self.alimentar_cercos(plaza, t);
         self.mirar_brechas(plaza, t);
+        self.mirar_armas(plaza, t);
         if let Some(defensor) = self.estado.asentamientos.get(&plaza).map(|a| a.faccion) {
             self.cerrar_turno(defensor, t);
         }

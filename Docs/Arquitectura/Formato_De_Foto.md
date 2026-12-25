@@ -24,7 +24,9 @@ Los tipos, recursos y estados enumerados van por su índice en el enum (`Tipo as
 
 ## 2. La foto entera (`Estado::serializar`)
 
-> **`BAN101` (2026-12-25, cuenta de cada ruta).** Partida nueva. El encargo de cada caravana lleva la cuenta de sus últimos siete días (§3.3).
+> **`BAN102` (2026-12-25, cuenta de cada ruta).** Partida nueva. El encargo de cada caravana lleva la cuenta de sus últimos siete días (§3.3).
+>
+> **`BAN101` (2026-12-25, armas de asedio).** Partida nueva. Cambia respecto a `BAN100`: cada cerco guarda, tras `reconquista`, sus armas `escalas u32 · arietes u32 · torres u32 · armando opt{arma u8 (0 escalas, 1 ariete, 2 torre), lista_en i64}` y el contexto de un asedio, las que van al asalto (§3.6).
 >
 > **`BAN100` (2026-12-25, calle mayor elegida al fundar).** Partida nueva. Cada fundación pendiente lleva el eje elegido (§3.11). La cabecera pasa de cinco a seis bytes.
 >
@@ -58,7 +60,7 @@ siguiente_secuencia u64 · eventos{n u64 · n × evento}      la cola
 vistos{n u64 · n × (actor texto · peticiones{n u64 · n × recordada})}
 ```
 
-**Cabecera** (la misma en la foto y en la entrada inicial del registro): `"BAN"` y el número del formato como seis bytes ASCII (`BAN101`) · `hash del mundo texto` · reglas `{viveres_bajos_pct u32 · limite_idempotencia u64 · batallas_en_unity bool · territorio{radio_inicial i64 · techos{n u32 · n × i64} · crecimiento_por_edificio i64 · separacion_plazas i64 · exclusion_campamento i64 · distancia_nodo i64} · huella de las reglas de economía texto}` · `semilla u64 · id_partida texto · hash_relieve texto`. La entrada inicial añade después `instante inicial i64`. Una foto de otro mundo, de otras reglas (huella, batallas en Unity incluida) o de otro formato se rechaza.
+**Cabecera** (la misma en la foto y en la entrada inicial del registro): `"BAN"` y el número del formato como seis bytes ASCII (`BAN102`) · `hash del mundo texto` · reglas `{viveres_bajos_pct u32 · limite_idempotencia u64 · batallas_en_unity bool · territorio{radio_inicial i64 · techos{n u32 · n × i64} · crecimiento_por_edificio i64 · separacion_plazas i64 · exclusion_campamento i64 · distancia_nodo i64} · huella de las reglas de economía texto}` · `semilla u64 · id_partida texto · hash_relieve texto`. La entrada inicial añade después `instante inicial i64`. Una foto de otro mundo, de otras reglas (huella, batallas en Unity incluida) o de otro formato se rechaza.
 
 **Asentamiento** (en el orden de su id): `id u64 · facción u32 · posición punto · fundado_en i64 · radio i64 · parcelas{n u32 · n × u32} · versión u64 · economía (§3.2) · ciudad (§3.2) · protegida_hasta, conquistada_hasta, ocupada_hasta: 3 × opt_i64 · puerta{cerrada_a opt_u64 (máscara de grupos) · vetados{n u64 · n × u64}} · cargos: un opt_u64 por cada cargo de `politica::CARGOS`, en su orden · nombre texto · capital_de opt_u64 · de_la_faccion_desde i64 · resto_tributo i64 · permite_reabastecer_aliados bool · almacen_cerrado_a_ciudadanos bool · reclutamiento_cerrado_a_ciudadanos bool · fundadores{n u64 · n × u64} · forja{aliados, neutrales, enemigos: 3 × (abierta bool, recargo_pct u32) · fondo i64} · estilo{era u8, grado u8}`.
 
@@ -291,7 +293,7 @@ batallas{n u64 · n × batalla}
 - **Ticket**: `revisión u32 · contexto · duración_máxima i64 · atacante bando · defensor bando · plaza opt{bool · plaza}`.
 - **Plaza congelada** (un asedio, un levantamiento o una retoma): `layout_version u32 · unidades_por_celda u32 · edificios{n u64 · n × (id u32, tipo texto, centro punto, ancho u32, alto u32, nivel_interno u8, estado u8: 0 en cola, 1 en construcción, 2 activo, dañado bool, receta: bool y, si la hay, texto; buey bool, mejorando bool, frente u8)} · recintos{n u64 · n × (id u32, nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)}, brechas{n u64 · n × (desde u32, celdas u32)})} · radio_ul i32 · calles y caminos{n u64 · n × (x i32, y i32, ancho i32, alto i32)} · nivel u32 · era u8 · grado u8 · ascenso: bool y, si lo hay, (nivel_objetivo u32, avance u32) · por_levantar{celdas}`.
 - **Contexto**: `tag u8` y, según él:
-  - 0 asedio: `plaza u32`.
+  - 0 asedio: `plaza u32 · cerco u64 · fase u8 (0 única, 1 Murallas, 2 Interior) · con_muralla bool · puerta_abierta bool · escalas u32 · arietes u32 · torres u32`.
   - 1 campo abierto: `punto, solitarios bool`.
   - 2 caravana: `caravanas · punto · modalidad u8 (0 disputa, 1 aguante)`.
   - 3 campamento de bandidos: `campamento u32 · punto`.

@@ -138,6 +138,8 @@ impl Esc {
             batalla: None,
             eleccion: None,
             reconquista: false,
+            armas: [0; 3],
+            armando: None,
         };
         ajustar(&mut cerco);
         self.n.poner_cerco(t, cerco);
@@ -180,6 +182,7 @@ fn un_cerco_completo_sobrevive_a_la_foto() {
         c.batalla = Some(8);
         c.eleccion = Some(Eleccion { hasta: 11, columnas: vec![1, 2], lucharon: vec![(3, vec![4, 5])] });
         c.reconquista = true;
+        (c.armas, c.armando) = ([5, 2, 4], Some((combate::cerco::Arma::Ariete, 12)));
     });
     let brecha = Brecha { id: 1, recinto: 2, desde: 3, celdas: 4, abierta_en: 5, cierra_en: Some(6) };
     let plaza = e.plaza;

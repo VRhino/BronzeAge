@@ -7,6 +7,7 @@ use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::pueblos::Cultivo;
 use asentamiento::{Cargo, Recurso, Tipo};
 use base::{Instante, Mil, Punto};
+use combate::cerco::Arma;
 use combate::ciclo::{Asignacion, SalidaBatalla, Token};
 use combate::resolucion::Lado;
 use combate::resultado::Resultado as ResultadoDeBatalla;
@@ -243,6 +244,7 @@ pub enum Comando {
     DepositarEnCerco { ejercito: u64, cerco: u64, recurso: Recurso, cantidad: Mil },
     RepostarEnCerco { heroe: u64, cerco: u64 },
     AmpliarAlmacenDeCerco { heroe: u64, cerco: u64 },
+    ArmarEnCerco { heroe: u64, cerco: u64, arma: Arma },
     FijarHoraDeAsalto { heroe: u64, faccion: u32, hora: u8 },
     ElegirFinDeCerco { heroe: u64, cerco: u64, fin: FinDeAsalto, tributo: Option<(Recurso, Mil)> },
     RepararBrecha { asentamiento: u64, cargo: Cargo, brecha: u32 },
