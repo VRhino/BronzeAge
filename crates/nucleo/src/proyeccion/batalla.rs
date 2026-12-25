@@ -191,7 +191,12 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
             punto: Some(punto(*p)),
         }),
         Contexto::Retoma { asentamiento, nivel_plaza, punto: p } => Tipo::Retoma(pb::ContextoRetoma { asentamiento_id: ids::asentamiento(u64::from(*asentamiento)), nivel_plaza: *nivel_plaza, punto: Some(punto(*p)) }),
-        Contexto::Avanzada { avanzada, etapa, punto: p } => Tipo::Avanzada(pb::ContextoAvanzada { avanzada_id: ids::avanzada(*avanzada), etapa: etapa.indice() as u32 + 1, punto: Some(punto(*p)) }),
+        Contexto::Avanzada { avanzada, etapa, punto: p } => Tipo::Avanzada(pb::ContextoAvanzada {
+            avanzada_id: ids::avanzada(*avanzada),
+            etapa: etapa.indice() as u32 + 1,
+            punto: Some(punto(*p)),
+            estilo_epoca_madre: n.avanzada(*avanzada).and_then(|(madre, _)| n.estado().asentamientos.get(&madre?)).map(|a| super::estilo_epoca(a.estilo)),
+        }),
     };
     pb::ContextoEstrategico { tipo: Some(tipo) }
 }
