@@ -659,6 +659,7 @@ impl Caravana {
             let e = self.encargo.as_mut().expect("comprobado arriba");
             if punta == Punta::Origen {
                 e.vueltas += 1;
+                e.cuenta.hoy(ahora).vueltas += 1;
             }
             self.posicion = aqui;
             self.ruta.clear();
@@ -874,6 +875,13 @@ impl Caravana {
         }
         self.contenido.retain(|_, n| *n > 0);
         perdido
+    }
+
+    pub fn apuntar_robo(&mut self, t: Instante, robado: &Carga) {
+        let punto = self.posicion_en(t);
+        if let Some(e) = &mut self.encargo {
+            e.cuenta.robo(t, punto, robado.clone());
+        }
     }
 
     pub fn liberar_escolta(&mut self) -> Vec<Escuadra> {

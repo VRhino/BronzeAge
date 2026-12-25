@@ -765,6 +765,7 @@ impl Nucleo {
         let origen = c.origen as u64;
         let robado = c.perder_fraccion_de_carga(robo.porcentaje);
         c.protegida_hasta = Some(t + proteccion);
+        c.apuntar_robo(t, &robado);
         self.tr.tocar(Clase::Caravana, k);
         if total(&robado) > 0 {
             self.agraviar(origen, asentamiento::orden::Agravio::CaravanaSaqueada, t);

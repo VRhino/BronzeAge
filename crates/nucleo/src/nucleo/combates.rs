@@ -518,6 +518,7 @@ impl Nucleo {
         let c = &mut self.estado.comercio.flota[i];
         let origen = c.origen as u64;
         let mut p = asalto::aplicar_al_dueno(&cr, &flota, c, modalidad, carros).expect("los carros que se pierden existen");
+        c.apuntar_robo(t, &p.carga_perdida);
         if soltar_escolta || p.destruida {
             let cedidas = c.liberar_escolta();
             self.devolver_escolta(&cedidas);

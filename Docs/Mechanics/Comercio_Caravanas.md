@@ -510,8 +510,11 @@ Una caravana comercial de la flota recibe un **encargo** de transporte con un ci
 | `salir_en` | No lleva: sale en cuanto se le da (con hora, `caravana.salida_invalida`) | Opcional: la hora de mundo a la que empieza a cargar en el origen, en `(ahora, ahora + CARAVANA_PREPARACION.maxProgramacionDias]`; sin ella, empieza ya |
 | `en_origen`, `en_destino` | La `Parada` de cada punta | Igual |
 | `vueltas` | Idas y vueltas hechas: sube en 1 cada vez que llega al origen | Igual |
+| `cuenta` | Lo de los últimos siete días, con el de hoy (`CuentaDeRuta`, abajo) | Igual |
 
 El ciclo (§5.8.4) apunta además `punta` (`origen` o `destino`: donde espera, o hacia donde va; `destino` quiere decir cualquier parada de fuera), `tramo` (con `punta` en `destino`, qué parada de fuera: 0 el destino, 1 la primera de `mas`…; §5.8.11), `fase` (`espera`, `descarga` o `carga`; solo cuenta con la caravana `esperando`), `fin_paso` (cuándo acaba la descarga o la carga en curso) y `cancelado` (§5.8.7).
+
+**La cuenta de los siete días** (2026-12-25, contrato 0.89.0). `dias` lleva una entrada por cada día del mundo en que ha pasado algo, del más viejo al más nuevo: `vueltas` acabadas, `entregado` (lo que ha dejado en **todas** sus paradas, el origen incluido; lo que se tira no cuenta), `cobrado` (el oro de lo que vende, con su comisión ya quitada) y `pagado` (el oro de lo que compra). `robos` lleva cada robo que la caravana ha sobrevivido, de bandidos o de otro jugador: cuándo, dónde y qué carga le quitaron; un robo sin carga no se apunta. Los días de más atrás se olvidan **al apuntar algo nuevo**, no solos: quien pinta la cuenta mira solo los siete últimos. Cambiar el encargo la conserva; al terminar o perder la caravana se va con él.
 
 Cada `Parada` lleva dos listas y dos interruptores. En cada parada **primero se deja y luego se recoge**:
 
@@ -708,12 +711,12 @@ Cuatro órdenes (la cuarta, `detener_encargo`, desde el 2026-11-04), un cargo, u
 | `cambiar_encargo` (169 → `CambiarEncargo`, 196) | Los mismos campos menos `modo` |
 | `cancelar_encargo` (170 → `CancelarEncargo`, 197) | `caravana_id` |
 | `detener_encargo` (182 → `DetenerEncargo`, 212; 2026-11-04) | `caravana_id` |
-| `Caravana.encargo` | El encargo tal cual, con `mas_paradas` y `tramo` (2026-11-23: qué parada de fuera, 0 el destino; §5.8.11), `vueltas`, `parada_actual` (`origen` o `destino`), `fase` (`espera`, `descarga` o `carga`), `inicio_paso_ms` y `fin_paso_ms` (el paso de descarga o carga en curso, de su inicio a su fin: la barra de tiempo del cliente; `inicio_paso_ms` desde el 2026-11-04; los dos ausentes en `espera`), `cancelado` y `detener` (2026-11-04); solo en la proyección propia |
+| `Caravana.encargo` | El encargo tal cual, con `mas_paradas` y `tramo` (2026-11-23: qué parada de fuera, 0 el destino; §5.8.11), `vueltas`, `parada_actual` (`origen` o `destino`), `fase` (`espera`, `descarga` o `carga`), `inicio_paso_ms` y `fin_paso_ms` (el paso de descarga o carga en curso, de su inicio a su fin: la barra de tiempo del cliente; `inicio_paso_ms` desde el 2026-11-04; los dos ausentes en `espera`), `cancelado` y `detener` (2026-11-04), y `dias` y `robos` (2026-12-25: la cuenta de los siete días, §5.8.2); solo en la proyección propia |
 | `EstadoCaravana.CARAVANA_ESPERANDO` | Dentro de una plaza con encargo |
 | `Cargos.maestro_caravanas_id` | Titular del Maestro de Caravanas; `asignar_cargo_local` acepta `maestroCaravanas` |
 | Hechos | `comercio.encargo_dado`, `comercio.caravana_espera`, `comercio.caravana_carga`, `comercio.caravana_descarga` y `comercio.encargo_terminado` (§12) |
 
-La foto es `BAN52`: guarda el encargo de cada caravana y el sexto cargo de cada plaza. Desde `BAN69` (2026-11-23) guarda también `mas` y `tramo`.
+La foto es `BAN52`: guarda el encargo de cada caravana y el sexto cargo de cada plaza. Desde `BAN69` (2026-11-23) guarda también `mas` y `tramo`, y desde `BAN101` (2026-12-25), la cuenta.
 
 #### 5.8.10 Tomar una orden a distancia
 

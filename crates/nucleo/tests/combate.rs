@@ -2,6 +2,7 @@ mod comun;
 
 use asentamiento::Recurso::{self, *};
 use base::{Instante, Punto, Rng, MS_POR_MINUTO};
+use comercio::encargo::{LineaDejar, LineaRecoger, Modo, Parada};
 use comun::{c, nucleo};
 use militar::catalogo::Tropa;
 use nucleo::{rechazos, Comando, Nucleo, ObjetivoAtaque, Peticion, Relacion, Resultado, Respuesta};
@@ -1787,6 +1788,28 @@ fn una_caravana_sin_escolta_que_cruza_el_radio_de_un_campamento_es_saqueada_sin_
         e.n.avanzar_hasta(fin + MIN);
         assert_eq!(saqueos_de(&e.n, b).len(), 1);
     }
+}
+
+#[test]
+fn lo_que_roban_a_una_ruta_queda_en_su_cuenta_con_el_sitio() {
+    let m = con_mundo!();
+    let mut e = montar_hermanas_lejos(m, 7, true);
+    let (a, b) = (e.a, e.b);
+    let ca = e.caravana("ana", a, 2);
+    e.dar(a, Cobre, 300_000);
+    let en_origen = Parada { recoger: vec![LineaRecoger { recurso: Cobre, cantidad: 100_000, precio_max: None }], ..Parada::default() };
+    let en_destino = Parada { dejar: vec![LineaDejar { recurso: Cobre, tope: None, precio_min: None }], ..Parada::default() };
+    e.ok("admin", Comando::EncargarCaravana { caravana: ca, destino: b, modo: Modo::Ruta, salir_en: None, en_origen, en_destino, mas: vec![] });
+    while e.n.caravana(ca).unwrap().estado != EstadoCaravana::EnTransito {
+        e.avanzar(MIN);
+    }
+    let (campamento, llegada) = bandidos_en_la_ruta(&mut e, ca, 3);
+    e.n.avanzar_hasta(llegada + CONVOCATORIA + 1_000);
+    let en = saqueos_de(&e.n, campamento)[0].0;
+    let k = e.n.caravana(ca).unwrap();
+    let robos = &k.encargo.as_ref().unwrap().cuenta.robos;
+    assert_eq!((robos.len(), robos[0].en, robos[0].carga.clone(), lleva(&e.n, ca, Cobre)), (1, en, [(Cobre, 30_000)].into_iter().collect(), 70_000));
+    assert!(robos[0].punto.dist(k.posicion_en(e.n.ahora())) < 1_000, "donde estaba al robarla");
 }
 
 #[test]

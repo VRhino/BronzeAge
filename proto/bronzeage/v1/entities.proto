@@ -1585,6 +1585,22 @@ message Encargo {
   bool detener = 12;  // ruta detenida (2026-11-04, OrdenDetenerEncargo): acaba la ida y vuelta en curso y, al descargar en el origen, se queda sin encargo
   repeated ParadaEncargoEn mas_paradas = 13;  // la ruta compuesta (2026-11-23): las paradas después del destino, en orden
   uint32 tramo = 14;  // con parada_actual = destino, en qué parada de fuera está o hacia cuál va: 0 es el destino y k es mas_paradas[k − 1]
+  repeated DiaDeRuta dias = 15;  // la cuenta de los últimos siete días, solo los que tienen algo, del más viejo al más nuevo (0.89.0)
+  repeated RoboEnRuta robos = 16;  // lo que le han quitado en esos días sin destruirla (0.89.0)
+}
+
+message DiaDeRuta {
+  sint64 dia = 1;  // días enteros desde el origen del tiempo del mundo
+  uint32 vueltas = 2;
+  Cantidades entregado = 3;  // lo que ha dejado en todas sus paradas
+  int64 cobrado = 4;  // oro de lo que vende
+  int64 pagado = 5;  // oro de lo que compra
+}
+
+message RoboEnRuta {
+  int64 en_ms = 1;
+  Punto punto = 2;
+  Cantidades carga = 3;
 }
 
 message SeleccionDeSalida {

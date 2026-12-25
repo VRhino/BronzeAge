@@ -733,6 +733,8 @@ fn encargo(e: &Encargo) -> pb::Encargo {
         detener: e.detener,
         mas_paradas: e.mas.iter().map(|p| pb::ParadaEncargoEn { asentamiento_id: ids::asentamiento(u64::from(p.plaza)), parada: Some(parada(&p.parada)) }).collect(),
         tramo: if e.punta == Punta::Destino { u32::from(e.tramo) } else { 0 },
+        dias: e.cuenta.dias.iter().map(|d| pb::DiaDeRuta { dia: d.dia, vueltas: d.vueltas, entregado: Some(carga(&d.entregado)), cobrado: d.cobrado, pagado: d.pagado }).collect(),
+        robos: e.cuenta.robos.iter().map(|r| pb::RoboEnRuta { en_ms: r.en, punto: Some(punto(r.punto)), carga: Some(carga(&r.carga)) }).collect(),
     }
 }
 
