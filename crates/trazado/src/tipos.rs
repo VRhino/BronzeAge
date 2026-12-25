@@ -68,7 +68,7 @@ impl Perfil {
     }
 }
 
-pub const LAYOUT_VERSION: u32 = 8;
+pub const LAYOUT_VERSION: u32 = 9;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Parametros {

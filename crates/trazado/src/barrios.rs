@@ -1,6 +1,7 @@
 use crate::avenidas::BARRIO_CIVICO;
 use crate::azar::{cos_sen_1000, hash, sorteo, sorteo_corto};
 use crate::ciudad::{en_ventana, idx, Ciudad, CAMINO};
+use crate::colocacion::Cand;
 use crate::geom::{Celda, Huella, Rect, HUELLA_POR_DEFECTO};
 use crate::tipos::*;
 use base::isqrt;
@@ -40,10 +41,11 @@ impl Ciudad {
         let cualquiera = |_: &Rect| true;
         let mut anclas: Vec<&Pieza> = libre.piezas().iter().filter(|a| a.rol.es_ancla() && a.categoria == p.categoria).collect();
         anclas.sort_by_key(|a| (libre.lejania(p.perfil, &a.rect), a.id));
+        let sale_a_la_calle = |c: &Ciudad, s: &Cand| s.nivel <= 1 || c.suelo.corredor(&s.rect, c.params().cap_corredor_urbano).is_some();
         let en_hilera = |fondo: i32, a_calle: bool, vale: Vale| {
             anclas
                 .iter()
-                .find_map(|a| libre.atraccion_dura(&a.rect, p, &afines, &campo, fondo).into_iter().find(|s| vale(&s.rect) && (!a_calle || s.nivel <= 1)))
+                .find_map(|a| libre.atraccion_dura(&a.rect, p, &afines, &campo, fondo).into_iter().find(|s| vale(&s.rect) && (!a_calle || s.nivel <= 1) && sale_a_la_calle(&libre, s)))
                 .map(|s| en_nucleo(s.colocacion()))
         };
         let brota = |vale: Vale| {
@@ -53,7 +55,7 @@ impl Ciudad {
             con.colocar(&ancla, sitio).ok()?;
             let campo = con.suelo.campo(con.params().cap_corredor_urbano);
             let nucleo = con.atraccion_dura(&sitio.rect, p, &afines, &campo, con.params().fondo_manzana);
-            nucleo.iter().find(|s| vale(&s.rect)).map(|s| Propuesta { ancla: Some((ancla, sitio)), sitio: s.colocacion() })
+            nucleo.iter().find(|s| vale(&s.rect) && sale_a_la_calle(&con, s)).map(|s| Propuesta { ancla: Some((ancla, sitio)), sitio: s.colocacion() })
         };
         let hileras = (libre.params().fondo_manzana + 1)..=if p.categoria == Categoria::Mercado { HILERAS_DEL_MERCADO } else { libre.params().hileras_maximas };
         let nucleo = libre.params().fondo_manzana;
