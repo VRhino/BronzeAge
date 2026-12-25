@@ -397,7 +397,7 @@ fn los_cargos_y_la_puerta_viajan_en_la_foto() {
     e.ok("ana", Comando::VetarJugador { heroe: ana, asentamiento: plaza, vetado: cai, vetar: true });
     assert!(hash0 != hash1 && hash1 != hash2 && hash2 != e.n.hash_estado(), "cada pieza mueve el hash");
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let reglas = e.n.estado().reglas.clone();
     let vuelta = Estado::deserializar(&bytes, &reglas, &e.n.estado().mundo_hash).unwrap();
     let a = &vuelta.asentamientos[&plaza];
@@ -452,14 +452,13 @@ fn el_maestro_de_caravanas_viaja_en_la_foto_y_solo_se_lee_el_formato_vigente() {
     assert!(e.asignar("ana", ana, Cargo::Tesorero, bea).aceptada());
     let reglas = e.n.estado().reglas.clone();
     let hash = e.n.estado().mundo_hash.clone();
-    let mut vieja = e.n.estado().serializar();
+    let vigente = e.n.estado().serializar();
+    let con_magia = |magia: &str| [magia.as_bytes(), &vigente[nucleo::FORMATO.len()..]].concat();
     for n in 10..nucleo::FORMATO[3..].parse().unwrap() {
         let magia = format!("BAN{n}");
-        vieja[..5].copy_from_slice(magia.as_bytes());
-        assert!(Estado::deserializar(&vieja, &reglas, &hash).is_err_and(|ErrorFormato(m)| m.contains(nucleo::FORMATO) && m.contains("ya no se admite")), "{magia}");
+        assert!(Estado::deserializar(&con_magia(&magia), &reglas, &hash).is_err_and(|ErrorFormato(m)| m.contains(nucleo::FORMATO) && m.contains("ya no se admite")), "{magia}");
     }
-    vieja[..5].copy_from_slice(b"XXXXX");
-    assert!(Estado::deserializar(&vieja, &reglas, &hash).is_err_and(|ErrorFormato(m)| m == "no es un estado del núcleo"));
+    assert!(Estado::deserializar(&con_magia("XXXXX"), &reglas, &hash).is_err_and(|ErrorFormato(m)| m == "no es un estado del núcleo"));
 
     assert!(e.asignar("ana", ana, Cargo::MaestroCaravanas, eli).aceptada());
     let bytes = e.n.estado().serializar();

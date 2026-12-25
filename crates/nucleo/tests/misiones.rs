@@ -132,7 +132,7 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
     assert_eq!(h3.previa.as_deref(), Some("H1"));
     assert_eq!(h3.recompensas, [pb::RecompensaMision { tipo: "oro".into(), clave: String::new(), cantidad: 10 * UNIDAD }]);
     let bytes = x.n.estado().serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &x.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.misiones, x.n.estado().misiones);
     assert_eq!(vuelta.serializar(), bytes);

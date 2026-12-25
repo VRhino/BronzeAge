@@ -657,7 +657,7 @@ fn la_foto_a_mitad_de_obra_conserva_la_cita() {
 
     let reglas = reglas(true, |_| {});
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let vuelta = Estado::deserializar(&bytes, &reglas, m.0.hash()).unwrap();
     assert_eq!(vuelta.serializar(), bytes, "ida y vuelta idéntica");
     assert_eq!(vuelta.asentamientos, e.n.estado().asentamientos);

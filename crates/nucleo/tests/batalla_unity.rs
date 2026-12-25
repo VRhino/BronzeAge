@@ -986,7 +986,7 @@ async fn quien_no_llega_a_conectarse_reabre_la_batalla_con_un_ticket_nuevo_para_
 
 fn la_foto_vuelve_igual(n: &Nucleo, m: &M) {
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas(false), m.0.hash()).expect("la foto vuelve");
     assert_eq!(vuelta.serializar(), bytes);
 }

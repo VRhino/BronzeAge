@@ -27,7 +27,7 @@ fn escenario(foto: bool) -> (Informe, [u8; 32], String) {
         c, geo: &geo, e: &e, corrida: &corrida, determinismo: None, pared_total: corrida.pared,
     });
     let bytes = corrida.nucleo.estado().serializar();
-    (informe, simmil::huella(&corrida), String::from_utf8(bytes[..5].to_vec()).unwrap())
+    (informe, simmil::huella(&corrida), String::from_utf8(bytes[..nucleo::FORMATO.len()].to_vec()).unwrap())
 }
 
 fn restaurada() -> &'static (Informe, [u8; 32], String) {

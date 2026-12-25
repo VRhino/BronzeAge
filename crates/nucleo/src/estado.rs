@@ -1190,8 +1190,8 @@ impl Estado {
     }
 
     fn leer_cabecera(r: &mut Lector<'_>, reglas: &Reglas, mundo_hash: &str, inicio: Instante) -> Result<Self, ErrorFormato> {
-        let (magia, formato) = (r.magia()?, r.u8()?);
-        if magia != MAGIA[..4] || formato != MAGIA[4] {
+        let magia = r.tomar(MAGIA.len())?;
+        if magia != MAGIA {
             return Err(ErrorFormato(if magia.starts_with(b"BAN") { concat!("foto de un formato que no es el vigente (", formato!(), "): ya no se admite, se requiere partida nueva") } else { "no es un estado del núcleo" }));
         }
         if r.texto()? != mundo_hash {
