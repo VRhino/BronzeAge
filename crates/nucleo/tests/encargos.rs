@@ -393,6 +393,9 @@ fn una_ruta_entre_dos_plazas_propias_da_varias_vueltas_sin_comision() {
     e.viajar(car);
     assert_eq!(e.encargo(car).vueltas, 2);
     assert_eq!(cantidad(&e.n, b, Cobre) - cobre_b, 200_000, "en cada ida deja 100 de cobre");
+    let dias = &e.encargo(car).cuenta.dias;
+    let entregado = |r| dias.iter().filter_map(|d| d.entregado.get(&r)).sum::<i64>();
+    assert_eq!((dias.iter().map(|d| d.vueltas).sum::<u32>(), entregado(Cobre), entregado(Estano)), (2, 200_000, 100_000), "la cuenta de la ruta");
     let carga_total = e.a_bordo(car, Cobre) + e.a_bordo(car, Estano);
     assert_eq!((mundo_de(&e.n, Cobre), mundo_de(&e.n, Estano)), (cobre, estano), "{carga_total} a bordo");
     assert!(hechos(&e.n, "comercio.caravana_llega").is_empty());
@@ -1175,6 +1178,7 @@ fn un_encargo_compra_sin_llevar_oro_y_lo_paga_su_capital() {
     assert_eq!((e.a_bordo(car, Madera), e.a_bordo(car, Oro)), (50_000, 0), "compró sin oro a bordo");
     assert!(movido > 0 && (oro_a - cantidad(&e.n, a, Oro) - movido).abs() <= 1_000 * plazas, "lo paga la capital: {movido} de {oro_a} a {}", cantidad(&e.n, a, Oro));
     assert!((cantidad(&e.n, c, Oro) - oro_c - movido).abs() <= 1_000 * plazas, "y lo cobra la plaza");
+    assert_eq!(e.encargo(car).cuenta.dias.iter().map(|d| (d.cobrado, d.pagado)).collect::<Vec<_>>(), vec![(0, movido)]);
 }
 
 #[test]
@@ -1197,6 +1201,7 @@ fn un_encargo_que_vende_cobra_en_su_capital_y_no_a_bordo() {
     assert!(movido > 0 && oro_a + movido <= tope);
     assert_eq!((e.a_bordo(car, Cobre), e.a_bordo(car, Oro)), (0, 0), "vendió todo y no lleva oro");
     assert!((cantidad(&e.n, a, Oro) - oro_a - movido).abs() <= 1_000 * plazas, "lo cobra la capital: {movido}");
+    assert_eq!(e.encargo(car).cuenta.dias.iter().map(|d| (d.cobrado, d.pagado)).collect::<Vec<_>>(), vec![(movido, 0)]);
     assert!((apartado_c - (cantidad(&e.n, c, Oro) - oro_c - acunado(&e)) - movido).abs() <= 1_000 * plazas, "y lo paga la plaza de lo que tenía apartado: el sobrante vuelve a su almacén");
 }
 

@@ -214,7 +214,8 @@ impl Nucleo {
         }
     }
 
-    pub(super) fn avance_de_bandidos(&mut self, t: Instante, heroes: &[u64]) {
+    pub(super) fn avance_de_bandidos(&mut self, t: Instante, campamento: u64, heroes: &[u64]) {
+        self.limpieza_de_encargos(t, campamento, heroes);
         for &h in heroes {
             self.avance(t, Dueno::Heroe(h), "bandidos", 1);
             if self.sequito_de(h).iter().any(|m| heroes.contains(m)) {

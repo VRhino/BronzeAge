@@ -192,6 +192,7 @@ fn la_proyeccion_propia_lleva_el_encargo_con_sus_textos_y_cambia_de_parada_y_fas
     e.viajar(car);
     let x = e.proyectada(car).encargo.unwrap();
     assert_eq!((x.vueltas, x.parada_actual.as_str(), x.fase.as_str()), (1, "origen", "descarga"));
+    assert_eq!((x.dias.iter().map(|d| d.vueltas).sum::<u32>(), x.dias.iter().all(|d| d.entregado.as_ref().is_some_and(|c| !c.por_id.is_empty())), x.robos.len()), (1, true, 0));
 
     e.n.avanzar_hasta(e.n.ahora() + descarga + carga);
     assert_eq!(e.estado(car), EstadoCaravana::EnTransito);

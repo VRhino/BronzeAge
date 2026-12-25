@@ -1,7 +1,9 @@
 use super::*;
 use crate::{Ajustes, Arranque, Comando, Peticion, Reglas};
 use base::{Punto, MS_POR_MINUTO};
+use militar::catalogo::Tropa;
 use militar::heroe::{Controlador, Residencia};
+use militar::presencia::Ubicacion;
 use mundo::{Mundo, OpcionesValidacion};
 
 const HORA: Instante = 60 * MS_POR_MINUTO;
@@ -69,9 +71,12 @@ fn el_campamento_de_bandidos_que_cae_cumple_la_limpieza_de_quien_lo_venció() {
     let lejos = Punto::new(p.x, p.y + 40_000);
     let segundo = e.ok("admin", Comando::ColocarBandidos { posicion: lejos, nivel: 1 });
     let otro = e.aceptado(ObjetivoEncargo::Limpieza { campamento: segundo });
-    let columna = e.n.crear_ejercito(e.n.ahora(), "bot", 1, sitio, 500, 100_000).unwrap();
-    let t = e.n.ahora();
-    e.n.bandidos_vencidos(t, campamento, &[ana], crate::nucleo::bandidos::Botin::Columna(columna), Some(1), sitio);
+    e.ok("admin", Comando::ColocarHeroe { heroe: ana, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
+    let escuadra = e.ok("admin", Comando::DarEscuadra { heroe: ana, tropa: Tropa::Honderos, cantidad: 20 });
+    e.ok("ana", Comando::SalirAlMundo { asentamiento: plaza, heroe: ana, escuadras: vec![escuadra], carga: vec![] });
+    e.n.estado.combate.bandidos.get_mut(&campamento).unwrap().posicion = p;
+    e.ok("ana", Comando::Atacar { heroe: ana, objetivo: ObjetivoAtaque::Campamento(campamento), declara_guerra: false });
+    assert!(!e.n.estado.combate.bandidos.contains_key(&campamento), "lo vence");
     assert!(e.cumplido(k));
     assert!(!e.cumplido(otro), "solo el campamento marcado");
 }

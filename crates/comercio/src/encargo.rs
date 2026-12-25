@@ -1,6 +1,6 @@
 use crate::tipos::{de, sumar, total, AsentamientoId, Carga};
 use asentamiento::{Almacen, Recurso};
-use base::{entero, Instante, Mil, UNIDAD};
+use base::{entero, Instante, Mil, Punto, UNIDAD};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Modo {
@@ -51,6 +51,55 @@ pub struct Parada {
     pub desechar_sobrante: bool,
 }
 
+pub const DIAS_DE_CUENTA: usize = 7;
+const DIA: Instante = 24 * 60 * 60_000;
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DiaDeRuta {
+    pub dia: i64,
+    pub vueltas: u32,
+    pub entregado: Carga,
+    pub cobrado: Mil,
+    pub pagado: Mil,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RoboEnRuta {
+    pub en: Instante,
+    pub punto: Punto,
+    pub carga: Carga,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CuentaDeRuta {
+    pub dias: Vec<DiaDeRuta>,
+    pub robos: Vec<RoboEnRuta>,
+}
+
+impl CuentaDeRuta {
+    fn podar(&mut self, t: Instante) -> i64 {
+        let (hoy, dias) = (t.div_euclid(DIA), DIAS_DE_CUENTA as i64);
+        self.dias.retain(|d| d.dia > hoy - dias);
+        self.robos.retain(|r| r.en.div_euclid(DIA) > hoy - dias);
+        hoy
+    }
+
+    pub fn hoy(&mut self, t: Instante) -> &mut DiaDeRuta {
+        let hoy = self.podar(t);
+        if self.dias.last().is_none_or(|d| d.dia != hoy) {
+            self.dias.push(DiaDeRuta { dia: hoy, ..DiaDeRuta::default() });
+        }
+        self.dias.last_mut().expect("recién puesto")
+    }
+
+    pub fn robo(&mut self, en: Instante, punto: Punto, carga: Carga) {
+        if total(&carga) > 0 {
+            self.podar(en);
+            self.robos.push(RoboEnRuta { en, punto, carga });
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Encargo {
     pub modo: Modo,
@@ -69,6 +118,7 @@ pub struct Encargo {
     pub mas: Vec<ParadaEn>,
     pub tramo: u8,
     pub trocado: Carga,
+    pub cuenta: CuentaDeRuta,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -95,7 +145,7 @@ pub struct ContextoEncargo {
 
 impl Encargo {
     pub fn nuevo(modo: Modo, destino: AsentamientoId, salir_en: Option<Instante>, en_origen: Parada, en_destino: Parada) -> Self {
-        Self { modo, destino, salir_en, en_origen, en_destino, vueltas: 0, punta: Punta::Origen, fase: Fase::Espera, fin_paso: None, cancelado: false, inicio_paso: None, detener: false, llego_en: None, mas: Vec::new(), tramo: 0, trocado: Carga::new() }
+        Self { modo, destino, salir_en, en_origen, en_destino, vueltas: 0, punta: Punta::Origen, fase: Fase::Espera, fin_paso: None, cancelado: false, inicio_paso: None, detener: false, llego_en: None, mas: Vec::new(), tramo: 0, trocado: Carga::new(), cuenta: CuentaDeRuta::default() }
     }
 
     pub fn con_mas(mut self, mas: Vec<ParadaEn>) -> Self {
@@ -257,7 +307,6 @@ mod pruebas {
 
     const ORIGEN: AsentamientoId = 1;
     const DESTINO: AsentamientoId = 2;
-    const DIA: Instante = 24 * 60 * 60_000;
 
     fn ctx(destino_propio: bool) -> ContextoEncargo {
         ContextoEncargo { origen: ORIGEN, destino_propio, mas_propias: vec![], capacidad: 500_000, ahora: 1_000, max_programacion: 3 * DIA }
@@ -283,6 +332,20 @@ mod pruebas {
     fn un_encargo_nuevo_espera_en_el_origen_sin_vueltas() {
         let e = ruta(Parada::default(), Parada::default());
         assert_eq!((e.vueltas, e.punta, e.fase, e.fin_paso, e.cancelado), (0, Punta::Origen, Fase::Espera, None, false));
+    }
+
+    #[test]
+    fn la_cuenta_junta_lo_de_cada_dia_y_olvida_lo_de_hace_una_semana() {
+        let mut c = CuentaDeRuta::default();
+        c.hoy(5).vueltas += 1;
+        c.hoy(DIA - 1).cobrado += 3_000;
+        c.robo(DIA - 1, Punto::new(1, 2), Carga::from([(Recurso::Madera, 4_000)]));
+        c.robo(DIA, Punto::new(1, 2), Carga::new());
+        assert_eq!((c.dias.len(), c.dias[0].vueltas, c.dias[0].cobrado, c.robos.len()), (1, 1, 3_000, 1), "un robo de nada no se apunta");
+        c.hoy(6 * DIA).vueltas += 1;
+        assert_eq!((c.dias.iter().map(|d| d.dia).collect::<Vec<_>>(), c.robos.len()), (vec![0, 6], 1), "siete días con el de hoy");
+        c.hoy(7 * DIA);
+        assert_eq!((c.dias.iter().map(|d| d.dia).collect::<Vec<_>>(), c.robos.len()), (vec![6, 7], 0));
     }
 
     #[test]

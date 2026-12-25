@@ -411,6 +411,9 @@ impl Nucleo {
         let (a_bordo, oyentes) = (total(&c.contenido), oyentes_de_parada(c, plaza));
         let e = c.encargo.as_mut().expect("plaza_de_parada comprobó el encargo");
         (e.fase, e.fin_paso, e.inicio_paso) = (Fase::Descarga, fin_paso, fin_paso.map(|_| t));
+        for (&r, &n) in &entra {
+            sumar(&mut e.cuenta.hoy(t).entregado, r, n);
+        }
         self.tr.tocar(Clase::Caravana, id);
         self.tr.tocar(Clase::Asentamiento, plaza);
         let hecho = EventoComercio::CaravanaDescarga { caravana: id, plaza: id32(plaza), entra, tirado, a_bordo, carros, fin_paso: fin_paso.unwrap_or(0) };
@@ -534,6 +537,11 @@ impl Nucleo {
             }
             (comprar(&cr, &parada.recoger, &mut libro.ordenes, almacen, a_bordo, &mut bolsa, &contexto), trocado)
         };
+        if bolsa != oro_antes {
+            let hoy = encargo.as_mut()?.cuenta.hoy(t);
+            hoy.cobrado += (bolsa - oro_antes).max(0);
+            hoy.pagado += (oro_antes - bolsa).max(0);
+        }
         let reserva = &mut asentamientos.get_mut(&capital)?.economia.almacen;
         reserva.quitar(Recurso::Oro, oro_antes);
         reserva.agregar(Recurso::Oro, bolsa);

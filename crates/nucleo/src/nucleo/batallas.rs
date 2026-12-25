@@ -1584,7 +1584,7 @@ impl Nucleo {
         let heroes: Vec<u64> = [Lado::Atacante, Lado::Defensor].into_iter().flat_map(|l| self.participantes_del_lado(&b, l)).map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
         self.avance_de_heroes(t, &heroes, "batallas", 1);
         match b.ticket.contexto {
-            Contexto::CampamentoBandidos { .. } if res.ganador == Lado::Atacante => {
+            Contexto::CampamentoBandidos { campamento, .. } if res.ganador == Lado::Atacante => {
                 let mut atacantes: Vec<u64> = self.participantes_del_lado(&b, Lado::Atacante).iter().map(|q| q.heroe).collect();
                 for c in &b.bloqueo.ejercitos {
                     for h in self.estado.ejercitos.get(c).map(Self::participantes_de).unwrap_or_default() {
@@ -1593,7 +1593,7 @@ impl Nucleo {
                         }
                     }
                 }
-                self.avance_de_bandidos(t, &atacantes);
+                self.avance_de_bandidos(t, u64::from(campamento), &atacantes);
                 if let Some(f) = b.ticket.atacante.faccion {
                     self.avance(t, Dueno::Faccion(f), "bandidos", 1);
                 }

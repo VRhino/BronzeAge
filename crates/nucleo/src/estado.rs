@@ -104,7 +104,7 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 
 macro_rules! formato {
     () => {
-        "BAN101"
+        "BAN102"
     };
 }
 

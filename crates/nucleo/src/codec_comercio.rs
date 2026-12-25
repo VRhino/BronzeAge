@@ -3,7 +3,7 @@ use crate::codec_economia::{recurso_a_u8, recurso_de_u8};
 use crate::estado_comercio::{CausaPerdida, CaravanaPerdida, EstadoComercio, EstadoMercenarios, Llamada, RutaAcarreo, Trazado};
 use base::{Plan, Vertice};
 use comercio::caravana::{Animal, Caravana, Carro, Escuadra, EstadoCaravana, TipoCaravana, TipoCarro};
-use comercio::encargo::{Encargo, Fase, LineaDejar, LineaRecoger, Modo, Parada, ParadaEn, Punta};
+use comercio::encargo::{CuentaDeRuta, DiaDeRuta, Encargo, Fase, LineaDejar, LineaRecoger, Modo, Parada, ParadaEn, Punta, RoboEnRuta};
 use comercio::flujo::Cuenta;
 use comercio::mercenarios::{MercadoMercenario, StockCampamento};
 use comercio::orden_mercado::{EstadoOrden, LibroOrdenes, OrdenMercado, TipoOrden};
@@ -302,7 +302,7 @@ pub(crate) fn modo_de_u8(i: u8) -> Result<Modo, ErrorFormato> {
 }
 
 fn encargo_escribir(w: &mut Escritor, e: &Encargo) {
-    let Encargo { modo, destino, salir_en, en_origen, en_destino, vueltas, punta, fase, fin_paso, cancelado, inicio_paso, detener, llego_en, mas, tramo, trocado } = e;
+    let Encargo { modo, destino, salir_en, en_origen, en_destino, vueltas, punta, fase, fin_paso, cancelado, inicio_paso, detener, llego_en, mas, tramo, trocado, cuenta } = e;
     w.u8(modo_a_u8(*modo));
     w.u32(*destino);
     w.opt_i64(*salir_en);
@@ -330,6 +330,20 @@ fn encargo_escribir(w: &mut Escritor, e: &Encargo) {
     }
     w.u8(*tramo);
     carga_escribir(w, trocado);
+    w.u64(cuenta.dias.len() as u64);
+    for DiaDeRuta { dia, vueltas, entregado, cobrado, pagado } in &cuenta.dias {
+        w.i64(*dia);
+        w.u32(*vueltas);
+        carga_escribir(w, entregado);
+        w.i64(*cobrado);
+        w.i64(*pagado);
+    }
+    w.u64(cuenta.robos.len() as u64);
+    for RoboEnRuta { en, punto, carga } in &cuenta.robos {
+        w.i64(*en);
+        w.punto(*punto);
+        carga_escribir(w, carga);
+    }
 }
 
 pub(crate) fn parada_escribir(w: &mut Escritor, p: &Parada) {
@@ -373,7 +387,14 @@ fn encargo_leer(r: &mut Lector) -> Result<Encargo, ErrorFormato> {
         mas.push(ParadaEn { plaza: r.u32()?, parada: parada_leer(r)? });
     }
     let (tramo, trocado) = (r.u8()?, carga_leer(r)?);
-    Ok(Encargo { modo, destino, salir_en, en_origen, en_destino, vueltas, punta, fase, fin_paso, cancelado, inicio_paso, detener, llego_en, mas, tramo, trocado })
+    let mut cuenta = CuentaDeRuta::default();
+    for _ in 0..r.cuenta()? {
+        cuenta.dias.push(DiaDeRuta { dia: r.i64()?, vueltas: r.u32()?, entregado: carga_leer(r)?, cobrado: r.i64()?, pagado: r.i64()? });
+    }
+    for _ in 0..r.cuenta()? {
+        cuenta.robos.push(RoboEnRuta { en: r.i64()?, punto: r.punto()?, carga: carga_leer(r)? });
+    }
+    Ok(Encargo { modo, destino, salir_en, en_origen, en_destino, vueltas, punta, fase, fin_paso, cancelado, inicio_paso, detener, llego_en, mas, tramo, trocado, cuenta })
 }
 
 pub(crate) fn mas_escribir(w: &mut Escritor, mas: &[(u64, Parada)]) {
@@ -783,6 +804,10 @@ mod pruebas {
             mas: vec![ParadaEn { plaza: 9, parada: Parada { recoger: vec![linea_recoger(Recurso::Madera, 7_000, None)], ..Parada::default() } }],
             tramo: 1,
             trocado: [(asentamiento::Recurso::Madera, 7_000)].into_iter().collect(),
+            cuenta: CuentaDeRuta {
+                dias: vec![DiaDeRuta { dia: 20_000, vueltas: 3, entregado: Carga::from([(Recurso::Cobre, 9_000)]), cobrado: 5_000, pagado: 2_000 }],
+                robos: vec![RoboEnRuta { en: 88_000, punto: Punto::new(5, 6), carga: Carga::from([(Recurso::Estano, 4_000)]) }],
+            },
         }
     }
 

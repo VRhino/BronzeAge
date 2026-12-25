@@ -518,6 +518,7 @@ impl Nucleo {
         let c = &mut self.estado.comercio.flota[i];
         let origen = c.origen as u64;
         let mut p = asalto::aplicar_al_dueno(&cr, &flota, c, modalidad, carros).expect("los carros que se pierden existen");
+        c.apuntar_robo(t, &p.carga_perdida);
         if soltar_escolta || p.destruida {
             let cedidas = c.liberar_escolta();
             self.devolver_escolta(&cedidas);
@@ -588,7 +589,7 @@ impl Nucleo {
         self.avance_de_heroes(t, &participantes, "batallas", 1);
         if r.destruido {
             self.participacion_de_batalla(&[], &[], &participantes);
-            self.avance_de_bandidos(t, &participantes);
+            self.avance_de_bandidos(t, x, &participantes);
             if let Some(f) = self.estado.ejercitos.get(&id).and_then(|e| e.columna.faccion) {
                 self.avance(t, Dueno::Faccion(f), "bandidos", 1);
             }

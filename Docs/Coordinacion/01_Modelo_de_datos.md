@@ -44,7 +44,7 @@
 
 | Dominio | Mensajes (entities.proto) | Canon / Mechanics |
 |---|---|---|
-| **Encargos** | `TablonDeEncargos`, `EncargoDeTablon`, `AceptacionDeEncargo`, `BorradorDeEncargo`, `Encargo` (el de caravana) | `Participacion`; `Comercio_Caravanas` |
+| **Encargos** | `TablonDeEncargos`, `EncargoDeTablon`, `AceptacionDeEncargo`, `BorradorDeEncargo`, `Encargo` (el de caravana, con `DiaDeRuta` y `RoboEnRuta`, 2026-12-25) | `Participacion`; `Comercio_Caravanas` |
 | **Facción y política** | `Faccion`, `RelacionPolitica`, `Propuesta` (relación, anexión, fusión), `Titulo`, `Sigilo` | Doc 2; `Diplomacia_Facciones` |
 | **Asentamiento** | `Asentamiento` (población y mantenimiento como `Ritmo`), `Edificio`, `Recinto`, `CeldaMuro`, `Cargos`, `DecisionDeCiudad`, `RelevoPendiente`, `BaseDeNivel`, `AscensoEnCurso`, `Existencia`, `OrdenPublico`, `PlazaTomada`, `LevantamientoConvocado` | Doc 1.2-1.3, 4; `Economia_Construccion`, `Murallas`, `Trazado_Urbano`, `Orden_Publico` |
 | **Guerra logística** | `Pueblo`, `Avanzada`, `ObraDeMapa`, `Incidente` | Doc 4.2.2, 5.17; `Economia_Construccion` §14; `Orden_Publico` §8 |
