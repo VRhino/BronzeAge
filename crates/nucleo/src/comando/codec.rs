@@ -3,6 +3,7 @@ use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{cargo_a_u8, cargo_de_u8, recurso_a_u8, recurso_de_u8, tipo_a_u8, tipo_de_u8};
 use crate::codec_comercio::{animal_a_u8, animal_de_u8, mas_escribir, mas_leer, modo_a_u8, modo_de_u8, parada_escribir, parada_leer, tipo_carro_a_u8, tipo_carro_de_u8};
 use crate::codec_batallas::{asignacion_escribir, asignacion_leer, resultado_escribir, resultado_leer, salida_escribir, salida_leer, tokens_escribir, tokens_leer};
+use crate::codec_cercos::arma_de_u8;
 use crate::codec_columna::{politica_a_u8, politica_de_u8};
 use crate::codec_contratos;
 use crate::codec_encargos::{escribir_dueno_de_encargo, escribir_objetivo_de_encargo, escribir_paga, leer_dueno_de_encargo, leer_objetivo_de_encargo, leer_paga};
@@ -1047,6 +1048,13 @@ impl Peticion {
                 w.u8(103);
                 w.u64(*heroe);
                 w.u64(*cerco);
+            }
+            Comando::ArmarEnCerco { heroe, cerco, arma } => {
+                w.u8(EXTENDIDO);
+                w.u8(104);
+                w.u64(*heroe);
+                w.u64(*cerco);
+                w.u8(*arma as u8);
             }
             Comando::FijarHoraDeAsalto { heroe, faccion, hora } => {
                 w.u8(EXTENDIDO);
@@ -2226,6 +2234,7 @@ impl Peticion {
                 101 => Comando::AbrirAsalto { heroe: r.u64()?, asentamiento: r.u64()? },
                 102 => Comando::AjustarHora { desfase: r.i64()? },
                 103 => Comando::AmpliarAlmacenDeCerco { heroe: r.u64()?, cerco: r.u64()? },
+                104 => Comando::ArmarEnCerco { heroe: r.u64()?, cerco: r.u64()?, arma: arma_de_u8(r.u8()?)? },
                 130 => Comando::ComerciarACambio { ejercito: r.u64()?, venta: r.u64()?, compra: r.u64()?, cantidad: r.i64()? },
                 190 => Comando::AscenderRecluta { heroe: r.u64()?, faccion: r.u32()?, recluta: r.u64()? },
                 191 => Comando::ExpulsarDeFaccion { heroe: r.u64()?, faccion: r.u32()?, expulsado: r.u64()? },

@@ -9,6 +9,7 @@ use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::pueblos::Cultivo;
 use asentamiento::{Cargo, Recurso, Tipo};
 use base::{Mil, Punto};
+use combate::cerco::Arma;
 use combate::resolucion::Lado;
 use comercio::caravana::{Animal, TipoCarro};
 use comercio::encargo::{LineaDejar, LineaRecoger, Modo, Parada};
@@ -712,6 +713,15 @@ impl Ctx<'_> {
                 hora: u8::try_from(o.hora).map_or_else(|_| self.forma(format!("hora fuera de rango: {}", o.hora)), Ok)?,
             },
             Cuerpo::AmpliarAlmacenDeCerco(o) => Comando::AmpliarAlmacenDeCerco { heroe: self.heroe(&o.heroe_id)?, cerco: self.cerco(&o.cerco_id)? },
+            Cuerpo::ArmarEnCerco(o) => {
+                let arma = match o.arma() {
+                    pb::ArmaDeAsedio::ArmaEscalas => Arma::Escalas,
+                    pb::ArmaDeAsedio::ArmaAriete => Arma::Ariete,
+                    pb::ArmaDeAsedio::ArmaTorre => Arma::Torre,
+                    pb::ArmaDeAsedio::ArmaNoEspecificada => return self.forma("falta qué arma se arma"),
+                };
+                Comando::ArmarEnCerco { heroe: self.heroe(&o.heroe_id)?, cerco: self.cerco(&o.cerco_id)?, arma }
+            }
             Cuerpo::ElegirFinDeCerco(o) => {
                 let fin = match o.fin() {
                     pb::FinDeAsalto::FinQuedarsela => FinDeAsalto::Quedarsela,

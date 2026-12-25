@@ -2255,7 +2255,7 @@ fn con_un_cerco_puesto_la_plaza_no_manda_carros() {
     let (mut cercada, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
         let posicion = s.asentamientos[&plaza].posicion;
         s.asentamientos.get_mut(&plaza).unwrap().economia.pueblos[0].almacen.poner(Cobre, 1_000_000);
-        let cerco = nucleo::Cerco { id: 9_000_001, plaza, atacante: 2, defensor: 1, lider: 0, posicion, plantado_en: ahora, desde: ahora, hora: 21, primera_hora: ahora + 48 * HORA, pagado: Default::default(), dotacion: (0, 0), almacen: Default::default(), ampliaciones: 0, sin_viveres_desde: None, ultima_salida_ganada: None, cita: None, batalla: None, eleccion: None, reconquista: false };
+        let cerco = nucleo::Cerco { id: 9_000_001, plaza, atacante: 2, defensor: 1, lider: 0, posicion, plantado_en: ahora, desde: ahora, hora: 21, primera_hora: ahora + 48 * HORA, pagado: Default::default(), dotacion: (0, 0), almacen: Default::default(), ampliaciones: 0, sin_viveres_desde: None, ultima_salida_ganada: None, cita: None, batalla: None, eleccion: None, reconquista: false, armas: [0; 3], armando: None };
         s.cercos.cercos.insert(cerco.id, cerco);
     });
     let v = cercada.version();

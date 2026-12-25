@@ -38,6 +38,7 @@ referencias antiguas (§34, §39…) sigan valiendo.
 | — | TERRITORIO | Bosque, metales aislados, cobertura de metales y Facciones sin plaza | batch; la cobertura y las Facciones sin plaza, **Fase 7** |
 | 56 | ECONOMÍA | Arranque rápido de la plaza (Vivienda 10, Granja 5 y Leñera 2 minutos) y gate del nivel 2 con Granja a nivel 2 (2026-10-28): el nivel 2 llega a los 3,6 días de mediana en vez de 5,2 y los 200 pesants a los 0,36 días; decidir si es el ritmo buscado (`Economia_Construccion.md` §11.1) | `batch poblacion` |
 | 98 | GUERRA | Arrasar, reconquista, −2 de reputación y tablón del cerco | prueba del cerco |
+| — | GUERRA | Armas de asedio: madera, minutos y topes | prueba del cerco |
 | 99 | MUNDO | Tierra por nivel, empuje y visión | batch / playtest |
 | 101 | ASENTAMIENTO | Plazos de relevo, abandono y ruina | playtest |
 | 103 | SOCIAL | Encargos: paga, cupos y topes | playtest |
@@ -206,6 +207,10 @@ Sistema 1 de la fase 6 (mundo y territorio) implementado; el informe de batch es
 ## 98. Arrasar, reconquista y tablón del cerco: cifras
 
 Las cifras de arrasar (niveles que baja, descanso de 7 días, reparación ×0,5), de la reconquista (7 días, ×0,5), el −2 de reputación por atacar sin guerra y los puntos y cantidades del tablón del cerco (`CERCO`, `ENCARGOS.cerco`) son placeholder. Mirar en la prueba los cercos amañados (una Facción amiga que arrasa da 7 días de descanso contra todos; cuesta uno o dos niveles) y, si los fuertes borran a los nuevos, alargar la protección.
+
+## Armas de asedio: cifras
+
+La madera, los minutos y los topes de `CERCO.armas` son para empezar (`Mechanics/Cerco.md` §3.12). Mirar cuánta madera llega de verdad a un campamento en los dos días de aviso y si compensa la torre frente a las escalas, que no tienen tope.
 
 ## 99. Fronteras y visión: cifras
 

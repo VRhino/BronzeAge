@@ -140,7 +140,7 @@ mod pruebas {
         Reparto { donde: Donde::Dentro, ..rep(contexto) }
     }
 
-    const ASEDIO: Contexto = Contexto::Asedio { asentamiento: 1, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false };
+    const ASEDIO: Contexto = Contexto::Asedio { asentamiento: 1, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false, armas: [0; 3] };
 
     #[test]
     fn la_batalla_campal_no_admite_a_nadie_de_fuera() {

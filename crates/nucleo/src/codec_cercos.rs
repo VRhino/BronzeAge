@@ -1,12 +1,13 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{recurso_a_u8, recurso_de_u8};
 use crate::estado_cercos::{Brecha, Cerco, Cita, Descanso, Eleccion, EstadoCercos, HoraDeAsalto, PlazaCercada, Reconquista};
+use combate::cerco::Arma;
 
 pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCercos) {
     let EstadoCercos { cercos, plazas, vetos, horas, dias_cerrados } = c;
     w.u64(cercos.len() as u64);
     for x in cercos.values() {
-        let Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, ampliaciones, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion, reconquista } = x;
+        let Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, ampliaciones, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion, reconquista, armas, armando } = x;
         [id, plaza].iter().for_each(|&&v| w.u64(v));
         w.u32(*atacante);
         w.u32(*defensor);
@@ -50,6 +51,12 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCercos) {
             }
         }
         w.bool(*reconquista);
+        armas.iter().for_each(|&n| w.u32(n));
+        w.bool(armando.is_some());
+        if let Some((arma, lista_en)) = *armando {
+            w.u8(arma as u8);
+            w.i64(lista_en);
+        }
     }
     w.u64(plazas.len() as u64);
     for (&plaza, p) in plazas {
@@ -98,6 +105,10 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCercos) {
     }
 }
 
+pub(crate) fn arma_de_u8(n: u8) -> Result<Arma, ErrorFormato> {
+    Arma::TODAS.get(usize::from(n)).copied().ok_or(ErrorFormato("arma de asedio desconocida"))
+}
+
 pub(crate) fn leer(r: &mut Lector) -> Result<EstadoCercos, ErrorFormato> {
     let mut c = EstadoCercos::default();
     for _ in 0..r.cuenta()? {
@@ -125,7 +136,9 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoCercos, ErrorFormato> {
         } else {
             None
         };
-        c.cercos.insert(id, Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, ampliaciones, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion, reconquista: r.bool()? });
+        let (reconquista, armas) = (r.bool()?, [r.u32()?, r.u32()?, r.u32()?]);
+        let armando = if r.bool()? { Some((arma_de_u8(r.u8()?)?, r.i64()?)) } else { None };
+        c.cercos.insert(id, Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, ampliaciones, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion, reconquista, armas, armando });
     }
     for _ in 0..r.cuenta()? {
         let plaza = r.u64()?;

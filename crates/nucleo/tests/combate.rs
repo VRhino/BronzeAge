@@ -2394,7 +2394,7 @@ fn con_un_cerco_puesto_se_atacan_las_caravanas_y_columnas_de_la_sitiadora() {
     e.n.avanzar_hasta(t0);
     let (posicion, ahora) = (e.pos(c), e.n.ahora());
     let (cercada, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
-        let cerco = nucleo::Cerco { id: 9_000_001, plaza: c, atacante: 1, defensor: 2, lider: 0, posicion, plantado_en: ahora, desde: ahora, hora: 21, primera_hora: ahora + 48 * HORA, pagado: Default::default(), dotacion: (0, 0), almacen: Default::default(), ampliaciones: 0, sin_viveres_desde: None, ultima_salida_ganada: None, cita: None, batalla: None, eleccion: None, reconquista: false };
+        let cerco = nucleo::Cerco { id: 9_000_001, plaza: c, atacante: 1, defensor: 2, lider: 0, posicion, plantado_en: ahora, desde: ahora, hora: 21, primera_hora: ahora + 48 * HORA, pagado: Default::default(), dotacion: (0, 0), almacen: Default::default(), ampliaciones: 0, sin_viveres_desde: None, ultima_salida_ganada: None, cita: None, batalla: None, eleccion: None, reconquista: false, armas: [0; 3], armando: None };
         s.cercos.cercos.insert(cerco.id, cerco);
     });
     e.n = cercada;

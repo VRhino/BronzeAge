@@ -4,7 +4,7 @@ use crate::resultado::{Razon, ResultadoEscuadra, ResultadoHeroe};
 use base::MS_POR_MINUTO;
 
 const MIN: i64 = MS_POR_MINUTO;
-const ASEDIO: Contexto = Contexto::Asedio { asentamiento: 9, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false };
+const ASEDIO: Contexto = Contexto::Asedio { asentamiento: 9, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false, armas: [0; 3] };
 const SAQUEO: Contexto = Contexto::SaqueoCaravana { campamento: 3, nivel: 2, caravanas: Vec::new(), punto: Punto { x: 0, y: 0 }, modalidad: Modalidad::Disputa };
 const INTENTO: Contexto = Contexto::IntentoOcupacion { estructura: EstructuraOcupable::Atalaya(4), nivel: 1, nivel_plaza: 3, gravedad: 2, punto: Punto { x: 0, y: 0 } };
 const RECUPERAR: Contexto = Contexto::ContraRebeldes { estructura: EstructuraOcupable::Atalaya(4), nivel: 1, nivel_plaza: 3, gravedad: 2, punto: Punto { x: 0, y: 0 }, recuperacion: true };
@@ -75,7 +75,7 @@ fn resultado(b: &Batalla) -> Resultado {
 
 #[test]
 fn la_bandera_del_tesoro_es_el_objetivo_tesoro_capturado_por_el_atacante() {
-    let b = en_curso(Contexto::Asedio { asentamiento: 3, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false });
+    let b = en_curso(Contexto::Asedio { asentamiento: 3, cerco: 0, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false, armas: [0; 3] });
     let con = |objetivos: Vec<(String, Option<Lado>)>| Resultado { objetivos, ..resultado(&b) }.bandera_del_tesoro();
     assert!(!con(vec![("bandera".into(), Some(Lado::Atacante))]), "la bandera final no es la del Tesoro");
     assert!(con(vec![("bandera".into(), Some(Lado::Defensor)), ("tesoro".into(), Some(Lado::Atacante))]));
@@ -85,7 +85,7 @@ fn la_bandera_del_tesoro_es_el_objetivo_tesoro_capturado_por_el_atacante() {
 #[test]
 fn el_asalto_dura_45_minutos_con_muralla_o_por_fases_y_la_salida_contra_el_campamento_es_de_asedio() {
     let r = r();
-    let asalto = |fase, con_muralla| Contexto::Asedio { asentamiento: 1, cerco: 1, fase, con_muralla, puerta_abierta: false };
+    let asalto = |fase, con_muralla| Contexto::Asedio { asentamiento: 1, cerco: 1, fase, con_muralla, puerta_abierta: false, armas: [0; 3] };
     assert_eq!(asalto(FaseDeAsalto::Unica, false).duracion(r), 30 * MIN);
     for c in [asalto(FaseDeAsalto::Unica, true), asalto(FaseDeAsalto::Murallas, false), asalto(FaseDeAsalto::Interior, false)] {
         assert_eq!((c.capacidad(r), c.duracion(r)), (15, 45 * MIN), "{c:?}");

@@ -42,6 +42,7 @@ fn cercado(e: &mut Esc) -> u64 {
         c.almacen.insert(Recurso::Trigo, 12_000);
         c.dotacion = (85, 1);
         c.sin_viveres_desde = Some(5);
+        (c.armas, c.armando) = ([5, 1, 2], Some((combate::cerco::Arma::Torre, 7)));
     })
 }
 
@@ -55,9 +56,11 @@ fn el_almacen_el_consumo_y_la_guarnicion_solo_los_ve_el_atacante_y_quien_esta_de
     assert_eq!(c.almacen.unwrap().por_id.values().copied().collect::<Vec<_>>(), [12_000]);
     assert!(c.consumo_por_minuto > 0);
     assert_eq!(c.sin_viveres_desde_ms, Some(5));
+    assert_eq!((c.armas, c.armando), (Some(pb::ArmasDeAsedio { escalas: 5, arietes: 1, torres: 2 }), Some(pb::ArmaEnObra { arma: pb::ArmaDeAsedio::ArmaTorre as i32, lista_en_ms: 7 })));
     for h in [defensor, ajeno] {
         let c = como(&e, h, id);
         assert_eq!((c.almacen, c.consumo_por_minuto, c.sin_viveres_desde_ms, c.guarnicion_ids.len()), (None, 0, None, 0));
+        assert_eq!((c.armas, c.armando), (None, None));
         assert_eq!((c.faccion_atacante_id.as_str(), c.hora), ("f-1", 21), "lo demás es público");
     }
     e.n.estado.militar.heroes.get_mut(&ajeno).unwrap().heroe.presencia.ubicacion = Ubicacion::Cerco(id);

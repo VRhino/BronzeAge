@@ -5,12 +5,14 @@ El cerco es la única forma de asediar una ciudad, para conquistarla, arrasarla 
 Las cifras salen del bloque `CERCO` (§6) y aquí se citan por su nombre.
 
 > **Implementado en Rust (2026-12-24, rediseño del 23-12).** Arrasar (§3.8), reconquista y turno sin tope (§3.4) y el tablón del cerco de los dos bandos (§3.11).
+>
+> **Implementado en Rust (2026-12-25).** Armas de asedio (§3.12).
 
 ## 1. Alcance y fuentes
 
 - **Reglas puras:** `crates/combate/src/cerco.rs` (cifras, hora local, peso, turno, descanso, horario de Madrid).
-- **Estado:** `crates/nucleo/src/estado_cercos.rs` (foto `BAN96`).
-- **Núcleo:** `crates/nucleo/src/nucleo/cerco.rs` y `cerco/{plantar,campamento,turno,asalto,brechas,salidas,finales}.rs`; el tablón del cerco, en `crates/nucleo/src/nucleo/{tablon,tablon_cerco}.rs` (§3.11).
+- **Estado:** `crates/nucleo/src/estado_cercos.rs` (foto `BAN101`).
+- **Núcleo:** `crates/nucleo/src/nucleo/cerco.rs` y `cerco/{plantar,campamento,armas,turno,asalto,brechas,salidas,finales}.rs`; el tablón del cerco, en `crates/nucleo/src/nucleo/{tablon,tablon_cerco}.rs` (§3.11).
 - **Fuera de esa carpeta:** `batallas.rs` (ticket, unirse, fin de batalla, bloqueos), `combates.rs` (números), `dentro.rs` (entrar y salir), `murallas.rs`, `levantamiento.rs`, `rebeldes.rs`, `pueblos.rs`, `columnas.rs`, `traslado.rs`, `proyeccion/`.
 - Cómo se resuelve el choque: [`Combate.md`](Combate.md) §6 y [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md).
 
@@ -20,7 +22,7 @@ Las cifras salen del bloque `CERCO` (§6) y aquí se citan por su nombre.
 
 | Campo | Qué guarda |
 |---|---|
-| `cercos` | Cada `Cerco`: plaza, atacante, defensor, líder que lo plantó, posición del campamento, `plantado_en`, `hora`, `primera_hora`, lo pagado, si es de `reconquista`, la `dotacion` (soldados y héroes al plantar), almacén y sus `ampliaciones`, `sin_viveres_desde`, última salida ganada, cita, batalla, elección |
+| `cercos` | Cada `Cerco`: plaza, atacante, defensor, líder que lo plantó, posición del campamento, `plantado_en`, `hora`, `primera_hora`, lo pagado, si es de `reconquista`, la `dotacion` (soldados y héroes al plantar), almacén y sus `ampliaciones`, `armas` de cada clase y la que se está `armando`, `sin_viveres_desde`, última salida ganada, cita, batalla, elección |
 | `plazas` | Brechas abiertas, descanso, `arrasada_hasta` y `reconquista` (Facción y hasta cuándo) de una ciudad |
 | `vetos` | `(facción, plaza)` → no puede cercarla hasta |
 | `horas` | Hora de asalto de cada Facción y su cambio pendiente |
@@ -28,7 +30,7 @@ Las cifras salen del bloque `CERCO` (§6) y aquí se citan por su nombre.
 
 El campamento es un lugar: `Ubicacion::Cerco`, `Contenedor::Cerco`, id `cerco-N`. `Estado.desfase_local` pasa del tiempo de mundo a la hora de Madrid.
 
-Todo lo mueve el paso de minuto de la plaza (`sincronizar_cercos`), sin citas propias en la cola: reconciliar, alimentar, brechas, cerrar el turno, abrir asaltos y cerrar elecciones, en ese orden.
+Todo lo mueve el paso de minuto de la plaza (`sincronizar_cercos`), sin citas propias en la cola: reconciliar, alimentar, brechas, armas, cerrar el turno, abrir asaltos y cerrar elecciones, en ese orden.
 
 ## 3. Algoritmos
 
@@ -62,7 +64,7 @@ Plantar es la declaración de guerra: sin guerra, se rechaza con `guerra.confirm
 - **Guarnecer y retirar** (`GuarnecerCerco`, `RetirarDeCerco`): desde dentro o a la puerta. Retirar respeta el Liderazgo. Quien cambia a una Facción que el campamento no admite recupera su guarnición en su campamento base.
 - **Desconectarse** dentro es salir del mundo, como en el mapa (decisión del autor, 2026-12-23: quien está desconectado no está en el mundo, ni dentro ni fuera del campamento). Se va con su columna y con los de su Séquito que estén en el campamento y no combatan; no come, no ataca, no defiende y nadie puede atacarle. La guarnición que dejó se queda. Al volver aparece en el sitio del campamento: si sigue en pie y le admite, dentro (`volver_al_campamento`); si no, en el mapa ([`Presencia_Y_Convocatoria.md`](Presencia_Y_Convocatoria.md) §7).
 - **El almacén tiene tope** (decisión del autor, 2026-12-23): de cada recurso cabe hasta `almacenInicial` al plantar. El tope es por recurso: llenarlo de trigo no quita sitio a la madera.
-- **Ampliar** (`AmpliarAlmacenDeCerco`): el Rey, un General o el Líder que lo plantó, dentro o a la puerta. Cada ampliación sube el tope al siguiente de `almacenAmpliaciones`, vale al momento y se paga con la madera y la piedra que guarda el campamento. No se devuelve al levantarlo. También se puede con el asalto en curso.
+- **Ampliar** (`AmpliarAlmacenDeCerco`): el Rey, un General o el Líder que lo plantó, dentro o a la puerta. Cada ampliación sube el tope al siguiente de `almacenAmpliaciones`, vale al momento y se paga con la madera y la piedra que guarda el campamento. No se devuelve al levantarlo. Con una batalla en curso, `batalla.bloqueado`.
 - **Depositar** (`DepositarEnCerco`): cualquier recurso de los carros, hasta el tope (el sitio libre se cuenta en unidades enteras). Lo que no cabe se queda en el carro; si no cabe nada, `cerco.almacen_lleno`. **Repostar** (`RepostarEnCerco`): el Líder llena sus víveres con trigo del almacén.
 
 **La comida** (`alimentar_cercos`):
@@ -143,7 +145,7 @@ Una brecha resta sus celdas a la muralla con números (`multiplicador_de_plaza`)
 
 - Defienden la guarnición del campamento y quien esté dentro.
 - Con servidores y alguien que defienda: batalla `Contexto::Cerco`, como la de una avanzada, sin convocatoria. Si no, números al momento, sin muralla.
-- Si gana: se lleva hasta `fraccionSalidaViveres` del trigo, lo que quepa en sus carros, y no hay brecha ni otra salida en `salidaCadaMinutos`. El campamento sigue en pie. La chatarra es suya.
+- Si gana: se lleva hasta `fraccionSalidaViveres` del trigo, lo que quepa en sus carros, destruye un arma de asedio (§3.12) y no hay brecha ni otra salida en `salidaCadaMinutos`. El campamento sigue en pie. La chatarra es suya.
 - Si pierde: la chatarra va al almacén del campamento, hasta su tope; la que no cabe se pierde. Hecho en los dos casos: `cerco.salida`.
 
 **Con un cerco puesto:**
@@ -208,13 +210,39 @@ Para probar en vivo y en las pruebas. Planta sin prestigio, coste ni veto, mete 
 
 El cerco tiene tablón desde que se planta, con dos clasificaciones: la del campamento (`Cerco.clasificacion`, la ven la Facción atacante y quien está dentro) y la de la ciudad cercada (`Cerco.clasificacion_defensora`, solo la Facción defensora). Las acciones que ayudan (abastecer, materiales, y en la salida y el asalto los dos bandos; escolta y cortar convoyes solo el atacante) suman en el momento, sin aceptarlas, y dan Participación en la plaza de residencia. El Rey, un General o quien plantó cuelgan hasta `delMando` encargos, que pagan solo Participación. Al acabar, `cerco.acabado` lleva los tres primeros atacantes (`primeros`), que van a la crónica; si la ciudad cambia de defensor, la clasificación defensora empieza de cero. Tareas, puntos, cifras (`ENCARGOS.cerco`) y pruebas, en [`Participacion.md`](Participacion.md) §6. Cada suma emite `cerco.ayuda`.
 
+### 3.12 Las armas de asedio
+
+El asalto lleva las escalas, arietes y torres que el atacante haya armado en su campamento con madera llevada hasta allí (decisión del autor, 2026-12-24; `cerco/armas.rs`). No salen de la Carpintería ni viajan: solo hace falta la tecnología. La madera se trae en los carros, como cualquier otro recurso (`DepositarEnCerco`).
+
+`armas` (§6) da, de cada una, su `madera`, los `minutos` de obra, la `tecnologia` que ha de tener la Facción atacante, el nivel de muralla desde el que sirve (`murallaMinima`) y cuántas caben a la vez en un asedio (`tope`; sin él, las que se quieran). Unas `escalas` son un juego de cuatro.
+
+**Armar** (`ArmarEnCerco`): lo ordena quien puede ampliar el almacén, dentro o a la puerta.
+
+- Se arma **una cada vez**. La madera sale del almacén al empezar y no se devuelve.
+- El arma sirve si algún recinto en pie de la ciudad es de `murallaMinima` o más. Sin muralla no se arma nada y contra una empalizada, solo arietes.
+- El `tope` cuenta las armadas y la que se arma. Una destruida deja su hueco.
+- Al acabar la obra (`mirar_armas`) queda armada y se avisa al atacante (`cerco.arma_lista`).
+- En una ciudad de nivel 5, tras ganar las Murallas ya no se arma (`cerco.en_asalto`).
+
+**En el asalto:**
+
+- El ticket lleva las que están armadas al abrirse la convocatoria (`ContextoAsedio.armas`), y en ese momento salen del campamento: se gastan, se usen o no. La que se está armando no va.
+- En una ciudad de nivel 5 van a la fase de Murallas; la de Interior va sin ninguna.
+- Con números no cambian nada (decisión del autor, 2026-10-19).
+
+**Se pierden:** una salida ganada destruye la que se está armando o, si no hay, la que más madera cuesta de las armadas (`cerco.salida` lleva `armaPerdida`). Al levantarse el cerco se pierden todas.
+
+El campamento pide en el tablón la madera del arma más cara que aún puede armar, si es más que la de una brecha o la próxima ampliación (`madera_de_la_mejor_arma`): traerla suma en «Materiales» (§3.11).
+
+Fuertes, ciudadelas, retomas y levantamientos no tienen campamento de cerco: su ticket no lleva armas.
+
 ## 4. Qué ve cada uno
 
 - **El tablón**: clasificación, encargos del mando y lo que falta en el campamento (atacante y quien está dentro); clasificación defensora y lo que falta en la ciudad (defensora).
 - **La reconquista** (`reconquista_faccion_id`, `reconquista_hasta_ms`), `arrasada_hasta_ms` y `Cerco.reconquista` se ven en la ciudad y en el cerco.
 - **Las dos Facciones** reciben el cerco. En la vista, también quien ve el campamento o la ciudad.
 - **Público:** atacante, defensor, líder, posición, hora, `primera_hora`, cita, peso, peso de turno, lazo roto, elección, salidas vetadas y batalla.
-- **Solo la Facción atacante y quien está dentro:** almacén, sus ampliaciones, consumo, `sin_viveres_desde`, guarnición y, con la elección abierta, lo que daría cada final.
+- **Solo la Facción atacante y quien está dentro:** almacén, sus ampliaciones, las armas de asedio y la que se arma, consumo, `sin_viveres_desde`, guarnición y, con la elección abierta, lo que daría cada final.
 - La ciudad muestra brechas y descanso a quien la ve. La hora de asalto y su cambio pendiente van en la Facción y en el directorio.
 - La crónica cuenta a las dos Facciones: plantado, turno cerrado, asalto convocado, asalto aplazado, brecha abierta, elección y acabado.
 - El peso, el peso de turno y el lazo roto se rehacen al tocarse el cerco, no con el paso del tiempo (`shortcut:` en `proyeccion/propios.rs`).
@@ -229,15 +257,19 @@ El cerco tiene tablón desde que se planta, con dos clasificaciones: la del camp
 | `cerco.sin_prestigio` | Menos de `prestigioMinimo` |
 | `cerco.ya_la_cercas` | La Facción ya tiene un cerco allí |
 | `cerco.derrota_reciente` | Veto vigente |
-| `cerco.solo_rey_o_general` | Plantar, levantar o ampliar el almacén sin mando |
-| `cerco.sin_materiales` | No llega para plantar, para ampliar el almacén o para cerrar una brecha |
+| `cerco.solo_rey_o_general` | Plantar, levantar, ampliar el almacén o armar sin mando |
+| `cerco.sin_materiales` | No llega para plantar, para ampliar el almacén, para armar o para cerrar una brecha |
 | `cerco.faccion_ajena` | El campamento no admite a un héroe |
 | `cerco.fuera_de_la_puerta` | Ni dentro ni a la puerta |
 | `cerco.no_estas_dentro` | Salir o retirar lo que no está dentro; unirse al asalto desde fuera del campamento |
 | `cerco.nada_que_depositar` | La columna no lleva ese recurso |
 | `cerco.almacen_lleno` | No cabe ni una unidad más de ese recurso |
 | `cerco.almacen_al_maximo` | No quedan ampliaciones |
-| `cerco.en_asalto` | Levantar o atacar el campamento en pleno asalto o elección |
+| `cerco.sin_tecnologia` | La Facción atacante no tiene la tecnología del arma |
+| `cerco.arma_no_sirve` | La ciudad no tiene una muralla contra la que sirva |
+| `cerco.armas_al_maximo` | Ya están todas las que admite el `tope` |
+| `cerco.ya_se_arma` | El campamento está armando otra |
+| `cerco.en_asalto` | Levantar o atacar el campamento en pleno asalto o elección; armar tras ganar las Murallas |
 | `cerco.asalto_inminente` | Salida, retoma o sofocar con el asalto encima |
 | `cerco.salida_reciente` | Ya se le ganó una salida |
 | `cerco.recien_llegado` | Cambió de Facción después de plantarse |
@@ -256,7 +288,7 @@ Además usa `guerra.confirmar`, `combate.plaza_propia`, `combate.plaza_protegida
 
 ## 6. Parámetros
 
-Las cifras las aprobó el autor el 2026-12-22 (las del almacén, el 2026-12-23) y están por calibrar.
+Las cifras las aprobó el autor el 2026-12-22 (las del almacén, el 2026-12-23; las de las armas, el 2026-12-24) y están por calibrar.
 
 <!-- parametros:CERCO -->
 ```json
@@ -306,7 +338,12 @@ Las cifras las aprobó el autor el 2026-12-22 (las del almacén, el 2026-12-23) 
     { "tope": 3000, "madera": 300, "piedra": 150 },
     { "tope": 4500, "madera": 600, "piedra": 300 },
     { "tope": 6000, "madera": 900, "piedra": 450 }
-  ]
+  ],
+  "armas": {
+    "escalas": { "madera": 100, "minutos": 15, "tecnologia": "carpinteria_militar", "murallaMinima": 2 },
+    "ariete": { "madera": 400, "minutos": 60, "tecnologia": "carpinteria_militar", "murallaMinima": 1, "tope": 2 },
+    "torre": { "madera": 1200, "minutos": 240, "tecnologia": "trabajos_asedio", "murallaMinima": 2, "tope": 4 }
+  }
 }
 ```
 <!-- /parametros -->
@@ -319,7 +356,7 @@ Entrar y salir usan además `jugador.entra_en_cerco`, `ejercito.entra_en_cerco` 
 ```json
 [
   "cerco.plantado", "cerco.acabado", "jugador.entra_en_cerco", "ejercito.entra_en_cerco", "jugador.sale_de_cerco",
-  "cerco.sin_viveres", "cerco.turno_cerrado", "cerco.hora_cambiada", "cerco.asalto_convocado", "cerco.asalto_aplazado", "cerco.fase_ganada",
+  "cerco.sin_viveres", "cerco.arma_lista", "cerco.turno_cerrado", "cerco.hora_cambiada", "cerco.asalto_convocado", "cerco.asalto_aplazado", "cerco.fase_ganada",
   "cerco.brecha_abierta", "cerco.brecha_en_obra", "cerco.brecha_cerrada", "cerco.salida", "cerco.ayuda",
   "cerco.eleccion", "cerco.arrasada", "cerco.vasallaje", "cerco.cambia_de_defensor"
 ]
@@ -340,6 +377,7 @@ Pruebas en `crates/nucleo/src/nucleo/cerco/pruebas*.rs`.
 | Almacén: tope, ampliaciones y quién las manda | `el_almacen_del_campamento_tiene_tope_y_se_amplia_con_la_madera_y_la_piedra_que_guarda`, `levantar_y_ampliar_son_del_rey_un_general_o_quien_lo_planto` |
 | Turno, un asalto al día, descanso | `el_turno_se_cierra_24_horas_antes_y_lo_gana_el_de_mas_peso`, `un_asalto_al_dia_por_faccion_aunque_le_cerquen_dos_ciudades`, `el_descanso_frena_a_quien_pesa_igual_pero_no_a_quien_pesa_mas_y_esperar_no_lo_salta`, `con_el_triple_de_peso_enfrente_nueve_dias_de_espera_se_llevan_el_turno`, `arrasada_nadie_la_asalta_durante_7_dias_tampoco_quien_pesa_mas_ni_quien_reconquista`, `el_descanso_es_por_ciudad_la_otra_de_la_misma_faccion_se_puede_asaltar`, `jugado_de_verdad_pide_cinco_heroes_y_diez_minutos_de_batalla`, `con_numeros_el_descanso_pide_cinco_heroes` |
 | Hora de reloj | `al_cambiar_la_hora_de_verano_los_asaltos_conservan_la_hora_de_reloj`, `con_el_servidor_parado_a_la_hora_del_asalto_pasa_al_siguiente_dia_libre`, `al_ajustar_la_hora_el_nivel_5_sin_jugar_reserva_tambien_su_segundo_dia`, `cambiar_la_hora_de_asalto_no_mueve_un_cerco_ya_plantado`, `si_otra_batalla_tiene_la_ciudad_a_la_hora_el_asalto_pasa_al_siguiente_dia_libre` |
+| Armas de asedio | `armar_pide_mando_tecnologia_muralla_que_la_admita_madera_y_sitio`, `el_arma_se_paga_al_empezar_tarda_lo_suyo_y_solo_la_armada_va_al_asalto_y_se_gasta`, `una_salida_ganada_destruye_la_que_se_arma_o_la_de_mas_madera_y_deja_su_hueco`, `el_campamento_pide_la_madera_del_arma_mas_cara_que_aun_puede_armar` |
 | Asalto | `solo_quien_esta_en_el_campamento_ataca`, `nadie_en_el_campamento_a_la_hora_es_no_presentado`, `si_ningun_servidor_la_coge_se_resuelve_con_numeros_al_vencer`, `el_nivel_5_se_juega_en_dos_dias_y_solo_la_segunda_decide`, `perder_las_murallas_no_lleva_al_interior`, `con_numeros_quien_cambio_de_faccion_no_pelea_en_ningun_bando` |
 | Mercenarios | `crates/nucleo/tests/mercenarios_cerco.rs` |
 | Brechas y salidas | `sin_hacer_nada_llegan_varias_brechas_reparando_solo_la_ultima_y_ganando_salidas_ninguna`, `diez_cercos_abren_una_sola_brecha_al_dia_y_la_abre_el_primero_que_puede`, `una_salida_ganada_se_lleva_el_treinta_por_ciento_y_no_se_repite_en_un_dia`, `la_brecha_no_exige_trigo_en_el_almacen_solo_no_estar_sin_viveres`, `en_una_salida_defiende_el_campamento_quien_este_dentro` |

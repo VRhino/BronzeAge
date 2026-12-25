@@ -252,6 +252,7 @@ impl Comando {
             | Comando::RetirarDeCerco { .. }
             | Comando::RepostarEnCerco { .. }
             | Comando::AmpliarAlmacenDeCerco { .. }
+            | Comando::ArmarEnCerco { .. }
             | Comando::ColgarEncargo { .. }
             | Comando::AceptarEncargo { .. }
             | Comando::DejarEncargo { .. }
@@ -504,6 +505,7 @@ impl Comando {
             | Comando::RetirarDeCerco { heroe, cerco, .. }
             | Comando::RepostarEnCerco { heroe, cerco }
             | Comando::AmpliarAlmacenDeCerco { heroe, cerco }
+            | Comando::ArmarEnCerco { heroe, cerco, .. }
             | Comando::ElegirFinDeCerco { heroe, cerco, .. } => {
                 i.heroes.push(*heroe);
                 i.cercos.push(*cerco);

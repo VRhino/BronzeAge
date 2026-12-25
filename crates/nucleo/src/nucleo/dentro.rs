@@ -87,7 +87,7 @@ impl Nucleo {
         }
         let aliadas = |a: u32, b: u32| matches!(self.estado.relacion(a, b), Some(Relacion::Alianza | Relacion::Vasallaje));
         let amigas = |a: u32, b: u32| self.son_amigas(a, b);
-        let contexto = Contexto::Asedio { asentamiento: u32::try_from(cerco.plaza).expect("id de plaza"), cerco: cerco.id, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false };
+        let contexto = Contexto::Asedio { asentamiento: u32::try_from(cerco.plaza).expect("id de plaza"), cerco: cerco.id, fase: FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false, armas: [0; 3] };
         let admite = self.faccion(cerco.atacante).is_some_and(|x| x.admite_otras_en_ataques);
         let reparto = Reparto { contexto, atacante: Some(cerco.atacante), defensor: Some(cerco.defensor), aliadas_en_batalla: &aliadas, amigas: &amigas, rey_admite_otras: admite, donde: Donde::Fuera };
         admite && lado_para_unirse(&reparto, Some(f), false, None) == Ok(Lado::Atacante)

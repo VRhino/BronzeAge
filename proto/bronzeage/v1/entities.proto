@@ -2106,6 +2106,19 @@ message Cerco {
   optional TablonDeEncargos encargos = 29;              // los del mando atacante
   optional Cantidades faltan_en_el_campamento = 30;     // madera y piedra que aún suman en «Materiales»
   optional Cantidades faltan_en_la_ciudad = 31;
+  optional ArmasDeAsedio armas = 32;                    // ya armadas; como el almacén, solo atacante, quien está dentro y ADMIN
+  optional ArmaEnObra armando = 33;
+}
+
+message ArmasDeAsedio {
+  uint32 escalas = 1;                    // juegos de cuatro
+  uint32 arietes = 2;
+  uint32 torres = 3;
+}
+
+message ArmaEnObra {
+  ArmaDeAsedio arma = 1;
+  int64 lista_en_ms = 2;
 }
 
 // Lo que un héroe ha hecho en un tablón de cerco. `resto_*`: milésimas depositadas que aún no completan una entrega (negativo: comido del campamento, hay que reponerlo antes).

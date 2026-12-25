@@ -110,6 +110,8 @@ impl Nucleo {
             batalla: None,
             eleccion: None,
             reconquista,
+            armas: [0; 3],
+            armando: None,
         };
         if let Some(h) = heroes.iter().find(|&&h| !self.cerco_admite(&cerco, h)) {
             return Err(Respuesta::rechazo(rechazos::CERCO_FACCION_AJENA, format!("el campamento del cerco no admite al héroe {h}"), v));

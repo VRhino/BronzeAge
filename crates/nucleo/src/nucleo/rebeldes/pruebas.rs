@@ -771,7 +771,7 @@ fn retomar_se_rechaza_si_no_esta_tomada_no_es_tuya_o_esta_en_batalla_y_un_enemig
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ajeno, faccion: Some(2) });
     let cerco = e.ok("admin", Comando::AbrirAsalto { heroe: ajeno, asentamiento: plaza }).creadas[0];
     let b = e.n.batalla(e.batalla()).unwrap();
-    assert_eq!((&b.ticket.contexto, b.bloqueo.asentamiento), (&Contexto::Asedio { asentamiento: plaza as u32, cerco, fase: combate::ciclo::FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false }, Some(plaza as u32)));
+    assert_eq!((&b.ticket.contexto, b.bloqueo.asentamiento), (&Contexto::Asedio { asentamiento: plaza as u32, cerco, fase: combate::ciclo::FaseDeAsalto::Unica, con_muralla: false, puerta_abierta: false, armas: [0; 3] }, Some(plaza as u32)));
     assert_eq!(codigo(&e.retomar("bea", h)), rechazos::BATALLA_BLOQUEADO);
 }
 

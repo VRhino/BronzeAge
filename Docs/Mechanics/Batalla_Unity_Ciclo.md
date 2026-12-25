@@ -71,7 +71,7 @@ La forma exacta es `contratos.schema.json` (JSON Schema draft-07, una entrada po
 
 ```
 BattleTicket        { schemaVersion, battleId, gameId, ticketRevision, contextoEstrategico, bandos{atacante,defensor}, mapa, reglas }
-ContextoEstrategico  asedio { asentamientoId, cercoId, fase: unica|murallas|interior, conMuralla, puertaAbierta } | cerco { cercoId, asentamientoId, punto } | campo_abierto { punto, columnas: 'ejercitos'|'solitarios' }
+ContextoEstrategico  asedio { asentamientoId, cercoId, fase: unica|murallas|interior, conMuralla, puertaAbierta, armas: { escalas, arietes, torres } } | cerco { cercoId, asentamientoId, punto } | campo_abierto { punto, columnas: 'ejercitos'|'solitarios' }
                    | caravana { caravanaId, punto } | campamento_bandidos { campamentoId, punto }
                    | saqueo_caravana | intento_ocupacion | contra_rebeldes | levantamiento | retoma    (contratos 7 a 11 del `.proto`, abajo §4)
 BattleSide          { faccionId: id|null, capacidadMaxima, participantes: BattleParticipantSnapshot[], escuadrasSinHeroe: SquadSnapshot[],

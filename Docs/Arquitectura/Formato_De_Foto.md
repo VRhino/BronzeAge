@@ -24,6 +24,8 @@ Los tipos, recursos y estados enumerados van por su índice en el enum (`Tipo as
 
 ## 2. La foto entera (`Estado::serializar`)
 
+> **`BAN101` (2026-12-25, armas de asedio).** Partida nueva. Cambia respecto a `BAN100`: cada cerco guarda, tras `reconquista`, sus armas `escalas u32 · arietes u32 · torres u32 · armando opt{arma u8 (0 escalas, 1 ariete, 2 torre), lista_en i64}` y el contexto de un asedio, las que van al asalto (§3.6).
+>
 > **`BAN99` (2026-12-24, trazado de ciudades nuevo).** Partida nueva. Cambia respecto a `BAN98` la ciudad de cada plaza (§3.2: parámetros, frente de cada pieza, agua del sitio y puente) y, en la plaza congelada de una batalla, el frente de cada edificio (§3.6).
 >
 > **`BAN98` (2026-12-24, rediseño del 23-12 y fronteras).** Un solo número nuevo por toda la tanda: partida nueva. Cambia respecto a `BAN97`: desaparecen los acuerdos de trueque, las políticas activas y las misiones recurrentes y su tablón; entran las decisiones de ciudad, el primer trato del día por pareja, el tablón de encargos (§3.14), los plazos de abandono (§3.17), la actividad de participación (§3.13), las ciudades activas por Era (§3.9), la rama y los capítulos saltados del tutorial (§3.12), `reclutas`, `admisión` y `busca` de cada Facción (§3.8), `fuera_desde` y la medalla del héroe (§3.4), `arrasado` de recintos y edificios, el fin del saqueo de un pueblo, la tregua de cobro y el nivel récord de la plaza (§3.2), la reconquista y el arrasamiento del cerco, y el contorno recordado de una plaza en la memoria (§3.7).
@@ -285,7 +287,7 @@ batallas{n u64 · n × batalla}
 - **Ticket**: `revisión u32 · contexto · duración_máxima i64 · atacante bando · defensor bando · plaza opt{bool · plaza}`.
 - **Plaza congelada** (un asedio, un levantamiento o una retoma): `layout_version u32 · unidades_por_celda u32 · edificios{n u64 · n × (id u32, tipo texto, centro punto, ancho u32, alto u32, nivel_interno u8, estado u8: 0 en cola, 1 en construcción, 2 activo, dañado bool, receta: bool y, si la hay, texto; buey bool, mejorando bool, frente u8)} · recintos{n u64 · n × (id u32, nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)}, brechas{n u64 · n × (desde u32, celdas u32)})} · radio_ul i32 · calles y caminos{n u64 · n × (x i32, y i32, ancho i32, alto i32)} · nivel u32 · era u8 · grado u8 · ascenso: bool y, si lo hay, (nivel_objetivo u32, avance u32) · por_levantar{celdas}`.
 - **Contexto**: `tag u8` y, según él:
-  - 0 asedio: `plaza u32`.
+  - 0 asedio: `plaza u32 · cerco u64 · fase u8 (0 única, 1 Murallas, 2 Interior) · con_muralla bool · puerta_abierta bool · escalas u32 · arietes u32 · torres u32`.
   - 1 campo abierto: `punto, solitarios bool`.
   - 2 caravana: `caravanas · punto · modalidad u8 (0 disputa, 1 aguante)`.
   - 3 campamento de bandidos: `campamento u32 · punto`.

@@ -1355,6 +1355,7 @@ impl Nucleo {
             | Comando::DepositarEnCerco { .. }
             | Comando::RepostarEnCerco { .. }
             | Comando::AmpliarAlmacenDeCerco { .. }
+            | Comando::ArmarEnCerco { .. }
             | Comando::FijarHoraDeAsalto { .. }
             | Comando::ElegirFinDeCerco { .. }
             | Comando::RepararBrecha { .. }

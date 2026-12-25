@@ -19,6 +19,14 @@ use trazado::{Celda, CeldaMuro, ClaseCelda};
 const HORA: Instante = 60 * MS_POR_MINUTO;
 const DIA: Instante = 24 * HORA;
 
+pub(super) fn amurallada(m: &super::pruebas::M, nivel: u8) -> Esc {
+    let mut e = montar(m);
+    if nivel > 0 {
+        muralla(&mut e, nivel, 60, &[0]);
+    }
+    e
+}
+
 fn muralla(e: &mut Esc, nivel: u8, largo: i32, puertas: &[i32]) {
     let celdas: Vec<CeldaMuro> = (0..largo).map(|k| CeldaMuro { celda: Celda::new(k, 0), clase: if puertas.contains(&k) { ClaseCelda::Puerta } else { ClaseCelda::Muro } }).collect();
     let eco = &mut e.n.estado.asentamientos.get_mut(&e.plaza).unwrap().economia;
@@ -257,7 +265,7 @@ fn dar_tropa(e: &mut Esc, columna: u64, cuantos: i64) {
     e.n.estado.ejercitos.get_mut(&columna).unwrap().columna.escuadras.push(id);
 }
 
-fn sitiador(e: &mut Esc, cerco: u64) -> u64 {
+pub(super) fn sitiador(e: &mut Esc, cerco: u64) -> u64 {
     let posicion = e.n.cerco(cerco).unwrap().posicion;
     let columna = e.n.crear_ejercito(e.n.ahora(), "eva", DEFENSOR, posicion, 500, 100_000).unwrap();
     dar_tropa(e, columna, 40);
@@ -273,7 +281,7 @@ fn guarnicion(e: &mut Esc, cerco: u64, cuantos: i64) {
     e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.escuadras.push(s);
 }
 
-fn salida(e: &mut Esc, heroe: u64, cerco: u64) -> crate::Respuesta {
+pub(super) fn salida(e: &mut Esc, heroe: u64, cerco: u64) -> crate::Respuesta {
     e.pedir("eva", Comando::Atacar { heroe, objetivo: ObjetivoAtaque::Cerco(cerco), declara_guerra: true })
 }
 

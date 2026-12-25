@@ -5,6 +5,7 @@ use crate::estado_combate::OrigenBandidos;
 use crate::nucleo::Nucleo;
 use base::Punto;
 use combate::caravana::Modalidad;
+use combate::cerco::Armas;
 use combate::ciclo::{Asignacion, BandoDeTicket, Batalla, CaravanaEnBatalla, ClaseCaravana, Contexto, EscuadraEnBatalla, EstructuraOcupable, FaseDeAsalto, Incorporacion, MotivoSalida, Participante, PlazaCongelada};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado};
@@ -117,10 +118,14 @@ fn pueblo_ocupable(n: &Nucleo, e: EstructuraOcupable) -> Option<pb::PuebloEnBata
     }
 }
 
+pub(super) fn armas_de_asedio([escalas, arietes, torres]: Armas) -> pb::ArmasDeAsedio {
+    pb::ArmasDeAsedio { escalas, arietes, torres }
+}
+
 pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
     use pb::contexto_estrategico::Tipo;
     let tipo = match c {
-        Contexto::Asedio { asentamiento, cerco, fase, con_muralla, puerta_abierta } => Tipo::Asedio(pb::ContextoAsedio {
+        Contexto::Asedio { asentamiento, cerco, fase, con_muralla, puerta_abierta, armas } => Tipo::Asedio(pb::ContextoAsedio {
             asentamiento_id: ids::asentamiento(u64::from(*asentamiento)),
             cerco_id: if *cerco == 0 { String::new() } else { ids::cerco(*cerco) },
             fase: match fase {
@@ -130,6 +135,7 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
             } as i32,
             con_muralla: *con_muralla,
             puerta_abierta: *puerta_abierta,
+            armas: Some(armas_de_asedio(*armas)),
         }),
         Contexto::Cerco { cerco, asentamiento, punto: p } => Tipo::Cerco(pb::ContextoCerco { cerco_id: ids::cerco(*cerco), asentamiento_id: ids::asentamiento(u64::from(*asentamiento)), punto: Some(punto(*p)) }),
         Contexto::CampoAbierto { punto: p, solitarios } => Tipo::CampoAbierto(pb::ContextoCampoAbierto { punto: Some(punto(*p)), solitarios: *solitarios }),
