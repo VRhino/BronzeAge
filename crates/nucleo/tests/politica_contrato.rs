@@ -180,7 +180,7 @@ fn los_fundadores_viajan_en_la_plaza_siguen_siendolo_al_mudarse_y_van_en_la_foto
     assert!(nucleo::proyeccion::vista::plaza_avistada(&e.n, plaza).fundadores_ids.is_empty(), "quién la fundó no se ve desde fuera");
     let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!((s.asentamientos[&plaza].fundadores.clone(), s.hash()), (vec![gus, ana], e.n.hash_estado()));
     let mut otro = Estado::deserializar(&bytes, &reglas, &hash).unwrap();

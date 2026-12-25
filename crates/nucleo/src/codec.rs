@@ -71,7 +71,7 @@ impl<'a> Lector<'a> {
     pub fn nuevo(bytes: &'a [u8]) -> Self {
         Self { bytes, i: 0 }
     }
-    fn tomar(&mut self, n: usize) -> Result<&'a [u8], ErrorFormato> {
+    pub fn tomar(&mut self, n: usize) -> Result<&'a [u8], ErrorFormato> {
         let fin = self.i.checked_add(n).filter(|&f| f <= self.bytes.len()).ok_or(ErrorFormato("datos truncados"))?;
         let s = &self.bytes[self.i..fin];
         self.i = fin;
@@ -97,9 +97,6 @@ impl<'a> Lector<'a> {
     }
     pub fn bool(&mut self) -> Result<bool, ErrorFormato> {
         Ok(self.u8()? != 0)
-    }
-    pub fn magia(&mut self) -> Result<[u8; 4], ErrorFormato> {
-        Ok(self.tomar(4)?.try_into().unwrap())
     }
     pub fn texto(&mut self) -> Result<String, ErrorFormato> {
         let n = self.u32()? as usize;
