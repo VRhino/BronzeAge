@@ -201,7 +201,7 @@ pub(super) fn contexto(n: &Nucleo, c: &Contexto) -> pb::ContextoEstrategico {
     pb::ContextoEstrategico { tipo: Some(tipo) }
 }
 
-pub(crate) fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada, centro: Punto, recorte: Option<pb::RecorteDelLugar>) -> pb::SettlementBattleSnapshot {
+pub(crate) fn mapa_de_plaza(n: &Nucleo, plaza: u64, p: &PlazaCongelada, centro: Punto, recorte: Option<pb::RecorteDelLugar>) -> pb::SettlementBattleSnapshot {
     pb::SettlementBattleSnapshot {
         settlement_id: ids::asentamiento(plaza),
         layout_version: p.layout_version,
@@ -235,7 +235,7 @@ pub(crate) fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada, centro: Punto, recor
             radio_ul: p.radio_ul,
             calles: p.calles.iter().map(rect).collect(),
             caminos: p.caminos.iter().map(rect).collect(),
-            agua: Vec::new(),
+            agua: n.ciudad(plaza).map_or_else(Vec::new, |c| c.agua_rectangulos().iter().map(rect).collect()),
         }),
         nivel: p.nivel,
         estilo_epoca: Some(pb::EstiloEpoca { era: u32::from(p.era), grado: u32::from(p.grado) }),
@@ -252,7 +252,7 @@ pub fn ticket(n: &Nucleo, b: &Batalla) -> pb::BattleTicket {
     let (centro, recorte) = n.lugar_de_batalla(b).map_or((b.punto, None), |(c, r)| (c, Some(r)));
     let mapa = match (&t.contexto, &t.plaza) {
         (&(Contexto::Asedio { asentamiento, .. } | Contexto::Levantamiento { asentamiento, .. } | Contexto::Retoma { asentamiento, .. }), Some(p)) => {
-            pb::battle_ticket::Mapa::MapaAsentamiento(mapa_de_plaza(u64::from(asentamiento), p, centro, recorte))
+            pb::battle_ticket::Mapa::MapaAsentamiento(mapa_de_plaza(n, u64::from(asentamiento), p, centro, recorte))
         }
         _ => pb::battle_ticket::Mapa::MapaReferencia(pb::BattleMapReference { mapa_id: n.mundo_hash().to_owned(), centro: Some(punto(centro)), recorte }),
     };

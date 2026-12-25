@@ -878,7 +878,7 @@ message TrazadoUrbano {
   sint32 radio_ul = 3;                   // `radioCiudad` actual: el disco urbano
   repeated RectLocal calles = 4;
   repeated RectLocal caminos = 5;
-  repeated RectLocal agua = 6;           // el río o el mar que toca la ciudad; las calles y caminos que caen encima son el puente. En una batalla va vacío: el agua viaja en el recorte del lugar
+  repeated RectLocal agua = 6;           // el río o el mar que toca la ciudad; las calles y caminos que caen encima son el puente
 }
 
 // Un incidente de orden público sobre un pueblo o una atalaya (Orden_Publico §8), a la vista de todos. Ausente: sin incidente.
