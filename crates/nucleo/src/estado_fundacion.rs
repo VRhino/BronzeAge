@@ -5,6 +5,7 @@ use crate::estado_comercio::ETIQUETA;
 use base::{Instante, Plan, Punto};
 use comercio::Carga as Mercancia;
 use std::collections::BTreeMap;
+use trazado::Eje;
 
 const ETIQUETA_FUNDACION: u64 = 16 * ETIQUETA;
 const ETIQUETA_FUNDACION_PENDIENTE: u64 = 28 * ETIQUETA;
@@ -60,6 +61,7 @@ impl CaravanaFundacion {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FundacionPendiente {
     pub vence: Instante,
+    pub calle: Option<Eje>,
     pub preguntas: BTreeMap<u64, Option<bool>>,
 }
 
@@ -86,6 +88,23 @@ fn mercancias_escribir(w: &mut Escritor, m: &BTreeMap<u64, Mercancia>) {
 
 fn mercancias_leer(r: &mut Lector) -> Result<BTreeMap<u64, Mercancia>, ErrorFormato> {
     (0..r.cuenta()?).map(|_| Ok((r.u64()?, carga_leer(r)?))).collect()
+}
+
+pub(crate) fn calle_escribir(w: &mut Escritor, calle: Option<Eje>) {
+    w.u8(match calle {
+        None => 0,
+        Some(Eje::NorteSur) => 1,
+        Some(Eje::EsteOeste) => 2,
+    });
+}
+
+pub(crate) fn calle_leer(r: &mut Lector) -> Result<Option<Eje>, ErrorFormato> {
+    Ok(match r.u8()? {
+        0 => None,
+        1 => Some(Eje::NorteSur),
+        2 => Some(Eje::EsteOeste),
+        _ => return Err(ErrorFormato("eje de calle mayor desconocido")),
+    })
 }
 
 pub(crate) fn escribir(w: &mut Escritor, f: &EstadoFundacion) {
@@ -130,6 +149,7 @@ pub(crate) fn escribir(w: &mut Escritor, f: &EstadoFundacion) {
     for (&columna, p) in &f.pendientes {
         w.u64(columna);
         w.i64(p.vence);
+        calle_escribir(w, p.calle);
         w.u64(p.preguntas.len() as u64);
         for (&h, &respuesta) in &p.preguntas {
             w.u64(h);
@@ -169,7 +189,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoFundacion, ErrorFormato> {
         f.fondos.insert(k, mercancias_leer(r)?);
     }
     for _ in 0..r.cuenta()? {
-        let (columna, vence) = (r.u64()?, r.i64()?);
+        let (columna, vence, calle) = (r.u64()?, r.i64()?, calle_leer(r)?);
         let preguntas = (0..r.cuenta()?)
             .map(|_| {
                 let h = r.u64()?;
@@ -182,7 +202,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoFundacion, ErrorFormato> {
                 Ok((h, respuesta))
             })
             .collect::<Result<_, ErrorFormato>>()?;
-        f.pendientes.insert(columna, FundacionPendiente { vence, preguntas });
+        f.pendientes.insert(columna, FundacionPendiente { vence, calle, preguntas });
     }
     Ok(f)
 }

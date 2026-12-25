@@ -333,7 +333,7 @@ impl Sim<'_> {
             self.n.avanzar_hasta(t);
             let Ok(columna) = self.n.crear_ejercito(t, &jugador(f), f, p, VELOCIDAD, VIVERES) else { continue };
             self.admin(t, "DarCaravanaFundacion", Comando::DarCaravanaFundacion { ejercito: columna });
-            let r = self.orden(t, &jugador(f), "Fundar", Comando::Fundar { ejercito: columna });
+            let r = self.orden(t, &jugador(f), "Fundar", Comando::Fundar { ejercito: columna, calle: None });
             let Some(&id) = r.creadas.first().filter(|_| r.aceptada()) else { continue };
             gobernador_de_oficio(&mut self.n, t, id).expect("el Gobernador de oficio de la plaza");
             let Ok(columna) = self.n.crear_ejercito(t, &jugador(f), f, p, VELOCIDAD, VIVERES) else { continue };

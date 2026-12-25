@@ -917,7 +917,7 @@ impl Sim<'_> {
         }
         let aqui = e.posicion_en(t);
         let cuenta = self.cuenta_de(titular);
-        let r = self.orden(t, &cuenta, "FundarRefundacion", Comando::Fundar { ejercito: columna });
+        let r = self.orden(t, &cuenta, "FundarRefundacion", Comando::Fundar { ejercito: columna, calle: None });
         if let Some(&plaza) = r.creadas.first().filter(|_| r.aceptada()) {
             self.p().tareas[tarea].viva = false;
             if let Some(i) = self.bot_de(titular) {

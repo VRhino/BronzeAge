@@ -131,7 +131,7 @@ pub fn fundar_sin_gobernador(n: &mut Nucleo, dueno: &str, faccion: u32, p: Punto
     let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("caravana-{dueno}-{e}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin());
     assert!(r.aceptada(), "{r:?}");
     let lider = n.ejercito(e).unwrap().columna.lider;
-    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("fundar-{dueno}-{e}"), Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("fundar-{dueno}-{e}"), Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     (r.creadas[0], lider)
 }

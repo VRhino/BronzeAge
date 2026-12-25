@@ -171,7 +171,7 @@ fn los_fundadores_viajan_en_la_plaza_siguen_siendolo_al_mudarse_y_van_en_la_foto
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(1) });
     e.ok("admin", Comando::ColocarHeroe { heroe: ana, ubicacion: Ubicacion::Columna(col) });
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    let plaza = e.ok("gus", Comando::Fundar { ejercito: col }).creadas[0];
+    let plaza = e.ok("gus", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     assert_eq!(e.n.estado().asentamientos[&plaza].fundadores, vec![gus, ana], "en su orden, el Líder primero");
     assert_eq!(e.n.estado().asentamientos[&plaza].cargos.titular(asentamiento::Cargo::Gobernador), None, "la plaza nace sin Gobernador (2026-12-11)");
     assert_eq!(interior::asentamiento(&e.n, plaza).unwrap().fundadores_ids, [gus, ana].map(ids::heroe).to_vec());
@@ -180,7 +180,7 @@ fn los_fundadores_viajan_en_la_plaza_siguen_siendolo_al_mudarse_y_van_en_la_foto
     assert!(nucleo::proyeccion::vista::plaza_avistada(&e.n, plaza).fundadores_ids.is_empty(), "quién la fundó no se ve desde fuera");
     let (reglas, hash) = (Reglas::default(), m.0.hash().to_string());
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let s = Estado::deserializar(&bytes, &reglas, &hash).unwrap();
     assert_eq!((s.asentamientos[&plaza].fundadores.clone(), s.hash()), (vec![gus, ana], e.n.hash_estado()));
     let mut otro = Estado::deserializar(&bytes, &reglas, &hash).unwrap();

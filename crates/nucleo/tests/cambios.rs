@@ -136,7 +136,7 @@ impl Mundial {
     fn fundar(&mut self, dueno: &str, faccion: u32, p: Punto) -> u64 {
         let e = self.n.crear_ejercito(self.n.ahora(), dueno, faccion, p, 500, 100_000).unwrap();
         self.ok("admin", Comando::DarCaravanaFundacion { ejercito: e });
-        self.ok(dueno, Comando::Fundar { ejercito: e }).creadas[0]
+        self.ok(dueno, Comando::Fundar { ejercito: e, calle: None }).creadas[0]
     }
     fn residente(&mut self, cuenta: &str, plaza: u64) -> u64 {
         let h = self.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];

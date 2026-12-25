@@ -132,7 +132,7 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
     assert_eq!(h3.previa.as_deref(), Some("H1"));
     assert_eq!(h3.recompensas, [pb::RecompensaMision { tipo: "oro".into(), clave: String::new(), cantidad: 10 * UNIDAD }]);
     let bytes = x.n.estado().serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let vuelta = nucleo::Estado::deserializar(&bytes, &Reglas::default(), &x.n.estado().mundo_hash).unwrap();
     assert_eq!(vuelta.misiones, x.n.estado().misiones);
     assert_eq!(vuelta.serializar(), bytes);
@@ -145,7 +145,7 @@ fn la_plaza_cumple_por_estado_al_completar_el_edificio_y_la_cadena_sigue_en_el_m
     let p = sitio(&n, &m.0, 0, 1);
     let e = n.crear_ejercito(0, "ana", 1, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "c", Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
-    let a = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e })).creadas[0];
+    let a = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e, calle: None })).creadas[0];
     let mut x = X { n, cuenta: 0 };
     let d = Dueno::Asentamiento(a);
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });

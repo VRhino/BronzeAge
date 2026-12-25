@@ -676,6 +676,13 @@ message OrdenFijarPuerta {
 }
 
 message OrdenFundar {
+  EjeDeCalle calle_mayor = 1;  // por dónde va la calle mayor de la ciudad (0.88.0); sin él, a suertes. Con un río o el mar a menos de 956 m la fija el agua
+}
+
+enum EjeDeCalle {
+  EJE_DE_CALLE_NO_ESPECIFICADO = 0;
+  EJE_DE_CALLE_NORTE_SUR = 1;
+  EJE_DE_CALLE_ESTE_OESTE = 2;
 }
 
 message OrdenGuardarEnAlmacenPersonal {

@@ -10,6 +10,7 @@ mod muralla;
 mod tipos;
 
 pub use agua::{Agua, AguaDelSitio};
+pub use avenidas::Eje;
 pub use azar::{cos_sen_1000, hash, sorteo};
 pub use barrios::Propuesta;
 pub use ciudad::{celdas_de_la_ventana, Ciudad, MITAD};

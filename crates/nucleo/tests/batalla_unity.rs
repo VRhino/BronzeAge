@@ -74,7 +74,7 @@ fn completa(tropa: Tropa) -> i64 {
 fn fundar(n: &mut Nucleo, nombre: &str, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let e = n.crear_ejercito(0, dueno, faccion, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", &format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
-    let r = n.aplicar_en(0, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(0, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     r.creadas[0]
 }
@@ -986,7 +986,7 @@ async fn quien_no_llega_a_conectarse_reabre_la_batalla_con_un_ticket_nuevo_para_
 
 fn la_foto_vuelve_igual(n: &Nucleo, m: &M) {
     let bytes = n.estado().serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let vuelta = nucleo::Estado::deserializar(&bytes, &reglas(false), m.0.hash()).expect("la foto vuelve");
     assert_eq!(vuelta.serializar(), bytes);
 }

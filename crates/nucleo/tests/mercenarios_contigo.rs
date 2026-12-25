@@ -277,7 +277,7 @@ fn al_fundar_no_se_pregunta_ni_se_espera_al_mercenario_y_no_se_muda() {
     let llegada = n.ejercito(columna).unwrap().plan.fin().expect("marcha");
     n.avanzar_hasta(llegada);
     mc::ok(&mut n, "admin", Comando::DarCaravanaFundacion { ejercito: columna });
-    mc::ok(&mut n, "rey", Comando::Fundar { ejercito: columna });
+    mc::ok(&mut n, "rey", Comando::Fundar { ejercito: columna, calle: None });
     mc::ok(&mut n, "rey", Comando::ResponderMudanzaAlFundar { heroe: rey, mudarse: false });
     assert!(n.estado().fundacion.pendientes.is_empty(), "con el jugador contestado se funda ya");
     assert_eq!(n.heroe(mercenario).unwrap().heroe.residencia, Some(militar::heroe::Residencia::Asentamiento(vieja as u32)), "el mercenario no se muda");

@@ -136,7 +136,7 @@ fn aldea_con(m: &M, Opc { dir, pueblo, sin_tropa }: Opc) -> Aldea {
     };
     let columna = x.n.crear_ejercito(0, "fundador", 1, sitio, 500, 100_000).unwrap();
     x.ok("admin", Comando::DarCaravanaFundacion { ejercito: columna });
-    x.plaza = x.ok("fundador", Comando::Fundar { ejercito: columna }).creadas[0];
+    x.plaza = x.ok("fundador", Comando::Fundar { ejercito: columna, calle: None }).creadas[0];
     let plaza = x.plaza;
     comun::fundador_sale(&mut x.n, plaza);
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });

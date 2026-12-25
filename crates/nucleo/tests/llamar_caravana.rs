@@ -152,7 +152,7 @@ fn caso_sobre(mut n: Nucleo, m: &M) -> Caso {
     let fundar = |n: &mut Nucleo, nombre: &str, dueno: &str, p: Punto| {
         let e = n.crear_ejercito(0, dueno, 1, p, 500, 100_000).unwrap();
         assert!(n.aplicar_en(0, Peticion::nueva("admin", &format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
-        let r = n.aplicar_en(0, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e }));
+        let r = n.aplicar_en(0, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e, calle: None }));
         assert!(r.aceptada(), "{r:?}");
         r.creadas[0]
     };

@@ -494,7 +494,7 @@ impl Sim<'_> {
             self.n.avanzar_hasta(t);
             let Ok(columna) = self.n.crear_ejercito(t, &jugador(f), f, p, VELOCIDAD, VIVERES) else { continue };
             self.admin(t, "DarCaravanaFundacion", Comando::DarCaravanaFundacion { ejercito: columna });
-            let r = self.orden(t, &jugador(f), "Fundar", Comando::Fundar { ejercito: columna });
+            let r = self.orden(t, &jugador(f), "Fundar", Comando::Fundar { ejercito: columna, calle: None });
             let Some(&id) = r.creadas.first().filter(|_| r.aceptada()) else { continue };
             if self.pol.is_some() && suyas.is_empty() {
                 self.pol_rey_en_su_plaza(t, f, id);

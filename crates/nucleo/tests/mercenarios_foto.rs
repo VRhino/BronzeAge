@@ -69,7 +69,7 @@ fn los_contratos_y_las_marcas_dan_la_vuelta_por_la_foto() {
     s.contratos.terminados.insert((22, Contratante::Heroe(10)), Terminado { firmado_por: 10, renombre: 0, palabra: false, valorable_hasta: 9_500, valorado: false });
 
     let bytes = s.serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.contratos, s.contratos);
     assert_eq!(vuelta.politica, s.politica);

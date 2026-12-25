@@ -116,7 +116,7 @@ fn fundar(e: &mut Esc, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let t = e.n.ahora();
     let col = e.n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    e.ok(dueno, Comando::Fundar { ejercito: col }).creadas[0]
+    e.ok(dueno, Comando::Fundar { ejercito: col, calle: None }).creadas[0]
 }
 
 fn residente(e: &mut Esc, cuenta: &str, faccion: u32, a: u64) -> u64 {
@@ -259,14 +259,14 @@ fn su_titular_la_engancha_a_un_ejercito_a_la_puerta_y_funda_con_ella_donde_llega
     assert_eq!(e.no("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: col }), rechazos::COLUMNA_PERSONAL_SIN_CARAVANAS);
     e.ok("ana", Comando::EntrarEnAsentamiento { asentamiento: a, heroe: ana });
     let ej = movilizar(&mut e, "ana", ana, a);
-    assert_eq!(e.no("ana", Comando::Fundar { ejercito: ej }), rechazos::SIN_CARAVANA, "aún no la lleva");
+    assert_eq!(e.no("ana", Comando::Fundar { ejercito: ej, calle: None }), rechazos::SIN_CARAVANA, "aún no la lleva");
     e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
     assert_eq!((e.caravana(k).unwrap().situacion.clone(), e.caravana(k).unwrap().caduca_en), (SituacionFundacion::Adjunta(ej), None), "enganchada no caduca");
     assert_eq!(e.plazos(), 0);
     assert_eq!(e.no("ana", Comando::DesarmarCaravanaFundacion { heroe: ana, caravana: k }), rechazos::CARAVANA_NO_DISPONIBLE, "enganchada no se desarma");
     let sitio = sitio_rico(&e.n, &m.0, 2, 1);
     e.llevar("ana", ej, sitio);
-    assert!(e.ok("ana", Comando::Fundar { ejercito: ej }).creadas.is_empty());
+    assert!(e.ok("ana", Comando::Fundar { ejercito: ej, calle: None }).creadas.is_empty());
     assert!(e.caravana(k).is_some(), "mientras espera no se gasta");
     e.ok("ana", Comando::ResponderMudanzaAlFundar { heroe: ana, mudarse: true });
     let nueva = e.n.estado().asentamientos.keys().copied().max().unwrap();
@@ -275,7 +275,7 @@ fn su_titular_la_engancha_a_un_ejercito_a_la_puerta_y_funda_con_ella_donde_llega
     let h = hechos(&e.n, "fundacion.asentamiento_fundado");
     assert_eq!(dato(h.last().unwrap(), "caravana") as u64, k);
     assert_eq!(e.n.heroe(ana).unwrap().heroe.presencia.ubicacion, Ubicacion::Asentamiento(nueva as u32));
-    assert_eq!(e.no("ana", Comando::Fundar { ejercito: ej }), rechazos::EJERCITO_DESCONOCIDO);
+    assert_eq!(e.no("ana", Comando::Fundar { ejercito: ej, calle: None }), rechazos::EJERCITO_DESCONOCIDO);
 }
 
 #[test]
@@ -354,7 +354,7 @@ fn sin_su_titular_vuelve_sola_otro_de_su_faccion_la_reclama_y_al_llegar_espera_d
     let llega = plan.fin().unwrap();
     let reglas = Reglas::default();
     let bytes = e.n.estado().serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes());
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let s = Estado::deserializar(&bytes, &reglas, m.0.hash()).unwrap();
     assert_eq!((s.fundacion.clone(), s.hash()), (e.n.estado().fundacion.clone(), e.n.hash_estado()));
 
@@ -555,7 +555,7 @@ fn una_faccion_sin_plazas_refunda_con_la_madera_la_piedra_y_el_trigo_de_los_band
     e.ok("ana", Comando::AdjuntarCaravana { caravana: k, ejercito: ej });
     let sitio = sitio_rico(&e.n, &m.0, 0, f);
     e.llevar("ana", ej, sitio);
-    let plaza = e.ok("ana", Comando::Fundar { ejercito: ej }).creadas[0];
+    let plaza = e.ok("ana", Comando::Fundar { ejercito: ej, calle: None }).creadas[0];
     assert_eq!(e.n.estado().asentamientos[&plaza].faccion, f);
     assert!(e.caravana(k).is_none() && e.plazos() == 0);
     assert_eq!(e.n.heroe(ana).unwrap().heroe.residencia, Some(Residencia::Asentamiento(plaza as u32)), "funda y reside en ella");
@@ -957,7 +957,7 @@ fn se_funda_junto_al_rio_y_al_mar_pero_no_con_el_agua_encima() {
     let p = pegado.expect("algún sitio de tierra firme pegado al río");
     let e = n.crear_ejercito(0, "ana", 1, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "c", Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
-    assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e }))), "fundacion.junto_al_rio");
+    assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e, calle: None }))), "fundacion.junto_al_rio");
 }
 
 #[test]

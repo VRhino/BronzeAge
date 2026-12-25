@@ -337,3 +337,19 @@ fn tras_quitar_mudar_y_amurallar_la_ciudad_recargada_tiene_las_mismas_calles() {
         }
     }
 }
+
+#[test]
+fn la_calle_mayor_conserva_su_ancho_en_los_quiebros() {
+    for semilla in 0..100 {
+        let c = Sim::nueva(semilla, Perfil::Nucleos, 1).c;
+        let red: HashSet<Celda> = c.calles().into_iter().chain(c.caminos()).collect();
+        let cabe = |c: &Celda| Rect::new(c.col, c.row, 2, 2).celdas().all(|x| red.contains(&x));
+        let mut pendientes: Vec<Celda> = Rect::new(-5, -5, 10, 10).celdas().filter(cabe).collect();
+        let mut vistas: HashSet<Celda> = pendientes.iter().copied().collect();
+        while let Some(Celda { col, row }) = pendientes.pop() {
+            pendientes.extend([(0, -1), (1, 0), (0, 1), (-1, 0)].map(|(dc, dr)| Celda::new(col + dc, row + dr)).into_iter().filter(|n| cabe(n) && vistas.insert(*n)));
+        }
+        let llega = |v: fn(&Celda) -> i32| vistas.iter().any(|c| v(c) <= -60) && vistas.iter().any(|c| v(c) >= 60);
+        assert!(llega(|c| c.col) || llega(|c| c.row), "ciudad {semilla}: la calle mayor se estrecha antes de una de sus puntas");
+    }
+}

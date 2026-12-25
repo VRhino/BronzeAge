@@ -13,7 +13,7 @@ use nucleo::{Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, Reglas, Regla
 use rutas::Rutas;
 use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
-use trazado::{Categoria, Celda, CeldaMuro, Ciudad, ClaseCelda, Recinto, Rol, CELDA_UL};
+use trazado::{celdas_de_la_ventana, AguaDelSitio, Categoria, Celda, CeldaMuro, Ciudad, ClaseCelda, Eje, Recinto, Rol, CELDA_UL};
 
 const MIN: i64 = MS_POR_MINUTO;
 const HORA: i64 = 60 * MIN;
@@ -36,7 +36,7 @@ fn plaza_rica(re: &ReglasEconomia) -> (Asentamiento, Urbe) {
         a.almacen.poner(rec, 5_000_000);
     }
     a.auto_pausada = true;
-    (a, Urbe::fundar(re, 7, 1, None))
+    (a, Urbe::fundar(re, 7, 1, None, None))
 }
 
 fn con_ciudad<R>(re: &ReglasEconomia, urbe: &mut Urbe, f: impl FnOnce(&mut Exterior) -> R) -> R {
@@ -106,15 +106,43 @@ fn la_fundacion_pone_en_la_ciudad_los_mismos_edificios_iniciales_que_en_la_econo
     assert_eq!(pares, vec![(0, Tipo::CentroUrbano), (1, Tipo::Vivienda), (2, Tipo::Vivienda), (3, Tipo::Vivienda), (4, Tipo::Vivienda), (5, Tipo::Vivienda), (6, Tipo::Vivienda), (7, Tipo::Granja)]);
     assert_eq!(a.edificios.iter().map(|e| (e.id, e.tipo)).collect::<Vec<_>>(), pares, "mismos ids y tipos que Asentamiento::fundar");
     ciudad_y_economia_cuadran(&re, &a, c);
-    assert_ne!(Urbe::fundar(&re, 7, 1, None).ciudad().semilla(), Urbe::fundar(&re, 7, 2, None).ciudad().semilla());
-    assert_ne!(Urbe::fundar(&re, 7, 1, None).ciudad().semilla(), Urbe::fundar(&re, 8, 1, None).ciudad().semilla());
-    assert_eq!(Urbe::fundar(&re, 7, 1, None), Urbe::fundar(&re, 7, 1, None));
+    assert_ne!(Urbe::fundar(&re, 7, 1, None, None).ciudad().semilla(), Urbe::fundar(&re, 7, 2, None, None).ciudad().semilla());
+    assert_ne!(Urbe::fundar(&re, 7, 1, None, None).ciudad().semilla(), Urbe::fundar(&re, 8, 1, None, None).ciudad().semilla());
+    assert_eq!(Urbe::fundar(&re, 7, 1, None, None), Urbe::fundar(&re, 7, 1, None, None));
+}
+
+#[test]
+fn quien_funda_elige_el_eje_de_la_calle_mayor() {
+    let re = ReglasEconomia::default();
+    let eje = |urbe: &Urbe| {
+        let calles = urbe.ciudad().caminos();
+        let lejos = |v: fn(&Celda) -> i32| (calles.iter().map(v).min().unwrap(), calles.iter().map(v).max().unwrap());
+        let ((norte, sur), (oeste, este)) = (lejos(|c| c.row), lejos(|c| c.col));
+        match (norte < -40 && sur > 40, oeste < -40 && este > 40) {
+            (true, false) => Eje::NorteSur,
+            (false, true) => Eje::EsteOeste,
+            otro => panic!("{otro:?}: filas {norte}..{sur}, columnas {oeste}..{este}"),
+        }
+    };
+    for id in 1..=20 {
+        let suerte = Urbe::fundar(&re, 7, id, None, None);
+        for elegido in [Eje::NorteSur, Eje::EsteOeste] {
+            let urbe = Urbe::fundar(&re, 7, id, None, Some(elegido));
+            assert_eq!(eje(&urbe), elegido, "ciudad {id}");
+            assert_eq!(urbe == suerte, eje(&suerte) == elegido, "ciudad {id}: si ya iba por ahí, nada cambia");
+        }
+    }
+    let rio = AguaDelSitio { celdas: celdas_de_la_ventana().map(|c| (9..14).contains(&c.row)).collect(), mar: false, puente_hecho: false };
+    let junto_al_rio = |calle| Urbe::fundar(&re, 7, 1, Some(rio.clone()), calle);
+    for elegido in [Eje::NorteSur, Eje::EsteOeste] {
+        assert_eq!(junto_al_rio(Some(elegido)), junto_al_rio(None), "junto al agua la fija el agua");
+    }
 }
 
 #[test]
 fn el_gate_de_anclas_los_barrios_de_la_industria_y_militar_nacen_ya_en_el_1() {
     let re = ReglasEconomia::default();
-    let mut urbe = Urbe::fundar(&re, 7, 1, None);
+    let mut urbe = Urbe::fundar(&re, 7, 1, None, None);
     assert_eq!(re.urbanismo.clase(Tipo::Molino).map(|c| c.categoria), Some(Categoria::Industria));
     assert_eq!(re.urbanismo.clase(Tipo::Horno).map(|c| c.categoria), Some(Categoria::Industria));
     let antes = urbe.ciudad().clone();
@@ -360,7 +388,7 @@ fn la_mejora_de_la_granja_espera_su_hueco_y_la_manual_lo_exige() {
 #[test]
 fn el_perfil_de_la_ordenanza_manda_sobre_la_tradicion_y_solo_afecta_a_lo_nuevo() {
     let re = ReglasEconomia::default();
-    let mut urbe = Urbe::fundar(&re, 7, 1, None);
+    let mut urbe = Urbe::fundar(&re, 7, 1, None, None);
     let con_perfil = |p: Option<&'static str>| Urbano { perfil: p, ..urbano(1) };
     let colocar = |urbe: &mut Urbe, p: Option<&'static str>, n: u32| {
         let mut ids = n + 1;
@@ -372,8 +400,8 @@ fn el_perfil_de_la_ordenanza_manda_sobre_la_tradicion_y_solo_afecta_a_lo_nuevo()
     let piezas = urbe.ciudad().piezas().to_vec();
     colocar(&mut urbe, Some("gremial"), 1);
     assert_eq!(&urbe.ciudad().piezas()[..piezas.len()], &piezas[..], "cambiar de perfil no recoloca lo ya colocado");
-    let mut a = Urbe::fundar(&re, 7, 1, None);
-    let mut b = Urbe::fundar(&re, 7, 1, None);
+    let mut a = Urbe::fundar(&re, 7, 1, None, None);
+    let mut b = Urbe::fundar(&re, 7, 1, None, None);
     let tradicion = a.ciudad().perfil_por_tradicion();
     let nombre = match tradicion {
         trazado::Perfil::Nucleos => "nucleos",
@@ -395,7 +423,7 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
     let eco = &s.reglas.economia.datos;
     let mut economia = Asentamiento::fundar(eco, 0, &eco.materiales_iniciales, eco.viviendas_iniciales);
     economia.registrar_acarreo(5_000_000, asentamiento::Recurso::Piedra, 7_000);
-    let mut urbe = Urbe::fundar(&s.reglas.economia, 7, 1, None);
+    let mut urbe = Urbe::fundar(&s.reglas.economia, 7, 1, None, None);
     let mut ids = 8;
     for k in 0..10 {
         urbe.tomar(&s.reglas.economia.urbanismo, 8 + k, Tipo::Vivienda, &urbano(1), &mut ids).unwrap();
@@ -406,7 +434,7 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
     assert_eq!(urbe.ciudad().recintos(), &[Recinto { muros: vec![Celda::new(40, 40), Celda::new(41, 40)], puertas: vec![Celda::new(42, 40)], red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(42, 40), camino: false }], tras_pieza: 3, completo: true }]);
     s.asentamientos.insert(1, nucleo::Asentamiento { id: 1, faccion: 1, posicion: Punto::new(1000, 2000), fundado_en: 0, radio: 6_000, parcelas: Default::default(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: String::new(), capital_de: None, de_la_faccion_desde: 0, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores: Vec::new(), forja: nucleo::Forja::de_partida(&s.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
     let bytes = s.serializar();
-    assert_eq!(&bytes[..5], nucleo::FORMATO.as_bytes(), "la foto es BAN67: ya no se admite ningún formato anterior");
+    assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let vuelta = Estado::deserializar(&bytes, &reglas, "h").unwrap();
     assert_eq!(vuelta.serializar(), bytes, "ida y vuelta idéntica");
     assert_eq!(vuelta.asentamientos, s.asentamientos);
@@ -484,7 +512,7 @@ fn sitio_verde(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
 fn fundar_en(n: &mut Nucleo, t: Instante, nombre: &str, faccion: u32, p: Punto) -> u64 {
     let e = n.crear_ejercito(t, "ana", faccion, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(t, admin(&format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e })).aceptada());
-    let r = n.aplicar_en(t, ana(&format!("f-{nombre}"), Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(t, ana(&format!("f-{nombre}"), Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     r.creadas[0]
 }

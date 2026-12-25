@@ -4,6 +4,25 @@ use crate::ciudad::{idx, Ciudad};
 use crate::geom::{Celda, Lado, Rect};
 use crate::tipos::Categoria;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eje {
+    NorteSur,
+    EsteOeste,
+}
+
+impl Eje {
+    pub fn de_secano(semilla: u64) -> Eje {
+        match civico_de_secano(semilla) {
+            Lado::Norte | Lado::Sur => Eje::EsteOeste,
+            Lado::Este | Lado::Oeste => Eje::NorteSur,
+        }
+    }
+}
+
+fn civico_de_secano(semilla: u64) -> Lado {
+    Lado::TODOS[sorteo_corto(semilla, "avenida-que-falta", &[], 4) as usize]
+}
+
 const PLAZA_MAYOR: Rect = Rect::new(-3, 0, 6, 3);
 pub(crate) const BARRIO_CIVICO: Rect = Rect::new(-7, 0, 14, 8);
 const EDIFICIOS_CIVICOS: usize = 4;
@@ -23,9 +42,9 @@ pub(crate) struct CalleMayor {
 impl CalleMayor {
     fn abrir(&mut self, hacia: (i32, i32), desvios: &[i32], celda: impl Fn(i32, i32) -> Celda) {
         self.tramos.push(Tramo { hacia, pares: (0..).zip(desvios).map(|(k, &x)| [celda(k, x), celda(k, x + 1)]).collect() });
-        for (k, w) in (1..).zip(desvios.windows(2)) {
-            let (previo, x) = (w[(k == 1) as usize], w[1]);
-            self.celdas.extend((previo.min(x)..=previo.max(x) + 1).map(|z| celda(k, z)));
+        for (k, i) in (1..).zip(1..desvios.len()) {
+            let (menor, mayor) = desvios[i - 1..].iter().take(3).fold((desvios[i], desvios[i]), |(a, b), &x| (a.min(x), b.max(x)));
+            self.celdas.extend((menor..=mayor + 1).map(|z| celda(k, z)));
         }
     }
 }
@@ -53,7 +72,7 @@ impl Ciudad {
     }
 
     pub(crate) fn lado_civico(&self) -> Lado {
-        self.agua().map_or_else(|| Lado::TODOS[sorteo_corto(self.semilla(), "avenida-que-falta", &[], 4) as usize], |a| a.lado_civico)
+        self.agua().map_or_else(|| civico_de_secano(self.semilla()), |a| a.lado_civico)
     }
 
     pub(crate) fn desde_el_centro(&self, zona: Rect) -> Option<Rect> {

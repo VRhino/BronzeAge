@@ -89,7 +89,7 @@ fn aldea(m: &M, ajustes: Ajustes, provisiones: bool) -> Aldea {
     let sitio = sitio_rico(&x.n, &m.0, 1);
     let columna = x.n.crear_ejercito(0, "fundador", 1, sitio, 500, 100_000).unwrap();
     x.ok("admin", Comando::DarCaravanaFundacion { ejercito: columna });
-    x.plaza = x.ok("fundador", Comando::Fundar { ejercito: columna }).creadas[0];
+    x.plaza = x.ok("fundador", Comando::Fundar { ejercito: columna, calle: None }).creadas[0];
     comun::fundador_sale(&mut x.n, x.plaza);
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: x.plaza, pausada: true });
     for r in [Madera, Piedra, Oro, Trigo].into_iter().filter(|_| provisiones) {
