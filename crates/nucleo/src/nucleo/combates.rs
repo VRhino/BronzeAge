@@ -589,7 +589,7 @@ impl Nucleo {
         self.avance_de_heroes(t, &participantes, "batallas", 1);
         if r.destruido {
             self.participacion_de_batalla(&[], &[], &participantes);
-            self.avance_de_bandidos(t, &participantes);
+            self.avance_de_bandidos(t, x, &participantes);
             if let Some(f) = self.estado.ejercitos.get(&id).and_then(|e| e.columna.faccion) {
                 self.avance(t, Dueno::Faccion(f), "bandidos", 1);
             }

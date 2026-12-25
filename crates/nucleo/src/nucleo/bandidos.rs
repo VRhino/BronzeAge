@@ -787,11 +787,10 @@ impl Nucleo {
             Botin::Columna(c) => self.cargar_botin_en(c, &recursos),
             Botin::Caravana(k) => self.cargar_botin_en_caravana(k, &recursos),
         };
-        self.limpieza_de_encargos(t, idc, heroes);
         self.destruir_bandidos(idc, t);
         self.experiencia_de_bandidos(t, faccion);
         self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::BandidosCampamentosDestruidos));
-        self.avance_de_bandidos(t, heroes);
+        self.avance_de_bandidos(t, idc, heroes);
         if let Some(f) = faccion {
             self.avance(t, Dueno::Faccion(f), "bandidos", 1);
         }
