@@ -4,6 +4,25 @@ use crate::ciudad::{idx, Ciudad};
 use crate::geom::{Celda, Lado, Rect};
 use crate::tipos::Categoria;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Eje {
+    NorteSur,
+    EsteOeste,
+}
+
+impl Eje {
+    pub fn de_secano(semilla: u64) -> Eje {
+        match civico_de_secano(semilla) {
+            Lado::Norte | Lado::Sur => Eje::EsteOeste,
+            Lado::Este | Lado::Oeste => Eje::NorteSur,
+        }
+    }
+}
+
+fn civico_de_secano(semilla: u64) -> Lado {
+    Lado::TODOS[sorteo_corto(semilla, "avenida-que-falta", &[], 4) as usize]
+}
+
 const PLAZA_MAYOR: Rect = Rect::new(-3, 0, 6, 3);
 pub(crate) const BARRIO_CIVICO: Rect = Rect::new(-7, 0, 14, 8);
 const EDIFICIOS_CIVICOS: usize = 4;
@@ -53,7 +72,7 @@ impl Ciudad {
     }
 
     pub(crate) fn lado_civico(&self) -> Lado {
-        self.agua().map_or_else(|| Lado::TODOS[sorteo_corto(self.semilla(), "avenida-que-falta", &[], 4) as usize], |a| a.lado_civico)
+        self.agua().map_or_else(|| civico_de_secano(self.semilla()), |a| a.lado_civico)
     }
 
     pub(crate) fn desde_el_centro(&self, zona: Rect) -> Option<Rect> {

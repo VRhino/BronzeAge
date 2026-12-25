@@ -85,7 +85,7 @@ fn escenario(m: &M) -> Esc {
     x.centro = sitio_rico(&x.n, &m.0, 0, 1);
     let col = x.n.crear_ejercito(0, "fundador", 1, x.centro, 500, 100_000).unwrap();
     x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    x.plaza = x.ok("fundador", Comando::Fundar { ejercito: col }).creadas[0];
+    x.plaza = x.ok("fundador", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     let plaza = x.plaza;
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
     for r in [asentamiento::Recurso::Madera, asentamiento::Recurso::Piedra, asentamiento::Recurso::Oro, asentamiento::Recurso::Trigo] {
@@ -687,7 +687,7 @@ fn coste_de_la_vista_con_300_columnas_y_30_facciones() {
         let sitio = sitio_rico(&n, &m.0, i, f);
         let col = n.crear_ejercito(0, &format!("c{}", f - 1), f, sitio, 500, 100_000).unwrap();
         assert!(n.aplicar_en(0, Peticion::nueva("admin", &format!("fc{i}"), Comando::DarCaravanaFundacion { ejercito: col }).de_admin()).aceptada());
-        assert!(n.aplicar_en(0, Peticion::nueva(&format!("c{}", f - 1), &format!("f{i}"), Comando::Fundar { ejercito: col })).aceptada());
+        assert!(n.aplicar_en(0, Peticion::nueva(&format!("c{}", f - 1), &format!("f{i}"), Comando::Fundar { ejercito: col, calle: None })).aceptada());
     }
     let mut cols = Vec::new();
     for i in 0..300u32 {
@@ -962,7 +962,7 @@ fn la_caravana_ajena_que_vuelve_de_tu_plaza_no_se_ve_a_traves_de_la_niebla() {
     let sitio = sitio_rico(&x.n, &m.0, 3, 2);
     let col = x.n.crear_ejercito(x.n.ahora(), "bea", 2, sitio, 500, 100_000).unwrap();
     x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    let suya = x.ok("bea", Comando::Fundar { ejercito: col }).creadas[0];
+    let suya = x.ok("bea", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     for p in [plaza, suya] {
         x.ok("admin", Comando::DarRecursos { asentamiento: p, recurso: Madera, cantidad: 350_000 });
         x.ok("admin", Comando::AnadirEdificio { asentamiento: p, tipo: asentamiento::catalogo::Tipo::Mercado });
@@ -1000,7 +1000,7 @@ fn al_mover_el_rectangulo_la_red_de_caminos_se_vuelve_a_mandar() {
     let sitio = sitio_rico(&x.n, &m.0, 3, 2);
     let col = x.n.crear_ejercito(x.n.ahora(), "bea", 2, sitio, 500, 100_000).unwrap();
     x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    let suya = x.ok("bea", Comando::Fundar { ejercito: col }).creadas[0];
+    let suya = x.ok("bea", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     for p in [plaza, suya] {
         x.ok("admin", Comando::DarRecursos { asentamiento: p, recurso: Madera, cantidad: 350_000 });
         x.ok("admin", Comando::AnadirEdificio { asentamiento: p, tipo: asentamiento::catalogo::Tipo::Mercado });
@@ -1067,7 +1067,7 @@ fn las_decisiones_viajan_a_quien_la_inspecciona_y_a_quien_la_cerca() {
             let col = x.n.crear_ejercito(x.n.ahora(), &format!("otro{k}"), 3, p, 500, 100_000).ok()?;
             x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
             x.peticiones += 1;
-            let pide = Peticion::nueva(&format!("otro{k}"), &format!("otra{k}"), Comando::Fundar { ejercito: col });
+            let pide = Peticion::nueva(&format!("otro{k}"), &format!("otra{k}"), Comando::Fundar { ejercito: col, calle: None });
             x.n.aplicar_en(x.n.ahora(), pide).creadas.first().copied()
         })
         .expect("cabe una segunda plaza cerca");

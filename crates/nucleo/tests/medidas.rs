@@ -31,7 +31,7 @@ fn fundar(n: &mut Nucleo, m: &M, dueno: &str, faccion: u32) -> (u64, Punto) {
     let p = sitio_rico(n, &m.0, 0, faccion);
     let e = n.crear_ejercito(n.ahora(), dueno, faccion, p, 500, 100_000).expect("columna");
     ok(n, "admin", Comando::DarCaravanaFundacion { ejercito: e });
-    (ok(n, dueno, Comando::Fundar { ejercito: e }).creadas[0], p)
+    (ok(n, dueno, Comando::Fundar { ejercito: e, calle: None }).creadas[0], p)
 }
 
 fn crear(n: &mut Nucleo, cuenta: &str, controlador: Controlador) -> u64 {

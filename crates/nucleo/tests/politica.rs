@@ -367,9 +367,9 @@ fn los_ciudadanos_de_la_columna_pasan_a_residir_en_la_plaza_que_fundan_y_sin_nin
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: gus, faccion: None });
     assert_eq!(e.n.ejercito(col).unwrap().columna.faccion, Some(1), "la columna de un ejército no cambia de Facción");
-    assert_eq!(e.no("gus", Comando::Fundar { ejercito: col }), rechazos::FUNDACION_SIN_FUNDADORES);
+    assert_eq!(e.no("gus", Comando::Fundar { ejercito: col, calle: None }), rechazos::FUNDACION_SIN_FUNDADORES);
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: gus, faccion: Some(1) });
-    let plaza = e.ok("gus", Comando::Fundar { ejercito: col }).creadas[0];
+    let plaza = e.ok("gus", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     assert_eq!(e.residencia(gus), Some(Residencia::Asentamiento(plaza as u32)));
     assert_eq!(e.residencia(ana), Some(Residencia::Campamento(0)), "quien no es de la Facción no funda");
     assert_eq!(e.n.heroe(gus).unwrap().residencia_cambiada_en, Some(0), "fundar es una mudanza (2026-12-11): estampa el cooldown");
@@ -502,11 +502,11 @@ fn la_capital_es_la_mas_antigua_hasta_que_el_rey_designa_otra_con_palacio_y_solo
     let p = sitio_rico(&e.n, &m.0, 0, 1);
     let col = e.n.crear_ejercito(e.n.ahora(), "fundadora", 1, p, 500, 100_000).unwrap();
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    assert_eq!(e.no("fundadora", Comando::Fundar { ejercito: col }), rechazos::CAP_ALCANZADO);
+    assert_eq!(e.no("fundadora", Comando::Fundar { ejercito: col, calle: None }), rechazos::CAP_ALCANZADO);
     e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 });
     assert_eq!((e.faccion(1).experiencia, e.n.nivel_de_faccion(1)), (100_000, 2));
     let otro = e.n.ejercito(col).unwrap().columna.lider;
-    let b = e.ok("fundadora", Comando::Fundar { ejercito: col }).creadas[0];
+    let b = e.ok("fundadora", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     assert_eq!(e.faccion(1).experiencia, 120_000, "la segunda plaza da 20");
     let fundacion = e.hechos("faccion.experiencia").into_iter().find(|h| dato(h, "motivo") == 7).expect("experiencia de fundación");
     assert_eq!((dato(&fundacion, "cantidad"), dato(&fundacion, "experiencia")), (20_000, 120_000));

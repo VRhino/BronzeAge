@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError, Weak};
 use territorio::{DistanciasDeFundacion, Friccion, Motivo, ReglasTierra, Terreno, Tierra, Viabilidad};
 use super::tierra::SUPUESTA;
+use trazado::Eje;
 
 pub(super) const MUESTRAS_FERTILIDAD: usize = 40;
 
@@ -263,7 +264,7 @@ impl Nucleo {
                 }
                 Ok(None)
             }
-            Comando::Fundar { ejercito } => self.fundar(t, p, *ejercito),
+            Comando::Fundar { ejercito, calle } => self.fundar(t, p, *ejercito, *calle),
             Comando::ResponderMudanzaAlFundar { heroe, mudarse } => self.responder_mudanza(t, p, *heroe, *mudarse),
             Comando::CancelarFundacionPendiente { heroe } => self.cancelar_fundacion_pendiente(t, p, *heroe),
             Comando::FijarNivelAsentamiento { asentamiento, nivel } => {
@@ -326,7 +327,7 @@ impl Nucleo {
         }
     }
 
-    fn fundar(&mut self, t: Instante, p: &Peticion, ejercito: u64) -> Result<Option<u64>, Respuesta> {
+    fn fundar(&mut self, t: Instante, p: &Peticion, ejercito: u64, calle: Option<Eje>) -> Result<Option<u64>, Respuesta> {
         let v = self.estado.version;
         let Some(e) = self.estado.ejercitos.get(&ejercito) else { return Err(Respuesta::rechazo(rechazos::EJERCITO_DESCONOCIDO, ids::ejercito(ejercito), v)) };
         if !self.manda_columna(p, e, true) {
@@ -336,13 +337,13 @@ impl Nucleo {
         let f = self.preparar_fundacion(t, ejercito)?;
         let preguntas: BTreeMap<u64, Option<bool>> = f.fundadores.iter().filter(|&&h| self.reside_en_plaza(h) && !self.es_mercenario(h)).map(|&h| (h, None)).collect();
         if preguntas.is_empty() {
-            return Ok(Some(self.fundar_ya(t, ejercito, f, &preguntas)));
+            return Ok(Some(self.fundar_ya(t, ejercito, f, calle, &preguntas)));
         }
         if self.estado.ejercitos[&ejercito].marchando() {
             self.detener(ejercito, t);
         }
         let vence = t + PLAZO_DE_MUDANZA;
-        self.estado.fundacion.pendientes.insert(ejercito, FundacionPendiente { vence, preguntas: preguntas.clone() });
+        self.estado.fundacion.pendientes.insert(ejercito, FundacionPendiente { vence, calle, preguntas: preguntas.clone() });
         let clave = self.estado.generaciones.clave(entidad_fundacion_pendiente(ejercito));
         self.estado.cola.programar(vence, PRIO_LLEGADA, clave, Carga::Militar(SucesoMilitar::VenceMudanza));
         self.tr.tocar(Clase::Ejercito, ejercito);
@@ -403,7 +404,7 @@ impl Nucleo {
         let Some(pendiente) = self.quitar_fundacion_pendiente(ejercito) else { return };
         match self.preparar_fundacion(t, ejercito) {
             Ok(f) => {
-                self.fundar_ya(t, ejercito, f, &pendiente.preguntas);
+                self.fundar_ya(t, ejercito, f, pendiente.calle, &pendiente.preguntas);
             }
             Err(r) => {
                 let Resultado::Rechazada { codigo, .. } = r.resultado else { unreachable!("preparar_fundacion solo rechaza") };
@@ -451,7 +452,7 @@ impl Nucleo {
         Ok(FundacionValida { caravana, punto, faccion, fundadores, tiene })
     }
 
-    fn fundar_ya(&mut self, t: Instante, ejercito: u64, f: FundacionValida, respuestas: &BTreeMap<u64, Option<bool>>) -> u64 {
+    fn fundar_ya(&mut self, t: Instante, ejercito: u64, f: FundacionValida, calle: Option<Eje>, respuestas: &BTreeMap<u64, Option<bool>>) -> u64 {
         let FundacionValida { caravana, punto, faccion, fundadores, tiene } = f;
         let radio = self.estado.reglas.territorio.radio_inicial;
         let id = self.estado.siguiente_id;
@@ -459,7 +460,7 @@ impl Nucleo {
         let eco = &self.estado.reglas.economia.datos;
         let economia = asentamiento::asentamiento::Asentamiento::fundar(eco, t, &eco.materiales_iniciales, eco.viviendas_iniciales);
         let agua = self.geografia.as_ref().and_then(|g| g.agua_del_sitio(punto));
-        let urbe = crate::urbanismo::Urbe::fundar(&self.estado.reglas.economia, self.semilla, id, agua);
+        let urbe = crate::urbanismo::Urbe::fundar(&self.estado.reglas.economia, self.semilla, id, agua, calle);
         let nombre = self.nombre_de_ciudad_libre(id);
         self.estado.asentamientos.insert(id, Asentamiento { id, faccion, posicion: punto, fundado_en: t, radio, parcelas: BTreeSet::new(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: nombre.clone(), capital_de: None, de_la_faccion_desde: t, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores, forja: Forja::de_partida(&self.estado.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
         self.situar_plaza(id, punto, faccion);

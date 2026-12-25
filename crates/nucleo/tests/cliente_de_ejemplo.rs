@@ -110,7 +110,7 @@ async fn un_cliente_que_solo_habla_el_contrato_nace_comercia_explora_funda_const
     llegar(&mut adm, &mut ana, &heroe, &col).await;
     assert!(explorado(&ana.almacen, "VISTA:f-1") > antes, "lo andado se explora");
 
-    let r = ana.aceptada(O::Fundar(pb::OrdenFundar {})).await;
+    let r = ana.aceptada(O::Fundar(pb::OrdenFundar::default())).await;
     let plaza = creada(&r, TipoEntidad::Asentamiento);
     for (recurso, cantidad) in [("madera", 300_000), ("piedra", 100_000), ("oro", 100_000), ("trigo", 200_000)] {
         adm.aceptada(admin("dar_recursos", vec![("asentamiento_id", texto(&plaza)), ("recurso", texto(recurso)), ("cantidad", numero(cantidad))])).await;

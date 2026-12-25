@@ -368,7 +368,7 @@ fn escenario(m: &M) -> Esc {
         let sitio = sitio_rico(&x.n, &m.0, i, faccion);
         let col = x.n.crear_ejercito(x.n.ahora(), cuenta, faccion, sitio, 500, 100_000).unwrap();
         x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-        let plaza = x.ok(cuenta, Comando::Fundar { ejercito: col }).creadas[0];
+        let plaza = x.ok(cuenta, Comando::Fundar { ejercito: col, calle: None }).creadas[0];
         comun::fundador_sale(&mut x.n, plaza);
         x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
         plazas.push(plaza);
@@ -427,7 +427,7 @@ fn pasos(x: &Esc) -> Vec<Paso> {
         ("p3", "admin", orden::Cuerpo::Administracion(admin), Comando::FijarRelacion { a: 1, b: 2, relacion: Some(Relacion::Alianza) }),
         ("p4", "beto", orden::Cuerpo::Conectarse(pb::OrdenConectarse { heroe_id: ids::heroe(x.beto) }), Comando::Conectarse { heroe: x.beto }),
         ("p5", "beto", orden::Cuerpo::ConvocarEjercito(convocar), Comando::ConvocarEjercito { heroe: x.beto, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Aceptar }),
-        ("p6", "hugo", orden::Cuerpo::Fundar(pb::OrdenFundar {}), Comando::Fundar { ejercito: x.n.estado().ejercito_de_heroe(x.hugo).unwrap() }),
+        ("p6", "hugo", orden::Cuerpo::Fundar(pb::OrdenFundar::default()), Comando::Fundar { ejercito: x.n.estado().ejercito_de_heroe(x.hugo).unwrap(), calle: None }),
     ]
 }
 

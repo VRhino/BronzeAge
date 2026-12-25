@@ -69,7 +69,7 @@ impl Plaza {
         let p = sitio(&n, &m.0);
         let e = n.crear_ejercito(0, "ana", 1, p, 500, 100_000).unwrap();
         assert!(n.aplicar_en(0, admin("c", Comando::DarCaravanaFundacion { ejercito: e })).aceptada());
-        let r = n.aplicar_en(0, comun::como_dueno(Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e })));
+        let r = n.aplicar_en(0, comun::como_dueno(Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e, calle: None })));
         assert!(r.aceptada(), "{r:?}");
         let mut plaza = Plaza { n, id: r.creadas[0], orden: 0 };
         let id = plaza.id;

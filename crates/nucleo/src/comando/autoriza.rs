@@ -445,7 +445,7 @@ impl Comando {
                     ObjetivoAtaque::Asentamiento(_) => {}
                 }
             }
-            Comando::MarcharA { ejercito, .. } | Comando::Estacionar { ejercito } | Comando::MarchaForzada { ejercito, .. } | Comando::DarCaravanaFundacion { ejercito } | Comando::Fundar { ejercito } | Comando::DarSuministro { ejercito, .. } => i.ejercitos.push(*ejercito),
+            Comando::MarcharA { ejercito, .. } | Comando::Estacionar { ejercito } | Comando::MarchaForzada { ejercito, .. } | Comando::DarCaravanaFundacion { ejercito } | Comando::Fundar { ejercito, .. } | Comando::DarSuministro { ejercito, .. } => i.ejercitos.push(*ejercito),
             Comando::ComerciarEnPlaza { ejercito, .. } | Comando::ComerciarACambio { ejercito, .. } => i.ejercitos.push(*ejercito),
             Comando::AdjuntarCaravana { caravana, ejercito } => {
                 i.ejercitos.push(*ejercito);

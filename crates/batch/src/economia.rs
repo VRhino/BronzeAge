@@ -208,7 +208,7 @@ mod pruebas {
     impl Plaza {
         fn nueva() -> Self {
             let re = nucleo::ReglasEconomia::default();
-            let urbe = Urbe::fundar(&re, 1, 0, None);
+            let urbe = Urbe::fundar(&re, 1, 0, None, None);
             Self { re, urbe, ciudad: SinSitioCiudad::default() }
         }
     }

@@ -131,7 +131,7 @@ pub(super) mod pruebas {
                 .find(|&p| n.viabilidad(p, 1).is_some_and(|v| v.motivo.is_none() && v.color == territorio::Viabilidad::Verde))?;
             let e = n.crear_ejercito(0, &format!("c{campamento}"), 1, sitio, 500, 100_000).ok()?;
             assert!(n.aplicar_en(0, admin(&format!("car{campamento}"), Comando::DarCaravanaFundacion { ejercito: e })).aceptada());
-            let r = n.aplicar_en(0, Peticion::nueva(&format!("c{campamento}"), &format!("f{campamento}"), Comando::Fundar { ejercito: e }));
+            let r = n.aplicar_en(0, Peticion::nueva(&format!("c{campamento}"), &format!("f{campamento}"), Comando::Fundar { ejercito: e, calle: None }));
             assert!(r.aceptada(), "{r:?}");
             plazas.push(r.creadas[0]);
         }

@@ -316,7 +316,7 @@ fn montar_con(mut n: Nucleo, m: &M, nivel: u32) -> Esc {
     let e = n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "c", Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
     let lider = n.ejercito(e).unwrap().columna.lider;
-    let r = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     let plaza = r.creadas[0];
     let g = n.aplicar_en(0, Peticion::nueva("admin", "g", Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider }).de_admin());
@@ -1426,7 +1426,7 @@ impl Esc {
         self.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 8 });
         let (col, lider) = self.columna("ana", 1, p);
         self.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-        let id = self.ok("ana", Comando::Fundar { ejercito: col }).creadas[0];
+        let id = self.ok("ana", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
         self.ok("admin", Comando::AsignarCargoLocal { heroe: lider, asentamiento: id, cargo: asentamiento::Cargo::Gobernador, designado: lider });
         self.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true });
         self.plaza = id;

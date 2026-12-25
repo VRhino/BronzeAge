@@ -134,7 +134,7 @@ fn escenario_con(m: &M, unity: bool) -> Esc {
         let columna = x.n.crear_ejercito(t, cuenta, faccion, sitio, 500, 100_000).unwrap();
         x.ok("admin", Comando::DarCaravanaFundacion { ejercito: columna });
         let fundador = x.n.ejercito(columna).unwrap().columna.lider;
-        let plaza = x.ok(cuenta, Comando::Fundar { ejercito: columna }).creadas[0];
+        let plaza = x.ok(cuenta, Comando::Fundar { ejercito: columna, calle: None }).creadas[0];
         comun::fundador_sale(&mut x.n, plaza);
         if faccion == 1 {
             (x.a, x.fundadores[0]) = (plaza, fundador);
@@ -730,7 +730,7 @@ fn con_pueblo(m: &M) -> (Esc, u64, u64) {
     let t = x.n.ahora();
     let columna = x.n.crear_ejercito(t, "ana", 1, sitio, 500, 100_000).unwrap();
     x.ok("admin", Comando::DarCaravanaFundacion { ejercito: columna });
-    x.a = x.ok("ana", Comando::Fundar { ejercito: columna }).creadas[0];
+    x.a = x.ok("ana", Comando::Fundar { ejercito: columna, calle: None }).creadas[0];
     let a = x.a;
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
     x.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });

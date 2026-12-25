@@ -551,7 +551,14 @@ impl Ctx<'_> {
                 ("avanzar_hasta", _, Some(h)) => AccionReloj::AvanzarHasta(h),
                 _ => return Err(self.no(rechazos::RELOJ_INVALIDO, "acción de reloj desconocida o incompleta")),
             }),
-            Cuerpo::Fundar(_) => Comando::Fundar { ejercito: self.columna(self.mi_heroe()?)? },
+            Cuerpo::Fundar(o) => Comando::Fundar {
+                ejercito: self.columna(self.mi_heroe()?)?,
+                calle: match o.calle_mayor() {
+                    pb::EjeDeCalle::NoEspecificado => None,
+                    pb::EjeDeCalle::NorteSur => Some(trazado::Eje::NorteSur),
+                    pb::EjeDeCalle::EsteOeste => Some(trazado::Eje::EsteOeste),
+                },
+            },
             Cuerpo::SalirAlMundo(o) => Comando::SalirAlMundo { asentamiento: self.plaza(&o.asentamiento_id)?, heroe: self.heroe(&o.heroe_id)?, escuadras: self.escuadras(&o.escuadron_ids)?, carga: self.cantidades(o.carga.as_ref())? },
             Cuerpo::MovilizarEjercito(o) => {
                 if o.objetivo.is_some() {

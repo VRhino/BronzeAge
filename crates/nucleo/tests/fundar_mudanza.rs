@@ -6,7 +6,9 @@ use comun::real::{fundable_cerca, fundar, sitio_rico, M};
 use contrato::v1 as pb;
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
+use nucleo::urbanismo::semilla_de_ciudad;
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Dato, Estado, Nucleo, Peticion, Reglas, Respuesta, Resultado};
+use trazado::Eje;
 
 const SEG: i64 = 1_000;
 
@@ -123,7 +125,7 @@ fn con_todos_en_campamento_o_sin_residencia_funda_al_instante_y_se_mudan_con_enf
     let mut e = E::nuevo(m);
     let (col, gus) = e.columna(&[e.bea]);
     let t = e.n.ahora();
-    let plaza = e.ok("gus", Comando::Fundar { ejercito: col }).creadas[0];
+    let plaza = e.ok("gus", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     assert!(e.n.estado().fundacion.pendientes.is_empty(), "nadie reside en una plaza: no hay aviso");
     let a = &e.n.estado().asentamientos[&plaza];
     assert_eq!(a.fundadores, vec![gus, e.bea], "el Líder primero");
@@ -145,7 +147,7 @@ fn quien_de_plaza_dice_si_se_muda_pierde_sus_cargos_y_abre_un_enfriamiento_nuevo
     let (col, gus) = e.columna(&[ana]);
     let t = e.n.ahora();
     assert!(t > antes && t - antes < 3 * 24 * 60 * MS_POR_MINUTO, "sigue dentro del enfriamiento");
-    let r = e.ok("gus", Comando::Fundar { ejercito: col });
+    let r = e.ok("gus", Comando::Fundar { ejercito: col, calle: None });
     assert!(r.creadas.is_empty() && e.plaza_nueva().is_none());
     assert_eq!(e.n.estado().fundacion.pendientes.keys().copied().collect::<Vec<_>>(), vec![col]);
     assert!(e.n.estado().fundacion.de_columna(col).is_some(), "no se gasta nada aún");
@@ -175,7 +177,7 @@ fn quien_dice_no_sigue_en_su_plaza_con_sus_cargos_y_es_fundador() {
     let ana = e.ana;
     let (col, gus) = e.columna(&[ana]);
     let antes = e.enfriamiento(ana);
-    e.ok("gus", Comando::Fundar { ejercito: col });
+    e.ok("gus", Comando::Fundar { ejercito: col, calle: None });
     e.ok("ana", Comando::ResponderMudanzaAlFundar { heroe: ana, mudarse: false });
     let plaza = e.plaza_nueva().expect("con todos contestados se funda");
     assert_eq!(e.residencia(ana), Some(Residencia::Asentamiento(e.vieja as u32)), "conserva su residencia");
@@ -194,7 +196,7 @@ fn con_la_mudanza_pendiente_su_ejercito_no_se_absorbe_al_aceptar_una_peticion() 
     let t = e.n.ahora();
     let otro = e.n.crear_ejercito(t, "otro", 1, e.sitio, 500, 100_000).unwrap();
     let lider = e.n.ejercito(otro).unwrap().columna.lider;
-    e.ok("gus", Comando::Fundar { ejercito: col });
+    e.ok("gus", Comando::Fundar { ejercito: col, calle: None });
     assert_eq!(e.no("otro", Comando::ResponderPeticionDeUnion { heroe: lider, ejercito: otro, solicitante: gus, aceptar: true }), rechazos::FUNDACION_EN_MUDANZA);
 }
 
@@ -205,14 +207,14 @@ fn quien_no_contesta_no_se_muda_y_se_funda_a_los_60_s_con_la_columna_parada_hast
     let (ana, cai) = (e.ana, e.cai);
     let (col, gus) = e.columna(&[ana, cai]);
     let t = e.n.ahora();
-    e.ok("gus", Comando::Fundar { ejercito: col });
+    e.ok("gus", Comando::Fundar { ejercito: col, calle: None });
     e.avanzar(20 * SEG);
     e.ok("cai", Comando::ResponderMudanzaAlFundar { heroe: cai, mudarse: true });
     assert!(e.plaza_nueva().is_none(), "falta Ana");
     assert_eq!(nucleo::proyeccion::propios::heroe(&e.n, e.n.heroe(cai).unwrap()).mudanza_al_fundar.unwrap().ya_contestado, Some(true));
     let lejos = Punto::new(e.sitio.x + 5_000, e.sitio.y);
     assert_eq!(e.no("gus", Comando::MarcharA { ejercito: col, destino: lejos }), rechazos::FUNDACION_EN_MUDANZA);
-    assert_eq!(e.no("gus", Comando::Fundar { ejercito: col }), rechazos::FUNDACION_EN_MUDANZA);
+    assert_eq!(e.no("gus", Comando::Fundar { ejercito: col, calle: None }), rechazos::FUNDACION_EN_MUDANZA);
     let vieja = e.vieja;
     assert_eq!(e.no("ana", Comando::EntrarEnAsentamiento { asentamiento: vieja, heroe: ana }), rechazos::FUNDACION_EN_MUDANZA);
     assert_eq!(e.no("ana", Comando::SepararseDelEjercito { heroe: ana }), rechazos::FUNDACION_EN_MUDANZA);
@@ -240,7 +242,7 @@ fn si_todos_contestan_antes_se_funda_en_ese_instante_y_el_plazo_ya_no_hace_nada(
     let (ana, cai) = (e.ana, e.cai);
     let (col, _) = e.columna(&[ana, cai]);
     let t = e.n.ahora();
-    e.ok("gus", Comando::Fundar { ejercito: col });
+    e.ok("gus", Comando::Fundar { ejercito: col, calle: None });
     e.avanzar(10 * SEG);
     e.ok("ana", Comando::ResponderMudanzaAlFundar { heroe: ana, mudarse: false });
     assert!(e.plaza_nueva().is_none(), "falta Cai");
@@ -260,7 +262,7 @@ fn el_lider_cancela_y_no_se_funda_ni_se_gasta_la_caravana() {
     let ana = e.ana;
     let (col, gus) = e.columna(&[ana]);
     assert_eq!(e.no("gus", Comando::CancelarFundacionPendiente { heroe: gus }), rechazos::FUNDACION_SIN_PENDIENTE, "sin nada pendiente");
-    e.ok("gus", Comando::Fundar { ejercito: col });
+    e.ok("gus", Comando::Fundar { ejercito: col, calle: None });
     assert_eq!(e.no("ana", Comando::CancelarFundacionPendiente { heroe: ana }), rechazos::COLUMNA_SOLO_EL_LIDER, "solo el Líder cancela");
     assert_eq!(e.no("ana", Comando::CancelarFundacionPendiente { heroe: gus }), rechazos::NO_AUTORIZADO);
     assert_eq!(e.no("gus", Comando::ResponderMudanzaAlFundar { heroe: ana, mudarse: true }), rechazos::NO_AUTORIZADO);
@@ -270,7 +272,7 @@ fn el_lider_cancela_y_no_se_funda_ni_se_gasta_la_caravana() {
     e.avanzar(61 * SEG);
     assert!(e.plaza_nueva().is_none());
     assert_eq!(e.no("ana", Comando::ResponderMudanzaAlFundar { heroe: ana, mudarse: true }), rechazos::FUNDACION_SIN_PENDIENTE);
-    e.ok("gus", Comando::Fundar { ejercito: col });
+    e.ok("gus", Comando::Fundar { ejercito: col, calle: None });
     e.ok("ana", Comando::ResponderMudanzaAlFundar { heroe: ana, mudarse: true });
     assert!(e.plaza_nueva().is_some());
 }
@@ -281,7 +283,7 @@ fn si_al_llegar_el_momento_ya_no_se_puede_fundar_no_se_funda_y_un_hecho_dice_por
     let mut e = E::nuevo(m);
     let ana = e.ana;
     let (col, _) = e.columna(&[ana]);
-    e.ok("gus", Comando::Fundar { ejercito: col });
+    e.ok("gus", Comando::Fundar { ejercito: col, calle: None });
     e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 1 });
     e.ok("ana", Comando::ResponderMudanzaAlFundar { heroe: ana, mudarse: true });
     assert!(e.plaza_nueva().is_none() && e.n.estado().fundacion.pendientes.is_empty());
@@ -298,7 +300,11 @@ fn lo_pendiente_va_en_la_foto() {
     let mut e = E::nuevo(m);
     let ana = e.ana;
     let (col, _) = e.columna(&[ana]);
-    e.ok("gus", Comando::Fundar { ejercito: col });
+    let elegida = match Eje::de_secano(semilla_de_ciudad(e.n.estado().semilla, e.n.estado().siguiente_id)) {
+        Eje::NorteSur => Eje::EsteOeste,
+        Eje::EsteOeste => Eje::NorteSur,
+    };
+    e.ok("gus", Comando::Fundar { ejercito: col, calle: Some(elegida) });
     let bytes = e.n.estado().serializar();
     assert!(bytes.starts_with(nucleo::FORMATO.as_bytes()));
     let s = Estado::deserializar(&bytes, &Reglas::default(), m.0.hash()).unwrap();
@@ -307,4 +313,7 @@ fn lo_pendiente_va_en_la_foto() {
     let mut otro = Estado::deserializar(&bytes, &Reglas::default(), m.0.hash()).unwrap();
     otro.fundacion.pendientes.get_mut(&col).unwrap().preguntas.insert(ana, Some(true));
     assert_ne!(otro.hash(), s.hash(), "la respuesta mueve el hash");
+    e.ok("ana", Comando::ResponderMudanzaAlFundar { heroe: ana, mudarse: true });
+    let ciudad = e.n.ciudad(e.plaza_nueva().unwrap()).unwrap();
+    assert!(ciudad.agua().is_none() && Eje::de_secano(ciudad.semilla()) == elegida, "la calle mayor elegida espera con la fundación");
 }
