@@ -75,7 +75,7 @@ pub enum Comando {
     Reloj(AccionReloj),
     FijarNivelFaccion { faccion: u32, nivel: u32 },
     DarCaravanaFundacion { ejercito: u64 },
-    Fundar { ejercito: u64 },
+    Fundar { ejercito: u64, calle: Option<trazado::Eje> },
     ResponderMudanzaAlFundar { heroe: u64, mudarse: bool },
     CancelarFundacionPendiente { heroe: u64 },
     FijarNivelAsentamiento { asentamiento: u64, nivel: u32 },

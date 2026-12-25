@@ -188,7 +188,7 @@ fn montar_en(mut n: Nucleo, mapa: Arc<Mapa>, nivel: u32, cobre: u32, sitio: Punt
     let e = n.crear_ejercito(0, "ana", 1, sitio, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "c", Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
     let lider = n.ejercito(e).unwrap().columna.lider;
-    let r = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     let plaza = r.creadas[0];
     let g = n.aplicar_en(0, Peticion::nueva("admin", "g", Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider }).de_admin());
@@ -1532,7 +1532,7 @@ fn otra_plaza_de_la_faccion(e: &mut Escenario, m: &Mundo) -> u64 {
             }
             let col = e.columna("ana", 1, p);
             e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-            let r = e.ord("ana", Comando::Fundar { ejercito: col });
+            let r = e.ord("ana", Comando::Fundar { ejercito: col, calle: None });
             if r.aceptada() {
                 return r.creadas[0];
             }
@@ -1576,7 +1576,7 @@ fn el_nivel_de_otra_faccion_no_desbloquea_el_cultivo() {
     let ajena = (1..).map(|k| k * 31_000).take_while(|&x| x < ancho).find_map(|x| {
         let col = e.columna("beto", 2, Punto::new(x, alto / 2));
         e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-        let r = e.ord("beto", Comando::Fundar { ejercito: col });
+        let r = e.ord("beto", Comando::Fundar { ejercito: col, calle: None });
         r.aceptada().then(|| r.creadas[0])
     });
     let ajena = ajena.expect("cabe una plaza de otra Facción");

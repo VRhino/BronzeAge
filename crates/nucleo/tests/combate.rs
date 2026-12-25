@@ -549,7 +549,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
 fn fundar(n: &mut Nucleo, t: Instante, nombre: &str, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let e = n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(t, admin(&format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e })).aceptada());
-    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     r.creadas[0]
 }
@@ -1648,7 +1648,7 @@ fn una_plaza_sin_bosque_libre_recibe_su_campamento_en_cuanto_se_libera_uno() {
             faccion += 1;
             let e = n.crear_ejercito(0, "ana", faccion, Punto::new(x, y), 500, 100_000).unwrap();
             n.aplicar_en(0, admin(&format!("c{x}-{y}"), Comando::DarCaravanaFundacion { ejercito: e }));
-            n.aplicar_en(0, Peticion::nueva("ana", &format!("f{x}-{y}"), Comando::Fundar { ejercito: e }));
+            n.aplicar_en(0, Peticion::nueva("ana", &format!("f{x}-{y}"), Comando::Fundar { ejercito: e, calle: None }));
             n.avanzar_hasta(0);
             if !esperan(&n).is_empty() {
                 break 'poblar;
@@ -2441,7 +2441,7 @@ fn un_recluta_no_funda_ni_ataca_sin_guerra_una_caravana_neutral_y_en_guerra_la_a
     let escuadras = e.defensor(caro, &[Tropa::MiliciaLanceros]);
     let col = e.ok("caro", Comando::MovilizarEjercito { asentamiento: c, heroe: caro, escuadras, carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None }).creadas[0];
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    assert_eq!(e.rechazada("caro", Comando::Fundar { ejercito: col }), rechazos::FACCION_RECLUTA);
+    assert_eq!(e.rechazada("caro", Comando::Fundar { ejercito: col, calle: None }), rechazos::FACCION_RECLUTA);
     let destino = Punto::new(e.pos(a).x + 1_000, e.pos(a).y);
     e.ok("caro", Comando::MarcharA { ejercito: col, destino });
     let fin = e.n.ejercito(col).unwrap().plan.fin().unwrap();

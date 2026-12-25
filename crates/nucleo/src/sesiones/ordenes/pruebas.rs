@@ -147,7 +147,9 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(EstacionarEjercito, OrdenEstacionarEjercito, ejercito_id: s("ej-3")), Comando::Estacionar { ejercito: 3 }),
         (orden!(MarchaForzada, OrdenMarchaForzada, ejercito_id: s("ej-3"), activa: true), Comando::MarchaForzada { ejercito: 3, activa: true }),
         (orden!(ControlarReloj, OrdenControlarReloj, accion: s("fijar_factor"), factor_milesimas: Some(600_000)), Comando::Reloj(AccionReloj::FijarFactor(600_000))),
-        (orden!(Fundar, OrdenFundar), Comando::Fundar { ejercito: 70 }),
+        (orden!(Fundar, OrdenFundar), Comando::Fundar { ejercito: 70, calle: None }),
+        (orden!(Fundar, OrdenFundar, calle_mayor: pb::EjeDeCalle::NorteSur.into()), Comando::Fundar { ejercito: 70, calle: Some(trazado::Eje::NorteSur) }),
+        (orden!(Fundar, OrdenFundar, calle_mayor: pb::EjeDeCalle::EsteOeste.into()), Comando::Fundar { ejercito: 70, calle: Some(trazado::Eje::EsteOeste) }),
         (
             orden!(SalirAlMundo, OrdenSalirAlMundo, asentamiento_id: s("as-3"), heroe_id: h.clone(), escuadron_ids: esc.clone(), carga: carga(&[("madera", 5_000)])),
             Comando::SalirAlMundo { asentamiento: 3, heroe: 7, escuadras: vec![1, 2], carga: madera() },

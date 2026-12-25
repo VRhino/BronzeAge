@@ -72,7 +72,7 @@ Efecto: el almacén se descuenta, `origen.ultimaCaravanaCreadaEn = ahora`, y nac
 
 ## 5. Fundar (`fundar`)
 
-Comando sin parámetros; lo ejecuta el **titular**, con la caravana enganchada a su columna. Se funda **donde está la columna** (`columna.posicionActual`).
+Un solo parámetro, opcional: el eje de la calle mayor (§5.7). Lo ejecuta el **titular**, con la caravana enganchada a su columna. Se funda **donde está la columna** (`columna.posicionActual`).
 
 1. El actor es un héroe con columna (`sinColumna` si no); la columna lleva una caravana `construccion` con `titularId === actor` (y con `faccionId`); si no, `fundacion.sin_caravana`. Ha de ser además **Miembro**, no Recluta (`faccion.recluta`; 2026-12-24, rediseño del 23-12): lo mismo piden lanzar la caravana y comprar la de refundación.
 2. **Fundadores** = el titular y los demás participantes de la columna, **solo los ciudadanos de la Facción de la caravana**, recortado a `FUNDACION.maxJugadoresFundacionGrupal` (5): unirse a la columna es el consentimiento (D12). Hace falta `exigirPuertaDeFundacion`: al menos `minFundadoresParaFaccionNueva` (1 hoy) fundadores; `exigeCiudadaniaPrevia` está desactivado, y el comando pasa `yaFueCiudadano = true`.
@@ -103,6 +103,15 @@ Fundar ya no muda a los fundadores a ciegas ni hace Gobernador al Líder.
 4. Proyección (contrato 0.58.0, foto `BAN79`): `Heroe.mudanza_al_fundar { ejercito_id, punto, vence_en_ms, ya_contestado? }` (campo 54, solo en el héroe propio) y `Ejercito.fundacion_pendiente_hasta_ms` (campo 26, solo en lo propio). Códigos de orden: `ResponderMudanzaAlFundar` (258, código extendido 206 subcódigo 58; orden 250) y `CancelarFundacionPendiente` (259, extendido 206 subcódigo 59; orden 251).
 
 > **Implementado en Rust (2026-12-11)**: `crates/nucleo/src/nucleo/zonas.rs` (`fundar`, `preparar_fundacion`, `fundar_ya`, `responder_mudanza`, `cancelar_fundacion_pendiente`, `cerrar_fundacion_pendiente`), el candado `rechazo_por_fundacion_pendiente` (`nucleo/fundacion.rs`) y el plazo `SucesoMilitar::VenceMudanza`; estado en `estado_fundacion.rs` (`FundacionPendiente`). `mudar_de_residencia` ya no quita al héroe de los fundadores de su plaza vieja. Pruebas: `nucleo/tests/fundar_mudanza.rs`.
+
+### 5.7 La calle mayor la elige quien funda (decisión del autor, Víctor, 2026-12-24 y 25)
+
+`fundar` lleva `calle_mayor`: **de norte a sur** o **de este a oeste**. La calle mayor es la calle ancha de la ciudad, la que lleva las puertas y, con ellas, los asedios ([`Trazado_Urbano.md`](Trazado_Urbano.md) §5.3, [`Murallas.md`](Murallas.md) §3): elegir su eje es elegir por qué dos lados se entra a la ciudad y se la ataca. No se puede cambiar después.
+
+- **Sin elegir** (`EJE_DE_CALLE_NO_ESPECIFICADO`), a suertes, como hasta ahora.
+- **Junto al agua** (río, lago o mar a menos de 956 m, `Trazado_Urbano` §15) la fija el agua y la elección no cuenta; no es un rechazo.
+- Si la fundación queda pendiente de las mudanzas (§5.6), la elección espera con ella (`FundacionPendiente::calle`).
+- La ciudad no guarda el eje aparte: `Urbe::fundar` se queda con la primera semilla de la cadena de la plaza cuyo eje es el elegido (`trazado::Eje::de_secano`), así que la foto de la ciudad no cambia. Pruebas: `nucleo/tests/urbanismo.rs::quien_funda_elige_el_eje_de_la_calle_mayor` y `nucleo/tests/fundar_mudanza.rs::lo_pendiente_va_en_la_foto`.
 
 ## 6. Desarmarla a mano (`desarmarCaravanaFundacion`)
 

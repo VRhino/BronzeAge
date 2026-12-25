@@ -88,7 +88,7 @@ fn sitio_rico(n: &Nucleo, m: &Mundo, i: usize, faccion: u32) -> Punto {
 fn fundar_en(n: &mut Nucleo, t: Instante, nombre: &str, faccion: u32, p: Punto) -> u64 {
     let e = n.crear_ejercito(t, "ana", faccion, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(t, admin(&format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e })).aceptada());
-    let r = n.aplicar_en(t, ana(&format!("f-{nombre}"), Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(t, ana(&format!("f-{nombre}"), Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     r.creadas[0]
 }
@@ -513,7 +513,7 @@ fn estado_con_una_plaza() -> Estado {
     let mut s = Estado::nuevo(Reglas::default(), "h".into(), 1, 0);
     let eco = &s.reglas.economia.datos;
     let economia = asentamiento::asentamiento::Asentamiento::fundar(eco, 0, &eco.materiales_iniciales, eco.viviendas_iniciales);
-    let urbe = nucleo::urbanismo::Urbe::fundar(&s.reglas.economia, 7, 1, None);
+    let urbe = nucleo::urbanismo::Urbe::fundar(&s.reglas.economia, 7, 1, None, None);
     s.asentamientos.insert(1, nucleo::Asentamiento { id: 1, faccion: 1, posicion: Punto::new(1000, 2000), fundado_en: 0, radio: 6_000, parcelas: Default::default(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: String::new(), capital_de: None, de_la_faccion_desde: 0, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: true, fundadores: Vec::new(), forja: nucleo::Forja::de_partida(&s.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
     s
 }
@@ -661,7 +661,7 @@ fn poblar(n: &mut Nucleo, m: &Mundo, plazas: usize) -> usize {
             let faccion = fundadas as u32 + 1;
             let e = n.crear_ejercito(0, "ana", faccion, Punto::new(x, y), 500, 100_000).unwrap();
             n.aplicar_en(0, admin(&format!("c{x}-{y}"), Comando::DarCaravanaFundacion { ejercito: e }));
-            if n.aplicar_en(0, ana(&format!("f{x}-{y}"), Comando::Fundar { ejercito: e })).aceptada() {
+            if n.aplicar_en(0, ana(&format!("f{x}-{y}"), Comando::Fundar { ejercito: e, calle: None })).aceptada() {
                 fundadas += 1;
                 if fundadas == plazas {
                     break 'fuera;

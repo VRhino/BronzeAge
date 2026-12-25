@@ -172,7 +172,7 @@ impl Escenario {
 fn fundar(n: &mut Nucleo, t: Instante, nombre: &str, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let e = n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(t, Peticion::nueva("admin", &format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
-    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     r.creadas[0]
 }
@@ -1454,7 +1454,7 @@ fn poblar_con_caravanas(n: &mut Nucleo, m: &Mundo, plazas: usize) -> Vec<(u64, u
             n.aplicar_en(0, Peticion::nueva("admin", &format!("n{x}-{y}"), Comando::FijarNivelFaccion { faccion, nivel: 2 }).de_admin());
             let e = n.crear_ejercito(0, "ana", faccion, Punto::new(x, y), 500, 100_000).unwrap();
             n.aplicar_en(0, Peticion::nueva("admin", &format!("c{x}-{y}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin());
-            let r = n.aplicar_en(0, Peticion::nueva("ana", &format!("f{x}-{y}"), Comando::Fundar { ejercito: e }));
+            let r = n.aplicar_en(0, Peticion::nueva("ana", &format!("f{x}-{y}"), Comando::Fundar { ejercito: e, calle: None }));
             if r.aceptada() {
                 ids.push((r.creadas[0], 0, 0));
                 if ids.len() == plazas {

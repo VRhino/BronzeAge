@@ -61,7 +61,7 @@ fn fundar(n: &mut Nucleo, m: &Mundo, dueno: &str, faccion: u32) -> (u64, u64) {
     let r = n.aplicar_en(t, Peticion::nueva("admin", &format!("caravana-{dueno}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin());
     assert!(r.aceptada(), "{r:?}");
     let lider = n.ejercito(e).unwrap().columna.lider;
-    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("fundar-{dueno}"), Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("fundar-{dueno}"), Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     (r.creadas[0], lider)
 }

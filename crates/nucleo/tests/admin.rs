@@ -93,7 +93,7 @@ fn escenario(m: &M, ajustes: Ajustes) -> Esc {
     x.centro = sitio_rico(&x.n, &m.0, 0, 1);
     let col = x.n.crear_ejercito(0, "fundador", 1, x.centro, 500, 100_000).unwrap();
     x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    x.plaza = x.ok("fundador", Comando::Fundar { ejercito: col }).creadas[0];
+    x.plaza = x.ok("fundador", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     let plaza = x.plaza;
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
     for r in [asentamiento::Recurso::Madera, asentamiento::Recurso::Piedra, asentamiento::Recurso::Oro, asentamiento::Recurso::Trigo] {
@@ -548,7 +548,7 @@ fn coste_de_proyectar_admin_con_300_columnas_y_30_facciones() {
         let sitio = sitio_rico(&n, &m.0, i, f);
         let col = n.crear_ejercito(0, &format!("c{}", f - 1), f, sitio, 500, 100_000).unwrap();
         assert!(n.aplicar_en(0, Peticion::nueva("admin", &format!("fc{i}"), Comando::DarCaravanaFundacion { ejercito: col }).de_admin()).aceptada());
-        assert!(n.aplicar_en(0, Peticion::nueva(&format!("c{}", f - 1), &format!("f{i}"), Comando::Fundar { ejercito: col })).aceptada());
+        assert!(n.aplicar_en(0, Peticion::nueva(&format!("c{}", f - 1), &format!("f{i}"), Comando::Fundar { ejercito: col, calle: None })).aceptada());
     }
     let mut cols = Vec::new();
     for i in 0..300u32 {

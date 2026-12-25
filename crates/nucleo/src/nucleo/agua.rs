@@ -134,7 +134,7 @@ mod pruebas {
         let mut n = nucleo(None);
         poner(&mut n, 1, 1, Punto::new(100_000, 100_000));
         let celdas = celdas_de_la_ventana().map(|c| (12..16).contains(&c.col)).collect();
-        let urbe = crate::urbanismo::Urbe::fundar(&n.estado.reglas.economia, 1, 1, Some(AguaDelSitio { celdas, mar: false, puente_hecho: false }));
+        let urbe = crate::urbanismo::Urbe::fundar(&n.estado.reglas.economia, 1, 1, Some(AguaDelSitio { celdas, mar: false, puente_hecho: false }), None);
         let a = n.estado.asentamientos.get_mut(&1).unwrap();
         a.urbe = urbe;
         a.economia.edificios.push(Edificio::nuevo(99, Tipo::Puente, EstadoEdificio::Activo));

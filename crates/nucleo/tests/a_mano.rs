@@ -117,7 +117,7 @@ fn fundar(e: &mut Esc, dueno: &str, faccion: u32, p: Punto) -> u64 {
     let col = e.n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
     let lider = e.n.ejercito(col).unwrap().columna.lider;
-    let plaza = e.ok(dueno, Comando::Fundar { ejercito: col }).creadas[0];
+    let plaza = e.ok(dueno, Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     e.ok("admin", Comando::AsignarCargoLocal { heroe: lider, asentamiento: plaza, cargo: asentamiento::Cargo::Gobernador, designado: lider });
     plaza
 }

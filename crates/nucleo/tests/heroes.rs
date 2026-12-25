@@ -143,7 +143,7 @@ fn fundar(n: &mut Nucleo, t: Instante, nombre: &str, dueno: &str, faccion: u32, 
     let e = n.crear_ejercito(t, dueno, faccion, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(t, Peticion::nueva("admin", &format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
     let lider = n.ejercito(e).unwrap().columna.lider;
-    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(t, Peticion::nueva(dueno, &format!("f-{nombre}"), Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     let g = n.aplicar_en(t, Peticion::nueva("admin", &format!("g-{nombre}"), Comando::AsignarCargoLocal { heroe: lider, asentamiento: r.creadas[0], cargo: asentamiento::Cargo::Gobernador, designado: lider }).de_admin());
     assert!(g.aceptada(), "{g:?}");

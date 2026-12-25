@@ -145,7 +145,7 @@ fn la_plaza_cumple_por_estado_al_completar_el_edificio_y_la_cadena_sigue_en_el_m
     let p = sitio(&n, &m.0, 0, 1);
     let e = n.crear_ejercito(0, "ana", 1, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "c", Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
-    let a = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e })).creadas[0];
+    let a = n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e, calle: None })).creadas[0];
     let mut x = X { n, cuenta: 0 };
     let d = Dueno::Asentamiento(a);
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });

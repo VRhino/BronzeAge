@@ -5,6 +5,7 @@ use crate::codec_comercio::{animal_a_u8, animal_de_u8, mas_escribir, mas_leer, m
 use crate::codec_batallas::{asignacion_escribir, asignacion_leer, resultado_escribir, resultado_leer, salida_escribir, salida_leer, tokens_escribir, tokens_leer};
 use crate::codec_columna::{politica_a_u8, politica_de_u8};
 use crate::codec_contratos;
+use crate::estado_fundacion::{calle_escribir, calle_leer};
 use crate::codec_encargos::{escribir_dueno_de_encargo, escribir_objetivo_de_encargo, escribir_paga, leer_dueno_de_encargo, leer_objetivo_de_encargo, leer_paga};
 use crate::codec_politica::{sigilo_escribir, sigilo_leer};
 use crate::codec_militar::{controlador_a_u8, controlador_de_u8, hueco_a_u8, hueco_de_u8, objetivo_escribir, objetivo_leer, relacion_a_u8, relacion_de_u8, residencia_escribir, residencia_leer, tropa_a_u8, tropa_de_u8, ubicacion_escribir, ubicacion_leer};
@@ -185,9 +186,10 @@ impl Peticion {
                 w.u8(6);
                 w.u64(*ejercito);
             }
-            Comando::Fundar { ejercito } => {
+            Comando::Fundar { ejercito, calle } => {
                 w.u8(7);
                 w.u64(*ejercito);
+                calle_escribir(&mut w, *calle);
             }
             Comando::FijarNivelAsentamiento { asentamiento, nivel } => {
                 w.u8(8);
@@ -1876,7 +1878,7 @@ impl Peticion {
             }),
             5 => Comando::FijarNivelFaccion { faccion: r.u32()?, nivel: r.u32()? },
             6 => Comando::DarCaravanaFundacion { ejercito: r.u64()? },
-            7 => Comando::Fundar { ejercito: r.u64()? },
+            7 => Comando::Fundar { ejercito: r.u64()?, calle: calle_leer(&mut r)? },
             8 => Comando::FijarNivelAsentamiento { asentamiento: r.u64()?, nivel: r.u32()? },
             9 => Comando::AgrandarZona { asentamiento: r.u64()? },
             10 => Comando::ReclamarParcela { asentamiento: r.u64()? },

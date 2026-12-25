@@ -92,7 +92,7 @@ impl Prep {
     fn plaza(&mut self, cuenta: &str, faccion: u32, p: Punto) -> u64 {
         let (col, _) = self.columna(cuenta, faccion, p);
         self.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-        let plaza = self.ok(cuenta, Comando::Fundar { ejercito: col }).creadas[0];
+        let plaza = self.ok(cuenta, Comando::Fundar { ejercito: col, calle: None }).creadas[0];
         comun::gobernador_de_oficio(&mut self.n, cuenta, plaza);
         plaza
     }

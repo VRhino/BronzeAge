@@ -285,7 +285,7 @@ mod pruebas {
         let eco = &reglas.economia.datos;
         let mut economia = asentamiento::asentamiento::Asentamiento::fundar(eco, 0, &eco.materiales_iniciales, eco.viviendas_iniciales);
         economia.edificios.push(asentamiento::edificio::Edificio::nuevo(99, Edificio::Armeria, EstadoEdificio::Activo));
-        let urbe = crate::urbanismo::Urbe::fundar(&reglas.economia, semilla, PLAZA, None);
+        let urbe = crate::urbanismo::Urbe::fundar(&reglas.economia, semilla, PLAZA, None, None);
         n.estado.asentamientos.insert(PLAZA, Asentamiento { id: PLAZA, faccion: FACCION, posicion: base::Punto::new(0, 0), fundado_en: 0, radio: 0, parcelas: BTreeSet::new(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: String::new(), capital_de: None, de_la_faccion_desde: 0, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores: Vec::new(), forja: Forja::de_partida(&reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
         let mr = &reglas.economia.militar;
         let mut h = Heroe::nuevo(mr, HEROE, Controlador::Humano, 0, 1, "espada_escudo_mediano").expect("una clase del catálogo");

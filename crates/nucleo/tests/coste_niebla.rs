@@ -41,7 +41,7 @@ fn coste_de_avanzar_dos_horas_con_300_columnas_que_marchan() {
         let Some(sitio) = sitio else { continue };
         let col = n.crear_ejercito(0, &format!("c{}", f - 1), f, sitio, 500, 100_000).unwrap();
         assert!(n.aplicar_en(0, Peticion::nueva("admin", &format!("fc{i}"), Comando::DarCaravanaFundacion { ejercito: col }).de_admin()).aceptada());
-        let plaza = n.aplicar_en(0, Peticion::nueva(&format!("c{}", f - 1), &format!("f{i}"), Comando::Fundar { ejercito: col })).creadas[0];
+        let plaza = n.aplicar_en(0, Peticion::nueva(&format!("c{}", f - 1), &format!("f{i}"), Comando::Fundar { ejercito: col, calle: None })).creadas[0];
         for (k, r) in [asentamiento::Recurso::Madera, asentamiento::Recurso::Piedra, asentamiento::Recurso::Oro, asentamiento::Recurso::Trigo].into_iter().enumerate() {
             n.aplicar_en(0, Peticion::nueva("admin", &format!("d{i}-{k}"), Comando::DarRecursos { asentamiento: plaza, recurso: r, cantidad: 300_000 }).de_admin());
         }

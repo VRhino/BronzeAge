@@ -63,7 +63,7 @@ fn sitio(n: &Nucleo, m: &Mundo, i: usize, r: i64, grado0: i64, faccion: u32, exi
 fn fundar_en(n: &mut Nucleo, t: i64, nombre: &str, faccion: u32, p: Punto) -> u64 {
     let e = n.crear_ejercito(t, "ana", faccion, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(t, admin(&format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e })).aceptada());
-    let r = n.aplicar_en(t, Peticion::nueva("ana", &format!("f-{nombre}"), Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(t, Peticion::nueva("ana", &format!("f-{nombre}"), Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     r.creadas[0]
 }
@@ -86,12 +86,12 @@ fn fundar_y_sus_rechazos() {
     let p = sitio(&n, &m.0, 0, 60_000, 0, 1, false);
     let e = n.crear_ejercito(0, "ana", 1, p, 500, 100_000).unwrap();
 
-    assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "f0", Comando::Fundar { ejercito: e }))), rechazos::SIN_CARAVANA);
+    assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "f0", Comando::Fundar { ejercito: e, calle: None }))), rechazos::SIN_CARAVANA);
     assert!(n.aplicar_en(0, admin("c", Comando::DarCaravanaFundacion { ejercito: e })).aceptada());
-    assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("luis", "f1", Comando::Fundar { ejercito: e }))), rechazos::NO_AUTORIZADO);
+    assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("luis", "f1", Comando::Fundar { ejercito: e, calle: None }))), rechazos::NO_AUTORIZADO);
 
     let v0 = n.version();
-    let r = n.aplicar_en(MIN, Peticion::nueva("ana", "f2", Comando::Fundar { ejercito: e }));
+    let r = n.aplicar_en(MIN, Peticion::nueva("ana", "f2", Comando::Fundar { ejercito: e, calle: None }));
     assert!(r.aceptada(), "{r:?}");
     let id = r.creadas[0];
     assert!(n.version() > v0);
@@ -101,7 +101,7 @@ fn fundar_y_sus_rechazos() {
     assert_eq!(n.estado().fundacion.de_columna(e), None, "la caravana se gasta");
     assert_eq!(eventos(&n, "fundacion.asentamiento_fundado"), vec![(MIN, vec![id])]);
     assert!(n.ejercito(e).is_none(), "la columna entra en la plaza");
-    assert_eq!(codigo(&n.aplicar_en(MIN, Peticion::nueva("ana", "f3", Comando::Fundar { ejercito: e }))), rechazos::EJERCITO_DESCONOCIDO);
+    assert_eq!(codigo(&n.aplicar_en(MIN, Peticion::nueva("ana", "f3", Comando::Fundar { ejercito: e, calle: None }))), rechazos::EJERCITO_DESCONOCIDO);
 
     let cerca = (0..36)
         .map(|k| comun::real::hacia(p, 40_000, k * 10))
@@ -110,16 +110,16 @@ fn fundar_y_sus_rechazos() {
     for (nombre, q, esperado) in [("cerca", cerca, "fundacion.cerca_de_plaza"), ("encima", p, "fundacion.dentro_de_zona")] {
         let e2 = n.crear_ejercito(MIN, "ana", 2, q, 500, 1).unwrap();
         n.aplicar_en(MIN, admin(&format!("c-{nombre}"), Comando::DarCaravanaFundacion { ejercito: e2 }));
-        let r = n.aplicar_en(MIN, Peticion::nueva("ana", &format!("f-{nombre}"), Comando::Fundar { ejercito: e2 }));
+        let r = n.aplicar_en(MIN, Peticion::nueva("ana", &format!("f-{nombre}"), Comando::Fundar { ejercito: e2, calle: None }));
         assert_eq!(codigo(&r), esperado, "{nombre}");
     }
     let c0 = campamento_en_claro(&n, &m.0);
     let e3 = n.crear_ejercito(MIN, "ana", 3, c0, 500, 1).unwrap();
     n.aplicar_en(MIN, admin("c-campa", Comando::DarCaravanaFundacion { ejercito: e3 }));
-    assert_eq!(codigo(&n.aplicar_en(MIN, Peticion::nueva("ana", "f-campa", Comando::Fundar { ejercito: e3 }))), "fundacion.cerca_de_campamento");
+    assert_eq!(codigo(&n.aplicar_en(MIN, Peticion::nueva("ana", "f-campa", Comando::Fundar { ejercito: e3, calle: None }))), "fundacion.cerca_de_campamento");
     let e4 = n.crear_ejercito(MIN, "ana", 4, Punto::new(-5_000, 0), 500, 1).unwrap();
     n.aplicar_en(MIN, admin("c-fuera", Comando::DarCaravanaFundacion { ejercito: e4 }));
-    assert_eq!(codigo(&n.aplicar_en(MIN, Peticion::nueva("ana", "f-fuera", Comando::Fundar { ejercito: e4 }))), "fundacion.fuera_del_mapa");
+    assert_eq!(codigo(&n.aplicar_en(MIN, Peticion::nueva("ana", "f-fuera", Comando::Fundar { ejercito: e4, calle: None }))), "fundacion.fuera_del_mapa");
 }
 
 #[test]
@@ -138,7 +138,7 @@ fn en_bosque_denso_no_se_funda() {
     assert_eq!(n.viabilidad(denso, 1).unwrap().motivo.map(|x| x.codigo()), Some("fundacion.bosque_denso"));
     let e = n.crear_ejercito(0, "ana", 1, denso, 500, 1).unwrap();
     n.aplicar_en(0, admin("c-denso", Comando::DarCaravanaFundacion { ejercito: e }));
-    assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "f-denso", Comando::Fundar { ejercito: e }))), "fundacion.bosque_denso");
+    assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "f-denso", Comando::Fundar { ejercito: e, calle: None }))), "fundacion.bosque_denso");
     let v = n.viabilidad(claro, 1).unwrap();
     assert!(v.motivo.is_none_or(|x| x.codigo() != "fundacion.bosque_denso"), "{v:?}");
 }
@@ -152,7 +152,7 @@ fn el_cap_de_fundacion_sube_con_el_nivel_de_faccion() {
     let segunda = sitio(&n, &m.0, 0, 90_000, 90, 1, false);
     let e = n.crear_ejercito(0, "ana", 1, segunda, 500, 1).unwrap();
     n.aplicar_en(0, admin("cb", Comando::DarCaravanaFundacion { ejercito: e }));
-    let intento = |n: &mut Nucleo, id: &str| n.aplicar_en(0, Peticion::nueva("ana", id, Comando::Fundar { ejercito: e }));
+    let intento = |n: &mut Nucleo, id: &str| n.aplicar_en(0, Peticion::nueva("ana", id, Comando::Fundar { ejercito: e, calle: None }));
     assert_eq!(codigo(&intento(&mut n, "i1")), rechazos::CAP_ALCANZADO, "nivel 1 de Facción: una plaza");
     assert!(n.aplicar_en(0, admin("n2", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 })).aceptada());
     assert!(intento(&mut n, "i2").aceptada(), "nivel 2: dos plazas");
@@ -417,7 +417,7 @@ fn no_se_funda_a_menos_de_diez_de_un_nodo() {
     let e = n.crear_ejercito(0, "ana", 1, cerca, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, admin("c-nodo", Comando::DarCaravanaFundacion { ejercito: e })).aceptada());
     let rastro = n.hash_estado();
-    assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "f-nodo", Comando::Fundar { ejercito: e }))), "fundacion.cerca_de_nodo");
+    assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "f-nodo", Comando::Fundar { ejercito: e, calle: None }))), "fundacion.cerca_de_nodo");
     assert_eq!(n.hash_estado(), rastro, "el rechazo no deja rastro");
     fundar_en(&mut n, 0, "justo", 1, justo);
 }

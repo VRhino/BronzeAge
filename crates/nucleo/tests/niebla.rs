@@ -77,7 +77,7 @@ impl Esc {
         let t = self.n.ahora();
         let col = self.n.crear_ejercito(t, cuenta, faccion, p, 500, 100_000).unwrap();
         self.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-        let plaza = self.ok(cuenta, Comando::Fundar { ejercito: col }).creadas[0];
+        let plaza = self.ok(cuenta, Comando::Fundar { ejercito: col, calle: None }).creadas[0];
         self.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
         plaza
     }

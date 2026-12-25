@@ -50,7 +50,7 @@ pub(in crate::nucleo) fn montar() -> Option<Esc> {
     let columna = n.crear_ejercito(0, "gob", 1, sitio, 500, 100_000).unwrap();
     let mut e = Esc { n, plaza: 0, ana: 0, cuenta: 0 };
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: columna });
-    e.plaza = e.ok("gob", Comando::Fundar { ejercito: columna });
+    e.plaza = e.ok("gob", Comando::Fundar { ejercito: columna, calle: None });
     e.ana = e.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() });
     let (plaza, ana) = (e.plaza, e.ana);
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(1) });

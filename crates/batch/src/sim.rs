@@ -290,7 +290,7 @@ impl Sim<'_> {
             self.rechazo(m.codigo());
             return self.reintentar(t, f, reintento, desde, primera);
         }
-        let r = self.como_batch(t, Comando::Fundar { ejercito });
+        let r = self.como_batch(t, Comando::Fundar { ejercito, calle: None });
         let Some(&plaza) = r.creadas.first().filter(|_| r.aceptada()) else {
             if let Resultado::Rechazada { codigo, .. } = &r.resultado {
                 self.rechazo(codigo);

@@ -171,7 +171,7 @@ fn los_fundadores_viajan_en_la_plaza_siguen_siendolo_al_mudarse_y_van_en_la_foto
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(1) });
     e.ok("admin", Comando::ColocarHeroe { heroe: ana, ubicacion: Ubicacion::Columna(col) });
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    let plaza = e.ok("gus", Comando::Fundar { ejercito: col }).creadas[0];
+    let plaza = e.ok("gus", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     assert_eq!(e.n.estado().asentamientos[&plaza].fundadores, vec![gus, ana], "en su orden, el Líder primero");
     assert_eq!(e.n.estado().asentamientos[&plaza].cargos.titular(asentamiento::Cargo::Gobernador), None, "la plaza nace sin Gobernador (2026-12-11)");
     assert_eq!(interior::asentamiento(&e.n, plaza).unwrap().fundadores_ids, [gus, ana].map(ids::heroe).to_vec());

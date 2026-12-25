@@ -24,6 +24,8 @@ Los tipos, recursos y estados enumerados van por su índice en el enum (`Tipo as
 
 ## 2. La foto entera (`Estado::serializar`)
 
+> **`BAN100` (2026-12-25, calle mayor elegida al fundar).** Partida nueva. Cada fundación pendiente lleva el eje elegido (§3.11). La cabecera pasa de cinco a seis bytes.
+>
 > **`BAN99` (2026-12-24, trazado de ciudades nuevo).** Partida nueva. Cambia respecto a `BAN98` la ciudad de cada plaza (§3.2: parámetros, frente de cada pieza, agua del sitio y puente) y, en la plaza congelada de una batalla, el frente de cada edificio (§3.6).
 >
 > **`BAN98` (2026-12-24, rediseño del 23-12 y fronteras).** Un solo número nuevo por toda la tanda: partida nueva. Cambia respecto a `BAN97`: desaparecen los acuerdos de trueque, las políticas activas y las misiones recurrentes y su tablón; entran las decisiones de ciudad, el primer trato del día por pareja, el tablón de encargos (§3.14), los plazos de abandono (§3.17), la actividad de participación (§3.13), las ciudades activas por Era (§3.9), la rama y los capítulos saltados del tutorial (§3.12), `reclutas`, `admisión` y `busca` de cada Facción (§3.8), `fuera_desde` y la medalla del héroe (§3.4), `arrasado` de recintos y edificios, el fin del saqueo de un pueblo, la tregua de cobro y el nivel récord de la plaza (§3.2), la reconquista y el arrasamiento del cerco, y el contorno recordado de una plaza en la memoria (§3.7).
@@ -54,7 +56,7 @@ siguiente_secuencia u64 · eventos{n u64 · n × evento}      la cola
 vistos{n u64 · n × (actor texto · peticiones{n u64 · n × recordada})}
 ```
 
-**Cabecera** (la misma en la foto y en la entrada inicial del registro): `"BAN"` y el número del formato como cinco bytes ASCII (`BAN99`) · `hash del mundo texto` · reglas `{viveres_bajos_pct u32 · limite_idempotencia u64 · batallas_en_unity bool · territorio{radio_inicial i64 · techos{n u32 · n × i64} · crecimiento_por_edificio i64 · separacion_plazas i64 · exclusion_campamento i64 · distancia_nodo i64} · huella de las reglas de economía texto}` · `semilla u64 · id_partida texto · hash_relieve texto`. La entrada inicial añade después `instante inicial i64`. Una foto de otro mundo, de otras reglas (huella, batallas en Unity incluida) o de otro formato se rechaza.
+**Cabecera** (la misma en la foto y en la entrada inicial del registro): `"BAN"` y el número del formato como seis bytes ASCII (`BAN100`) · `hash del mundo texto` · reglas `{viveres_bajos_pct u32 · limite_idempotencia u64 · batallas_en_unity bool · territorio{radio_inicial i64 · techos{n u32 · n × i64} · crecimiento_por_edificio i64 · separacion_plazas i64 · exclusion_campamento i64 · distancia_nodo i64} · huella de las reglas de economía texto}` · `semilla u64 · id_partida texto · hash_relieve texto`. La entrada inicial añade después `instante inicial i64`. Una foto de otro mundo, de otras reglas (huella, batallas en Unity incluida) o de otro formato se rechaza.
 
 **Asentamiento** (en el orden de su id): `id u64 · facción u32 · posición punto · fundado_en i64 · radio i64 · parcelas{n u32 · n × u32} · versión u64 · economía (§3.2) · ciudad (§3.2) · protegida_hasta, conquistada_hasta, ocupada_hasta: 3 × opt_i64 · puerta{cerrada_a opt_u64 (máscara de grupos) · vetados{n u64 · n × u64}} · cargos: un opt_u64 por cada cargo de `politica::CARGOS`, en su orden · nombre texto · capital_de opt_u64 · de_la_faccion_desde i64 · resto_tributo i64 · permite_reabastecer_aliados bool · almacen_cerrado_a_ciudadanos bool · reclutamiento_cerrado_a_ciudadanos bool · fundadores{n u64 · n × u64} · forja{aliados, neutrales, enemigos: 3 × (abierta bool, recargo_pct u32) · fondo i64} · estilo{era u8, grado u8}`.
 
@@ -384,7 +386,7 @@ La **pieza** es la de §3.4, y el `hueco` es el de `codec_militar::hueco_a_u8`.
 ```
 caravanas{n u64 · n × caravana}
 fondos{n u64 · n × (campamento u32 · mercancías)}
-pendientes{n u64 · n × (columna u64 · vence i64 · preguntas{m u64 · m × (héroe u64, respuesta u8)})}
+pendientes{n u64 · n × (columna u64 · vence i64 · calle u8 (0 sin elegir, 1 norte-sur, 2 este-oeste) · preguntas{m u64 · m × (héroe u64, respuesta u8)})}
 ```
 
 - **Mercancías**: `{n u64 · n × (héroe u64 · carga{n u64 · n × (recurso u8, cantidad i64)})}`.

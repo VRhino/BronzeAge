@@ -5,7 +5,7 @@ use asentamiento::edificio::Fuente;
 use asentamiento::recintos::sin_repetir;
 use base::Punto;
 use std::collections::BTreeMap;
-use trazado::{fusionar_celdas, AguaDelSitio, Categoria, CeldaMuro, ClaseCelda, Ciudad, Colocacion, EntradaFundacion, Huella, Lado, OpcionAncla, Parametros, ParametrosMuralla, Pedido, Perfil, Recinto, Rect, RectLocal, Rol, TipoPieza, CELDA_UL};
+use trazado::{fusionar_celdas, AguaDelSitio, Categoria, CeldaMuro, ClaseCelda, Ciudad, Colocacion, Eje, EntradaFundacion, Huella, Lado, OpcionAncla, Parametros, ParametrosMuralla, Pedido, Perfil, Recinto, Rect, RectLocal, Rol, TipoPieza, CELDA_UL};
 
 pub const DOC_TRAZADO: &str = include_str!("../../../Docs/Mechanics/Trazado_Urbano.md");
 
@@ -219,9 +219,12 @@ impl PartialEq for Urbe {
 impl Eq for Urbe {}
 
 impl Urbe {
-    pub fn fundar(reglas: &crate::ReglasEconomia, semilla_nucleo: u64, id_plaza: u64, agua: Option<AguaDelSitio>) -> Self {
+    pub fn fundar(reglas: &crate::ReglasEconomia, semilla_nucleo: u64, id_plaza: u64, agua: Option<AguaDelSitio>, calle: Option<Eje>) -> Self {
         let (eco, urb) = (&reglas.datos, &reglas.urbanismo);
-        let semilla = semilla_de_ciudad(semilla_nucleo, id_plaza);
+        let mut semilla = semilla_de_ciudad(semilla_nucleo, id_plaza);
+        while agua.is_none() && calle.is_some_and(|c| c != Eje::de_secano(semilla)) {
+            semilla = trazado::hash(semilla, "calle-mayor", &[]);
+        }
         let pieza = |t: Tipo| TipoPieza { tipo: tipo_a_u16(t), huella: urb.huella(t, 1) };
         let entrada = EntradaFundacion {
             semilla,
@@ -591,7 +594,7 @@ mod pruebas {
     #[test]
     fn a_la_vivienda_le_falta_nivel_solo_por_debajo_del_de_las_anclas() {
         let r = ReglasEconomia::default();
-        let urbe = Urbe::fundar(&r, 1, 7, None);
+        let urbe = Urbe::fundar(&r, 1, 7, None, None);
         let falta = |n| urbe.falta_nivel(&r.urbanismo, Tipo::Vivienda, &Urbano { nivel: n, nivel_operativo: n, completados: 0, perfil: None });
         assert!(falta(1) && !falta(2));
     }

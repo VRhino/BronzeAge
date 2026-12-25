@@ -100,7 +100,7 @@ fn nace_con_el_de_su_faccion_y_la_orden_de_adoptar_sube_cada_plaza_a_su_maximo()
     let col = e.n.crear_ejercito(t, "ana", 1, p, 500, 100_000).unwrap();
     e.fijar(1, &[(2, 2)]);
     e.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
-    let a = e.ok("ana", Comando::Fundar { ejercito: col }).creadas[0];
+    let a = e.ok("ana", Comando::Fundar { ejercito: col, calle: None }).creadas[0];
     assert_eq!(e.estilo(a), est(2, 2), "nace con el de su Facción");
     e.fijar(1, &[]);
     e.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 4 });

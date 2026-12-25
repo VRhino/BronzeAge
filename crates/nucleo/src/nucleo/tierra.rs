@@ -176,7 +176,7 @@ pub(super) mod pruebas {
         let reglas = n.estado.reglas.clone();
         let eco = &reglas.economia.datos;
         let economia = asentamiento::asentamiento::Asentamiento::fundar(eco, 0, &eco.materiales_iniciales, eco.viviendas_iniciales);
-        let urbe = crate::urbanismo::Urbe::fundar(&reglas.economia, 1, id, None);
+        let urbe = crate::urbanismo::Urbe::fundar(&reglas.economia, 1, id, None, None);
         let radio = reglas.territorio.radio_inicial;
         n.estado.asentamientos.insert(id, Asentamiento { id, faccion, posicion, fundado_en: 0, radio, parcelas: Default::default(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: String::new(), capital_de: None, de_la_faccion_desde: 0, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores: Vec::new(), forja: Forja::de_partida(&reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
         n.tr.tocar(Clase::Asentamiento, id);

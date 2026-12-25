@@ -470,7 +470,7 @@ pub fn simular(mundo: &Mundo, mapa: &Arc<Mapa>, plazas: u32, dias: u32, semilla:
         .enumerate()
         .map(|(i, (pos, verde))| {
             let a = Asentamiento::fundar(reglas, 0, &reglas.materiales_iniciales, reglas.viviendas_iniciales);
-            let urbe = Urbe::fundar(&re, semilla, i as u64, None);
+            let urbe = Urbe::fundar(&re, semilla, i as u64, None, None);
             let reg = Registro { nutricion_min: a.poblacion.nutricion, medidor_min: a.medidor.valor, pesants_dia: vec![a.poblacion.pesants], viviendas_dia: vec![reglas.viviendas_iniciales], ..Registro::default() };
             Villa { pos, verde, parcelas_n1: mapa.parcelas_en(pos, mapa.reglas.techo(1)).len(), densidad_n1: mapa.parcelas_en(pos, mapa.reglas.techo(1)).iter().map(|&i| mapa.densidad_ppm[i as usize]).sum(), piedra_n1: mapa.piedra_en(pos, mapa.reglas.techo(1)).len(), a, urbe, radio: mapa.reglas.radio_inicial, parcelas: BTreeSet::new(), reg }
         })
@@ -533,7 +533,7 @@ mod pruebas {
     fn villa(re: &ReglasEconomia) -> Villa {
         let r = &re.datos;
         let a = Asentamiento::fundar(r, 0, &r.materiales_iniciales, r.viviendas_iniciales);
-        Villa { pos: Punto::new(0, 0), verde: true, parcelas_n1: 0, densidad_n1: 0, piedra_n1: 0, a, urbe: Urbe::fundar(re, 42, 0, None), radio: 6_000, parcelas: BTreeSet::new(), reg: Registro::default() }
+        Villa { pos: Punto::new(0, 0), verde: true, parcelas_n1: 0, densidad_n1: 0, piedra_n1: 0, a, urbe: Urbe::fundar(re, 42, 0, None, None), radio: 6_000, parcelas: BTreeSet::new(), reg: Registro::default() }
     }
 
     fn comprobar(v: &Villa, re: &ReglasEconomia) -> ViolacionesCiudad {
