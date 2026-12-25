@@ -409,7 +409,7 @@ impl Mira {
             Espectador::Admin => Mira::Admin,
             Espectador::Heroe(heroe) => {
                 let h = heroe.and_then(|h| n.heroe(h));
-                Mira::Jugador { heroe, faccion: h.and_then(|h| h.faccion), reside: h.is_some_and(|h| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c))) }
+                Mira::Jugador { heroe: heroe.filter(|&h| !encargos_de(n, h).is_empty()), faccion: h.and_then(|h| h.faccion), reside: h.is_some_and(|h| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c))) }
             }
         }
     }
@@ -468,7 +468,7 @@ type Mascara = Option<(Vec<String>, pb::CampamentoMercenarios)>;
 type ParConMascara = (Arc<pb::CampamentoMercenarios>, Arc<pb::CampamentoMercenarios>, Mascara);
 
 impl CampamentosRepartidos {
-    fn suyo(&mut self, n: &Nucleo, c: u32, quien: Espectador) -> Arc<pb::CampamentoMercenarios> {
+    pub(crate) fn suyo(&mut self, n: &Nucleo, c: u32, quien: Espectador) -> Arc<pb::CampamentoMercenarios> {
         let mira = Mira::de(n, c, quien);
         let buscan = self.buscan.get_or_insert_with(|| Arc::new(super::propios::facciones_que_buscan(n)));
         self.suyos.entry((c, mira)).or_insert_with(|| Arc::new(suyo(n, c, mira, buscan))).clone()

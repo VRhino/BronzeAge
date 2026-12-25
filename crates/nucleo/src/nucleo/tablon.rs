@@ -240,6 +240,9 @@ impl Nucleo {
     }
 
     fn tocar_encargo(&mut self, dueno: DuenoEncargo, pagadora: u64) {
+        if let DuenoEncargo::Cerco(x) = dueno {
+            return self.tr.tocar(Clase::Cerco, x);
+        }
         if let Some(a) = self.estado.asentamientos.get(&pagadora) {
             self.estado.encargos.fondos.insert(pagadora, a.forja.fondo);
             self.tr.tocar_todos(Clase::Faccion, a.capital_de.map(u64::from));
@@ -248,7 +251,7 @@ impl Nucleo {
         match dueno {
             DuenoEncargo::Ciudad(x) => self.tr.tocar(Clase::Asentamiento, x),
             DuenoEncargo::Faccion(f) => self.tr.tocar(Clase::Faccion, u64::from(f)),
-            DuenoEncargo::Cerco(x) => self.tr.tocar(Clase::Cerco, x),
+            DuenoEncargo::Cerco(_) => unreachable!("sale antes"),
         }
     }
 
@@ -474,20 +477,26 @@ impl Nucleo {
         Ok(())
     }
 
-    fn devolver(&mut self, pagadora: u64, monedas: i64, puestos: usize) {
-        if let Some(a) = self.estado.asentamientos.get_mut(&pagadora) {
+    fn devolver(&mut self, dueno: DuenoEncargo, pagadora: u64, monedas: i64, puestos: usize) -> u64 {
+        let destino = match dueno {
+            DuenoEncargo::Faccion(f) => self.capital_de(f).or_else(|| Some(pagadora).filter(|&x| self.plaza_de_faccion(x, f))),
+            _ => Some(pagadora),
+        };
+        let Some(destino) = destino else { return pagadora };
+        if let Some(a) = self.estado.asentamientos.get_mut(&destino) {
             a.forja.fondo += monedas * puestos as i64;
         }
+        destino
     }
 
     fn quitar_encargo(&mut self, id: u64) {
         let Some(e) = self.estado.encargos.encargos.remove(&id) else { return };
         let cuentan = |a: &&Aceptacion| if e.cerrado { a.cumplida && !a.cobrada } else { a.cobrada };
         let n = e.aceptaciones.values().filter(cuentan).count();
-        self.devolver(e.pagadora, e.paga.monedas, if e.cerrado { n } else { e.puestos as usize - n });
+        let donde = self.devolver(e.dueno, e.pagadora, e.paga.monedas, if e.cerrado { n } else { e.puestos as usize - n });
         self.estado.encargos.prometido.remove(&id);
         self.estado.generaciones.subir(entidad_encargo(id));
-        self.tocar_encargo(e.dueno, e.pagadora);
+        self.tocar_encargo(e.dueno, donde);
     }
 
     fn cerrar_encargo(&mut self, t: Instante, id: u64, codigo: &'static str) {
@@ -497,8 +506,8 @@ impl Nucleo {
         let (dueno, pagadora, monedas) = (e.dueno, e.pagadora, e.paga.monedas);
         let libres = e.puestos as usize - e.aceptaciones.values().filter(|a| a.cumplida).count();
         let pendientes = e.aceptaciones.values().any(|a| a.cumplida && !a.cobrada);
-        self.devolver(pagadora, monedas, libres);
-        self.tocar_encargo(dueno, pagadora);
+        let donde = self.devolver(dueno, pagadora, monedas, libres);
+        self.tocar_encargo(dueno, donde);
         self.hecho_de_encargo(t, codigo, id, None);
         if pendientes {
             let entidad = entidad_encargo(id);
@@ -526,6 +535,7 @@ impl Nucleo {
             e.aceptaciones.get_mut(&heroe).expect("aceptado").cobrada = true;
             self.tocar_encargo(dueno, pagadora);
             self.hecho_de_encargo(t, "encargo.cumplido", id, Some(heroe));
+            self.cerrar_si_completo(t, id);
             return self.puntos_de_encargo_de_cerco(t, cerco, heroe, objetivo);
         }
         self.tocar_encargo(dueno, pagadora);
@@ -568,6 +578,13 @@ impl Nucleo {
             self.estado.encargos.dias.insert(heroe, DiaDeHeroe { cumplido: true, ..dia });
             self.tr.tocar(Clase::Heroe, heroe);
             self.botin_de_objetos(t, heroe, super::botin_de_objetos::Fuente::Encargo);
+        }
+        self.cerrar_si_completo(t, id);
+    }
+
+    fn cerrar_si_completo(&mut self, t: Instante, id: u64) {
+        if self.estado.encargos.encargos.get(&id).is_some_and(|e| e.aceptaciones.values().filter(|a| a.cumplida).count() == e.puestos as usize) {
+            self.cerrar_encargo(t, id, "encargo.cerrado");
         }
     }
 
@@ -617,7 +634,11 @@ impl Nucleo {
     pub(super) fn comprado_para_encargos(&mut self, t: Instante, ejercito: u64, ciudad: u64, movido: &[(Recurso, Mil)]) {
         let Some(lider) = self.ejercito(ejercito).map(|e| e.columna.lider) else { return };
         for &(recurso, n) in movido {
-            self.sacar_para_encargos(t, lider, ciudad, recurso, n);
+            if n < 0 {
+                self.saldar_lo_sacado(t, lider, ciudad, recurso, -n);
+            } else {
+                self.sacar_para_encargos(t, lider, ciudad, recurso, n);
+            }
         }
     }
 
@@ -823,13 +844,13 @@ impl Nucleo {
 
     pub(super) fn cita_de_encargo(&mut self, id: u64, t: Instante) {
         let Some(e) = self.estado.encargos.encargos.get(&id) else { return };
-        let (hasta, cerrado) = (e.hasta, e.cerrado);
         if let ObjetivoEncargo::Guarnicion { sitio } = e.objetivo {
             let cumplen: Vec<u64> = e.aceptaciones.iter().filter(|(&h, a)| !a.cumplida && a.desde.is_some_and(|d| d + e.cantidad * MINUTO <= t) && self.elegible(e, h) && self.en_guardia(h, sitio)).map(|(&h, _)| h).collect();
             for h in cumplen {
                 self.cumplir_encargo(t, id, h);
             }
         }
+        let Some((hasta, cerrado)) = self.estado.encargos.encargos.get(&id).map(|e| (e.hasta, e.cerrado)) else { return };
         if hasta <= t {
             if cerrado {
                 self.quitar_encargo(id);
@@ -893,3 +914,34 @@ impl Nucleo {
 
 #[cfg(test)]
 pub(in crate::nucleo) mod pruebas;
+
+#[cfg(test)]
+mod pruebas_capital {
+    use super::super::tomada::pruebas::dos_plazas;
+    use super::*;
+
+    #[test]
+    fn lo_no_cumplido_del_tablon_de_la_faccion_va_a_su_capital_y_nunca_a_quien_la_conquisto() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let admin = |n: &mut Nucleo, id: &str, c: Comando| {
+            let r = n.aplicar_en(n.ahora(), Peticion::nueva("admin", id, c).de_admin());
+            assert!(r.aceptada(), "{r:?}");
+        };
+        let alta = Comando::CrearHeroe { cuenta: "rey".into(), campamento: 0, controlador: militar::heroe::Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() };
+        let rey = n.aplicar_en(n.ahora(), Peticion::nueva("rey", "alta", alta)).creadas[0];
+        admin(&mut n, "f", Comando::FijarFaccionDeHeroe { heroe: rey, faccion: Some(1) });
+        n.estado.politica.facciones.asignar_rey(1, rey).unwrap();
+        let capital = n.capital_de(1).unwrap();
+        let otra = if capital == a { b } else { a };
+        admin(&mut n, "m", Comando::DarFondoMonedas { asentamiento: capital, cantidad: 1_000 });
+        let c = Comando::ColgarEncargo { heroe: rey, dueno: DuenoEncargo::Faccion(1), objetivo: ObjetivoEncargo::Porte { recurso: Recurso::Piedra, destino: otra, origen: None }, cantidad: base::UNIDAD, puestos: 1, plazo: DIA, paga: Paga { monedas: 100, ..Default::default() }, texto: String::new() };
+        let r = n.aplicar_en(n.ahora(), Peticion::nueva("rey", "cuelga", c));
+        assert!(r.aceptada(), "{r:?}");
+        let fondo = |n: &Nucleo, x| n.estado.asentamientos[&x].forja.fondo;
+        let (en_capital, en_otra) = (fondo(&n, capital), fondo(&n, otra));
+        n.estado.asentamientos.get_mut(&capital).unwrap().faccion = 2;
+        n.cambiar_plaza_de_faccion(capital, 1, Some(2));
+        n.avanzar_hasta(n.ahora() + DIA);
+        assert_eq!((fondo(&n, capital), fondo(&n, otra)), (en_capital, en_otra + 100));
+    }
+}

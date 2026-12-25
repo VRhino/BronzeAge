@@ -196,9 +196,7 @@ impl Nucleo {
     fn tras_ganar_o_perder_plaza(&mut self, facciones: &[u32], vivas_cambian: bool) {
         for &f in facciones {
             self.mirar_aparicion(f);
-            if self.estado.politica.facciones.get(f).is_some_and(|x| x.sin_marca().next().is_some()) {
-                self.revisar_abandono(self.estado.ahora, f);
-            }
+            self.revisar_abandono(self.estado.ahora, f);
         }
         if vivas_cambian {
             self.tocar_todos_los_campamentos();
