@@ -101,7 +101,7 @@ Hay tres dueños de tablón: la **ciudad**, la **Facción** y el **cerco** (§6)
 | Material | Maestro de Obras o Tesorero | se entrega en la obra o el almacén del sitio |
 | Escolta | Maestro de Caravanas o General | la caravana llega contigo |
 | Limpieza | General | cae el campamento de bandidos marcado, habiéndolo vencido |
-| Guarnición | General | tu escuadra aguanta `cantidad` minutos seguidos |
+| Guarnición | General, en un sitio con cupo de guarnición (`encargo.objetivo_invalido` si es 0) | tu escuadra aguanta `cantidad` minutos seguidos |
 | Ataque | General, contra una Facción en guerra | ganas al objetivo marcado |
 
 El **Gobernador** cuelga cualquiera. En el tablón de la Facción solo cuelgan el Rey y el Embajador; en el del cerco, el mando. Un objetivo solo vale si la Facción lo ve o, si es fijo, lo recuerda (`cada_tipo_de_encargo_lo_cuelga_su_cargo_y_el_gobernador_cualquiera`, `un_objetivo_que_la_faccion_no_conoce_se_rechaza_como_uno_que_no_existe`).
@@ -130,7 +130,7 @@ Un encargo cumplido por tantas personas como puestos se cierra solo (`encargo.ce
 ### 5.5 Borradores y el encargo automático
 
 - Cada plaza propone hasta `borradores` (5) con lo que de verdad le falta: lo que esperan las obras de pueblos y avanzadas, lo que faltan las brechas y el almacén por debajo de su reserva (porte); la cantidad por puesto es la falta entre `puestosAutomaticos`.
-- Si una ciudad lleva `automaticoHoras` (24) sin ningún encargo abierto, cuelga uno sola, que solo paga Participación: el primer borrador; si no falta nada, la limpieza del campamento de bandidos más cercano a la vista, y si no, una guarnición de `guarnicionAutomaticaMinutos` (`a_las_24_horas_sin_ninguno_la_ciudad_cuelga_sola_lo_que_le_falta`, `si_no_falta_nada_y_conoce_un_campamento_de_bandidos_cuelga_su_limpieza`, `una_ciudad_a_la_que_no_le_falta_nada_cuelga_una_guardia`). Una ciudad tomada no cuelga.
+- Si una ciudad lleva `automaticoHoras` (24) sin ningún encargo abierto, cuelga uno sola, que solo paga Participación: el primer borrador; si no falta nada, la limpieza del campamento de bandidos más cercano a la vista, y si no, una guarnición de `guarnicionAutomaticaMinutos` si la ciudad tiene cupo de guarnición; si no hay nada que pedir, no cuelga y lo vuelve a mirar a las `automaticoHoras` (`una_ciudad_sin_sitio_para_guarnicion_no_cuelga_guardias_y_lo_vuelve_a_mirar_a_las_24_horas`; `a_las_24_horas_sin_ninguno_la_ciudad_cuelga_sola_lo_que_le_falta`, `si_no_falta_nada_y_conoce_un_campamento_de_bandidos_cuelga_su_limpieza`, `una_ciudad_a_la_que_no_le_falta_nada_cuelga_una_guardia`). Una ciudad tomada no cuelga.
 
 ### 5.6 Proyección
 
@@ -155,7 +155,7 @@ El mando atacante cuelga hasta `delMando` (3) encargos, sin paga (`encargo.sin_c
 
 ## 7. Foto
 
-Desde **BAN49**, al final del estado: `n u64 · n × (plaza u64 · m u64 · m × (héroe u64 · puntos u64))`; los encargos, los cupos y la actividad de la semana van en la foto actual (**BAN102**, [`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md)).
+Desde **BAN49**, al final del estado: `n u64 · n × (plaza u64 · m u64 · m × (héroe u64 · puntos u64))`; los encargos, los cupos y la actividad de la semana van en la foto actual (**BAN103**, [`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md)).
 
 Hechos del tablón de encargos y de la semana:
 

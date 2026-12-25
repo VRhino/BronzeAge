@@ -263,6 +263,7 @@ fn cada_tipo_de_encargo_lo_cuelga_su_cargo_y_el_gobernador_cualquiera() {
     let (a, gob, tes, gen, ana) = (e.a, e.gob, e.vecino("tes"), e.vecino("gen"), e.vecino("ana"));
     e.cargo(Cargo::Tesorero, tes);
     e.cargo(Cargo::General, gen);
+    e.edificar(m, Tipo::Barracon);
     let material = en(a, piedra(a), UNIDAD, 1);
     let vigilar = en(a, guardia(a), 60, 1);
     assert_eq!(e.no(ana, material.clone().de(ana)), rechazos::ENCARGO_SIN_CARGO);
@@ -626,9 +627,9 @@ fn la_guarnicion_pide_tiempo_seguido_y_solo_corre_para_un_encargo_a_la_vez() {
     let m = con_mundo!();
     let mut e = Esc::nuevo(m);
     let (a, gob, ana) = (e.a, e.gob, e.vecino("ana"));
+    e.edificar(m, Tipo::Barracon);
     let uno = e.colgar(gob, en(a, guardia(a), 60, 1));
     let dos = e.colgar(gob, Cuelga { plazo: 2 * DIA, ..en(a, guardia(a), 60, 1) });
-    e.edificar(m, Tipo::Barracon);
     e.aceptar(ana, uno);
     e.aceptar(ana, dos);
     e.avanzar(2 * HORA);
@@ -700,10 +701,36 @@ fn a_las_24_horas_sin_ninguno_la_ciudad_cuelga_sola_lo_que_le_falta() {
 fn una_ciudad_a_la_que_no_le_falta_nada_cuelga_una_guardia() {
     let m = con_mundo!();
     let mut e = Esc::nuevo(m);
+    e.edificar(m, Tipo::Barracon);
     assert!(e.tablon().borradores.is_empty(), "{:?}", e.tablon().borradores);
     e.avanzar(DIA);
     let t = e.tablon();
     assert_eq!(t.encargos.iter().map(|x| (x.objetivo.as_ref().unwrap().tipo.as_str(), x.cantidad)).collect::<Vec<_>>(), [("guarnicion", 240)]);
+}
+
+#[test]
+fn una_ciudad_sin_sitio_para_guarnicion_no_cuelga_guardias_y_lo_vuelve_a_mirar_a_las_24_horas() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob) = (e.a, e.gob);
+    let pasar = |e: &mut Esc, horas| {
+        for _ in 0..horas {
+            for recurso in asentamiento::recurso::TODOS {
+                e.ord("admin", Comando::DarRecursos { asentamiento: a, recurso, cantidad: 2_000 * UNIDAD });
+            }
+            e.avanzar(HORA);
+        }
+    };
+    assert_eq!(e.n.cupo_de_guarnicion(a), Some(0));
+    assert_eq!(e.no(gob, en(a, guardia(a), 60, 1).de(gob)), rechazos::ENCARGO_OBJETIVO_INVALIDO);
+    pasar(&mut e, 24);
+    assert!(e.tablon().encargos.is_empty());
+    e.edificar(m, Tipo::Barracon);
+    pasar(&mut e, 23);
+    e.avanzar(HORA - MS_POR_MINUTO);
+    assert!(e.tablon().encargos.is_empty());
+    e.avanzar(MS_POR_MINUTO);
+    assert_eq!(e.tablon().encargos.len(), 1);
 }
 
 #[test]
@@ -729,8 +756,8 @@ fn los_encargos_sobreviven_a_la_foto() {
     let (a, gob, ana) = (e.a, e.gob, e.vecino("ana"));
     e.ok("admin", Comando::DarRecursos { asentamiento: a, recurso: Piedra, cantidad: 100 * UNIDAD });
     let k = e.colgar(gob, Cuelga { paga: paga(1, 1), texto: "muralla".into(), ..en(a, piedra(a), 100 * UNIDAD, 2) });
-    let vigilar = e.colgar(gob, en(a, guardia(a), 60, 1));
     e.edificar(m, Tipo::Barracon);
+    let vigilar = e.colgar(gob, en(a, guardia(a), 60, 1));
     e.aceptar(ana, k);
     e.aceptar(ana, vigilar);
     e.manda(ana, Comando::CargarDePlaza { heroe: ana, asentamiento: a, recurso: Piedra, cantidad: 10 * UNIDAD });
@@ -802,6 +829,7 @@ fn las_24_horas_se_cuentan_desde_que_se_quedo_sin_ninguno() {
     let m = con_mundo!();
     let mut e = Esc::nuevo(m);
     let (a, gob) = (e.a, e.gob);
+    e.edificar(m, Tipo::Barracon);
     e.avanzar(HORA);
     let k = e.colgar(gob, en(a, piedra(a), UNIDAD, 1));
     e.manda(gob, Comando::RetirarEncargo { heroe: gob, encargo: k });

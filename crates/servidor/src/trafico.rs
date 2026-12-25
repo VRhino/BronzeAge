@@ -265,6 +265,7 @@ mod pruebas {
                 version: 7,
                 entidades: vec![h.clone(), heroe("heroe-22")],
                 niebla: Some(NieblaProyectada::default()),
+                ..Default::default()
             })),
             ..Default::default()
         };

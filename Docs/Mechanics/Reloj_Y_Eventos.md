@@ -211,7 +211,8 @@ El reloj de mundo no tiene tick: las cifras de juego se expresan en instantes y 
 ```json
 {
   "retardoDesconexionMs": 150000,
-  "topeAplazamientoMs": 300000
+  "topeAplazamientoMs": 300000,
+  "avisosPorCodigo": 10
 }
 ```
 <!-- /parametros -->

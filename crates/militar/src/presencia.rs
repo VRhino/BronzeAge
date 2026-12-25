@@ -44,6 +44,10 @@ impl Presencia {
         self.fuera_desde.is_some()
     }
 
+    pub fn ausente(&self) -> bool {
+        self.fuera() || self.desconecta_en.is_some()
+    }
+
     pub fn desconectarse(&mut self, r: &Reglas, ahora: Instante) -> Option<Instante> {
         if self.fuera() || self.desconecta_en.is_some() {
             return None;

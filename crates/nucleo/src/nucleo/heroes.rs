@@ -352,6 +352,7 @@ impl Nucleo {
             Comando::Desconectarse { heroe } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 let Some(sale_en) = self.heroe_mut(*heroe).heroe.presencia.desconectarse(&mr, t) else { return Err(sin_cambios()) };
+                self.abrir_buzon(*heroe);
                 let clave = self.estado.generaciones.clave(*heroe);
                 self.estado.cola.programar(sale_en, PRIO_SALIDA, clave, Carga::SalidaDelMundo);
                 self.emitir_propio(t, "heroe.se_desconecta", vec![], vec![("heroe", *heroe as i64), ("saleEn", sale_en)]);
@@ -365,6 +366,8 @@ impl Nucleo {
                 let Some(salida) = salida else { return Err(sin_cambios()) };
                 if pendiente {
                     self.estado.generaciones.subir(*heroe);
+                } else {
+                    self.abrir_buzon(*heroe);
                 }
                 if salida == Salida::Sale {
                     self.sale_del_mundo(*heroe, t);

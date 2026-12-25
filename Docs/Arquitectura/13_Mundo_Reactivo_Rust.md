@@ -230,6 +230,7 @@ El formato vigente, campo a campo y en orden, de cada códec está en [`Formato_
 
 El formato vigente es `nucleo::FORMATO` (`crates/nucleo/src/estado.rs`). Solo se lee ese: uno anterior se rechaza sin migración. Cada subida añade aquí su línea, la más reciente arriba.
 
+- BAN103 (2026-12-25): BAN102 con los avisos guardados para cada jugador ausente.
 - BAN102 (2026-12-25): BAN101 con la cuenta de los últimos siete días en el encargo de cada caravana.
 - BAN101 (2026-12-25): BAN100 con las armas de asedio de cada cerco, la que se está armando y las que van en el ticket del asalto.
 - BAN100 (2026-12-25): BAN99 con el eje de la calle mayor en cada fundación pendiente y el trazado con los quiebros anchos (`LAYOUT_VERSION` 9).
