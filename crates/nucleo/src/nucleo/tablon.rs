@@ -321,7 +321,7 @@ impl Nucleo {
         self.exigir_texto_de_jugador(texto, "el texto del encargo", maximo, rechazos::ENCARGO_TEXTO_LARGO, rechazos::ENCARGO_TEXTO_CONTROL)?;
         let obra = matches!(objetivo, ObjetivoEncargo::Material { sitio, .. } if self.hay_obra(sitio));
         let e = EncargoDeTablon { dueno, objetivo, cantidad, puestos, hasta: t + plazo, paga, texto: texto.trim().to_owned(), autor: heroe, cargo, faccion, pagadora, obra, cerrado: false, aceptaciones: Default::default() };
-        if !self.vigente(&e) || !self.conocido(&e) {
+        if !self.vigente(&e) || !self.conocido(&e) || matches!(objetivo, ObjetivoEncargo::Guarnicion { sitio } if !self.cabe_guardia(sitio)) {
             return Err(self.no_encargo(rechazos::ENCARGO_OBJETIVO_INVALIDO, "ese objetivo no vale para este tablón"));
         }
         if self.abiertos_de(dueno) >= self.tope_de_abiertos(dueno) {
@@ -741,6 +741,15 @@ impl Nucleo {
         }
     }
 
+    fn cabe_guardia(&self, sitio: Sitio) -> bool {
+        let cupo = match sitio {
+            Sitio::Plaza(x) => self.cupo_de_guarnicion(x),
+            Sitio::Pueblo(x) => self.cupo_de_guarnicion_de_pueblo(x),
+            Sitio::Avanzada(x) => self.cupo_de_guarnicion_de_avanzada(x),
+        };
+        cupo.is_some_and(|c| c > 0)
+    }
+
     fn en_guardia(&self, heroe: u64, sitio: Sitio) -> bool {
         let residente = matches!(sitio, Sitio::Plaza(x) if u32::try_from(x).is_ok_and(|x| self.reside_como_miembro(heroe, x)));
         self.heroe(heroe).is_some_and(|h| {
@@ -903,8 +912,12 @@ impl Nucleo {
             let a_la_vista = self.estado.combate.bandidos.values().filter(|c| mirada.ve(c.posicion));
             a_la_vista.min_by_key(|c| (donde.dist2(c.posicion), c.id)).map(|c| (ObjetivoEncargo::Limpieza { campamento: c.id }, 1, r.puestos_automaticos))
         };
-        let guardia = (ObjetivoEncargo::Guarnicion { sitio: Sitio::Plaza(plaza) }, r.guarnicion_automatica, r.puestos_automaticos);
-        let (objetivo, cantidad, puestos) = self.borradores(plaza).into_iter().next().or_else(bandidos).unwrap_or(guardia);
+        let sitio = Sitio::Plaza(plaza);
+        let guardia = || self.cabe_guardia(sitio).then_some((ObjetivoEncargo::Guarnicion { sitio }, r.guarnicion_automatica, r.puestos_automaticos));
+        let Some((objetivo, cantidad, puestos)) = self.borradores(plaza).into_iter().next().or_else(bandidos).or_else(guardia) else {
+            self.estado.encargos.sin_ninguno.remove(&plaza);
+            return;
+        };
         let obra = matches!(objetivo, ObjetivoEncargo::Material { sitio, .. } if self.hay_obra(sitio));
         let e = EncargoDeTablon { dueno: DuenoEncargo::Ciudad(plaza), objetivo, cantidad, puestos, hasta: t + r.plazo_maximo, paga: Paga::default(), texto: String::new(), autor: 0, cargo: 0, faccion, pagadora: plaza, obra, cerrado: false, aceptaciones: Default::default() };
         self.estado.encargos.sin_ninguno.remove(&plaza);

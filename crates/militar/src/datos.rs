@@ -164,6 +164,7 @@ pub struct ReglasIntel {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReglasPresencia {
     pub retardo_desconexion: i64,
+    pub avisos_por_codigo: usize,
     pub tope_aplazamiento: i64,
 }
 
@@ -283,7 +284,7 @@ impl Reglas {
                 tecnologia_bonus_experiencia: mi["bonusExperiencia"]["tecnologia"].as_str().expect("bonusExperiencia.tecnologia").to_owned(),
                 bonus_experiencia: ppm(num(&mi, "bonusExperiencia.pct") / 100.0),
             },
-            presencia: ReglasPresencia { retardo_desconexion: entero(&pr, "retardoDesconexionMs"), tope_aplazamiento: entero(&pr, "topeAplazamientoMs") },
+            presencia: ReglasPresencia { retardo_desconexion: entero(&pr, "retardoDesconexionMs"), avisos_por_codigo: entero_como(&pr, "avisosPorCodigo"), tope_aplazamiento: entero(&pr, "topeAplazamientoMs") },
             inspeccion: ReglasInspeccion { informe: entero(&bloque(NIEBLA, "INSPECCION"), "informeMinutos") * MS_POR_MINUTO },
             intel: {
                 let i = bloque(NIEBLA, "INTEL");

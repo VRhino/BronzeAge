@@ -780,6 +780,7 @@ impl Nucleo {
         let mut eventos = std::mem::take(&mut self.tr.eventos);
         self.tr.arruinadas.clear();
         self.tr.duenos_de_cedidas.clear();
+        self.guardar_para_los_ausentes(v, &eventos);
         let cronica = self.cronica(&eventos);
         self.apuntar_cronica(v, &cronica);
         self.apuntar_medidas(v, t, &eventos);

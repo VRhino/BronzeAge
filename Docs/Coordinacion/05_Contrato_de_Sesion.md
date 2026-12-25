@@ -174,7 +174,8 @@ indica si está parado.
 ## 5. Foto, delta y cambios parciales
 
 - **`Foto`**: estado completo de un ámbito en una versión. Se manda al suscribirse, al reanudar tarde, tras un hueco de secuencia
-  y tras un `Revocado` seguido de una nueva suscripción.
+  y tras un `Revocado` seguido de una nueva suscripción. La de `HEROE` trae en `eventos` (2026-12-25, contrato 0.91.0) lo que ese
+  jugador habría oído durante su última ausencia: puede repetirse en otra `Foto`, así que el cliente descarta lo que ya tiene por `version`.
 - **`Delta{ambito, desde, hasta, cambios, eventos}`**: lo que cambió entre dos versiones. `desde` es la última versión que el
   cliente tiene de ese ámbito: si no coincide con la suya, el cliente pide reanudar.
 - **`Cambio`** (forma **híbrida**, decisión del autor del 2026-10-22): `ACTUALIZA` (crea o actualiza) o `QUITA`. Hay dos formas de actualizar y las distingue `reemplaza`:
@@ -322,7 +323,7 @@ aunque no vean la plaza), `facciones_ids` (las Facciones que lo oyen enteras, 4H
   héroes, y la versión, el hash y los hechos (con sus oyentes) son los mismos con sesiones y sin ellas: los hechos no se guardan en la foto.
 - **Por qué ámbito**: a cada sesión **una sola vez**, por el primero de sus ámbitos abiertos que lo oye, en este orden: `ASENTAMIENTO` de la plaza (quien está dentro, que es ciudadano de su
   Facción), `BATALLA` del hecho de batalla (quien combate), `HEROE` del héroe nombrado o de quien está dentro de la plaza sin ser de su Facción (un visitante; 2026-10-24), `FACCION` de una Facción que lo oye y, para un hecho de batalla, la `VISTA` de quien tiene esa batalla en su
-  mapa (la ve bajo la niebla). `ADMIN` los lleva todos. Un ámbito que se abre con su `Foto` en el mismo reparto que el hecho no lo lleva (una `Foto` no trae hechos): va por el siguiente que lo oye
+  mapa (la ve bajo la niebla). `ADMIN` los lleva todos. Un ámbito que se abre con su `Foto` en el mismo reparto que el hecho no lo lleva (una `Foto` no trae los del momento, solo la de `HEROE` los de la última ausencia): va por el siguiente que lo oye
   (4H T6; antes se perdía, p. ej. `jugador.entra_en_asentamiento` para quien entraba). Al reanudar, solo los de versiones posteriores a la mayor que el cliente declara (§7).
 - **La niebla**: un hecho sin plaza que nombra a alguien llega **solo** a los nombrados (en el TypeScript era global: «el ejército X llega a su destino» lo oía todo el mundo); solo son de todos los
   hechos **públicos** (`publico`: la crónica y la reposición de los mercados de mercenarios), que no nombran a nadie ni dicen dónde. Un hecho sin nadie a quien contárselo solo lo oye la administración.

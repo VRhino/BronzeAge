@@ -179,6 +179,7 @@ Fija o rectifica el destino de la columna **del que va en ella**, tantas veces c
 - **En un campamento de cerco** desconectarse es como en el mapa: sale del mundo con su columna y su Séquito, y al volver está otra vez dentro si el campamento sigue en pie y le admite; si no, aparece en ese punto del mapa ([`Cerco.md`](Cerco.md) §3.3; decisión del autor, 2026-12-23).
 - **Al desconectado no se le echa al mapa** (decisión del autor, 2026-12-23): si la plaza, el pueblo o la avanzada donde estaba se arruina, cambia de dueño, se destruye, la ocupan los rebeldes o le cierra la puerta, sale del mundo con lo que habría sacado al mapa (`si_esta_fuera_sale_del_mundo`) y al volver aparece a la puerta. Pruebas: `si_la_puerta_se_cierra_con_el_visitante_desconectado_no_sale_al_mapa_y_al_volver_aparece_fuera_con_lo_suyo`, `al_caer_la_ciudad_quien_estaba_dentro_desconectado_no_sale_al_mapa_hasta_que_vuelve` y `al_arruinarse_la_plaza_el_visitante_sale_al_mapa_con_su_columna_y_su_carga_sin_perder_nada`.
 - **Los mercenarios de su séquito que van en su columna salen con él** y vuelven con él al mismo punto, a la misma columna. Si en la columna solo iban él y los suyos, conserva su política de unión. Los que tiene prestados a otro se quedan. Si a uno le acaba el contrato o la cesión estando fuera, vuelve al mundo en ese momento.
+- **Lo que pasó sin él le espera** (2026-12-25): desde que un jugador (no un bot) se desconecta o cierra sesión, el núcleo le guarda los hechos que habría oído dentro: los que le nombran, los de su Facción y los de la plaza donde está. De cada código, los `avisosPorCodigo` (10) últimos. Al volver le llegan en la `Foto` de su ámbito `HEROE` (`eventos`), por orden, y se quedan hasta que vuelve a salir del mundo. Lo público que no le toca queda solo en la Crónica (`quien_vuelve_recibe_lo_que_habria_oido_fuera_y_solo_los_ultimos_de_cada_codigo`).
 - **En plena batalla de Unity** los dos comandos **no llevan el candado** de batalla: `desconectarse` se anota (`desconectaEn`) pero el evento de salida no se aplica mientras el héroe combate —sale en cuanto acaba la batalla—, y `conectarse` la anula ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §5.1).
 - **Fuera del mundo no se da ninguna orden**: la autorización rechaza todo menos `conectarse` con el motivo `fuera_del_mundo`.
 - **Salir del mundo saca del grupo** (2026-12-16; [`Grupos_Y_Chat.md`](Grupos_Y_Chat.md) §3.6): al aplicarse la salida (el hecho `heroe.sale_del_mundo`: a los 2:30 de la caída, al momento con `cerrarSesion`, o al acabar la batalla si combate) el héroe sale de su grupo con motivo `fuera_del_mundo` (`grupo.sale`, y el mando pasa o el grupo se deshace como siempre) y se borran sus invitaciones (las enviadas y las recibidas) y las solicitudes de entrada que había hecho. Un corte breve de red (volver antes de los 2:30) no saca a nadie; apagar el servidor no desconecta a nadie, así que el grupo sobrevive a un despliegue. Al volver al mundo no vuelve al grupo.
@@ -291,7 +292,8 @@ Un héroe `fuera` del mundo: solo `conectarse` (§7).
 ```json
 {
   "retardoDesconexionMs": 150000,
-  "topeAplazamientoMs": 300000
+  "topeAplazamientoMs": 300000,
+  "avisosPorCodigo": 10
 }
 ```
 <!-- /parametros -->

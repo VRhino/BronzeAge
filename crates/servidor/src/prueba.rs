@@ -93,7 +93,7 @@ fn reanudar(version: u64, cliente: &str, conocidas: &BTreeMap<String, u64>, tx: 
             DecisionReanudacion::ReanudaConDeltas
         }
         _ => {
-            let foto = Foto { ambito: Some(ambito_heroe(cliente)), version, entidades: vec![heroe(cliente, version)], niebla: None };
+            let foto = Foto { ambito: Some(ambito_heroe(cliente)), version, entidades: vec![heroe(cliente, version)], ..Default::default() };
             tx.try_send(Difusion::Foto(foto)).ok();
             DecisionReanudacion::ReanudaConFoto
         }

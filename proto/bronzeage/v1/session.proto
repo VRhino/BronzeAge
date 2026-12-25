@@ -290,6 +290,7 @@ message Foto {
   uint64 version = 2;
   repeated Entidad entidades = 3;
   optional NieblaProyectada niebla = 4;  // en el ámbito VISTA
+  repeated EventoDominio eventos = 5;    // en el ámbito HEROE: lo que pasó en su última ausencia, los últimos de cada código, por orden
 }
 
 // Cambios de un ámbito entre dos versiones.

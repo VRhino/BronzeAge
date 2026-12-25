@@ -12,6 +12,7 @@ use contrato::v1 as pb;
 use militar::presencia::Ubicacion;
 use servidor::{Centralita, Difusion, FichaDeChat, Lugar, SesionId, Sitio};
 use std::collections::{BTreeMap, BTreeSet};
+use prost::Message;
 use rayon::prelude::*;
 use std::sync::{Arc, OnceLock};
 use tokio::sync::mpsc;
@@ -198,7 +199,9 @@ pub(super) fn foto(n: &Nucleo, s: &Sesion, a: Ambito, version: u64) -> pb::Foto 
         }
         Ambito::Campamento(c) => de((Clase::Campamento, u64::from(c))).collect(),
     };
-    pb::Foto { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), version, entidades, niebla: None }
+    let guardados = if let Ambito::Heroe(h) = a { n.avisos_de_su_ausencia(h) } else { &[] };
+    let eventos = guardados.iter().map(|x| pb::EventoDominio::decode(x.datos.as_slice()).expect("lo codificó el núcleo")).collect();
+    pb::Foto { ambito: Some(a.a_contrato(&|b| n.uuid_de_batalla(b))), version, entidades, niebla: None, eventos }
 }
 
 fn alijos_a_la_vista(n: &Nucleo, h: u64) -> Vec<u32> {
@@ -221,7 +224,7 @@ fn foto_de_vista(n: &Nucleo, s: &Sesion, p: Perspectiva, version: u64) -> (pb::F
     let directorio = Arc::new(propios::directorio_facciones(n));
     entidades.extend(directorio.iter().map(|f| pb::Entidad { cuerpo: Some(pb::entidad::Cuerpo::FaccionDelDirectorio(f.clone())) }));
     let niebla = m.niebla().cloned();
-    (pb::Foto { ambito: Some(Ambito::Vista(p).a_contrato(&|b| n.uuid_de_batalla(b))), version, entidades, niebla: niebla.clone() }, Mapa { tiene, huellas, niebla: niebla.map(Arc::new), directorio, pasada: 0, en_pausa: false })
+    (pb::Foto { ambito: Some(Ambito::Vista(p).a_contrato(&|b| n.uuid_de_batalla(b))), version, entidades, niebla: niebla.clone(), eventos: vec![] }, Mapa { tiene, huellas, niebla: niebla.map(Arc::new), directorio, pasada: 0, en_pausa: false })
 }
 
 fn motivo(n: &Nucleo, a: Ambito) -> &'static str {

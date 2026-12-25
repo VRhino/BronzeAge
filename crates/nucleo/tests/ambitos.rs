@@ -822,3 +822,41 @@ async fn srv_02_si_el_relevo_falla_no_queda_un_heroe_sin_socket_como_conectado()
     assert!(sigue_activa, "un mundo incompatible no puede expulsar al titular");
     assert!(!p.fuera() && p.desconecta_en.is_none());
 }
+
+#[tokio::test]
+async fn quien_vuelve_recibe_lo_que_habria_oido_fuera_y_solo_los_ultimos_de_cada_codigo() {
+    let m = con_mundo!();
+    let mut x = aldea(m, Ajustes::default(), true);
+    let (ana, beto, gus, plaza) = (x.ana, x.beto, x.gus, x.plaza);
+    let renombrar = |x: &mut Aldea, nombre: String| x.ok("ana", Comando::RenombrarAsentamiento { heroe: ana, asentamiento: plaza, nombre }).version_tras;
+    let de_nombre = |n: &Nucleo, h| n.avisos_de_su_ausencia(h).iter().filter(|a| a.codigo == "asentamiento.renombrado").map(|a| a.version).collect::<Vec<_>>();
+    let sale = |x: &mut Aldea, cuenta: &str, heroe| x.ok(cuenta, Comando::Desconectarse { heroe });
+    renombrar(&mut x, "Antes".into());
+    sale(&mut x, "beto", beto);
+    sale(&mut x, "gus", gus);
+    let mut versiones: Vec<u64> = (0..12).map(|i| renombrar(&mut x, format!("Durante {i}"))).collect();
+    let fuera = x.n.ahora() + 150_000;
+    x.n.avanzar_hasta(fuera);
+    assert!(x.n.heroe(beto).unwrap().heroe.presencia.fuera());
+    versiones.push(renombrar(&mut x, "Al final".into()));
+    let ultimas = versiones.split_off(3);
+    assert_eq!(de_nombre(&x.n, beto), ultimas, "los diez últimos, también los de los minutos de la caída");
+    assert!(de_nombre(&x.n, gus).is_empty(), "lo de una plaza ajena no es suyo");
+    assert!(x.n.avisos_de_su_ausencia(ana).is_empty(), "quien está dentro ya lo oye");
+    let foto = x.n.estado().serializar();
+    assert_eq!(nucleo::Estado::deserializar(&foto, &x.n.estado().reglas, m.0.hash()).unwrap().ausencia, x.n.estado().ausencia);
+
+    let w = arrancar_con(x.n).await;
+    let (c, f) = w.entrar("beto", TipoCliente::ClienteUnity).await;
+    assert_eq!(ambito(&f.ambito), format!("HEROE:{}", ids::heroe(beto)));
+    assert_eq!(f.eventos.iter().filter(|e| e.codigo == "asentamiento.renombrado").map(|e| e.version).collect::<Vec<_>>(), ultimas);
+    assert!(f.eventos.is_sorted_by_key(|e| e.version));
+    c.cerrar().await;
+    x.n = w.parar().await;
+    sale(&mut x, "beto", beto);
+    assert_eq!(de_nombre(&x.n, beto), ultimas, "una caída corta no los pierde");
+    let otra = renombrar(&mut x, "Otra ausencia".into());
+    let fuera = x.n.ahora() + 150_000;
+    x.n.avanzar_hasta(fuera);
+    assert_eq!(de_nombre(&x.n, beto), [otra], "cada ausencia empieza de cero");
+}
