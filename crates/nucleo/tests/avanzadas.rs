@@ -1145,6 +1145,12 @@ fn con_un_humano_el_ataque_abre_una_batalla_de_unity_sin_convocatoria_con_capaci
     let b = e.n.batalla(id).unwrap();
     assert!(matches!(b.ticket.contexto, combate::ciclo::Contexto::Avanzada { avanzada, etapa: Etapa::Fuerte, .. } if avanzada == av));
     assert_eq!((b.convocatoria_hasta, b.ticket.atacante.capacidad, b.ticket.defensor.capacidad), (None, 15, 15), "como un asedio, pero sin convocatoria");
+    let r = &e.n.estado().reglas.economia.tecnologia;
+    let de_la_ii = r.catalogo.iter().enumerate().find(|(i, d)| !d.de_arranque && r.orden_era(*i as tecnologia::TecId) == 2).map(|(_, d)| d.id.clone()).unwrap();
+    e.ok("admin", Comando::FijarTecnologias { faccion: 1, tecnologias: vec![de_la_ii] });
+    let b = e.n.batalla(id).unwrap();
+    let Some(contrato::v1::contexto_estrategico::Tipo::Avanzada(c)) = nucleo::proyeccion::batalla::ticket(&e.n, b).contexto_estrategico.and_then(|c| c.tipo) else { panic!("debía ser una avanzada") };
+    assert_eq!((c.etapa, c.estilo_epoca_madre), (2, Some(contrato::v1::EstiloEpoca { era: 2, grado: 1 })), "con el estilo de su plaza madre");
     assert!(b.pendiente_de_asignar(t), "sale hacia Unity al abrirse");
     assert_eq!((b.bloqueo.avanzada, b.bloqueo.ejercitos.clone()), (Some(av), vec![col]));
     let defensor = &b.ticket.defensor;

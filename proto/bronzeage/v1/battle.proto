@@ -140,6 +140,7 @@ message ContextoAvanzada {
   string avanzada_id = 1;
   uint32 etapa = 2;
   Punto punto = 3;
+  optional EstiloEpoca estilo_epoca_madre = 4;  // el de su plaza madre, el acabado de su muralla; sin él, no tiene madre
 }
 
 enum TipoEstructuraOcupable {
