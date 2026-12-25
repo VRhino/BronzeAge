@@ -115,7 +115,7 @@ El **Gobernador** cuelga cualquiera. En el tablón de la Facción solo cuelgan e
 
 ### 5.3 Paga
 
-- **Monedas:** se apartan del fondo de la ciudad (la capital, en el de la Facción) al colgar, por todos los puestos, y vuelven las de lo que no se cumpla (al retirar, vencer o cerrarse).
+- **Monedas:** se apartan del fondo de la ciudad (la capital, en el de la Facción) al colgar, por todos los puestos, y vuelven las de lo que no se cumpla (al retirar, vencer o cerrarse). Las del tablón de la Facción vuelven a su capital de entonces; sin capital, a la ciudad que las puso si sigue siendo suya; si no, se pierden (nunca van a otra Facción).
 - **Medallas y planos:** solo los promete el Gobernador en su ciudad, contra el **cupo** de la ciudad según su nivel (`cupoPorNivel`: medallas de héroe y de unidad al día, planos II y III a la semana; los planos III solo desde la Era `planosIIIDesdeEra`). `premiar_encargo` deja al Gobernador añadir medallas o planos al encargo abierto de otro cargo. El cupo se gasta al colgar y, retirando el mismo día (o semana), vuelve.
 - Las medallas de héroe son las muy pequeñas (+10 %, [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §4.3) y las de unidad las pequeñas. Cada héroe cobra como mucho `medallasHeroePorDia` medallas de héroe al día (`encargo.tope_medallas`); con la mochila y el almacén de objetos llenos no se cobra nada (`mochila.llena`).
 - **Cobrar** es la orden `cobrar_encargo`, una vez cumplido. Un encargo cerrado conserva lo cumplido por cobrar `plazoMaximoDias` días más.
@@ -125,7 +125,7 @@ El **Gobernador** cuelga cualquiera. En el tablón de la Facción solo cuelgan e
 
 ### 5.4 Cierre
 
-Un encargo se cierra sin castigo si su objetivo deja de valer (`encargo.cerrado`: el campamento lo tumba otro, la obra acaba, la caravana se pierde, se acaba la guerra) o vence (`encargo.vencido`). Si la ciudad cae en ruinas o cambia de dueña, se quita entero.
+Un encargo cumplido por tantas personas como puestos se cierra solo (`encargo.cerrado`) y deja de ocupar hueco en el tablón. También se cierra sin castigo si su objetivo deja de valer (`encargo.cerrado`: el campamento lo tumba otro, la obra acaba, la caravana se pierde, se acaba la guerra) o vence (`encargo.vencido`). Si la ciudad cae en ruinas o cambia de dueña, se quita entero.
 
 ### 5.5 Borradores y el encargo automático
 
@@ -134,7 +134,7 @@ Un encargo se cierra sin castigo si su objetivo deja de valer (`encargo.cerrado`
 
 ### 5.6 Proyección
 
-`Asentamiento.encargos` (plaza propia, interior y `ADMIN`; los `borradores` solo de dentro, y el `fondo` que se ve desde fuera es el de la última vez que se tocó el tablón), `Faccion.encargos` (la propia y `ADMIN`) y `Cerco.encargos` (los del mando). Cada `TablonDeEncargos` lleva `encargos`, `abiertos_maximo`, `borradores`, `cupo` (lo que queda por prometer) y `fondo`.
+`Asentamiento.encargos` (plaza propia, interior y `ADMIN`; los `borradores` solo de dentro, y el `fondo` que se ve desde fuera es el de la última vez que se tocó el tablón), `Faccion.encargos` (la propia y `ADMIN`) y `Cerco.encargos` (los del mando). Lo que pasa en el tablón del cerco no cambia el `fondo` de ninguna ciudad. Cada `TablonDeEncargos` lleva `encargos`, `abiertos_maximo`, `borradores`, `cupo` (lo que queda por prometer) y `fondo`.
 
 ## 6. El tablón del cerco
 

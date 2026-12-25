@@ -84,3 +84,30 @@ impl Nucleo {
         }
     }
 }
+
+#[cfg(test)]
+mod pruebas_campamento {
+    use super::*;
+    use crate::proyeccion::interior::CampamentosRepartidos;
+    use crate::proyeccion::propios::Espectador;
+
+    #[test]
+    fn el_campamento_se_comparte_entre_quienes_no_tienen_tutorial_pendiente() {
+        use crate::misiones::{DeDueno, Dueno};
+        let rutas = Arc::new(rutas::Rutas::desde_grafo(&contrato::v1::GrafoNavegacion::default()));
+        let mut n = Nucleo::nuevo(crate::Arranque { reglas: crate::Reglas::default(), ajustes: crate::Ajustes::default(), semilla: 1, inicio: 0, rutas, mundo_hash: "h".into(), mundo: None });
+        let mr = n.estado.reglas.economia.militar.clone();
+        for id in [7, 8, 9] {
+            let heroe = militar::heroe::Heroe::nuevo(&mr, id, militar::heroe::Controlador::Humano, 0, id, "dagas").expect("una clase del catálogo");
+            n.estado.militar.insertar(crate::estado_militar::HeroeNucleo::nuevo(heroe, "ana", Some(1)));
+        }
+        let todas = 0..n.estado.misiones.catalogo.misiones.len() as u16;
+        for id in [8, 9] {
+            n.estado.misiones.duenos.insert(Dueno::Heroe(id), DeDueno { reclamadas: todas.clone().collect(), ..Default::default() });
+        }
+        let mut r = CampamentosRepartidos::default();
+        let [nuevo, a, b] = [7, 8, 9].map(|h| r.suyo(&n, 0, Espectador::Heroe(Some(h))));
+        assert!(Arc::ptr_eq(&a, &b), "misma Facción y sin tutorial: la misma copia");
+        assert!(a.encargos.is_empty() && !nuevo.encargos.is_empty());
+    }
+}

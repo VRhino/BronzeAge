@@ -103,7 +103,7 @@ impl Nucleo {
         self.tierra.bases(id)
     }
 
-    pub(crate) fn contorno_de_faccion(&self, faccion: u32) -> Vec<Vec<Punto>> {
+    pub(crate) fn contorno_de_faccion(&self, faccion: u32) -> Arc<Vec<Vec<Punto>>> {
         self.tierra.contorno_de_faccion(faccion)
     }
 
@@ -113,6 +113,10 @@ impl Nucleo {
         let punto = Punto::new(p.x, p.y);
         let (ancho, alto) = self.geografia.as_ref().map_or((LADO_SIN_MUNDO, LADO_SIN_MUNDO), |g| g.tamano());
         if !(0..ancho).contains(&punto.x) || !(0..alto).contains(&punto.y) {
+            return None;
+        }
+        let conoce = self.tierra.faccion_de(punto) == Some(faccion) || self.estado.memoria.exploracion.get(&faccion).is_some_and(|m| m.explorado_en(punto)) || Mirada::de(self, Perspectiva::Faccion(faccion)).ve(punto);
+        if !conoce {
             return None;
         }
         let plaza = if pedir.asentamiento_id.is_empty() { None } else { Some(ids::parse_asentamiento(&pedir.asentamiento_id)?) };
@@ -277,18 +281,55 @@ mod pruebas {
     }
 
     #[test]
+    fn la_frontera_prevista_solo_contesta_en_tierra_propia_o_conocida() {
+        let Some((mut n, a, _)) = super::super::tomada::pruebas::dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let ana = con_fundador(&mut n, 1);
+        let centro = n.estado.asentamientos[&a].posicion;
+        let lejos = Punto::new(centro.x + 200_000, centro.y);
+        assert_eq!(n.frontera_prevista(ana, pedir("", lejos, 0)), None, "sin explorar");
+        let vacia = n.estado.memoria.vacia().expect("hay mundo");
+        n.estado.memoria.exploracion.entry(1).or_insert(vacia).marcar_vision(lejos, 0);
+        assert!(n.frontera_prevista(ana, pedir("", lejos, 0)).is_some(), "explorado");
+        n.estado.ausencia.abandonos.insert(1, crate::estado_ausencia::Abandono { desde: 0, caida: true });
+        n.rehacer_tierra();
+        n.estado.memoria.exploracion.remove(&1);
+        let suya = Punto::new(centro.x + 5_000, centro.y);
+        assert!(!Mirada::de(&n, Perspectiva::Faccion(1)).ve(suya), "nadie la vigila");
+        assert!(n.frontera_prevista(ana, pedir(&format!("as-{a}"), suya, 1)).is_some(), "tierra propia");
+    }
+
+    #[test]
     fn la_frontera_prevista_sin_plaza_es_una_ciudad_nueva_a_techo_de_nivel_1() {
         let mut n = nucleo(None);
         poner(&mut n, 1, 2, Punto::new(100_000, 100_000));
         n.actualizar_tierra(0);
         let ana = con_fundador(&mut n, 1);
         let p = Punto::new(120_000, 100_000);
+        n.estado.memoria.miradas.push(crate::memoria::Mirada { id: 1, faccion: 1, origen: crate::memoria::OrigenIntel::Plaza(1), centro: p, radio: 2_000, comprada_en: 0, expira_en: i64::MAX, libre_en: 0 });
         let prevista = n.frontera_prevista(ana, pedir("", p, 0)).expect("con Facción");
         poner(&mut n, 2, 1, p);
         n.estado.asentamientos.get_mut(&2).unwrap().radio = n.estado.reglas.territorio.techo(1);
         n.actualizar_tierra(0);
         assert!(!prevista.zona.is_empty());
         assert_eq!(prevista.zona, crate::proyeccion::contornos(&n.lazos_zona(2)));
+    }
+
+    #[test]
+    fn la_base_por_nivel_solo_cambia_al_cambiar_de_nivel_aunque_un_vecino_le_quite_tierra() {
+        let mut n = nucleo(None);
+        poner(&mut n, 1, 1, Punto::new(100_000, 100_000));
+        n.actualizar_tierra(0);
+        let de = |n: &Nucleo| pb::Asentamiento { zona: crate::proyeccion::contornos(&n.lazos_zona(1)), base_por_nivel: (1..).zip(n.bases_de_la_ciudad(1)).map(|(nivel, z)| pb::BaseDeNivel { nivel, zona: crate::proyeccion::contornos(z) }).collect(), ..Default::default() };
+        let cambia = |a: &pb::Asentamiento, b: &pb::Asentamiento| contrato::plaza::mascara(a, b).map_or_else(Vec::new, |(campos, _)| campos);
+        let sola = de(&n);
+        poner(&mut n, 2, 2, Punto::new(132_000, 100_000));
+        n.actualizar_tierra(0);
+        let con_vecino = de(&n);
+        assert!(cambia(&sola, &con_vecino).contains(&"zona".into()) && !cambia(&sola, &con_vecino).contains(&"base_por_nivel".into()), "{:?}", cambia(&sola, &con_vecino));
+        n.estado.asentamientos.get_mut(&1).unwrap().economia.nivel = 2;
+        n.tr.tocar(Clase::Asentamiento, 1);
+        n.actualizar_tierra(0);
+        assert!(cambia(&con_vecino, &de(&n)).contains(&"base_por_nivel".into()), "al subir de nivel");
     }
 
     #[test]

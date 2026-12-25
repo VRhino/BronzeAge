@@ -361,11 +361,14 @@ fn el_ejemplo_tres_personas_entregan_su_piedra_y_cada_una_cobra_lo_suyo() {
         assert_eq!((e.participacion(a, h), medallas(&e, h) - tenia), (10, 1), "participación y la medalla del primer encargo del día");
         e.manda(h, Comando::CobrarEncargo { heroe: h, encargo: k });
         assert_eq!((e.monedas(h) - bolsa, medallas(&e, h) - tenia), (100, 3));
+        if h != tres[2] {
+            assert_eq!(e.no(h, Comando::CobrarEncargo { heroe: h, encargo: k }), rechazos::ENCARGO_NADA_QUE_COBRAR, "no se cobra dos veces");
+        }
     }
     assert_eq!(e.almacen(a, Piedra) - piedra_antes, 300 * UNIDAD);
     assert_eq!(e.experiencia() - xp_antes, 2 * UNIDAD, "dos por encargo, no por persona");
     assert_eq!(e.fondo(a), 9_700);
-    assert_eq!(e.no(tres[0], Comando::CobrarEncargo { heroe: tres[0], encargo: k }), rechazos::ENCARGO_NADA_QUE_COBRAR, "no se cobra dos veces");
+    assert_eq!(e.no(tres[0], Comando::CobrarEncargo { heroe: tres[0], encargo: k }), rechazos::ENCARGO_DESCONOCIDO, "cumplido por todos y cobrado, ya no está");
 }
 
 #[test]
@@ -880,4 +883,61 @@ fn el_tablon_dice_su_fondo_y_desde_fuera_solo_cambia_cuando_se_toca_el_tablon() 
     assert_eq!(de_faccion(&e), 9_800, "el de la capital");
     let _ = e.colgar(rey, Cuelga { dueno: DuenoEncargo::Faccion(1), paga: paga(10, 0), ..en(a, piedra(a), 100 * UNIDAD, 1) });
     assert_eq!((vista_de(&e, ana).unwrap().fondo, de_faccion(&e)), (9_795, 9_795));
+}
+
+#[test]
+fn un_encargo_completo_se_cierra_y_deja_hueco() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob, ana) = (e.a, e.gob, e.vecino("ana"));
+    let k = e.colgar(gob, en(a, piedra(a), UNIDAD, 1));
+    for _ in 0..6 {
+        e.colgar(gob, en(a, piedra(a), UNIDAD, 1));
+    }
+    e.aceptar(ana, k);
+    e.dar_carga(ana, Piedra, UNIDAD);
+    e.dejar_en_plaza(ana, a, Piedra, UNIDAD);
+    e.manda(ana, Comando::CobrarEncargo { heroe: ana, encargo: k });
+    e.colgar(gob, en(a, piedra(a), UNIDAD, 1));
+}
+
+#[test]
+fn lo_descargado_de_la_caravana_en_casa_salda_lo_sacado() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob, ana) = (e.a, e.gob, e.vecino("ana"));
+    e.edificar(m, Tipo::Mercado);
+    for recurso in [Piedra, Madera, Cobre] {
+        e.ok("admin", Comando::DarRecursos { asentamiento: a, recurso, cantidad: 300 * UNIDAD });
+    }
+    let caravana = e.manda(gob, Comando::CrearCaravana { asentamiento: a }).creadas[0];
+    e.manda(gob, Comando::AnadirCarro { caravana, tipo: TipoCarro::Basico });
+    e.manda(gob, Comando::AnadirAnimal { caravana, carro: 0, animal: Animal::Buey });
+    e.manda(gob, Comando::TerminarCaravana { caravana });
+    e.manda(ana, Comando::CargarDePlaza { heroe: ana, asentamiento: a, recurso: Piedra, cantidad: 40 * UNIDAD });
+    let (n, dir) = mc::retocado(m, &e.n, |s| {
+        s.comercio.flota.last_mut().unwrap().contenido.insert(Piedra, 40 * UNIDAD);
+    });
+    e.n = n;
+    e.dirs.push(dir);
+    e.manda(ana, Comando::MoverCargaAparcada { caravana, recurso: Piedra, cantidad: 40 * UNIDAD, cargar: false });
+    assert!(e.n.estado().encargos.sacado.is_empty());
+}
+
+#[test]
+fn lo_sacado_que_se_vende_en_el_mercado_de_la_ciudad_se_salda() {
+    let m = con_mundo!();
+    let mut e = Esc::nuevo(m);
+    let (a, gob, ana) = (e.a, e.gob, e.vecino("ana"));
+    e.edificar(m, Tipo::Mercado);
+    for recurso in [Piedra, Oro] {
+        e.ok("admin", Comando::DarRecursos { asentamiento: a, recurso, cantidad: 300 * UNIDAD });
+    }
+    let compra = Comando::ColocarOrdenMercado { asentamiento: a, venta: false, recurso: Piedra, cantidad: 40 * UNIDAD, precio: Some(1_000), a_cambio: false, duracion: None };
+    let orden = e.manda(gob, compra).creadas[0];
+    let escuadras = vec![e.levas(ana)];
+    let ejercito = e.manda(ana, Comando::MovilizarEjercito { asentamiento: a, heroe: ana, escuadras, carga: vec![(Piedra, 40 * UNIDAD)], politica: Politica::Aceptar, caravana_fundacion: None }).creadas[0];
+    assert_eq!(e.n.estado().encargos.sacado[&(ana, a, Piedra)].0, 40 * UNIDAD);
+    e.manda(ana, Comando::ComerciarEnPlaza { ejercito, orden, cantidad: 40 * UNIDAD });
+    assert!(e.n.estado().encargos.sacado.is_empty());
 }
