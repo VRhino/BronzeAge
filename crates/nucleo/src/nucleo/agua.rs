@@ -129,14 +129,27 @@ mod pruebas {
     use asentamiento::edificio::{Edificio, Estado as EstadoEdificio};
     use politica::relaciones::{EstadoRelacion, RelacionPolitica, TipoRelacion};
 
-    #[test]
-    fn el_puente_lo_cruzan_su_faccion_y_sus_aliadas_con_acuerdo_solo_las_caravanas_y_arrasado_nadie() {
+    fn con_una_ciudad_junto_al_rio() -> Nucleo {
         let mut n = nucleo(None);
         poner(&mut n, 1, 1, Punto::new(100_000, 100_000));
         let celdas = celdas_de_la_ventana().map(|c| (12..16).contains(&c.col)).collect();
         let urbe = crate::urbanismo::Urbe::fundar(&n.estado.reglas.economia, 1, 1, Some(AguaDelSitio { celdas, mar: false, puente_hecho: false }), None);
+        n.estado.asentamientos.get_mut(&1).unwrap().urbe = urbe;
+        n
+    }
+
+    #[test]
+    fn la_batalla_de_la_ciudad_lleva_el_agua_de_la_visita() {
+        let n = con_una_ciudad_junto_al_rio();
+        let agua = crate::proyeccion::batalla::mapa_de_plaza(&n, 1, &Default::default(), Punto::default(), None).trazado.unwrap().agua;
+        assert!(!agua.is_empty());
+        assert_eq!(agua, crate::proyeccion::interior::trazado_de(&n, 1).unwrap().agua);
+    }
+
+    #[test]
+    fn el_puente_lo_cruzan_su_faccion_y_sus_aliadas_con_acuerdo_solo_las_caravanas_y_arrasado_nadie() {
+        let mut n = con_una_ciudad_junto_al_rio();
         let a = n.estado.asentamientos.get_mut(&1).unwrap();
-        a.urbe = urbe;
         a.economia.edificios.push(Edificio::nuevo(99, Tipo::Puente, EstadoEdificio::Activo));
         let paso = cabezas_en_el_mapa(a).expect("la calle mayor cruza un río recto");
         let relacion = |id, tipo, b| RelacionPolitica { id, tipo, a: 1, b, tributo: None, creada_en: 0, estado: EstadoRelacion::Activa, rota_por: None, rota_en: None, paz_propuesta_por: None, sin_rebelion_hasta: None };
