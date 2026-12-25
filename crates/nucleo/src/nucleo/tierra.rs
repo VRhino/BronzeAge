@@ -115,6 +115,10 @@ impl Nucleo {
         if !(0..ancho).contains(&punto.x) || !(0..alto).contains(&punto.y) {
             return None;
         }
+        let conoce = self.tierra.faccion_de(punto) == Some(faccion) || self.estado.memoria.exploracion.get(&faccion).is_some_and(|m| m.explorado_en(punto)) || Mirada::de(self, Perspectiva::Faccion(faccion)).ve(punto);
+        if !conoce {
+            return None;
+        }
         let plaza = if pedir.asentamiento_id.is_empty() { None } else { Some(ids::parse_asentamiento(&pedir.asentamiento_id)?) };
         let zona = contornos(&self.contorno_previsto(faccion, plaza, punto, pedir.etapa)?);
         Some(pb::FronteraPrevista { asentamiento_id: pedir.asentamiento_id, punto: pedir.punto, etapa: pedir.etapa, zona })
@@ -277,12 +281,31 @@ mod pruebas {
     }
 
     #[test]
+    fn la_frontera_prevista_solo_contesta_en_tierra_propia_o_conocida() {
+        let Some((mut n, a, _)) = super::super::tomada::pruebas::dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let ana = con_fundador(&mut n, 1);
+        let centro = n.estado.asentamientos[&a].posicion;
+        let lejos = Punto::new(centro.x + 200_000, centro.y);
+        assert_eq!(n.frontera_prevista(ana, pedir("", lejos, 0)), None, "sin explorar");
+        let vacia = n.estado.memoria.vacia().expect("hay mundo");
+        n.estado.memoria.exploracion.entry(1).or_insert(vacia).marcar_vision(lejos, 0);
+        assert!(n.frontera_prevista(ana, pedir("", lejos, 0)).is_some(), "explorado");
+        n.estado.ausencia.abandonos.insert(1, crate::estado_ausencia::Abandono { desde: 0, caida: true });
+        n.rehacer_tierra();
+        n.estado.memoria.exploracion.remove(&1);
+        let suya = Punto::new(centro.x + 5_000, centro.y);
+        assert!(!Mirada::de(&n, Perspectiva::Faccion(1)).ve(suya), "nadie la vigila");
+        assert!(n.frontera_prevista(ana, pedir(&format!("as-{a}"), suya, 1)).is_some(), "tierra propia");
+    }
+
+    #[test]
     fn la_frontera_prevista_sin_plaza_es_una_ciudad_nueva_a_techo_de_nivel_1() {
         let mut n = nucleo(None);
         poner(&mut n, 1, 2, Punto::new(100_000, 100_000));
         n.actualizar_tierra(0);
         let ana = con_fundador(&mut n, 1);
         let p = Punto::new(120_000, 100_000);
+        n.estado.memoria.miradas.push(crate::memoria::Mirada { id: 1, faccion: 1, origen: crate::memoria::OrigenIntel::Plaza(1), centro: p, radio: 2_000, comprada_en: 0, expira_en: i64::MAX, libre_en: 0 });
         let prevista = n.frontera_prevista(ana, pedir("", p, 0)).expect("con Facción");
         poner(&mut n, 2, 1, p);
         n.estado.asentamientos.get_mut(&2).unwrap().radio = n.estado.reglas.territorio.techo(1);

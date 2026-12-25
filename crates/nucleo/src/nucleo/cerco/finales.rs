@@ -206,7 +206,7 @@ impl Nucleo {
         let c = self.estado.cercos.cercos[&id].clone();
         let (columnas, heroes) = self.vencedores(&c);
         self.saquear_oro(t, c.plaza, &heroes);
-        self.repartir_en_columnas(&columnas, &c.almacen);
+        self.devolver_almacen_del_campamento(t, &columnas, &c);
         let nivel = self.nivel_al_arrasar(c.plaza);
         self.avisar_de_cerco(t, "cerco.arrasada", &c, vec![("nivel", i64::from(nivel))]);
         self.desmontar_cerco(t, id, MOTIVO_ARRASARLA);
@@ -214,6 +214,16 @@ impl Nucleo {
             self.arruinar(t, c.plaza, MotivoRuina::Arrasada, Some(c.atacante));
         } else {
             self.arrasar_plaza(t, c.plaza, nivel);
+        }
+    }
+
+    fn devolver_almacen_del_campamento(&mut self, t: Instante, columnas: &[u64], c: &Cerco) {
+        let antes: Vec<Mercancia> = columnas.iter().map(|x| self.estado.ejercitos[x].columna.carga.clone()).collect();
+        self.repartir_en_columnas(columnas, &c.almacen);
+        for (&columna, antes) in columnas.iter().zip(antes) {
+            let carga = &self.estado.ejercitos[&columna].columna.carga;
+            let cogido: Vec<(Recurso, Mil)> = c.almacen.keys().map(|r| (*r, carga.get(r).copied().unwrap_or(0) - antes.get(r).copied().unwrap_or(0))).collect();
+            self.comprado_para_encargos(t, columna, c.plaza, &cogido);
         }
     }
 
@@ -247,7 +257,7 @@ impl Nucleo {
         relaciones.vetar_rebelion(nueva, t + r.sin_rebelion);
         self.gastar_ids_hasta(Some(nueva));
         self.tocar_relacion(t, nueva);
-        self.repartir_en_columnas(&columnas, &c.almacen);
+        self.devolver_almacen_del_campamento(t, &columnas, &c);
         if self.sin_mercenarios(&heroes) >= r.descanso_heroes {
             self.dar_descanso(c.plaza, c.cita.map_or(0, |x| x.peso), t);
         }
