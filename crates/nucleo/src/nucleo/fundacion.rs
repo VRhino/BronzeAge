@@ -224,7 +224,7 @@ impl Nucleo {
             let c = self.quitar_fundacion(id).expect("existe");
             return self.hecho_de_fundacion(t, "fundacion.caravana_perdida", &c, vec![], vec![]);
         };
-        let camino = if self.a_la_puerta(hasta, self.radio_en(hasta), desde) { Some(None) } else { self.camino_sin_red(desde, hasta).map(Some) };
+        let camino = if self.a_la_puerta(hasta, self.radio_en(hasta), desde) { Some(None) } else { self.camino_sin_red(faccion, desde, hasta).map(Some) };
         match camino {
             None => {
                 let c = self.quitar_fundacion(id).expect("existe");

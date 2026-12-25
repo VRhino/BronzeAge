@@ -4,12 +4,10 @@ use comun::*;
 use std::collections::{HashSet, VecDeque};
 use trazado::*;
 
-const P: ParametrosMuralla = ParametrosMuralla { franja_de_ronda: 1, paso_torres: [0, 8, 5], puertas_maximas: 4, ancho_maximo_puerta: 2, desplazamiento_maximo_puerta: 3 };
+const P: ParametrosMuralla = ParametrosMuralla { franja_de_ronda: 1, paso_torres: [0, 8, 5], puertas_maximas: 4, ancho_maximo_puerta: 2, desplazamiento_maximo_puerta: 3, separacion_de_puertas: 7 };
 
 fn ciudades() -> Vec<Sim> {
-    let mut v: Vec<Sim> = (0..20u64).map(|k| ciudad_de(100 + k, Perfil::TODOS[k as usize % 4], 35 + 5 * k as usize)).collect();
-    assert_eq!(trazar_recinto(&v.remove(17).c, &P, 1).err(), Some(ErrorMuralla::NoSePuedeCerrar), "la 17 no se puede amurallar");
-    v
+    (0..20u64).map(|k| ciudad_de(100 + k, Perfil::TODOS[k as usize % 4], 35 + 5 * k as usize)).collect()
 }
 
 fn trazar(c: &Ciudad, nivel: u8) -> Trazo {
@@ -171,7 +169,7 @@ fn el_trazo_es_determinista_y_no_depende_de_como_se_reconstruya_la_ciudad() {
     for s in ciudades().iter().step_by(4) {
         let t = trazar(&s.c, 2);
         assert_eq!(trazar(&s.c, 2), t);
-        let c = Ciudad::desde_partes(s.c.semilla(), *s.c.params(), LAYOUT_VERSION, s.c.piezas().to_vec(), Vec::new()).unwrap();
+        let c = Ciudad::desde_partes(s.c.semilla(), *s.c.params(), LAYOUT_VERSION, s.c.piezas().to_vec(), Vec::new(), None).unwrap();
         assert_eq!(trazar(&c, 2), t);
     }
 }
@@ -183,46 +181,49 @@ fn sin_centro_urbano_no_hay_trazo() {
 }
 
 fn ciudad_con_brazo(ultima: i32) -> Ciudad {
-    let mut s = Sim::nueva(3, Perfil::Nucleos, 5);
-    let mut columnas: Vec<i32> = (10..ultima).step_by(10).collect();
-    columnas.push(ultima);
-    for (id, col) in (100..).zip(columnas) {
-        let ped = s.pedido(T_VIVIENDA, id);
-        s.c.colocar(&ped, Colocacion { rect: Rect::new(col, 0, 1, 1), rotado: false }).unwrap();
-    }
-    s.c
+    let con_brazo = |semilla: u64| {
+        let mut s = Sim::nueva(semilla, Perfil::Nucleos, 5);
+        for (id, col) in (100..).zip((10..ultima).step_by(4).chain([ultima])) {
+            let ped = s.pedido(T_VIVIENDA, id);
+            s.c.colocar(&ped, Colocacion { rect: Rect::new(col, 0, 1, 1), rotado: false }).ok()?;
+        }
+        Some(s.c)
+    };
+    (3..).find_map(con_brazo).expect("alguna semilla deja libre el lado este")
 }
 
 #[test]
 fn si_el_anillo_no_cabe_en_la_ventana_se_rechaza_sin_recortar() {
-    let cabe = ciudad_con_brazo(94);
-    let t = trazar_recinto(&cabe, &P, 1).expect("cabe");
-    assert!(t.celdas.iter().any(|c| c.celda.col == MITAD));
-    assert_eq!(trazar_recinto(&ciudad_con_brazo(95), &P, 1), Err(ErrorMuralla::FueraDeVentana));
+    let t = trazar_recinto(&ciudad_con_brazo(92), &P, 1).expect("cabe");
+    assert_eq!(t.celdas.iter().map(|c| c.celda.col).max(), Some(MITAD));
+    assert_eq!(trazar_recinto(&ciudad_con_brazo(93), &P, 1), Err(ErrorMuralla::FueraDeVentana));
+}
+
+fn crecer(mut s: Sim, veces: usize) -> (Sim, Trazo) {
+    let t = trazar(&s.c, 1);
+    s.c.set_recintos(vec![Recinto::desde_celdas(&t.celdas, &t.red_de_puertas, t.tras_pieza, true)]);
+    for i in 0..veces {
+        s.construir([T_VIVIENDA, T_ALMACEN, T_VIVIENDA, T_FUNDICION, T_BARRACON, T_VIVIENDA][i % 6]);
+    }
+    (s, t)
 }
 
 #[test]
-fn ampliar_exige_envolver_estrictamente_al_anillo_anterior() {
-    let (mut envuelven, mut sin_trazo) = (0, 0);
+fn al_ampliar_la_muralla_se_estira_y_no_pierde_nada_de_lo_que_encerraba() {
+    let (mut siguen, mut antes) = (0, 0);
     for k in 0..12u64 {
-        let perfil = Perfil::TODOS[k as usize % 4];
-        let (pequena, grande) = (ciudad_de(200 + k, perfil, 40), ciudad_de(200 + k, perfil, 40 + 15 * (k as usize + 1)));
-        let (Ok(viejo), Ok(nuevo)) = (trazar_recinto(&pequena.c, &P, 1), trazar_recinto(&grande.c, &P, 1)) else {
-            sin_trazo += 1;
-            continue;
-        };
-        assert!(!contiene_a(&viejo.celdas, &viejo.celdas), "k{k}: calcar el anillo no es ampliar");
-        let afuera = edificios_extramuros(&grande.c, &interior_de(&grande.c, &viejo.celdas).unwrap());
-        assert!(afuera > 0, "k{k}");
-        if contiene_a(&nuevo.celdas, &viejo.celdas) {
-            envuelven += 1;
-            assert!(nuevo.area_encerrada > viejo.area_encerrada, "k{k}: el área encerrada nunca decrece");
-            assert!(!contiene_a(&viejo.celdas, &nuevo.celdas), "k{k}: el viejo no envuelve al nuevo");
-            assert!(afuera >= 6, "k{k}: una ampliación que envuelve deja ≥ 6 edificios fuera del viejo (hay {afuera})");
-        }
+        let (s, vieja) = crecer(ciudad_de(200 + k, Perfil::TODOS[k as usize % 4], 40), 60);
+        let dentro = interior_de(&s.c, &vieja.celdas).unwrap();
+        let afuera = edificios_extramuros(&s.c, &dentro);
+        assert!(afuera >= 6, "k{k}: {afuera} fuera");
+        let nueva = trazar(&s.c, 1);
+        assert!(nueva.dentro.len() > vieja.dentro.len() && nueva.area_encerrada > vieja.area_encerrada, "k{k}");
+        assert!(vieja.dentro.iter().all(|id| nueva.dentro.contains(id)), "k{k}: un edificio se queda sin muralla");
+        siguen += celdas_de(&nueva).intersection(&celdas_de(&vieja)).count();
+        antes += vieja.celdas.len();
     }
-    assert!(envuelven >= 4, "pocas ampliaciones que envuelvan: {envuelven}");
-    assert!(sin_trazo <= 2, "{sin_trazo} parejas sin trazo");
+    eprintln!("siguen {siguen} de {antes} celdas de muralla");
+    assert!(siguen * 5 > antes, "solo {siguen} de {antes} celdas siguen en su sitio");
 }
 
 #[test]
@@ -260,13 +261,13 @@ fn con_la_empalizada_temprana_la_granja_conserva_su_camino_y_la_ciudad_crece_por
     assert!(fuera > 0, "queda red fuera del anillo");
     verificar(&s.c, s.radio());
     let antes = s.c.piezas().len();
-    for i in 0..30 {
+    for i in 0..60 {
         s.construir([T_VIVIENDA, T_ALMACEN, T_GRANJA][i % 3]);
     }
     let crece_fuera = s.c.piezas()[antes..].iter().filter(|p| p.categoria != Categoria::Afueras && !p.rect.celdas().all(|x| interior.contiene(x))).count();
     assert!(crece_fuera > 0, "la ciudad crece por fuera del muro");
     verificar(&s.c, s.radio());
-    let rehecha = Ciudad::desde_partes(s.c.semilla(), *s.c.params(), LAYOUT_VERSION, s.c.piezas().to_vec(), s.c.recintos().to_vec()).unwrap();
+    let rehecha = Ciudad::desde_partes(s.c.semilla(), *s.c.params(), LAYOUT_VERSION, s.c.piezas().to_vec(), s.c.recintos().to_vec(), None).unwrap();
     assert_eq!(red_de(&rehecha), red_de(&s.c), "colocar y reconstruir dan la misma red");
 }
 
@@ -327,20 +328,61 @@ fn casi_toda_puerta_tiene_dos_celdas_rectas_de_muro_a_cada_lado_en_200_ciudades(
 
 #[test]
 fn ampliar_la_muralla_no_deja_edificios_sin_calle() {
-    let mut s = ciudad_de(1034, Perfil::Nucleos, 10);
-    let dentro = trazar_recinto(&s.c, &P, 1).unwrap();
-    let primero = Recinto::desde_celdas(&dentro.celdas, &dentro.red_de_puertas, dentro.tras_pieza, true);
-    s.c.set_recintos(vec![primero.clone()]);
-    for i in 0..100 {
-        if s.c.piezas().len() >= 28 {
-            break;
-        }
-        s.construir([T_VIVIENDA, T_ALMACEN, T_VIVIENDA, T_FUNDICION, T_BARRACON, T_VIVIENDA, T_PUESTO][i % 7]);
-    }
-    let fuera = trazar_recinto(&s.c, &P, 1).unwrap();
-    assert!(contiene_a(&fuera.celdas, &dentro.celdas));
-    assert!(edificios_extramuros(&s.c, &interior_de(&s.c, &dentro.celdas).unwrap()) >= 6);
-    assert_eq!(sin_frente(&s.c), Vec::<u32>::new(), "antes de ampliar");
-    s.c.set_recintos(vec![primero, Recinto::desde_celdas(&fuera.celdas, &fuera.red_de_puertas, fuera.tras_pieza, false)]);
+    let (mut s, _) = crecer(ciudad_de(1034, Perfil::Nucleos, 28), 30);
+    let nueva = trazar(&s.c, 1);
+    s.c.set_recintos(vec![Recinto::desde_celdas(&nueva.celdas, &nueva.red_de_puertas, nueva.tras_pieza, false)]);
     assert_eq!(sin_frente(&s.c), Vec::<u32>::new());
+    verificar(&s.c, s.radio());
+}
+
+#[test]
+fn el_muro_deja_una_celda_libre_a_cada_lado_y_una_explanada_ante_cada_puerta() {
+    for (k, s) in ciudades().iter_mut().enumerate() {
+        let t = trazar(&s.c, 2);
+        s.c.set_recintos(vec![Recinto::desde_celdas(&t.celdas, &t.red_de_puertas, t.tras_pieza, true)]);
+        for i in 0..20 {
+            s.construir([T_VIVIENDA, T_ALMACEN, T_FUNDICION, T_VIVIENDA][i % 4]);
+        }
+        let muro = celdas_de(&t);
+        let dentro = interior_de(&s.c, &t.celdas).unwrap();
+        for p in s.c.piezas() {
+            assert!(p.rect.ensanchado(1).celdas().all(|c| !muro.contains(&c)), "ciudad {k}: la pieza {} toca el muro", p.id);
+        }
+        for puerta in t.celdas.iter().filter(|c| c.clase == ClaseCelda::Puerta) {
+            for l in Lado::TODOS.into_iter().map(Lado::hacia) {
+                let ante = |n: i32| Celda::new(puerta.celda.col + l.0 * n, puerta.celda.row + l.1 * n);
+                if !dentro.contiene(ante(1)) && !muro.contains(&ante(1)) {
+                    assert!((1..=5).all(|n| s.c.piezas().iter().all(|p| !p.rect.contiene(ante(n)))), "ciudad {k}: edificios ante la puerta {:?}", puerta.celda);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn junto_al_rio_el_agua_cierra_la_muralla_y_nada_se_construye_en_ella() {
+    for k in 0..8u64 {
+        let mut s = llenar(Sim::junto_al_agua(300 + k, Perfil::TODOS[k as usize % 4], 5, Some(rio(9, 5))), 70);
+        let moja = |c: Celda| (9..14).contains(&c.row);
+        let t = trazar(&s.c, 2);
+        assert!(t.celdas.iter().all(|c| !moja(c.celda)), "ciudad {k}: muro en el agua");
+        let interior = interior_de(&s.c, &t.celdas).unwrap();
+        assert!(!interior.contiene(Celda::new(0, 20)), "ciudad {k}: el recinto se escapa por el río");
+        assert!(s.c.piezas().iter().all(|p| p.rect.celdas().all(|c| !moja(c) && c.row < 9)), "ciudad {k}: nadie cruza sin puente");
+        verificar(&s.c, s.radio());
+        assert!(s.c.agua().unwrap().admite_puente(), "ciudad {k}: un río de cinco celdas se puede cruzar");
+        s.c.abrir_puente();
+        let puente = s.c.agua().unwrap().celdas_de_puente();
+        assert_eq!(puente.len(), 10, "ciudad {k}: la calle mayor, de dos celdas, sobre cinco de agua");
+        assert!(puente.iter().all(|&c| s.c.es_camino(c)) && conexa(&s.c), "ciudad {k}");
+        let guardada = s.c.agua().map(|a| a.sitio().clone());
+        let rehecha = Ciudad::desde_partes(s.c.semilla(), *s.c.params(), LAYOUT_VERSION, s.c.piezas().to_vec(), s.c.recintos().to_vec(), guardada).unwrap();
+        assert_eq!((rehecha.agua(), rehecha.piezas(), rehecha.calles(), rehecha.caminos()), (s.c.agua(), s.c.piezas(), s.c.calles(), s.c.caminos()), "ciudad {k}: guardar y cargar da la misma ciudad");
+    }
+}
+
+#[test]
+fn un_rio_mas_ancho_que_el_puente_mas_largo_no_se_cruza() {
+    let s = Sim::junto_al_agua(300, Perfil::Nucleos, 3, Some(rio(9, 10)));
+    assert!(!s.c.agua().unwrap().admite_puente());
 }

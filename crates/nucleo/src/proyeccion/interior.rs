@@ -45,6 +45,16 @@ pub(crate) fn trazado_de_vista(v: &crate::urbanismo::VistaCiudad) -> pb::Trazado
         radio_ul: v.radio_ul,
         calles: v.calles.iter().map(rect).collect(),
         caminos: v.caminos.iter().map(rect).collect(),
+        agua: v.agua.iter().map(rect).collect(),
+    }
+}
+
+pub(crate) fn fachada(l: trazado::Lado) -> pb::Fachada {
+    match l {
+        trazado::Lado::Norte => pb::Fachada::Norte,
+        trazado::Lado::Este => pb::Fachada::Este,
+        trazado::Lado::Sur => pb::Fachada::Sur,
+        trazado::Lado::Oeste => pb::Fachada::Oeste,
     }
 }
 
@@ -58,6 +68,7 @@ pub(crate) fn pieza_de_planta(lugar: &str, x: &crate::urbanismo::PiezaVista) -> 
         rotado: x.rotado,
         ancho: sin_signo(x.rect.ancho),
         alto: sin_signo(x.rect.alto),
+        frente: fachada(x.frente) as i32,
         ..Default::default()
     }
 }
@@ -79,8 +90,6 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
         nivel_interno: Some(u32::from(b.nivel_interno)),
         mejora: b.mejora.map(|m| pb::MejoraEnCurso { nivel_objetivo: u32::from(m.nivel_objetivo), completa_en_ms: m.completa_en }),
         rotado: pieza.is_some_and(|x| x.rotado),
-        semilla_saturada: pieza.is_some_and(|x| x.semilla_saturada),
-        ancla_llena: pieza.is_some_and(|x| x.ancla_llena),
         mejora_en_cola: b.mejora_en_cola.then(|| u32::from(b.nivel_interno) + 1),
         prioridad: b.en_cola().then(|| sin_signo(b.prioridad)),
         pausado_por_almacen_lleno: b.pausado_por_almacen,
@@ -89,6 +98,7 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
         buey: b.buey,
         ancho: pieza.map_or(0, |x| sin_signo(x.rect.ancho)),
         alto: pieza.map_or(0, |x| sin_signo(x.rect.alto)),
+        frente: pieza.map_or(pb::Fachada::NoEspecificada, |x| fachada(x.frente)) as i32,
         ..Default::default()
     }
 }
@@ -576,7 +586,7 @@ mod pruebas {
 
     #[test]
     fn una_mejora_en_cola_viaja_con_su_nivel_objetivo_y_su_prioridad_sin_ser_un_edificio_nuevo() {
-        let ciudad = crate::urbanismo::VistaCiudad { radio_ul: 0, piezas: vec![], calles: vec![], caminos: vec![], murallas: vec![] };
+        let ciudad = crate::urbanismo::VistaCiudad { radio_ul: 0, piezas: vec![], calles: vec![], caminos: vec![], agua: vec![], murallas: vec![] };
         let mut b = asentamiento::edificio::Edificio::nuevo(4, asentamiento::catalogo::Tipo::Granero, EstadoEdificio::Activo);
         b.prioridad = 900;
         let sin = edificio(1, &b, &ciudad);

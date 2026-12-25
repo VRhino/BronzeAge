@@ -26,7 +26,7 @@ tipos! {
     PatioDeGremios = "patioDeGremios", Pozo = "pozo", Parque = "parque", Maravilla = "maravilla",
     AlbergueCaravanas = "albergueCaravanas",
     Molino = "molino", Horno = "horno", Quesera = "quesera", Bodega = "bodega", Prensa = "prensa", Estatua = "estatua",
-    Tesoro = "tesoro",
+    Tesoro = "tesoro", Puente = "puente",
 }
 
 impl Tipo {
@@ -362,9 +362,9 @@ mod pruebas {
     use crate::datos::Reglas;
 
     #[test]
-    fn los_39_tipos_se_leen_y_sus_nombres_son_coherentes() {
+    fn los_40_tipos_se_leen_y_sus_nombres_son_coherentes() {
         let r = Reglas::cargar();
-        assert_eq!(TIPOS.len(), 39);
+        assert_eq!(TIPOS.len(), 40);
         for &t in TIPOS {
             assert_eq!(Tipo::desde_nombre(t.nombre()), Some(t));
             assert_eq!(r.catalogo.tipo(t).tipo, t);

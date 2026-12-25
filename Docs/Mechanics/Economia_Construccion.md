@@ -72,7 +72,7 @@ Edificio = {
   mejora?           { nivelObjetivo, completaEn } mientras se mejora (sigue 'activo' y produciendo)
   danado?           un saqueo lo dejó en cola para reconstruir (§8)
   pausadoPorAlmacenLleno?   solo informativo (§5.5)
-  rotado?, anclaLlena?, semillaSaturada?   geometría (Trazado_Urbano.md)
+  rotado?, frente   geometría (Trazado_Urbano.md)
 }
 ```
 
@@ -394,8 +394,7 @@ Definiciones auxiliares:
 - **`ocupaciónMáx` de Vivienda**: `max(pesants/capacidadPesants, artesanos/capacidadArtesanos)`; una capacidad ≤ 0 cuenta como ocupación 1.
 - **`tieneInsumoDeArranque(tipo)`**: alguna receta del **nivel 1** del tipo consume un insumo con `cantidad > 0` en el almacén (sin recetas → verdadero). La Armería casi siempre pasa (Arma de Madera pide solo madera).
 - **Topes de transformación** (`MAXIMO_TRANSFORMACION_POR_NIVEL[nivelActual]`: 2→3, 3→5, 4→5, 5→5; nivel 1 sin tope): cuentan los edificios de ese tipo en cualquier estado.
-- **Anclas**: para los tipos con categoría de ancla (vivienda y transformación), antes de pedir sitio se llama a `asegurarAnclaPara`, que puede **crear un ancla nueva** (un edificio gratis y `activo`: plaza, pozo, parque, plaza de armas, patio de gremios; ver
-  [`Trazado_Urbano.md`](Trazado_Urbano.md)) si `nivelActual ≥ 2` (`NIVEL_GATE_ANCLAS`) y solo si luego cabe algún satélite del tipo pedido. **El ancla se conserva aunque el candidato no llegue a comprometerse.**
+- **Anclas**: si el edificio necesita un barrio nuevo, al comprometerse nace con él un **ancla** (un edificio gratis y `activo`: plaza, pozo, parque, plaza de armas, patio de gremios; [`Trazado_Urbano.md`](Trazado_Urbano.md) §7). Preguntar por sitio no crea nada (desde el 2026-12-24).
 
 **Commit único:**
 
@@ -445,7 +444,7 @@ de Mercado. Validaciones, en orden:
 4. Tipos **únicos** (`EDIFICIOS_UNICOS`, §14.2): ya hay uno (de cualquier estado). **La Granja es única desde el 2026-11-02** (decisión del autor): la de la fundación es la única de la ciudad y otra se rechaza con `obra.unico`; desde el 2026-11-11 no se mejora (un solo nivel: `obra.no_es_mejorable`).
 5. Tope de Almacenes; tope de Viviendas. 6. `nivelActual ≥ requisitoNivelAsentamientoConstruccion` del tipo. 6b (2026-11-03). Si el nivel 1 del tipo trae `requiereEdificio` (hoy solo el Albergue de caravanas: un Mercado), hay un edificio activo de ese tipo con `nivelInterno ≥ requiereEdificioNivel`; si no, `obra.falta_edificio`. 7. Tope de transformación. 7b (2026-11-09). Tope de bodegas y de prensas de la plaza (`TALLERES_DE_UNA_RECETA.maximoPorPlaza`, 3, de cualquier estado): `obra.tope_por_plaza`. Una bodega o una prensa nueva nace con su receta de partida (§5.3).
 8. **Gran Fundición**: nivel de Facción ≥ `nivelFaccionMinimo` (6), el asentamiento es la **capital**, y la Facción no tiene ya otra (ninguno de sus asentamientos).
-9. `en_cola < maximoEnCola`. 10. `asegurarAnclaPara` y búsqueda de sitio (si no hay: «No hay sitio disponible dentro de la zona de influencia»).
+9. `en_cola < maximoEnCola`. 10. Búsqueda de sitio (para el **puente**, que haya cruce posible y la ciudad llegue a él, [`Trazado_Urbano.md`](Trazado_Urbano.md) §15; si no hay: «No hay sitio disponible dentro de la zona de influencia»).
 11. `puedeIniciarConstruccion` con la reserva dinámica (sin la manual).
 
 Paga el coste completo, crea el edificio `en_cola` con id `edificio-<id>-manual-<n>` (n = id de contexto del comando) y `prioridad = SCORE_BANDAS.manual` (900). No comprueba `tieneInsumoDeArranque`, ni `necesitaNuevoExtractor`, ni
@@ -1834,6 +1833,14 @@ Cada entrada: `costo` (recursos que se pagan al encolar), `tiempoConstruccionMin
     "tiempoConstruccionMinutos": 40320,
     "requisitoNivelAsentamientoConstruccion": 5
   },
+  "puente": {
+    "costo": {
+      "madera": 1200,
+      "piedra": 800
+    },
+    "tiempoConstruccionMinutos": 360,
+    "requisitoNivelAsentamientoConstruccion": 3
+  },
   "molino": {
     "costo": {
       "madera": 60,
@@ -2110,7 +2117,8 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "tesoro",
   "albergueCaravanas",
   "granFundicion",
-  "maravilla"
+  "maravilla",
+  "puente"
 ]
 ```
 <!-- /parametros -->
@@ -2194,7 +2202,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 ```
 <!-- /parametros -->
 
-**Nada encima del río (decisión del autor del 2026-11-18).** Ninguna maqueta del mapa puede quedar dentro del cauce que se ve. El río corta el paso solo en las celdas de 4 u que pisa su trazo ([`Generacion_Del_Mundo.md`](Generacion_Del_Mundo.md); hasta el 2026-11-18 tampoco en el hueco de cada vado), así que «transitable» no bastaba: un pueblo, una aldea o una plaza podían caer a décimas del trazo, encima del agua dibujada (en la partida de Render, una aldea de trigo de un bot). Desde entonces, al **fundar**, **marcar un pueblo extractor**, **marcar una aldea**, **colocar una avanzada** y cuando el sistema **levanta un campamento de bandidos**, el motor mide la distancia del punto al trazo de cada río y la rechaza si es menor que la media anchura del cauce dibujado (`mediaAnchura`, 0,75 u; `mediaAnchuraNavegable`, 1,5 u en los ríos navegables) más el radio de lo que se levanta. **Desde el 2026-11-23** el pueblo, la aldea y la avanzada usan su radio real de `TAMANOS_MAPA` (el pueblo, 1,27 u; la aldea, la de nivel 3 con sus campos, 3,58 u; la avanzada, la ciudadela, 2,28 u; desde el 2026-11-25), y en `ORILLA_RIO.radio` solo quedan la **plaza**, con un margen propio de **8 u** (su ciudad más grande es de 6,27 u desde el 2026-11-25: el resto es para que el río no le roce las murallas; 15 u del 23 al 25, cuando la ciudad medía 8), y el campamento de bandidos (0,8 u). Hasta entonces las cuatro cifras venían de las maquetas del cliente 3D (plaza 4,8, pueblo 0,75, aldea 1,8 y avanzada 0,65). Rechazos: `fundacion.junto_al_rio` (también en el aviso de viabilidad), `pueblo.junto_al_rio` (pueblo y aldea; el nodo junto al río ya no sale entre los candidatos del panel, y el muestreo de sitios de aldea lo salta) y `avanzada.junto_al_rio`. **Desde el 2026-11-29 ningún nodo queda en la orilla** (decisión del autor): el generador aparta a la celda transitable más cercana todo nodo a menos de 3 u del trazo de un río (lo que pide el pueblo con el río navegable, 1,5 + 1,27 u, con holgura) y el validador del artefacto rechaza un mundo con alguno a menos de 2,8 u (`NodoEnLaOrilla`). Con la semilla 42 se movieron 43 (Generacion_Del_Mundo, decisiones del 2026-11-29). Hasta entonces los nodos no se movían y los de la orilla simplemente no se podían explotar (14 de 4.986 en el mundo del 2026-11-18, `a98e65c7…`), pero el aviso de viabilidad de una fundación los contaba como piedra: el sitio salía verde y no tenía cantera. El rechazo `pueblo.junto_al_rio` queda como red para un mundo de antes y para la aldea, que se marca en un punto libre. Lo ya levantado antes de la regla no se toca. *Desde el 2026-11-29 la rejilla de cauces guarda los tramos hasta 10 u de cada cubo (8 hasta entonces): con el margen de la plaza, 8 u más 1,5 u de media anchura navegable, un río navegable del cubo vecino a 9 u no se veía y se fundaba.*
+**Nada encima del río (decisión del autor del 2026-11-18).** Ninguna maqueta del mapa puede quedar dentro del cauce que se ve. El río corta el paso solo en las celdas de 4 u que pisa su trazo ([`Generacion_Del_Mundo.md`](Generacion_Del_Mundo.md); hasta el 2026-11-18 tampoco en el hueco de cada vado), así que «transitable» no bastaba: un pueblo, una aldea o una plaza podían caer a décimas del trazo, encima del agua dibujada (en la partida de Render, una aldea de trigo de un bot). Desde entonces, al **fundar**, **marcar un pueblo extractor**, **marcar una aldea**, **colocar una avanzada** y cuando el sistema **levanta un campamento de bandidos**, el motor mide la distancia del punto al trazo de cada río y la rechaza si es menor que la media anchura del cauce dibujado (`mediaAnchura`, 0,75 u; `mediaAnchuraNavegable`, 1,5 u en los ríos navegables) más el radio de lo que se levanta. **Desde el 2026-11-23** el pueblo, la aldea y la avanzada usan su radio real de `TAMANOS_MAPA` (el pueblo, 1,27 u; la aldea, la de nivel 3 con sus campos, 3,58 u; la avanzada, la ciudadela, 2,28 u; desde el 2026-11-25), y en `ORILLA_RIO.radio` solo quedan la **plaza**, con **1,35 u** (101 m) desde el 2026-12-24, y el campamento de bandidos (0,8 u). La plaza es la excepción a «nada encima del río»: su ciudad crece junto al agua sin pisarla y puede cruzarla con un puente ([`Trazado_Urbano.md`](Trazado_Urbano.md) §15; hasta entonces guardaba 8 u para no tocarla nunca). Su distancia se mide también al mar y a los lagos. Hasta entonces las cuatro cifras venían de las maquetas del cliente 3D (plaza 4,8, pueblo 0,75, aldea 1,8 y avanzada 0,65). Rechazos: `fundacion.junto_al_rio` (también en el aviso de viabilidad), `pueblo.junto_al_rio` (pueblo y aldea; el nodo junto al río ya no sale entre los candidatos del panel, y el muestreo de sitios de aldea lo salta) y `avanzada.junto_al_rio`. **Desde el 2026-11-29 ningún nodo queda en la orilla** (decisión del autor): el generador aparta a la celda transitable más cercana todo nodo a menos de 3 u del trazo de un río (lo que pide el pueblo con el río navegable, 1,5 + 1,27 u, con holgura) y el validador del artefacto rechaza un mundo con alguno a menos de 2,8 u (`NodoEnLaOrilla`). Con la semilla 42 se movieron 43 (Generacion_Del_Mundo, decisiones del 2026-11-29). Hasta entonces los nodos no se movían y los de la orilla simplemente no se podían explotar (14 de 4.986 en el mundo del 2026-11-18, `a98e65c7…`), pero el aviso de viabilidad de una fundación los contaba como piedra: el sitio salía verde y no tenía cantera. El rechazo `pueblo.junto_al_rio` queda como red para un mundo de antes y para la aldea, que se marca en un punto libre. Lo ya levantado antes de la regla no se toca. *Desde el 2026-11-29 la rejilla de cauces guarda los tramos hasta 10 u de cada cubo (8 hasta entonces): con el margen de la plaza, 8 u más 1,5 u de media anchura navegable, un río navegable del cubo vecino a 9 u no se veía y se fundaba.*
 
 <!-- parametros:ORILLA_RIO -->
 ```json
@@ -2202,7 +2210,7 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
   "mediaAnchura": 0.75,
   "mediaAnchuraNavegable": 1.5,
   "radio": {
-    "plaza": 8,
+    "plaza": 1.35,
     "bandidos": 0.8
   }
 }

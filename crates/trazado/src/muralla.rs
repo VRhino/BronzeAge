@@ -1,8 +1,16 @@
-use crate::ciudad::{celda_de, idx, inundar, vecinos_i, Ciudad, CALLE, CAMINO, CELDAS, LADO};
-use crate::geom::Celda;
+use crate::agua::Agua;
+use crate::avenidas::Tramo;
+use crate::ciudad::{alrededor, borde, celda_de, idx, inundar, vecinos_i, Ciudad, CALLE, CAMINO, CELDAS};
+use crate::geom::{Celda, Rect};
 use crate::tipos::{Categoria, CeldaDeRed, Recinto};
 
-const MAX_ITERACIONES_CONFLICTO: u32 = 24;
+const MAX_ITERACIONES_CONFLICTO: u32 = 60;
+const ITERACIONES_CON_HOLGURA: u32 = 40;
+const FRANJA_EXTRA_MAXIMA: i32 = 6;
+const SUAVIZADO: i32 = 4;
+const MARGEN_DE_CALLE_MAYOR: i32 = 4;
+const ALCANCE_AL_AGUA: i32 = 6;
+const CABEZA_DE_PUENTE: i32 = 5;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ClaseCelda {
@@ -24,11 +32,12 @@ pub struct ParametrosMuralla {
     pub puertas_maximas: usize,
     pub ancho_maximo_puerta: usize,
     pub desplazamiento_maximo_puerta: usize,
+    pub separacion_de_puertas: i32,
 }
 
 impl Default for ParametrosMuralla {
     fn default() -> Self {
-        Self { franja_de_ronda: 1, paso_torres: [0, 8, 5], puertas_maximas: 4, ancho_maximo_puerta: 2, desplazamiento_maximo_puerta: 3 }
+        Self { franja_de_ronda: 1, paso_torres: [0, 8, 5], puertas_maximas: 4, ancho_maximo_puerta: 2, desplazamiento_maximo_puerta: 3, separacion_de_puertas: 7 }
     }
 }
 
@@ -98,11 +107,6 @@ fn cuenta(m: &[bool]) -> usize {
     m.iter().filter(|&&b| b).count()
 }
 
-fn borde() -> impl Iterator<Item = usize> {
-    let l = LADO as usize;
-    (0..CELDAS).filter(move |&i| i < l || i >= CELDAS - l || i % l == 0 || i % l == l - 1)
-}
-
 fn dilatar(conj: &[bool], pasos: i32) -> Vec<bool> {
     let mut actual = conj.to_vec();
     for _ in 0..pasos {
@@ -115,6 +119,22 @@ fn dilatar(conj: &[bool], pasos: i32) -> Vec<bool> {
         actual = siguiente;
     }
     actual
+}
+
+fn dilatar_en_cuadro(conj: &[bool], pasos: i32) -> Vec<bool> {
+    let mut actual = conj.to_vec();
+    for _ in 0..pasos {
+        let mut siguiente = actual.clone();
+        (0..CELDAS).filter(|&i| actual[i]).flat_map(|i| alrededor(celda_de(i), 1)).for_each(|n| siguiente[n] = true);
+        actual = siguiente;
+    }
+    actual
+}
+
+fn sin_entrantes(conj: &[bool], radio: i32) -> Vec<bool> {
+    let dilatar_en_octogono = |m: &[bool]| (0..radio).fold(m.to_vec(), |a, k| if k % 2 == 0 { dilatar(&a, 1) } else { dilatar_en_cuadro(&a, 1) });
+    let lejos: Vec<bool> = dilatar_en_octogono(conj).iter().map(|b| !b).collect();
+    dilatar_en_octogono(&lejos).iter().zip(conj).map(|(fuera, dentro)| !fuera || *dentro).collect()
 }
 
 fn rellenar_agujeros(region: &[bool]) -> Vec<bool> {
@@ -135,7 +155,7 @@ fn anillo(region: &[bool]) -> Option<Vec<bool>> {
     Some(muro)
 }
 
-fn celdas_de_pieza(r: &crate::geom::Rect) -> Vec<usize> {
+fn indices_de(r: &Rect) -> Vec<usize> {
     r.celdas().filter_map(idx).collect()
 }
 
@@ -144,66 +164,154 @@ fn se_llega_desde_fuera(muro: &[bool], objetivo: &[usize]) -> bool {
     objetivo.iter().any(|&i| alcanzadas[i])
 }
 
-pub fn trazar_recinto(base: &Ciudad, p: &ParametrosMuralla, nivel: u8) -> Result<Trazo, ErrorMuralla> {
-    let centro: Vec<usize> = celdas_de_pieza(&base.centro().ok_or(ErrorMuralla::SinCentroUrbano)?.rect);
-    let piezas = base.piezas();
-    let por_pieza: Vec<Vec<usize>> = piezas.iter().map(|q| celdas_de_pieza(&q.rect)).collect();
-    let afueras = |k: usize| piezas[k].categoria == Categoria::Afueras;
+pub fn trazar_recinto(ciudad: &Ciudad, p: &ParametrosMuralla, nivel: u8) -> Result<Trazo, ErrorMuralla> {
+    let previo = ciudad.recintos().last().and_then(|r| ciudad.encerrado_por(r.muros.iter().chain(&r.puertas).copied()));
+    let mut sin_muro = ciudad.clone();
+    sin_muro.set_recintos(Vec::new());
+    let con_franja = |extra: i32| trazar_con_franja(&sin_muro, previo.as_deref(), p, p.franja_de_ronda + extra, nivel);
+    let primero = con_franja(0);
+    if primero.is_ok() {
+        return primero;
+    }
+    (1..=FRANJA_EXTRA_MAXIMA).map(con_franja).find(Result::is_ok).unwrap_or(primero)
+}
 
-    let mut vetadas = vacio();
-    for k in (0..piezas.len()).filter(|&k| afueras(k)) {
-        por_pieza[k].iter().for_each(|&i| vetadas[i] = true);
-    }
-    let vetadas = dilatar(&vetadas, 1);
+struct Terreno<'a> {
+    base: &'a Ciudad,
+    previo: Option<&'a [bool]>,
+    centro: Vec<usize>,
+    piezas: Vec<Vec<usize>>,
+    vetadas: Vec<bool>,
+    franja: i32,
+}
 
-    let mut bruto = vacio();
-    for k in (0..piezas.len()).filter(|&k| !afueras(k)) {
-        por_pieza[k].iter().filter(|&&i| !vetadas[i]).for_each(|&i| bruto[i] = true);
-    }
-    for i in (0..CELDAS).filter(|&i| base.suelo.red[i] == CALLE && !vetadas[i]) {
-        bruto[i] = true;
-    }
-    base.recintos().iter().flat_map(|r| r.muros.iter().chain(&r.puertas)).filter_map(|&c| idx(c)).filter(|&i| !vetadas[i]).for_each(|i| bruto[i] = true);
-    let mut semilla = inundar(centro.iter().copied(), |i| bruto[i]);
-    if cuenta(&semilla) == 0 {
-        return Err(ErrorMuralla::NoSePuedeCerrar);
-    }
-
-    let mut resuelto = None;
-    for _ in 0..MAX_ITERACIONES_CONFLICTO {
-        let dilatada = dilatar(&semilla, p.franja_de_ronda);
-        let conexa = inundar(centro.iter().copied(), |i| dilatada[i] && !vetadas[i]);
-        if cuenta(&conexa) == 0 {
-            return Err(ErrorMuralla::NoSePuedeCerrar);
-        }
-        let region = rellenar_agujeros(&conexa);
-        let muro = anillo(&region).ok_or(ErrorMuralla::FueraDeVentana)?;
-        let mut a_quitar = vacio();
-        let mut hay_conflicto = false;
-        for cs in por_pieza.iter().filter(|cs| cs.iter().any(|&i| muro[i])) {
-            hay_conflicto = true;
-            cs.iter().for_each(|&i| a_quitar[i] = true);
-        }
-        if !hay_conflicto {
-            resuelto = Some((region, muro));
-            break;
-        }
-        let zona = dilatar(&a_quitar, p.franja_de_ronda + 1);
-        let recortada: Vec<bool> = (0..CELDAS).map(|i| semilla[i] && !zona[i]).collect();
-        if cuenta(&recortada) == cuenta(&semilla) {
-            return Err(ErrorMuralla::NoSePuedeCerrar);
-        }
-        semilla = inundar(centro.iter().copied(), |i| recortada[i]);
-        if cuenta(&semilla) == 0 {
-            return Err(ErrorMuralla::NoSePuedeCerrar);
-        }
-    }
-    let (mut region, mut muro) = resuelto.ok_or(ErrorMuralla::NoSePuedeCerrar)?;
-
-    if se_llega_desde_fuera(&muro, &centro) {
-        return Err(ErrorMuralla::NoSePuedeCerrar);
+impl<'a> Terreno<'a> {
+    fn nuevo(base: &'a Ciudad, previo: Option<&'a [bool]>, franja: i32) -> Option<Self> {
+        let piezas = base.piezas().iter().map(|q| indices_de(&q.rect)).collect();
+        let mut granjas = vacio();
+        base.piezas().iter().filter(|q| q.categoria == Categoria::Afueras).flat_map(|q| indices_de(&q.rect)).for_each(|i| granjas[i] = true);
+        Some(Self { base, previo, centro: indices_de(&base.centro()?.rect), piezas, vetadas: dilatar_en_cuadro(&granjas, 2), franja })
     }
 
+    fn agua(&self) -> Option<&'a Agua> {
+        self.base.agua()
+    }
+
+    fn unida_al_centro(&self, m: &[bool]) -> Vec<bool> {
+        inundar(self.centro.iter().copied(), |i| m[i])
+    }
+
+    fn lo_que_hay_que_encerrar(&self) -> Vec<bool> {
+        let red = &self.base.suelo.red;
+        let edificios = || self.base.piezas().iter().filter(|q| q.categoria != Categoria::Afueras).map(|q| q.rect);
+        let mut m = vacio();
+        edificios().flat_map(|r| indices_de(&r)).filter(|&i| !self.vetadas[i]).for_each(|i| m[i] = true);
+        let junto_a_edificios = dilatar_en_cuadro(&m, 2);
+        (0..CELDAS).filter(|&i| red[i] == CALLE && junto_a_edificios[i]).for_each(|i| m[i] = true);
+        let calle_mayor: Vec<usize> = self.base.calle_mayor().celdas.into_iter().filter_map(idx).collect();
+        let mut cerca = vacio();
+        edificios().flat_map(|r| indices_de(&r.ensanchado(MARGEN_DE_CALLE_MAYOR))).for_each(|i| cerca[i] = true);
+        calle_mayor.iter().filter(|&&i| cerca[i] && red[i] != 0).for_each(|&i| m[i] = true);
+        self.base.suelo_reservado_a_otros(Categoria::Afueras).iter().flat_map(indices_de).filter(|&i| !self.agua().is_some_and(|a| a.celdas()[i])).for_each(|i| m[i] = true);
+        (0..CELDAS).filter(|&i| self.vetadas[i]).for_each(|i| m[i] = false);
+        if let Some(a) = self.agua() {
+            let mut puente = vacio();
+            a.puente().iter().for_each(|&i| puente[i] = true);
+            let cabeza = dilatar(&puente, CABEZA_DE_PUENTE);
+            calle_mayor.iter().filter(|&&i| a.otra_orilla[i] && cabeza[i] && !self.vetadas[i]).for_each(|&i| m[i] = true);
+            let cerca = dilatar(&m, ALCANCE_AL_AGUA);
+            (0..CELDAS).filter(|&i| a.celdas()[i] && cerca[i]).for_each(|i| m[i] = true);
+            let junto = dilatar(&m, 1);
+            (0..CELDAS).filter(|&i| a.ribera[i] && !a.otra_orilla[i] && junto[i] && cerca[i] && !self.vetadas[i]).for_each(|i| m[i] = true);
+        }
+        (0..CELDAS).filter(|&i| self.previo.is_some_and(|d| d[i])).for_each(|i| m[i] = true);
+        m
+    }
+
+    fn con_ronda(&self, m: &[bool]) -> Vec<bool> {
+        sin_entrantes(&dilatar_en_cuadro(m, self.franja), SUAVIZADO - 2 * (self.franja - 1))
+    }
+
+    fn region_de(&self, m: &[bool]) -> Vec<bool> {
+        let ancha = match self.previo {
+            Some(d) => {
+                let nueva: Vec<bool> = (0..CELDAS).map(|i| m[i] && !d[i]).collect();
+                let crecida: Vec<bool> = dilatar_en_cuadro(&nueva, self.franja).iter().zip(d).map(|(&n, &d)| n || d).collect();
+                sin_entrantes(&crecida, SUAVIZADO - 2 * (self.franja - 1))
+            }
+            None => self.con_ronda(m),
+        };
+        let mut region = rellenar_agujeros(&inundar(self.centro.iter().copied(), |i| ancha[i] && !self.vetadas[i]));
+        if let Some(a) = self.agua() {
+            let mut enfrente: Vec<bool> = (0..CELDAS).map(|i| m[i] && a.otra_orilla[i]).collect();
+            enfrente = self.con_ronda(&enfrente);
+            let recorta = |r: &mut Vec<bool>| (0..CELDAS).filter(|&i| a.otra_orilla[i] && !enfrente[i]).for_each(|i| r[i] = false);
+            recorta(&mut region);
+            region = rellenar_agujeros(&self.unida_al_centro(&region));
+            recorta(&mut region);
+        }
+        region
+    }
+
+    fn cerrar(&self) -> Result<(Vec<bool>, Vec<bool>), ErrorMuralla> {
+        let mut encierra = self.lo_que_hay_que_encerrar();
+        for vuelta in 0..MAX_ITERACIONES_CONFLICTO {
+            if cuenta(&encierra) == 0 {
+                break;
+            }
+            let region = self.region_de(&encierra);
+            let muro = anillo(&region).ok_or(ErrorMuralla::FueraDeVentana)?;
+            let con_holgura = if vuelta < ITERACIONES_CON_HOLGURA { dilatar_en_cuadro(&muro, 1) } else { muro.clone() };
+            let pisados: Vec<&Vec<usize>> = self.piezas.iter().filter(|cs| cs.iter().any(|&i| con_holgura[i])).collect();
+            if pisados.is_empty() {
+                return if se_llega_desde_fuera(&muro, &self.centro) { Err(ErrorMuralla::NoSePuedeCerrar) } else { Ok(self.sin_muescas(region, muro)) };
+            }
+            let mut crecida = encierra.clone();
+            pisados.iter().filter(|cs| cs.iter().all(|&i| !self.vetadas[i])).for_each(|cs| cs.iter().for_each(|&i| crecida[i] = true));
+            if crecida == encierra {
+                let mut quita = vacio();
+                pisados.iter().for_each(|cs| cs.iter().for_each(|&i| quita[i] = true));
+                let zona = dilatar(&quita, self.franja + 1);
+                let recortada: Vec<bool> = (0..CELDAS).map(|i| encierra[i] && !zona[i]).collect();
+                if recortada == encierra {
+                    break;
+                }
+                crecida = self.unida_al_centro(&recortada);
+            }
+            encierra = crecida;
+        }
+        Err(ErrorMuralla::NoSePuedeCerrar)
+    }
+
+    fn sin_muescas(&self, mut region: Vec<bool>, mut muro: Vec<bool>) -> (Vec<bool>, Vec<bool>) {
+        let junto_a_piezas = self.junto_a_piezas(&muro);
+        let entre_dos = |region: &[bool], i: usize| {
+            let [arriba, der, abajo, izq] = vecinos_i(i).map(|v| v.is_some_and(|v| region[v]));
+            izq && der || arriba && abajo
+        };
+        let rellenar = |region: &[bool], i: usize| {
+            let mut r = region.to_vec();
+            r[i] = true;
+            let r = rellenar_agujeros(&r);
+            let m = anillo(&r)?;
+            (!m.iter().zip(&junto_a_piezas).any(|(&m, &e)| m && e)).then_some((r, m))
+        };
+        while let Some(rellena) = (0..CELDAS).filter(|&i| muro[i] && !self.vetadas[i] && !self.agua().is_some_and(|a| a.celdas()[i]) && entre_dos(&region, i)).find_map(|i| rellenar(&region, i)) {
+            (region, muro) = rellena;
+        }
+        (region, muro)
+    }
+
+    fn junto_a_piezas(&self, menos: &[bool]) -> Vec<bool> {
+        let mut m = vacio();
+        self.piezas.iter().flatten().for_each(|&i| m[i] = true);
+        dilatar_en_cuadro(&m, 1).iter().zip(menos).map(|(&e, &q)| e && !q).collect()
+    }
+}
+
+fn trazar_con_franja(base: &Ciudad, previo: Option<&[bool]>, p: &ParametrosMuralla, franja: i32, nivel: u8) -> Result<Trazo, ErrorMuralla> {
+    let terreno = Terreno::nuevo(base, previo, franja).ok_or(ErrorMuralla::SinCentroUrbano)?;
+    let (region, muro) = terreno.cerrar()?;
     let en_red: Vec<bool> = base.suelo.red.iter().map(|&r| r != 0).collect();
     let por_celda = (0..CELDAS)
         .filter(|&i| muro[i])
@@ -211,37 +319,37 @@ pub fn trazar_recinto(base: &Ciudad, p: &ParametrosMuralla, nivel: u8) -> Result
     let mut celdas = ordenar_anillo(por_celda.collect());
     colapsar_puertas(&mut celdas, &region, &muro, &en_red);
     reabrir_cortes(&mut celdas, &en_red, base);
-    let piezas_hasta = piezas.iter().map(|q| q.id).max().unwrap_or(0);
-    let mut ocupado = vacio();
-    por_pieza.iter().flatten().for_each(|&i| ocupado[i] = true);
+    let tras_pieza = base.piezas().iter().map(|q| q.id).max().unwrap_or(0);
+    let ocupado = terreno.junto_a_piezas(&muro);
     let valida = |celdas: &[CeldaMuro], cortados: &[usize], region: &[bool], muro: &[bool]| {
         let pisa = muro.iter().zip(&ocupado).any(|(&m, &o)| m && o);
-        !pisa && !se_llega_desde_fuera(muro, &centro) && sigue_conectada(base, celdas, &red_de_puertas(base, celdas, cortados, region, muro), piezas_hasta)
+        !pisa && !se_llega_desde_fuera(muro, &terreno.centro) && sigue_conectada(base, celdas, &red_de_puertas(base, celdas, cortados, region, muro), tras_pieza)
     };
-    let estrechadas = estrechar_puertas(&mut celdas, &region, &muro, &en_red, p.ancho_maximo_puerta);
+    let mut estrechadas = estrechar_puertas(&mut celdas, &region, &muro, &en_red, p.ancho_maximo_puerta);
     if !estrechadas.is_empty() && !valida(&celdas, &estrechadas, &region, &muro) {
         return Err(ErrorMuralla::NoSePuedeCerrar);
     }
-    let mut cortados = limitar_puertas(&mut celdas, &base.suelo.red, &region, &muro, p.puertas_maximas, estrechadas, |c, k| valida(c, k, &region, &muro)).ok_or(ErrorMuralla::NoSePuedeCerrar)?;
-    let encerradas: Vec<&Vec<usize>> = por_pieza.iter().filter(|cs| cs.iter().all(|&i| region[i])).collect();
-    let valida_al_enderezar = |c: &[CeldaMuro], k: &[usize], r: &[bool], m: &[bool]| valida(c, k, r, m) && encerradas.iter().all(|cs| cs.iter().all(|&i| r[i]));
-    enderezar_puertas(&mut celdas, &mut region, &mut muro, &mut cortados, &en_red, p.desplazamiento_maximo_puerta, valida_al_enderezar);
+    let calle_mayor = base.calle_mayor();
+    cerrar_puertas_menores(&mut celdas, &peso_de_las_calles(base, &calle_mayor.celdas), &region, &muro, p.separacion_de_puertas, &mut estrechadas, |c, k| valida(c, k, &region, &muro));
+    let cortados = limitar_puertas(&mut celdas, &base.suelo.red, &region, &muro, p.puertas_maximas, estrechadas, |c, k| valida(c, k, &region, &muro)).ok_or(ErrorMuralla::NoSePuedeCerrar)?;
+    let encerrados: Vec<&Vec<usize>> = terreno.piezas.iter().filter(|cs| cs.iter().all(|&i| region[i])).collect();
+    let valida_al_enderezar = |c: &[CeldaMuro], k: &[usize], r: &[bool], m: &[bool]| valida(c, k, r, m) && encerrados.iter().all(|cs| cs.iter().all(|&i| r[i]));
+    let mut recto = Anillo::nuevo(celdas, region.clone(), muro, cortados);
+    recto.enderezar_puertas(&en_red, p.desplazamiento_maximo_puerta, &calle_mayor.tramos, &valida_al_enderezar);
+    let Anillo { mut celdas, mut region, muro, cortados, .. } = recto;
     let red_de_puertas = red_de_puertas(base, &celdas, &cortados, &region, &muro);
+    if let Some(a) = base.agua() {
+        let puertas: Vec<Celda> = celdas.iter().filter(|c| c.clase == ClaseCelda::Puerta).map(|c| c.celda).collect();
+        let flanquea = |c: Celda| puertas.iter().any(|q| (q.col - c.col).abs().max((q.row - c.row).abs()) <= 2);
+        let defiende = |c: Celda| flanquea(c) || alrededor(c, 1).any(|n| region[n] && !a.celdas()[n]);
+        celdas.retain(|c| idx(c.celda).is_some_and(|i| !a.moja(i)) && defiende(c.celda));
+        (0..CELDAS).filter(|&i| a.moja(i)).for_each(|i| region[i] = false);
+    }
     let interior = Interior(region);
     marcar_torres(&mut celdas, &interior, p, nivel);
-
-    let (mut dentro, mut fuera, mut afueras_dentro) = (Vec::new(), Vec::new(), Vec::new());
-    for (k, q) in piezas.iter().enumerate() {
-        let encerrada = por_pieza[k].iter().all(|&i| interior.0[i]);
-        match (afueras(k), encerrada) {
-            (false, true) => dentro.push(q.id),
-            (false, false) => fuera.push(q.id),
-            (true, true) => afueras_dentro.push(q.id),
-            (true, false) => {}
-        }
-    }
-    let tras_pieza = piezas_hasta;
-    Ok(Trazo { area_encerrada: interior.area(), celdas, red_de_puertas, tras_pieza, dentro, fuera, afueras_dentro })
+    let encerrada = |r: &Rect| r.celdas().all(|c| interior.contiene(c));
+    let ids = |afueras: bool, dentro: bool| base.piezas().iter().filter(|q| (q.categoria == Categoria::Afueras) == afueras && encerrada(&q.rect) == dentro).map(|q| q.id).collect();
+    Ok(Trazo { area_encerrada: interior.area(), red_de_puertas, tras_pieza, dentro: ids(false, true), fuera: ids(false, false), afueras_dentro: ids(true, true), celdas })
 }
 
 fn red_de_puertas(base: &Ciudad, celdas: &[CeldaMuro], cortados: &[usize], region: &[bool], muro: &[bool]) -> Vec<CeldaDeRed> {
@@ -255,7 +363,25 @@ fn red_de_puertas(base: &Ciudad, celdas: &[CeldaMuro], cortados: &[usize], regio
             (0..CELDAS).filter(|&i| tramo[i]).for_each(|i| conserva[i] = true);
         }
     }
+    if !cortados.is_empty() {
+        quitar_calles_muertas_de_fuera(base, &mut conserva, region, muro);
+    }
     (0..CELDAS).filter(|&i| conserva[i]).map(|i| CeldaDeRed { celda: celda_de(i), camino: red[i] == CAMINO }).collect()
+}
+
+fn quitar_calles_muertas_de_fuera(base: &Ciudad, conserva: &mut [bool], region: &[bool], muro: &[bool]) {
+    let mut frente = vacio();
+    base.piezas().iter().flat_map(|q| q.rect.adyacentes()).filter_map(idx).for_each(|i| frente[i] = true);
+    let vecinas = |i: usize| vecinos_i(i).into_iter().flatten();
+    let es_punta = |c: &[bool], i: usize| c[i] && !region[i] && !muro[i] && !frente[i] && vecinas(i).filter(|&v| c[v]).count() <= 1;
+    let muere_en_el_muro = |c: &[bool], i: usize| es_punta(c, i) && vecinas(i).any(|v| muro[v] && !c[v]);
+    while let Some(muerta) = (0..CELDAS).find(|&i| muere_en_el_muro(conserva, i)) {
+        let mut punta = Some(muerta);
+        while let Some(i) = punta {
+            conserva[i] = false;
+            punta = vecinas(i).find(|&v| es_punta(conserva, v));
+        }
+    }
 }
 
 fn ordenar_anillo(celdas: Vec<CeldaMuro>) -> Vec<CeldaMuro> {
@@ -464,6 +590,47 @@ fn limitar_puertas(anillo: &mut [CeldaMuro], red: &[u8], region: &[bool], muro: 
     (quedan <= maximas).then_some(cortadas)
 }
 
+const PESO_DE_LA_CALLE_MAYOR: usize = 100_000;
+
+fn peso_de_las_calles(base: &Ciudad, calle_mayor: &[Celda]) -> Vec<usize> {
+    let mut peso: Vec<usize> = base.suelo.red.iter().map(|&r| (r == CAMINO) as usize).collect();
+    calle_mayor.iter().filter_map(|&c| idx(c)).for_each(|i| peso[i] = PESO_DE_LA_CALLE_MAYOR);
+    peso
+}
+
+fn cerrar_puertas_menores(anillo: &mut [CeldaMuro], peso: &[usize], region: &[bool], muro: &[bool], separacion: i32, cortadas: &mut Vec<usize>, valida: impl Fn(&[CeldaMuro], &[usize]) -> bool) {
+    let grupos = aberturas(anillo);
+    let en = |k: usize, a: &[CeldaMuro]| idx(a[k].celda).expect("el anillo está en la ventana");
+    let importancia = |g: &Vec<usize>, a: &[CeldaMuro]| {
+        let propia: usize = g.iter().map(|&k| peso[en(k, a)]).sum();
+        if propia >= PESO_DE_LA_CALLE_MAYOR {
+            return propia;
+        }
+        cuenta(&inundar(g.iter().map(|&k| en(k, a)).filter(|&i| peso[i] > 0).flat_map(vecinos_i).flatten(), |i| peso[i] > 0 && !region[i] && !muro[i]))
+    };
+    let mut orden: Vec<(usize, usize)> = grupos.iter().enumerate().map(|(j, g)| (importancia(g, anillo), j)).collect();
+    orden.sort_unstable();
+    let mut abiertas: Vec<usize> = (0..grupos.len()).collect();
+    for (importancia, j) in orden {
+        if abiertas.len() <= 1 {
+            break;
+        }
+        let distancia = |a: usize, b: usize| (anillo[a].celda.col - anillo[b].celda.col).abs().max((anillo[a].celda.row - anillo[b].celda.row).abs());
+        let junto_a_otra = abiertas.iter().any(|&o| o != j && grupos[o].iter().any(|&a| grupos[j].iter().any(|&b| distancia(a, b) < separacion)));
+        if !junto_a_otra && (importancia >= PESO_DE_LA_CALLE_MAYOR || abiertas.len() <= 2) {
+            continue;
+        }
+        grupos[j].iter().for_each(|&k| anillo[k].clase = ClaseCelda::Muro);
+        let con: Vec<usize> = cortadas.iter().copied().chain(grupos[j].iter().map(|&k| en(k, anillo))).collect();
+        if valida(anillo, &con) {
+            *cortadas = con;
+            abiertas.retain(|&o| o != j);
+        } else {
+            grupos[j].iter().for_each(|&k| anillo[k].clase = ClaseCelda::Puerta);
+        }
+    }
+}
+
 type Eje = ((i32, i32), (i32, i32));
 
 fn mover(c: Celda, d: (i32, i32), k: i32) -> Celda {
@@ -541,41 +708,84 @@ fn puerta_corrida(grupo: &[Celda], (a_lo_largo, dentro): Eje, k: i32, region: &[
     Some((grupo.iter().map(|&c| mover(c, dentro, k)).collect(), nueva))
 }
 
-fn enderezar_puertas(celdas: &mut Vec<CeldaMuro>, region: &mut Vec<bool>, muro: &mut Vec<bool>, cortados: &mut Vec<usize>, en_red: &[bool], desplazamiento_maximo: usize, valida: impl Fn(&[CeldaMuro], &[usize], &[bool], &[bool]) -> bool) {
-    let mut puertas = vacio();
-    celdas.iter().filter(|c| c.clase == ClaseCelda::Puerta).filter_map(|c| idx(c.celda)).for_each(|i| puertas[i] = true);
-    let grupos: Vec<Vec<Celda>> = aberturas(celdas).iter().map(|g| g.iter().map(|&k| celdas[k].celda).collect()).collect();
-    let mut rectas: Vec<(Vec<Celda>, Eje)> = Vec::new();
-    let intentos: Vec<i32> = std::iter::once(0).chain((1..=desplazamiento_maximo as i32).flat_map(|d| [d, -d])).collect();
-    for grupo in grupos {
-        let ejes = ejes_de_la_puerta(&grupo, region, en_red);
-        if let Some(&eje) = ejes.iter().find(|&&(a, d)| es_recta(&grupo, a, d, region, &puertas)) {
-            rectas.push((grupo, eje));
-            continue;
+type Valida<'a> = &'a dyn Fn(&[CeldaMuro], &[usize], &[bool], &[bool]) -> bool;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Anillo {
+    celdas: Vec<CeldaMuro>,
+    region: Vec<bool>,
+    muro: Vec<bool>,
+    cortados: Vec<usize>,
+    puertas: Vec<bool>,
+    rectas: Vec<(Vec<Celda>, Eje)>,
+}
+
+impl Anillo {
+    fn nuevo(celdas: Vec<CeldaMuro>, region: Vec<bool>, muro: Vec<bool>, cortados: Vec<usize>) -> Self {
+        let mut puertas = vacio();
+        celdas.iter().filter(|c| c.clase == ClaseCelda::Puerta).filter_map(|c| idx(c.celda)).for_each(|i| puertas[i] = true);
+        Self { celdas, region, muro, cortados, puertas, rectas: Vec::new() }
+    }
+
+    fn llevar_puerta(&mut self, grupo: &[Celda], a: Vec<Celda>, eje: Eje, base: &[bool], en_red: &[bool], valida: Valida) -> bool {
+        let mut puertas = self.puertas.clone();
+        grupo.iter().filter_map(|&c| idx(c)).for_each(|i| puertas[i] = false);
+        a.iter().filter_map(|&c| idx(c)).for_each(|i| puertas[i] = true);
+        let Some((region, muro)) = region_enderezada(base, &a, eje, &puertas, &self.rectas) else { return false };
+        let celdas = ordenar_anillo((0..CELDAS).filter(|&i| muro[i]).map(|i| CeldaMuro { celda: celda_de(i), clase: if puertas[i] { ClaseCelda::Puerta } else { ClaseCelda::Muro } }).collect());
+        let cortados: Vec<usize> = (0..CELDAS).filter(|&i| muro[i] && en_red[i] && !puertas[i]).collect();
+        if !valida(&celdas, &cortados, &region, &muro) {
+            return false;
         }
-        'intentos: for &k in &intentos {
-            for &eje in &ejes {
-                let Some((corrida, base)) = puerta_corrida(&grupo, eje, k, region, en_red) else { continue };
-                let mut nuevas_puertas = puertas.clone();
-                grupo.iter().filter_map(|&c| idx(c)).for_each(|i| nuevas_puertas[i] = false);
-                corrida.iter().filter_map(|&c| idx(c)).for_each(|i| nuevas_puertas[i] = true);
-                let Some((nueva, nuevo_muro)) = region_enderezada(&base, &corrida, eje, &nuevas_puertas, &rectas) else { continue };
-                let nuevas = ordenar_anillo((0..CELDAS).filter(|&i| nuevo_muro[i]).map(|i| CeldaMuro { celda: celda_de(i), clase: if nuevas_puertas[i] { ClaseCelda::Puerta } else { ClaseCelda::Muro } }).collect());
-                let siguen: Vec<usize> = (0..CELDAS).filter(|&i| nuevo_muro[i] && en_red[i] && !nuevas_puertas[i]).collect();
-                if valida(&nuevas, &siguen, &nueva, &nuevo_muro) {
-                    (*celdas, *region, *muro, *cortados, puertas) = (nuevas, nueva, nuevo_muro, siguen, nuevas_puertas);
-                    rectas.push((corrida, eje));
-                    break 'intentos;
-                }
+        self.rectas.push((a, eje));
+        *self = Self { celdas, region, muro, cortados, puertas, rectas: std::mem::take(&mut self.rectas) };
+        true
+    }
+
+    fn cuadrar_con_la_calle_mayor(&mut self, grupo: &[Celda], t: &Tramo, en_red: &[bool], valida: Valida) -> bool {
+        let a_lo_largo = (t.hacia.1.abs(), t.hacia.0.abs());
+        let avance = |c: Celda| c.col * t.hacia.0 + c.row * t.hacia.1;
+        let lateral = |c: Celda| c.col * a_lo_largo.0 + c.row * a_lo_largo.1;
+        let ultimo = i32::try_from(t.pares.len()).expect("la calle mayor cabe en la ventana") - 1;
+        let par = |k: i32| t.pares[k.unsigned_abs() as usize];
+        let cruza = |k: i32| {
+            let (a, b) = (par(k - 1), par(k));
+            grupo.iter().any(|&c| avance(c) == avance(b[0]) && (lateral(a[0]).min(lateral(b[0]))..=lateral(a[1]).max(lateral(b[1]))).contains(&lateral(c)))
+        };
+        let Some(cruce) = (1..ultimo - 2).find(|&k| cruza(k)) else { return false };
+        let recta = |k: i32| (k - 1..=k + 2).all(|q| lateral(par(q)[0]) == lateral(par(k)[0]) && par(q).iter().all(|&c| idx(c).is_some_and(|i| en_red[i])));
+        [0, 1, -1, 2, -2, 3, -3, 4, 5, 6].into_iter().map(|d| cruce + d).filter(|&k| k >= 3 && k + 2 <= ultimo && recta(k)).any(|k| {
+            let mut base = self.region.to_vec();
+            for c in tramo_recto(&par(k), a_lo_largo) {
+                (1..=(k - cruce).max(0) + 1).filter_map(|j| idx(mover(c, t.hacia, -j))).for_each(|i| base[i] = true);
+                (0..=(cruce - k).max(0) + 2).filter_map(|j| idx(mover(c, t.hacia, j))).for_each(|i| base[i] = false);
             }
+            self.llevar_puerta(grupo, par(k).to_vec(), (a_lo_largo, (-t.hacia.0, -t.hacia.1)), &base, en_red, valida)
+        })
+    }
+
+    fn enderezar_puertas(&mut self, en_red: &[bool], desplazamiento_maximo: usize, calle_mayor: &[Tramo], valida: Valida) {
+        let grupos: Vec<Vec<Celda>> = aberturas(&self.celdas).iter().map(|g| g.iter().map(|&k| self.celdas[k].celda).collect()).collect();
+        let intentos: Vec<i32> = std::iter::once(0).chain((1..=desplazamiento_maximo as i32).flat_map(|d| [d, -d])).collect();
+        for grupo in grupos {
+            if calle_mayor.iter().any(|t| self.cuadrar_con_la_calle_mayor(&grupo, t, en_red, valida)) {
+                continue;
+            }
+            let ejes = ejes_de_la_puerta(&grupo, &self.region, en_red);
+            if let Some(&eje) = ejes.iter().find(|&&(a, d)| es_recta(&grupo, a, d, &self.region, &self.puertas)) {
+                self.rectas.push((grupo, eje));
+                continue;
+            }
+            intentos.iter().flat_map(|&k| ejes.iter().map(move |&eje| (k, eje))).any(|(k, eje)| {
+                puerta_corrida(&grupo, eje, k, &self.region, en_red).is_some_and(|(corrida, base)| self.llevar_puerta(&grupo, corrida, eje, &base, en_red, valida))
+            });
         }
     }
 }
 
 fn sigue_conectada(base: &Ciudad, celdas: &[CeldaMuro], red_de_puertas: &[CeldaDeRed], tras_pieza: u32) -> bool {
     let mut c = base.clone();
-    let nuevo = Recinto::desde_celdas(celdas, red_de_puertas, tras_pieza, false);
-    c.set_recintos(base.recintos().iter().cloned().chain([nuevo]).collect());
+    c.set_recintos(vec![Recinto::desde_celdas(celdas, red_de_puertas, tras_pieza, false)]);
     let red = &c.suelo.red;
     let total = red.iter().filter(|&&r| r != 0).count();
     let una_pieza = red.iter().position(|&r| r != 0).is_none_or(|i| cuenta(&inundar([i], |n| red[n] != 0)) == total);
@@ -607,18 +817,7 @@ pub fn marcar_torres(celdas: &mut [CeldaMuro], interior: &Interior, p: &Parametr
 }
 
 pub fn interior_de(ciudad: &Ciudad, celdas: &[CeldaMuro]) -> Option<Interior> {
-    let cu = ciudad.centro()?.rect;
-    let mut anillo = vacio();
-    celdas.iter().filter_map(|c| idx(c.celda)).for_each(|i| anillo[i] = true);
-    let inicio = idx(Celda::new(cu.col, cu.row))?;
-    (!anillo[inicio]).then(|| Interior(inundar([inicio], |i| !anillo[i])))
-}
-
-pub fn contiene_a(nuevo: &[CeldaMuro], anterior: &[CeldaMuro]) -> bool {
-    let mut muro = vacio();
-    nuevo.iter().filter_map(|c| idx(c.celda)).for_each(|i| muro[i] = true);
-    let objetivo: Vec<usize> = anterior.iter().filter_map(|c| idx(c.celda)).collect();
-    !objetivo.iter().any(|&i| muro[i]) && !se_llega_desde_fuera(&muro, &objetivo)
+    ciudad.encerrado_por(celdas.iter().map(|c| c.celda)).map(Interior)
 }
 
 pub fn edificios_extramuros(ciudad: &Ciudad, interior: &Interior) -> usize {
@@ -698,12 +897,12 @@ mod pruebas {
         assert!(!se_llega_desde_fuera(&muro, &(0..CELDAS).filter(|&i| nueva[i]).collect::<Vec<_>>()));
     }
 
-    fn escena_con_calle() -> (Vec<CeldaMuro>, Vec<bool>, Vec<bool>, Vec<bool>) {
+    fn escena_con_calle() -> (Anillo, Vec<bool>) {
         let region = region_de(-8..=8, -5..=3, |c, r| c >= 0 && r == -5);
         let muro = anillo(&region).unwrap();
         let celdas = ordenar_anillo((0..CELDAS).filter(|&i| muro[i]).map(|i| CeldaMuro { celda: celda_de(i), clase: if celda_de(i) == Celda::new(0, -5) { ClaseCelda::Puerta } else { ClaseCelda::Muro } }).collect());
         let calle = puertas_en(&(-9..=0).map(|row| Celda::new(0, row)).collect::<Vec<_>>());
-        (celdas, region, muro, calle)
+        (Anillo::nuevo(celdas, region, muro, Vec::new()), calle)
     }
 
     fn puertas_del(celdas: &[CeldaMuro]) -> Vec<Celda> {
@@ -712,48 +911,46 @@ mod pruebas {
 
     #[test]
     fn una_puerta_que_no_se_endereza_en_su_sitio_se_corre_por_su_calle() {
-        let (mut celdas, mut region, mut muro, calle) = escena_con_calle();
+        let (mut a, calle) = escena_con_calle();
         let edificio = idx(Celda::new(-2, -5)).unwrap();
         let sin_pisar = |_: &[CeldaMuro], _: &[usize], _: &[bool], muro: &[bool]| !muro[edificio];
-        enderezar_puertas(&mut celdas, &mut region, &mut muro, &mut Vec::new(), &calle, 0, sin_pisar);
-        assert_eq!(puertas_del(&celdas), [Celda::new(0, -5)], "sin poder correrla se queda como estaba");
-        enderezar_puertas(&mut celdas, &mut region, &mut muro, &mut Vec::new(), &calle, 3, sin_pisar);
-        let puerta = puertas_del(&celdas);
+        a.enderezar_puertas(&calle, 0, &[], &sin_pisar);
+        assert_eq!(puertas_del(&a.celdas), [Celda::new(0, -5)], "sin poder correrla se queda como estaba");
+        a.enderezar_puertas(&calle, 3, &[], &sin_pisar);
+        let puerta = puertas_del(&a.celdas);
         assert_eq!(puerta, [Celda::new(0, -6)], "la misma calle, una celda más afuera");
-        assert!(es_recta(&puerta, HORIZONTAL.0, HORIZONTAL.1, &region, &puertas_en(&puerta)));
-        assert!(!muro[edificio] && region[edificio]);
+        assert!(es_recta(&puerta, HORIZONTAL.0, HORIZONTAL.1, &a.region, &puertas_en(&puerta)));
+        assert!(!a.muro[edificio] && a.region[edificio]);
     }
 
     #[test]
     fn una_puerta_que_no_cabe_ni_corrida_se_queda_como_estaba() {
-        let (mut celdas, mut region, mut muro, calle) = escena_con_calle();
-        let (celdas_antes, region_antes, muro_antes) = (celdas.clone(), region.clone(), muro.clone());
+        let (mut a, calle) = escena_con_calle();
+        let antes = a.clone();
         let edificio: Vec<usize> = (-9..=-1).map(|row| idx(Celda::new(-2, row)).unwrap()).collect();
-        enderezar_puertas(&mut celdas, &mut region, &mut muro, &mut Vec::new(), &calle, 3, |_, _, _, muro| edificio.iter().all(|&i| !muro[i]));
-        assert_eq!((celdas, region, muro), (celdas_antes, region_antes, muro_antes));
+        a.enderezar_puertas(&calle, 3, &[], &|_, _, _, muro| edificio.iter().all(|&i| !muro[i]));
+        assert_eq!(a, antes);
     }
 
     #[test]
     fn el_tramo_recto_que_cruza_una_calle_vecina_la_corta() {
-        let (mut celdas, mut region, mut muro, mut calle) = escena_con_calle();
+        let (mut a, mut calle) = escena_con_calle();
         (-5..=0).for_each(|row| calle[idx(Celda::new(-2, row)).unwrap()] = true);
-        let mut cortados = Vec::new();
-        enderezar_puertas(&mut celdas, &mut region, &mut muro, &mut cortados, &calle, 0, |_, _, _, _| true);
-        let puerta = puertas_del(&celdas);
+        a.enderezar_puertas(&calle, 0, &[], &|_, _, _, _| true);
+        let puerta = puertas_del(&a.celdas);
         assert_eq!(puerta, [Celda::new(0, -5)]);
-        assert!(es_recta(&puerta, HORIZONTAL.0, HORIZONTAL.1, &region, &puertas_en(&puerta)));
-        assert_eq!(cortados, [idx(Celda::new(-2, -5)).unwrap()]);
-        assert!(muro[cortados[0]] && celdas.iter().any(|c| c.celda == Celda::new(-2, -5) && c.clase == ClaseCelda::Muro));
+        assert!(es_recta(&puerta, HORIZONTAL.0, HORIZONTAL.1, &a.region, &puertas_en(&puerta)));
+        assert_eq!(a.cortados, [idx(Celda::new(-2, -5)).unwrap()]);
+        assert!(a.muro[a.cortados[0]] && a.celdas.iter().any(|c| c.celda == Celda::new(-2, -5) && c.clase == ClaseCelda::Muro));
     }
 
     #[test]
     fn un_enderezado_cuyo_corte_partiria_la_red_no_se_hace() {
-        let (mut celdas, mut region, mut muro, mut calle) = escena_con_calle();
+        let (mut a, mut calle) = escena_con_calle();
         (-9..=0).for_each(|row| calle[idx(Celda::new(-2, row)).unwrap()] = true);
-        let (celdas_antes, region_antes, muro_antes) = (celdas.clone(), region.clone(), muro.clone());
-        let mut cortados = Vec::new();
-        enderezar_puertas(&mut celdas, &mut region, &mut muro, &mut cortados, &calle, 3, |_, cortes, _, _| cortes.is_empty());
-        assert_eq!((celdas, region, muro), (celdas_antes, region_antes, muro_antes));
+        let antes = a.clone();
+        a.enderezar_puertas(&calle, 3, &[], &|_, cortes, _, _| cortes.is_empty());
+        assert_eq!(a, antes);
     }
 
     #[test]

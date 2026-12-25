@@ -470,7 +470,7 @@ pub fn simular(mundo: &Mundo, mapa: &Arc<Mapa>, plazas: u32, dias: u32, semilla:
         .enumerate()
         .map(|(i, (pos, verde))| {
             let a = Asentamiento::fundar(reglas, 0, &reglas.materiales_iniciales, reglas.viviendas_iniciales);
-            let urbe = Urbe::fundar(&re, semilla, i as u64);
+            let urbe = Urbe::fundar(&re, semilla, i as u64, None);
             let reg = Registro { nutricion_min: a.poblacion.nutricion, medidor_min: a.medidor.valor, pesants_dia: vec![a.poblacion.pesants], viviendas_dia: vec![reglas.viviendas_iniciales], ..Registro::default() };
             Villa { pos, verde, parcelas_n1: mapa.parcelas_en(pos, mapa.reglas.techo(1)).len(), densidad_n1: mapa.parcelas_en(pos, mapa.reglas.techo(1)).iter().map(|&i| mapa.densidad_ppm[i as usize]).sum(), piedra_n1: mapa.piedra_en(pos, mapa.reglas.techo(1)).len(), a, urbe, radio: mapa.reglas.radio_inicial, parcelas: BTreeSet::new(), reg }
         })
@@ -528,12 +528,12 @@ pub fn hash_estado(c: &Corrida) -> u64 {
 mod pruebas {
     use super::*;
     use asentamiento::edificio::{Edificio, Estado};
-    use trazado::{Ciudad, Pieza, Rect};
+    use trazado::{Ciudad, Lado, Pieza, Rect};
 
     fn villa(re: &ReglasEconomia) -> Villa {
         let r = &re.datos;
         let a = Asentamiento::fundar(r, 0, &r.materiales_iniciales, r.viviendas_iniciales);
-        Villa { pos: Punto::new(0, 0), verde: true, parcelas_n1: 0, densidad_n1: 0, piedra_n1: 0, a, urbe: Urbe::fundar(re, 42, 0), radio: 6_000, parcelas: BTreeSet::new(), reg: Registro::default() }
+        Villa { pos: Punto::new(0, 0), verde: true, parcelas_n1: 0, densidad_n1: 0, piedra_n1: 0, a, urbe: Urbe::fundar(re, 42, 0, None), radio: 6_000, parcelas: BTreeSet::new(), reg: Registro::default() }
     }
 
     fn comprobar(v: &Villa, re: &ReglasEconomia) -> ViolacionesCiudad {
@@ -549,10 +549,10 @@ mod pruebas {
         assert_eq!(comprobar(&v, &re), ViolacionesCiudad { plazas: 1, ..Default::default() }, "una plaza recién fundada cumple todo");
         let c = v.urbe.ciudad();
         let mut piezas = c.piezas().to_vec();
-        let pieza = |id, (col, row)| Pieza { id, tipo: Tipo::Almacen as u8 as u16, categoria: Categoria::Generico, rol: Rol::Normal, rect: Rect::new(col, row, 1, 1), rotado: false, ancla_llena: false, semilla_saturada: false };
+        let pieza = |id, (col, row)| Pieza { id, tipo: Tipo::Almacen as u8 as u16, categoria: Categoria::Generico, rol: Rol::Normal, rect: Rect::new(col, row, 1, 1), rotado: false, frente: Lado::Norte };
         let rodeada = [(60, 0), (59, 0), (61, 0), (60, 1), (60, -1)];
         piezas.extend((50..).zip(rodeada).map(|(id, celda)| pieza(id, celda)));
-        v.urbe = Urbe::desde_ciudad(Ciudad::desde_partes(c.semilla(), *c.params(), trazado::LAYOUT_VERSION, piezas, vec![]).unwrap());
+        v.urbe = Urbe::desde_ciudad(Ciudad::desde_partes(c.semilla(), *c.params(), trazado::LAYOUT_VERSION, piezas, vec![], None).unwrap());
         (50..55).for_each(|id| v.a.edificios.push(Edificio::nuevo(id, Tipo::Almacen, Estado::Activo)));
         let o = comprobar(&v, &re);
         assert_eq!((o.disco, o.sin_salida, o.solape, o.suelo, o.economia), (5, 1, 0, 0, 0), "{o:?}");

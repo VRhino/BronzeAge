@@ -2,16 +2,18 @@
 
 > **Reescrito el 2026-10-13**: el **servidor calcula el trazado** de cada asentamiento una vez, con este algoritmo, y lo entrega; Unity solo lo dibuja (decisión del usuario). El espacio local de la ciudad y el mapa del mundo son **dos espacios separados, sin conversión entre ellos** (Doc 1.0a; la escala de transición `ESCALA` se borró). Los algoritmos de este documento no cambian. El «cómo funcionaba» está en `typescript-final:Docs/Mechanics/Trazado_Urbano.md`.
 
-> **Implementado en Rust (2026-10-18).** La geometría es el crate `crates/trazado` (reglas puras en enteros; `LAYOUT_VERSION` = 7 desde el 2026-11-08, no 2: `pseudoAleatorio` con `sin` se sustituyó por un hash entero, así que **no reproduce el trazado de TypeScript**). **Versión 4 (2026-10-23, decisiones del autor tras el laboratorio del trazado):** las reglas de colocación vuelven a ser las del TypeScript en lo que la versión 3 había cambiado: **sin disco urbano para anclas ni satélites** (§6.5, §7.2: solo los genéricos lo miran), el núcleo de un ancla se barre con **su círculo** (§6.5), un ancla queda **llena en cuanto no cabe la huella pedida** (§7.1), la Granja que crece busca sitio **sin su suelo pero conservando su camino** (§6.7) y **el ancla nace al proponer** (§7.1, ver «Cuándo se coloca»). No se adoptan (decisión del autor): la semilla fuera de la separación del ancla nueva ni `continuaFila` con calles. La muralla conserva el orden del Rust ([`Murallas.md`](Murallas.md) §3). Su integración en el núcleo:
+> **Implementado en Rust (2026-10-18).** La geometría es el crate `crates/trazado` (reglas puras en enteros; `LAYOUT_VERSION` = 8 desde el 2026-12-24, no 2: `pseudoAleatorio` con `sin` se sustituyó por un hash entero, así que **no reproduce el trazado de TypeScript**). De la versión 4 (2026-10-23, decisiones del autor tras el laboratorio del trazado) siguen vigentes: **sin disco urbano para anclas ni satélites** (§6.5, §7.2), el núcleo de un ancla se barre con **su círculo** (§6.5) y la Granja que crece busca sitio **sin su suelo pero conservando su camino** (§6.7). La muralla conserva el orden del Rust ([`Murallas.md`](Murallas.md) §3). Su integración en el núcleo:
 >
 > - `crates/nucleo/src/urbanismo.rs`: la tabla tipo → huella y categoría (las huellas salen de los bloques `EDIFICIO_TAMANO_POR_DEFECTO`, `EDIFICIO_TAMANO`, `PUESTO_MERCADO_FORMA` y `MERCADO_PUESTOS_POR_NIVEL` de este documento, incrustado con `include_str!`, y del `tamano` de cada nivel de la Granja en `EDIFICIO_CATALOGO`; **esos bloques entran en la huella de las reglas de las fotos**; la categoría de cada tipo es §6.1), la `Urbe` de cada plaza (la `Ciudad` más el caché de consultas) y `SitiosUrbe`. Cada plaza del núcleo lleva su `Urbe` (`nucleo::Asentamiento.urbe`); `Nucleo::ciudad(id)` y `Nucleo::vista_ciudad(id)` la entregan para pintar (piezas con su rectángulo en unidades locales, calles y caminos).
-> - `crates/nucleo/src/codec_ciudad.rs`: serialización para el hash y las fotos (formato de la ciudad introducido en `BAN4` y vigente en `BAN5`: semilla, `Parametros`, piezas en su orden de construcción y recintos; suelo y red se derivan al leer). Una foto con otra `LAYOUT_VERSION` se rechaza.
-> - `crates/asentamiento`: el trait `Sitios` coloca (`proponer`, `tomar(id, …)`, `puestos_de_mercado`, `hueco_al_mejorar`, `reubicar`) y recibe un `Urbano` (nivel, nivel operativo, edificios completados, perfil de la ordenanza, id siguiente). Las anclas de saturación y los puestos del Mercado entran en la economía como edificios activos y gratuitos (`Evento::EdificioGratuito`, cuentan a la mitad en el mantenimiento, no agrandan la zona ni la ciudad).
+> - `crates/nucleo/src/codec_ciudad.rs`: serialización para el hash y las fotos (formato de la ciudad introducido en `BAN4` y vigente en `BAN5`: semilla, `Parametros`, piezas en su orden de construcción, desde `BAN99` cada una con su frente, y el agua del sitio con su puente; recintos, suelo y red se derivan al leer). Una foto con otra `LAYOUT_VERSION` se rechaza.
+> - `crates/asentamiento`: el trait `Sitios` coloca (`proponer`, `tomar(id, …)`, `puestos_de_mercado`, `hueco_al_mejorar`, `reubicar`) y recibe un `Urbano` (nivel, nivel operativo, edificios completados, perfil de la decisión de nivel 1). Las anclas de saturación y los puestos del Mercado entran en la economía como edificios activos y gratuitos (`Evento::EdificioGratuito`, cuentan a la mitad en el mantenimiento, no agrandan la zona ni la ciudad).
 > - **Semilla** de cada ciudad: `hash(semilla del núcleo, "ciudad", [id de la plaza])`. **Perfil**: el de la decisión de nivel 1 de la ciudad (`Decisiones::perfil_trazado`; 2026-12-24, rediseño del 23-12) o, mientras no la haya elegido, el de la tradición de la plaza; solo afecta a lo que se coloca después. **Radio de la ciudad**: `radio_ciudad` con los edificios que pasaron por la cola y el nivel alcanzado; la zona del mapa es otro espacio y crece por su regla.
-> - **Cuándo se coloca**: al *comprometer* el proyecto (al encolar, manual o automático), no al completarlo; quitarlo de la cola libera su sitio. **El ancla, en cambio, nace al proponer** (`Urbe::proponer`, como `asegurarAnclaPara` del TypeScript; decisión del autor, 2026-10-23): si el barrio no tiene ancla con hueco y el nivel operativo es ≥ 2, el trazado la crea al preguntar por sitio, con el id siguiente de la plaza, y **la economía la da de alta en ese momento como edificio gratuito** (`Sitios::proponer` la devuelve y `Asentamiento::proponer` la registra), así que se queda —con sus marcas de «llena»— aunque el proyecto no llegue a comprometerse y toda pieza de la ciudad sigue teniendo su edificio. La orden manual comprueba los recursos antes de preguntar por sitio: un rechazo no deja ancla. Si entre la pregunta y el compromiso otro proyecto de la misma pasada llenó el ancla, `tomar` la crea entonces, como antes. Un proyecto que se queda sin sitio entre la pregunta y el compromiso (otro de la misma pasada se lo llevó) no se cobra ni se compromete. Los puestos del Mercado nacen al completarse y al mejorar a cada nivel; la Granja se muda al terminar su mejora y, si no hay hueco, la mejora espera conservando su cuadrilla (la mejora manual lo comprueba antes).
-> - **Caché**: cada `Urbe` guarda «¿cabe este tipo?» y «¿cabe esta mejora?» con lo único de lo que depende (revisión de la ciudad, radio, id siguiente y gate donde se crean anclas, perfil); no entra en el hash ni en las fotos y no cambia ningún resultado.
+> - **Cuándo se coloca**: al *comprometer* el proyecto (al encolar, manual o automático), no al completarlo; quitarlo de la cola libera su sitio. **El ancla nace con el edificio que la pide**, en `tomar` (desde el 2026-12-24; antes nacía al preguntar por sitio), con el id siguiente de la plaza, y la economía la da de alta entonces como edificio gratuito. Preguntar no cambia la ciudad. Un proyecto que se queda sin sitio entre la pregunta y el compromiso (otro de la misma pasada se lo llevó) no se cobra ni se compromete. Los puestos del Mercado nacen al completarse y al mejorar a cada nivel; la Granja se muda al terminar su mejora y, si no hay hueco, la mejora espera conservando su cuadrilla (la mejora manual lo comprueba antes).
+> - **Caché**: cada `Urbe` guarda «¿cabe este tipo?» y «¿cabe esta mejora?» con lo único de lo que depende (revisión de la ciudad, radio, gate de las anclas y perfil); no entra en el hash ni en las fotos y no cambia ningún resultado.
 > - **Pueblos extractores** (2026-10-19, fase 3C): su planta es `urbanismo::planta_de_pueblo(reglas, semilla, id, extractor)`, una función pura del id que no se guarda (el extractor como ancla en el origen, `PUEBLOS_EXTRACTORES.casasDeLaPlanta` casas —6—, el almacén y el corral, con el radio que necesiten sus piezas: se traza desde 8 u. locales, crece de `RADIO_CIUDAD.crecimientoPorEdificio` en `crecimientoPorEdificio` si alguna no cabe, y la vista lleva el disco que las contiene todas; decisión del autor, 2026-10-23. En el mapa del mundo el pueblo sigue ocupando 0,2); el pueblo no tiene pieza en la ciudad de su madre ni pasa por la cola (`Economia_Construccion.md` §14).
-- **Recintos de muralla** (2026-10-22, fase de Murallas, paso 1): el **trazo** vive en el mismo crate, módulo `trazado::muralla` (`trazar_recinto`, `interior_de`, `contiene_a`, `edificios_extramuros`, `marcar_torres`; ver [`Murallas.md`](Murallas.md) §3 y la nota de implementación al final). El anillo se calcula sobre la red de la ciudad **sin recintos** y sobre la misma ventana de ±96 celdas (se rechaza si no cabe). Desde la segunda tanda el núcleo traza y compromete recintos y `Urbe::set_recintos` recibe una proyección derivada de los recintos de la economía (`codec_ciudad` ya no los persiste). Desde la tercera, la colocación se prueba con recintos reales (`crates/nucleo/tests/murallas_asedio.rs`: los edificios nuevos no pisan el anillo, levantado o no, y con el anillo completo los urbanos caen intramuros) y `VistaCiudad.murallas` es el dibujo (§10). El batch de población sigue sin ciudad (todo cabe). La única `DUDA` abierta del trazado es la de la Granja inicial que no cupiera al fundar (`crates/nucleo/src/urbanismo.rs`, `crates/trazado/src/fundacion.rs`; inalcanzable en una ciudad vacía, pendiente de confirmar por el autor); las demás se cerraron el 2026-10-23 (`Consideraciones/Dudas_Del_Codigo_Decisiones.md`).
+- **Recintos de muralla** (2026-10-22, fase de Murallas, paso 1): el **trazo** vive en el mismo crate, módulo `trazado::muralla` (`trazar_recinto`, `interior_de`, `edificios_extramuros`, `marcar_torres`; ver [`Murallas.md`](Murallas.md) §3 y la nota de implementación al final). El anillo se calcula sobre la red de la ciudad **sin recintos** y sobre la misma ventana de ±96 celdas (se rechaza si no cabe). Desde la segunda tanda el núcleo traza y compromete recintos y `Urbe::set_recintos` recibe una proyección derivada de los recintos de la economía (`codec_ciudad` ya no los persiste). Desde la tercera, la colocación se prueba con recintos reales (`crates/nucleo/tests/murallas_asedio.rs`: los edificios nuevos no pisan el anillo, levantado o no, y con el anillo completo las casas caen intramuros) y `VistaCiudad.murallas` es el dibujo (§10). El batch de población sigue sin ciudad (todo cabe). La única `DUDA` abierta del trazado es la de la Granja inicial que no cupiera al fundar (`crates/nucleo/src/urbanismo.rs`, `crates/trazado/src/fundacion.rs`; inalcanzable en una ciudad vacía, pendiente de confirmar por el autor); las demás se cerraron el 2026-10-23 (`Consideraciones/Dudas_Del_Codigo_Decisiones.md`).
+
+> **Versión 8 (2026-12-24, rehecho con el autor tras ver las ciudades en plano y en 3D).** Cambian las reglas de sitio, no el modelo: el barrio se busca dentro de la muralla antes que fuera (§6.5), las anclas prueban todas las semillas y se quedan con la mejor (§7.2), el Centro Urbano tiene un lado cívico con su plaza (§6.4), el mercado guarda su suelo (§6.6), hay **calle mayor** (§5.3), los almacenes van con los talleres, el **frente** de cada edificio lo decide el motor y nunca es un lado corto (§6.8), y la ciudad **conoce el río y el mar** que tiene al lado y puede tender un puente (§15). Pide partida nueva.
 
 Cómo se decide **dónde va cada edificio** de un asentamiento y por dónde pasan sus calles. Es una geometría pura sobre una rejilla, determinista y sin
 estado propio: lo único que se guarda de ella son las posiciones de los edificios (y los recintos, ver [`Murallas.md`](Murallas.md)).
@@ -38,7 +40,7 @@ Las manzanas no existen como dato: son el espacio que queda encerrado cuando las
 - **Espacio local** de cada asentamiento: plano, centrado en el Centro Urbano, `(0,0)` = su centro. Unidades «locales».
 - **Celda** = `REJILLA_ASENTAMIENTO.tamanoCelda` = **3 unidades locales** de lado. Una calle mide una celda (`TRAZADO.anchoCalle = 1`).
 - `radioMapa = 220` es solo presentación (zoom del lienzo); no interviene en ninguna decisión.
-- `LAYOUT_VERSION = 7` (2 en el TypeScript; ver la nota de implementación; **la 7, de la tanda 69 (2026-11-08), endereza el muro alrededor de cada puerta de la muralla**, [`Murallas.md`](Murallas.md) §3; el valor que usa el motor es la constante de `crates/trazado/src/tipos.rs`, y el bloque `LAYOUT_VERSION` de abajo lo repite): revisión de la geometría. **Un snapshot de otra revisión se rechaza al cargar** (`cargarPartida`), porque las huellas y la red se *derivan* de las tablas y se
+- `LAYOUT_VERSION = 8` (2 en el TypeScript; ver la nota de implementación; la 7, de la tanda 69 (2026-11-08), enderezó el muro alrededor de cada puerta, [`Murallas.md`](Murallas.md) §3, y **la 8 (2026-12-24) son las reglas de sitio de hoy**; el valor que usa el motor es la constante de `crates/trazado/src/tipos.rs`, y el bloque `LAYOUT_VERSION` de abajo lo repite): revisión de la geometría. **Un snapshot de otra revisión se rechaza al cargar** (`cargarPartida`), porque las huellas y la red se *derivan* de las tablas y se
   reinterpretarían en silencio. Se sube al cambiar cualquier huella, el tamaño de celda, `FONDO_MANZANA` o una constante de `TRAZADO` que mueva lo ya colocado.
 - El espacio local de la ciudad y el mapa del mundo son **espacios separados**: la ciudad no se mide contra el exterior (decidido el 2026-10-17; `ESCALA` y `radioUrbanoDe` se borraron). Su tamaño es **propio e interno**: `radioCiudad`, en unidades locales, nace en `RADIO_CIUDAD.inicial` (30), crece `RADIO_CIUDAD.crecimientoPorEdificio` (5) por edificio completado y topa en `RADIO_CIUDAD.maximoPorNivel` (60 / 90 / 120 / 150 / 180 para los niveles 1-5; bloque en §12). No se deriva del radio de la zona de influencia ni de ninguna cifra del mapa; los valores son los de siempre, así que el trazado no cambia.
   **Qué edificios cuentan** (decisión del autor, 2026-10-23): solo los que pasaron por la cola y están activos (los mismos que agrandan la zona del mapa); ni los de la fundación (la ciudad nace con su radio inicial, sin salto) ni los gratuitos (anclas y puestos del Mercado, que nacen sin obra). El tope por nivel usa el nivel **alcanzado**, como la zona; el gate de las anclas, el operativo (`nivelActual`, Economia_Construccion §6.2).
@@ -62,8 +64,7 @@ Las manzanas no existen como dato: son el espacio que queda encerrado cuando las
 | `nivelInterno` | solo cambia la huella en `granja` (progresión) y `puestoMercado` (identifica la **forma**, no el nivel) |
 | `rotado` | huella girada |
 | `ambito` | `'asentamiento'` (por defecto; participa de la rejilla) o `'mapa'` (minas, cantera: no participan) |
-| `anclaLlena` | (anclas) su núcleo ya no admite más satélites; se quita al liberarse sitio (§14) |
-| `semillaSaturada` | (anclas) sus 5 ranuras de crecimiento se agotaron; se quita al liberarse sitio (§14) |
+| `frente` | el lado que da a la calle (§6.8) |
 
 El **orden del array `edificios` es significativo**: es el orden de construcción, solo se hace `push`/`map`, nunca se reordena, y la red de calles se reconstruye recorriéndolo.
 
@@ -278,7 +279,10 @@ Las sales de texto que se hashean (con `${id}` = id del asentamiento):
 
 1. una celda de un edificio interno (excepto `excluirId`),
 2. una celda de **calle** o de **camino** de la red,
-3. una celda de **muro o torre** de cualquier recinto, **levantada o no** (basta con que el recinto esté comprometido). Las **puertas no ocupan**: son transitables.
+3. una celda de **muro o torre** de cualquier recinto, **levantada o no** (basta con que el recinto esté comprometido). Las **puertas no ocupan**: son transitables,
+4. una celda de **agua**, salvo las del puente cuando está hecho (§15).
+
+Aparte está el suelo **reservado**: ningún edificio nace en él, pero las calles sí lo pisan. Es la celda de orilla y la playa (§15), la celda pegada a cada lado del muro y la explanada de fuera de cada puerta (`explanadaDePuerta`, 5 celdas = 68 m de fondo y de ancho; [`Murallas.md`](Murallas.md) §3), y el suelo guardado para otra categoría (§6.6).
 
 Hay una sola definición a propósito: tener dos (una para anclas, otra para la colocación real) ya causó un bloqueo en el que la ciudad dejó de construir viviendas para siempre.
 
@@ -345,23 +349,29 @@ módulos y salían transversales amontonadas o ausentes.
 - Las **puertas de las murallas no se siembran como calle**: son huecos que se convierten en calle solos, cuando el replay estira un corredor a través de ellos. **Salvo la red que cada recinto conserva en sus puertas** (`LAYOUT_VERSION` 5, decisión del autor del 2026-10-24, calibración del sistema 4, Murallas M1): al trazar el recinto se congela, por cada puerta, la puerta y el tramo de la red de antes del muro que la toca a cada lado sin cruzar el anillo —fuera, el camino de la Granja o la calle del arrabal; dentro, la calle que llega— (`Recinto::red_de_puertas`, con su clase de calle o camino) y la pieza de mayor id que había (`tras_pieza`). Al rehacer la red se siembra **en el punto de la historia en que se trazó**: tras procesar las piezas de id hasta `tras_pieza` y antes de la primera posterior (así colocar una pieza nueva da la misma red que reconstruir la ciudad entera), y **conectada**: entra con `añadirConectadas`, que solo acepta lo que toca la red, y si ningún tramo la toca cada puerta se une a ella con el corredor más corto por suelo libre (sin cap, dentro de la ventana). No hay islas, que es lo que vio el TypeScript al sembrar solo las puertas. Con esto la Granja conserva su camino y la ciudad puede crecer por fuera del muro (prueba `crates/trazado/tests/muralla.rs::con_la_empalizada_temprana_la_granja_conserva_su_camino_y_la_ciudad_crece_por_fuera`). La puerta de cada cruce es además la que de verdad cruza: ver [`Murallas.md`](Murallas.md) §3 (`reabrirCortes`). **`LAYOUT_VERSION` 6** (calibración 2, Cal-6, decisión del autor del 2026-10-24): ningún anillo tiene más de 4 puertas; el tramo a cada lado de un cruce **cortado** también se conserva (sin la celda, que es muro) y, si no toca la red, se une a ella por el corredor más corto por suelo libre: la calle de fuera **rodea el muro hasta la puerta más cercana** ([`Murallas.md`](Murallas.md) §3, `limitarPuertas`).
 - Una celda que es calle no se dibuja también como camino (`rectangulosDeRed`: «la calle manda»).
 
+### 5.3 La calle mayor
+
+Toda ciudad fundada con mundo tiene una **calle mayor** de 2 celdas (27 m) que sale del Centro Urbano por dos lados opuestos, y por un tercero (el de enfrente de su lado cívico) si por ahí se llega a un puente. Su trazado depende solo de la semilla: `largoCalleMayor` (60) celdas por ramal, con un quiebro de 1 a 3 celdas cada 8 a 14, el primero entre 4 y 8 celdas del centro, y sin alejarse más de 4 de su eje; **no quiebra a menos de 6 celdas del agua**, para que el puente salga recto. Junto a un río sin puente posible, o al mar, ese tercer ramal dobla tierra adentro antes de llegar a la orilla.
+
+Se siembra como **camino** justo después del anillo del Centro Urbano, así que ocupa suelo desde la fundación y la ciudad crece a sus lados. En una muralla es donde se prefieren las puertas ([`Murallas.md`](Murallas.md) §3). Código: `Ciudad::calle_mayor` (`crates/trazado/src/avenidas.rs`). Los pueblos no tienen calle mayor.
+
 ## 6. Colocación: ¿dónde va un edificio nuevo?
 
-`sitiosParaTipo(asentamiento, edificios, tipo, nivelInterno?, perfil)` devuelve la **lista ordenada** de sitios posibles `{ punto, rotado }`; el mejor es el primero (`sitioParaTipo`). Vacía = no cabe.
-El resultado depende solo de `(id, edificios, recintos con su avance, radioCiudad, tipo, nivelInterno, perfil)`.
+`Ciudad::proponer(pedido, id_ancla, opciones de ancla)` (`crates/trazado/src/barrios.rs`) devuelve **un** sitio, y el ancla nueva que lo acompaña si hace falta una; vacío = no cabe. No cambia nada: quien construye llama a `construir`, que coloca lo propuesto. El resultado depende solo de la ciudad (semilla, piezas en su orden, recintos y agua), el pedido y el perfil.
 
-El **perfil** efectivo es el de la decisión de nivel 1 de la ciudad, si la ha elegido, y si no `perfilPorTradicion(id)` (§8).
+El **perfil** efectivo es el de la decisión de nivel 1 de la ciudad, si la ha elegido, y si no el de su tradición (§8).
 
-### 6.1 Despacho por tipo (en este orden)
+### 6.1 Despacho por categoría
 
-1. **Afueras** (`granja`, `corral`) → §6.3.
-2. **Genéricos** (`palacio`, `almacen`, `granero`, `lenera`, `taberna`, `salaConsejo`) → §6.4.
-3. Sin categoría (`CATEGORIA_POR_TIPO[tipo]` ausente) → **lista vacía**.
-4. **Ancla primaria de su categoría** (`mercado`) → nace por el árbol de anclas (§7.2): un único sitio, el de `crearAnclaNueva`.
-5. **Satélites** (vivienda, fundición, curtiduría, armería, gran fundición, maravilla, y en Rust el molino, el horno, la quesera, la bodega y la prensa, barracón, galería de tiro, caballerizas, carpintería, puestos de mercado, Albergue de caravanas) → §6.5.
-
-`CATEGORIA_POR_TIPO`: `residencial` (vivienda y, en Rust, la `estatua`) · `industria` (fundición, curtiduría, armería, gran fundición, maravilla y, en Rust, el `molino`, el `horno`, la `quesera`, la `bodega` y la `prensa`) · `militar` (barracón, galería de tiro, caballerizas, carpintería) · `mercado` (mercado, albergueCaravanas,
-puestoMercado) · `almacenaje` (almacén, granero, leñera, corral).
+| Categoría | Tipos | Dónde va |
+|---|---|---|
+| `Afueras` | granja, corral | §6.3 |
+| `Civico` | palacio, Sala del Consejo, taberna, tesoro | el lado cívico (§6.4); sin sitio en él, por cercanía al centro |
+| `Residencial` | vivienda, estatua | barrio de casas (§6.5) |
+| `Industria` | talleres (fundición, curtiduría, armería, gran fundición, molino, horno, quesera, bodega, prensa), maravilla y **almacén, granero y leñera** (decisión del autor, 2026-12-24) | barrio de talleres (§6.5) |
+| `Militar` | barracón, galería de tiro, caballerizas, carpintería | barrio de cuarteles (§6.5) |
+| `Mercado` | mercado (ancla primaria), puestos, albergue de caravanas | §6.6 |
+| ninguna | minas y cantera (van al mapa), **puente** (§15) | no ocupan la rejilla |
 
 ### 6.2 El barrido de candidatos (`candidatosLibres`)
 
@@ -381,7 +391,7 @@ para col, row en [centro±maxCeldas]:
     emitir { min, punto, nivel, rotado }
 ```
 
-- **`costeDesdeLaRed(rect)`**: 0 si alguna celda de `adyacentes(rect)` ya es red; si no, el menor número de celdas libres que hay que abrir para llegar a la red (campo de distancias de un único BFS
+- **`costeDesdeLaRed(rect)`** (desde la versión 8 mira solo las celdas pegadas a un **lado largo** de la huella; en una cuadrada, a cualquiera): 0 si alguna ya es red; si no, el menor número de celdas libres que hay que abrir para llegar a la red (campo de distancias de un único BFS
   multiorigen desde las celdas libres que tocan la red, distancia 1, propagado hasta `capCorredor`); `null` si es inalcanzable dentro del cap.
 - **`continuaFila(rect)`**: alguna celda de red en `adyacentes(rect)` tiene, entre sus otras vecinas ortogonales (fuera del candidato), una celda ocupada (otro edificio da a la misma calle).
 - **Niveles:** 0 continúa una fila · 1 da a calle · 2 pared con pared con algo · 3 suelto (habrá que estirar la red). Menor es mejor.
@@ -394,36 +404,37 @@ para col, row en [centro±maxCeldas]:
 - `capCorredor = capCorredorAfueras` (200). Sus conexiones son **caminos**.
 - Orden: **el más lejano al origen primero** (`porDistanciaAlOrigen(…, masLejos = true)`); empate por `semillaCandidato`. Así las granjas acompañan el borde de la ciudad.
 
-### 6.4 Genéricos (palacio, almacén, granero, leñera, taberna, Sala del Consejo)
+### 6.4 El lado cívico
 
-> **Implementado en Rust (2026-11-08, tanda 69; molino y horno, 2026-11-10):** el **molino** y el **horno**, la quesera, la bodega y la prensa son satélites del barrio de la industria (`crates/nucleo/src/urbanismo.rs`), y la estatua, del barrio residencial. El molino y el horno se levantan desde el nivel 1 de la plaza, así que el barrio de la industria crea su ancla (el patio de gremios) **desde el nivel 1** (`NECESIDADES.nivelGateAnclasIndustria`, Economia_Construccion §14.2; autor, 2026-11-10); los demás barrios siguen esperando a `NIVEL_GATE_ANCLAS` (2). **Desde el 2026-12-16 el barrio militar también abre en el nivel 1** (`NECESIDADES.nivelGateAnclasMilitar`), porque el barracón y la galería de tiro se construyen desde la plaza 1: el primero que se propone crea la plaza de armas. Prueba: `el_gate_de_anclas_los_barrios_de_la_industria_y_militar_nacen_ya_en_el_1` (`crates/nucleo/tests/urbanismo.rs`). Hasta el 2026-11-10 el molino y el horno iban sueltos, como genéricos: los que ya estaban puestos no se mueven. Las huellas están en `EDIFICIO_TAMANO` (molino 2×2, horno 2×1, quesera 2×1, bodega 2×2, prensa 2×1); la estatua usa `EDIFICIO_TAMANO_POR_DEFECTO` (1×1). Sin cambios de algoritmo.
+Uno de los cuatro lados del Centro Urbano, sorteado por semilla (junto al agua, el más seco de los dos perpendiculares a la orilla), es el **cívico**: una banda de 14 × 8 celdas con la **plaza mayor** de 6 × 3 pegada al Centro Urbano, que es calle. La calle mayor no sale por él.
 
-Sin ancla ni barrio: todos los candidatos del radio urbano con `distanciaMinima = 0`, ordenados **del más cercano al origen** (desempate `semillaCandidato`), y después la preferencia intramuros (§6.6).
+- Palacio, Sala del Consejo, taberna y tesoro se ponen en esa banda, con calle, lo más pegados posible a la plaza y dejando siempre sitio para el palacio (4 × 4) mientras no esté.
+- La banda está **reservada** a lo cívico hasta que haya cuatro edificios cívicos.
+- Si uno no cabe, va al sitio libre más cercano al centro dentro del `radioCiudad`, primero dentro de la muralla.
 
-### 6.5 Satélites: atracción dura a un ancla
+### 6.5 Los barrios: casas, talleres y cuarteles
 
-1. Se elige la ancla: la **más cercana al origen** (por distancia de su `posicion`) entre las instancias de los tipos de ancla de la categoría (`tiposAnclaDe`: la primaria, si hay, y las de saturación) que no estén `anclaLlena`.
-   Si no hay ninguna → lista vacía (quien llama debió garantizarla antes, §7.1).
-2. `celdasAfines` = celdas de los edificios **afines** al tipo (mismo tipo, o misma categoría), excluida el ancla.
-3. `sitiosPorAtraccionDura(ancla, tamano, ocupadas, red, permitirRotacion, celdasAfines, perfil)`:
-   - `rectConAnillo` = rectángulo del ancla ensanchado `anchoCalle` celdas por cada lado (su anillo de calle).
-   - Se barren candidatos alrededor del ancla (radio de escaneo = `FONDO_MANZANA + max(lado ancla) + max(lado satélite)` celdas, `distanciaMinima = 0`).
-   - `hueco` = `gapCeldas(candidato, rectConAnillo)` (Chebyshev entre bordes; 0 si se tocan o solapan).
-   - **Núcleo:** solo valen los candidatos con `hueco ≤ FONDO_MANZANA` (= 2): el anillo de calle más dos hileras de satélites espalda con espalda.
-   - Se ordenan **lexicográficamente** por el orden del perfil (§8) sobre estas claves (si ganan al ser menores, `hueco`, `nivel`, `centro`; si al ser mayores, `borde`, `bordeAfin`) y de último `semillaCandidato`:
-     - `hueco`: celdas hasta el ancla. · `nivel`: el de §6.2. · `borde`: `bordeCompartido` con `rectConAnillo` (largo de lado compartido; 0 si solo se tocan en diagonal; solo discrimina con hueco 0).
-     - `bordeAfin`: celdas de `celdasAfines` ortogonalmente adyacentes al perímetro del candidato. · `centro`: distancia del punto al origen.
-   - Vacío = el núcleo está geométricamente lleno.
-   - *En Rust (versión 4):* el radio de escaneo es un **círculo** centro a centro con el ancla desnuda (`(FONDO_MANZANA + max(lado ancla) + max(lado satélite)) × T`), y el satélite **no** se limita al disco urbano (`radioCiudad`): crece con su ancla.
-4. Preferencia intramuros (§6.6).
+Cada barrio vive alrededor de sus **anclas** (§7): para las casas, el Centro Urbano y sus plazas, pozos y parques; para los talleres, los patios de gremios; para los cuarteles, las plazas de armas. Una **hilera** es la distancia, en celdas, entre el edificio y el anillo de calle del ancla. Las dos primeras (`FONDO_MANZANA`) son el **núcleo** del barrio. El sitio sale del primer paso que lo dé:
 
-El **mercado** y sus **puestos** son un caso de §6.5 con ancla = `mercado`: los puestos comparten categoría con él y se agrupan a su alrededor sin ninguna regla extra.
+```
+1. el núcleo de un ancla que ya hay, dentro de la muralla
+2. (solo con muralla) un ancla nueva dentro de la muralla, primero en la orilla del Centro Urbano
+3. las hileras 3 a 5 (hilerasMaximas) de un ancla que ya hay, dentro de la muralla y solo si dan a una calle hecha
+4. (solo con muralla) el núcleo de un ancla que ya hay, fuera
+5. un ancla nueva donde sea, primero en la orilla del Centro Urbano
+6. las hileras 3 a 5 de un ancla que ya hay, donde sea
+```
 
-### 6.6 Preferencia intramuros
+- «Dentro de la muralla» = la huella entera en el interior del recinto cerrado más nuevo. Sin ninguno cerrado, todo vale como dentro y los pasos 2 y 4 no cuentan. Por eso la ciudad **se llena antes de salirse**, y lo que ya no cabe forma arrabal; un barrio que no tiene sitio dentro (los talleres de una empalizada pequeña) nace fuera entero, y la siguiente ampliación lo recoge.
+- Las anclas se recorren de la que más conviene al perfil a la que menos (§8, `lejania`), y dentro de cada una los sitios van en el orden de claves del perfil (§8): `hueco` (hilera), `nivel` (§6.2), `borde` (lado compartido con el anillo del ancla), `bordeAfin` (celdas pegadas a edificios de su categoría) y `centro` (distancia al origen), y al final un desempate por semilla.
+- El barrido de un ancla es un círculo alrededor de ella; el barrio **no** se limita al `radioCiudad`: crece con sus anclas.
+- Sin muralla o con ella, solo hay ancla nueva si el nivel operativo llega a su gate (§7.1).
 
-Si hay un **recinto exterior completo** (`integridad ≥ 1`, recorriendo desde el último), los candidatos **urbanos** (todo salvo granja y corral) cuya huella queda entera dentro de su interior van antes que los demás. Es una **partición estable**
-(el orden que traían no se toca dentro de cada grupo) y no un criterio más del orden lexicográfico, para no romper los perfiles. El interior es la inundación 4-conexa desde una celda del Centro Urbano que no cruza ninguna celda del
-anillo (puertas incluidas). Sin recinto completo, no hace nada.
+### 6.6 El mercado
+
+- El **mercado** es su propia ancla y nace por el mismo árbol (§7.2): cerca de la calle mayor (a 4 celdas o menos) y en la orilla del Centro Urbano si puede ser, con el 80 % de las cuatro hileras de alrededor libres; si no, se conforma con el 50, el 25 y lo que haya.
+- **Guarda su suelo:** mientras no tenga sus 18 piezas (el mercado, 16 puestos y el albergue), las `reservaDelMercado` (3) celdas de alrededor son solo suyas. Así no se pierde ningún puesto al subir de nivel.
+- Puestos y albergue usan los pasos de §6.5 con el mercado como ancla y hasta 14 hileras.
 
 ### 6.7 Reubicación de un edificio que crece (`reubicarPorTamano`)
 
@@ -432,57 +443,33 @@ Hoy solo la granja al mejorar. Se busca un sitio para la huella nueva con el sue
 2. si ninguno cumple, el más cercano a la posición actual (la mejora manda sobre la dirección);
 3. `null` solo si no cabe en ningún sitio (entonces la mejora no se aplica).
 
+### 6.8 El frente
+
+El motor decide **a qué lado mira cada edificio** (`Pieza::frente`: norte, este, sur u oeste) y lo manda (`Edificio.frente`, y en el ticket de batalla `EdificioEnBatalla.frente`); el cliente ya no lo adivina. Es el lado con más celdas de calle entre sus **lados largos** (los cuatro, si es cuadrado) y, a igualdad, el que salga por semilla; el Centro Urbano mira a su plaza mayor. **No cambia mientras siga teniendo calle en ese lado**, así que una casa no se gira porque le abran otra al costado. Como un sitio solo vale si la calle llega a un lado largo (§6.2), un edificio alargado nunca queda con la fachada a un callejón.
+
 ## 7. Las anclas
 
 ### 7.1 Qué son y cómo se garantizan
 
 Una **ancla** es un edificio que da frente de calle a sus satélites: siembra el anillo completo de calle a su alrededor (§5.1).
 
-- `ANCLA_PRIMARIA_POR_CATEGORIA`: `residencial → centroUrbano`, `mercado → mercado`.
-- `ANCLA_SATURACION_POR_CATEGORIA`: `residencial → [plaza, pozo, parque]`, `militar → [plazaDeArmas]`, `industria → [patioDeGremios]`.
-- `ANCLAS_REALES` = la unión de las dos tablas. Los marcadores no se construyen ni cuestan: nacen «gratis» sin pasar por la cola.
+- Residencial: el Centro Urbano es la primera; después, `plaza` (2 × 2), `pozo` (1 × 1) o `parque` (3 × 2). Cada tipo tiene **un solo tamaño**: la variedad la da la mezcla (decisión del autor, 2026-12-24).
+- Industria: `patioDeGremios`. Militar: `plazaDeArmas`. Mercado: el propio `mercado`.
+- No se construyen ni cuestan: nacen «gratis» con el primer edificio de su barrio (`Evento::EdificioGratuito`), en la misma orden que lo coloca. **Preguntar si algo cabe no crea nada** (hasta la versión 7, preguntar podía dejar un ancla puesta).
+- Gate por nivel **operativo**: casas desde el 2 (`NECESIDADES.nivelGateAnclas`), talleres desde el 1 (`nivelGateAnclasIndustria`) y cuarteles desde el 1 (`nivelGateAnclasMilitar`).
+- Un ancla nueva solo vale si el edificio que la pide cabe en su núcleo.
 
-`asegurarAnclaPara(asentamiento, edificios, tipo, nextId)` (en `construction.ts`) corre **antes** de pedir sitio para un edificio con categoría:
+### 7.2 El árbol de anclas (`rama`)
 
-```
-categoria := CATEGORIA_POR_TIPO[tipo]; si no hay → nada
-(instancia, llenas) := anclaActivaParaCategoria(...)       // recorre las instancias no llenas de más cerca a más lejos del origen y
-                                                           // prueba sitiosPorAtraccionDura; la primera con hueco gana; las que se
-                                                           // prueban y no sirven se devuelven como "recién llenas"
-marcar anclaLlena = true en las llenas
-si instancia ≠ null → fin
-si nivelActual < NIVEL_GATE_ANCLAS (= 2) → fin                // en Rust, para la industria, `nivelGateAnclasIndustria` (= 1; 2026-11-10), y para el barrio militar, `nivelGateAnclasMilitar` (= 1; 2026-12-16)
-tipoAncla := tipoAnclaParaCategoria(categoria, idNuevo)    // sorteo determinista entre las de saturación; null para mercado
-resultado := crearAnclaNueva(...)                           // §7.2
-si null → fin
-marcar semillaSaturada = true en las recién saturadas
-GATE de utilidad: si sitiosPorAtraccionDura(nuevaAncla, …) está vacío → NO se añade el ancla (se conservan las semillas saturadas) y se reintenta en la siguiente reevaluación
-si no → añadir la nueva ancla
-```
+Todas las anclas forman **un solo árbol** que crece desde el Centro Urbano. Para poner una nueva:
 
-### 7.2 El árbol único de anclas (`crearAnclaNueva`)
+1. **Tipo.** Se sortea por semilla y número de anclas entre los de su categoría; si ese no cabe en ningún sitio, se prueba el siguiente.
+2. **Ranuras.** De cada ancla que ya hay salen cinco direcciones a 72°, giradas por semilla. En cada una se prueba de 6 a 18 celdas (`separacionMinimaAnclas` y el triple) y vale el primer punto que cumple todo esto:
+   - la huella libre, a `separacionSeguridadAnclas` (4; una más con el perfil `nucleos`) o más de todas las demás anclas, con calle o con corredor hasta ella;
+   - al menos el `porcentajeLibreDelNucleo` (50 %) del suelo de su barrio libre: tres celdas alrededor, dos en un pozo. Así un ancla no nace en un rincón donde no le caben casas.
+3. **Elección.** Con el perfil `nucleos`, la primera ranura válida del ancla más cercana. Con los demás, la mejor de todas según el perfil (§8).
 
-Todas las anclas, de cualquier tipo, forman **un solo árbol** que crece desde el Centro Urbano.
-
-```
-semilla := semillaActiva(edificios, excluidas)   // el ancla real no semillaSaturada y no excluida más cercana al origen
-mientras haya semilla:
-    otras := rectángulos de las demás anclas reales
-    direcciones := 5 ranuras equidistantes (72°), la primera hacia el norte (−y) más la rotación del asentamiento, barajadas por semilla
-    libres := las que no tienen ya un ancla encima (ranuraOcupada); usadas := el resto
-    para cada dirección en libres ++ usadas:
-        para cada orientación del ancla (normal/girada, orden sembrado):
-            rect := huecoEnDireccion(centro de la semilla, dirección, tamano, ocupadas, otras)
-            si rect ≠ null Y (tiene frente de calle O hay corredor hasta la red dentro de capCorredorUrbano):
-                devolver { nuevaAncla en el centro de rect, rotado }
-    excluidas += semilla; semilla := semillaActiva(...)
-devolver null
-```
-
-- `huecoEnDireccion`: prueba radios de `radioInicialRanura() = separacionMinimaAnclas` (6) a `radioMaximoRanura() = 3 × separacionMinimaAnclas` (18) celdas, de `FONDO_MANZANA` en `FONDO_MANZANA`; el rectángulo centrado en
-  `origen + dirección × radio × T` debe estar libre y a `gapCeldas ≥ separacionSeguridadAnclas` (3, **piso duro**) de **todas** las demás anclas. **Sin disco urbano**: el árbol de anclas crece por sus ranuras, no por el `radioCiudad` (la versión 3 del Rust lo limitaba; la 4 vuelve a esto).
-- `ranuraOcupada(centroSemilla, dirección, otras)`: hay un ancla a una distancia entre `radioInicialRanura − 2` y `radioMaximoRanura + 2` celdas y con un ángulo a menos de `0,55 × media ranura` de la dirección.
-- Un ancla recién creada con el **mercado** como tipo usa este mismo camino (es su propia ancla primaria).
+No hay disco urbano para las anclas, ni marcas de «llena» o «saturada»: cada consulta vuelve a mirar la ciudad como está.
 
 ## 8. Perfiles de trazado
 
@@ -495,21 +482,27 @@ El perfil es una **permutación del orden de desempate** de los satélites, no u
 | `compacta` | centro, hueco, nivel, borde, bordeAfin |
 | `gremial` | bordeAfin, hueco, nivel, borde, centro |
 
+Desde la versión 8 el perfil decide también **hacia dónde crece la ciudad**, con la medida (`lejania`) que ordena las anclas y las ranuras:
+
+| Perfil | Medida | Forma que sale (nivel 5, 160 ciudades) |
+|---|---|---|
+| `nucleos` («Plazas mayores») | distancia al centro, y la primera ranura que valga: barrios más sueltos | largo entre ancho 1,2 |
+| `caminera` | pesa casi el doble alejarse de la calle mayor que seguirla | 1,9: alargada a lo largo de la calle |
+| `compacta` | distancia al centro y la mejor ranura | 1,1: redonda |
+| `gremial` | distancia en cuadro; talleres y cuarteles salen antes de un ancla de su oficio | 1,1: barrios de oficio juntos |
+
+Junto al mar la medida se estira a lo largo de la costa: la ciudad crece por la orilla.
+
 Precedencia (el `TRAZADO.perfilForzado` del laboratorio del TypeScript se quitó el 2026-11-11: el motor no lo leía): perfil de la decisión de nivel 1 (`perfilTrazado` del bloque `DECISIONES_DE_CIUDAD`, [`Economia_Construccion.md`](Economia_Construccion.md) §12: `compacta`, `nucleos`, `gremial` o `caminera`) > `perfilPorTradicion(id)`.
 Un quinto perfil («palatina», dominado por `borde`) se descartó: `borde` solo tiene señal con hueco 0 y salía idéntico a `nucleos`.
 
-## 9. Cachés (no cambian ningún resultado)
+## 9. Caché (no cambia ningún resultado)
 
-Dos cachés LRU de 512 entradas (`Map`, se reinserta al acertar y se desaloja la primera):
-
-- **Red de calles**, clave = `id` + por cada edificio `tipo:x,y:nivelInterno:rotado:ambito` + por cada recinto sus celdas `col,row,clase`. **No** incluye `estado` ni `completaEn`.
-- **Sitios**, clave = la anterior + por recinto `id:nivel:avance:mejorandoA` + `radioCiudad` + `tipo` + `nivelInterno` + `perfil`. Incluye `avance` porque la preferencia intramuros solo se aplica con el recinto completo.
-
-La clave es el contenido exacto, no un hash: una colisión daría una red equivocada en silencio. Ante la duda, la clave incluye de más (cuesta aciertos) y nunca de menos (daría una respuesta errónea).
+`Urbe` guarda, por tipo, la última respuesta a «¿cabe?» y a «¿cabe esta mejora?», con lo único de lo que depende: la revisión de la ciudad (sube al colocar, quitar, mover, cambiar un recinto o abrir el puente), el radio, si el gate de sus anclas está abierto y el perfil. No entra en el hash ni en las fotos.
 
 ## 10. Salida de dibujo
 
-`trazadoParaAsentamiento` devuelve para el cliente, en coordenadas locales (el cliente no ve celdas): `calles` y `caminos` (rectángulos), `huellas` por id, y `murallas`.
+`trazadoParaAsentamiento` devuelve para el cliente, en coordenadas locales (el cliente no ve celdas): `calles`, `caminos` y, desde el 2026-12-24, `agua` (rectángulos; en `TrazadoUrbano`), `huellas` por id con su `frente`, y `murallas`. Las calles y los caminos que caen sobre el agua son el puente.
 
 **En Rust** (`VistaCiudad`, 2026-10-22, murallas tercera tanda) `murallas` es una lista de `RecintoVista { id, nivel, mejorando_a, muros, torres, puertas, planificadas }`, del más interior al más exterior: `nivel` es el del anillo **en pie** (una mejora en curso solo se anuncia en `mejorando_a`), `muros`, `torres` y `puertas` son las celdas ya levantadas fusionadas por clase en rectángulos (`fusionar_celdas`) y `planificadas` las que faltan por levantar, de cualquier clase (ocupan suelo igual, pero no defienden). Las recibe `Urbe::vista(radio, recintos)` de la economía de la plaza, no de la ciudad (que solo guarda la proyección).
 `fusionarCeldas` agrupa cada fila en tiradas horizontales (una avenida de 20 celdas viaja como un rectángulo): ordena filas y columnas de menor a mayor y cada tirada es `{ x: inicio·T, y: row·T, ancho: n·T, alto: T }`.
@@ -541,7 +534,7 @@ La clave es el contenido exacto, no un hash: una colisión daría una red equivo
 
 <!-- parametros:LAYOUT_VERSION -->
 ```json
-7
+8
 ```
 <!-- /parametros -->
 
@@ -550,10 +543,16 @@ La clave es el contenido exacto, no un hash: una colisión daría una red equivo
 {
   "largoFilaMin": 4,
   "largoFilaMax": 8,
-  "radioAfuerasMin": 60,
+  "radioAfuerasMin": 115,
   "anchoBandaAfueras": 36,
   "separacionMinimaAnclas": 6,
-  "separacionSeguridadAnclas": 3,
+  "separacionSeguridadAnclas": 4,
+  "porcentajeLibreDelNucleo": 50,
+  "hilerasMaximas": 5,
+  "reservaDelMercado": 3,
+  "largoCalleMayor": 60,
+  "largoMaximoDePuente": 9,
+  "explanadaDePuerta": 5,
   "anchoCalle": 1,
   "capCorredorUrbano": 12,
   "capCorredorAfueras": 200
@@ -572,8 +571,7 @@ La clave es el contenido exacto, no un hash: una colisión daría una red equivo
 ```
 <!-- /parametros -->
 
-`TRAZADO.radioAfuerasMin` y `anchoBandaAfueras` están en **unidades locales** (no en celdas); el resto de distancias de este bloque, en celdas. `FONDO_MANZANA = 2` y `NIVEL_GATE_ANCLAS = 2` son constantes locales de
-`trazado.ts` y `construction.ts`, no están en `constants.ts`.
+`TRAZADO.radioAfuerasMin` y `anchoBandaAfueras` están en **unidades locales** (no en celdas); el resto de distancias de este bloque, en celdas. `FONDO_MANZANA = 2` es una constante del crate.
 
 ## 13. Invariantes
 
@@ -583,14 +581,33 @@ La clave es el contenido exacto, no un hash: una colisión daría una red equivo
 | Todo sitio válido tiene salida a la red dentro del cap (gate duro) | `escalaRejilla.test.ts`, `trazado*.test.ts` |
 | La red es un único componente conexo (sin islas de calle) | `añadirConectadas`; tests de conectividad |
 | Mismo input → misma red y mismo orden de sitios | caché y tests de determinismo |
-| La separación mínima entre anclas reales es `separacionSeguridadAnclas` (borde a borde) | `huecoEnDireccion` |
+| La separación mínima entre anclas reales es `separacionSeguridadAnclas` (borde a borde) | `rama` |
+| Ningún edificio alargado da a la calle solo por un lado corto | `tests/trazado.rs` |
+| Ningún edificio ni muro pisa el agua | `tests/trazado.rs`, `tests/muralla.rs` |
 | Un recinto cerrado no parte la red: las puertas la mantienen conexa | `muralla.test.ts` |
 | El área encerrada por un recinto nunca decrece al ampliar | [`Murallas.md`](Murallas.md) §8 |
 
 ## 14. Decisiones que parecen raras
 
 - **Las anclas tienen un anillo de calle**, así que un satélite nunca *toca* al ancla: el hueco se mide contra el ancla *con su anillo*. Medir contra el ancla desnuda hacía imposible `hueco 0`.
-- **`anclaLlena` y `semillaSaturada` duran hasta que se libera sitio** (decisión del autor, 2026-12-22; antes eran permanentes). Al quitar un edificio, mudar uno que crece o abandonar una muralla sin cerrar se borran las marcas de todas las anclas de la ciudad, y la siguiente colocación vuelve a mirar desde la más cercana al origen. Un ancla se marca llena **en cuanto no cabe en su núcleo la huella que se pide** (`anclaActivaParaCategoria`; en Rust desde la versión 4, que antes esperaba a que no cupiera ni una celda): un edificio grande puede así cerrar un núcleo que aún admitiría uno pequeño, y el siguiente pequeño irá a otra ancla.
-- **Solo los genéricos viven dentro del disco urbano.** Las anclas y sus satélites no lo miran (§6.5, §7.2): la ciudad crece por su árbol de anclas y el `radioCiudad` limita lo que se coloca suelto.
-- **`nextId()` se consume por candidato propuesto** en la auto-construcción, aunque luego no se comprometa; por eso la búsqueda de sitio no puede filtrarse por «¿puedo pagarlo?» sin cambiar el comportamiento.
+- **Casi nada mira el disco urbano.** Las anclas y sus barrios crecen por su árbol (§6.5, §7.2); el `radioCiudad` limita las afueras, lo cívico que no cupo en su lado y desde cuándo se puede levantar el puente (§15).
 - **Una granja envuelta por la ciudad** queda intramuros: ya no son las afueras (ver [`Murallas.md`](Murallas.md) §3).
+
+## 15. El río y el mar
+
+Desde el 2026-12-24 una plaza se puede fundar junto a un río o al mar ([`Fundacion_Y_Refundacion.md`](Fundacion_Y_Refundacion.md)), y su ciudad los tiene en cuenta. **Es la única relación entre el espacio de la ciudad y el del mapa:** al fundar, el motor mira qué celdas de la ventana mojan a la escala de las batallas (una celda = 13,65 m, 1 u de mapa = 75 m) y lo guarda con la ciudad para siempre. Si el agua más cercana está a más de 70 celdas (956 m), la ciudad es de secano. Es **mar** si el punto mojado más cercano no es de un río y 60 m más allá sigue habiendo mar. Código: `nucleo/agua.rs` (`agua_del_sitio`) y `crates/trazado/src/agua.rs`.
+
+**Qué cambia en la ciudad**
+
+- Nada se construye en el agua ni en la celda de orilla. En la costa se guarda además una **playa** de 13 × 3 celdas frente al centro (para cuando haya barcos; hoy no hace nada).
+- El `radioCiudad` crece lo necesario para tener **la misma tierra** que una ciudad de secano, contando solo su orilla hasta que haya puente.
+- El lado cívico va hacia tierra (§6.4), la calle mayor corre a lo largo de la orilla (§5.3) y las anclas nuevas prueban primero la orilla del Centro Urbano (§6.5).
+- El agua **cierra la muralla**: no hay muro en la orilla ([`Murallas.md`](Murallas.md) §3).
+
+**El puente**
+
+- Es un edificio más (`puente`, uno por ciudad; coste y nivel en `EDIFICIO_CATALOGO`: desde el **nivel 3**), pero **no ocupa sitio**: es la calle mayor cuando cruza el agua.
+- Solo puede haberlo si el ramal de la calle mayor que va al río lo cruza en `largoMaximoDePuente` (9) celdas o menos (**123 m**) y sale a la otra orilla. Se sabe desde la fundación. No hay puentes sobre el mar ni sobre un lago sin otra orilla.
+- Se puede encargar cuando el `radioCiudad` llega a la cabeza de este lado. Antes, o sin puente posible, la orden se rechaza por falta de sitio.
+- Al terminar la obra las celdas del puente pasan a ser calle, la otra orilla cuenta como suelo de la ciudad y la muralla puede llevar una puerta al otro lado.
+- Quién lo cruza en el mapa, [`Movimiento_Ejercitos.md`](Movimiento_Ejercitos.md) §4 y [`Comercio_Caravanas.md`](Comercio_Caravanas.md) §7. **Un puente arrasado no se cruza** hasta repararlo; el trazado de la ciudad no cambia mientras.

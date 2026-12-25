@@ -27,7 +27,7 @@ La jerarquía territorial de la ficción, en unidades de mapa:
 Tres consecuencias:
 
 1. **Un destino puede quedar SIN RUTA.** Una isla, una península cortada. Si no hay camino por tierra, no hay ruta, y quien la pidió decide qué hacer — no se moviliza el ejército, no sale la caravana, no se traza el camino comercial. Nunca se cae a una línea recta: sería precisamente una ruta por el mar.
-2. **No se puede fundar sobre agua**: el asentamiento quedaría incomunicado para siempre. El agua es terreno inhabitable. La altura no lo es (decidido el 2026-10-31): se funda donde la pendiente lo deja (hasta 0,3, unos 17°), también en la cima.
+2. **No se puede fundar sobre agua**: el asentamiento quedaría incomunicado para siempre. El agua es terreno inhabitable. **Junto a un río o al mar sí** (decidido el 2026-12-24), a partir de unos 100 m: la ciudad crece sin pisar el agua, y a lo largo de la costa si es de mar. La altura tampoco impide fundar (decidido el 2026-10-31): se funda donde la pendiente lo deja (hasta 0,3, unos 17°), también en la cima.
 3. **Lo que frena es la pendiente, no la altura** (decidido el 2026-10-31): moverse cuesta `1 + min(2,5; 3,6 · pendiente)`, de 1 en el llano a 3,5 en la ladera más empinada que se anda (35°); más empinado no se pasa. Una cima llana se anda como el llano.
 
 **Los RÍOS son una entidad aparte, no terreno**: se cruzan solo por un vado (1.6).
@@ -98,7 +98,7 @@ Los caminos no se construyen: **los hace el uso**. Diseño y decisiones en `type
 
 **El terreno por el que se viaja** (caravanas, ejércitos y fundación, con el mismo pathfinding):
 - **El agua no se cruza** (1.0b).
-- **Los ríos tampoco, salvo por un vado.** El tramo alto, cerca del nacimiento, es arroyo y se cruza por cualquier sitio; aguas abajo hay un vado cada ~100 u en el mapa de 2.667 (un vado cada 300 son 10 minutos de rodeo). Una ciudad a orillas del río es también paso: el río se cruza por la ciudad. Los vados salen de la geometría del río, no del azar. **Se llega hasta la orilla** (2026-11-03, decisión del autor): lo que no se pisa es solo el cauce, una franja de unas 4 u (8 u donde el río va en diagonal); antes se cerraban unas 12 u alrededor de un río dibujado de 1,5 u.
+- **Los ríos tampoco, salvo por un vado.** El tramo alto, cerca del nacimiento, es arroyo y se cruza por cualquier sitio; aguas abajo hay un vado cada ~100 u en el mapa de 2.667 (un vado cada 300 son 10 minutos de rodeo). Una ciudad a orillas del río puede tender un **puente** desde el nivel 3 (4.2.1), que cruzan su Facción, sus aliadas y las caravanas con acuerdo comercial; sin puente no es paso. Los vados salen de la geometría del río, no del azar. **Se llega hasta la orilla** (2026-11-03, decisión del autor): lo que no se pisa es solo el cauce, una franja de unas 4 u (8 u donde el río va en diagonal); antes se cerraban unas 12 u alrededor de un río dibujado de 1,5 u.
 - **El bosque no frena** en el mundo regional: el coste de moverse es solo el de la pendiente (1.0b). En el bosque cerrado no se funda. (En el TypeScript el bosque multiplicaba el coste por `1 + 2 × densidad`.)
 
 **Los caminos.**

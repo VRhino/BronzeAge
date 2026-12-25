@@ -281,7 +281,7 @@ impl Nucleo {
                     return Err(rechazo(rechazos::AVANZADA_CERCA_DE_LO_AJENO, "el sitio está demasiado cerca de algo construido por otra Facción".into()));
                 }
                 datos.avanzadas.comprobar_sitio(centro, *posicion, self.elementos_de_mapa()).map_err(de_avanzada)?;
-                if self.camino_sin_red(*posicion, centro).is_none() {
+                if self.camino_sin_red(Some(faccion), *posicion, centro).is_none() {
                     return Err(rechazo(rechazos::AVANZADA_SIN_RUTA, format!("el sitio no tiene ruta por tierra hasta as-{asentamiento}")));
                 }
                 let (id, mut ev) = (self.estado.siguiente_id, vec![]);

@@ -794,7 +794,7 @@ VECINOS (col,fila) = [1,0] [−1,0] [0,1] [0,−1] [1,1] [−1,−1] [1,−1] [�
 **Coste de una arista** (`evaluarTramo(a, b)`): `n = max(1, ceil(largo / paso))`; si **alguno** de los `n + 1` puntos equiespaciados (extremos incluidos) no es transitable (`mapa.esTransitable`: agua,
 fuera del mapa) ⇒ `Infinity`. Si no: `coste = (largo / n) × Σ_{k=0..n−1} costeEnPunto(punto en (k+0,5)/n)`. Las 4 aristas de cada nodo (una de cada pareja) se calculan y se copian a su opuesta.
 
-**Ríos**: solo se cruzan por los **vados** (D7, abajo); una ciudad ribereña no abre paso. Hay vado en la distancia `s` desde el nacimiento si `s ≤ separacionVados / 2` (arroyo) o `|s − round(s / separacionVados) × separacionVados| ≤ espaciado`.
+**Ríos**: solo se cruzan por los **vados** (D7, abajo) o, desde el 2026-12-24, por el **puente** de una ciudad propia, aliada o con acuerdo comercial ([`Movimiento_Ejercitos.md`](Movimiento_Ejercitos.md) §4.3); el peaje de cruzar su tierra (§7.3) es el mismo de siempre. Hay vado en la distancia `s` desde el nacimiento si `s ≤ separacionVados / 2` (arroyo) o `|s − round(s / separacionVados) × separacionVados| ≤ espaciado`.
 `separacionVados = max(separacionVadosMin, ladoMayor / vadosPorLado)`. (`radioPasoCiudadMin` sigue en el bloque y el motor no lo lee.)
 
 **`calcularRuta(mapa, origen, destino, {pesos?})`** → polilínea `[origen, …nodos, destino]` o **`undefined`**:
@@ -1298,7 +1298,7 @@ Valores calibrados (2026-10-12): `COMISION.distanciaParaBonusMax` y `ASIGNACION_
 
 Confirmadas por el autor al repasar las dudas de la paridad (plan «Paridad con TypeScript: plan de tandas», D1-D16): describen lo que ya hace el motor y pasan a ser la regla.
 
-- **D7, pasos de río:** solo se cruzan los ríos por los **vados del mapa**; una ciudad ribereña no abre un paso propio y `radioPasoCiudad` no se usa.
+- **D7, pasos de río:** solo se cruzan los ríos por los **vados del mapa**; una ciudad ribereña no abre un paso propio y `radioPasoCiudad` no se usa. **Corregida el 2026-12-24:** sí lo abre si construye su puente, y solo para quien puede usarlo ([`Movimiento_Ejercitos.md`](Movimiento_Ejercitos.md) §4.3).
 
 ## Catálogo de eventos
 

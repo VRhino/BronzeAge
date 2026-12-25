@@ -553,6 +553,32 @@ fn la_plaza_se_cruza_solo_como_ultimo_recurso_y_no_estorba_si_tiene_dentro_un_ex
     assert!(!mete(&sale, c(6, 6), 12_000), "{:?}", sale.puntos);
 }
 
+#[test]
+fn un_puente_une_las_dos_orillas_solo_para_quien_lo_lleva_en_sus_opciones() {
+    let (w, h) = (12, 12);
+    let r = con_terreno(w, h, |_, y| if y == 5 { 0 } else { 1000 }, |_, _| false);
+    let cabezas = [c(6, 5).y - 900, c(6, 5).y + 900].map(|y| Punto::new(c(6, 5).x + 300, y));
+    let orilla = |en: Punto, y: i64| Cabeza { en, nodos: r.nodos_cerca(en, 2 * ESP).into_iter().filter(|&(_, q)| q.y == c(0, y).y).take(3).map(|(i, _)| i).collect(), origen: false, destino: false };
+    let puente = Puente { cabezas: [orilla(cabezas[0], 4), orilla(cabezas[1], 6)] };
+    let (a, b) = (c(1, 1), c(11, 10));
+    for o in [Opciones::default(), suave(), con_plaza(c(6, 4), 12_000, 50, true)] {
+        assert!(r.ruta(a, b, &o).is_none(), "sin puente no se cruza");
+        let con = Opciones { puentes: vec![puente.clone()], ..o };
+        for (de, hasta, orden) in [(a, b, cabezas), (b, a, [cabezas[1], cabezas[0]])] {
+            let cam = r.ruta(de, hasta, &con).expect("cruza por el puente");
+            assert!(cam.puntos.windows(2).any(|w| w == orden), "{:?}", cam.puntos);
+            assert_eq!(cam.costes.len() + 1, cam.puntos.len());
+        }
+        assert_eq!(r.ruta(a, c(9, 2), &con), r.ruta(a, c(9, 2), &Opciones { puentes: vec![], ..con.clone() }), "sin cruzar, lo de siempre");
+    }
+    let encima = Punto::new(cabezas[0].x, c(6, 5).y);
+    let mut abierto = puente.clone();
+    assert!(r.ruta(encima, b, &Opciones { puentes: vec![puente], ..suave() }).is_none());
+    abierto.cabezas[1].origen = true;
+    let sale = r.ruta(encima, b, &Opciones { puentes: vec![abierto], ..suave() }).expect("quien está encima puede salir");
+    assert_eq!(sale.puntos[..2], [encima, cabezas[1]]);
+}
+
 mod auditoria;
 mod mide;
 mod borde;

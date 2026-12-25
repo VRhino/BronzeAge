@@ -26,12 +26,14 @@ fn extremo_de_ruta(plazas: &BTreeMap<u64, crate::estado::Asentamiento>, acarreo:
     plazas.contains_key(&u64::from(id)) || acarreo.contains_key(&u64::from(id))
 }
 
+type ClaveDeCamino = (Punto, Punto, bool, u64, Vec<Punto>);
+
 #[derive(Default)]
 pub(super) struct CacheViaje {
     version_red: u64,
     epoca: u64,
     atraccion: Option<AtraccionMemo>,
-    caminos: HashMap<(Punto, Punto, bool, u64), Option<Camino>>,
+    caminos: HashMap<ClaveDeCamino, Option<Camino>>,
     inalcanzables: BTreeSet<(u64, u64)>,
 }
 
@@ -130,13 +132,14 @@ impl Nucleo {
         atraccion
     }
 
-    fn camino(&mut self, origen: Punto, destino: Punto, atraccion: Option<&Arc<Atraccion>>) -> Option<Camino> {
-        let clave = (origen, destino, atraccion.is_some(), if atraccion.is_some() { self.cache.epoca } else { 0 });
+    fn camino(&mut self, faccion: Option<u32>, origen: Punto, destino: Punto, atraccion: Option<&Arc<Atraccion>>) -> Option<Camino> {
+        let puentes = self.puentes_para(faccion, true, origen, destino);
+        let clave = (origen, destino, atraccion.is_some(), if atraccion.is_some() { self.cache.epoca } else { 0 }, puentes.iter().map(|p| p.cabezas[0].en).collect());
         if let Some(c) = self.cache.caminos.get(&clave) {
             return c.clone();
         }
         self.metricas.rutas_calculadas += 1;
-        let opciones = Opciones { atraccion: atraccion.cloned(), ..Opciones::default() };
+        let opciones = Opciones { atraccion: atraccion.cloned(), puentes, ..Opciones::default() };
         let c = self.rutas.ruta_con(&mut self.escritorio, origen, destino, &opciones);
         if self.cache.caminos.len() >= MAX_CAMINOS_EN_MEMORIA {
             self.cache.caminos.clear();
@@ -147,11 +150,11 @@ impl Nucleo {
 
     pub(super) fn camino_por_la_red(&mut self, origen: Punto, destino: Punto, t: Instante) -> Option<Camino> {
         let atraccion = self.atraccion_de_red(t);
-        self.camino(origen, destino, atraccion.as_ref())
+        self.camino(None, origen, destino, atraccion.as_ref())
     }
 
-    pub(super) fn camino_sin_red(&mut self, origen: Punto, destino: Punto) -> Option<Camino> {
-        self.camino(origen, destino, None)
+    pub(super) fn camino_sin_red(&mut self, faccion: Option<u32>, origen: Punto, destino: Punto) -> Option<Camino> {
+        self.camino(faccion, origen, destino, None)
     }
 
     pub(super) fn trazar_ruta_comercial(&mut self, origen: u64, destino: u64, t: Instante) -> Option<Trazado> {
@@ -161,7 +164,8 @@ impl Nucleo {
     }
 
     pub(super) fn trazar_ruta(&mut self, origen: u64, destino: u64, po: Punto, pd: Punto, faccion: u32, t: Instante) -> Option<Trazado> {
-        if self.cache.inalcanzables.contains(&(origen, destino)) {
+        let sin_puentes = self.puentes_para(Some(faccion), true, po, pd).is_empty();
+        if sin_puentes && self.cache.inalcanzables.contains(&(origen, destino)) {
             return None;
         }
         let atraccion = self.atraccion_de_red(t);
@@ -173,8 +177,8 @@ impl Nucleo {
         };
         let mut primero = true;
         loop {
-            let Some(tramo) = self.camino(actual, pd, atraccion.as_ref()) else {
-                if primero {
+            let Some(tramo) = self.camino(Some(faccion), actual, pd, atraccion.as_ref()) else {
+                if primero && sin_puentes {
                     self.cache.inalcanzables.insert((origen, destino));
                 }
                 return None;
@@ -186,7 +190,7 @@ impl Nucleo {
                 break;
             };
             let (ciudad, centro) = pendientes.remove(zona);
-            let Some(hasta) = self.camino(actual, centro, atraccion.as_ref()) else {
+            let Some(hasta) = self.camino(Some(faccion), actual, centro, atraccion.as_ref()) else {
                 extender(&mut puntos, &mut costes, &tramo);
                 break;
             };
@@ -365,8 +369,9 @@ impl Nucleo {
 
     pub(super) fn plan_de_regreso(&mut self, id: u64, desde: Punto, t: Instante) -> Option<(Plan, Camino)> {
         let c = self.estado.comercio.caravana(id)?;
-        let hasta = self.estado.asentamientos.get(&(c.origen as u64))?.posicion;
-        let camino = self.camino_sin_red(desde, hasta)?;
+        let origen = self.estado.asentamientos.get(&(c.origen as u64))?;
+        let (hasta, faccion) = (origen.posicion, origen.faccion);
+        let camino = self.camino_sin_red(Some(faccion), desde, hasta)?;
         let c = self.estado.comercio.caravana(id)?;
         let plan = self.plan_de(c, &camino.puntos, &camino.costes, t);
         Some((plan, camino))

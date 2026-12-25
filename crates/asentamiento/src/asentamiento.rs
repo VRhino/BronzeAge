@@ -34,7 +34,6 @@ pub struct Urbano<'r> {
     pub nivel_operativo: u32,
     pub completados: u32,
     pub perfil: Option<&'r str>,
-    pub siguiente_id: u32,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,7 +44,7 @@ pub struct Gratuito {
 }
 
 pub trait Sitios {
-    fn proponer(&mut self, tipo: Tipo, u: &Urbano, ids: &mut u32, anclas: &mut Vec<Gratuito>) -> Option<Option<Fuente>>;
+    fn proponer(&mut self, tipo: Tipo, u: &Urbano) -> Option<Option<Fuente>>;
     fn tomar(&mut self, id: u32, tipo: Tipo, fuente: Option<Fuente>, u: &Urbano, ids: &mut u32) -> Option<Vec<Gratuito>>;
     fn puestos_de_mercado(&mut self, _nivel: u8, _u: &Urbano, _ids: &mut u32) -> Vec<Gratuito> {
         vec![]
@@ -301,14 +300,7 @@ impl Asentamiento {
         let fundacion = r.viviendas_iniciales + 2;
         let gratuitas = &r.mantenimiento.piezas_gratuitas;
         let completados = self.edificios.iter().filter(|e| e.activo() && e.id >= fundacion && !gratuitas.contains(&e.tipo)).count() as u32;
-        Urbano { nivel: self.nivel, nivel_operativo: self.nivel_actual(), completados, perfil: self.perfil_trazado(r), siguiente_id: self.siguiente_edificio }
-    }
-
-    pub(crate) fn proponer(&mut self, x: &mut Exterior, tipo: Tipo, u: &Urbano, ev: &mut Vec<Evento>) -> Option<Option<Fuente>> {
-        let mut anclas = vec![];
-        let fuente = x.sitios.proponer(tipo, u, &mut self.siguiente_edificio, &mut anclas);
-        self.alta_gratuitos(anclas, ev);
-        fuente
+        Urbano { nivel: self.nivel, nivel_operativo: self.nivel_actual(), completados, perfil: self.perfil_trazado(r) }
     }
 
     pub(crate) fn alta_gratuitos(&mut self, gratuitos: Vec<Gratuito>, ev: &mut Vec<Evento>) {
@@ -551,7 +543,7 @@ impl Asentamiento {
 pub struct SitiosLibres;
 
 impl Sitios for SitiosLibres {
-    fn proponer(&mut self, tipo: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+    fn proponer(&mut self, tipo: Tipo, _: &Urbano) -> Option<Option<Fuente>> {
         (!tipo.es_de_pueblo() && tipo != Tipo::Lenera).then_some(None)
     }
     fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {

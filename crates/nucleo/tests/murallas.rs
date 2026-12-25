@@ -226,8 +226,9 @@ fn el_presupuesto_ensena_el_trazo_y_su_coste_sin_tocar_nada() {
         let (celdas, puertas, torres) = (p.trazo.celdas.len(), p.trazo.puertas(), p.trazo.torres());
         assert_eq!(p.nivel, nivel);
         assert!(puertas >= 1 && p.trazo.area_encerrada > 0, "{celdas} celdas, {puertas} puertas");
-        assert_eq!((p.extramuros, p.envuelve), (0, true), "sin recintos no hay arrabal ni nada que envolver");
-        let unidades = (celdas - puertas - torres + 4 * puertas + 3 * torres) as i64;
+        assert_eq!(p.extramuros, 0, "sin recintos no hay arrabal");
+        let de_puerta = p.trazo.celdas.iter().filter(|c| c.clase == ClaseCelda::Puerta).count();
+        let unidades = (celdas - de_puerta - torres + 4 * de_puerta + 3 * torres) as i64;
         assert_eq!(p.coste, muralla.coste_de_trazo(&p.trazo.celdas, nivel));
         for &(r, n) in &muralla.tarifa_por_celda[nivel as usize - 1] {
             assert_eq!(gasto(&p.coste, r), n * unidades, "{r:?}");
@@ -332,7 +333,7 @@ fn cada_celda_se_levanta_en_su_cita_exacta_y_cobra_su_clase_hasta_cerrar_el_anil
     assert!(e.n.ciudad(a).unwrap().recintos()[0].completo, "la ciudad ve el anillo completo");
     let hecho = hechos(&e.n, "construccion.recinto_completado");
     assert_eq!(hecho.len(), 1);
-    assert_eq!((hecho[0].0, dato(&hecho[0], "recinto"), dato(&hecho[0], "celdas"), dato(&hecho[0], "puertas")), (t0 + (n as i64 - 1) * 15 * MIN, 1, n as i64, 1));
+    assert_eq!((hecho[0].0, dato(&hecho[0], "recinto"), dato(&hecho[0], "celdas"), dato(&hecho[0], "puertas")), (t0 + (n as i64 - 1) * 15 * MIN, 1, n as i64, rec.puertas() as i64));
     assert_eq!(hechos(&e.n, "construccion.recinto_celda").len(), n);
     e.avanzar(5 * HORA);
     e.las_citas_cuadran();
@@ -454,7 +455,7 @@ fn mejorar_no_quita_multiplicador_ni_cupo_ni_requisito_y_cobra_la_diferencia() {
     assert_eq!((r0.mejorando_a, r0.mejoradas), (Some(2), Some(11)));
     intacto(&e);
     assert_eq!(e.rechazada("ana", Comando::MejorarRecinto { asentamiento: a, cargo: Cargo::MaestroObras, recinto: 1 }), rechazos::MURALLAS_YA_MEJORANDO);
-    assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_ARRABAL);
+    assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_EN_OBRA);
 
     e.terminar(0);
     let rec = &e.recintos()[0];
@@ -489,39 +490,52 @@ fn ampliar_exige_arrabal_y_envolver_y_mientras_el_nuevo_esta_en_obra_defiende_el
     let p = e.crecer_hasta(|p| p.extramuros >= 3);
     assert!((3..6).contains(&p.extramuros), "{} extramuros", p.extramuros);
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_ARRABAL);
-    let p = e.crecer_hasta(|p| p.extramuros >= 6 && p.envuelve);
-    assert!(p.extramuros >= 6);
+    let p = e.crecer_hasta(|p| p.extramuros >= 6);
     let ahora = e.n.ahora();
+    let compartidas = p.trazo.celdas.iter().filter(|c| interior.celdas.contains(c)).count();
+    assert!(compartidas > 0, "la muralla se estira: aprovecha tramos de la vieja");
+    assert_eq!(p.coste, recintos::coste_de_recinto(&e.muralla(), std::slice::from_ref(&interior), &p.trazo.celdas, 1));
+    let entero = e.muralla().coste_de_trazo(&p.trazo.celdas, 1);
+    assert!(p.coste.iter().all(|&(r, n)| n < gasto(&entero, r)), "lo que ya está en pie no se paga otra vez");
     let r = e.comprometer(1);
     assert!(r.aceptada(), "{r:?}");
-    assert_eq!(r.creadas, vec![2], "el segundo recinto");
+    assert_eq!(r.creadas, vec![2], "la ampliación");
     let (viejo, nuevo) = (&e.recintos()[0], &e.recintos()[1]);
-    assert_eq!(viejo, &interior, "el anillo interior no se toca");
+    assert_eq!(viejo, &interior, "la muralla en servicio no se toca mientras se amplía");
     assert_eq!((nuevo.id, nuevo.nivel, nuevo.comprometido_en), (2, 1, ahora));
-    assert!(trazado::contiene_a(&nuevo.celdas, &viejo.celdas), "el anillo nuevo envuelve estrictamente al viejo");
+    let ciudad = e.n.ciudad(a).unwrap();
+    let (dentro_antes, dentro_ahora) = (trazado::interior_de(ciudad, &viejo.celdas).unwrap(), trazado::interior_de(ciudad, &nuevo.celdas).unwrap());
+    assert!(dentro_ahora.area() > dentro_antes.area(), "la muralla estirada encierra más suelo");
+    assert!(ciudad.piezas().iter().flat_map(|p| p.rect.celdas()).all(|c| !dentro_antes.contiene(c) || dentro_ahora.contiene(c)), "nadie se queda fuera al ampliar");
     assert!(!nuevo.completo() && nuevo.levantadas() >= 1 && nuevo.completado_en.is_none());
     assert_eq!(recintos::de_referencia(e.recintos()).map(|r| r.id), Some(1));
     assert_eq!(recintos::multiplicador_defensivo(&e.muralla(), e.recintos()), mult0);
     assert_eq!(recintos::nivel_del_mejor_completo(e.recintos()), 1);
-    let por_celda = 20 * (viejo.celdas.len() as i64 + nuevo.levantadas() as i64);
-    assert_eq!(recintos::upkeep(&e.muralla(), e.recintos()), vec![(Recurso::Madera, por_celda)]);
+    let nuevas = recintos::sin_repetir(std::slice::from_ref(viejo), &nuevo.celdas[..nuevo.levantadas()]).count() as i64;
+    assert_eq!(recintos::upkeep(&e.muralla(), e.recintos()), vec![(Recurso::Madera, 20 * (viejo.celdas.len() as i64 + nuevas))]);
     assert_eq!(upkeep_interior, vec![(Recurso::Madera, 20 * viejo.celdas.len() as i64)]);
-    let c = e.n.ciudad(a).unwrap();
-    assert_eq!((c.recintos().len(), c.recintos()[0].completo, c.recintos()[1].completo), (2, true, false));
+    let en_pie = e.n.recintos_en_pie(a);
+    let mut vistas: Vec<_> = en_pie.iter().flat_map(|r| posiciones(&r.celdas)).collect();
+    vistas.sort_unstable();
+    assert!(vistas.windows(2).all(|w| w[0] != w[1]), "en la batalla ninguna celda sale dos veces");
+    assert_eq!((ciudad.recintos().len(), ciudad.recintos()[0].completo, ciudad.recintos()[1].completo), (2, true, false));
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_EN_OBRA);
+    assert_eq!(e.rechazada("ana", Comando::MejorarRecinto { asentamiento: a, cargo: Cargo::MaestroObras, recinto: 1 }), rechazos::MURALLAS_EN_OBRA);
     assert_eq!(e.rechazada("ana", Comando::AbandonarRecinto { asentamiento: a, recinto: 1 }), rechazos::MURALLAS_YA_CERRADO);
-    e.terminar(1);
-    assert!(e.recintos()[1].completo() && e.recintos()[1].completado_en.is_some());
-    assert_eq!(recintos::de_referencia(e.recintos()).map(|r| r.id), Some(2));
-    let puertas2 = e.recintos()[1].puertas() as i64;
-    assert_eq!(recintos::multiplicador_defensivo(&e.muralla(), e.recintos()), UNO + 300_000 / puertas2);
+    while e.recintos().len() == 2 {
+        let t = e.recintos()[1].siguiente_celda_en.unwrap_or(e.n.ahora() + MIN);
+        e.hasta(t);
+    }
+    let unica = &e.recintos()[0];
+    assert_eq!((unica.id, unica.completo(), unica.completado_en.is_some()), (2, true, true), "al cerrarse la nueva se desmonta la vieja");
+    assert_eq!(recintos::multiplicador_defensivo(&e.muralla(), e.recintos()), UNO + 300_000 / unica.puertas() as i64);
     assert_eq!(hechos(&e.n, "construccion.recinto_completado").len(), 2);
-    assert!(e.n.ciudad(a).unwrap().recintos().iter().all(|r| r.completo));
+    assert_eq!(e.n.ciudad(a).unwrap().recintos(), recintos::proyeccion(e.recintos()));
     assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_ARRABAL);
 }
 
 #[test]
-fn una_ampliacion_que_no_envuelve_al_anillo_viejo_se_rechaza_sin_rastro() {
+fn abandonar_la_ampliacion_deja_la_muralla_vieja_en_pie() {
     let m = con_mundo!();
     let mut e = escenario_con_arrabal(m);
     let a = e.a;
@@ -529,10 +543,11 @@ fn una_ampliacion_que_no_envuelve_al_anillo_viejo_se_rechaza_sin_rastro() {
     e.hasta(HORA + 30_000);
     e.comprometer(1);
     e.terminar(0);
-    let p = e.crecer_hasta(|p| p.extramuros >= 1 && !p.envuelve);
-    assert!(!p.envuelve);
-    assert_eq!(e.rechazada("ana", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::MaestroObras, nivel: 1 }), rechazos::MURALLAS_NO_ENVUELVE);
-    assert_eq!(e.recintos().len(), 1);
+    e.crecer_hasta(|p| p.extramuros >= 1);
+    assert!(e.comprometer(1).aceptada());
+    e.ok("ana", Comando::AbandonarRecinto { asentamiento: a, recinto: 2 });
+    assert_eq!(e.recintos().iter().map(|r| (r.id, r.completo())).collect::<Vec<_>>(), vec![(1, true)]);
+    assert_eq!(e.n.ciudad(a).unwrap().recintos(), recintos::proyeccion(e.recintos()));
 }
 
 fn escenario_con_arrabal(m: &M) -> Escenario {
@@ -678,11 +693,11 @@ fn recuperar_a_mitad_de_obra_de_una_muralla_no_cambia_el_mundo() {
         id
     };
     let mejora = |n: &mut Nucleo, id: u64| {
-        let t = 10 * HORA + 13_000;
+        let t = 30 * HORA + 13_000;
         n.avanzar_hasta(t);
         assert!(n.aplicar_en(t, comun::como_dueno(Peticion::nueva("ana", "mejora", Comando::MejorarRecinto { asentamiento: id, cargo: Cargo::MaestroObras, recinto: 1 }))).aceptada());
     };
-    let final_ = 40 * HORA;
+    let final_ = 100 * HORA;
     let sin_parar = {
         let mut n = Nucleo::nuevo(con(ajustes.clone()));
         let id = arrancar(&mut n);
@@ -695,7 +710,7 @@ fn recuperar_a_mitad_de_obra_de_una_muralla_no_cambia_el_mundo() {
         let mut n = Nucleo::con_persistencia(con(ajustes.clone()), dir.path(), Default::default()).unwrap();
         let id = arrancar(&mut n);
         mejora(&mut n, id);
-        n.avanzar_hasta(16 * HORA + 17_000);
+        n.avanzar_hasta(36 * HORA + 17_000);
         let rec = n.economia(id).unwrap().recintos[0].clone();
         assert!(rec.mejora.is_some_and(|m| m.avance > 2), "a mitad de la mejora: {rec:?}");
         n.foto_ahora();
@@ -725,7 +740,7 @@ fn correr(m: &M, escaso: bool, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> (Resu
     for r in [Recurso::Madera, Recurso::Piedra, Recurso::Oro] {
         n.aplicar_en(t, admin(&format!("dar-{r:?}"), Comando::DarRecursos { asentamiento: id, recurso: r, cantidad: regalo }));
     }
-    let horas = if escaso { 22 } else { 40 };
+    let horas = if escaso { 40 } else { 100 };
     let mut avances = vec![];
     for hora in 1..=horas {
         let t = hora * HORA + 13_579;
@@ -737,6 +752,11 @@ fn correr(m: &M, escaso: bool, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> (Resu
             (1, _) => drop(n.aplicar_en(t + 1, ana("muralla", Comando::ComprometerRecinto { asentamiento: id, cargo: Cargo::MaestroObras, nivel: 1 }))),
             (3, true) => drop(n.aplicar_en(t + 2, ana("reserva", Comando::CalibrarReserva { asentamiento: id, recurso: Recurso::Madera, valor: 999_000 }))),
             (5, true) => drop(n.aplicar_en(t + 2, ana("sin-reserva", Comando::CalibrarReserva { asentamiento: id, recurso: Recurso::Madera, valor: 0 }))),
+            (7, true) => {
+                for r in [Recurso::Madera, Recurso::Piedra] {
+                    n.aplicar_en(t + 2, admin(&format!("mas-{r:?}"), Comando::DarRecursos { asentamiento: id, recurso: r, cantidad: 60_000_000 }));
+                }
+            }
             _ => {}
         }
         n.aplicar_en(t + 3, ana(&format!("mejora-{hora}"), Comando::MejorarRecinto { asentamiento: id, cargo: Cargo::MaestroObras, recinto: 1 }));
@@ -783,7 +803,7 @@ fn rendimiento_de_set_recintos_y_del_trazo() {
     e.hasta(HORA + 30_000);
     e.comprometer(1);
     e.terminar(0);
-    e.crecer_hasta(|p| p.extramuros >= 6 && p.envuelve);
+    e.crecer_hasta(|p| p.extramuros >= 6);
     let urbe = e.n.estado().asentamientos[&a].urbe.clone();
     let proyeccion = recintos::proyeccion(e.recintos());
     let piezas = urbe.ciudad().piezas().len();

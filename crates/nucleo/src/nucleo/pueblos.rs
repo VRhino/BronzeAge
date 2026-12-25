@@ -112,7 +112,7 @@ impl Nucleo {
 
     pub fn sitio_de_aldea(&mut self, plaza: u64, cultivo: Cultivo) -> Option<Punto> {
         let a = self.estado.asentamientos.get(&plaza)?;
-        let (centro, radio) = (a.posicion, self.radio_que_cubre(plaza));
+        let (centro, radio, faccion) = (a.posicion, self.radio_que_cubre(plaza), Some(a.faccion));
         let (separacion, minima) = { let r = &self.estado.reglas.economia.datos.pueblos.aldea; (r.separacion_a_plaza, r.fertilidad_minima) };
         let mut sitios: Vec<(i64, Punto)> = {
             let gana = self.tierra_de_aldea(plaza);
@@ -128,7 +128,7 @@ impl Nucleo {
                 .collect()
         };
         sitios.sort_by_key(|&(f, _)| std::cmp::Reverse(f));
-        sitios.into_iter().map(|(_, p)| p).find(|&p| self.camino_sin_red(p, centro).is_some())
+        sitios.into_iter().map(|(_, p)| p).find(|&p| self.camino_sin_red(faccion, p, centro).is_some())
     }
 
     pub fn planta_de_pueblo(&self, id: u64) -> Option<crate::urbanismo::VistaCiudad> {
@@ -169,7 +169,7 @@ impl Nucleo {
                     return Err(rechazo(rechazos::PUEBLO_JUNTO_AL_RIO, format!("el nodo {nodo} está tan cerca del río que el pueblo quedaría dentro del cauce")));
                 }
                 let madre = self.estado.asentamientos[asentamiento].posicion;
-                if self.camino_sin_red(pos, madre).is_none() {
+                if self.camino_sin_red(Some(self.estado.asentamientos[asentamiento].faccion), pos, madre).is_none() {
                     return Err(rechazo(rechazos::PUEBLO_SIN_RUTA, format!("el nodo {nodo} no tiene ruta por tierra hasta as-{asentamiento}")));
                 }
                 if self.huerfana_a_menos_de(pos, self.estado.reglas.territorio.sitio) {
@@ -194,7 +194,7 @@ impl Nucleo {
                 let pos = *punto;
                 let fertilidad = self.sitio_de_aldea_sin_ruta(*asentamiento, pos, *cultivo, &self.tierra_de_aldea(*asentamiento)).map_err(|(c, m)| rechazo(c, m))?;
                 let madre = self.estado.asentamientos[asentamiento].posicion;
-                if self.camino_sin_red(pos, madre).is_none() {
+                if self.camino_sin_red(Some(self.estado.asentamientos[asentamiento].faccion), pos, madre).is_none() {
                     return Err(rechazo(rechazos::PUEBLO_SIN_RUTA, format!("el punto no tiene ruta por tierra hasta as-{asentamiento}")));
                 }
                 let carro = acarreo::coste_reposicion(&self.estado.reglas.economia.comercio.flota);
@@ -495,7 +495,7 @@ impl Nucleo {
         let Some(pos_pueblo) = self.posicion_de_pueblo(pueblo) else { return };
         let Some(tz) = self.ruta_de_acarreo(plaza, pueblo, pos_pueblo, pos_madre, faccion, t) else { return };
         let puntos = tz.puntos.clone();
-        let tz = Self::trazado_entre_contornos(&tz, (pos_pueblo, r_pueblo), (pos_madre, r_madre));
+        let tz = self.trazado_entre_contornos(&tz, (pos_pueblo, r_pueblo), (pos_madre, r_madre));
         let cantidad = total(&carga);
         let local = &mut self.estado.asentamientos.get_mut(&plaza).and_then(|a| a.economia.pueblos.iter_mut().find(|p| p.id == pueblo)).expect("existe").almacen;
         for (&r, &n) in &carga {
@@ -516,7 +516,8 @@ impl Nucleo {
         if let Some(r) = self.estado.comercio.rutas_acarreo.get(&pueblo) {
             let vale = r.faccion == faccion
                 && r.trazado.paradas.iter().all(|&(c, _)| self.estado.asentamientos.contains_key(&u64::from(c)))
-                && self.geografia.as_ref().is_none_or(|g| r.trazado.puntos.iter().all(|&p| g.transitable(p)));
+                && self.geografia.as_ref().is_none_or(|g| r.trazado.puntos.iter().all(|&p| g.transitable(p)))
+                && !self.cruza_un_puente_cerrado(faccion, &r.trazado.puntos);
             if vale {
                 return Some(r.trazado.clone());
             }
