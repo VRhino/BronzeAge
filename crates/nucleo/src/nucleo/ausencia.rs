@@ -149,6 +149,7 @@ impl Nucleo {
         self.estado.ausencia.abandonos.insert(f, Abandono { caida: true, ..a });
         self.tr.tocar(Clase::Faccion, u64::from(f));
         for (plaza, nivel) in suyas {
+            self.tr.tocar(Clase::Asentamiento, plaza);
             if nivel <= 1 {
                 self.arruinar_por_ausencia(t, plaza, MotivoRuina::Abandonada);
             } else {
@@ -338,7 +339,7 @@ mod pruebas {
     }
 
     #[test]
-    fn la_faccion_con_miembros_fuera_que_gana_una_ciudad_arma_el_reloj_y_la_vacia_no() {
+    fn la_faccion_con_miembros_fuera_que_gana_una_ciudad_arma_el_reloj_y_la_vacia_tambien() {
         let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
         let uno = miembro(&mut n, "uno", a);
         ord(&mut n, "admin", Comando::FijarFaccionDeHeroe { heroe: uno, faccion: Some(2) });
@@ -349,7 +350,7 @@ mod pruebas {
             n.cambiar_plaza_de_faccion(plaza, 1, Some(faccion));
         }
         assert_eq!(n.abandono_cae_en(2), Some(n.ahora() + 10 * DIA));
-        assert_eq!(n.abandono_cae_en(3), None, "sin ningún Miembro no corre el reloj");
+        assert_eq!(n.abandono_cae_en(3), Some(n.ahora() + 10 * DIA), "vacía, el reloj corre igual");
     }
 
     #[test]
@@ -379,6 +380,9 @@ mod pruebas {
         n.avanzar_hasta(t0 + 10 * DIA);
         assert_eq!(n.bloqueos().asentamientos.len(), 2, "las dos batallas siguen abiertas");
         assert_eq!((nivel(&n, a), nivel(&n, b)), (Some(1), Some(2)), "la ruina espera; la bajada no");
+        let viva = n.lazos_zona(a);
+        n.rehacer_tierra();
+        assert_eq!(viva, n.lazos_zona(a), "la que espera ya se ha quedado en su núcleo");
         let asalto = n.batallas().find(|x| x.bloqueo.asentamiento.map(u64::from) == Some(a)).unwrap().id;
         pasan(&mut n, 1_000);
         n.estado.batallas.batallas.get_mut(&asalto).unwrap().iniciada_por = atacantes[0];

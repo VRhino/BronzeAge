@@ -244,6 +244,9 @@ impl Nucleo {
                 if !*cargar && c.en_casa() {
                     let almacen = &mut self.estado.asentamientos.get_mut(&origen).expect("caravana_de_orden lo comprobó").economia.almacen;
                     let n = self.estado.comercio.flota[i].descargar_en_casa(almacen, *recurso, *cantidad).map_err(de_caravana)?;
+                    for heroe in self.estado.militar.heroes_de_cuenta(&p.actor).to_vec() {
+                        self.saldar_lo_sacado(t, heroe, origen, *recurso, n);
+                    }
                     self.tr.tocar(Clase::Caravana, *caravana);
                     self.tr.tocar(Clase::Asentamiento, origen);
                     self.emitir_comercio(t, EventoComercio::CargaCaravanaAparcada { caravana: *caravana }, vec![origen], &[("cantidad", n), ("cargar", 0)]);

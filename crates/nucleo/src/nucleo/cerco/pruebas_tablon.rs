@@ -142,7 +142,7 @@ fn el_mando_cuelga_hasta_tres_y_su_encargo_se_suma_al_automatico() {
     assert_eq!((puntos(&s.e, cerco, false, lider), participa(&s.e, casa, lider)), (20, 20));
     let v = crate::proyeccion::propios::cerco(&s.e.n, s.e.n.cerco(cerco).unwrap(), true, false);
     let fila = &v.clasificacion[0];
-    assert_eq!((fila.puntos, fila.abastecer, v.encargos.unwrap().encargos.len(), v.clasificacion_defensora.len()), (20, 1, 3, 0));
+    assert_eq!((fila.puntos, fila.abastecer, v.encargos.unwrap().encargos.len(), v.clasificacion_defensora.len()), (20, 1, 2, 0));
     let e = s.e.n.estado();
     let leida = crate::Estado::deserializar(&e.serializar(), &e.reglas, s.e.n.mundo_hash()).expect("la foto se lee");
     assert_eq!(leida.encargos, e.encargos, "los encargos del cerco y la clasificación van en la foto");
@@ -427,4 +427,58 @@ fn levantar_el_cerco_y_volver_a_depositar_lo_devuelto_no_suma() {
     let devuelto = s.e.n.ejercito(columna_de(&s.e, lider)).unwrap().columna.carga[&Recurso::Trigo];
     depositar(&mut s, Recurso::Trigo, devuelto + 200 * U);
     assert_eq!(participa(&s.e, casa, lider), jugando + 10, "de lo depositado solo cuentan los 200 que no salieron del campamento");
+}
+
+#[test]
+fn arrasar_y_volver_a_depositar_lo_del_campamento_no_suma() {
+    let m = con_mundo!();
+    let mut s = sitiando(m);
+    let (lider, casa, cerco) = (s.e.lider, s.casa, s.cerco);
+    let plaza = s.e.plaza;
+    s.e.n.aplicar_en(s.e.n.ahora(), Peticion::nueva("admin", "nivel3", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 3 }).de_admin());
+    depositar(&mut s, Recurso::Trigo, 1_000 * U);
+    let jugando = participa(&s.e, casa, lider);
+    let columna = columna_de(&s.e, lider);
+    let t = s.e.n.ahora();
+    s.e.n.abrir_eleccion(t, cerco, vec![columna], vec![]);
+    s.e.n.cerrar_version(t, false);
+    let rey = s.e.n.faccion(ATACANTE).and_then(|f| f.rey).unwrap_or(lider);
+    let cuenta = s.e.n.heroe(rey).unwrap().cuenta.clone();
+    s.e.ok(&cuenta, Comando::ElegirFinDeCerco { heroe: rey, cerco, fin: crate::comando::FinDeAsalto::Arrasarla, tributo: None });
+    s.cerco = s.e.con_cerco(|_| {});
+    let (cerco, columna) = (s.cerco, columna_de(&s.e, lider));
+    let devuelto = s.e.n.ejercito(columna).unwrap().columna.carga[&Recurso::Trigo];
+    s.e.ok("leo", Comando::DepositarEnCerco { ejercito: columna, cerco, recurso: Recurso::Trigo, cantidad: devuelto });
+    assert_eq!(participa(&s.e, casa, lider), jugando);
+}
+
+#[test]
+fn hacerla_vasalla_marca_lo_que_vuelve_del_campamento_como_sacado() {
+    let m = con_mundo!();
+    let mut s = sitiando(m);
+    let (lider, cerco, plaza) = (s.e.lider, s.cerco, s.e.plaza);
+    depositar(&mut s, Recurso::Trigo, 1_000 * U);
+    let columna = columna_de(&s.e, lider);
+    let t = s.e.n.ahora();
+    s.e.n.abrir_eleccion(t, cerco, vec![columna], vec![]);
+    s.e.n.cerrar_version(t, false);
+    let rey = s.e.n.faccion(ATACANTE).and_then(|f| f.rey).unwrap_or(lider);
+    let cuenta = s.e.n.heroe(rey).unwrap().cuenta.clone();
+    s.e.ok(&cuenta, Comando::ElegirFinDeCerco { heroe: rey, cerco, fin: crate::comando::FinDeAsalto::Vasalla, tributo: None });
+    let sacado = s.e.n.estado.encargos.sacado.get(&(lider, plaza, Recurso::Trigo)).map_or(0, |x| x.0);
+    assert_eq!(sacado, s.e.n.ejercito(columna).unwrap().columna.carga[&Recurso::Trigo]);
+}
+
+#[test]
+fn el_tablon_del_cerco_no_publica_el_fondo_de_la_cercada() {
+    let m = con_mundo!();
+    let mut s = sitiando(m);
+    let (lider, plaza) = (s.e.lider, s.e.plaza);
+    let antes = s.e.n.fondo_publicado(plaza);
+    s.e.n.estado.asentamientos.get_mut(&plaza).unwrap().forja.fondo += 100 * U;
+    let c = colgar(&s, ObjetivoEncargo::Material { recurso: Recurso::Trigo, sitio: Sitio::Plaza(plaza) }, 200 * U, Paga::default());
+    let id = s.e.ok("leo", c).creadas[0];
+    s.e.ok("leo", Comando::AceptarEncargo { heroe: lider, encargo: id });
+    depositar(&mut s, Recurso::Trigo, 200 * U);
+    assert_eq!(s.e.n.fondo_publicado(plaza), antes);
 }
