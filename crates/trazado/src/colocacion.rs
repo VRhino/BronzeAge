@@ -17,7 +17,7 @@ pub(crate) struct Cand {
 }
 
 impl Cand {
-    fn colocacion(&self) -> Colocacion {
+    pub(crate) fn colocacion(&self) -> Colocacion {
         Colocacion { rect: self.rect, rotado: self.rotado }
     }
 }
@@ -43,7 +43,7 @@ impl Ciudad {
         }
     }
 
-    fn orientaciones(p: &Pedido) -> Vec<(Huella, bool)> {
+    pub(crate) fn orientaciones(p: &Pedido) -> Vec<(Huella, bool)> {
         let mut v = vec![(p.huella, false)];
         if p.permitir_rotacion && !p.huella.es_cuadrada() {
             v.push((p.huella.girada(), true));
@@ -51,27 +51,22 @@ impl Ciudad {
         v
     }
 
-    pub fn sitios_para(&self, p: &Pedido) -> Vec<Colocacion> {
-        if self.centro().is_none() {
-            return Vec::new();
-        }
-        match (p.rol, p.categoria) {
-            (Rol::Centro, _) => Vec::new(),
-            (Rol::AnclaPrimaria | Rol::AnclaSaturacion, _) => self.crear_ancla_nueva(p).0.into_iter().collect(),
-            (_, Categoria::Afueras) => self.sitios_afueras(p),
-            (_, Categoria::Generico) => self.sitios_genericos(p),
-            (_, _) => self.sitios_satelite(p),
+    fn sitios_para(&self, p: &Pedido) -> Vec<Colocacion> {
+        match p.categoria {
+            _ if self.centro().is_none() => Vec::new(),
+            Categoria::Afueras => self.sitios_afueras(p),
+            _ => self.sitios_genericos(p),
         }
     }
 
-    pub fn siguiente_sitio(&self, p: &Pedido) -> Option<Colocacion> {
+    pub(crate) fn siguiente_sitio(&self, p: &Pedido) -> Option<Colocacion> {
         let cap = self.cap_de(p.categoria);
         self.sitios_para(p).into_iter().find(|s| self.suelo.tiene_frente(&s.rect) || self.suelo.corredor(&s.rect, cap).is_some())
     }
 
     fn coste_desde_la_red(&self, r: &Rect, campo: &[u16]) -> Option<u16> {
         let mut mejor: Option<u16> = None;
-        for c in r.adyacentes() {
+        for c in r.fachadas() {
             let i = idx(c)?;
             if self.suelo.red[i] != 0 {
                 return Some(0);
@@ -145,12 +140,6 @@ impl Ciudad {
         cands.iter().map(Cand::colocacion).collect()
     }
 
-    pub(crate) fn anclas_activas(&self, cat: Categoria) -> Vec<&Pieza> {
-        let mut v: Vec<&Pieza> = self.piezas().iter().filter(|a| a.rol.es_ancla() && a.categoria == cat && !a.ancla_llena).collect();
-        v.sort_by_key(|a| (a.rect.dist2_centro_al_origen(), a.id));
-        v
-    }
-
     pub(crate) fn mapa_de_afines(&self, p: &Pedido) -> Vec<bool> {
         let mut m = vec![false; crate::ciudad::CELDAS];
         for a in self.piezas().iter().filter(|a| !a.rol.es_ancla() && (a.tipo == p.tipo || a.categoria == p.categoria)) {
@@ -163,23 +152,8 @@ impl Ciudad {
         m
     }
 
-    fn sitios_satelite(&self, p: &Pedido) -> Vec<Colocacion> {
-        let campo = self.suelo.campo(self.params().cap_corredor_urbano);
-        let afines = self.mapa_de_afines(p);
-        for a in self.anclas_activas(p.categoria) {
-            let mut cands = self.atraccion_dura(&a.rect, p, &afines, &campo);
-            if !cands.is_empty() {
-                self.preferir_intramuros(&mut cands);
-                return cands.iter().map(Cand::colocacion).collect();
-            }
-        }
-        Vec::new()
-    }
-
-    pub(crate) fn atraccion_dura(&self, ancla: &Rect, p: &Pedido, afines: &[bool], campo: &[u16]) -> Vec<Cand> {
-        let prm = self.params();
-        let rca = ancla.ensanchado(prm.ancho_calle);
-        let fondo = prm.fondo_manzana;
+    pub(crate) fn atraccion_dura(&self, ancla: &Rect, p: &Pedido, afines: &[bool], campo: &[u16], fondo: i32) -> Vec<Cand> {
+        let rca = ancla.ensanchado(self.params().ancho_calle);
         let margen = (fondo + ancla.ancho.max(ancla.alto) + p.huella.ancho.max(p.huella.alto)) as i64 * CELDA_MIL;
         let ca = ancla.centro();
         let en_circulo = |r: &Rect| {
@@ -296,11 +270,12 @@ mod pruebas {
             centro: tp(1, 4, 4),
             vivienda: tp(2, 1, 1),
             granja: tp(3, 2, 2),
+            agua: None,
         });
         let granja = c.piezas().iter().find(|p| p.categoria == Categoria::Afueras).map(|p| p.id).expect("la fundación pone la granja");
         for (k, (cat, h)) in [(Categoria::Afueras, (2, 2)), (Categoria::Residencial, (1, 1)), (Categoria::Afueras, (4, 3)), (Categoria::Generico, (2, 1))].into_iter().cycle().take(24).enumerate() {
             let ped = Pedido { id: 100 + k as u32, tipo: 9, categoria: cat, rol: Rol::Normal, huella: Huella::new(h.0, h.1), permitir_rotacion: cat != Categoria::Afueras || h != (2, 2), perfil: Perfil::Nucleos, radio_ul: 60 };
-            c.colocar_siguiente(&ped);
+            c.construir(&ped, 0, &[]);
         }
         (c, granja)
     }
@@ -330,11 +305,12 @@ mod pruebas {
                 centro: tp(1, 4, 4),
                 vivienda: tp(2, 1, 1),
                 granja: tp(3, 2, 2),
+                agua: None,
             });
             let granja = c.piezas().iter().find(|p| p.categoria == Categoria::Afueras).map(|p| p.id).expect("la fundación pone la granja");
             for (k, (cat, h)) in [(Categoria::Afueras, (2, 2)), (Categoria::Residencial, (1, 1)), (Categoria::Afueras, (4, 3)), (Categoria::Generico, (2, 1))].into_iter().cycle().take(24).enumerate() {
                 let ped = Pedido { id: 100 + k as u32, tipo: 9, categoria: cat, rol: Rol::Normal, huella: Huella::new(h.0, h.1), permitir_rotacion: cat != Categoria::Afueras || h != (2, 2), perfil: Perfil::Nucleos, radio_ul: 60 };
-                c.colocar_siguiente(&ped);
+                c.construir(&ped, 0, &[]);
             }
             for h in [(2, 3), (4, 3), (6, 6), (9, 9)] {
                 let (nueva, radio) = (Huella::new(h.0, h.1), 60);

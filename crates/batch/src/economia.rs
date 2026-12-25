@@ -117,7 +117,7 @@ pub struct SitiosVilla<'a> {
 }
 
 impl Sitios for SitiosVilla<'_> {
-    fn proponer(&mut self, tipo: Tipo, u: &Urbano, ids: &mut u32, anclas: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+    fn proponer(&mut self, tipo: Tipo, u: &Urbano) -> Option<Option<Fuente>> {
         let reclamos = &*self.reclamos;
         let propuesta = self.mapa.proponer(
             tipo,
@@ -132,9 +132,7 @@ impl Sitios for SitiosVilla<'_> {
             }
             return None;
         };
-        let (cabe, nuevas) = self.urbe.proponer(self.urbanismo, tipo, u, ids);
-        anclas.extend(nuevas);
-        if cabe {
+        if self.urbe.cabe(self.urbanismo, tipo, u) {
             Some(fuente)
         } else {
             *self.ciudad.denegadas.entry(tipo).or_default() += 1;
@@ -185,7 +183,7 @@ mod pruebas {
     use super::*;
     use base::MS_POR_MINUTO;
 
-    const U: Urbano = Urbano { nivel: 1, nivel_operativo: 1, completados: 0, perfil: None, siguiente_id: 0 };
+    const U: Urbano = Urbano { nivel: 1, nivel_operativo: 1, completados: 0, perfil: None };
 
     fn nodo(x: i64, tipo: Tipo) -> NodoMapa {
         NodoMapa { pos: Punto::new(x * 1000, 0), tipo, inicial: 100_000 }
@@ -210,7 +208,7 @@ mod pruebas {
     impl Plaza {
         fn nueva() -> Self {
             let re = nucleo::ReglasEconomia::default();
-            let urbe = Urbe::fundar(&re, 1, 0);
+            let urbe = Urbe::fundar(&re, 1, 0, None);
             Self { re, urbe, ciudad: SinSitioCiudad::default() }
         }
     }
@@ -247,8 +245,8 @@ mod pruebas {
         let m = mapa();
         let (mut rec, mut propias, mut ss, mut plaza) = (Reclamos::nuevo(&m), BTreeSet::new(), SinSitio::default(), Plaza::nueva());
         let mut s = sitios(&m, &mut rec, 0, 10_000, &mut propias, &mut ss, &mut plaza);
-        assert_eq!(s.proponer(Tipo::CentroUrbano, &U, &mut 100, &mut vec![]), None);
-        assert_eq!(s.proponer(Tipo::CentroUrbano, &U, &mut 100, &mut vec![]), None);
+        assert_eq!(s.proponer(Tipo::CentroUrbano, &U), None);
+        assert_eq!(s.proponer(Tipo::CentroUrbano, &U), None);
         assert_eq!(plaza.ciudad.denegadas.get(&Tipo::CentroUrbano), Some(&2));
         assert_eq!((ss.total, plaza.ciudad.denegadas.len()), ([0; 2], 1), "no se confunde con la falta de yacimiento");
     }
@@ -259,13 +257,13 @@ mod pruebas {
         let (mut rec, mut propias, mut ss, mut plaza) = (Reclamos::nuevo(&m), BTreeSet::new(), SinSitio::default(), Plaza::nueva());
         let mut s = sitios(&m, &mut rec, 0, 10_000, &mut propias, &mut ss, &mut plaza);
         for id in [100, 102] {
-            let Some(Some(Fuente::Parcela(p))) = s.proponer(Tipo::Lenera, &U, &mut 200, &mut vec![]) else { panic!("hay parcela") };
+            let Some(Some(Fuente::Parcela(p))) = s.proponer(Tipo::Lenera, &U) else { panic!("hay parcela") };
             s.tomar(id, Tipo::Lenera, Some(Fuente::Parcela(p)), &U, &mut 201);
         }
-        assert_eq!(s.proponer(Tipo::Lenera, &U, &mut 200, &mut vec![]), None, "no quedan parcelas libres en la zona");
-        assert_eq!(s.proponer(Tipo::Cantera, &U, &mut 100, &mut vec![]), None);
-        assert_eq!(s.proponer(Tipo::MinaEstano, &U, &mut 100, &mut vec![]), None);
-        assert_eq!(s.proponer(Tipo::Vivienda, &U, &mut 100, &mut vec![]), Some(None), "en una ciudad recién fundada cabe una Vivienda");
+        assert_eq!(s.proponer(Tipo::Lenera, &U), None, "no quedan parcelas libres en la zona");
+        assert_eq!(s.proponer(Tipo::Cantera, &U), None);
+        assert_eq!(s.proponer(Tipo::MinaEstano, &U), None);
+        assert_eq!(s.proponer(Tipo::Vivienda, &U), Some(None), "en una ciudad recién fundada cabe una Vivienda");
         assert_eq!((ss.sin_ninguno[0], ss.total[0], ss.tiene[0]), (0, 1, true));
         assert_eq!(rec.parcela.iter().flatten().count(), 2);
     }

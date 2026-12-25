@@ -24,6 +24,8 @@ Los tipos, recursos y estados enumerados van por su índice en el enum (`Tipo as
 
 ## 2. La foto entera (`Estado::serializar`)
 
+> **`BAN99` (2026-12-24, trazado de ciudades nuevo).** Partida nueva. Cambia respecto a `BAN98` la ciudad de cada plaza (§3.2: parámetros, frente de cada pieza, agua del sitio y puente) y, en la plaza congelada de una batalla, el frente de cada edificio (§3.6).
+>
 > **`BAN98` (2026-12-24, rediseño del 23-12 y fronteras).** Un solo número nuevo por toda la tanda: partida nueva. Cambia respecto a `BAN97`: desaparecen los acuerdos de trueque, las políticas activas y las misiones recurrentes y su tablón; entran las decisiones de ciudad, el primer trato del día por pareja, el tablón de encargos (§3.14), los plazos de abandono (§3.17), la actividad de participación (§3.13), las ciudades activas por Era (§3.9), la rama y los capítulos saltados del tutorial (§3.12), `reclutas`, `admisión` y `busca` de cada Facción (§3.8), `fuera_desde` y la medalla del héroe (§3.4), `arrasado` de recintos y edificios, el fin del saqueo de un pueblo, la tregua de cobro y el nivel récord de la plaza (§3.2), la reconquista y el arrasamiento del cerco, y el contorno recordado de una plaza en la memoria (§3.7).
 
 ```
@@ -52,7 +54,7 @@ siguiente_secuencia u64 · eventos{n u64 · n × evento}      la cola
 vistos{n u64 · n × (actor texto · peticiones{n u64 · n × recordada})}
 ```
 
-**Cabecera** (la misma en la foto y en la entrada inicial del registro): `"BAN"` y el número del formato como cinco bytes ASCII (`BAN98`) · `hash del mundo texto` · reglas `{viveres_bajos_pct u32 · limite_idempotencia u64 · batallas_en_unity bool · territorio{radio_inicial i64 · techos{n u32 · n × i64} · crecimiento_por_edificio i64 · separacion_plazas i64 · exclusion_campamento i64 · distancia_nodo i64} · huella de las reglas de economía texto}` · `semilla u64 · id_partida texto · hash_relieve texto`. La entrada inicial añade después `instante inicial i64`. Una foto de otro mundo, de otras reglas (huella, batallas en Unity incluida) o de otro formato se rechaza.
+**Cabecera** (la misma en la foto y en la entrada inicial del registro): `"BAN"` y el número del formato como cinco bytes ASCII (`BAN99`) · `hash del mundo texto` · reglas `{viveres_bajos_pct u32 · limite_idempotencia u64 · batallas_en_unity bool · territorio{radio_inicial i64 · techos{n u32 · n × i64} · crecimiento_por_edificio i64 · separacion_plazas i64 · exclusion_campamento i64 · distancia_nodo i64} · huella de las reglas de economía texto}` · `semilla u64 · id_partida texto · hash_relieve texto`. La entrada inicial añade después `instante inicial i64`. Una foto de otro mundo, de otras reglas (huella, batallas en Unity incluida) o de otro formato se rechaza.
 
 **Asentamiento** (en el orden de su id): `id u64 · facción u32 · posición punto · fundado_en i64 · radio i64 · parcelas{n u32 · n × u32} · versión u64 · economía (§3.2) · ciudad (§3.2) · protegida_hasta, conquistada_hasta, ocupada_hasta: 3 × opt_i64 · puerta{cerrada_a opt_u64 (máscara de grupos) · vetados{n u64 · n × u64}} · cargos: un opt_u64 por cada cargo de `politica::CARGOS`, en su orden · nombre texto · capital_de opt_u64 · de_la_faccion_desde i64 · resto_tributo i64 · permite_reabastecer_aliados bool · almacen_cerrado_a_ciudadanos bool · reclutamiento_cerrado_a_ciudadanos bool · fundadores{n u64 · n × u64} · forja{aliados, neutrales, enemigos: 3 × (abierta bool, recargo_pct u32) · fondo i64} · estilo{era u8, grado u8}`.
 
@@ -138,14 +140,17 @@ La **ciudad** de la plaza (`codec_ciudad`) guarda lo único persistente; el suel
 ```
 layout_version u32 · semilla u64
 parámetros{largo_fila_min i32, largo_fila_max i32, radio_afueras_min_ul i32, ancho_banda_afueras_ul i32,
-           separacion_minima_anclas i32, separacion_seguridad_anclas i32, ancho_calle i32,
-           cap_corredor_urbano u16, cap_corredor_afueras u16, fondo_manzana i32, nivel_gate_anclas u8,
+           separacion_minima_anclas i32, separacion_seguridad_anclas i32, porcentaje_libre_del_nucleo i32,
+           hileras_maximas i32, reserva_del_mercado i32, largo_calle_mayor i32, largo_maximo_de_puente u32,
+           explanada_de_puerta i32, ancho_calle i32,
+           cap_corredor_urbano u16, cap_corredor_afueras u16, fondo_manzana i32,
            radio_inicial_ul i32, crecimiento_por_edificio_ul i32, maximo_por_nivel_ul 5 × i32,
            viviendas_iniciales u32}
 piezas{n u64 · n × pieza}   (en su orden de construcción)
+agua: bool y, si la hay, {mar bool · puente_hecho bool · celdas bytes}   (un bit por celda de la ventana de 193 × 193, por filas)
 ```
 
-Una pieza: `id u32 · tipo u16 · categoría u8 · rol u8 · rect{col i32, row i32, ancho i32, alto i32} · rotado bool · ancla_llena bool · semilla_saturada bool`. Categoría: Afueras 0, Genérico 1, Residencial 2, Industria 3, Militar 4, Mercado 5. Rol: Normal 0, Centro 1, Ancla primaria 2, Ancla de saturación 3.
+Una pieza: `id u32 · tipo u16 · categoría u8 · rol u8 · rect{col i32, row i32, ancho i32, alto i32} · rotado bool · frente u8`. Frente: norte 0, este 1, sur 2, oeste 3. Categoría: Afueras 0, Genérico 1, Residencial 2, Industria 3, Militar 4, Mercado 5, Cívico 6. Rol: Normal 0, Centro 1, Ancla primaria 2, Ancla de saturación 3.
 
 Una foto con otra `LAYOUT_VERSION` se **rechaza** (las huellas y la red se derivan de la geometría y se reinterpretarían en silencio), y también unos parámetros con los que la geometría dividiría por cero o no avanzaría (`largo_fila_min < 1`, `largo_fila_max < largo_fila_min`…): una foto así está corrupta.
 
@@ -278,7 +283,7 @@ batallas{n u64 · n × batalla}
 
 - **Batalla**: `id u64 · estado u8 (0 convocando, 1 asignada, 2 en curso, 3 aplicada, 4 cancelada, 5 fallida) · iniciada_por u64 · punto · ticket · incorporaciones{n u64 · n × (secuencia u32, lado u8, participante)} · salidas{n u64 · n × (héroe u64, motivo u8, derrotado bool, en i64)} · bloqueo · expira_en i64 · convocatoria_hasta opt_i64 · iniciada_en opt_i64 · aplicada_en opt_i64 · cerrada_en opt_i64 · asignación opt{bool · asignación} · asignada_en i64 · resultado opt{bool · resultado} · procedencias 2 × opt{bool · punto}` (de dónde llegaban el atacante y el defensor, para el recorte del lugar). Lado: 0 atacante, 1 defensor.
 - **Ticket**: `revisión u32 · contexto · duración_máxima i64 · atacante bando · defensor bando · plaza opt{bool · plaza}`.
-- **Plaza congelada** (un asedio, un levantamiento o una retoma): `layout_version u32 · unidades_por_celda u32 · edificios{n u64 · n × (id u32, tipo texto, centro punto, ancho u32, alto u32, nivel_interno u8, estado u8: 0 en cola, 1 en construcción, 2 activo, dañado bool, receta: bool y, si la hay, texto; buey bool, mejorando bool)} · recintos{n u64 · n × (id u32, nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)}, brechas{n u64 · n × (desde u32, celdas u32)})} · radio_ul i32 · calles y caminos{n u64 · n × (x i32, y i32, ancho i32, alto i32)} · nivel u32 · era u8 · grado u8 · ascenso: bool y, si lo hay, (nivel_objetivo u32, avance u32) · por_levantar{celdas}`.
+- **Plaza congelada** (un asedio, un levantamiento o una retoma): `layout_version u32 · unidades_por_celda u32 · edificios{n u64 · n × (id u32, tipo texto, centro punto, ancho u32, alto u32, nivel_interno u8, estado u8: 0 en cola, 1 en construcción, 2 activo, dañado bool, receta: bool y, si la hay, texto; buey bool, mejorando bool, frente u8)} · recintos{n u64 · n × (id u32, nivel u8, celdas{n u64 · n × (col i32, fila i32, clase u8)}, brechas{n u64 · n × (desde u32, celdas u32)})} · radio_ul i32 · calles y caminos{n u64 · n × (x i32, y i32, ancho i32, alto i32)} · nivel u32 · era u8 · grado u8 · ascenso: bool y, si lo hay, (nivel_objetivo u32, avance u32) · por_levantar{celdas}`.
 - **Contexto**: `tag u8` y, según él:
   - 0 asedio: `plaza u32`.
   - 1 campo abierto: `punto, solitarios bool`.

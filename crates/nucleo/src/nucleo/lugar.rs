@@ -10,12 +10,14 @@ type Cercano = (f64, (f64, f64), i64, (f64, f64));
 const ESCALA_CAMPO: i64 = 75;
 const LADO_PEQUENA: i64 = 600;
 const LADO_GRANDE: i64 = 1000;
+const LADO_DE_PLAZA_4: i64 = 1200;
+const LADO_DE_PLAZA_5: i64 = 1300;
 const ANILLO: i64 = 700;
 const HEROES_GRANDE: usize = 6;
 const CARROS_GRANDE: usize = 5;
 const DISTANCIA_PROCEDENCIA: i64 = 2_000;
 const APARTAR_DEL_RIO: i64 = 40 * MILESIMAS / ESCALA_CAMPO;
-const MEDIO_ANCHO_SIN_DATO: i64 = 750;
+pub(super) const MEDIO_ANCHO_SIN_DATO: i64 = 750;
 const MILESIMAS: i64 = 1_000;
 
 fn metros_a_milesimas(m: i64) -> i64 {
@@ -42,13 +44,13 @@ fn distancia(a: Punto, b: Punto) -> f64 {
     ((a.x - b.x) as f64).hypot((a.y - b.y) as f64)
 }
 
-struct Muestras<'a> {
+pub(super) struct Muestras<'a> {
     relieve: &'a RelieveFino,
     teselas: HashMap<(i64, i64), TeselaFina>,
 }
 
 impl<'a> Muestras<'a> {
-    fn de(relieve: &'a RelieveFino) -> Self {
+    pub(super) fn de(relieve: &'a RelieveFino) -> Self {
         Self { relieve, teselas: HashMap::new() }
     }
 
@@ -59,7 +61,7 @@ impl<'a> Muestras<'a> {
         (tesela.altura(k), tesela.agua(k))
     }
 
-    fn agua_en(&mut self, x: i64, y: i64) -> bool {
+    pub(super) fn agua_en(&mut self, x: i64, y: i64) -> bool {
         let p = self.relieve.paso();
         self.vertice((x + p / 2).div_euclid(p), (y + p / 2).div_euclid(p)).1
     }
@@ -198,6 +200,16 @@ fn apartar_una_vez(rios: &[pb::Rio], punto: Punto, mut centro: Punto, lado: i64)
 }
 
 impl Nucleo {
+    fn lado_jugable(b: &Batalla) -> i64 {
+        match &b.ticket.plaza {
+            Some(p) if p.nivel >= 5 => LADO_DE_PLAZA_5,
+            Some(p) if p.nivel == 4 => LADO_DE_PLAZA_4,
+            Some(_) => LADO_GRANDE,
+            None if Self::batalla_grande(b) => LADO_GRANDE,
+            None => LADO_PEQUENA,
+        }
+    }
+
     fn batalla_grande(b: &Batalla) -> bool {
         let carros: usize = match &b.ticket.contexto {
             Contexto::Caravana { caravanas, .. } | Contexto::SaqueoCaravana { caravanas, .. } => caravanas.iter().map(|k| k.carros).sum(),
@@ -214,7 +226,7 @@ impl Nucleo {
         }
         let mundo = self.geografia.as_ref()?.mundo();
         let relieve = mundo.relieve()?;
-        let lado_jugable = if en_plaza || Self::batalla_grande(b) { LADO_GRANDE } else { LADO_PEQUENA };
+        let lado_jugable = Self::lado_jugable(b);
         let (lado_mundo, lado) = (metros_a_milesimas(lado_jugable), metros_a_milesimas(lado_jugable + 2 * ANILLO));
         let mut muestras = Muestras::de(relieve);
         let centro = if en_plaza {
@@ -338,18 +350,18 @@ mod pruebas {
     }
 
     #[test]
-    fn el_recorte_de_una_plaza_es_el_grande_y_no_se_mueve_aunque_caiga_en_el_agua() {
+    fn el_recorte_de_una_plaza_crece_con_su_nivel_y_no_se_mueve_aunque_caiga_en_el_agua() {
         let Some(n) = nucleo_del_mundo_real() else {
             eprintln!("sin artefacto de mundo real: se omite");
             return;
         };
         let vado = de_pb(n.geografia.as_ref().unwrap().mundo().rios().iter().flat_map(|r| r.vados.iter()).next().expect("un vado"));
         let en_el_mar = Punto::new(0, 0);
-        for punto in [vado, en_el_mar] {
+        for (punto, nivel, lado) in [(vado, 1, 1000), (en_el_mar, 3, 1000), (vado, 4, 1200), (en_el_mar, 5, 1300)] {
             let mut b = batalla(&n, punto, 1);
-            b.ticket.plaza = Some(Default::default());
+            b.ticket.plaza = Some(combate::ciclo::PlazaCongelada { nivel, ..Default::default() });
             let (centro, r) = n.lugar_de_batalla(&b).expect("con relieve hay recorte");
-            assert_eq!((centro, r.lado as i64), (punto, metros_a_milesimas(LADO_GRANDE + 2 * ANILLO)));
+            assert_eq!((centro, r.lado as i64), (punto, metros_a_milesimas(lado + 2 * ANILLO)));
         }
     }
 

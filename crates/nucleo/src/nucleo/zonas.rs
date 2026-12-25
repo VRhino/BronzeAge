@@ -44,7 +44,7 @@ pub(crate) struct Geografia {
     mundo: Arc<Mundo>,
     pub(super) mapa: Arc<Mapa>,
     pub(super) alijos: super::alijos::AlijosDelMundo,
-    cauces: super::rios::Cauces,
+    pub(super) cauces: super::rios::Cauces,
     pub(super) friccion: Arc<Friccion>,
 }
 
@@ -211,7 +211,7 @@ impl Nucleo {
         let terreno = match geo.terreno(p) {
             Terreno::Firme if geo.mundo.pendiente_en(p.x, p.y).is_some_and(|q| q > pendiente) => Terreno::Empinado,
             Terreno::Firme if geo.mundo.densidad_bosque_en(p.x, p.y).is_some_and(|d| d as Mil * 1000 >= maxima * 255) => Terreno::BosqueDenso,
-            Terreno::Firme if geo.junto_al_rio(p, datos.orilla.plaza, &datos.orilla) => Terreno::JuntoAlRio,
+            Terreno::Firme if geo.agua_a_menos_de(p, datos.orilla.plaza) => Terreno::JuntoAlRio,
             t => t,
         };
         let junto = r.nucleo_ciudad + r.sitio;
@@ -458,7 +458,8 @@ impl Nucleo {
         self.estado.siguiente_id += 1;
         let eco = &self.estado.reglas.economia.datos;
         let economia = asentamiento::asentamiento::Asentamiento::fundar(eco, t, &eco.materiales_iniciales, eco.viviendas_iniciales);
-        let urbe = crate::urbanismo::Urbe::fundar(&self.estado.reglas.economia, self.semilla, id);
+        let agua = self.geografia.as_ref().and_then(|g| g.agua_del_sitio(punto));
+        let urbe = crate::urbanismo::Urbe::fundar(&self.estado.reglas.economia, self.semilla, id, agua);
         let nombre = self.nombre_de_ciudad_libre(id);
         self.estado.asentamientos.insert(id, Asentamiento { id, faccion, posicion: punto, fundado_en: t, radio, parcelas: BTreeSet::new(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: nombre.clone(), capital_de: None, de_la_faccion_desde: t, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores, forja: Forja::de_partida(&self.estado.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
         self.situar_plaza(id, punto, faccion);

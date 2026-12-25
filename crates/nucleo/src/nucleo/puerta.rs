@@ -38,7 +38,7 @@ impl Nucleo {
     }
 
     pub(crate) fn a_la_puerta(&self, centro: Punto, radio: Mil, pos: Punto) -> bool {
-        pos.dist(centro) <= radio + self.radio_puerta()
+        pos.dist(centro) <= radio + self.radio_puerta() && !self.otra_orilla(centro)(pos)
     }
 
     pub(crate) fn a_la_puerta_de(&self, lugar: Lugar, pos: Punto) -> bool {
@@ -82,9 +82,11 @@ impl Nucleo {
 
     pub(crate) fn cortar_en_el_contorno(&self, camino: rutas::Camino, destino: Punto) -> rutas::Camino {
         let Some((c, r)) = self.huella_que_contiene(destino) else { return camino };
+        let otra = self.otra_orilla(c);
+        let desde = camino.puntos.iter().rposition(|&p| otra(p)).map_or(0, |k| k + 1);
         let se_pisa = |k: &rutas::Camino| self.geografia.as_ref().is_none_or(|g| k.puntos.last().is_some_and(|&p| g.transitable(p)));
-        let en_la_puerta = (r..=r + self.radio_puerta()).step_by(50).map(|r| camino.clone().hasta_el_contorno(c, r)).find(se_pisa);
-        en_la_puerta.unwrap_or_else(|| camino.hasta_el_contorno(c, r))
+        let en_la_puerta = (r..=r + self.radio_puerta()).step_by(50).map(|r| camino.clone().hasta_el_contorno_desde(desde, c, r)).find(se_pisa);
+        en_la_puerta.unwrap_or_else(|| camino.hasta_el_contorno_desde(desde, c, r))
     }
 
     pub(crate) fn salida_de(&self, lugar: Lugar) -> Option<Punto> {
@@ -93,29 +95,36 @@ impl Nucleo {
 
     pub(crate) fn salida_en(&self, c: Punto, r: Mil) -> Punto {
         let en = |&(dx, dy): &(i64, i64)| Punto::new(c.x + dx * r / 1000, c.y + dy * r / 1000);
-        DIRECCIONES.iter().map(en).find(|&p| self.geografia.as_ref().is_none_or(|g| g.transitable(p))).unwrap_or_else(|| en(&DIRECCIONES[0]))
+        let otra = self.otra_orilla(c);
+        DIRECCIONES.iter().map(en).find(|&p| self.geografia.as_ref().is_none_or(|g| g.transitable(p)) && !otra(p)).unwrap_or_else(|| en(&DIRECCIONES[0]))
     }
 
     pub fn al_borde(&self, centro: Punto) -> Punto {
         self.salida_en(centro, self.radio_en(centro))
     }
 
-    pub(crate) fn opciones_de_columna(&self) -> rutas::Opciones {
+    pub(crate) fn opciones_de_columna(&self, faccion: Option<u32>, origen: Punto, destino: Punto) -> rutas::Opciones {
         let factor = self.estado.reglas.economia.militar.movimiento.factor_paso_por_plaza;
         let discos = self.estado.asentamientos.values().map(|a| (a.posicion, self.radio_de_plaza(a))).filter(|&(_, r)| r > 0).collect();
         // shortcut: la atracción de los caminos se rehace en cada marcha, guardarla en la caché si la red crece y pesa.
         let camino = self.estado.reglas.economia.comercio.navegacion.factor_camino;
         let red = &self.estado.comercio.red;
         let atraccion = red.aristas().next().map(|_| std::sync::Arc::new(rutas::Atraccion { pesos: red.aristas().map(|&a| (a, 1)).collect(), por_peso: asentamiento::datos::UNO - camino, minimo: camino }));
-        rutas::Opciones { atraccion, estorbos: Some(std::sync::Arc::new(rutas::Estorbos { discos, factor })), ..rutas::Opciones::de_columna() }
+        rutas::Opciones { puentes: self.puentes_para(faccion, false, origen, destino), atraccion, estorbos: Some(std::sync::Arc::new(rutas::Estorbos { discos, factor })), ..rutas::Opciones::de_columna() }
     }
 
-    pub(crate) fn trazado_entre_contornos(tz: &Trazado, inicio: (Punto, Mil), fin: (Punto, Mil)) -> Trazado {
+    pub(crate) fn trazado_entre_contornos(&self, tz: &Trazado, inicio: (Punto, Mil), fin: (Punto, Mil)) -> Trazado {
         let espaciado = 1;
         let camino = rutas::Camino { puntos: tz.puntos.clone(), costes: tz.costes.clone(), nodos: Vec::new(), espaciado };
-        let hasta_fin = camino.hasta_el_contorno(fin.0, fin.1);
+        let ultimo_de_la_otra = |puntos: &[Punto], centro| {
+            let otra = self.otra_orilla(centro);
+            puntos.iter().rposition(|&p| otra(p)).map_or(0, |k| k + 1)
+        };
+        let k = ultimo_de_la_otra(&camino.puntos, fin.0);
+        let hasta_fin = camino.hasta_el_contorno_desde(k, fin.0, fin.1);
         let mut al_reves = rutas::Camino { puntos: hasta_fin.puntos.iter().rev().copied().collect(), costes: hasta_fin.costes.iter().rev().copied().collect(), nodos: Vec::new(), espaciado };
-        al_reves = al_reves.hasta_el_contorno(inicio.0, inicio.1);
+        let k = ultimo_de_la_otra(&al_reves.puntos, inicio.0);
+        al_reves = al_reves.hasta_el_contorno_desde(k, inicio.0, inicio.1);
         let (puntos, costes): (Vec<Punto>, Vec<i64>) = (al_reves.puntos.into_iter().rev().collect(), al_reves.costes.into_iter().rev().collect());
         if puntos.len() < 2 {
             return tz.clone();

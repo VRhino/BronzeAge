@@ -914,7 +914,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_muralla_y_sus_obras_pero_no_su_col
         .edificios
         .iter()
         .filter(|b| b.estado != estado(pb::EstadoEdificio::EdificioEnCola) || b.danado)
-        .map(|b| pb::Edificio { fuente_id: None, prioridad: None, pausado_por_almacen_lleno: false, semilla_saturada: false, ancla_llena: false, ..b.clone() })
+        .map(|b| pb::Edificio { fuente_id: None, prioridad: None, pausado_por_almacen_lleno: false, ..b.clone() })
         .collect();
     assert_eq!(a.edificios, visibles);
     assert!(!interior.recintos.is_empty());

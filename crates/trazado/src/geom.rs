@@ -1,4 +1,5 @@
 use base::{isqrt, Punto};
+use std::cmp::Ordering;
 
 pub const CELDA_UL: i32 = 3;
 pub const CELDA_MIL: i64 = CELDA_UL as i64 * 1000;
@@ -12,6 +13,30 @@ pub struct Celda {
 impl Celda {
     pub const fn new(col: i32, row: i32) -> Self {
         Self { col, row }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Lado {
+    Norte,
+    Este,
+    Sur,
+    Oeste,
+}
+
+impl Lado {
+    pub const TODOS: [Lado; 4] = [Lado::Norte, Lado::Este, Lado::Sur, Lado::Oeste];
+
+    pub const fn hacia(self) -> (i32, i32) {
+        match self {
+            Lado::Norte => (0, -1),
+            Lado::Este => (1, 0),
+            Lado::Sur => (0, 1),
+            Lado::Oeste => (-1, 0),
+        }
+    }
+    pub(crate) const fn girado(self, cuartos: usize) -> Lado {
+        Lado::TODOS[(self as usize + cuartos) % 4]
     }
 }
 
@@ -85,21 +110,24 @@ impl Rect {
         }
         v
     }
+    pub fn junto_a(&self, lado: Lado) -> impl Iterator<Item = Celda> {
+        let (dc, dr) = lado.hacia();
+        let (col, row) = (if dc > 0 { self.fin_col() } else { self.col + dc }, if dr > 0 { self.fin_row() } else { self.row + dr });
+        let (largo, paso) = if dc == 0 { (self.ancho, (1, 0)) } else { (self.alto, (0, 1)) };
+        (0..largo).map(move |k| Celda::new(col + paso.0 * k, row + paso.1 * k))
+    }
     pub fn adyacentes(&self) -> Vec<Celda> {
-        let mut v = Vec::with_capacity(2 * (self.ancho + self.alto) as usize);
-        for col in self.col..self.fin_col() {
-            v.push(Celda::new(col, self.row - 1));
+        Lado::TODOS.iter().flat_map(|&l| self.junto_a(l)).collect()
+    }
+    pub fn lados_largos(&self) -> &'static [Lado] {
+        match self.ancho.cmp(&self.alto) {
+            Ordering::Equal => &Lado::TODOS,
+            Ordering::Greater => &[Lado::Norte, Lado::Sur],
+            Ordering::Less => &[Lado::Este, Lado::Oeste],
         }
-        for row in self.row..self.fin_row() {
-            v.push(Celda::new(self.fin_col(), row));
-        }
-        for col in self.col..self.fin_col() {
-            v.push(Celda::new(col, self.fin_row()));
-        }
-        for row in self.row..self.fin_row() {
-            v.push(Celda::new(self.col - 1, row));
-        }
-        v
+    }
+    pub fn fachadas(&self) -> Vec<Celda> {
+        self.lados_largos().iter().flat_map(|&l| self.junto_a(l)).collect()
     }
     pub fn ensanchado(&self, n: i32) -> Rect {
         Rect { col: self.col - n, row: self.row - n, ancho: self.ancho + 2 * n, alto: self.alto + 2 * n }

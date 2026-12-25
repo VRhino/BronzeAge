@@ -175,8 +175,8 @@ impl Nucleo {
         if destino == origen {
             return Seguimiento::Quieto;
         }
+        let opciones = self.opciones_de_columna(e.columna.faccion, origen, destino);
         self.metricas.rutas_calculadas += 1;
-        let opciones = self.opciones_de_columna();
         match self.rutas.ruta_con(&mut self.escritorio, origen, destino, &opciones) {
             Some(c) if c.puntos.len() >= 2 => Seguimiento::Ruta(c),
             Some(_) => Seguimiento::Quieto,

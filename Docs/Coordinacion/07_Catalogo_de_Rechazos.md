@@ -43,7 +43,7 @@ Los motivos de un sitio que no vale para fundar no tienen constante propia: sale
 - `fundacion.no_transitable`: La celda no es transitable.
 - `fundacion.pendiente`: La pendiente es demasiada.
 - `fundacion.bosque_denso`: Bosque denso.
-- `fundacion.junto_al_rio`: Tan cerca del río que la ciudad quedaría dentro del cauce.
+- `fundacion.junto_al_rio`: A menos de unos 100 m del agua (río, lago o mar): el Centro Urbano y sus primeras casas la pisarían.
 - `fundacion.dentro_de_zona`: El punto es tierra de una Facción, o está demasiado cerca de algo construido por otra o de unas ruinas.
 - `fundacion.cerca_de_plaza`: A menos de `FUNDACION.separacionPlazas` de otra plaza.
 - `fundacion.cerca_de_campamento`: A menos de `MERCENARIOS.radioExclusionFundar` de un campamento de mercenarios.
@@ -318,11 +318,11 @@ Los motivos de un sitio que no vale para fundar no tienen constante propia: sale
 | `murallas.nivel_inexistente` | `MURALLAS_NIVEL_INEXISTENTE` | — |
 | `murallas.nivel_de_plaza` | `MURALLAS_NIVEL_DE_PLAZA` | La plaza no tiene el nivel operativo que pide el nivel de recinto (empalizada 2, piedra 3, adarve 4). |
 | `murallas.en_obra` | `MURALLAS_EN_OBRA` | Hay un recinto sin cerrar (en obra, o dañado por una conquista). |
-| `murallas.arrabal` | `MURALLAS_ARRABAL` | Ampliar exige 6 edificios fuera del recinto exterior. |
+| `murallas.arrabal` | `MURALLAS_ARRABAL` | Ampliar exige 6 edificios fuera de la muralla. |
 | `murallas.sin_centro_urbano` | `MURALLAS_SIN_CENTRO_URBANO` | — |
 | `murallas.no_se_puede_cerrar` | `MURALLAS_NO_SE_PUEDE_CERRAR` | — |
 | `murallas.fuera_de_la_ventana` | `MURALLAS_FUERA_DE_LA_VENTANA` | — |
-| `murallas.no_envuelve` | `MURALLAS_NO_ENVUELVE` | El anillo nuevo no envuelve estrictamente al anterior. |
+| `murallas.nivel_inferior` | `MURALLAS_NIVEL_INFERIOR` | La ampliación se pide con un nivel menor que el de la muralla que ya hay. |
 | `murallas.recinto_desconocido` | `MURALLAS_RECINTO_DESCONOCIDO` | — |
 | `murallas.incompleto` | `MURALLAS_INCOMPLETO` | Mejorar un recinto sin cerrar. |
 | `murallas.ya_mejorando` | `MURALLAS_YA_MEJORANDO` | — |

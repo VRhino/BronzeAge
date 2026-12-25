@@ -12,6 +12,7 @@ fn color(c: Categoria) -> &'static str {
         Categoria::Industria => "#9d8189",
         Categoria::Militar => "#bc4749",
         Categoria::Mercado => "#2a9d8f",
+        Categoria::Civico => "#e76f51",
     }
 }
 

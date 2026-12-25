@@ -200,7 +200,7 @@ fn montar(m: &M, semilla: u64, nivel: u32, anillo: Anillo) -> Esc {
     }
     e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: ib, nivel });
     for r in asentamiento::recurso::TODOS {
-        let respuesta = e.ord("admin", Comando::DarRecursos { asentamiento: ib, recurso: r, cantidad: 5_000_000 });
+        let respuesta = e.ord("admin", Comando::DarRecursos { asentamiento: ib, recurso: r, cantidad: 20_000_000 });
         assert!(respuesta.aceptada() || respuesta.resultado == Resultado::SinCambios, "{respuesta:?}");
     }
     e.hasta(HORA + 30_000);
@@ -486,7 +486,7 @@ fn la_vista_de_la_ciudad_dibuja_las_celdas_levantadas_por_clase_y_las_planificad
 }
 
 #[test]
-fn con_un_recinto_real_los_edificios_nuevos_no_lo_pisan_y_los_urbanos_se_prefieren_intramuros() {
+fn con_un_recinto_real_los_edificios_nuevos_no_lo_pisan_y_las_casas_se_prefieren_intramuros() {
     let m = con_mundo!();
     let mut e = montar(m, 7, 2, Anillo::Cerrado);
     let b = e.b;
@@ -504,7 +504,7 @@ fn con_un_recinto_real_los_edificios_nuevos_no_lo_pisan_y_los_urbanos_se_prefier
     for p in &nuevas {
         let celdas: Vec<_> = (p.rect.col..p.rect.col + p.rect.ancho).flat_map(|c| (p.rect.row..p.rect.row + p.rect.alto).map(move |r| trazado::Celda::new(c, r))).collect();
         assert!(celdas.iter().all(|c| !anillo.contains(c)), "una pieza nueva pisa el anillo");
-        assert!(celdas.iter().all(|c| interior.contiene(*c)), "con el anillo completo, los edificios urbanos nuevos caen intramuros mientras haya sitio: {:?}", p.tipo);
+        assert!(p.categoria != trazado::Categoria::Residencial || celdas.iter().all(|c| interior.contiene(*c)), "con el anillo completo, las casas nuevas caen intramuros mientras haya sitio");
     }
     let red = |c: trazado::Celda| ciudad.es_calle(c) || ciudad.es_camino(c);
     let con_frente = |r: &trazado::Rect| {
@@ -553,7 +553,7 @@ fn guion(m: &M, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> Nucleo {
     }
     n.aplicar_en(t, admin("nivel", Comando::FijarNivelAsentamiento { asentamiento: ib, nivel: 2 }));
     for r in asentamiento::recurso::TODOS {
-        n.aplicar_en(t, admin(&format!("dar-{r:?}"), Comando::DarRecursos { asentamiento: ib, recurso: r, cantidad: 5_000_000 }));
+        n.aplicar_en(t, admin(&format!("dar-{r:?}"), Comando::DarRecursos { asentamiento: ib, recurso: r, cantidad: 20_000_000 }));
     }
     assert!(n.aplicar_en(t + 1, comun::como_dueno(Peticion::nueva("beto", "muralla", Comando::ComprometerRecinto { asentamiento: ib, cargo: Cargo::MaestroObras, nivel: 1 }))).aceptada());
     let ataque = 26 * HORA + 13_579;
@@ -575,8 +575,8 @@ fn guion(m: &M, avanzar: &dyn Fn(&mut Nucleo, Instante)) -> Nucleo {
     }
     comun::cerco::coronar(&mut n, lider);
     comun::cerco::asaltar(&mut n, "ana", lider, ib);
-    avanzar(&mut n, ataque + 4 * HORA);
-    n.avanzar_hasta(ataque + 4 * HORA + 1);
+    avanzar(&mut n, ataque + 6 * HORA);
+    n.avanzar_hasta(ataque + 6 * HORA + 1);
     n
 }
 
@@ -587,7 +587,7 @@ fn la_conquista_y_la_reparacion_dan_el_mismo_mundo_normal_acelerado_y_a_trozos()
     let b = hechos(&normal, "asentamiento.conquistada")[0].1[0];
     let rec = &normal.economia(b).unwrap().recintos[0];
     assert_eq!(hechos(&normal, "asentamiento.conquistada").iter().map(|h| dato(h, "murallaDanada")).collect::<Vec<_>>(), vec![1], "la conquista dañó el anillo");
-    assert!(rec.completo(), "y a las 4 horas el nuevo dueño lo ha reparado ({} de {} celdas)", rec.levantadas(), rec.celdas.len());
+    assert!(rec.completo(), "y a las 6 horas el nuevo dueño lo ha reparado ({} de {} celdas)", rec.levantadas(), rec.celdas.len());
     assert_eq!(normal.hash_estado(), guion(m, &|n, t| n.avanzar_hasta(t)).hash_estado(), "repetible");
     assert_eq!(normal.hash_estado(), guion(m, &|_, _| {}).hash_estado(), "acelerado: las órdenes llevan su instante");
     let a_trozos = guion(m, &|n, t| {

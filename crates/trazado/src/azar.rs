@@ -23,6 +23,10 @@ pub fn sorteo(semilla: u64, sal: &str, ctx: &[i64], n: u64) -> u64 {
     por_debajo(hash(semilla, sal, ctx), n)
 }
 
+pub(crate) fn sorteo_corto(semilla: u64, sal: &str, ctx: &[i64], n: u32) -> u32 {
+    u32::try_from(sorteo(semilla, sal, ctx, u64::from(n))).expect("un sorteo es menor que su tope")
+}
+
 const SENO_1000: [i32; 91] = [
     0, 17, 35, 52, 70, 87, 105, 122, 139, 156, 174, 191, 208, 225, 242, 259, 276, 292, 309, 326, 342, 358, 375, 391, 407, 423, 438, 454,
     469, 485, 500, 515, 530, 545, 559, 574, 588, 602, 616, 629, 643, 656, 669, 682, 695, 707, 719, 731, 743, 755, 766, 777, 788, 799,

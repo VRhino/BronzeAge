@@ -40,7 +40,13 @@ impl Escritorio {
         }
     }
 
-    fn marcar(&mut self) -> u32 {
+    fn marcar(&mut self, nodos: usize) -> u32 {
+        if self.g.len() < nodos {
+            self.g.resize(nodos, 0);
+            for v in [&mut self.padre, &mut self.padre_arista, &mut self.visto, &mut self.bloqueado, &mut self.cerca, &mut self.disco] {
+                v.resize(nodos, 0);
+            }
+        }
         self.marca = self.marca.wrapping_add(1);
         if self.marca == 0 {
             self.visto.fill(0);
@@ -65,7 +71,37 @@ impl Rutas {
     }
 
     pub(super) fn coste_recto(&self, a: Punto, b: Punto) -> i64 {
-        self.transitable.as_ref().and_then(|t| t.coste_recto(a, b, self.espaciado)).unwrap_or_else(|| (a.dist(b) * 1000 + self.espaciado / 2) / self.espaciado)
+        self.transitable.as_ref().and_then(|t| t.coste_recto(a, b, self.espaciado)).unwrap_or_else(|| self.coste_llano(a, b))
+    }
+
+    fn coste_llano(&self, a: Punto, b: Punto) -> i64 {
+        (a.dist(b) * 1000 + self.espaciado / 2) / self.espaciado
+    }
+
+    fn pos_de(&self, puentes: &[Puente], i: u32) -> Punto {
+        self.pos.get(i as usize).copied().unwrap_or_else(|| {
+            let k = i as usize - self.pos.len();
+            puentes[k / 2].cabezas[k % 2].en
+        })
+    }
+
+    fn primera_cabeza(&self) -> u32 {
+        u32::try_from(self.pos.len()).expect("el grafo cabe en 32 bits")
+    }
+
+    fn pasos_de_puente(&self, puentes: &[Puente]) -> Vec<(u32, u32)> {
+        let n = self.primera_cabeza();
+        let mut pasos: Vec<(u32, u32)> = puentes
+            .iter()
+            .zip((n..).step_by(2))
+            .flat_map(|(p, v)| {
+                let orillas = p.cabezas.iter().zip([v, v + 1]).flat_map(|(c, v)| c.nodos.iter().map(move |&u| (v, u)));
+                std::iter::once((v, v + 1)).chain(orillas)
+            })
+            .flat_map(|(a, b)| [(a, b), (b, a)])
+            .collect();
+        pasos.sort_unstable();
+        pasos
     }
 
     pub(super) fn h(&self, desde: Punto, destino: Punto, factor: i64) -> i64 {
@@ -78,8 +114,10 @@ impl Rutas {
     }
 
     fn buscar(&self, e: &mut Escritorio, origen: Punto, destino: Punto, opciones: &Opciones, cerrado: bool) -> Option<Camino> {
+        let puentes = &opciones.puentes[..];
+        let cabezas = || puentes.iter().flat_map(|p| &p.cabezas).zip(self.primera_cabeza()..);
         if let Some(t) = &self.transitable {
-            if !t.en(origen) || !t.en(destino) {
+            if !(t.en(origen) || cabezas().any(|(c, _)| c.origen)) || !(t.en(destino) || cabezas().any(|(c, _)| c.destino)) {
                 return None;
             }
         }
@@ -100,7 +138,9 @@ impl Rutas {
             return Some(recta(vec![self.coste_recto(origen, destino)], vec![origen, destino]));
         }
 
-        let marca = e.marcar();
+        let pasos = self.pasos_de_puente(puentes);
+        let pos = |i: u32| self.pos_de(puentes, i);
+        let marca = e.marcar(self.pos.len() + 2 * puentes.len());
         for id in &opciones.bloqueados {
             if let Some(&i) = self.indice_de.get(id) {
                 e.bloqueado[i as usize] = marca;
@@ -123,14 +163,16 @@ impl Rutas {
         salidas.retain(|&(s, _)| sin_cruzar(origen, self.pos[s as usize]));
         let mut llegadas = self.enganches(destino, &esta_bloqueado);
         llegadas.retain(|&(s, _)| sin_cruzar(self.pos[s as usize], destino));
+        salidas.extend(cabezas().filter(|(c, _)| c.origen).map(|(c, i)| (i, self.coste_llano(origen, c.en))));
+        llegadas.extend(cabezas().filter(|(c, _)| c.destino).map(|(c, i)| (i, self.coste_llano(c.en, destino))));
         if salidas.is_empty() || llegadas.is_empty() {
             return None;
         }
 
         e.cola.clear();
         for &(s, c) in &salidas {
-            let c = caro(origen, self.pos[s as usize], c);
-            let (s_, h) = (s as usize, self.h(self.pos[s as usize], destino, fh));
+            let c = caro(origen, pos(s), c);
+            let (s_, h) = (s as usize, self.h(pos(s), destino, fh));
             if e.visto[s_] != marca || c < e.g[s_] {
                 (e.visto[s_], e.g[s_], e.padre[s_]) = (marca, c, SIN_PADRE);
                 e.cola.push(Reverse((c + h, h, s, false)));
@@ -148,7 +190,18 @@ impl Rutas {
                 continue;
             }
             if let Some(&(_, c)) = llegadas.iter().find(|&&(n, _)| n == u) {
-                e.cola.push(Reverse((gu + caro(self.pos[u as usize], destino, c), 0, u, true)));
+                e.cola.push(Reverse((gu + caro(pos(u), destino, c), 0, u, true)));
+            }
+            for &(_, v) in &pasos[pasos.partition_point(|&(a, _)| a < u)..pasos.partition_point(|&(a, _)| a <= u)] {
+                let (g2, vi) = (gu + self.coste_llano(pos(u), pos(v)), v as usize);
+                if !esta_bloqueado(v) && (e.visto[vi] != marca || g2 < e.g[vi]) {
+                    (e.visto[vi], e.g[vi], e.padre[vi], e.padre_arista[vi]) = (marca, g2, u, POR_PUENTE);
+                    let h = self.h(pos(v), destino, fh);
+                    e.cola.push(Reverse((g2 + h, h, v, false)));
+                }
+            }
+            if u as usize >= self.pos.len() {
+                continue;
             }
             for k in self.inicio[u as usize] as usize..self.inicio[u as usize + 1] as usize {
                 let v = self.destino[k];
@@ -174,7 +227,7 @@ impl Rutas {
                 }
             }
         }
-        let (mut camino, vados) = self.reconstruir(e, (origen, &salidas), (destino, &llegadas), final_desde?);
+        let (mut camino, vados) = self.reconstruir(e, puentes, (origen, &salidas), (destino, &llegadas), final_desde?);
         if opciones.suavizar {
             if let Some(t) = self.transitable.as_ref().filter(|t| t.tiene_coste()) {
                 let fijos: Vec<bool> = vados.iter().zip(camino.puntos.windows(2)).map(|(&v, w)| v || atraccion.is_some_and(|a| a.pesos.contains_key(&clave_arista(w[0], w[1])))).collect();
@@ -184,7 +237,7 @@ impl Rutas {
         Some(camino)
     }
 
-    fn reconstruir(&self, e: &Escritorio, (origen, salidas): (Punto, &[(u32, i64)]), (destino, llegadas): (Punto, &[(u32, i64)]), ultimo: u32) -> (Camino, Vec<bool>) {
+    fn reconstruir(&self, e: &Escritorio, puentes: &[Puente], (origen, salidas): (Punto, &[(u32, i64)]), (destino, llegadas): (Punto, &[(u32, i64)]), ultimo: u32) -> (Camino, Vec<bool>) {
         let mut rev: Vec<(u32, i64, bool)> = Vec::new();
         let mut n = ultimo;
         loop {
@@ -193,8 +246,9 @@ impl Rutas {
                 rev.push((n, 0, false));
                 break;
             }
-            let k = e.padre_arista[n as usize] as usize;
-            rev.push((n, self.coste[k] as i64, self.vado[k]));
+            let k = e.padre_arista[n as usize];
+            let por_puente = || (n, self.coste_llano(self.pos_de(puentes, p), self.pos_de(puentes, n)), true);
+            rev.push(if k == POR_PUENTE { por_puente() } else { (n, self.coste[k as usize] as i64, self.vado[k as usize]) });
             n = p;
         }
         rev.reverse();
@@ -217,8 +271,8 @@ impl Rutas {
             }
         };
         for (i, &(nodo, c, v)) in rev.iter().enumerate() {
-            nodos.push(self.ids[nodo as usize]);
-            empujar(self.pos[nodo as usize], if i == 0 { c_ini } else { c }, v, &mut puntos, &mut vados);
+            nodos.extend(self.ids.get(nodo as usize));
+            empujar(self.pos_de(puentes, nodo), if i == 0 { c_ini } else { c }, v, &mut puntos, &mut vados);
         }
         empujar(destino, c_fin, false, &mut puntos, &mut vados);
         if pendiente != 0 {

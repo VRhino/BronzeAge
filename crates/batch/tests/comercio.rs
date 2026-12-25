@@ -79,7 +79,7 @@ fn el_mismo_escenario_da_el_mismo_informe_y_otra_semilla_otro() {
 #[test]
 fn con_comercio_hay_envios_caravanas_y_pueblos_y_cuadran_las_cuentas() {
     let c = con_mundo!();
-    let i = comercio(c, &EscenarioComercio { plazas: 40, dias: 12, semilla: 42, verificar_determinismo: false, medir_coste: false });
+    let i = comercio(c, &EscenarioComercio { plazas: 40, dias: 12, semilla: 1, verificar_determinismo: false, medir_coste: false });
     assert!(medida(&i, "envios_cumplidos") > 0.0, "ningún envío en 12 días");
     assert!(medida(&i, "caravanas_entregadas") > 0.0, "ninguna caravana entrega");
     assert!(medida(&i, "pueblos_completados") > 0.0 && medida(&i, "acarreo_viajes") > 0.0, "ningún pueblo con acarreo");

@@ -1,6 +1,6 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use asentamiento::catalogo::TIPOS;
-use trazado::{Categoria, Ciudad, Parametros, Pieza, Recinto, Rect, Rol, LAYOUT_VERSION};
+use trazado::{celdas_de_la_ventana, AguaDelSitio, Categoria, Ciudad, Lado, Parametros, Pieza, Recinto, Rect, Rol, LAYOUT_VERSION};
 
 fn categoria_a_u8(c: Categoria) -> u8 {
     match c {
@@ -10,6 +10,7 @@ fn categoria_a_u8(c: Categoria) -> u8 {
         Categoria::Industria => 3,
         Categoria::Militar => 4,
         Categoria::Mercado => 5,
+        Categoria::Civico => 6,
     }
 }
 
@@ -21,6 +22,7 @@ fn categoria_de_u8(i: u8) -> Result<Categoria, ErrorFormato> {
         3 => Categoria::Industria,
         4 => Categoria::Militar,
         5 => Categoria::Mercado,
+        6 => Categoria::Civico,
         _ => return Err(ErrorFormato("categoría de pieza desconocida")),
     })
 }
@@ -44,6 +46,19 @@ fn rol_de_u8(i: u8) -> Result<Rol, ErrorFormato> {
     })
 }
 
+pub(crate) fn frente_a_u8(l: Lado) -> u8 {
+    match l {
+        Lado::Norte => 0,
+        Lado::Este => 1,
+        Lado::Sur => 2,
+        Lado::Oeste => 3,
+    }
+}
+
+pub(crate) fn frente_de_u8(i: u8) -> Result<Lado, ErrorFormato> {
+    Lado::TODOS.get(i as usize).copied().ok_or(ErrorFormato("frente de edificio desconocido"))
+}
+
 pub(crate) fn escribir(w: &mut Escritor, c: &Ciudad) {
     w.u32(LAYOUT_VERSION);
     w.u64(c.semilla());
@@ -54,21 +69,28 @@ pub(crate) fn escribir(w: &mut Escritor, c: &Ciudad) {
         ancho_banda_afueras_ul,
         separacion_minima_anclas,
         separacion_seguridad_anclas,
+        porcentaje_libre_del_nucleo,
+        hileras_maximas,
+        reserva_del_mercado,
+        largo_calle_mayor,
+        largo_maximo_de_puente,
+        explanada_de_puerta,
         ancho_calle,
         cap_corredor_urbano,
         cap_corredor_afueras,
         fondo_manzana,
-        nivel_gate_anclas,
         radio_inicial_ul,
         crecimiento_por_edificio_ul,
         maximo_por_nivel_ul,
         viviendas_iniciales,
     } = c.params();
-    [largo_fila_min, largo_fila_max, radio_afueras_min_ul, ancho_banda_afueras_ul, separacion_minima_anclas, separacion_seguridad_anclas, ancho_calle].iter().for_each(|&&x| w.i32(x));
+    [largo_fila_min, largo_fila_max, radio_afueras_min_ul, ancho_banda_afueras_ul, separacion_minima_anclas, separacion_seguridad_anclas].iter().for_each(|&&x| w.i32(x));
+    [porcentaje_libre_del_nucleo, hileras_maximas, reserva_del_mercado, largo_calle_mayor].iter().for_each(|&&x| w.i32(x));
+    w.u32(*largo_maximo_de_puente);
+    [explanada_de_puerta, ancho_calle].iter().for_each(|&&x| w.i32(x));
     w.u16(*cap_corredor_urbano);
     w.u16(*cap_corredor_afueras);
     w.i32(*fondo_manzana);
-    w.u8(*nivel_gate_anclas);
     w.i32(*radio_inicial_ul);
     w.i32(*crecimiento_por_edificio_ul);
     maximo_por_nivel_ul.iter().for_each(|&x| w.i32(x));
@@ -76,7 +98,7 @@ pub(crate) fn escribir(w: &mut Escritor, c: &Ciudad) {
 
     w.u64(c.piezas().len() as u64);
     for p in c.piezas() {
-        let Pieza { id, tipo, categoria, rol, rect, rotado, ancla_llena, semilla_saturada } = p;
+        let Pieza { id, tipo, categoria, rol, rect, rotado, frente } = p;
         w.u32(*id);
         w.u16(*tipo);
         w.u8(categoria_a_u8(*categoria));
@@ -84,9 +106,25 @@ pub(crate) fn escribir(w: &mut Escritor, c: &Ciudad) {
         let Rect { col, row, ancho, alto } = rect;
         [col, row, ancho, alto].iter().for_each(|&&x| w.i32(x));
         w.bool(*rotado);
-        w.bool(*ancla_llena);
-        w.bool(*semilla_saturada);
+        w.u8(frente_a_u8(*frente));
     }
+    w.bool(c.agua().is_some());
+    if let Some(a) = c.agua() {
+        let AguaDelSitio { celdas, mar, puente_hecho } = a.sitio();
+        w.bool(*mar);
+        w.bool(*puente_hecho);
+        let octetos: Vec<u8> = celdas.chunks(8).map(|k| k.iter().enumerate().fold(0, |b, (i, &x)| b | (x as u8) << i)).collect();
+        w.bytes(&octetos);
+    }
+}
+
+fn leer_agua(r: &mut Lector) -> Result<AguaDelSitio, ErrorFormato> {
+    let (mar, puente_hecho, octetos) = (r.bool()?, r.bool()?, r.bytes()?);
+    let cuantas = celdas_de_la_ventana().count();
+    if octetos.len() != cuantas.div_ceil(8) {
+        return Err(ErrorFormato("el agua de la ciudad no mide lo que su ventana"));
+    }
+    Ok(AguaDelSitio { celdas: (0..cuantas).map(|i| octetos[i / 8] >> (i % 8) & 1 == 1).collect(), mar, puente_hecho })
 }
 
 pub(crate) fn leer(r: &mut Lector, recintos: Vec<Recinto>) -> Result<Ciudad, ErrorFormato> {
@@ -102,11 +140,16 @@ pub(crate) fn leer(r: &mut Lector, recintos: Vec<Recinto>) -> Result<Ciudad, Err
         ancho_banda_afueras_ul: r.i32()?,
         separacion_minima_anclas: r.i32()?,
         separacion_seguridad_anclas: r.i32()?,
+        porcentaje_libre_del_nucleo: r.i32()?,
+        hileras_maximas: r.i32()?,
+        reserva_del_mercado: r.i32()?,
+        largo_calle_mayor: r.i32()?,
+        largo_maximo_de_puente: r.u32()?,
+        explanada_de_puerta: r.i32()?,
         ancho_calle: r.i32()?,
         cap_corredor_urbano: r.u16()?,
         cap_corredor_afueras: r.u16()?,
         fondo_manzana: r.i32()?,
-        nivel_gate_anclas: r.u8()?,
         radio_inicial_ul: r.i32()?,
         crecimiento_por_edificio_ul: r.i32()?,
         maximo_por_nivel_ul: [r.i32()?, r.i32()?, r.i32()?, r.i32()?, r.i32()?],
@@ -126,7 +169,8 @@ pub(crate) fn leer(r: &mut Lector, recintos: Vec<Recinto>) -> Result<Ciudad, Err
         if rect.ancho < 1 || rect.alto < 1 {
             return Err(ErrorFormato("pieza sin superficie"));
         }
-        piezas.push(Pieza { id, tipo, categoria, rol, rect, rotado: r.bool()?, ancla_llena: r.bool()?, semilla_saturada: r.bool()? });
+        piezas.push(Pieza { id, tipo, categoria, rol, rect, rotado: r.bool()?, frente: frente_de_u8(r.u8()?)? });
     }
-    Ciudad::desde_partes(semilla, params, version, piezas, recintos).map_err(|_| ErrorFormato("la ciudad guardada es incoherente (piezas repetidas, superpuestas o fuera de la ventana)"))
+    let agua = if r.bool()? { Some(leer_agua(r)?) } else { None };
+    Ciudad::desde_partes(semilla, params, version, piezas, recintos, agua).map_err(|_| ErrorFormato("la ciudad guardada es incoherente (piezas repetidas, superpuestas o fuera de la ventana)"))
 }

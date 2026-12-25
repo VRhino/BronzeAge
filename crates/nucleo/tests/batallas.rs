@@ -944,7 +944,7 @@ fn plaza_congelada() -> combate::ciclo::PlazaCongelada {
     use combate::ciclo::{AscensoCongelado, EdificioCongelado, PlazaCongelada, RecintoCongelado};
     let rect = |x| trazado::RectLocal { x, y: -6, ancho: 9, alto: 3 };
     let celda = |col| trazado::CeldaMuro { celda: trazado::Celda { col, row: 2 }, clase: trazado::ClaseCelda::Muro };
-    let edificio = |id, receta| EdificioCongelado { id, tipo: "taller".into(), centro: Punto::new(1_500, -4_500), ancho: 1, alto: 2, nivel_interno: 3, estado: asentamiento::edificio::Estado::Activo, danado: true, receta, buey: true, mejorando: id == 2 };
+    let edificio = |id, receta| EdificioCongelado { id, tipo: "taller".into(), centro: Punto::new(1_500, -4_500), ancho: 1, alto: 2, nivel_interno: 3, estado: asentamiento::edificio::Estado::Activo, danado: true, receta, buey: true, mejorando: id == 2, frente: trazado::Lado::Norte };
     PlazaCongelada {
         layout_version: 3,
         unidades_por_celda: 3,

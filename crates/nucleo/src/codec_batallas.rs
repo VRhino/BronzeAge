@@ -8,6 +8,7 @@ use combate::caravana::Modalidad;
 use combate::ciclo::{AscensoCongelado, Asignacion, Batalla, BandoDeTicket, Bloqueo, CaravanaEnBatalla, ClaseCaravana, Contexto, EdificioCongelado, EstructuraOcupable, EscuadraDeSalida, FaseDeAsalto, EscuadraEnBatalla, EstadoBatalla, Incorporacion, Instancia, MotivoSalida, Participante, PlazaCongelada, RecintoCongelado, Salida, SalidaBatalla, Ticket, Token};
 use combate::resolucion::Lado;
 use combate::resultado::{Razon, Resultado, ResultadoEscuadra, ResultadoHeroe};
+use crate::codec_ciudad::{frente_a_u8, frente_de_u8};
 use trazado::RectLocal;
 
 fn lado_a_u8(l: Lado) -> u8 {
@@ -348,7 +349,7 @@ fn plaza_escribir(w: &mut Escritor, p: &PlazaCongelada) {
     w.u32(*layout_version);
     w.u32(*unidades_por_celda);
     w.u64(edificios.len() as u64);
-    for EdificioCongelado { id, tipo, centro, ancho, alto, nivel_interno, estado, danado, receta, buey, mejorando } in edificios {
+    for EdificioCongelado { id, tipo, centro, ancho, alto, nivel_interno, estado, danado, receta, buey, mejorando, frente } in edificios {
         w.u32(*id);
         w.texto(tipo);
         w.punto(*centro);
@@ -367,6 +368,7 @@ fn plaza_escribir(w: &mut Escritor, p: &PlazaCongelada) {
         }
         w.bool(*buey);
         w.bool(*mejorando);
+        w.u8(frente_a_u8(*frente));
     }
     w.u64(recintos.len() as u64);
     for RecintoCongelado { id, nivel, celdas, brechas } in recintos {
@@ -414,7 +416,7 @@ fn plaza_leer(r: &mut Lector) -> Result<PlazaCongelada, ErrorFormato> {
             };
             let danado = r.bool()?;
             let receta = if r.bool()? { Some(r.texto()?) } else { None };
-            Ok(EdificioCongelado { id, tipo, centro, ancho, alto, nivel_interno, estado, danado, receta, buey: r.bool()?, mejorando: r.bool()? })
+            Ok(EdificioCongelado { id, tipo, centro, ancho, alto, nivel_interno, estado, danado, receta, buey: r.bool()?, mejorando: r.bool()?, frente: frente_de_u8(r.u8()?)? })
         })
         .collect::<Result<_, _>>()?;
     let recintos = (0..r.cuenta()?)

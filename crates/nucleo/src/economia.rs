@@ -234,12 +234,10 @@ pub(crate) struct SitiosPlaza<'a> {
 }
 
 impl Sitios for SitiosPlaza<'_> {
-    fn proponer(&mut self, tipo: Tipo, u: &Urbano, ids: &mut u32, anclas: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+    fn proponer(&mut self, tipo: Tipo, u: &Urbano) -> Option<Option<Fuente>> {
         let po = &*self.parcelas_ocupadas;
         let fuente = self.mapa.proponer(tipo, self.centro, self.radio, &|i| !po.contains_key(&i), &|c| self.tierra.dueno_de(c) == Some(self.id))?;
-        let (cabe, nuevas) = self.urbe.proponer(self.urbanismo, tipo, u, ids);
-        anclas.extend(nuevas);
-        cabe.then_some(fuente)
+        self.urbe.cabe(self.urbanismo, tipo, u).then_some(fuente)
     }
 
     fn tomar(&mut self, id: u32, tipo: Tipo, fuente: Option<Fuente>, u: &Urbano, ids: &mut u32) -> Option<Vec<Gratuito>> {

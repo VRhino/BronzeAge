@@ -17,6 +17,13 @@ impl Camino {
         a_plan_por_minuto(&self.puntos, &self.costes, self.espaciado, salida, velocidad.max(1).saturating_mul(60), generacion)
     }
 
+    pub fn hasta_el_contorno_desde(mut self, k: usize, centro: Punto, radio: Mil) -> Camino {
+        let resto = Camino { puntos: self.puntos.split_off(k), costes: self.costes.split_off(k.min(self.costes.len())), nodos: vec![], espaciado: self.espaciado }.hasta_el_contorno(centro, radio);
+        self.puntos.extend(resto.puntos);
+        self.costes.extend(resto.costes);
+        self
+    }
+
     pub fn hasta_el_contorno(mut self, centro: Punto, radio: Mil) -> Camino {
         let dentro = |p: Punto| p.dist2(centro) <= (radio as i128) * (radio as i128);
         let Some(&origen) = self.puntos.first() else { return self };

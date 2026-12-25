@@ -37,7 +37,7 @@ fn determinista_dos_ejecuciones_y_semillas_distintas() {
 fn red_incremental_igual_a_reconstruida_desde_las_piezas() {
     for semilla in [1u64, 2, 3, 99] {
         let s = ciudad_de(semilla, Perfil::TODOS[(semilla % 4) as usize], 120);
-        let c2 = Ciudad::desde_partes(semilla, *s.c.params(), LAYOUT_VERSION, s.c.piezas().to_vec(), s.c.recintos().to_vec()).unwrap();
+        let c2 = Ciudad::desde_partes(semilla, *s.c.params(), LAYOUT_VERSION, s.c.piezas().to_vec(), s.c.recintos().to_vec(), None).unwrap();
         assert_eq!(s.c.calles(), c2.calles(), "calles distintas (semilla {semilla})");
         assert_eq!(s.c.caminos(), c2.caminos(), "caminos distintos (semilla {semilla})");
     }
@@ -52,11 +52,8 @@ fn las_anclas_y_sus_satelites_no_se_limitan_al_disco_urbano() {
     let mut s = Sim::nueva(11, Perfil::Nucleos, 2);
     for _ in 0..80 {
         let ped = Pedido { radio_ul: 15, ..s.pedido(T_VIVIENDA, s.sig_id) };
-        if let Ancla::Creada(_) = s.c.asegurar_ancla_para(&ped, s.sig_id, 2, opciones(Categoria::Residencial)) {
-            s.sig_id += 1;
-        }
-        if s.c.colocar_siguiente(&Pedido { id: s.sig_id, ..ped }).is_some() {
-            s.sig_id += 1;
+        if s.c.construir(&ped, s.sig_id + 1, opciones(Categoria::Residencial)).is_some() {
+            s.sig_id += 2;
         }
     }
     let fuera = |p: &&Pieza| d2(p.posicion(), base::Punto::new(0, 0)) > 15_000i64.pow(2);
@@ -66,66 +63,32 @@ fn las_anclas_y_sus_satelites_no_se_limitan_al_disco_urbano() {
 }
 
 #[test]
-fn el_nucleo_de_un_ancla_se_barre_con_su_circulo_y_no_con_el_cuadrado() {
-    let s = Sim::nueva(5, Perfil::Nucleos, 1);
-    let centro = s.c.piezas()[0].posicion();
-    let margen = 7 * 3_000i64;
-    let sitios = s.c.sitios_para(&s.pedido(T_VIVIENDA, 99));
-    assert!(!sitios.is_empty());
-    for x in &sitios {
-        assert!(d2(x.rect.centro(), centro) <= margen * margen, "{:?} fuera del círculo del núcleo", x.rect);
+fn las_casas_llenan_el_nucleo_del_centro_y_despues_hileras_con_calle_antes_de_salir() {
+    let mut s = Sim::nueva(5, Perfil::Nucleos, 1);
+    let centro = Rect::new(-2, -2, 4, 4).ensanchado(1);
+    let mut huecos = Vec::new();
+    for _ in 0..40 {
+        let sitio = s.c.construir(&s.pedido(T_VIVIENDA, s.sig_id), 0, &[]).expect("cabe").sitio.rect;
+        s.sig_id += 1;
+        huecos.push(sitio.hueco(&centro));
     }
-    let esquina = Rect::new(-2 - 1 - 3, -2 - 1 - 3, 1, 1);
-    assert!(!sitios.iter().any(|x| x.rect == esquina));
+    assert!(huecos.windows(2).all(|w| w[0].max(2) <= w[1].max(2)), "una hilera no empieza hasta llenar la anterior: {huecos:?}");
+    assert!(huecos.iter().any(|&h| h > 2) && huecos.iter().all(|&h| h <= Parametros::default().hileras_maximas), "{huecos:?}");
 }
 
 #[test]
-fn un_ancla_queda_llena_en_cuanto_no_cabe_la_huella_que_se_pide() {
-    let mut s = Sim::nueva(9, Perfil::Nucleos, 1);
-    let grande = |s: &Sim| Pedido { huella: Huella::new(2, 2), permitir_rotacion: false, ..s.pedido(T_VIVIENDA, s.sig_id) };
-    while let Some(sitio) = s.c.siguiente_sitio(&grande(&s)) {
-        s.c.colocar(&grande(&s), sitio).unwrap();
-        s.sig_id += 1;
-    }
-    assert!(s.c.siguiente_sitio(&s.pedido(T_VIVIENDA, s.sig_id)).is_some(), "una de 1×1 aún cabe");
-    assert!(!s.c.piezas()[0].ancla_llena);
-    assert_eq!(s.c.asegurar_ancla_para(&grande(&s), s.sig_id, 1, opciones(Categoria::Residencial)), Ancla::Ninguna);
-    assert!(s.c.piezas()[0].ancla_llena, "mientras no se libere sitio ya no recibe satélites");
-}
-
-#[test]
-fn al_liberarse_sitio_las_anclas_vuelven_a_admitir_vecinos() {
-    let mut s = Sim::nueva(9, Perfil::Nucleos, 1);
-    let grande = |s: &Sim| Pedido { huella: Huella::new(2, 2), permitir_rotacion: false, ..s.pedido(T_VIVIENDA, s.sig_id) };
-    while let Some(sitio) = s.c.siguiente_sitio(&grande(&s)) {
-        s.c.colocar(&grande(&s), sitio).unwrap();
-        s.sig_id += 1;
-    }
-    let mut piezas = s.c.piezas().to_vec();
-    (piezas[0].ancla_llena, piezas[0].semilla_saturada) = (true, true);
-    let recinto = Recinto { muros: vec![Celda::new(20, 20)], ..Default::default() };
-    let llena = Ciudad::desde_partes(s.c.semilla(), *s.c.params(), LAYOUT_VERSION, piezas, vec![recinto.clone()]).unwrap();
-    let marcas = |c: &Ciudad| (c.piezas()[0].ancla_llena, c.piezas()[0].semilla_saturada);
-    assert_eq!(marcas(&llena), (true, true));
-    assert!(llena.siguiente_sitio(&grande(&s)).is_none());
-
-    let mut c = llena.clone();
-    c.set_recintos(vec![recinto]);
-    assert_eq!(marcas(&c), (true, true), "el mismo recinto no libera nada");
-    c.set_recintos(vec![]);
-    assert_eq!(marcas(&c), (false, false), "abandonar una muralla libera sus celdas");
-
-    let mut c = llena;
-    let ultima = c.piezas().last().unwrap().clone();
-    c.quitar(ultima.id);
-    assert_eq!(marcas(&c), (false, false));
-    assert_eq!(c.siguiente_sitio(&grande(&s)).map(|x| x.rect), Some(ultima.rect));
+fn el_sitio_que_deja_un_edificio_se_vuelve_a_usar() {
+    let mut s = ciudad_de(9, Perfil::Nucleos, 40);
+    let ultima = s.c.piezas().iter().rev().find(|p| p.tipo == T_VIVIENDA.tipo).unwrap().clone();
+    s.c.quitar(ultima.id);
+    let nueva = s.construir(T_VIVIENDA).expect("cabe");
+    assert_eq!(s.c.pieza(nueva).unwrap().rect, ultima.rect);
 }
 
 #[test]
 fn una_version_de_geometria_distinta_se_rechaza() {
     let s = Sim::nueva(1, Perfil::Nucleos, 1);
-    let r = Ciudad::desde_partes(1, Parametros::default(), LAYOUT_VERSION - 1, s.c.piezas().to_vec(), vec![]);
+    let r = Ciudad::desde_partes(1, Parametros::default(), LAYOUT_VERSION - 1, s.c.piezas().to_vec(), vec![], None);
     assert_eq!(r.unwrap_err(), ErrorTrazado::VersionDeGeometria(LAYOUT_VERSION - 1));
 }
 
@@ -197,7 +160,8 @@ fn los_muros_bloquean_y_las_puertas_se_cruzan() {
     }
     muros.sort();
     muros.dedup();
-    s.c.set_recintos(vec![Recinto { muros: muros.clone(), puertas: vec![puerta_n, puerta_s], completo: true, ..Default::default() }]);
+    let red_de_puertas = [puerta_n, puerta_s].map(|celda| CeldaDeRed { celda, camino: true }).to_vec();
+    s.c.set_recintos(vec![Recinto { muros: muros.clone(), puertas: vec![puerta_n, puerta_s], red_de_puertas, completo: true, ..Default::default() }]);
     assert!(muros.iter().all(|&m| s.c.esta_ocupada(m)), "los muros ocupan suelo");
     for pu in [puerta_n, puerta_s] {
         assert!(!s.c.esta_ocupada(pu) || s.c.es_calle(pu) || s.c.es_camino(pu), "las puertas son transitables");
@@ -256,20 +220,21 @@ fn colocar_rechaza_solapes_ids_repetidos_y_fuera_de_ventana() {
     let ped = s.pedido(T_VIVIENDA, 500);
     assert!(matches!(s.c.colocar(&ped, Colocacion { rect: Rect::new(0, 0, 1, 1), rotado: false }), Err(ErrorTrazado::Ocupada(_))));
     assert_eq!(s.c.colocar(&ped, Colocacion { rect: Rect::new(1000, 0, 1, 1), rotado: false }), Err(ErrorTrazado::FueraDeVentana));
+    let antes = s.c.clone();
     let repetido = Pedido { id: 1, ..ped };
     assert_eq!(s.c.colocar(&repetido, Colocacion { rect: Rect::new(30, 30, 1, 1), rotado: false }), Err(ErrorTrazado::IdRepetido(1)));
+    assert!(s.c.construir(&repetido, 0, &[]).is_none());
+    assert_eq!(s.c, antes);
 }
 
 #[test]
-fn el_gate_de_anclas_exige_nivel_2() {
+fn sin_opciones_de_ancla_un_taller_no_tiene_barrio() {
     let mut s = Sim::nueva(31, Perfil::Nucleos, 1);
-    let industria = s.pedido(T_FUNDICION, 900);
-    assert_eq!(s.c.asegurar_ancla_para(&industria, 901, 1, &SATURACION_INDUSTRIA), Ancla::Ninguna);
-    assert!(s.c.siguiente_sitio(&industria).is_none(), "sin ancla de industria no hay sitio");
-    s.nivel = 2;
-    let r = s.c.asegurar_ancla_para(&industria, 901, 2, &SATURACION_INDUSTRIA);
-    assert_eq!(r, Ancla::Creada(901));
-    assert!(s.c.siguiente_sitio(&industria).is_some());
+    let taller = s.pedido(T_FUNDICION, 900);
+    assert!(s.c.proponer(&taller, 901, &[]).is_none());
+    let p = s.c.construir(&taller, 901, &SATURACION_INDUSTRIA).expect("con patio de gremios");
+    assert_eq!(p.ancla.map(|(a, _)| (a.id, a.rol)), Some((901, Rol::AnclaSaturacion)));
+    assert!(s.c.pieza(900).is_some() && s.c.pieza(901).is_some());
 }
 
 #[test]
@@ -332,18 +297,6 @@ fn quitar_una_pieza_deja_la_ciudad_como_si_no_se_hubiera_colocado() {
 }
 
 #[test]
-fn un_id_repetido_se_rechaza_con_su_motivo_y_no_altera_la_ciudad() {
-    let mut s = Sim::nueva(10, Perfil::Nucleos, 1);
-    let pedido = s.pedido(T_VIVIENDA, 1);
-    let sitio = s.c.siguiente_sitio(&pedido).unwrap();
-    let antes = s.c.clone();
-    assert_eq!(s.c.colocar(&pedido, sitio), Err(ErrorTrazado::IdRepetido(1)));
-    assert!(s.c.colocar_siguiente(&pedido).is_none());
-    assert_eq!(s.c.piezas(), antes.piezas());
-    assert_eq!(s.c.calles(), antes.calles());
-}
-
-#[test]
 fn anular_una_obra_no_deja_otro_edificio_sin_calle() {
     let mut s = Sim::nueva(896, Perfil::TODOS[0], 5);
     for t in [T_CARPINTERIA, T_BARRACON, T_GRANJA, T_BARRACON, T_CORRAL, T_MERCADO] {
@@ -362,7 +315,7 @@ fn tras_quitar_mudar_y_amurallar_la_ciudad_recargada_tiene_las_mismas_calles() {
         let perfil = Perfil::TODOS[k as usize % 4];
         let mut s = ciudad_de(5000 + k, perfil, 40);
         let igual = |c: &Ciudad, que: &str| {
-            let r = Ciudad::desde_partes(c.semilla(), *c.params(), LAYOUT_VERSION, c.piezas().to_vec(), c.recintos().to_vec()).unwrap();
+            let r = Ciudad::desde_partes(c.semilla(), *c.params(), LAYOUT_VERSION, c.piezas().to_vec(), c.recintos().to_vec(), None).unwrap();
             assert_eq!((c.calles(), c.caminos()), (r.calles(), r.caminos()), "ciudad {k} tras {que}");
         };
         let t = trazar_recinto(&s.c, &muralla, 1).unwrap();

@@ -44,7 +44,7 @@ impl Asentamiento {
         let (hab_p, hab_a) = (self.poblacion.pesants * 1000, self.poblacion.artesanos * 1000);
 
         if (self.edificios.activos(Tipo::Lenera) as u32) < c.extraccion_maxima_por_tipo && !self.pendiente(Tipo::Lenera) && self.puede_pagar(r, x, Tipo::Lenera, reserva) {
-            if let Some(fuente) = self.proponer(x, Tipo::Lenera, &u, ev) {
+            if let Some(fuente) = x.sitios.proponer(Tipo::Lenera, &u) {
                 let urgencia = if self.edificios.activos(Tipo::Lenera) == 0 {
                     100
                 } else if self.almacen.cantidad(crate::recurso::Recurso::Madera) < reserva[crate::recurso::Recurso::Madera.indice()] {
@@ -63,7 +63,7 @@ impl Asentamiento {
             && (self.edificios.en_cualquier_estado(Tipo::Vivienda) as u32) < self.maximo_viviendas(r)
             && self.puede_pagar(r, x, Tipo::Vivienda, reserva)
         {
-            if let Some(fuente) = self.proponer(x, Tipo::Vivienda, &u, ev) {
+            if let Some(fuente) = x.sitios.proponer(Tipo::Vivienda, &u) {
                 candidatos.push(Candidato { tipo: Tipo::Vivienda, score: c.bandas.crecimiento + ocupacion_viviendas / 10_000, fuente });
             }
         }
@@ -71,7 +71,7 @@ impl Asentamiento {
         let trigo = crate::recurso::Recurso::Trigo;
         let ocupacion_trigo = if self.almacen.capacidad(trigo) > 0 { razon(self.almacen.cantidad(trigo), self.almacen.capacidad(trigo)) } else { 0 };
         if ocupacion_trigo >= n.umbral_almacen_ampliacion && self.edificios.en_cualquier_estado(Tipo::Granero) == 0 && self.puede_pagar(r, x, Tipo::Granero, reserva) {
-            if let Some(fuente) = self.proponer(x, Tipo::Granero, &u, ev) {
+            if let Some(fuente) = x.sitios.proponer(Tipo::Granero, &u) {
                 candidatos.push(Candidato { tipo: Tipo::Granero, score: c.bandas.crecimiento + ocupacion_trigo / 10_000, fuente });
             }
         }
@@ -79,7 +79,7 @@ impl Asentamiento {
         let ocupacion = self.ocupacion_maxima();
         let tope_almacenes = n.maximo_almacenes_por_nivel.get(&self.nivel_actual()).is_some_and(|&m| self.edificios.en_cualquier_estado(Tipo::Almacen) as u32 >= m);
         if ocupacion >= n.umbral_almacen_ampliacion && !self.pendiente(Tipo::Almacen) && !tope_almacenes && self.puede_pagar(r, x, Tipo::Almacen, reserva) {
-            if let Some(fuente) = self.proponer(x, Tipo::Almacen, &u, ev) {
+            if let Some(fuente) = x.sitios.proponer(Tipo::Almacen, &u) {
                 candidatos.push(Candidato { tipo: Tipo::Almacen, score: c.bandas.crecimiento + ocupacion / 10_000, fuente });
             }
         }
@@ -91,7 +91,7 @@ impl Asentamiento {
                 if self.nivel_actual() < r.catalogo.tipo(tipo).nivel_construccion || self.alcanzo_tope_transformacion(r, tipo, 0) || !self.tiene_insumo_de_arranque(r, tipo) || !self.puede_pagar(r, x, tipo, reserva) {
                     continue;
                 }
-                if let Some(fuente) = self.proponer(x, tipo, &u, ev) {
+                if let Some(fuente) = x.sitios.proponer(tipo, &u) {
                     candidatos.push(Candidato { tipo, score: c.bandas.transformacion, fuente });
                     break;
                 }
@@ -103,7 +103,7 @@ impl Asentamiento {
             && !self.pendiente(Tipo::Carpinteria)
             && self.puede_pagar(r, x, Tipo::Carpinteria, reserva)
         {
-            if let Some(fuente) = self.proponer(x, Tipo::Carpinteria, &u, ev) {
+            if let Some(fuente) = x.sitios.proponer(Tipo::Carpinteria, &u) {
                 candidatos.push(Candidato { tipo: Tipo::Carpinteria, score: c.bandas.transformacion, fuente });
             }
         }

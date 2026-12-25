@@ -214,6 +214,7 @@ pub(crate) fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada, centro: Punto, recor
                 receta: e.receta.clone(),
                 buey: e.buey,
                 mejorando: e.mejorando,
+                frente: super::interior::fachada(e.frente) as i32,
             })
             .collect(),
         recintos: p.recintos.iter().map(|r| pb::RecintoEnBatalla { recinto_id: ids::recinto(plaza, r.id), nivel: u32::from(r.nivel), celdas: celdas(&r.celdas), brechas: r.brechas.iter().map(|&(desde, celdas)| pb::TramoDeBrecha { desde, celdas }).collect() }).collect(),
@@ -223,6 +224,7 @@ pub(crate) fn mapa_de_plaza(plaza: u64, p: &PlazaCongelada, centro: Punto, recor
             radio_ul: p.radio_ul,
             calles: p.calles.iter().map(rect).collect(),
             caminos: p.caminos.iter().map(rect).collect(),
+            agua: Vec::new(),
         }),
         nivel: p.nivel,
         estilo_epoca: Some(pb::EstiloEpoca { era: u32::from(p.era), grado: u32::from(p.grado) }),

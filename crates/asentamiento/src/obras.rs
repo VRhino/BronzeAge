@@ -319,7 +319,7 @@ impl Asentamiento {
         if !self.puede_iniciar(r, tipo, &def.costo, &reserva) {
             return Err(ErrorObra::RecursosInsuficientes);
         }
-        let Some(fuente) = self.proponer(x, tipo, &self.urbano(r), ev) else { return Err(self.sin_sitio(r, x, tipo)) };
+        let Some(fuente) = x.sitios.proponer(tipo, &self.urbano(r)) else { return Err(self.sin_sitio(r, x, tipo)) };
         let id = self.siguiente_edificio;
         self.siguiente_edificio += 1;
         let u = self.urbano(r);

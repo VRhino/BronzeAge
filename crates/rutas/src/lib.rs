@@ -23,6 +23,7 @@ pub const ENGANCHES: usize = 4;
 pub const MAX_SALTO: usize = 64;
 const DESPLAZ: u32 = 20;
 const SIN_PADRE: u32 = u32::MAX;
+const POR_PUENTE: u32 = u32::MAX;
 const UNO: i64 = 1_000_000;
 pub const HOLGURA_ESTORBO: i64 = 100;
 
@@ -59,6 +60,19 @@ impl Atraccion {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Cabeza {
+    pub en: Punto,
+    pub nodos: Vec<u32>,
+    pub origen: bool,
+    pub destino: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Puente {
+    pub cabezas: [Cabeza; 2],
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Opciones {
     pub penalizacion_vado: i64,
@@ -66,6 +80,7 @@ pub struct Opciones {
     pub atraccion: Option<Arc<Atraccion>>,
     pub suavizar: bool,
     pub estorbos: Option<Arc<Estorbos>>,
+    pub puentes: Vec<Puente>,
 }
 
 impl Opciones {

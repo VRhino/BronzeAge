@@ -2,9 +2,10 @@ use asentamiento::asentamiento::{Gratuito, Sitios, Urbano};
 use asentamiento::catalogo::{Tipo, TIPOS};
 use asentamiento::datos::bloque_de;
 use asentamiento::edificio::Fuente;
+use asentamiento::recintos::sin_repetir;
 use base::Punto;
 use std::collections::BTreeMap;
-use trazado::{fusionar_celdas, radio_ciudad, Ancla, Categoria, CeldaMuro, ClaseCelda, Ciudad, Colocacion, EntradaFundacion, Huella, OpcionAncla, Parametros, ParametrosMuralla, Pedido, Perfil, Recinto, Rect, RectLocal, Rol, TipoPieza, CELDA_UL};
+use trazado::{fusionar_celdas, AguaDelSitio, Categoria, CeldaMuro, ClaseCelda, Ciudad, Colocacion, EntradaFundacion, Huella, Lado, OpcionAncla, Parametros, ParametrosMuralla, Pedido, Perfil, Recinto, Rect, RectLocal, Rol, TipoPieza, CELDA_UL};
 
 pub const DOC_TRAZADO: &str = include_str!("../../../Docs/Mechanics/Trazado_Urbano.md");
 
@@ -23,8 +24,7 @@ pub struct Urbanismo {
     puestos_por_nivel: BTreeMap<u8, Vec<u8>>,
     granja: Vec<Huella>,
     radio: (i32, i32, [i32; 5]),
-    gate_industria: u32,
-    gate_militar: u32,
+    gate_anclas: [u32; 3],
     trazado: Parametros,
     campamento: (i32, u8),
 }
@@ -58,6 +58,7 @@ impl Urbanismo {
         let radio = (ul(&rc["inicial"]), ul(&rc["crecimientoPorEdificio"]), topes.try_into().expect("maximoPorNivel: un tope por nivel 1-5"));
         let t = b("TRAZADO");
         let entero = |k: &str| t[k].as_i64().unwrap_or_else(|| panic!("falta «TRAZADO.{k}»"));
+        let medida = |k: &str| i32::try_from(entero(k)).unwrap_or_else(|_| panic!("«TRAZADO.{k}» no cabe"));
         let trazado = Parametros {
             largo_fila_min: entero("largoFilaMin") as i32,
             largo_fila_max: entero("largoFilaMax") as i32,
@@ -65,6 +66,12 @@ impl Urbanismo {
             ancho_banda_afueras_ul: entero("anchoBandaAfueras") as i32,
             separacion_minima_anclas: entero("separacionMinimaAnclas") as i32,
             separacion_seguridad_anclas: entero("separacionSeguridadAnclas") as i32,
+            porcentaje_libre_del_nucleo: medida("porcentajeLibreDelNucleo"),
+            hileras_maximas: medida("hilerasMaximas"),
+            reserva_del_mercado: medida("reservaDelMercado"),
+            largo_calle_mayor: medida("largoCalleMayor"),
+            largo_maximo_de_puente: medida("largoMaximoDePuente").unsigned_abs(),
+            explanada_de_puerta: medida("explanadaDePuerta"),
             ancho_calle: entero("anchoCalle") as i32,
             cap_corredor_urbano: entero("capCorredorUrbano") as u16,
             cap_corredor_afueras: entero("capCorredorAfueras") as u16,
@@ -75,7 +82,9 @@ impl Urbanismo {
             layout["radioLocal"].as_i64().expect("MERCENARIOS.layout.radioLocal en unidades locales enteras") as i32,
             layout["nivelMercado"].as_u64().expect("MERCENARIOS.layout.nivelMercado") as u8,
         );
-        Self { defecto, por_tipo, forma_puesto, puestos_por_nivel, granja, radio, gate_industria: eco.construccion.necesidades.nivel_gate_anclas_industria, gate_militar: eco.construccion.necesidades.nivel_gate_anclas_militar, trazado, campamento }
+        let n = &eco.construccion.necesidades;
+        let gate_anclas = [n.nivel_gate_anclas, n.nivel_gate_anclas_industria, n.nivel_gate_anclas_militar];
+        Self { defecto, por_tipo, forma_puesto, puestos_por_nivel, granja, radio, gate_anclas, trazado, campamento }
     }
 
     pub fn huella(&self, tipo: Tipo, nivel_interno: u8) -> Huella {
@@ -96,10 +105,10 @@ impl Urbanismo {
             Tipo::CentroUrbano => (Residencial, Rol::Centro, false),
             Tipo::Granja => (Afueras, Rol::Normal, false),
             Tipo::Corral => (Afueras, Rol::Normal, true),
-            Tipo::Palacio | Tipo::Almacen | Tipo::Granero | Tipo::Lenera | Tipo::Taberna | Tipo::SalaConsejo | Tipo::Tesoro => (Generico, Rol::Normal, true),
+            Tipo::Palacio | Tipo::Taberna | Tipo::SalaConsejo | Tipo::Tesoro => (Civico, Rol::Normal, true),
             Tipo::Vivienda => (Residencial, Rol::Normal, true),
             Tipo::Fundicion | Tipo::Curtiduria | Tipo::Armeria | Tipo::GranFundicion | Tipo::Maravilla => (Industria, Rol::Normal, true),
-            Tipo::Molino | Tipo::Horno | Tipo::Quesera | Tipo::Bodega | Tipo::Prensa => (Industria, Rol::Normal, true),
+            Tipo::Molino | Tipo::Horno | Tipo::Quesera | Tipo::Bodega | Tipo::Prensa | Tipo::Almacen | Tipo::Granero | Tipo::Lenera => (Industria, Rol::Normal, true),
             Tipo::Estatua => (Residencial, Rol::Normal, true),
             Tipo::Barracon | Tipo::GaleriaDeTiro | Tipo::Caballerizas | Tipo::Carpinteria => (Militar, Rol::Normal, true),
             Tipo::Mercado => (Mercado, Rol::AnclaPrimaria, true),
@@ -107,22 +116,25 @@ impl Urbanismo {
             Tipo::Plaza | Tipo::Pozo | Tipo::Parque => (Residencial, Rol::AnclaSaturacion, true),
             Tipo::PlazaDeArmas => (Militar, Rol::AnclaSaturacion, true),
             Tipo::PatioDeGremios => (Industria, Rol::AnclaSaturacion, true),
-            Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro => return None,
+            Tipo::Cantera | Tipo::Mina | Tipo::MinaCobre | Tipo::MinaEstano | Tipo::MinaHierro | Tipo::Puente => return None,
         };
         Some(Clase { categoria, rol, rota })
     }
 
-    fn nivel_para_anclas(&self, c: Categoria, nivel: u32, gate: u8) -> u8 {
-        let n = nivel.min(255) as u8;
-        if c == Categoria::Industria && nivel >= self.gate_industria || c == Categoria::Militar && nivel >= self.gate_militar {
-            n.max(gate)
-        } else {
-            n
+    fn gate_anclas(&self, c: Clase) -> u32 {
+        match (c.rol, c.categoria) {
+            (Rol::Normal, Categoria::Residencial) => self.gate_anclas[0],
+            (Rol::Normal, Categoria::Industria) => self.gate_anclas[1],
+            (Rol::Normal, Categoria::Militar) => self.gate_anclas[2],
+            _ => 0,
         }
     }
 
-    fn opciones_ancla(&self, c: Categoria) -> Vec<OpcionAncla> {
-        let tipos: &[Tipo] = match c {
+    fn opciones_ancla(&self, c: Clase, nivel: u32) -> Vec<OpcionAncla> {
+        if nivel < self.gate_anclas(c) {
+            return vec![];
+        }
+        let tipos: &[Tipo] = match c.categoria {
             Categoria::Residencial => &[Tipo::Plaza, Tipo::Pozo, Tipo::Parque],
             Categoria::Militar => &[Tipo::PlazaDeArmas],
             Categoria::Industria => &[Tipo::PatioDeGremios],
@@ -134,7 +146,6 @@ impl Urbanismo {
     pub fn parametros(&self, eco: &asentamiento::Reglas) -> Parametros {
         let (radio_inicial_ul, crecimiento_por_edificio_ul, maximo_por_nivel_ul) = self.radio;
         Parametros {
-            nivel_gate_anclas: eco.construccion.necesidades.nivel_gate_anclas as u8,
             viviendas_iniciales: eco.viviendas_iniciales,
             radio_inicial_ul,
             crecimiento_por_edificio_ul,
@@ -172,7 +183,6 @@ enum Consulta {
 struct Clave {
     rev: u32,
     radio: i32,
-    siguiente_id: u32,
     gate_abierto: bool,
     perfil: Perfil,
 }
@@ -209,7 +219,7 @@ impl PartialEq for Urbe {
 impl Eq for Urbe {}
 
 impl Urbe {
-    pub fn fundar(reglas: &crate::ReglasEconomia, semilla_nucleo: u64, id_plaza: u64) -> Self {
+    pub fn fundar(reglas: &crate::ReglasEconomia, semilla_nucleo: u64, id_plaza: u64, agua: Option<AguaDelSitio>) -> Self {
         let (eco, urb) = (&reglas.datos, &reglas.urbanismo);
         let semilla = semilla_de_ciudad(semilla_nucleo, id_plaza);
         let pieza = |t: Tipo| TipoPieza { tipo: tipo_a_u16(t), huella: urb.huella(t, 1) };
@@ -221,6 +231,7 @@ impl Urbe {
             centro: pieza(Tipo::CentroUrbano),
             vivienda: pieza(Tipo::Vivienda),
             granja: pieza(Tipo::Granja),
+            agua,
         };
         Self::desde_ciudad(Ciudad::fundar(&entrada))
     }
@@ -256,75 +267,58 @@ impl Urbe {
 
     fn clave(&self, urb: &Urbanismo, u: &Urbano, clase: Option<Clase>) -> Clave {
         let prm = self.ciudad.params();
-        let mut radio = radio_ciudad(prm, u.completados, u.nivel.min(255) as u8);
-        let crea_ancla = clase.is_some_and(|c| c.rol == Rol::Normal && c.categoria.tiene_barrio() && c.categoria != Categoria::Mercado);
+        let mut radio = self.radio_ul(u);
         if clase.is_none_or(|c| c.categoria == Categoria::Afueras) {
             radio = radio.max(prm.radio_afueras_min_ul + prm.ancho_banda_afueras_ul);
         }
-        Clave {
-            rev: self.rev,
-            radio,
-            siguiente_id: if crea_ancla { u.siguiente_id } else { 0 },
-            gate_abierto: crea_ancla && clase.is_some_and(|c| urb.nivel_para_anclas(c.categoria, u.nivel_operativo, prm.nivel_gate_anclas) >= prm.nivel_gate_anclas),
-            perfil: self.perfil(u),
-        }
+        Clave { rev: self.rev, radio, gate_abierto: clase.is_some_and(|c| u.nivel_operativo >= urb.gate_anclas(c)), perfil: self.perfil(u) }
     }
 
     pub fn falta_nivel(&self, urb: &Urbanismo, tipo: Tipo, u: &Urbano) -> bool {
-        urb.clase(tipo).is_some_and(|c| c.rol == Rol::Normal && c.categoria.tiene_barrio() && !urb.opciones_ancla(c.categoria).is_empty() && !self.clave(urb, u, Some(c)).gate_abierto)
+        urb.clase(tipo).is_some_and(|c| u.nivel_operativo < urb.gate_anclas(c))
     }
 
     fn pedido(urb: &Urbanismo, c: Clase, id: u32, tipo: Tipo, nivel_interno: u8, k: &Clave) -> Pedido {
         Pedido { id, tipo: tipo_a_u16(tipo), categoria: c.categoria, rol: c.rol, huella: urb.huella(tipo, nivel_interno), permitir_rotacion: c.rota, perfil: k.perfil, radio_ul: k.radio }
     }
 
-    pub fn proponer(&mut self, urb: &Urbanismo, tipo: Tipo, u: &Urbano, ids: &mut u32) -> (bool, Vec<Gratuito>) {
-        let Some(clase) = urb.clase(tipo) else { return (true, vec![]) };
+    fn llega_al_puente(&self, u: &Urbano) -> bool {
+        let cabezas = self.ciudad.agua().and_then(|a| a.cabezas_de_puente());
+        let radio = self.radio_ul(u) / CELDA_UL;
+        cabezas.is_some_and(|[cerca, _]| cerca.iter().all(|c| c.col * c.col + c.row * c.row <= radio * radio))
+    }
+
+    pub fn abrir_puente(&mut self) {
+        self.ciudad.abrir_puente();
+        self.rev += 1;
+    }
+
+    pub fn cabe(&mut self, urb: &Urbanismo, tipo: Tipo, u: &Urbano) -> bool {
+        if tipo == Tipo::Puente {
+            return self.llega_al_puente(u);
+        }
+        let Some(clase) = urb.clase(tipo) else { return true };
         if clase.rol == Rol::Centro {
-            return (false, vec![]);
+            return false;
         }
-        let u = Urbano { siguiente_id: *ids, ..*u };
-        let k = self.clave(urb, &u, Some(clase));
+        let k = self.clave(urb, u, Some(clase));
         if let Some(r) = self.cache.buscar(Consulta::Cabe(tipo), k) {
-            return (r, vec![]);
+            return r;
         }
-        let ped = Self::pedido(urb, clase, *ids, tipo, 1, &k);
-        let mut anclas = vec![];
-        if clase.rol == Rol::Normal && clase.categoria.tiene_barrio() {
-            let antes = self.ciudad.piezas().to_vec();
-            if let Ancla::Creada(a) = self.ciudad.asegurar_ancla_para(&ped, *ids, urb.nivel_para_anclas(clase.categoria, u.nivel_operativo, self.ciudad.params().nivel_gate_anclas), &urb.opciones_ancla(clase.categoria)) {
-                anclas.push(Gratuito { id: a, tipo: TIPOS[self.ciudad.pieza(a).expect("recién creada").tipo as usize], nivel_interno: 1 });
-                *ids += 1;
-            }
-            if self.ciudad.piezas() != antes.as_slice() {
-                self.rev += 1;
-            }
-        }
-        let cabe = self.ciudad.siguiente_sitio(&ped).is_some();
-        let k = self.clave(urb, &Urbano { siguiente_id: *ids, ..u }, Some(clase));
+        let ped = Self::pedido(urb, clase, u32::MAX, tipo, 1, &k);
+        let cabe = self.ciudad.proponer(&ped, u32::MAX - 1, &urb.opciones_ancla(clase, u.nivel_operativo)).is_some();
         self.cache.poner(Consulta::Cabe(tipo), k, cabe);
-        (cabe, anclas)
+        cabe
     }
 
     pub fn tomar(&mut self, urb: &Urbanismo, id: u32, tipo: Tipo, u: &Urbano, ids: &mut u32) -> Option<Vec<Gratuito>> {
         let Some(clase) = urb.clase(tipo) else { return Some(vec![]) };
         let k = self.clave(urb, u, Some(clase));
         let ped = Self::pedido(urb, clase, id, tipo, 1, &k);
-        let (mut gratuitos, mut sig) = (vec![], *ids);
-        if clase.rol == Rol::Normal && clase.categoria.tiene_barrio() {
-            let mut copia = self.ciudad.clone();
-            if let Ancla::Creada(a) = copia.asegurar_ancla_para(&ped, sig, urb.nivel_para_anclas(clase.categoria, u.nivel_operativo, copia.params().nivel_gate_anclas), &urb.opciones_ancla(clase.categoria)) {
-                gratuitos.push(Gratuito { id: a, tipo: TIPOS[copia.pieza(a)?.tipo as usize], nivel_interno: 1 });
-                sig += 1;
-            }
-            copia.colocar_siguiente(&ped)?;
-            self.ciudad = copia;
-        } else {
-            self.ciudad.colocar_siguiente(&ped)?;
-        }
+        let ancla = self.ciudad.construir(&ped, *ids, &urb.opciones_ancla(clase, u.nivel_operativo))?.ancla;
         self.rev += 1;
-        *ids = sig;
-        Some(gratuitos)
+        *ids += ancla.is_some() as u32;
+        Some(ancla.iter().map(|(a, _)| Gratuito { id: a.id, tipo: TIPOS[a.tipo as usize], nivel_interno: 1 }).collect())
     }
 
     pub fn puestos(&mut self, urb: &Urbanismo, nivel_mercado: u8, u: &Urbano, ids: &mut u32) -> Vec<Gratuito> {
@@ -333,7 +327,7 @@ impl Urbe {
         let mut puestos = vec![];
         for &forma in urb.puestos(nivel_mercado) {
             let ped = Self::pedido(urb, clase, *ids, Tipo::PuestoMercado, forma, &k);
-            if self.ciudad.colocar_siguiente(&ped).is_some() {
+            if self.ciudad.construir(&ped, 0, &[]).is_some() {
                 self.rev += 1;
                 puestos.push(Gratuito { id: *ids, tipo: Tipo::PuestoMercado, nivel_interno: forma });
                 *ids += 1;
@@ -388,13 +382,8 @@ pub struct SitiosUrbe<'a> {
 }
 
 impl Sitios for SitiosUrbe<'_> {
-    fn proponer(&mut self, tipo: Tipo, u: &Urbano, ids: &mut u32, anclas: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
-        if tipo.es_de_pueblo() || tipo == Tipo::Lenera {
-            return None;
-        }
-        let (cabe, nuevas) = self.urbe.proponer(self.urbanismo, tipo, u, ids);
-        anclas.extend(nuevas);
-        cabe.then_some(None)
+    fn proponer(&mut self, tipo: Tipo, u: &Urbano) -> Option<Option<Fuente>> {
+        (!tipo.es_de_pueblo() && tipo != Tipo::Lenera && self.urbe.cabe(self.urbanismo, tipo, u)).then_some(None)
     }
     fn tomar(&mut self, id: u32, tipo: Tipo, _: Option<Fuente>, u: &Urbano, ids: &mut u32) -> Option<Vec<Gratuito>> {
         self.urbe.tomar(self.urbanismo, id, tipo, u, ids)
@@ -422,8 +411,7 @@ pub struct PiezaVista {
     pub rect: RectLocal,
     pub centro: Punto,
     pub rotado: bool,
-    pub ancla_llena: bool,
-    pub semilla_saturada: bool,
+    pub frente: Lado,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -441,15 +429,18 @@ fn vista_de_recintos(recintos: &[asentamiento::recintos::Recinto]) -> Vec<Recint
     let celdas = |cs: &[CeldaMuro], clase: ClaseCelda| fusionar_celdas(&cs.iter().filter(|c| c.clase == clase).map(|c| c.celda).collect::<Vec<_>>());
     recintos
         .iter()
-        .map(|r| {
+        .enumerate()
+        .map(|(k, r)| {
+            let propias = |cs: &[CeldaMuro]| sin_repetir(&recintos[..k], cs).collect::<Vec<_>>();
             let (en_pie, por_levantar) = r.celdas.split_at(r.levantadas());
+            let (en_pie, por_levantar) = (propias(en_pie), propias(por_levantar));
             RecintoVista {
                 id: r.id,
                 nivel: r.nivel,
                 mejorando_a: r.mejora.map(|m| m.nivel),
-                muros: celdas(en_pie, ClaseCelda::Muro),
-                torres: celdas(en_pie, ClaseCelda::Torre),
-                puertas: celdas(en_pie, ClaseCelda::Puerta),
+                muros: celdas(&en_pie, ClaseCelda::Muro),
+                torres: celdas(&en_pie, ClaseCelda::Torre),
+                puertas: celdas(&en_pie, ClaseCelda::Puerta),
                 planificadas: fusionar_celdas(&por_levantar.iter().map(|c| c.celda).collect::<Vec<_>>()),
             }
         })
@@ -462,6 +453,7 @@ pub struct VistaCiudad {
     pub piezas: Vec<PiezaVista>,
     pub calles: Vec<RectLocal>,
     pub caminos: Vec<RectLocal>,
+    pub agua: Vec<RectLocal>,
     pub murallas: Vec<RecintoVista>,
 }
 
@@ -479,15 +471,14 @@ impl Urbe {
                 rect: RectLocal { x: p.rect.col * CELDA_UL, y: p.rect.row * CELDA_UL, ancho: p.rect.ancho * CELDA_UL, alto: p.rect.alto * CELDA_UL },
                 centro: p.posicion(),
                 rotado: p.rotado,
-                ancla_llena: p.ancla_llena,
-                semilla_saturada: p.semilla_saturada,
+                frente: p.frente,
             })
             .collect();
-        VistaCiudad { radio_ul, piezas, calles: self.ciudad.calles_rectangulos(), caminos: self.ciudad.caminos_rectangulos(), murallas: vista_de_recintos(recintos) }
+        VistaCiudad { radio_ul, piezas, calles: self.ciudad.calles_rectangulos(), caminos: self.ciudad.caminos_rectangulos(), agua: self.ciudad.agua_rectangulos(), murallas: vista_de_recintos(recintos) }
     }
 
     pub fn radio_ul(&self, u: &Urbano) -> i32 {
-        radio_ciudad(self.ciudad.params(), u.completados, u.nivel.min(255) as u8)
+        self.ciudad.radio(u.completados, u.nivel.min(255) as u8)
     }
 }
 
@@ -513,12 +504,12 @@ pub fn planta_de_pueblo(reglas: &crate::ReglasEconomia, semilla_nucleo: u64, id_
         .chain(std::iter::repeat_n((Tipo::Corral, Categoria::Afueras), corrales))
         .collect();
     let trazar = |radio_ul: i32| {
-        let params = Parametros { radio_inicial_ul: radio_ul, radio_afueras_min_ul: radio_ul / 2, ancho_banda_afueras_ul: radio_ul / 2, ..base };
+        let params = Parametros { radio_inicial_ul: radio_ul, radio_afueras_min_ul: radio_ul / 2, ancho_banda_afueras_ul: radio_ul / 2, largo_calle_mayor: 0, ..base };
         let pedido = |id: u32, tipo: Tipo, categoria: Categoria, rol: Rol| Pedido { id, tipo: tipo_a_u16(tipo), categoria, rol, huella: urb.huella(tipo, 1), permitir_rotacion: true, perfil, radio_ul };
         let mut ciudad = Ciudad::vacia(semilla, params);
         let ancla = pedido(0, extractor, Categoria::Residencial, Rol::Centro);
         ciudad.colocar(&ancla, Colocacion { rect: Rect::desde_centro(Punto::new(0, 0), ancla.huella), rotado: false }).expect("la planta vacía admite su ancla");
-        let todas = resto.iter().enumerate().all(|(id, &(tipo, categoria))| ciudad.colocar_siguiente(&pedido(id as u32 + 1, tipo, categoria, Rol::Normal)).is_some());
+        let todas = resto.iter().enumerate().all(|(id, &(tipo, categoria))| ciudad.construir(&pedido(id as u32 + 1, tipo, categoria, Rol::Normal), 0, &[]).is_some());
         todas.then(|| {
             let mut vista = Urbe::desde_ciudad(ciudad).vista(radio_ul, &[]);
             vista.radio_ul = radio_ul.max(radio_que_ocupan(&vista.piezas));
@@ -541,7 +532,7 @@ pub fn planta_de_campamento(reglas: &crate::ReglasEconomia, semilla_nucleo: u64,
     let semilla = trazado::hash(semilla_nucleo, "campamento", &[i64::from(campamento)]);
     let perfil = Perfil::por_tradicion(semilla);
     let (radio_ul, nivel_mercado) = urb.campamento;
-    let params = Parametros { radio_inicial_ul: radio_ul, ..urb.parametros(&reglas.datos) };
+    let params = Parametros { radio_inicial_ul: radio_ul, largo_calle_mayor: 0, ..urb.parametros(&reglas.datos) };
     let mut ciudad = Ciudad::vacia(semilla, params);
     let mut ids = 0u32;
     let taberna = Pedido { id: 0, tipo: tipo_a_u16(Tipo::Taberna), categoria: Categoria::Residencial, rol: Rol::Centro, huella: urb.huella(Tipo::CentroUrbano, 1), permitir_rotacion: false, perfil, radio_ul };
@@ -549,14 +540,9 @@ pub fn planta_de_campamento(reglas: &crate::ReglasEconomia, semilla_nucleo: u64,
     ids += 1;
     let colocar = |ciudad: &mut Ciudad, tipo: Tipo, nivel_interno: u8, ids: &mut u32| {
         let Some(c) = urb.clase(tipo) else { return };
-        let pedido = |id| Pedido { id, tipo: tipo_a_u16(tipo), categoria: c.categoria, rol: c.rol, huella: urb.huella(tipo, nivel_interno), permitir_rotacion: c.rota, perfil, radio_ul };
-        if c.rol == Rol::Normal && c.categoria.tiene_barrio() {
-            if let Ancla::Creada(_) = ciudad.asegurar_ancla_para(&pedido(*ids), *ids, u8::MAX, &urb.opciones_ancla(c.categoria)) {
-                *ids += 1;
-            }
-        }
-        if ciudad.colocar_siguiente(&pedido(*ids)).is_some() {
-            *ids += 1;
+        let pedido = Pedido { id: *ids, tipo: tipo_a_u16(tipo), categoria: c.categoria, rol: c.rol, huella: urb.huella(tipo, nivel_interno), permitir_rotacion: c.rota, perfil, radio_ul };
+        if let Some(hecho) = ciudad.construir(&pedido, *ids + 1, &urb.opciones_ancla(c, u32::MAX)) {
+            *ids += 1 + hecho.ancla.is_some() as u32;
         }
     };
     colocar(&mut ciudad, Tipo::Mercado, 1, &mut ids);
@@ -605,8 +591,8 @@ mod pruebas {
     #[test]
     fn a_la_vivienda_le_falta_nivel_solo_por_debajo_del_de_las_anclas() {
         let r = ReglasEconomia::default();
-        let urbe = Urbe::fundar(&r, 1, 7);
-        let falta = |n| urbe.falta_nivel(&r.urbanismo, Tipo::Vivienda, &Urbano { nivel: n, nivel_operativo: n, completados: 0, perfil: None, siguiente_id: 20 });
+        let urbe = Urbe::fundar(&r, 1, 7, None);
+        let falta = |n| urbe.falta_nivel(&r.urbanismo, Tipo::Vivienda, &Urbano { nivel: n, nivel_operativo: n, completados: 0, perfil: None });
         assert!(falta(1) && !falta(2));
     }
 
@@ -619,7 +605,7 @@ mod pruebas {
     #[test]
     fn el_trazado_y_la_planta_del_campamento_salen_del_documento() {
         let urb = &ReglasEconomia::default().urbanismo;
-        assert_eq!(Parametros { radio_inicial_ul: 0, crecimiento_por_edificio_ul: 0, maximo_por_nivel_ul: [0; 5], nivel_gate_anclas: 0, viviendas_iniciales: 0, ..urb.trazado }, Parametros { radio_inicial_ul: 0, crecimiento_por_edificio_ul: 0, maximo_por_nivel_ul: [0; 5], nivel_gate_anclas: 0, viviendas_iniciales: 0, ..Parametros::default() });
+        assert_eq!(Parametros { radio_inicial_ul: 0, crecimiento_por_edificio_ul: 0, maximo_por_nivel_ul: [0; 5], viviendas_iniciales: 0, ..urb.trazado }, Parametros { radio_inicial_ul: 0, crecimiento_por_edificio_ul: 0, maximo_por_nivel_ul: [0; 5], viviendas_iniciales: 0, ..Parametros::default() });
         assert_eq!(urb.campamento, (60, 1));
     }
 
