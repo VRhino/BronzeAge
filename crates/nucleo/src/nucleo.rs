@@ -22,6 +22,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 
 mod a_mano;
+mod agua;
 mod aedas;
 mod ausencia;
 mod alijos;
@@ -945,12 +946,12 @@ impl Nucleo {
         self.procesar_hasta(t);
         let mut vistos = std::collections::BTreeSet::new();
         let mut candidatas: Vec<(usize, PeticionRuta)> = Vec::new();
-        let de_columna = self.opciones_de_columna();
         for (i, p) in peticiones.iter().enumerate() {
             if let Comando::MarcharA { ejercito, destino } = &p.comando {
                 if let (Some(e), true) = (self.estado.ejercitos.get(ejercito), vistos.insert(*ejercito)) {
                     if self.estado.visto(&p.actor, &p.peticion_id).is_none() {
-                        candidatas.push((i, PeticionRuta { origen: e.posicion_en(t), destino: self.destino_de_marcha(*destino), opciones: de_columna.clone() }));
+                        let (origen, destino) = (e.posicion_en(t), self.destino_de_marcha(*destino));
+                        candidatas.push((i, PeticionRuta { origen, destino, opciones: self.opciones_de_columna(e.columna.faccion, origen, destino) }));
                     }
                 }
             }
@@ -1059,10 +1060,11 @@ impl Nucleo {
                 if let Err(r) = self.autorizar_movimiento(p, e) {
                     return r;
                 }
-                let (id, origen, marchando, lider) = (e.id, e.posicion_en(t), e.marchando(), e.columna.lider);
+                let (id, origen, marchando, lider, faccion) = (e.id, e.posicion_en(t), e.marchando(), e.columna.lider, e.columna.faccion);
                 let camino = precalculado.unwrap_or_else(|| {
                     self.metricas.rutas_calculadas += 1;
-                    let (hasta, opciones) = (self.destino_de_marcha(*destino), self.opciones_de_columna());
+                    let hasta = self.destino_de_marcha(*destino);
+                    let opciones = self.opciones_de_columna(faccion, origen, hasta);
                     self.rutas.ruta_con(&mut self.escritorio, origen, hasta, &opciones)
                 });
                 let camino = camino.map(|c| self.cortar_en_el_contorno(c, *destino));

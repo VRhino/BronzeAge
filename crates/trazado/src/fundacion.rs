@@ -1,3 +1,4 @@
+use crate::agua::{Agua, AguaDelSitio};
 use crate::ciudad::Ciudad;
 use crate::geom::{Celda, Huella, Rect, CELDA_UL};
 use crate::tipos::*;
@@ -10,7 +11,7 @@ pub struct TipoPieza {
     pub huella: Huella,
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EntradaFundacion {
     pub semilla: u64,
     pub params: Parametros,
@@ -19,6 +20,7 @@ pub struct EntradaFundacion {
     pub centro: TipoPieza,
     pub vivienda: TipoPieza,
     pub granja: TipoPieza,
+    pub agua: Option<AguaDelSitio>,
 }
 
 impl Ciudad {
@@ -38,6 +40,9 @@ impl Ciudad {
         };
         let rect = Rect::desde_centro(Punto::new(0, 0), e.centro.huella);
         c.colocar(&centro, Colocacion { rect, rotado: false }).expect("la ciudad vacía admite el Centro Urbano");
+        if let Some(a) = &e.agua {
+            c.poner_agua(a.clone());
+        }
         for _ in 0..e.params.viviendas_iniciales {
             id += 1;
             let ped = Pedido {
@@ -50,7 +55,7 @@ impl Ciudad {
                 perfil: e.perfil,
                 radio_ul,
             };
-            c.colocar_siguiente(&ped);
+            c.construir(&ped, 0, &[]);
         }
         id += 1;
         let granja = Pedido {
@@ -63,7 +68,7 @@ impl Ciudad {
             perfil: e.perfil,
             radio_ul,
         };
-        c.colocar_siguiente(&granja);
+        c.construir(&granja, 0, &[]);
         c
     }
 
@@ -72,6 +77,9 @@ impl Ciudad {
     }
     pub fn caminos_rectangulos(&self) -> Vec<RectLocal> {
         fusionar_celdas(&self.caminos())
+    }
+    pub fn agua_rectangulos(&self) -> Vec<RectLocal> {
+        fusionar_celdas(&self.agua().map_or_else(Vec::new, Agua::mojadas))
     }
 }
 

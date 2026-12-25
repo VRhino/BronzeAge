@@ -120,6 +120,13 @@ impl Rutas {
         self.espaciado
     }
 
+    pub fn nodos_cerca(&self, p: Punto, radio: i64) -> Vec<(u32, Punto)> {
+        let mut cerca = Vec::new();
+        self.para_nodos_a(p, radio, |i| cerca.push((i, self.pos[i as usize])));
+        cerca.sort_unstable_by_key(|&(i, q)| (p.dist2(q), i));
+        cerca
+    }
+
     pub(super) fn enganches(&self, p: Punto, bloqueado: &dyn Fn(u32) -> bool) -> Vec<(u32, i64)> {
         let mut radio = 2 * self.espaciado;
         for _ in 0..5 {

@@ -4,7 +4,7 @@ use asentamiento::asentamiento::Evento as EventoEco;
 use asentamiento::recintos::{self, ErrorRecinto, Recinto};
 use asentamiento::{Cargo, Costo};
 use combate::asedio;
-use trazado::{contiene_a, edificios_extramuros, interior_de, trazar_recinto, CeldaMuro, Ciudad, ErrorMuralla, Trazo};
+use trazado::{edificios_extramuros, interior_de, trazar_recinto, CeldaMuro, Ciudad, ErrorMuralla, Trazo};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Presupuesto {
@@ -12,7 +12,6 @@ pub struct Presupuesto {
     pub trazo: Trazo,
     pub coste: Costo,
     pub extramuros: usize,
-    pub envuelve: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -37,7 +36,8 @@ fn rechazo_de_recinto(e: ErrorRecinto) -> (&'static str, String) {
     match e {
         ErrorRecinto::NivelInexistente => (MURALLAS_NIVEL_INEXISTENTE, "no existe ese nivel de recinto (1 empalizada, 2 muro de piedra, 3 muralla con adarve)".into()),
         ErrorRecinto::NivelDePlaza { necesario, actual } => (MURALLAS_NIVEL_DE_PLAZA, format!("ese recinto pide una plaza de nivel {necesario} y esta es de nivel {actual}")),
-        ErrorRecinto::EnObra => (MURALLAS_EN_OBRA, "hay un recinto sin cerrar (en obra o dañado por una conquista): hay que terminarlo antes".into()),
+        ErrorRecinto::NivelInferior { actual } => (MURALLAS_NIVEL_INFERIOR, format!("la muralla ya es de nivel {actual}: se amplía de ese nivel o de otro mejor")),
+        ErrorRecinto::EnObra => (MURALLAS_EN_OBRA, "la muralla está en obra (sin cerrar, mejorándose, ampliándose, con una brecha o dañada por una conquista): hay que terminarla antes".into()),
         ErrorRecinto::Arrabal { extramuros, minimo } => (MURALLAS_ARRABAL, format!("ampliar exige {minimo} edificios fuera del recinto y solo hay {extramuros}")),
         ErrorRecinto::NoExiste => (MURALLAS_RECINTO_DESCONOCIDO, "la plaza no tiene ese recinto".into()),
         ErrorRecinto::Incompleto => (MURALLAS_INCOMPLETO, "el recinto no está completo: primero se cierra el anillo".into()),
@@ -67,9 +67,8 @@ impl Nucleo {
         let anterior = a.economia.recintos.last();
         Ok(Presupuesto {
             nivel,
-            coste: a.economia.coste_de_muralla(&self.estado.reglas.economia.datos, m.coste_de_trazo(&trazo.celdas, nivel)),
+            coste: a.economia.coste_de_muralla(&self.estado.reglas.economia.datos, recintos::coste_de_recinto(m, &a.economia.recintos, &trazo.celdas, nivel)),
             extramuros: anterior.map_or(0, |r| extramuros_de(ciudad, r)),
-            envuelve: anterior.is_none_or(|r| contiene_a(&trazo.celdas, &r.celdas)),
             trazo,
         })
     }
@@ -87,7 +86,14 @@ impl Nucleo {
 
     pub fn recintos_en_pie(&self, plaza: u64) -> Vec<RecintoEnPie> {
         let Some(a) = self.estado.asentamientos.get(&plaza) else { return vec![] };
-        a.economia.recintos.iter().filter(|r| r.levantadas() > 0).map(|r| RecintoEnPie { id: r.id, nivel: r.nivel, celdas: r.celdas[..r.levantadas()].to_vec() }).collect()
+        let rs = &a.economia.recintos;
+        let en_pie = rs.iter().enumerate().map(|(k, r)| RecintoEnPie { id: r.id, nivel: r.nivel, celdas: recintos::sin_repetir(&rs[..k], &r.celdas[..r.levantadas()]).collect() });
+        en_pie.filter(|r| !r.celdas.is_empty()).collect()
+    }
+
+    pub(super) fn celdas_por_levantar(&self, plaza: u64) -> Vec<CeldaMuro> {
+        let rs = &self.estado.asentamientos[&plaza].economia.recintos;
+        rs.iter().enumerate().flat_map(|(k, r)| recintos::sin_repetir(&rs[..k], &r.celdas[r.levantadas()..])).collect()
     }
 
     pub(super) fn sincronizar_recintos(&mut self, id: u64) {
@@ -95,6 +101,9 @@ impl Nucleo {
         let proyeccion = recintos::proyeccion(&a.economia.recintos);
         if a.urbe.ciudad().recintos() != proyeccion {
             a.urbe.set_recintos(proyeccion);
+        }
+        if let Some(x) = self.estado.cercos.plazas.get_mut(&id) {
+            x.brechas.retain(|b| a.economia.recintos.iter().any(|r| r.id == b.recinto));
         }
     }
 
@@ -126,6 +135,9 @@ impl Nucleo {
                 con_cargo(*cargo)?;
                 let eco = &plaza.economia;
                 let anterior = eco.comprobar_comprometer(&datos, *nivel).map_err(de_recinto)?;
+                if !self.brechas_abiertas(id).is_empty() {
+                    return Err(de_recinto(ErrorRecinto::EnObra));
+                }
                 let ciudad = plaza.urbe.ciudad();
                 if let Some(ant) = anterior {
                     datos.muralla.arrabal_suficiente(extramuros_de(ciudad, ant)).map_err(de_recinto)?;
@@ -134,9 +146,6 @@ impl Nucleo {
                     let (c, m) = rechazo_de_trazo(e);
                     rechazo(c, m)
                 })?;
-                if anterior.is_some_and(|ant| !contiene_a(&trazo.celdas, &ant.celdas)) {
-                    return Err(rechazo(MURALLAS_NO_ENVUELVE, "el recinto nuevo tiene que envolver por completo al anterior".into()));
-                }
                 let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;
                 creada = Some(eco.comprometer_recinto(t, *nivel, trazo.celdas, trazo.red_de_puertas, trazo.tras_pieza, &mut sucesos) as u64);
                 true
@@ -150,9 +159,6 @@ impl Nucleo {
             Comando::AbandonarRecinto { recinto, .. } => {
                 let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;
                 eco.abandonar_recinto(*recinto, &mut sucesos).map_err(de_recinto)?;
-                if let Some(x) = self.estado.cercos.plazas.get_mut(&id) {
-                    x.brechas.retain(|b| b.recinto != *recinto);
-                }
                 false
             }
             _ => unreachable!("solo se llama con órdenes de murallas"),

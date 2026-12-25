@@ -394,17 +394,20 @@ impl Nucleo {
     pub(super) fn cerrar_comercio(&mut self, plaza: u64, motivo: Motivo, t: Instante) {
         self.destruir_fundaciones_en(plaza, t);
         let pid = id32(plaza);
-        let en_camino: Vec<(u64, Punto, Punto)> = self
+        let en_camino: Vec<(u64, u32, Punto, Punto)> = self
             .estado
             .comercio
             .flota
             .iter()
             .filter(|c| c.estado == EstadoCaravana::EnTransito && c.destino == Some(pid) && c.origen != pid)
-            .filter_map(|c| Some((c.id, c.posicion_en(t), self.estado.asentamientos.get(&(c.origen as u64))?.posicion)))
+            .filter_map(|c| {
+                let origen = self.estado.asentamientos.get(&(c.origen as u64))?;
+                Some((c.id, origen.faccion, c.posicion_en(t), origen.posicion))
+            })
             .collect();
         let mut caminos = std::collections::BTreeSet::new();
-        for (id, desde, hasta) in en_camino {
-            if self.camino_sin_red(desde, hasta).is_some() {
+        for (id, faccion, desde, hasta) in en_camino {
+            if self.camino_sin_red(Some(faccion), desde, hasta).is_some() {
                 caminos.insert(id);
             }
         }

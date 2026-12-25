@@ -1,5 +1,5 @@
 use crate::azar::sorteo;
-use crate::geom::{Celda, Huella, Rect};
+use crate::geom::{Celda, Huella, Lado, Rect};
 use base::Punto;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -10,11 +10,12 @@ pub enum Categoria {
     Industria,
     Militar,
     Mercado,
+    Civico,
 }
 
 impl Categoria {
     pub fn tiene_barrio(self) -> bool {
-        !matches!(self, Categoria::Afueras | Categoria::Generico)
+        !matches!(self, Categoria::Afueras | Categoria::Generico | Categoria::Civico)
     }
 }
 
@@ -67,7 +68,7 @@ impl Perfil {
     }
 }
 
-pub const LAYOUT_VERSION: u32 = 7;
+pub const LAYOUT_VERSION: u32 = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Parametros {
@@ -77,11 +78,16 @@ pub struct Parametros {
     pub ancho_banda_afueras_ul: i32,
     pub separacion_minima_anclas: i32,
     pub separacion_seguridad_anclas: i32,
+    pub porcentaje_libre_del_nucleo: i32,
+    pub hileras_maximas: i32,
+    pub reserva_del_mercado: i32,
+    pub largo_calle_mayor: i32,
+    pub largo_maximo_de_puente: u32,
+    pub explanada_de_puerta: i32,
     pub ancho_calle: i32,
     pub cap_corredor_urbano: u16,
     pub cap_corredor_afueras: u16,
     pub fondo_manzana: i32,
-    pub nivel_gate_anclas: u8,
     pub radio_inicial_ul: i32,
     pub crecimiento_por_edificio_ul: i32,
     pub maximo_por_nivel_ul: [i32; 5],
@@ -93,15 +99,20 @@ impl Default for Parametros {
         Self {
             largo_fila_min: 4,
             largo_fila_max: 8,
-            radio_afueras_min_ul: 60,
+            radio_afueras_min_ul: 115,
             ancho_banda_afueras_ul: 36,
             separacion_minima_anclas: 6,
-            separacion_seguridad_anclas: 3,
+            separacion_seguridad_anclas: 4,
+            porcentaje_libre_del_nucleo: 50,
+            hileras_maximas: 5,
+            reserva_del_mercado: 3,
+            largo_calle_mayor: 60,
+            largo_maximo_de_puente: 9,
+            explanada_de_puerta: 5,
             ancho_calle: 1,
             cap_corredor_urbano: 12,
             cap_corredor_afueras: 200,
             fondo_manzana: 2,
-            nivel_gate_anclas: 2,
             radio_inicial_ul: 30,
             crecimiento_por_edificio_ul: 5,
             maximo_por_nivel_ul: [60, 90, 120, 150, 180],
@@ -123,8 +134,7 @@ pub struct Pieza {
     pub rol: Rol,
     pub rect: Rect,
     pub rotado: bool,
-    pub ancla_llena: bool,
-    pub semilla_saturada: bool,
+    pub frente: Lado,
 }
 
 impl Pieza {
@@ -184,11 +194,4 @@ pub enum ErrorTrazado {
 pub struct OpcionAncla {
     pub tipo: u16,
     pub huella: Huella,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Ancla {
-    Existente(u32),
-    Creada(u32),
-    Ninguna,
 }

@@ -380,7 +380,7 @@ pub fn conquista(n: &Nucleo, a: &Antes, t: Instante, p: u64, faccion: u32) -> (b
     ok &= !n.heroes().any(|x| x.heroe.presencia.ubicacion == dentro || x.heroe.residencia == reside);
     ok &= !e.comercio.flota.iter().any(|c| c.estado == EstadoCaravana::Aparcada && c.anfitriona == Some(p as u32));
     if let Some(x) = e.asentamientos.get(&p) {
-        for (antes, ahora) in a.recintos.iter().zip(&x.economia.recintos) {
+        for (antes, ahora) in a.recintos.iter().filter_map(|r| Some((r, x.economia.recintos.iter().find(|y| y.id == r.id)?))) {
             let dano = (antes.celdas.len() as i64 * oc.dano_muralla / UNO) as i32;
             let esperado = if antes.completo() && antes.mejora.is_none() { (antes.avance - dano).max(-1) } else { antes.avance };
             ok &= ahora.avance == esperado || ahora.avance == esperado + 1;

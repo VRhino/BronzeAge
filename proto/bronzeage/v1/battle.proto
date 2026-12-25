@@ -342,6 +342,7 @@ message EdificioEnBatalla {
   optional string receta = 9;
   bool buey = 10;
   bool mejorando = 11;
+  Fachada frente = 12;                   // como en `Edificio` (0.87.0)
 }
 
 message RecintoEnBatalla {

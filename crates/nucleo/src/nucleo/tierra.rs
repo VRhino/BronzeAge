@@ -154,7 +154,7 @@ impl Nucleo {
 }
 
 #[cfg(test)]
-mod pruebas {
+pub(super) mod pruebas {
     use super::*;
     use crate::estado::{Asentamiento, Forja};
     use crate::proyeccion::propios::{proyectar, Espectador};
@@ -166,17 +166,17 @@ mod pruebas {
     use mundo::{Mundo, OpcionesValidacion};
     use rutas::Rutas;
 
-    fn nucleo(mundo: Option<Arc<Mundo>>) -> Nucleo {
+    pub(in crate::nucleo) fn nucleo(mundo: Option<Arc<Mundo>>) -> Nucleo {
         let rutas = Arc::new(mundo.as_ref().map_or_else(|| Rutas::desde_grafo(&GrafoNavegacion::default()), |m| Rutas::desde_mundo(m)));
         let mundo_hash = mundo.as_ref().map_or_else(|| "h".to_string(), |m| m.hash().to_string());
         Nucleo::nuevo(Arranque { reglas: Reglas::default(), ajustes: Ajustes::default(), semilla: 1, inicio: 0, rutas, mundo_hash, mundo })
     }
 
-    fn poner(n: &mut Nucleo, id: u64, faccion: u32, posicion: Punto) {
+    pub(in crate::nucleo) fn poner(n: &mut Nucleo, id: u64, faccion: u32, posicion: Punto) {
         let reglas = n.estado.reglas.clone();
         let eco = &reglas.economia.datos;
         let economia = asentamiento::asentamiento::Asentamiento::fundar(eco, 0, &eco.materiales_iniciales, eco.viviendas_iniciales);
-        let urbe = crate::urbanismo::Urbe::fundar(&reglas.economia, 1, id);
+        let urbe = crate::urbanismo::Urbe::fundar(&reglas.economia, 1, id, None);
         let radio = reglas.territorio.radio_inicial;
         n.estado.asentamientos.insert(id, Asentamiento { id, faccion, posicion, fundado_en: 0, radio, parcelas: Default::default(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: String::new(), capital_de: None, de_la_faccion_desde: 0, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores: Vec::new(), forja: Forja::de_partida(&reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
         n.tr.tocar(Clase::Asentamiento, id);

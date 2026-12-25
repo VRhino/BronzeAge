@@ -9,6 +9,8 @@
 > - **Q4, tarifas acumuladas.** Construir directamente en un nivel cuesta lo mismo que subir nivel a nivel: el coste directo del nivel N es la suma de las tarifas de los niveles 1..N (por celda llana, con el oro de abajo: empalizada 26, piedra 72, adarve 142; antes del 2026-12-16, 22, 52 y 82). Se sigue pudiendo comprometer directamente en cualquier nivel (2026-10-10) (§4, §5, §11).
 > - **Q5.** Esta fase da solo `recintos_en_pie(plaza)` y el dibujo (`VistaCiudad.murallas`); el ticket del asedio y el informe de inspección de una plaza los congela y proyecta la fase 4H (§9.1).
 >
+> **Una sola muralla (2026-12-24, decisión del autor: «una sola muralla es mejor»; pide partida nueva).** Ampliar ya no levanta un segundo anillo: la muralla **se estira**. El trazo nuevo conserva lo que ya encerraba, solo se pagan las celdas nuevas y, al cerrarse, el recinto viejo desaparece. El trazo deja además una celda libre a cada lado del muro y una explanada fuera de cada puerta, lleva las puertas a la calle mayor y se cierra contra el agua (§3, §4, §8).
+>
 > Además se corrigieron restos del TypeScript (el texto viejo del multiplicador, el recálculo de torres al mejorar, el upkeep de una mejora) y se dejó **una sola copia** del bloque `GUARNICION` (la de [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §7). La lista de lo resuelto está en §13.
 
 Cómo se traza, se paga, se mejora, se amplía, defiende, cuesta mantener y se daña un **recinto** (la muralla de un asentamiento). Un recinto **no es un edificio**: es un anillo cerrado de celdas
@@ -35,7 +37,7 @@ protege una metrópoli con más frentes que cubrir.
 CeldaMuro = { col, row, clase: 'muro' | 'puerta' | 'torre' }
 
 Recinto = {
-  id:             (plaza, n)  con n = nº de recintos existentes + 1   (en el contrato de texto: 'recinto-<idAsentamiento>-<n>')
+  id:             (plaza, n)  con n = el mayor id que tenga la plaza + 1   (en el contrato de texto: 'recinto-<idAsentamiento>-<n>')
   nivel:          1 empalizada · 2 muro de piedra · 3 muralla con adarve      el nivel del anillo EN PIE
   celdas:         CeldaMuro[]   el anillo COMPLETO en orden de recorrido desde la puerta principal — es el orden en que se levanta. CONGELADO al comprometer
                                 (solo cambia la clase de las celdas de muro a torre y viceversa al terminar una mejora)
@@ -46,7 +48,7 @@ Recinto = {
   siguienteCeldaEn?: instante antes del cual no se levanta otra celda
   comprometidoEn, completadoEn?:  instante en que se cerró POR PRIMERA VEZ; no se borra (distingue un recinto dañado de uno que nunca se cerró)
 }
-Asentamiento.recintos?: Recinto[]    del más interior al más exterior
+Asentamiento.recintos?: Recinto[]    uno; dos solo mientras se amplía: el que está en pie y, detrás, el que se levanta
 ```
 
 - `integridad = (avance + 1) / celdas.length` (0 si no hay celdas), siempre la del anillo en pie: **una mejora no la toca**.
@@ -61,29 +63,29 @@ Entrada: la ciudad (`Ciudad`) y el `nivel` que se presupuesta (por defecto 1). S
 trazo válido: «un recinto que no se puede cerrar no es un recinto»). Determinista: el orden de todo lo que decide es el de la rejilla (fila y columna) y nunca el de un conjunto hash. El coste lo calcula quien conoce las tarifas (§4, §11) con las puertas y las torres del trazo.
 
 ```
-internos := las piezas de la ciudad;  centro := el Centro Urbano (si no hay → error SinCentroUrbano)
-red := la red de calles de la ciudad tal como está, con sus recintos; en una ampliación el anillo viejo (muros y puertas) cuenta como núcleo, así que queda dentro del nuevo
+red := la red de calles de la ciudad sin su muralla;  previo := el interior de la muralla que ya hay (ampliación)
 
-1. vetadas := celdas de granjas y corrales;  vetadasConMargen := dilatar(vetadas, 1)
-2. núcleoBruto := celdas de las piezas urbanas (no afueras) ∪ celdas de los recintos anteriores ∪ celdas de CALLE (nunca caminos: un camino rural arrastraría la región hasta las granjas),
-                  todo menos vetadasConMargen
-   núcleo := componente conexa (vecindad 4) de núcleoBruto que contiene al Centro Urbano;  si vacío → error NoSePuedeCerrar
-3-5. semilla := núcleo
-   repetir hasta MAX_ITERACIONES_CONFLICTO (24):
-       dilatada := dilatar(semilla, franjaDeRonda)                         // vecindad 4 → esquinas achaflanadas
-       región   := rellenarAgujeros( componente conexa del Centro Urbano en (dilatada − vetadasConMargen) )
-       muro     := anillo(región) = celdas fuera de la región 4-adyacentes a ella          // si la región toca el borde de la ventana → error FueraDeVentana
-       conflictivos := piezas con alguna celda en muro
-       si ninguno → resuelto
-       si no: quitar de la semilla la vecindad (dilatada franjaDeRonda+1) de esas piezas; si no se quita nada → error NoSePuedeCerrar; semilla := componente del Centro Urbano; si vacía → error
-   si no resuelto → error NoSePuedeCerrar
-6. validar: un flood fill 4-conexo desde fuera que no cruce el muro no puede alcanzar el Centro Urbano; si lo alcanza → error NoSePuedeCerrar
-7. clasificarPuertas:  celda del muro que pisa la red (calle o camino) → 'puerta'; el resto 'muro'
-8. ordenarAnillo → colapsarPuertas → reabrirCortes → estrecharPuertas (si deja una pieza sin salida → error NoSePuedeCerrar) → limitarPuertas (si no se puede bajar del tope → error NoSePuedeCerrar) → enderezarPuertas → marcarTorres
+1. vetadas := celdas de granjas y corrales, más dos alrededor
+2. loQueHayQueEncerrar := celdas de los edificios urbanos ∪ calles a 2 celdas o menos de ellos ∪ calle mayor a 4 o menos
+                        ∪ suelo reservado al mercado y a lo cívico ∪ previo ∪ agua a 6 celdas o menos y su orilla
+                        ∪ (con puente) la calle mayor de la otra orilla, a 5 celdas o menos del puente
+3. repetir (hasta 60 veces):
+       región := la parte unida al Centro Urbano de (lo que hay que encerrar, ensanchado franjaDeRonda y sin entrantes estrechos), con sus huecos rellenos
+                 // en una ampliación solo se ensancha lo nuevo: donde la ciudad no ha crecido, el muro no se mueve
+       muro   := anillo(región) = celdas fuera de la región 4-adyacentes a ella      // toca el borde de la ventana → FueraDeVentana
+       si ninguna pieza está en el muro ni a una celda de él → listo                 // las últimas 20 vueltas se conforman con que no la pise
+       si no: encerrar también esas piezas; si son afueras, retirar la región de su lado
+   si no se resuelve → otra vez con la franja 1 a 6 celdas más ancha;  si tampoco → NoSePuedeCerrar
+4. quitar las muescas de una celda;  validar: desde fuera, sin cruzar el muro, no se llega al Centro Urbano
+5. clasificarPuertas:  celda del muro que pisa la red (calle o camino) → 'puerta'; el resto 'muro'
+6. ordenarAnillo → colapsarPuertas → reabrirCortes → estrecharPuertas → cerrarPuertasMenores → limitarPuertas → enderezarPuertas → abrir al agua → marcarTorres
 ```
 
+- **Una celda libre a cada lado del muro** (autor, 2026-12-24: el modelo de la muralla mide casi una celda y los edificios se metían en él). La de dentro es la **calle de ronda**: se siembra como calle al rehacer la red. La de fuera queda reservada. Fuera de cada puerta se reserva además una **explanada** de 5 × 5 celdas (68 m; `explanadaDePuerta`, [`Trazado_Urbano.md`](Trazado_Urbano.md) §4). Por eso la primera empalizada es más larga que antes: unas 70 celdas en vez de unas 55.
+- **`cerrarPuertasMenores`** (2026-12-24): las puertas van en la **calle mayor**. De menos a más importante (la calle mayor; después, cuánto camino sirve fuera), se cierra toda puerta a menos de `separacionDePuertas` (7) celdas de otra y las que no son de la calle mayor mientras queden más de dos, siempre que nadie se quede sin salida. En la calle mayor el muro se endereza hasta tener un paso recto de sus dos celdas de ancho.
+- **El agua cierra la muralla** (autor, 2026-12-24): donde el anillo caería en el río o el mar no hay celda, y en la orilla tampoco hay muro. Al llegar al agua el muro termina en ella; quedan solo las celdas que flanquean una puerta. Vale mientras no haya barcos. El interior cuenta solo tierra.
 - **Ventana.** El trazo trabaja en la rejilla de la ciudad, de ±96 celdas ([`Trazado_Urbano.md`](Trazado_Urbano.md) §2). El anillo (la región más una celda) tiene que caber entera; si no cabe **se rechaza** (`FueraDeVentana`), nunca se recorta. Con el `radioCiudad` máximo (180 u.l. = 60 celdas) cabe con holgura; una ampliación tras mucho crecimiento puede rozar el borde.
-- **Dilatación** con vecindad 4 (`franjaDeRonda` pasos): sigue la forma real de la ciudad (una estrella de distritos), no un círculo ni un casco convexo.
+- El muro **sigue la forma de la ciudad**, no un círculo ni un casco convexo; solo se cierran los entrantes de menos de 8 celdas de boca.
 - **`rellenarAgujeros`**: toda celda fuera de la región y sin salida al exterior pasa a la región (si no, un patio encerrado generaría un anillo interior). **Excepción conocida:** una
   granja o corral rodeado por los cuatro costados queda **intramuros** (`afueras_dentro`); no es un fallo, ya no son «las afueras». Aparece desde el nivel 3 (0,3–12 % de las celdas urbanas).
 - **El anillo** es la capa 4-adyacente exterior: mide una celda y es impermeable (para entrar hay que pisar una celda 4-adyacente a la región, y todas son muro).
@@ -105,7 +107,7 @@ red := la red de calles de la ciudad tal como está, con sus recintos; en una am
   se convierte en torre cuando `desdeLaUltima ≥ paso` **y** es **esquina convexa** (la región está en su vertical y en su horizontal), o cuando se llevan `2 × paso` sin ninguna. Una puerta nunca es torre. Marcar las torres del nivel 3 sobre el anillo del nivel 2 da exactamente el trazo directo del nivel 3.
 - **Coste del trazo**: `Σ tarifaPorCelda[nivel] × factor(clase)` (la tarifa es la **acumulada**, §11), con `factor` = `factorPuerta` (4) para puertas, `factorTorre` (3) para torres, 1 para muro; redondeado por recurso. **Desde el 2026-12-16 la tarifa lleva también oro** (§11): 4 la empalizada, 20 la de piedra y 60 el adarve por celda llana, con los mismos factores de puerta y torre. Sin oro la obra espera, como hoy sin madera o sin piedra (el oro, como los otros dos, no baja de la reserva del almacén), y la **reparación tras una conquista** también lo paga. Una primera empalizada de unas 55 celdas cuesta unos 240 de oro; un muro de piedra de unas 100 celdas, unos 2.400; un adarve de unas 150 celdas, unos 10.800 en total. **El recinto no paga mantenimiento en oro** (`upkeepPorCelda` sigue sin oro).
 - **Consultas sobre un anillo ya trazado** (todas puras): `interior_de(celdas)` (inundación 4-conexa desde el Centro Urbano que no cruza el anillo, **puertas incluidas**: la puerta es un hueco para quien camina, no un agujero en la contabilidad del interior; da el mismo resultado que la región del trazo), el área encerrada (el tamaño del interior),
-  `contiene_a(nuevo, anterior)` (§4) y `edificios_extramuros(interior)` (§4).
+  y `edificios_extramuros(interior)` (§4).
 
 > **Implementado en Rust (2026-11-08, tanda 69):** `trazado::muralla::enderezar_puertas` (con `ejes_de_la_puerta`, `tramo_recto`, `es_recta`, `region_enderezada` y `puerta_corrida`) en `crates/trazado/src/muralla.rs`, tras `limitar_puertas` y antes de `marcar_torres`; el parámetro nuevo `desplazamientoMaximoPuerta` (3) del bloque `MURALLA` de §11 lo lee `ParametrosMuralla`. **`LAYOUT_VERSION` pasa a 7** (la constante de `crates/trazado/src/tipos.rs`), así que pide partida nueva. Decisiones del autor (2026-11-08) que corrigen el diseño: la puerta que no se puede enderezar en su sitio se corre por su camino hasta `desplazamientoMaximoPuerta` celdas y, si ni así, se queda como estaba; el muro enderezado puede cortar una calle vecina como los cortes de `limitarPuertas`. Pruebas: `crates/trazado/tests/muralla.rs` y `crates/nucleo/tests/murallas.rs`.
 
@@ -117,17 +119,17 @@ red := la red de calles de la ciudad tal como está, con sus recintos; en una am
 muralla con adarve (3) desde el 4 (el nivel **operativo**; decidido el 2026-10-09). 3. Delega en `comprometerRecinto`:
 
 ```
-si algún recinto existente está incompleto → error («ya hay un recinto en obra»)          // un recinto dañado por una conquista también lo bloquea hasta repararse
-si hay recintos (AMPLIACIÓN):
-    extramuros := edificiosExtramuros(último recinto);  si < arrabalMinimo (6) → error      // sin más gate de plaza que el del nivel elegido (Q3)
+si algún recinto está incompleto o mejorándose, o tiene una brecha abierta → error EnObra        // también uno dañado por una conquista, hasta repararse
+si hay recinto (AMPLIACIÓN):
+    si nivel < el del recinto que hay → error NivelInferior
+    extramuros := edificiosExtramuros(recinto);  si < arrabalMinimo (6) → error      // sin más gate de plaza que el del nivel elegido (Q3)
 trazo := trazar_recinto(ciudad, nivel);  si es un error → rechazo (sin Centro Urbano · no se puede cerrar · no cabe en la ventana)
-si hay recintos y el trazo no CONTIENE ESTRICTAMENTE al anterior → error
 crear Recinto { nivel, celdas: trazo.celdas, avance: −1, comprometidoEn }
 ```
 
 - **Comprometer es gratis.** Lo que cuesta es levantarlo, celda a celda (§5). Así «anillo a medio cerrar» es un estado normal y visible.
 - **Consulta de presupuesto** (sin comprometer): el mismo trazo con sus celdas, puertas, torres, coste, área y extramuros. Hace falta porque el nº de puertas es irreversible y se enseña antes de pagar.
-- **`contiene_a(nuevo, anterior)`**: ninguna celda del anillo nuevo coincide con una del viejo, y un flood fill desde fuera del anillo nuevo no llega a ninguna del viejo sin cruzar el muro nuevo. Es el invariante «el área encerrada nunca decrece». Calcar el anillo no es ampliar. Si la ciudad solo ha crecido por un lado, en los otros el anillo nuevo pasa justo por fuera del viejo (desde el 2026-12-22; antes coincidía con él y la ampliación se rechazaba). Se sigue rechazando cuando una granja, un corral o un edificio pegados al anillo viejo no dejan sitio al nuevo.
+- **Lo que ya encerraba sigue dentro:** el interior del recinto viejo entra entero en la región del nuevo (§3), así que el área encerrada nunca decrece. En 24 ciudades de prueba, algo más de una de cada cuatro celdas del muro viejo sirve tal cual para el nuevo.
 - **Extramuros** = edificios urbanos (no granja/corral) con alguna celda fuera del interior del recinto.
 - El interior de un recinto ya congelado es `interior_de` (§3); da el mismo número en cualquier instante posterior (el anillo no cambia).
 - Un recinto se puede comprometer **directamente en cualquier nivel permitido por su gate** (el esquema acepta 1, 2 o 3) pagando la tarifa acumulada de ese nivel (§5, §11), sin pasar por los anteriores. Es intencional (2026-10-10): permite defenderse antes con lo que se pueda, o levantar la muralla más tarde con la ciudad más grande. Por la tarifa acumulada (Q4) saltarse niveles **no** sale más barato que subirlos uno a uno.
@@ -142,9 +144,10 @@ para cada recinto en obra, dañado o con mejora:
     celda  := la siguiente a levantar:   construir o reparar → celdas[avance + 1];   mejorar → celdas[mejora.avance + 1]
     si siguienteCeldaEn existe y instante < siguienteCeldaEn → nada
     coste := tarifa × factor(clase de la celda):   construir o reparar → tarifaPorCelda[nivel];   mejorar → tarifaPorCelda[destino] − tarifaPorCelda[destino − 1]
+             ampliar, en una celda que ya está en pie en el recinto viejo → lo que le falta a esa celda para su clase y su nivel nuevos (0 si nada: se da por hecha, sin tiempo)
     si no hay recursos, o pagarlos dejaría un recurso por debajo de la RESERVA de mantenimiento → nada en este evento (no falla, no se cancela, no hay deuda)
     descontar; avanza una celda;  siguienteCeldaEn := instante + minutosPorCelda[pagado] × factorTiempoMuralla × factorTiempoConstruccion
-    si el recinto se cierra por primera vez: completadoEn := instante; evento construccion.recinto_completado
+    si el recinto se cierra por primera vez: completadoEn := instante; evento construccion.recinto_completado; si era una ampliación, el recinto viejo se borra
     si se cierra una reparación: no hay evento propio (vuelve a estar completo)
     si se cierra una mejora: nivel := destino; recalcular torres sobre el mismo anillo (marcarTorres con el interior); borrar mejora; evento construccion.recinto_mejorado
 ```
@@ -162,7 +165,7 @@ para cada recinto en obra, dañado o con mejora:
 `iniciarMejoraDeRecintoManualmente(asentamiento, cargo, recintoId)` (comando `mejorarRecinto`, mismo camino que comprometer):
 
 1. Cargo asignado. 2. **Gate de nivel de plaza del nivel destino** (`nivel + 1`): a piedra desde el 3, a adarve desde el 4. 3. `iniciarMejoraDeRecinto`: el recinto existe, está **completo** (`avance = celdas.length − 1`: un recinto dañado primero se repara),
-no tiene ya una mejora en curso y `nivel < nivelMaximo (3)`. Resultado: `mejora = { nivel: nivel + 1, avance: −1 }`. Gratis empezarla.
+no tiene ya una mejora en curso, no se está ampliando y `nivel < nivelMaximo (3)`. Resultado: `mejora = { nivel: nivel + 1, avance: −1 }`. Gratis empezarla.
 
 La obra de mejora es **la misma obra** (§5) pagando la diferencia de tarifas del nivel destino. No se retraza nada: puertas y largo del anillo no
 cambian; al terminar solo se recalculan qué celdas de muro pasan a torre (§3). **Mientras dura, el anillo en pie sigue defendiendo con su nivel de antes** (multiplicador, cupo de guarnición y requisito del nivel 4, §9) y su upkeep no cambia (Q1).
@@ -174,14 +177,17 @@ falta de piedra bloquearía su franja para siempre), no una mecánica. **Un reci
 
 ## 8. Ampliar
 
-Es comprometer otro recinto cuando ya hay uno (§4): el anterior completo, ≥ 6 edificios extramuros (`arrabalMinimo`) y el trazo nuevo envuelve estrictamente al viejo. **No hay más gate que ese** (Q3: ni un nivel de plaza propio; el que se elija de recinto lleva su gate normal) ni tope de anillos, y cada anillo interior paga su upkeep para siempre (no hay demolición: Ideas §47).
-Los recintos interiores son «historia en piedra»: **defiende el más exterior de los que han llegado a cerrarse** (§9.1), y **mientras el nuevo está en obra sigue defendiendo el anterior** (Q1).
+Es comprometer un recinto cuando ya hay uno (§4): el que hay completo y sin obra, ≥ 6 edificios extramuros (`arrabalMinimo`) y un nivel igual o mayor. **No hay más gate que ese** (Q3: ni un nivel de plaza propio; el que se elija de recinto lleva su gate normal).
+
+- **La muralla se estira** (autor, 2026-12-24). El trazo nuevo parte de lo que ya estaba encerrado y recoge el arrabal. Las celdas del muro viejo que el nuevo reaprovecha no se pagan ni tardan (solo la diferencia si cambian de clase o de nivel); las demás, como cualquier celda.
+- **Mientras se levanta sigue defendiendo el viejo** (Q1), con su cupo y su mantenimiento. Una celda que está en los dos se cuenta y se paga una vez, y así viaja a la batalla.
+- **Al cerrarse el nuevo, el viejo desaparece**: sus celdas sobrantes dejan suelo libre, sin devolución de materiales, y sus brechas con él. Queda **un solo recinto**. Abandonar la ampliación (§7) deja el viejo como estaba.
 
 ## 9. Qué hace un recinto
 
 ### 9.1 Bono defensivo en el asedio
 
-El **recinto de referencia** es el **más exterior de los que han llegado a cerrarse alguna vez** (`completadoEn`); si ninguno se ha cerrado, el más exterior que haya. Así, mientras se levanta una ampliación o se mejora un recinto, el anillo anterior (con su nivel de antes) sigue siendo el de referencia; el nuevo cuenta al cerrarse (Q1).
+El **recinto de referencia** es el último de los que han llegado a cerrarse alguna vez (`completadoEn`); si ninguno se ha cerrado, el que haya. Así, mientras se levanta una ampliación o se mejora un recinto, el anillo anterior (con su nivel de antes) sigue siendo el de referencia; el nuevo cuenta al cerrarse (Q1).
 `1` si no hay ninguno.
 
 ```
@@ -199,7 +205,7 @@ nivel 3 (2,5) y el anillo entero: ×2,5 con una puerta, ×1,75 con dos, ×1,5 co
 
 ### 9.2 Cupo de guarnición
 
-`cupoGuarnicion` ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §7, donde está el bloque `GUARNICION`) suma `recintoCompletoPorNivel[n−1]` (+10 / +15 / +20), con `n` = nivel del **mejor** recinto con integridad ≥ 1 (no se acumulan), y solo si el asentamiento ya tiene cupo por edificios (Barracón, Galería de tiro o Caballerizas; sin ninguno el cupo es 0).
+`cupoGuarnicion` ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §7, donde está el bloque `GUARNICION`) suma `recintoCompletoPorNivel[n−1]` (+10 / +15 / +20), con `n` = nivel del recinto con integridad ≥ 1, y solo si el asentamiento ya tiene cupo por edificios (Barracón, Galería de tiro o Caballerizas; sin ninguno el cupo es 0).
 Un recinto en mejora **sigue sumando con su nivel de antes** (Q1). Progresivo por decisión del autor (2026-10-10).
 
 ### 9.3 Requisito del nivel 4
@@ -209,13 +215,13 @@ En Rust se resume en un entero, el `recinto_nivel` del `Exterior` = el nivel del
 
 ### 9.4 Mantenimiento (upkeep)
 
-`upkeepDeRecintos`: por cada recinto con celdas levantadas, `upkeepPorCelda[nivel] × (avance + 1)` por recurso y minuto (un **ritmo** de coste que se suma al mantenimiento). Usa el nivel y el `avance` del **anillo en pie**: una mejora no lo cambia (las celdas que se van mejorando no cobran el nivel nuevo hasta cerrarse la mejora)
+`upkeepDeRecintos`: por cada recinto con celdas levantadas, `upkeepPorCelda[nivel] × (avance + 1)` por recurso y minuto (un **ritmo** de coste que se suma al mantenimiento). Durante una ampliación, la celda que está en los dos recintos se paga una vez, con el nivel del viejo. Usa el nivel y el `avance` del **anillo en pie**: una mejora no lo cambia (las celdas que se van mejorando no cobran el nivel nuevo hasta cerrarse la mejora)
 y un recinto en reparación paga las celdas que quedan en pie. Se **suma** al coste de mantenimiento del asentamiento
 (`calcularCostoMantenimiento`) sin el factor de población ni de distancia: el muro cuesta lo que pesan sus celdas. Con la plaza ocupada tras una conquista, o tomada por los rebeldes ([`Orden_Publico.md`](Orden_Publico.md) §10.2), el mantenimiento está congelado.
 
 ### 9.5 Colocación de edificios
 
-Los recintos influyen en dónde caen los edificios: muro y torre ocupan suelo, y con un recinto exterior completo los urbanos se colocan primero intramuros ([`Trazado_Urbano.md`](Trazado_Urbano.md) §6.6).
+Los recintos influyen en dónde caen los edificios: muro y torre ocupan suelo, y con la muralla completa los urbanos se colocan primero intramuros ([`Trazado_Urbano.md`](Trazado_Urbano.md) §6.6).
 
 ### 9.6 Daño por conquista
 
@@ -249,7 +255,7 @@ Las abre un cerco puesto ([`Cerco.md`](Cerco.md)); las cifras son las de su bloq
 | `abandonarRecinto { asentamientoId, recintoId }` (125) | solo el Gobernador | §7. Evento `construccion.recinto_abandonado` |
 | `RepararBrecha { asentamiento, cargo, brecha }` (`reparar_brecha`, 285) | residente con el cargo `gobernador` o `maestroObras` | §9.7. Evento `cerco.brecha_en_obra` |
 
-**Rechazos en Rust** (códigos estables `murallas.*`, en el orden en que se comprueban; un rechazo no deja rastro). Siempre antes: `asentamiento.desconocido` y `no_autorizado`. *Comprometer:* `sin_cargo` (no es el Gobernador ni el Maestro de Obras), `nivel_inexistente`, `nivel_de_plaza` (empalizada 2, piedra 3, adarve 4), `en_obra` (hay un recinto sin cerrar, también uno dañado), `arrabal` (ampliar con menos de 6 edificios extramuros), `sin_centro_urbano` / `no_se_puede_cerrar` / `fuera_de_la_ventana` (del trazo) y `no_envuelve`. *Mejorar:* `sin_cargo`, `recinto_desconocido`, `en_el_maximo`, `nivel_de_plaza` (del nivel destino), `incompleto`, `ya_mejorando`. *Abandonar:* `recinto_desconocido` y `ya_cerrado` (alguna vez estuvo completo). Quién da cada una: [`Proyecciones_Y_Autorizacion.md`](Proyecciones_Y_Autorizacion.md) §5.1.
+**Rechazos en Rust** (códigos estables `murallas.*`, en el orden en que se comprueban; un rechazo no deja rastro). Siempre antes: `asentamiento.desconocido` y `no_autorizado`. *Comprometer:* `sin_cargo` (no es el Gobernador ni el Maestro de Obras), `nivel_inexistente`, `nivel_de_plaza` (empalizada 2, piedra 3, adarve 4), `en_obra` (la muralla está sin cerrar, mejorándose, ampliándose, dañada o con una brecha), `nivel_inferior` (ampliar con un nivel menor que el que hay), `arrabal` (ampliar con menos de 6 edificios extramuros), `sin_centro_urbano` / `no_se_puede_cerrar` / `fuera_de_la_ventana` (del trazo). *Mejorar:* `sin_cargo`, `recinto_desconocido`, `en_el_maximo`, `nivel_de_plaza` (del nivel destino), `incompleto`, `ya_mejorando`. *Abandonar:* `recinto_desconocido` y `ya_cerrado` (alguna vez estuvo completo). Quién da cada una: [`Proyecciones_Y_Autorizacion.md`](Proyecciones_Y_Autorizacion.md) §5.1.
 
 > **Implementado en Rust (2026-10-25, 5E):** `no_autorizado` es la matriz de [`Proyecciones_Y_Autorizacion.md`](Proyecciones_Y_Autorizacion.md) §5.2.5: comprometer y mejorar los da el titular del cargo que nombra la orden, residente y dentro de la plaza (y ese cargo tiene que ser el Gobernador o el Maestro de Obras: `murallas.sin_cargo`); abandonar, el Gobernador. El cargo ya no se da por ocupado.
 
@@ -280,6 +286,7 @@ Eventos de la obra: `construccion.recinto_completado` y `construccion.recinto_me
   "puertasNormales": [2, 3],
   "anchoMaximoPuerta": 2,
   "desplazamientoMaximoPuerta": 3,
+  "separacionDePuertas": 7,
   "arrabalMinimo": 6,
   "minutosPorCelda": {
     "1": 15,
@@ -360,7 +367,9 @@ Los valores de `tarifaPorCelda` (acumuladas desde el 2026-10-22; antes eran las 
 | La red de calles sigue siendo un solo componente conexo con el muro puesto | `crates/trazado/tests/muralla.rs` |
 | Las torres respetan su separación y mejorar de nivel recalcula las torres sin juntarlas | `crates/trazado/tests/muralla.rs` |
 | Si el anillo no cabe en la ventana, se rechaza sin recortar; el trazo es determinista | `crates/trazado/tests/muralla.rs` |
-| Una ampliación envuelve estrictamente a la anterior | `crates/trazado/tests/muralla.rs` |
+| Una ampliación conserva dentro todo lo que ya encerraba y reaprovecha parte del muro viejo | `crates/trazado/tests/muralla.rs` |
+| Al cerrarse una ampliación queda un solo recinto, y solo se pagan las celdas nuevas | `crates/asentamiento/src/recintos.rs` y `crates/nucleo/tests/murallas.rs` |
+| Ningún edificio está pegado al muro, ni dentro ni fuera, y el muro no pisa el agua | `crates/trazado/tests/muralla.rs` |
 | Las celdas sin levantar ocupan suelo desde el compromiso | `crates/nucleo/tests/murallas.rs` (comprometer, abandonar) |
 | Un recinto incompleto no se mejora; uno que alguna vez estuvo completo no se abandona | `crates/asentamiento/src/recintos.rs` y `crates/nucleo/tests/murallas.rs` (rechazos) |
 | Cada nivel de recinto respeta su gate de plaza (2/3/4) al trazar y al mejorar | ídem |
@@ -395,13 +404,13 @@ Los valores de `tarifaPorCelda` (acumuladas desde el 2026-10-22; antes eran las 
 
 > **Implementado en Rust (2026-10-20, fase 4D): la ocupación.** Al conquistar una plaza (`crates/nucleo/src/nucleo/conquistas.rs`) se guardan `protegida_hasta` (`proteccionMinutos`: inatacable un día; atacarla se rechaza con `combate.plaza_protegida`) y `ocupada_hasta` (`duracionMinutos`: 90 min), cada una con su evento de fin en la cola (prioridad 2, ligados a la generación de la conquista; ninguno recurre). Mientras dura la ocupación, el paso de minuto de la plaza pasa `factorCrecimiento` y `factorRecaudacion` al `Exterior` (`felicidad_extra`, `recaudacion_extra`) y `Asentamiento::ocupado` congela el mantenimiento. `fraccionSaqueoPoblacion`, `fraccionEdificiosDanados` y `fraccionCosteReconstruccion` los aplica `combate::aplicar_conquista`. (`fraccionDanoMuralla` se aplica desde la tercera tanda de Murallas, abajo.)
 
-> **Implementado en Rust (2026-10-22, fase de Murallas, paso 1: geometría).** Módulo `trazado::muralla` (`crates/trazado/src/muralla.rs`): `trazar_recinto(ciudad, ParametrosMuralla, nivel) -> Result<Trazo, ErrorMuralla>`, `interior_de(ciudad, celdas) -> Option<Interior>` (con `contiene` y `area`), `contiene_a(nuevo, anterior)`, `edificios_extramuros(ciudad, interior)` y `marcar_torres(celdas, interior, parametros, nivel)` (borra y vuelve a marcar), más `Recinto::desde_celdas(celdas, completo)` para pasarle el anillo a `Ciudad::set_recintos`. Tipos `ClaseCelda { Muro, Puerta, Torre }`, `CeldaMuro { celda, clase }`, `Trazo { celdas, area_encerrada, dentro, fuera, afueras_dentro }` (`puertas()` y `torres()`) y `ErrorMuralla { SinCentroUrbano, NoSePuedeCerrar, FueraDeVentana }`. Todo en la rejilla de la ventana, sin ordenar nunca un conjunto hash; no hay paridad celda a celda con el TypeScript (otro hash), se vigilan sus invariantes. `ParametrosMuralla { franja_de_ronda, paso_torres }` los construye quien parsee el bloque `MURALLA` (`Default` = 1 y `[0, 8, 5]`). Faltan, en este orden: la economía de los recintos (`asentamiento::recintos`), su estado y órdenes en el núcleo (foto nueva), el trazado con recintos reales, el combate con números y la conquista, las vistas de Unity y la calibración.
+> **Implementado en Rust (2026-10-22, fase de Murallas, paso 1: geometría).** Módulo `trazado::muralla` (`crates/trazado/src/muralla.rs`): `trazar_recinto(ciudad, ParametrosMuralla, nivel) -> Result<Trazo, ErrorMuralla>`, `interior_de(ciudad, celdas) -> Option<Interior>` (con `contiene` y `area`), `edificios_extramuros(ciudad, interior)` y `marcar_torres(celdas, interior, parametros, nivel)` (borra y vuelve a marcar), más `Recinto::desde_celdas(celdas, completo)` para pasarle el anillo a `Ciudad::set_recintos`. Tipos `ClaseCelda { Muro, Puerta, Torre }`, `CeldaMuro { celda, clase }`, `Trazo { celdas, area_encerrada, dentro, fuera, afueras_dentro }` (`puertas()` y `torres()`) y `ErrorMuralla { SinCentroUrbano, NoSePuedeCerrar, FueraDeVentana }`. Todo en la rejilla de la ventana, sin ordenar nunca un conjunto hash; no hay paridad celda a celda con el TypeScript (otro hash), se vigilan sus invariantes. `ParametrosMuralla { franja_de_ronda, paso_torres }` los construye quien parsee el bloque `MURALLA` (`Default` = 1 y `[0, 8, 5]`). Faltan, en este orden: la economía de los recintos (`asentamiento::recintos`), su estado y órdenes en el núcleo (foto nueva), el trazado con recintos reales, el combate con números y la conquista, las vistas de Unity y la calibración.
 
 > **Implementado en Rust (2026-10-22, fase de Murallas, segunda tanda: pasos 2 y 3, la economía de los recintos y su estado en el núcleo).**
 >
 > **Modelo y reglas (`asentamiento::recintos`).** `ReglasMuralla` lee el bloque `MURALLA` (entra en `asentamiento::Reglas.muralla` y en la huella de las reglas; `parametros_de_trazo()` da el `ParametrosMuralla` del trazo). `Recinto { id, nivel, celdas, avance, mejora: Option<Mejora { nivel, avance }>, siguiente_celda_en, comprometido_en, completado_en }` se guarda en `Asentamiento.recintos`, del más interior al más exterior; `nivel` y `avance` son siempre los del anillo en pie (Q1) y `completado_en` se fija al cerrarse por primera vez y no se borra. Funciones puras: `coste_de_celda` (tarifa acumulada × factor de la clase), `coste_de_mejora_de_celda` (diferencia con el nivel anterior, ×factor de la clase que la celda tiene en el anillo en pie), `coste_de_trazo`, `multiplicador_defensivo` (ppm; `UNO + (bono − UNO) × celdas levantadas / (celdas × puertas)` con una sola división entera hacia abajo del recinto de referencia, `de_referencia` = el más exterior de los que alguna vez se cerraron), `nivel_del_mejor_completo` (cupo de guarnición y requisito del nivel 4), `upkeep` (Costo en milésimas: `upkeepPorCelda[nivel] × celdas en pie`, 0,02 = 20), `danar_por_conquista(recintos, fraccion)` (completos y sin mejora pierden `floor(fracción × celdas)` de avance; conserva `completado_en`; **aún sin llamador**: lo cablea el paso 5), `proyeccion` (lo que recibe la ciudad). En `Asentamiento`: `comprobar_comprometer` / `comprometer_recinto`, `comprobar_mejora` / `iniciar_mejora`, `abandonar_recinto`, `levantar_recintos` (una pasada de obra si algún recinto toca) y `avanzar_recintos`; los dos primeros no necesitan geometría (la ponen el trazo y `contiene_a`, que llama el núcleo). `asentamiento` depende de `trazado` para usar `CeldaMuro`, `ClaseCelda` y `ParametrosMuralla`.
 >
-> **El núcleo (`crates/nucleo/src/nucleo/murallas.rs`).** Órdenes 123-125 (arriba), foto **`BAN20`** (`codec_economia` guarda los recintos de cada plaza; `codec_ciudad` **deja de guardarlos** y la ciudad se reconstruye con la proyección derivada de la economía; **`BAN19` se rechaza** con su motivo, y una cabecera `BAN2x` distinta de `BAN20` es «no es un estado del núcleo»), `Nucleo::presupuesto_de_recinto(plaza, nivel) -> Result<Presupuesto, ErrorPresupuesto>` (el trazo, su coste, el arrabal del recinto exterior y si lo envuelve; no toca nada). La sincronía con la ciudad es `Urbe::set_recintos(proyeccion)` y solo se llama si la proyección cambia (al comprometer, al cerrarse o repararse un anillo y al abandonar; no por cada celda ni al mejorar, porque muro y torre ocupan igual). El cupo de guarnición (`Nucleo::cupo_de_guarnicion`), el requisito del nivel 4 (`bloqueos_de_ascenso`) y el mantenimiento (`coste_mantenimiento`, también el de la reserva y el de la solvencia del ascenso) leen ya los recintos reales; `Exterior.recinto_nivel` desaparece.
+> **El núcleo (`crates/nucleo/src/nucleo/murallas.rs`).** Órdenes 123-125 (arriba), foto **`BAN20`** (`codec_economia` guarda los recintos de cada plaza; `codec_ciudad` **deja de guardarlos** y la ciudad se reconstruye con la proyección derivada de la economía; **`BAN19` se rechaza** con su motivo, y una cabecera `BAN2x` distinta de `BAN20` es «no es un estado del núcleo»), `Nucleo::presupuesto_de_recinto(plaza, nivel) -> Result<Presupuesto, ErrorPresupuesto>` (el trazo, su coste y el arrabal; no toca nada). La sincronía con la ciudad es `Urbe::set_recintos(proyeccion)` y solo se llama si la proyección cambia (al comprometer, al cerrarse o repararse un anillo y al abandonar; no por cada celda ni al mejorar, porque muro y torre ocupan igual). El cupo de guarnición (`Nucleo::cupo_de_guarnicion`), el requisito del nivel 4 (`bloqueos_de_ascenso`) y el mantenimiento (`coste_mantenimiento`, también el de la reserva y el de la solvencia del ascenso) leen ya los recintos reales; `Exterior.recinto_nivel` desaparece.
 >
 > **El reloj.** La primera celda se levanta en el instante de la orden; cada celda deja una cita `Carga::FinDeObras` (prioridad 1) a `minutosPorCelda[nivel pagado] × factorTiempoMuralla × factorTiempoConstruccion` (en ms exactos, no en minutos redondeados) y `Evento::RecintoCelda` es lo que la programa. Si al llegar la cita faltan materiales o se bajaría de la reserva (la manual del Tesorero incluida), no se programa otra y el paso de minuto reintenta la celda (Paso 8 de la cadena, tras la auto-construcción y con la misma reserva); la cadencia cuenta desde que se levantó de verdad. Ver [`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md). Al terminar una mejora, las torres se recalculan con `trazado::marcar_torres` sobre el interior que da la ciudad (`Sitios::reclasificar_torres`) y dan exactamente el trazo directo del nivel.
 >
@@ -423,8 +432,8 @@ Los valores de `tarifaPorCelda` (acumuladas desde el 2026-10-22; antes eran las 
 
 Confirmadas por el autor al repasar las dudas de la paridad (plan «Paridad con TypeScript: plan de tandas», D1-D16): describen lo que ya hace el motor y pasan a ser la regla.
 
-- **D1, el «mejor recinto completo»:** es el **más exterior de los que han llegado a cerrarse**. El multiplicador de muralla usa ese solo; el cupo de guarnición y el requisito del nivel 4 usan el de mayor nivel entre los completos. «Sin nivel de plaza» quiere decir que la ampliación no añade requisito propio, pero sigue el del nivel de recinto que se elige (la empalizada, desde el nivel 2). Mejorar cuesta la diferencia de tarifas acumuladas con la clase de la celda en el anillo en pie, así que subir 1→2→3 y comprometer el 3 directamente pueden diferir en las celdas que pasan a torre.
-- **D2, la segunda tanda:** quedan como regla los puntos que se decidieron al implementarla: (1) la primera celda se levanta en el instante de la orden y cada celda tarda `minutosPorCelda × factorTiempoMuralla` en milisegundos exactos; (2) el orden de los rechazos de comprometer y de mejorar mira primero que el recinto exista; (4) cada celda levantada deja el hecho `construccion.recinto_celda`; (5) la reserva de la obra se calcula en el instante de su cita y, en el paso de minuto, con la del paso; (6) se puede mejorar un recinto interior completo mientras otro se amplía; (7) un recinto dañado por una conquista no recibe otro daño hasta repararse; (8) `asentamiento` depende de `trazado`; (9) la ruina de la plaza descarta la cita de una celda igual que la de una obra.
+- **D1, el «mejor recinto completo»:** es el **último de los que han llegado a cerrarse** (desde el 2026-12-24 solo hay uno, §8). El multiplicador de muralla usa ese solo; el cupo de guarnición y el requisito del nivel 4 usan el de mayor nivel entre los completos. «Sin nivel de plaza» quiere decir que la ampliación no añade requisito propio, pero sigue el del nivel de recinto que se elige (la empalizada, desde el nivel 2). Mejorar cuesta la diferencia de tarifas acumuladas con la clase de la celda en el anillo en pie, así que subir 1→2→3 y comprometer el 3 directamente pueden diferir en las celdas que pasan a torre.
+- **D2, la segunda tanda:** quedan como regla los puntos que se decidieron al implementarla: (1) la primera celda se levanta en el instante de la orden y cada celda tarda `minutosPorCelda × factorTiempoMuralla` en milisegundos exactos; (2) el orden de los rechazos de comprometer y de mejorar mira primero que el recinto exista; (4) cada celda levantada deja el hecho `construccion.recinto_celda`; (5) la reserva de la obra se calcula en el instante de su cita y, en el paso de minuto, con la del paso; (6) (retirado el 2026-12-24: no se mejora mientras se amplía); (7) un recinto dañado por una conquista no recibe otro daño hasta repararse; (8) `asentamiento` depende de `trazado`; (9) la ruina de la plaza descarta la cita de una celda igual que la de una obra.
 - Descartado como recorte (el autor, 2026-10-27): no hay «levas de guarnición» como un número aparte: el cupo de guarnición de la muralla (`Nucleo::cupo_de_guarnicion`) ya es real.
 
 ## Catálogo de eventos

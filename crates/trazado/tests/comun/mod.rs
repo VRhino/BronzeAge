@@ -24,7 +24,8 @@ pub const T_BARRACON: Tipo = t(6, Categoria::Militar, 2, 2);
 pub const T_CARPINTERIA: Tipo = t(7, Categoria::Militar, 4, 2);
 pub const T_ALMACEN: Tipo = t(8, Categoria::Generico, 2, 1);
 pub const T_GRANERO: Tipo = t(9, Categoria::Generico, 4, 2);
-pub const T_TABERNA: Tipo = t(11, Categoria::Generico, 2, 2);
+pub const T_TABERNA: Tipo = t(11, Categoria::Civico, 2, 2);
+pub const T_PALACIO: Tipo = t(37, Categoria::Civico, 4, 4);
 pub const T_MERCADO: Tipo = Tipo { tipo: 12, cat: Categoria::Mercado, rol: Rol::AnclaPrimaria, huella: Huella::new(3, 2), rota: true };
 pub const T_PUESTO: Tipo = t(13, Categoria::Mercado, 1, 2);
 pub const T_GRANJA: Tipo = Tipo { tipo: 3, cat: Categoria::Afueras, rol: Rol::Normal, huella: Huella::new(2, 2), rota: false };
@@ -57,14 +58,18 @@ pub struct Sim {
 
 impl Sim {
     pub fn nueva(semilla: u64, perfil: Perfil, nivel: u8) -> Sim {
-        let e = EntradaFundacion { semilla, params: Parametros::default(), perfil, primer_id: 1, centro: CENTRO, vivienda: VIVIENDA, granja: GRANJA };
+        Self::junto_al_agua(semilla, perfil, nivel, None)
+    }
+
+    pub fn junto_al_agua(semilla: u64, perfil: Perfil, nivel: u8, agua: Option<AguaDelSitio>) -> Sim {
+        let e = EntradaFundacion { semilla, params: Parametros::default(), perfil, primer_id: 1, centro: CENTRO, vivienda: VIVIENDA, granja: GRANJA, agua };
         let c = Ciudad::fundar(&e);
         let sig_id = 1 + c.piezas().len() as u32;
         Sim { c, sig_id, perfil, nivel, fallos: 0 }
     }
 
     pub fn radio(&self) -> i32 {
-        radio_ciudad(self.c.params(), self.c.piezas().len() as u32, self.nivel)
+        self.c.radio(self.c.piezas().len() as u32, self.nivel)
     }
 
     pub fn pedido(&self, t: Tipo, id: u32) -> Pedido {
@@ -82,17 +87,10 @@ impl Sim {
 
     pub fn construir(&mut self, t: Tipo) -> Option<u32> {
         let id = self.sig_id;
-        let ped = self.pedido(t, id);
-        if ped.rol == Rol::Normal && t.cat.tiene_barrio() {
-            if let Ancla::Creada(_) = self.c.asegurar_ancla_para(&ped, self.sig_id, self.nivel, opciones(t.cat)) {
-                self.sig_id += 1;
-            }
-        }
-        let ped = Pedido { id: self.sig_id, ..self.pedido(t, self.sig_id) };
-        match self.c.colocar_siguiente(&ped) {
-            Some(_) => {
-                self.sig_id += 1;
-                Some(ped.id)
+        match self.c.construir(&self.pedido(t, id), id + 1, opciones(t.cat)) {
+            Some(p) => {
+                self.sig_id += 1 + p.ancla.is_some() as u32;
+                Some(id)
             }
             None => {
                 self.fallos += 1;
@@ -103,10 +101,17 @@ impl Sim {
 }
 
 pub fn ciudad_de(semilla: u64, perfil: Perfil, n: usize) -> Sim {
-    let mut s = Sim::nueva(semilla, perfil, 5);
+    llenar(Sim::nueva(semilla, perfil, 5), n)
+}
+
+pub fn rio(desde: i32, ancho: i32) -> AguaDelSitio {
+    AguaDelSitio { celdas: celdas_de_la_ventana().map(|c| (desde..desde + ancho).contains(&c.row)).collect(), mar: false, puente_hecho: false }
+}
+
+pub fn llenar(mut s: Sim, n: usize) -> Sim {
     let ciclo = [
         T_VIVIENDA, T_VIVIENDA, T_VIVIENDA, T_ALMACEN, T_VIVIENDA, T_FUNDICION, T_VIVIENDA, T_BARRACON, T_VIVIENDA, T_GRANERO, T_VIVIENDA,
-        T_TABERNA, T_CARPINTERIA, T_VIVIENDA, T_GRANJA, T_VIVIENDA, T_PUESTO, T_VIVIENDA, T_CORRAL, T_VIVIENDA,
+        T_TABERNA, T_PALACIO, T_CARPINTERIA, T_VIVIENDA, T_GRANJA, T_VIVIENDA, T_PUESTO, T_VIVIENDA, T_CORRAL, T_VIVIENDA,
     ];
     s.construir(T_MERCADO);
     let mut i = 0;
@@ -149,8 +154,8 @@ pub fn verificar(c: &Ciudad, radio_ul: i32) {
     }
     assert!(conexa(c), "la red de calles tiene islas");
     for p in piezas.iter().filter(|p| p.rol != Rol::Centro) {
-        let frente = p.rect.adyacentes().into_iter().any(|cel| c.es_calle(cel) || c.es_camino(cel));
-        assert!(frente, "la pieza {} ({:?}) no tiene frente de calle", p.id, p.rect);
+        let frente = p.rect.junto_a(p.frente).any(|cel| c.es_calle(cel) || c.es_camino(cel));
+        assert!(frente && p.rect.lados_largos().contains(&p.frente), "la fachada de la pieza {} ({:?}, {:?}) no da a la calle", p.id, p.rect, p.frente);
     }
     let anclas: Vec<&Pieza> = piezas.iter().filter(|p| p.rol.es_ancla()).collect();
     for (k, a) in anclas.iter().enumerate() {
@@ -175,5 +180,5 @@ pub fn verificar(c: &Ciudad, radio_ul: i32) {
 }
 
 pub fn sin_frente(c: &Ciudad) -> Vec<u32> {
-    c.piezas().iter().filter(|p| p.rol != Rol::Centro && !p.rect.adyacentes().into_iter().any(|x| c.es_calle(x) || c.es_camino(x))).map(|p| p.id).collect()
+    c.piezas().iter().filter(|p| p.rol != Rol::Centro && !p.rect.fachadas().into_iter().any(|x| c.es_calle(x) || c.es_camino(x))).map(|p| p.id).collect()
 }

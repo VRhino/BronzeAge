@@ -367,8 +367,8 @@ fn una_mejora_manual_paga_ocupa_cuadrilla_y_sube_el_nivel_al_terminar() {
 
 struct SinHuecoParaCrecer;
 impl Sitios for SinHuecoParaCrecer {
-    fn proponer(&mut self, tipo: Tipo, u: &Urbano, ids: &mut u32, anclas: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
-        SitiosLibres.proponer(tipo, u, ids, anclas)
+    fn proponer(&mut self, tipo: Tipo, u: &Urbano) -> Option<Option<Fuente>> {
+        SitiosLibres.proponer(tipo, u)
     }
     fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
         Some(vec![])
@@ -854,7 +854,7 @@ fn el_tesoro_pide_plaza_2_es_unico_y_guarda_oro_con_una_parte_que_no_se_roba() {
 fn si_el_sitio_se_pierde_antes_de_pagar_no_hay_alta_ni_cobro() {
     struct SinReserva(bool);
     impl Sitios for SinReserva {
-        fn proponer(&mut self, _: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+        fn proponer(&mut self, _: Tipo, _: &Urbano) -> Option<Option<Fuente>> {
             Some(None)
         }
         fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
@@ -879,7 +879,7 @@ fn si_el_sitio_se_pierde_antes_de_pagar_no_hay_alta_ni_cobro() {
 fn sin_sitio_por_el_nivel_de_la_plaza_lo_dice() {
     struct PideNivel;
     impl Sitios for PideNivel {
-        fn proponer(&mut self, _: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+        fn proponer(&mut self, _: Tipo, _: &Urbano) -> Option<Option<Fuente>> {
             None
         }
         fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {
@@ -916,7 +916,7 @@ fn quitar_de_la_cola_con_el_almacen_lleno_no_pasa_del_tope() {
 fn sin_recursos_no_se_consulta_el_suelo_ni_nace_nada() {
     struct SinConsulta;
     impl Sitios for SinConsulta {
-        fn proponer(&mut self, _: Tipo, _: &Urbano, _: &mut u32, _: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
+        fn proponer(&mut self, _: Tipo, _: &Urbano) -> Option<Option<Fuente>> {
             panic!("se propuso una obra sin fondos")
         }
         fn tomar(&mut self, _: u32, _: Tipo, _: Option<Fuente>, _: &Urbano, _: &mut u32) -> Option<Vec<Gratuito>> {

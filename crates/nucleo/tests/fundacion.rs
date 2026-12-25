@@ -929,30 +929,32 @@ async fn por_la_sesion_se_aporta_se_compra_la_caravana_de_refundacion_y_se_desar
 }
 
 #[test]
-fn no_se_funda_donde_la_ciudad_mas_grande_que_puede_tener_entraria_en_el_cauce() {
+fn se_funda_junto_al_rio_y_al_mar_pero_no_con_el_agua_encima() {
     let m = con_mundo!();
     let mut n = Nucleo::nuevo(arranque(m));
-    let orilla = n.estado().reglas.economia.datos.orilla;
-    let mut junto = None;
-    for i in comun::real::nodos_junto_al_rio(&m.0, &orilla, orilla.plaza).into_iter().take(12) {
-        let c = m.0.nodos()[i].posicion.unwrap();
-        for d in (0..=8_000).step_by(1_000) {
-            for g in 0..24 {
-                let p = comun::real::hacia(Punto::new(c.x, c.y), d as i64, g * 15);
-                let Some(v) = n.viabilidad(p, 1) else { continue };
-                let (dist, navegable) = comun::real::distancia_al_rio(&m.0, p);
-                let limite = (if navegable { orilla.media_anchura_navegable } else { orilla.media_anchura } + orilla.plaza) as f64;
-                if v.motivo.is_none() {
-                    assert!(dist >= limite - 1.0, "en {p:?} se fundaría a {dist} del trazo (límite {limite})");
+    let plaza = n.estado().reglas.economia.datos.orilla.plaza;
+    let motivo = |p: Punto| n.viabilidad(p, 1).map(|v| v.motivo);
+    let (mut pegado, mut ribereno) = (None, None);
+    for v in m.0.rios().iter().flat_map(|r| r.puntos.iter().step_by(40)) {
+        for (g, d) in (0..8).flat_map(|g| [500, 1_000, 2_500, 4_000].map(|d| (g * 45, d))) {
+            let p = comun::real::hacia(Punto::new(v.x, v.y), d, g);
+            let (dist, _) = comun::real::distancia_al_rio(&m.0, p);
+            match motivo(p) {
+                Some(None) => {
+                    assert!(dist >= (plaza - 1) as f64, "en {p:?} se fundaría a {dist} del trazo");
+                    ribereno = ribereno.or((dist < 4_000.0).then_some(p));
                 }
-                if v.motivo == Some(territorio::Motivo::JuntoAlRio) {
-                    assert!(dist < limite + 1.0, "en {p:?}, a {dist} del trazo, no está junto al río");
-                    junto.get_or_insert(p);
-                }
+                Some(Some(territorio::Motivo::JuntoAlRio)) => pegado = pegado.or(Some(p)),
+                _ => {}
             }
         }
     }
-    let p = junto.expect("algún sitio de tierra firme junto al río");
+    assert!(ribereno.is_some(), "a menos de 4 u del trazo ya se puede fundar");
+    let (ancho, alto) = m.0.tamano();
+    let costa = (0..ancho / 4_000).flat_map(|i| (0..alto / 4_000).map(move |j| Punto::new(i * 4_000, j * 4_000))).filter(|p| m.0.mar_en(p.x + 1_000, p.y) && m.0.transitable_en(p.x, p.y));
+    let lejos_de_rios = |p: &Punto| comun::real::distancia_al_rio(&m.0, *p).0 > 10_000.0;
+    assert!(costa.filter(lejos_de_rios).any(|p| motivo(p) == Some(Some(territorio::Motivo::JuntoAlRio))), "con el mar a 1 u tampoco se funda");
+    let p = pegado.expect("algún sitio de tierra firme pegado al río");
     let e = n.crear_ejercito(0, "ana", 1, p, 500, 100_000).unwrap();
     assert!(n.aplicar_en(0, Peticion::nueva("admin", "c", Comando::DarCaravanaFundacion { ejercito: e }).de_admin()).aceptada());
     assert_eq!(codigo(&n.aplicar_en(0, Peticion::nueva("ana", "f", Comando::Fundar { ejercito: e }))), "fundacion.junto_al_rio");

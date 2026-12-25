@@ -603,6 +603,7 @@ impl Nucleo {
                 receta: receta_activa(catalogo, e).map(|r| r.nombre().to_owned()),
                 buey: e.buey,
                 mejorando: e.mejora.is_some(),
+                frente: p.frente,
             })
         });
         let brechas = self.brechas_abiertas(plaza);
@@ -621,7 +622,7 @@ impl Nucleo {
             era: a.estilo.era,
             grado: a.estilo.grado,
             ascenso,
-            por_levantar: a.economia.recintos.iter().flat_map(|r| &r.celdas[r.levantadas()..]).copied().collect(),
+            por_levantar: self.celdas_por_levantar(plaza),
             calles: vista.calles,
             caminos: vista.caminos,
         }

@@ -428,6 +428,9 @@ impl Nucleo {
                 _ => {}
             }
         }
+        if sucesos.iter().any(|s| matches!(s, EventoEco::EdificioCompletado { tipo: Tipo::Puente, .. })) {
+            self.abrir_puente(id);
+        }
         if sucesos.iter().any(|s| matches!(s, EventoEco::RecintoComprometido { .. } | EventoEco::RecintoAbandonado { .. } | EventoEco::RecintoCelda { .. })) {
             self.sincronizar_recintos(id);
         }

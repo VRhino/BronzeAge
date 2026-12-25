@@ -146,6 +146,7 @@ pub struct EdificioCongelado {
     pub receta: Option<String>,
     pub buey: bool,
     pub mejorando: bool,
+    pub frente: trazado::Lado,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

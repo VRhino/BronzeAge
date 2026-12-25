@@ -500,8 +500,8 @@ message Edificio {
   optional uint32 nivel_interno = 8;
   optional MejoraEnCurso mejora = 9;
   bool rotado = 10;
-  bool semilla_saturada = 11;
-  bool ancla_llena = 12;
+  reserved 11, 12;                       // antes `semilla_saturada` y `ancla_llena` (0.87.0)
+  reserved "semilla_saturada", "ancla_llena";
   optional uint32 prioridad = 13;
   bool pausado_por_almacen_lleno = 14;
   bool danado = 15;
@@ -519,6 +519,16 @@ message Edificio {
   optional uint32 mejora_en_cola = 21;
   bool nota_nutricion = 22;              // taller cuya producción cambia con la nutrición de la plaza (los de comida no)
   bool arrasado = 23;
+  Fachada frente = 24;                   // el lado que da a la calle, con la rotación ya aplicada (0.87.0)
+}
+
+// Norte es hacia las filas menores (y menor) y este, hacia las columnas mayores (x mayor).
+enum Fachada {
+  FACHADA_NO_ESPECIFICADA = 0;
+  FACHADA_NORTE = 1;
+  FACHADA_ESTE = 2;
+  FACHADA_SUR = 3;
+  FACHADA_OESTE = 4;
 }
 
 enum ClaseCelda {
@@ -868,6 +878,7 @@ message TrazadoUrbano {
   sint32 radio_ul = 3;                   // `radioCiudad` actual: el disco urbano
   repeated RectLocal calles = 4;
   repeated RectLocal caminos = 5;
+  repeated RectLocal agua = 6;           // el río o el mar que toca la ciudad; las calles y caminos que caen encima son el puente. En una batalla va vacío: el agua viaja en el recorte del lugar
 }
 
 // Un incidente de orden público sobre un pueblo o una atalaya (Orden_Publico §8), a la vista de todos. Ausente: sin incidente.

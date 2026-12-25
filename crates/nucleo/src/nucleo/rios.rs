@@ -1,3 +1,4 @@
+use super::lugar::MEDIO_ANCHO_SIN_DATO;
 use base::{Mil, Punto};
 use mundo::Mundo;
 use std::collections::BTreeMap;
@@ -10,6 +11,7 @@ struct Tramo {
     a: Punto,
     b: Punto,
     navegable: bool,
+    anchos: [Mil; 2],
 }
 
 pub(crate) struct Cauces {
@@ -42,7 +44,8 @@ impl Cauces {
         let mut tramos = vec![];
         for r in mundo.rios() {
             let puntos: Vec<Punto> = r.puntos.iter().map(|q| Punto::new(q.x, q.y)).collect();
-            tramos.extend(puntos.windows(2).map(|w| Tramo { a: w[0], b: w[1], navegable: r.navegable }));
+            let ancho = |k: usize| r.anchos.get(k).map_or(2 * MEDIO_ANCHO_SIN_DATO, |&a| Mil::from(a));
+            tramos.extend(puntos.windows(2).enumerate().map(|(k, w)| Tramo { a: w[0], b: w[1], navegable: r.navegable, anchos: [ancho(k), ancho(k + 1)] }));
         }
         Self::de_tramos(tramos)
     }
@@ -70,6 +73,19 @@ impl Cauces {
             dist2_a_tramo(p, t.a, t.b) < limite * limite
         })
     }
+
+    pub(crate) fn moja(&self, p: Punto, margen: Mil) -> bool {
+        let Some(ids) = self.cubos.get(&(cubo(p.x), cubo(p.y))) else { return false };
+        ids.iter().any(|&i| {
+            let t = self.tramos[i as usize];
+            let (dx, dy) = ((t.b.x - t.a.x) as i128, (t.b.y - t.a.y) as i128);
+            let l2 = (dx * dx + dy * dy).max(1);
+            let f = ((p.x - t.a.x) as i128 * dx + (p.y - t.a.y) as i128 * dy).clamp(0, l2);
+            let ancho = (t.anchos[0] as i128 * (l2 - f) + t.anchos[1] as i128 * f) / l2;
+            let limite = ancho / 2 + margen as i128;
+            dist2_a_tramo(p, t.a, t.b) < limite * limite
+        })
+    }
 }
 
 #[cfg(test)]
@@ -78,7 +94,7 @@ mod tests {
 
     fn rio(puntos: &[(i64, i64)], navegable: bool) -> Cauces {
         let p: Vec<Punto> = puntos.iter().map(|&(x, y)| Punto::new(x, y)).collect();
-        Cauces::de_tramos(p.windows(2).map(|w| Tramo { a: w[0], b: w[1], navegable }).collect())
+        Cauces::de_tramos(p.windows(2).map(|w| Tramo { a: w[0], b: w[1], navegable, anchos: [1_000, 2_000] }).collect())
     }
 
     #[test]
@@ -96,6 +112,15 @@ mod tests {
         assert!(!c.junto_al_rio(Punto::new(20_000, 30_000), 750, 750, 1_500), "lejos");
         assert!(c.junto_al_rio(Punto::new(41_000, 10_000), 750, 750, 1_500));
         assert!(!c.junto_al_rio(Punto::new(41_600, 10_000), 750, 750, 1_500));
+    }
+
+    #[test]
+    fn moja_hasta_media_anchura_de_verdad_y_el_margen_se_suma() {
+        let c = rio(&[(0, 0), (40_000, 0)], false);
+        let en = |x, y| Punto::new(x, y);
+        assert!(c.moja(en(0, 499), 0) && !c.moja(en(0, 500), 0));
+        assert!(c.moja(en(20_000, 749), 0) && !c.moja(en(20_000, 750), 0), "el ancho cambia a lo largo del tramo");
+        assert!(c.moja(en(40_000, -2_349), 1_350) && !c.moja(en(40_000, -2_350), 1_350));
     }
 
     #[test]
