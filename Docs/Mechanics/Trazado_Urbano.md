@@ -351,7 +351,7 @@ módulos y salían transversales amontonadas o ausentes.
 
 ### 5.3 La calle mayor
 
-Toda ciudad fundada con mundo tiene una **calle mayor** de 2 celdas (27 m) que sale del Centro Urbano por dos lados opuestos, y por un tercero (el de enfrente de su lado cívico) si por ahí se llega a un puente. Su trazado depende solo de la semilla: `largoCalleMayor` (60) celdas por ramal, con un quiebro de 1 a 3 celdas cada 8 a 14, el primero entre 4 y 8 celdas del centro, y sin alejarse más de 4 de su eje; **no quiebra a menos de 6 celdas del agua**, para que el puente salga recto. Junto a un río sin puente posible, o al mar, ese tercer ramal dobla tierra adentro antes de llegar a la orilla.
+Toda ciudad fundada con mundo tiene una **calle mayor** de 2 celdas (27 m) que sale del Centro Urbano por dos lados opuestos, los que no son el cívico ni el de enfrente. Junto al agua, uno de los dos va hacia ella. Su trazado depende solo de la semilla: `largoCalleMayor` (60) celdas por ramal, con un quiebro de 1 a 3 celdas cada 8 a 14, el primero entre 4 y 8 celdas del centro, y sin alejarse más de 4 de su eje; **no quiebra a menos de 6 celdas del agua**, para que el puente salga recto. Junto a un río sin puente posible, o al mar, hay un **tercer ramal**, por el lado de enfrente del cívico, que corre a lo largo de la orilla y dobla tierra adentro si se la encuentra.
 
 Se siembra como **camino** justo después del anillo del Centro Urbano, así que ocupa suelo desde la fundación y la ciudad crece a sus lados. En una muralla es donde se prefieren las puertas ([`Murallas.md`](Murallas.md) §3). Código: `Ciudad::calle_mayor` (`crates/trazado/src/avenidas.rs`). Los pueblos no tienen calle mayor.
 
@@ -406,7 +406,7 @@ para col, row en [centro±maxCeldas]:
 
 ### 6.4 El lado cívico
 
-Uno de los cuatro lados del Centro Urbano, sorteado por semilla (junto al agua, el más seco de los dos perpendiculares a la orilla), es el **cívico**: una banda de 14 × 8 celdas con la **plaza mayor** de 6 × 3 pegada al Centro Urbano, que es calle. La calle mayor no sale por él.
+Uno de los cuatro lados del Centro Urbano, sorteado por semilla (junto al agua, el más seco de los dos que miran a lo largo de la orilla), es el **cívico**: una banda de 14 × 8 celdas con la **plaza mayor** de 6 × 3 pegada al Centro Urbano, que es calle. La calle mayor no sale por él.
 
 - Palacio, Sala del Consejo, taberna y tesoro se ponen en esa banda, con calle, lo más pegados posible a la plaza y dejando siempre sitio para el palacio (4 × 4) mientras no esté.
 - La banda está **reservada** a lo cívico hasta que haya cuatro edificios cívicos.
@@ -601,7 +601,7 @@ Desde el 2026-12-24 una plaza se puede fundar junto a un río o al mar ([`Fundac
 
 - Nada se construye en el agua ni en la celda de orilla. En la costa se guarda además una **playa** de 13 × 3 celdas frente al centro (para cuando haya barcos; hoy no hace nada).
 - El `radioCiudad` crece lo necesario para tener **la misma tierra** que una ciudad de secano, contando solo su orilla hasta que haya puente.
-- El lado cívico va hacia tierra (§6.4), la calle mayor corre a lo largo de la orilla (§5.3) y las anclas nuevas prueban primero la orilla del Centro Urbano (§6.5).
+- El lado cívico mira a lo largo de la orilla (§6.4), la calle mayor va del agua hacia tierra adentro (§5.3) y las anclas nuevas prueban primero la orilla del Centro Urbano (§6.5).
 - El agua **cierra la muralla**: no hay muro en la orilla ([`Murallas.md`](Murallas.md) §3).
 
 **El puente**
