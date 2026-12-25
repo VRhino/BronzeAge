@@ -71,11 +71,11 @@ fn codigo(r: &Respuesta) -> &'static str {
 type Hecho = (Instante, Vec<u64>, Vec<(&'static str, i64)>);
 
 fn en_cola(n: &Nucleo) -> usize {
-    n.estado().cola.volcar().iter().filter(|e| !matches!(e.carga, nucleo::Carga::FinDeObras | nucleo::Carga::CaducaPolitica | nucleo::Carga::Titulos)).count()
+    n.estado().cola.volcar().iter().filter(|e| !matches!(e.carga, nucleo::Carga::FinDeObras | nucleo::Carga::Titulos)).count()
 }
 
 fn hechos(n: &Nucleo, codigo: &str) -> Vec<Hecho> {
-    n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).map(|e| (e.en, e.asentamientos.clone(), e.datos.clone())).collect()
+    (0..=n.version()).find_map(|v| n.cambios_desde(v)).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).map(|e| (e.en, e.asentamientos.clone(), e.datos.clone())).collect()
 }
 
 fn hechos_desde(n: &Nucleo, v: u64, codigo: &str) -> Vec<Hecho> {
@@ -393,13 +393,15 @@ fn reclutar_en_una_plaza_valida_en_orden_paga_del_almacen_y_resta_poblacion() {
     assert_eq!(e.rechazada("ana", reclutar(h, Tropa::MiliciaLanceros)), rechazos::RECLUTAMIENTO_AL_TOPE, "una escuadra por tropa: ya está completa");
     assert_eq!(e.n.estado().siguiente_id, ids0 + 1, "un rechazo no gasta ids");
 
-    e.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "leva_forzosa".into(), cargo: asentamiento::Cargo::General });
     let lenadores = e.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Lenadores).unwrap().id;
-    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| s.militar.heroes.get_mut(&h).unwrap().heroe.escuadra_mut(lenadores).unwrap().cantidad = 1);
+    let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
+        s.asentamientos.get_mut(&a).unwrap().economia.decisiones.insert(3, "leva".into());
+        s.militar.heroes.get_mut(&h).unwrap().heroe.escuadra_mut(lenadores).unwrap().cantidad = 1;
+    });
     e.n = n;
     let madera1 = e.almacen(Madera);
     e.ok("ana", reclutar(h, Tropa::Lenadores));
-    assert_eq!(madera1 - e.almacen(Madera), 21_000, "30 soldados × 1 de madera × 0,7: la reposición cobra el equipo de la escuadra entera");
+    assert_eq!(madera1 - e.almacen(Madera), 22_000, "30 soldados × 1 de madera × 0,75 (Leva), soldado a soldado: la reposición cobra el equipo de la escuadra entera");
     assert_eq!(comun::logros_de_hechos(&e.n), vec![(tecnologia::Contador::ReclutadosEscuadrones, 1)]);
 }
 
@@ -706,7 +708,7 @@ fn cerrar_sesion_dentro_de_un_lugar_sale_ya_sin_mover_nada_y_conectarse_devuelve
     let (t, donde, cola) = (e.n.ahora(), e.n.heroe(h).unwrap().heroe.presencia.ubicacion, en_cola(&e.n));
     e.ok("ana", Comando::CerrarSesion { heroe: h });
     let p = e.n.heroe(h).unwrap().heroe.presencia;
-    assert_eq!((p.fuera, p.desconecta_en, p.ubicacion), (true, None, donde), "sale ya y sigue donde estaba");
+    assert_eq!((p.fuera(), p.desconecta_en, p.ubicacion), (true, None, donde), "sale ya y sigue donde estaba");
     assert_eq!(en_cola(&e.n), cola, "no programa ninguna salida");
     let sale = hechos(&e.n, "heroe.sale_del_mundo");
     assert_eq!((sale.len(), sale[0].0), (1, t));
@@ -714,6 +716,26 @@ fn cerrar_sesion_dentro_de_un_lugar_sale_ya_sin_mover_nada_y_conectarse_devuelve
     assert_eq!(e.rechazada("ana", Comando::Desconectarse { heroe: h }), rechazos::HEROE_FUERA_DEL_MUNDO, "el socket que se cierra después no cambia nada");
     e.ok("ana", Comando::Conectarse { heroe: h });
     assert_eq!(e.n.heroe(h).unwrap().heroe.presencia.ubicacion, donde);
+}
+
+#[test]
+fn la_ultima_conexion_es_ahora_mientras_estas_dentro_y_el_momento_en_que_saliste_estando_fuera() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let h = e.heroe("ana", 0);
+    const DIA: i64 = 24 * HORA;
+    assert_eq!(e.n.ultima_conexion(h), Some(e.n.ahora()), "recién creado cuenta como conectado");
+    assert!(e.n.conectado_en(h, 0));
+    assert_eq!(e.n.ultima_conexion(999_999), None);
+    assert!(!e.n.conectado_en(999_999, DIA));
+    let salio = e.n.ahora();
+    e.ok("ana", Comando::CerrarSesion { heroe: h });
+    e.n.avanzar_hasta(salio + 3 * DIA);
+    assert_eq!(e.n.ultima_conexion(h), Some(salio));
+    assert!(e.n.conectado_en(h, 3 * DIA), "el plazo incluye su último instante");
+    assert!(!e.n.conectado_en(h, 3 * DIA - 1));
+    e.ok("ana", Comando::Conectarse { heroe: h });
+    assert_eq!(e.n.ultima_conexion(h), Some(e.n.ahora()));
 }
 
 #[test]
@@ -732,21 +754,21 @@ fn desconectarse_programa_la_salida_a_dos_minutos_y_medio_y_conectarse_la_cancel
     assert_eq!(e.n.heroe(h).unwrap().heroe.presencia.desconecta_en, None);
     assert_eq!(e.ord("ana", Comando::Conectarse { heroe: h }).resultado, Resultado::SinCambios);
     e.avanzar(10 * MIN);
-    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera && hechos(&e.n, "heroe.sale_del_mundo").is_empty());
+    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera() && hechos(&e.n, "heroe.sale_del_mundo").is_empty());
 
     let t = e.n.ahora();
     e.ok("ana", Comando::Desconectarse { heroe: h });
     e.n.avanzar_hasta(t + 150_000 - 1);
-    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera);
+    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera());
     e.n.avanzar_hasta(t + 150_000);
-    assert!(e.n.heroe(h).unwrap().heroe.presencia.fuera);
+    assert!(e.n.heroe(h).unwrap().heroe.presencia.fuera());
     let sale = hechos(&e.n, "heroe.sale_del_mundo");
     assert_eq!((sale.len(), sale[0].0), (1, t + 150_000));
     assert_eq!(e.rechazada("ana", Comando::OrdenarEscuadras { heroe: h, escuadras: vec![] }), rechazos::HEROE_FUERA_DEL_MUNDO);
     assert_eq!(e.rechazada("ana", Comando::Desconectarse { heroe: h }), rechazos::HEROE_FUERA_DEL_MUNDO);
     assert_eq!(e.rechazada("admin", Comando::ColocarHeroe { heroe: h, ubicacion: Ubicacion::Mercenarios(1) }), rechazos::HEROE_FUERA_DEL_MUNDO);
     e.ok("ana", Comando::Conectarse { heroe: h });
-    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera);
+    assert!(!e.n.heroe(h).unwrap().heroe.presencia.fuera());
     assert_eq!(hechos(&e.n, "heroe.vuelve_al_mundo").len(), 1);
     e.ok("ana", Comando::GuardarLoadout { heroe: h, loadout: None, nombre: "Vuelto".into(), escuadras: vec![], activo: None });
 
@@ -806,8 +828,7 @@ fn la_guarnicion_respeta_el_cupo_de_sus_edificios_y_se_retira_sin_gastar_lideraz
     e.ok("ana", asignar(lenadores));
     assert!(e.n.escuadra(lenadores).unwrap().1.en_guarnicion);
     assert_eq!(e.rechazada("ana", asignar(lenadores)), rechazos::GUARNICION_YA_ASIGNADA);
-    e.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "levas_guarnicion".into(), cargo: asentamiento::Cargo::General });
-    assert_eq!(e.n.cupo_de_guarnicion(a), Some(21));
+    let _dir = con_barracon_de_nivel_3(m, &mut e);
     e.ok("ana", asignar(milicia));
     assert_eq!(e.rechazada("ana", Comando::RetirarGuarnicion { heroe: h, escuadra: 99_999 }), rechazos::GUARNICION_NO_ASIGNADA);
     e.ok("ana", Comando::RetirarGuarnicion { heroe: h, escuadra: milicia });
@@ -817,7 +838,15 @@ fn la_guarnicion_respeta_el_cupo_de_sus_edificios_y_se_retira_sin_gastar_lideraz
     assert_eq!(e.n.soldados_de_guarnicion(a), 0, "sin residencia la tropa no come de la plaza");
 }
 
-fn con_cupo_de_guarnicion(e: &mut Escenario) {
+fn con_barracon_de_nivel_3(m: &M, e: &mut Escenario) -> tempfile::TempDir {
+    let a = e.a;
+    let (n, dir) = comun::mercenarios::retocado(m, &e.n, |s| s.asentamientos.get_mut(&a).unwrap().economia.edificios.iter_mut().find(|x| x.tipo == asentamiento::catalogo::Tipo::Barracon).unwrap().nivel_interno = 3);
+    e.n = n;
+    assert_eq!(e.n.cupo_de_guarnicion(a), Some(22));
+    dir
+}
+
+fn con_cupo_de_guarnicion(m: &M, e: &mut Escenario) -> tempfile::TempDir {
     let a = e.a;
     e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 2 });
     e.dar(a, Madera, 1_000_000);
@@ -829,8 +858,7 @@ fn con_cupo_de_guarnicion(e: &mut Escenario) {
         }
         e.avanzar(HORA);
     }
-    e.ok("admin", Comando::ActivarPolitica { asentamiento: a, politica: "levas_guarnicion".into(), cargo: asentamiento::Cargo::General });
-    assert_eq!(e.n.cupo_de_guarnicion(a), Some(21));
+    con_barracon_de_nivel_3(m, e)
 }
 
 #[test]
@@ -839,7 +867,7 @@ fn el_campamento_de_la_plaza_come_del_almacen_justo_despues_de_la_poblacion_y_si
     let hasta = |racion| {
         let mut e = escenario_con_racion(m, 7, racion);
         e.avanzar(24 * HORA);
-        con_cupo_de_guarnicion(&mut e);
+        let _dir = con_cupo_de_guarnicion(m, &mut e);
         e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: e.a, pausada: true });
         let a = e.a;
         e.ok("admin", Comando::DarRecursos { asentamiento: a, recurso: Trigo, cantidad: 3_000_000 });
@@ -874,7 +902,7 @@ fn sin_trigo_baja_la_moral_y_con_la_moral_a_cero_desertan_los_soldados_hasta_que
     let mut e = escenario_con_racion(m, 7, 7_000);
     let a = e.a;
     e.avanzar(24 * HORA);
-    con_cupo_de_guarnicion(&mut e);
+    let _dir = con_cupo_de_guarnicion(m, &mut e);
     e.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: true });
     let h = e.heroe_en_la_plaza("ana");
     let milicia = e.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros }).creadas[0];
@@ -949,7 +977,6 @@ fn la_escolta_se_cede_con_la_caravana_parada_en_su_origen_y_vuelve_al_campamento
         let c = e.ok("ana", Comando::CrearCaravana { asentamiento: a }).creadas[0];
         e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: comercio::caravana::TipoCarro::Basico });
         e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: comercio::caravana::Animal::Buey });
-        e.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
         c
     };
     let c = caravana(&mut e);
@@ -1170,7 +1197,6 @@ fn la_escolta_tambien_se_cede_al_preparar_la_caravana_y_si_algo_falla_no_se_cede
     e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: comercio::caravana::Animal::Buey });
     e.ok("ana", Comando::TerminarCaravana { caravana: c });
-    e.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
     e.dar(a, Cobre, 100_000);
     let contenedor = |e: &Escenario, id| e.n.escuadra(id).unwrap().1.contenedor;
     let salir = e.n.ahora() + HORA;
@@ -1338,7 +1364,7 @@ fn estado_con_heroes() -> nucleo::Estado {
     s.militar.insertar(nucleo::HeroeNucleo { almacen_personal: [(Oro, 8)].into_iter().collect(), cupo: CupoDiario { dia: 4, comprado: [(Madera, 9)].into_iter().collect() }, columna: Some(77), carro: [(Cobre, 3)].into_iter().collect(), ..nucleo::HeroeNucleo::nuevo(h, "ana", Some(1)) });
     let mut otro = Heroe::nuevo(&mr, 20, Controlador::Bot, 1, 21, "dagas").unwrap();
     otro.presencia.ubicacion = Ubicacion::Desconectado(Punto::new(5, -7));
-    otro.presencia.fuera = true;
+    otro.presencia.fuera_desde = Some(0);
     s.militar.insertar(nucleo::HeroeNucleo::nuevo(otro, "bot", None));
     s.militar.reclutas.insert(2, militar::mercenarios::Reclutas { poblacion: 40_000, en: 1_234 });
     s.militar.eligieron.insert(2, 3);
@@ -1396,7 +1422,7 @@ fn el_estado_militar_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_ha
         ("liderazgo", Box::new(|m| h5(m).liderazgo_base += 1)),
         ("ubicacion", Box::new(|m| h5(m).presencia.ubicacion = Ubicacion::Columna(2))),
         ("desconecta_en", Box::new(|m| h5(m).presencia.desconecta_en = None)),
-        ("fuera", Box::new(|m| h5(m).presencia.fuera = true)),
+        ("fuera", Box::new(|m| h5(m).presencia.fuera_desde = Some(0))),
         ("residencia", Box::new(|m| m.mudar(5, Some(Residencia::Campamento(2))))),
         ("residencia.ninguna", Box::new(|m| m.mudar(5, None))),
         ("nivel", Box::new(|m| h5(m).nivel += 1)),
@@ -1557,7 +1583,7 @@ fn recuperar_desde_foto_con_tropa_guarnicion_herido_y_una_salida_pendiente_da_el
     };
     let segunda_mitad = |e: &mut Escenario, ana: u64, beto: u64| {
         e.avanzar(4 * HORA);
-        assert!(!e.n.heroe_herido(ana) && e.n.heroe(beto).unwrap().heroe.presencia.fuera, "la salida pendiente venció tras recuperar");
+        assert!(!e.n.heroe_herido(ana) && e.n.heroe(beto).unwrap().heroe.presencia.fuera(), "la salida pendiente venció tras recuperar");
         e.ok("beto", Comando::Conectarse { heroe: beto });
         e.ok("admin", Comando::FijarResidencia { heroe: beto, residencia: Some(Residencia::Campamento(2)) });
         e.avanzar(2 * HORA);
@@ -1714,7 +1740,6 @@ fn reponer_a_distancia_una_escuadra_de_escolta_de_una_caravana_en_marcha() {
     e.ok("ana", Comando::AnadirCarro { caravana: c, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: c, carro: 0, animal: comercio::caravana::Animal::Buey });
     e.ok("ana", Comando::TerminarCaravana { caravana: c });
-    e.ok("ana", Comando::ReservarCaravana { caravana: c, reservada: true });
     e.ok("admin", Comando::LlevarCaravanaAlTaller { caravana: c });
     e.ok("ana", Comando::AsignarEscolta { caravana: c, heroe: h, escuadras: vec![milicia] });
     e.ok("admin", Comando::TerminarCaravana { caravana: c });
@@ -1734,3 +1759,20 @@ fn reponer_a_distancia_una_escuadra_de_escolta_de_una_caravana_en_marcha() {
     assert_eq!(pesants - e.n.economia(a).unwrap().poblacion.pesants, 15);
     assert_eq!(e.n.caravana(c).unwrap().escolta.iter().map(|x| x.id).collect::<Vec<_>>(), vec![milicia], "sigue de escolta");
 }
+
+#[test]
+fn guarnicion_sube_el_cupo_un_30_por_ciento_y_leva_lo_baja_un_20() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    e.avanzar(24 * HORA);
+    let _dir = con_cupo_de_guarnicion(m, &mut e);
+    let a = e.a;
+    e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: a, nivel: 3 });
+    for (decision, cupo) in [("guarnicion", 29), ("leva", 18)] {
+        let (n, _dir) = comun::mercenarios::retocado(m, &e.n, |s| s.asentamientos.get_mut(&a).unwrap().economia.decisiones.clear());
+        e.n = n;
+        e.ok("admin", Comando::ElegirDecision { asentamiento: a, decision: decision.into() });
+        assert_eq!(e.n.cupo_de_guarnicion(a), Some(cupo), "{decision}: 22 sin decisión");
+    }
+}
+

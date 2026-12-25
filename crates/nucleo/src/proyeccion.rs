@@ -64,6 +64,21 @@ fn ejercito_base(e: &Ejercito) -> pb::Ejercito {
     }
 }
 
+pub(crate) fn contornos(zona: &[Vec<base::Punto>]) -> Vec<pb::ContornoZona> {
+    zona.iter().map(|l| pb::ContornoZona { puntos: l.iter().map(|&p| punto(p)).collect() }).collect()
+}
+
+#[cfg(test)]
+pub(crate) fn dentro(zona: &[pb::ContornoZona], p: base::Punto) -> bool {
+    zona.iter().fold(false, |dentro, l| {
+        (0..l.puntos.len()).fold(dentro, |d, i| {
+            let (a, b) = (&l.puntos[i], &l.puntos[(i + 1) % l.puntos.len()]);
+            let cruza = (a.y > p.y) != (b.y > p.y);
+            d ^ (cruza && (i128::from(p.x - a.x) * i128::from(b.y - a.y) < i128::from(b.x - a.x) * i128::from(p.y - a.y)) != (b.y < a.y))
+        })
+    })
+}
+
 pub fn ficha_de_asentamiento(a: &Asentamiento, zona: &[Vec<base::Punto>], batalla_id: Option<String>) -> pb::Asentamiento {
     pb::Asentamiento {
         id: ids::asentamiento(a.id),
@@ -75,7 +90,7 @@ pub fn ficha_de_asentamiento(a: &Asentamiento, zona: &[Vec<base::Punto>], batall
         fundado_en_ms: a.fundado_en,
         protegida_hasta_ms: a.protegida_hasta,
         radio_potencial: a.radio,
-        zona: zona.iter().map(|l| pb::ContornoZona { puntos: l.iter().map(|&p| punto(p)).collect() }).collect(),
+        zona: contornos(zona),
         pueblos_ids: a.economia.pueblos.iter().map(|p| ids::pueblo(p.id)).collect(),
         avanzadas_ids: a.economia.avanzadas.iter().map(|v| ids::avanzada(v.id)).collect(),
         batalla_id,
@@ -90,9 +105,18 @@ pub fn ficha_de_asentamiento(a: &Asentamiento, zona: &[Vec<base::Punto>], batall
 }
 
 fn con_brechas_y_descanso(n: &Nucleo, plaza: u64, ficha: pb::Asentamiento) -> pb::Asentamiento {
+    let fila = n.estado().cercos.plazas.get(&plaza);
+    let reconquista = fila.and_then(|p| p.reconquista).filter(|x| n.ahora() < x.hasta);
+    let abandonada = n.estado().asentamientos.get(&plaza).and_then(|a| Some((a.faccion, n.abandonada_desde(a.faccion)?)));
     pb::Asentamiento {
+        reconquista_faccion_id: reconquista.map(|x| ids::faccion(x.faccion)),
+        reconquista_hasta_ms: reconquista.map(|x| x.hasta),
+        arrasada_hasta_ms: fila.and_then(|p| p.arrasada_hasta).filter(|&h| n.ahora() < h),
         brechas: n.brechas_abiertas(plaza).iter().map(|b| pb::Brecha { id: b.id, recinto_id: ids::recinto(plaza, b.recinto), desde: b.desde, celdas: b.celdas, abierta_en_ms: b.abierta_en, cierra_en_ms: b.cierra_en }).collect(),
         descanso_de_asalto: n.estado().cercos.plazas.get(&plaza).and_then(|p| p.descanso).map(|d| pb::DescansoDeAsalto { hasta_ms: d.hasta, peso: d.peso }),
+        abandonada_desde_ms: abandonada.map(|(_, desde)| desde),
+        pierde_nivel_en_ms: abandonada.and_then(|(f, _)| n.abandono_cae_en(f)),
+        ruina_en_ms: n.estado().asentamientos.get(&plaza).and_then(|a| a.economia.tomada).map(|t| t.desde + n.estado().reglas.economia.datos.orden.tomada.ruina),
         ..ficha
     }
 }
@@ -135,7 +159,6 @@ pub fn referencia_creada(tipo: TipoCreado, id: u64, uuid_de_batalla: &dyn Fn(u64
         TipoCreado::Caravana => (T::Caravana, ids::caravana(id)),
         TipoCreado::Convocatoria => (T::Convocatoria, ids::convocatoria(id)),
         TipoCreado::CampamentoBandidos => (T::CampamentoBandidos, ids::bandidos(id)),
-        TipoCreado::Acuerdo => (T::AcuerdoTrueque, ids::acuerdo(id)),
         TipoCreado::OrdenMercado => (T::OrdenMercado, ids::orden_de_mercado(id)),
         TipoCreado::Pueblo | TipoCreado::Avanzada => (T::ObraDeMapa, ids::obra(id)),
         TipoCreado::Cerco => (T::Cerco, ids::cerco(id)),
@@ -146,6 +169,7 @@ pub fn referencia_creada(tipo: TipoCreado, id: u64, uuid_de_batalla: &dyn Fn(u64
         TipoCreado::Mirada => (T::MiradaIntel, ids::mirada(id)),
         TipoCreado::Faccion => (T::Faccion, ids::faccion(u32::try_from(id).ok()?)),
         TipoCreado::Propuesta => (T::Propuesta, ids::propuesta(id)),
+        TipoCreado::Encargo => (T::Encargo, ids::encargo(id)),
         TipoCreado::Parcela | TipoCreado::Aeda => return None,
     };
     Some(pb::ReferenciaCreada { entidad: entidad as i32, id })
@@ -167,7 +191,6 @@ mod pruebas {
         assert_eq!(ref_de(TipoCreado::Caravana, 5), Some((T::Caravana, "car-5".into())));
         assert_eq!(ref_de(TipoCreado::Convocatoria, 6), Some((T::Convocatoria, "conv-6".into())));
         assert_eq!(ref_de(TipoCreado::CampamentoBandidos, 7), Some((T::CampamentoBandidos, "band-7".into())));
-        assert_eq!(ref_de(TipoCreado::Acuerdo, 8), Some((T::AcuerdoTrueque, "acu-8".into())));
         assert_eq!(ref_de(TipoCreado::OrdenMercado, 9), Some((T::OrdenMercado, "ord-9".into())));
         assert_eq!(ref_de(TipoCreado::Loadout, 10), Some((T::Loadout, "loadout-10".into())));
         assert_eq!(ref_de(TipoCreado::Pueblo, 11), Some((T::ObraDeMapa, "obra-11".into())));

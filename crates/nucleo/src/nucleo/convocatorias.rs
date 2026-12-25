@@ -216,7 +216,7 @@ impl Nucleo {
         if let Some(k) = caravana.filter(|_| heroe == c.lider) {
             self.validar_fundacion_al_salir(k, c.lugar, Some(c.faccion))?;
         }
-        let dentro: Vec<u64> = c.integrantes.iter().map(|i| i.heroe).filter(|&h| self.heroe(h).is_some_and(|hn| !hn.heroe.presencia.fuera && lugar_de(hn.heroe.presencia.ubicacion) == Some(c.lugar))).collect();
+        let dentro: Vec<u64> = c.integrantes.iter().map(|i| i.heroe).filter(|&h| self.heroe(h).is_some_and(|hn| !hn.heroe.presencia.fuera() && lugar_de(hn.heroe.presencia.ubicacion) == Some(c.lugar))).collect();
         let (mut planes, mut reservas) = (Vec::new(), Reservas::default());
         let resultado = c.partir(heroe, &|h| dentro.contains(&h), &mut |i| {
             let plan = self.validar_salida(t, i.heroe, c.lugar, &i.seleccion.escuadras, &Self::lineas_de(&i.seleccion.carga), false, &mut reservas)?;
@@ -286,6 +286,7 @@ impl Nucleo {
                 super::a_mano::exigir_positiva(pedido, "hay que cargar al menos una unidad", v)?;
                 self.rechazar_si_tomada(p, plaza)?;
                 self.comprobar_almacen_para_caravana(plaza, Some(c.faccion))?;
+                self.exigir_miembro_de_cuenta(p, Some(c.faccion))?;
                 let cargado = self.cuanto_entra_en_caravana(recurso, pedido, libre, almacen.cantidad(recurso))?;
                 almacen.quitar(recurso, cargado);
                 libre -= cargado;

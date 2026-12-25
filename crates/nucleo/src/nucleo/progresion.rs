@@ -1,5 +1,6 @@
 use super::*;
-use crate::estado::Dato;
+use crate::estado::{Dato, PRIO_CONTRATO};
+use crate::estado_militar::entidad_medalla;
 use asentamiento::datos::{por, UNO};
 use combate::resolucion::{Baja, Informe, Lado};
 use militar::escuadra::{Contenedor, Escuadra};
@@ -7,6 +8,13 @@ use militar::heroe::Residencia;
 use tecnologia::contador::{Contador, Delta};
 
 const NIVEL_VETERANA: u8 = 5;
+
+#[derive(Clone, Copy)]
+pub(super) enum Rival {
+    Bandidos(u8),
+    Jugadores,
+    Rebeldes,
+}
 
 impl Nucleo {
     pub(super) fn experiencia_de_escuadra(&mut self, t: Instante, e: &mut Escuadra, ganada: Mil) {
@@ -38,7 +46,52 @@ impl Nucleo {
         }
     }
 
-    pub(super) fn experiencia_de_bando(&mut self, t: Instante, escuadras: &mut [Escuadra], bajas: &[Baja], heroes: &[u64], victoria: bool) {
+    pub(super) fn experiencia_de_batalla_del_heroe(&mut self, t: Instante, heroe: u64, rival: Rival, victoria: bool, con_numeros: bool) {
+        let m = &self.estado.reglas.economia.militar.militar;
+        let ganada = match rival {
+            _ if !victoria => m.experiencia_heroe_derrota,
+            Rival::Bandidos(nivel) => m.experiencia_heroe_bandidos[usize::from(nivel.max(1) - 1).min(m.experiencia_heroe_bandidos.len() - 1)],
+            Rival::Jugadores => m.experiencia_heroe_jugadores,
+            Rival::Rebeldes => m.experiencia_heroe_rebeldes,
+        };
+        let ganada = if con_numeros { ganada / m.experiencia_heroe_parte_con_numeros } else { ganada };
+        let Some(h) = self.heroe(heroe) else { return };
+        let pct = h.medalla.filter(|x| x.corre_en(t)).map_or(0, |x| x.pct);
+        let sin_medalla = self.con_bono_de_grupo(ganada, heroe);
+        let ganada = sin_medalla * (100 + pct) / 100;
+        self.emitir_propio(t, "heroe.experiencia_de_batalla", vec![], vec![("heroe", heroe as i64), ("ganada", ganada), ("medalla", ganada - sin_medalla)]);
+        self.experiencia_de_heroe(t, heroe, ganada);
+    }
+
+    pub(super) fn correr_medalla(&mut self, t: Instante, heroe: u64) {
+        let Some(medalla) = self.estado.militar.heroes.get_mut(&heroe).and_then(|h| h.medalla.as_mut()).filter(|m| m.desde.is_none()) else { return };
+        medalla.desde = Some(t);
+        let vence = t + medalla.queda;
+        self.tr.tocar(Clase::Heroe, heroe);
+        let clave = self.estado.generaciones.clave(entidad_medalla(heroe));
+        self.estado.cola.programar(vence, PRIO_CONTRATO, clave, Carga::Medalla);
+    }
+
+    pub(super) fn parar_medalla(&mut self, t: Instante, heroe: u64) {
+        let Some(h) = self.estado.militar.heroes.get_mut(&heroe) else { return };
+        let Some(medalla) = h.medalla.as_mut() else { return };
+        let Some(desde) = medalla.desde.take() else { return };
+        medalla.queda -= t - desde;
+        if medalla.queda <= 0 {
+            h.medalla = None;
+        }
+        self.tr.tocar(Clase::Heroe, heroe);
+        self.estado.generaciones.subir(entidad_medalla(heroe));
+    }
+
+    pub(super) fn medalla_vence(&mut self, heroe: u64) {
+        if let Some(h) = self.estado.militar.heroes.get_mut(&heroe) {
+            h.medalla = None;
+            self.tr.tocar(Clase::Heroe, heroe);
+        }
+    }
+
+    pub(super) fn experiencia_de_bando(&mut self, t: Instante, escuadras: &mut [Escuadra], bajas: &[Baja], heroes: &[u64], rival: Rival, victoria: bool) {
         for b in bajas {
             if let Some(e) = escuadras.iter_mut().find(|e| e.id == b.escuadra) {
                 let antes = e.experiencia;
@@ -46,15 +99,13 @@ impl Nucleo {
                 self.avisar_cedida_que_combate(t, e, victoria, b.antes - e.cantidad, e.experiencia - antes, 0);
             }
         }
-        let p = &self.estado.reglas.economia.combate.poder;
-        let ganada = if victoria { p.xp_victoria } else { p.xp_derrota };
         for &h in heroes {
-            self.experiencia_de_heroe(t, h, self.con_bono_de_grupo(ganada, h));
+            self.experiencia_de_batalla_del_heroe(t, h, rival, victoria, true);
         }
     }
 
     pub(super) fn solo_experiencia_de_bando(&mut self, t: Instante, escuadras: &mut [Escuadra], bajas: &[Baja], heroes: &[u64], victoria: bool) {
-        self.experiencia_de_bando(t, escuadras, bajas, heroes, victoria);
+        self.experiencia_de_bando(t, escuadras, bajas, heroes, Rival::Rebeldes, victoria);
         let mut por_faccion = std::collections::BTreeMap::new();
         for f in heroes.iter().filter_map(|&h| self.heroe(h).and_then(|x| x.faccion)) {
             *por_faccion.entry(f).or_insert(0u32) += 1;
@@ -88,8 +139,8 @@ impl Nucleo {
     }
 
     pub(super) fn experiencia_de_informe(&mut self, t: Instante, i: &Informe, atacante: &mut [Escuadra], defensor: &mut [Escuadra]) {
-        self.experiencia_de_bando(t, atacante, &i.atacante.bajas, &i.atacante.heroes, i.ganador == Lado::Atacante);
-        self.experiencia_de_bando(t, defensor, &i.defensor.bajas, &i.defensor.heroes, i.ganador == Lado::Defensor);
+        self.experiencia_de_bando(t, atacante, &i.atacante.bajas, &i.atacante.heroes, Rival::Jugadores, i.ganador == Lado::Atacante);
+        self.experiencia_de_bando(t, defensor, &i.defensor.bajas, &i.defensor.heroes, Rival::Jugadores, i.ganador == Lado::Defensor);
     }
 }
 
@@ -135,6 +186,46 @@ mod pruebas {
     }
 
     #[test]
+    fn la_experiencia_del_heroe_va_por_rival_y_con_numeros_es_la_cuarta_parte() {
+        let casos = [
+            (Rival::Bandidos(1), 3_000),
+            (Rival::Bandidos(2), 4_000),
+            (Rival::Bandidos(3), 6_000),
+            (Rival::Bandidos(4), 9_000),
+            (Rival::Bandidos(5), 12_000),
+            (Rival::Jugadores, 12_000),
+            (Rival::Rebeldes, 4_000),
+        ];
+        for (rival, gana) in casos {
+            for (victoria, con_numeros, esperado) in [(true, false, gana), (true, true, gana / 4), (false, false, 1_000), (false, true, 250)] {
+                let mut n = nucleo_con_heroe();
+                n.experiencia_de_batalla_del_heroe(0, HEROE, rival, victoria, con_numeros);
+                assert_eq!(n.heroe(HEROE).unwrap().heroe.experiencia, esperado);
+            }
+        }
+    }
+
+    #[test]
+    fn cada_combate_le_dice_a_su_heroe_y_solo_a_el_lo_que_gana_y_lo_que_puso_la_medalla() {
+        let mut n = nucleo_con_heroe();
+        let mr = n.estado.reglas.economia.militar.clone();
+        for (h, faccion) in [(8, FACCION), (9, FACCION + 1)] {
+            n.estado.militar.insertar(HeroeNucleo::nuevo(Heroe::nuevo(&mr, h, Controlador::Humano, 0, h, "dagas").expect("una clase del catálogo"), "x", Some(faccion)));
+        }
+        n.estado.militar.heroes.get_mut(&HEROE).unwrap().medalla = Some(crate::estado_militar::MedallaActiva { pct: 50, queda: 1_000, desde: Some(0) });
+        n.experiencia_de_bando(0, &mut [], &[], &[HEROE, 8, 9], Rival::Bandidos(1), true);
+        let hechos: Vec<_> = n.tr.eventos.iter().filter(|e| e.codigo == "heroe.experiencia_de_batalla").collect();
+        assert_eq!(hechos.len(), 3);
+        for (e, h) in hechos.iter().zip([HEROE, 8, 9]) {
+            assert_eq!((&e.heroes[..], e.dato("heroe")), (&[h][..], Some(h as i64)));
+            assert!(e.facciones.is_empty() && e.asentamientos.is_empty() && e.ejercitos.is_empty() && !e.publico, "solo a su cuenta: {e:?}");
+            assert_eq!(e.dato("ganada"), Some(n.heroe(h).unwrap().heroe.experiencia));
+        }
+        assert_eq!((hechos[0].dato("ganada"), hechos[0].dato("medalla")), (Some(1_125), Some(375)), "con números, la cuarta parte de 3.000 y la mitad más");
+        assert_eq!((hechos[1].dato("ganada"), hechos[1].dato("medalla")), (Some(750), Some(0)));
+    }
+
+    #[test]
     fn ejercito_permanente_da_un_10_por_ciento_mas_a_las_escuadras_y_nada_al_heroe() {
         let mut n = nucleo_con_heroe();
         let mut e = escuadra(&n);
@@ -162,16 +253,16 @@ mod pruebas {
             let antes: Vec<i64> = bando.iter().map(|&h| n.heroe(h).unwrap().heroe.experiencia).collect();
             let mut e = Escuadra::nueva(&mr, 21, 11, Tropa::MiliciaLanceros, 10, None, 0);
             let baja = Baja { escuadra: 21, tropa: e.tropa, antes: 10, despues: 10, experiencia: 1_000 };
-            n.experiencia_de_bando(0, std::slice::from_mut(&mut e), &[baja], bando, true);
+            n.experiencia_de_bando(0, std::slice::from_mut(&mut e), &[baja], bando, Rival::Jugadores, true);
             (bando.iter().zip(antes).map(|(&h, a)| n.heroe(h).unwrap().heroe.experiencia - a).collect(), e.experiencia)
         };
         let todos = [11, 12, 13, 14, 15, 16];
-        assert_eq!(gana(&mut n, &todos), (vec![1_000; 6], 1_000), "sin grupo, 1 punto como siempre");
+        assert_eq!(gana(&mut n, &todos), (vec![3_000; 6], 1_000), "sin grupo, la cuarta parte de los 12 y 1 punto a la escuadra");
         grupo(&mut n, &[11, 12]);
-        assert_eq!(gana(&mut n, &todos), (vec![1_100, 1_100, 1_000, 1_000, 1_000, 1_000], 1_100), "en grupo: +10 % al héroe y a su escuadra");
-        assert_eq!(gana(&mut n, &[11, 13, 16]).0, vec![1_100, 1_000, 1_000], "también sin el compañero en la batalla");
+        assert_eq!(gana(&mut n, &todos), (vec![3_300, 3_300, 3_000, 3_000, 3_000, 3_000], 1_100), "en grupo: +10 % al héroe y a su escuadra");
+        assert_eq!(gana(&mut n, &[11, 13, 16]).0, vec![3_300, 3_000, 3_000], "también sin el compañero en la batalla");
         grupo(&mut n, &[11, 12, 13, 14, 15]);
-        assert_eq!(gana(&mut n, &todos), (vec![1_100, 1_100, 1_100, 1_100, 1_100, 1_000], 1_100), "con cinco sigue en +10 %; el sexto, sin grupo, no cambia");
+        assert_eq!(gana(&mut n, &todos), (vec![3_300, 3_300, 3_300, 3_300, 3_300, 3_000], 1_100), "con cinco sigue en +10 %; el sexto, sin grupo, no cambia");
     }
 
     #[test]

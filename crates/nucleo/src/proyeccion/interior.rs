@@ -1,5 +1,5 @@
 use super::propios::{batalla_sobre, cantidades, carro, celdas, constante, existencia, tipo_caravana, Espectador};
-use super::{con_brechas_y_descanso, ficha_de_asentamiento, ids, punto, sin_signo};
+use super::{con_brechas_y_descanso, contornos, ficha_de_asentamiento, ids, punto, sin_signo};
 use crate::estado::Clase;
 use crate::nucleo::Nucleo;
 use asentamiento::edificio::{Estado as EstadoEdificio, Fuente};
@@ -85,6 +85,7 @@ pub(crate) fn edificio(id: u64, b: &asentamiento::edificio::Edificio, ciudad: &c
         prioridad: b.en_cola().then(|| sin_signo(b.prioridad)),
         pausado_por_almacen_lleno: b.pausado_por_almacen,
         danado: b.danado,
+        arrasado: b.arrasado,
         buey: b.buey,
         ancho: pieza.map_or(0, |x| sin_signo(x.rect.ancho)),
         alto: pieza.map_or(0, |x| sin_signo(x.rect.alto)),
@@ -111,6 +112,7 @@ pub(crate) fn recintos(id: u64, eco: &asentamiento::asentamiento::Asentamiento) 
             siguiente_celda_en_ms: r.siguiente_celda_en,
             comprometido_en_ms: r.comprometido_en,
             completado_en_ms: r.completado_en,
+            arrasado: r.arrasado,
         })
         .collect()
 }
@@ -137,6 +139,7 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     let mut p = con_brechas_y_descanso(n, id, ficha_de_asentamiento(a, &n.lazos_zona(id), batalla_sobre(n, Ubicacion::Asentamiento(id as u32))));
     p.version = n.version_de(Clase::Asentamiento, id);
     p.version_interior = n.version_interior(id)?;
+    p.base_por_nivel = (1..).zip(n.bases_de_la_ciudad(id)).map(|(nivel, z)| pb::BaseDeNivel { nivel, zona: contornos(z) }).collect();
 
     p.racha_mantenimiento_sano = Some(eco.medidor.racha);
     let (t, entera) = (&eco.tendencia, |v: i64| v * 1_000);
@@ -175,6 +178,12 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.puerta_cerrada_a = n.puerta_cerrada_a(id).unwrap_or_default().iter().map(|g| grupo_de_puerta(g) as i32).collect();
     p.vetados_ids = a.puerta.vetados.iter().map(|&h| ids::heroe(h)).collect();
     p.cargos = Some(cargos(&a.cargos));
+    let plazo = e.reglas.economia.politica.relevo_cargos;
+    p.relevos = politica::tipos::CARGOS
+        .into_iter()
+        .filter_map(|c| Some((c, n.heroe(a.cargos.titular(c)?)?.heroe.presencia.fuera_desde?)))
+        .map(|(c, u)| pb::RelevoPendiente { cargo: c.clave().to_owned(), en_ms: u + plazo })
+        .collect();
     p.fundadores_ids = a.fundadores.iter().map(|&h| ids::heroe(h)).collect();
     p.permite_reabastecer_aliados = a.permite_reabastecer_aliados;
     p.almacen_cerrado_a_ciudadanos = a.almacen_cerrado_a_ciudadanos;
@@ -202,13 +211,9 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
             .collect()
     });
 
-    let duracion = datos.politicas.duracion_minutos * base::MS_POR_MINUTO;
-    p.politicas_activas = eco
-        .politicas
-        .activas()
-        .iter()
-        .map(|x| pb::PoliticaActiva { id: format!("pol-{id}-{}-{}", x.cargo.clave(), x.id), politica_id: x.id.clone(), cargo: x.cargo.clave().to_owned(), activada_en_ms: x.expira_en - duracion, expira_en_ms: x.expira_en })
-        .collect();
+    p.decisiones = decisiones_de_ciudad(datos, eco.decisiones.values());
+    p.decisiones_elegibles = decisiones_de_ciudad(datos, eco.elegibles(datos).map(|d| &d.id));
+    p.via_rapida = eco.via_rapida;
     p.ascenso = eco.ascenso.map(|x| pb::AscensoEnCurso { nivel_objetivo: x.nivel_objetivo, iniciado_en_ms: x.iniciado_en, completa_en_ms: x.completa_en });
     p.mantenimiento = Some(cantidades(n.mantenimiento_de_plaza(id)));
     let (mano, pueblos) = eco.mano_de_obra(datos);
@@ -275,12 +280,14 @@ pub fn asentamiento(n: &Nucleo, id: u64) -> Option<pb::Asentamiento> {
     p.multiplicador_recaudacion = pob.factor_recaudacion(alim, eco.politica_alimentaria);
     p.reserva_manual = Some(cantidades(TODOS.iter().copied().zip(eco.reserva_manual).filter(|&(_, v)| v != 0)));
     p.misiones = super::propios::misiones(n, crate::misiones::Dueno::Asentamiento(id));
-    p.tablon = super::propios::tablon(n, crate::misiones::Dueno::Asentamiento(id));
+    let fondo = u64::try_from(a.forja.fondo).unwrap_or(0);
+    p.encargos = Some(pb::TablonDeEncargos { fondo, ..super::propios::tablon(n, crate::estado_encargos::DuenoEncargo::Ciudad(id)) });
     if n.tiene_taberna_activa(id) {
         p.mercenarios_region = super::mercenarios::tablon_de(n, &n.campamentos_de_la_region(id));
     }
     p.contratos = super::mercenarios::contratos_de(n, id);
     p.participacion = n.participacion_en(id).map_or_else(Default::default, |m| m.iter().map(|(&h, &puntos)| (ids::heroe(h), puntos)).collect());
+    p.destacados_de_la_semana = n.estado().actividad.destacados.get(&id).into_iter().flatten().map(|&(h, puntos)| pb::DestacadoDeLaSemana { heroe_id: ids::heroe(h), puntos }).collect();
     Some(p)
 }
 
@@ -290,7 +297,7 @@ pub fn mascara_o_version(antes: &pb::Asentamiento, ahora: &pb::Asentamiento) -> 
     mascara(antes, ahora).or_else(|| (antes.version != ahora.version).then(|| (vec!["version".to_owned()], pb::Asentamiento { id: ahora.id.clone(), version: ahora.version, ..Default::default() })))
 }
 
-pub fn cambio_de_plaza(n: &Nucleo, id: u64, antes: Option<&pb::Asentamiento>) -> (Option<pb::Cambio>, Option<pb::Asentamiento>) {
+pub fn cambio_de_plaza(id: u64, ahora: Option<pb::Asentamiento>, antes: Option<&pb::Asentamiento>) -> (Option<pb::Cambio>, Option<pb::Asentamiento>) {
     let cambio = |datos: pb::Asentamiento, reemplaza: bool, campos: Vec<String>| pb::Cambio {
         tipo: pb::TipoCambio::CambioActualiza as i32,
         entidad: pb::TipoEntidad::Asentamiento as i32,
@@ -300,7 +307,7 @@ pub fn cambio_de_plaza(n: &Nucleo, id: u64, antes: Option<&pb::Asentamiento>) ->
         campos,
         ..Default::default()
     };
-    match (asentamiento(n, id), antes) {
+    match (ahora, antes) {
         (None, _) => (Some(super::cambio_quita(pb::TipoEntidad::Asentamiento, ids::asentamiento(id))), None),
         (Some(ahora), None) => (Some(cambio(ahora.clone(), true, Vec::new())), Some(ahora)),
         (Some(ahora), Some(antes)) => (mascara_o_version(antes, &ahora).map(|(campos, datos)| cambio(datos, false, campos)), Some(ahora)),
@@ -371,28 +378,28 @@ pub struct CampamentoVisto {
 
 impl CampamentoVisto {
     pub fn de(n: &Nucleo, c: u32, quien: Espectador) -> Option<Self> {
-        Some(CampamentoVisto { comun: Arc::new(comun(n, c, quien == Espectador::Admin)?), suyo: Arc::new(suyo(n, c, Mira::de(n, c, quien))) })
+        Some(CampamentoVisto { comun: Arc::new(comun(n, c, quien == Espectador::Admin)?), suyo: Arc::new(suyo(n, c, Mira::de(n, c, quien), &super::propios::facciones_que_buscan(n))) })
     }
 
     fn entero(&self) -> pb::CampamentoMercenarios {
         let s = &*self.suyo;
-        pb::CampamentoMercenarios { fondos: s.fondos.clone(), precios_mercado: s.precios_mercado.clone(), reclutables: s.reclutables.clone(), ..(*self.comun).clone() }
+        pb::CampamentoMercenarios { facciones_que_buscan: s.facciones_que_buscan.clone(), encargos: s.encargos.clone(), fondos: s.fondos.clone(), precios_mercado: s.precios_mercado.clone(), reclutables: s.reclutables.clone(), ..(*self.comun).clone() }
     }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Mira {
     Admin,
-    Jugador { faccion: Option<u32>, reside: bool },
+    Jugador { heroe: Option<u64>, faccion: Option<u32>, reside: bool },
 }
 
 impl Mira {
     fn de(n: &Nucleo, c: u32, quien: Espectador) -> Self {
         match quien {
             Espectador::Admin => Mira::Admin,
-            Espectador::Heroe(h) => {
-                let h = h.and_then(|h| n.heroe(h));
-                Mira::Jugador { faccion: h.and_then(|h| h.faccion), reside: h.is_some_and(|h| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c))) }
+            Espectador::Heroe(heroe) => {
+                let h = heroe.and_then(|h| n.heroe(h));
+                Mira::Jugador { heroe: heroe.filter(|&h| !encargos_de(n, h).is_empty()), faccion: h.and_then(|h| h.faccion), reside: h.is_some_and(|h| h.heroe.residencia == Some(militar::heroe::Residencia::Campamento(c))) }
             }
         }
     }
@@ -407,7 +414,7 @@ fn comun(n: &Nucleo, c: u32, admin: bool) -> Option<pb::CampamentoMercenarios> {
     Some(p)
 }
 
-fn suyo(n: &Nucleo, c: u32, quien: Mira) -> pb::CampamentoMercenarios {
+fn suyo(n: &Nucleo, c: u32, quien: Mira, buscan: &[pb::FaccionDelDirectorio]) -> pb::CampamentoMercenarios {
     let de_quien = |f: &u32| match quien {
         Mira::Admin => true,
         Mira::Jugador { faccion, .. } => faccion == Some(*f),
@@ -415,7 +422,7 @@ fn suyo(n: &Nucleo, c: u32, quien: Mira) -> pb::CampamentoMercenarios {
     let facciones: std::collections::BTreeSet<u32> = n.estado().fundacion.fondos.get(&c).into_iter().flatten().filter_map(|(h, _)| n.heroe(*h).and_then(|h| h.faccion)).filter(de_quien).collect();
     let (precios_mercado, reclutables) = match quien {
         Mira::Admin => Default::default(),
-        Mira::Jugador { faccion, reside } => lo_que_cobra(n, c, faccion, reside),
+        Mira::Jugador { faccion, reside, .. } => lo_que_cobra(n, c, faccion, reside),
     };
     pb::CampamentoMercenarios {
         id: ids::campamento(c),
@@ -423,12 +430,25 @@ fn suyo(n: &Nucleo, c: u32, quien: Mira) -> pb::CampamentoMercenarios {
         fondos: facciones.into_iter().map(|f| (ids::faccion(f), n.fondo_de_faccion(c, f))).filter(|(_, m)| !m.is_empty()).map(|(f, m)| (f, cantidades(m))).collect(),
         precios_mercado,
         reclutables,
+        facciones_que_buscan: if quien == Mira::Admin { vec![] } else { buscan.to_vec() },
+        encargos: match quien {
+            Mira::Jugador { heroe: Some(h), .. } => encargos_de(n, h),
+            _ => vec![],
+        },
         ..Default::default()
     }
 }
 
+fn encargos_de(n: &Nucleo, heroe: u64) -> Vec<pb::Mision> {
+    let r = &n.estado().misiones.catalogo;
+    let mut v = super::propios::misiones(n, crate::misiones::Dueno::Heroe(heroe));
+    v.retain(|m| m.estado != pb::EstadoMision::MisionReclamada as i32 && r.buscar(crate::misiones::ClaseDueno::Heroe, &m.id).is_some_and(|i| r.misiones[i as usize].tablon));
+    v
+}
+
 #[derive(Default)]
 pub struct CampamentosRepartidos {
+    buscan: Option<Arc<Vec<pb::FaccionDelDirectorio>>>,
     comunes: BTreeMap<(u32, bool), Option<Arc<pb::CampamentoMercenarios>>>,
     suyos: BTreeMap<(u32, Mira), Arc<pb::CampamentoMercenarios>>,
     mascaras: BTreeMap<(usize, usize), ParConMascara>,
@@ -438,9 +458,10 @@ type Mascara = Option<(Vec<String>, pb::CampamentoMercenarios)>;
 type ParConMascara = (Arc<pb::CampamentoMercenarios>, Arc<pb::CampamentoMercenarios>, Mascara);
 
 impl CampamentosRepartidos {
-    fn suyo(&mut self, n: &Nucleo, c: u32, quien: Espectador) -> Arc<pb::CampamentoMercenarios> {
+    pub(crate) fn suyo(&mut self, n: &Nucleo, c: u32, quien: Espectador) -> Arc<pb::CampamentoMercenarios> {
         let mira = Mira::de(n, c, quien);
-        self.suyos.entry((c, mira)).or_insert_with(|| Arc::new(suyo(n, c, mira))).clone()
+        let buscan = self.buscan.get_or_insert_with(|| Arc::new(super::propios::facciones_que_buscan(n)));
+        self.suyos.entry((c, mira)).or_insert_with(|| Arc::new(suyo(n, c, mira, buscan))).clone()
     }
 
     fn mascara(&mut self, antes: &Arc<pb::CampamentoMercenarios>, ahora: &Arc<pb::CampamentoMercenarios>) -> Mascara {
@@ -518,6 +539,17 @@ fn lo_que_cobra(n: &Nucleo, c: u32, faccion: Option<u32>, reside: bool) -> (BTre
         .flatten()
         .unwrap_or_default();
     (precios, reclutables)
+}
+
+pub(super) fn decisiones_de_ciudad<'a>(datos: &asentamiento::Reglas, tomadas: impl Iterator<Item = &'a String>) -> Vec<pb::DecisionDeCiudad> {
+    const MENOS_ES_MEJOR: [&str; 3] = ["factorCosteMuralla", "factorTiempoMuralla", "factorCostoReclutamiento"];
+    let decision = |d: &asentamiento::datos::Decision| {
+        let orden = datos.orden.decisiones.iter().filter(|(id, _)| id == &d.id).map(|&(_, puntos)| ("ordenPublico", puntos));
+        let factores = d.factores.iter().map(|(nombre, &f)| (nombre.as_str(), f - asentamiento::datos::UNO));
+        let (gana, paga) = factores.chain(orden).map(|(nombre, n)| (nombre.to_string(), n)).partition(|(nombre, n)| (*n > 0) != MENOS_ES_MEJOR.contains(&nombre.as_str()));
+        pb::DecisionDeCiudad { id: d.id.clone(), nivel: d.nivel, gana, paga }
+    };
+    tomadas.filter_map(|id| datos.decisiones.decision(id)).map(decision).collect()
 }
 
 #[cfg(test)]

@@ -49,6 +49,7 @@ fn al_declarar_la_guerra_atacando_la_oyen_los_dos_bandos_y_la_cronica_todos() {
     let mut n = comun::nucleo(40, 5);
     let (ana, beto) = (columna(&mut n, "ana", 1, c(10, 2)), columna(&mut n, "beto", 2, Punto::new(c(10, 2).x + 1_000, c(10, 2).y)));
     let gus = columna(&mut n, "gus", 3, c(30, 2));
+    assert!(n.aplicar_en(0, admin("f", Comando::DarCaravanaFundacion { ejercito: beto.0 })).aceptada());
     dar(&mut n, "d1", ana.1, Tropa::ArquerosCompuesto);
     let r = n.aplicar_en(MIN, Peticion::nueva("ana", "a1", Comando::Atacar { heroe: ana.1, objetivo: ObjetivoAtaque::Ejercito(beto.0), declara_guerra: true }));
     assert!(r.aceptada(), "{r:?}");
@@ -139,7 +140,7 @@ fn los_quince_mensajes_tipados_dicen_lo_que_su_payload_y_van_y_vuelven_en_bytes(
             hecho("asentamiento.conquistada", Some(3), None, vec![("faccion", 2), ("faccionAnterior", 1)]),
             Tipado::PlazaConquistada(pb::PlazaConquistada { asentamiento_id: "as-3".into(), atacante_faccion_id: Some("f-2".into()), defensor_faccion_id: Some("f-1".into()) }),
         ),
-        (hecho("asentamiento.ruinas", Some(3), None, vec![("faltantes", 1 << 1)]), Tipado::PlazaEnRuinas(pb::PlazaEnRuinas { asentamiento_id: "as-3".into(), recursos_faltantes: vec![asentamiento::recurso::TODOS[1].nombre().into()] })),
+        (EventoNucleo { valores: vec![("motivo", nucleo::Dato::Texto("mantenimiento".into())), ("nombre", nucleo::Dato::Texto("Ur".into()))], ..hecho("asentamiento.ruinas", Some(3), None, vec![("faltantes", 1 << 1), ("faccion", 1)]) }, Tipado::PlazaEnRuinas(pb::PlazaEnRuinas { asentamiento_id: "as-3".into(), recursos_faltantes: vec![asentamiento::recurso::TODOS[1].nombre().into()], motivo: "mantenimiento".into(), ganador_faccion_id: None, nombre: "Ur".into(), faccion_id: "f-1".into() })),
         (hecho("combate.asedio_resistido", Some(3), Some(7), vec![("faccionAtacante", 2)]), Tipado::AsedioResistido(pb::AsedioResistido { asentamiento_id: "as-3".into(), atacante_faccion_id: Some("f-2".into()) })),
         (
             hecho("columna.union_pedida", None, Some(7), vec![("heroe", 9), ("expiraEn", 5_000)]),
@@ -568,6 +569,18 @@ async fn la_version_el_hash_y_los_hechos_son_los_mismos_con_sesiones_y_sin_ellas
         assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32, "{r:?}");
     }
     let con = w.parar().await;
+    let presencia = |n: &mut Nucleo, cuenta: &str, que: &str, comando: Comando| {
+        let p = Peticion::nueva(cuenta, &format!("presencia:{que}:v{}", n.version()), comando);
+        n.aplicar_en(n.ahora(), p);
+    };
+    let dentro: Vec<(u64, String)> = sin.n.heroes().filter(|h| !h.sintetico && !h.heroe.presencia.fuera()).map(|h| (h.heroe.id, h.cuenta.clone())).collect();
+    for (heroe, cuenta) in &dentro {
+        presencia(&mut sin.n, cuenta, "desconecta", Comando::Desconectarse { heroe: *heroe });
+    }
+    for cuenta in ["ana", "beto", "gus", "hugo"] {
+        let heroe = sin.n.heroe_de_cuenta(cuenta).unwrap().heroe.id;
+        presencia(&mut sin.n, cuenta, "conecta", Comando::Conectarse { heroe });
+    }
     for (peticion, cuenta, _, comando) in pasos {
         let p = Peticion { actor: cuenta.into(), admin: cuenta == "admin", peticion_id: peticion.into(), version_esperada: None, comando };
         let t = sin.n.ahora();

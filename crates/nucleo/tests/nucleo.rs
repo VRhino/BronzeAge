@@ -113,7 +113,7 @@ fn los_viveres_son_un_ritmo_con_eventos_de_umbral() {
     assert_eq!(del_reloj(&n).iter().map(|e| e.0.as_str()).collect::<Vec<_>>(), ["ejercito.viveres_bajos", "ejercito.sin_viveres", "ejercito.llega"]);
     n.avanzar_hasta(30_000_000);
     let cola: Vec<nucleo::Carga> = n.estado().cola.volcar().into_iter().map(|e| e.carga).collect();
-    assert_eq!(cola, vec![nucleo::Carga::Era]);
+    assert_eq!(cola, vec![nucleo::Carga::Revision, nucleo::Carga::Era]);
 }
 
 #[test]

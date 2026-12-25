@@ -1,6 +1,7 @@
 use crate::estado::Clase;
 use crate::estado_militar::{Aspecto, Relacion};
 pub use crate::memoria::{OrigenIntel, TipoInformeRegion, TipoRumor};
+use crate::estado_encargos::{DuenoEncargo, ObjetivoEncargo, Paga};
 use asentamiento::orden::Fiesta;
 use asentamiento::poblacion::PoliticaAlimentaria;
 use asentamiento::pueblos::Cultivo;
@@ -29,6 +30,7 @@ pub mod rechazos;
 mod respuesta;
 
 pub use autoriza::Autoriza;
+pub(crate) use codec::{objetivo_de_ataque_escribir, objetivo_de_ataque_leer};
 pub(crate) use autoriza::Implicados;
 pub use respuesta::{Detalle, Respuesta, Resultado, TipoCreado};
 
@@ -46,7 +48,7 @@ pub enum ObjetivoAtaque {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum FinDeAsalto {
     Quedarsela,
-    Saquearla,
+    Arrasarla,
     Vasalla,
 }
 
@@ -96,15 +98,13 @@ pub enum Comando {
     ComprarCabezas { asentamiento: u64, pueblo: u64, cantidad: Mil },
     CalibrarReserva { asentamiento: u64, recurso: Recurso, valor: Mil },
     SolicitarAscenso { asentamiento: u64 },
-    ActivarPolitica { asentamiento: u64, politica: String, cargo: Cargo },
-    ProponerTrueque { a: u64, b: u64, lineas_a: Vec<(Recurso, Mil)>, lineas_b: Vec<(Recurso, Mil)> },
-    AceptarTrueque { acuerdo: u64 },
-    RechazarTrueque { acuerdo: u64 },
-    RetirarTrueque { acuerdo: u64 },
+    ElegirDecision { asentamiento: u64, decision: String },
+    FijarViaRapida { asentamiento: u64, activa: bool },
     RecuperarEstructura { heroe: u64, objetivo: ObjetivoAtaque },
-    ColocarOrdenMercado { asentamiento: u64, venta: bool, recurso: Recurso, cantidad: Mil, precio: Option<i64> },
+    ColocarOrdenMercado { asentamiento: u64, venta: bool, recurso: Recurso, cantidad: Mil, precio: Option<i64>, a_cambio: bool, duracion: Option<Instante> },
     CancelarOrdenMercado { orden: u64 },
     ComerciarEnPlaza { ejercito: u64, orden: u64, cantidad: Mil },
+    ComerciarACambio { ejercito: u64, venta: u64, compra: u64, cantidad: Mil },
     CrearCaravana { asentamiento: u64 },
     AnadirCarro { caravana: u64, tipo: TipoCarro },
     AnadirAnimal { caravana: u64, carro: u32, animal: Animal },
@@ -115,13 +115,11 @@ pub enum Comando {
     DisolverCaravana { caravana: u64 },
     LlevarCaravanaAlTaller { caravana: u64 },
     TerminarCaravana { caravana: u64 },
-    ReservarCaravana { caravana: u64, reservada: bool },
     RenombrarCaravana { caravana: u64, nombre: String },
     PrepararCaravana { caravana: u64, destino: u64, carga: Vec<(Recurso, Mil)>, salir_en: Option<Instante>, escolta: Option<(u64, Vec<u64>)> },
     CancelarCaravana { caravana: u64 },
     MoverCargaAparcada { caravana: u64, recurso: Recurso, cantidad: Mil, cargar: bool },
     EnviarCaravanaAlOrigen { caravana: u64 },
-    EntregarDeCaravana { ejercito: u64, caravana: u64, acuerdo: u64 },
     DarRecursos { asentamiento: u64, recurso: Recurso, cantidad: Mil },
     DarSuministro { ejercito: u64, recurso: Recurso, cantidad: Mil },
     AdjuntarCaravana { caravana: u64, ejercito: u64 },
@@ -270,6 +268,10 @@ pub enum Comando {
     CancelarSolicitud { heroe: u64, faccion: u32 },
     ResponderSolicitud { heroe: u64, faccion: u32, solicitante: u64, aceptar: bool },
     DejarFaccion { heroe: u64 },
+    AscenderRecluta { heroe: u64, faccion: u32, recluta: u64 },
+    ExpulsarDeFaccion { heroe: u64, faccion: u32, expulsado: u64 },
+    FijarPuertaDeFaccion { heroe: u64, faccion: u32, puerta: politica::Admision },
+    FijarBuscaDeFaccion { heroe: u64, faccion: u32, texto: String },
     AsignarRey { heroe: u64, faccion: u32, designado: u64 },
     AsignarEmbajador { heroe: u64, faccion: u32, designado: u64 },
     CambiarResidencia { heroe: u64, asentamiento: u64 },
@@ -305,9 +307,14 @@ pub enum Comando {
     RetirarFusion { heroe: u64, propuesta: u64 },
     AbrirAlijo { heroe: u64, alijo: u32 },
     ReclamarRecompensa { heroe: u64, dueno: crate::misiones::Dueno, mision: String },
-    AceptarMision { heroe: u64, dueno: crate::misiones::Dueno, mision: String },
-    ElegirTablon { heroe: u64, dueno: crate::misiones::Dueno, diarias: Vec<String>, semanales: Vec<String> },
-    FijarCatalogoMisiones { catalogo: String },
+    ColgarEncargo { heroe: u64, dueno: DuenoEncargo, objetivo: ObjetivoEncargo, cantidad: i64, puestos: u32, plazo: Instante, paga: Paga, texto: String },
+    AceptarEncargo { heroe: u64, encargo: u64 },
+    DejarEncargo { heroe: u64, encargo: u64 },
+    RetirarEncargo { heroe: u64, encargo: u64 },
+    CobrarEncargo { heroe: u64, encargo: u64 },
+    PremiarEncargo { heroe: u64, encargo: u64, premio: Paga },
+    ElegirRama { heroe: u64, rama: crate::misiones::Rama },
+    SaltarCapitulo { heroe: u64, capitulo: u8 },
     FijarMisionesUnicas { catalogo: String },
     GuarnecerPueblo { heroe: u64, pueblo: u64, escuadras: Vec<u64> },
     RetirarDePueblo { heroe: u64, pueblo: u64, escuadras: Vec<u64> },

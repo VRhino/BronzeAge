@@ -198,6 +198,7 @@ fn los_hechos_politicos_llegan_tipados() {
     let cai = e.heroe("cai");
     e.ok("cai", Comando::SolicitarIngreso { heroe: cai, faccion: f1 });
     e.ok("ana", Comando::ResponderSolicitud { heroe: r1, faccion: f1, solicitante: cai, aceptar: true });
+    e.ok("ana", Comando::AscenderRecluta { heroe: r1, faccion: f1, recluta: cai });
     e.ok("ana", Comando::AsignarEmbajador { heroe: r1, faccion: f1, designado: cai });
     let p = e.ok("ana", Comando::ProponerRelacion { heroe: r1, a: f1, b: f2, vasallaje: true, tributo: None }).creadas[0];
     e.ok("beto", Comando::ResponderRelacion { heroe: r2, propuesta: p, aceptar: true });

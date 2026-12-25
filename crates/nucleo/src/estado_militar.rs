@@ -12,6 +12,11 @@ use std::collections::{BTreeMap, BTreeSet};
 const ETIQUETA_FORMACION: u64 = 6 * ETIQUETA;
 const ETIQUETA_PETICION_DE_UNION: u64 = 7 * ETIQUETA;
 const ETIQUETA_PETICION_DE_CONVOCATORIA: u64 = 8 * ETIQUETA;
+const ETIQUETA_MEDALLA: u64 = 43 * ETIQUETA;
+
+pub fn entidad_medalla(heroe: u64) -> u64 {
+    ETIQUETA_MEDALLA | heroe
+}
 
 pub fn entidad_formacion(columna: u64) -> u64 {
     ETIQUETA_FORMACION | columna
@@ -39,6 +44,20 @@ pub struct HeroeNucleo {
     pub alijos_abiertos: BTreeSet<u32>,
     pub volver_a_base_en: Option<Instante>,
     pub politica_al_volver: Option<militar::columna::Politica>,
+    pub medalla: Option<MedallaActiva>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MedallaActiva {
+    pub pct: i64,
+    pub queda: i64,
+    pub desde: Option<Instante>,
+}
+
+impl MedallaActiva {
+    pub fn corre_en(&self, t: Instante) -> bool {
+        self.desde.is_some_and(|d| t < d + self.queda)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -78,6 +97,7 @@ impl HeroeNucleo {
             alijos_abiertos: BTreeSet::new(),
             volver_a_base_en: None,
             politica_al_volver: None,
+            medalla: None,
         }
     }
 }

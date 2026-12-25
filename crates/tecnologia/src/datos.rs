@@ -36,10 +36,12 @@ fn recurso(n: &str) -> Recurso {
 
 fn parte(id: &str, l: &Value) -> Parte {
     let contador = Contador::desde_nombre(&texto(l, "contador")).unwrap_or_else(|| panic!("{id}: contador desconocido"));
-    match (l.get("umbral"), l.get("porPlaza")) {
-        (Some(_), None) => Parte { contador, umbral: entero(num(l, "umbral"), "umbral") as u64, por_plaza: false },
-        (None, Some(_)) => Parte { contador, umbral: entero(num(l, "porPlaza"), "porPlaza") as u64, por_plaza: true },
-        _ => panic!("{id}: el logro lleva «umbral» o «porPlaza», uno de los dos"),
+    let n = |k: &str| entero(num(l, k), k) as u64;
+    match (l.get("umbral"), l.get("porPlaza"), l.get("unaDeCada")) {
+        (Some(_), None, None) => Parte { contador, umbral: n("umbral"), cifra: Cifra::Fija },
+        (None, Some(_), None) => Parte { contador, umbral: mil(num(l, "porPlaza")).unsigned_abs(), cifra: Cifra::PorCiudad },
+        (None, None, Some(_)) => Parte { contador, umbral: n("maximo"), cifra: Cifra::UnaDeCada { cada: n("unaDeCada"), minimo: n("minimo") } },
+        _ => panic!("{id}: el logro lleva «umbral», «porPlaza» o «unaDeCada», uno de los tres"),
     }
 }
 
@@ -86,18 +88,26 @@ impl Condicion {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Cifra {
+    Fija,
+    PorCiudad,
+    UnaDeCada { cada: u64, minimo: u64 },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Parte {
     pub contador: Contador,
     pub umbral: u64,
-    pub por_plaza: bool,
+    pub cifra: Cifra,
 }
 
 impl Parte {
-    pub fn umbral_con(self, plazas: u32) -> u64 {
-        if self.por_plaza {
-            self.umbral * u64::from(plazas.max(1))
-        } else {
-            self.umbral
+    pub fn umbral_con(self, ciudades: u32) -> u64 {
+        let n = u64::from(ciudades.max(1));
+        match self.cifra {
+            Cifra::Fija => self.umbral,
+            Cifra::PorCiudad => (self.umbral * n).div_ceil(1000),
+            Cifra::UnaDeCada { cada, minimo } => (n / cada).max(minimo).min(self.umbral),
         }
     }
 }
@@ -110,11 +120,11 @@ pub struct Logro {
 
 impl Logro {
     pub const fn fijo(contador: Contador, umbral: u64) -> Logro {
-        Logro { parte: Parte { contador, umbral, por_plaza: false }, ademas: None }
+        Logro { parte: Parte { contador, umbral, cifra: Cifra::Fija }, ademas: None }
     }
 
     pub const fn por_plaza(contador: Contador, umbral: u64) -> Logro {
-        Logro { parte: Parte { contador, umbral, por_plaza: true }, ademas: None }
+        Logro { parte: Parte { contador, umbral: umbral * 1000, cifra: Cifra::PorCiudad }, ademas: None }
     }
 
     pub fn partes(self) -> impl Iterator<Item = Parte> {
@@ -122,7 +132,7 @@ impl Logro {
     }
 
     pub fn por_plazas(self) -> bool {
-        self.partes().any(|p| p.por_plaza)
+        self.partes().any(|p| p.cifra != Cifra::Fija)
     }
 }
 
@@ -224,6 +234,8 @@ pub struct Reglas {
     pub aedas: ReglasAedas,
     pub campamento: ReglasCampamento,
     pub titulos_capitulo: Vec<String>,
+    pub ciudad_activa: Instante,
+    pub fija_la_primera: Instante,
     pub de_arranque: Conjunto,
     pub por_contador: Vec<Vec<TecId>>,
     pub por_plazas: Conjunto,
@@ -283,6 +295,8 @@ impl Reglas {
         let cupo = &a["residentes"]["cupoPorNivel"];
         let nivel_maximo = cupo.as_object().expect("cupoPorNivel").keys().map(|k| k.parse::<usize>().expect("nivel")).max().unwrap_or(0);
         let titulos = bloque("TITULO_CAPITULO");
+        let umbrales = bloque("UMBRALES");
+        let dias = |k: &str| entero(num(&umbrales, k), k) as Instante * DIA;
         let me = bloque("MERCENARIOS");
         let mut r = Reglas {
             de_arranque: Conjunto::VACIO,
@@ -316,6 +330,8 @@ impl Reglas {
                 tras_la_primera: (num(&me, "tecnologia.horasTrasLaPrimera") * HORA as f64).round() as Instante,
             },
             titulos_capitulo: HechoEpico::TODOS.iter().map(|h| texto(&titulos, h.nombre())).collect(),
+            ciudad_activa: dias("ciudadActivaDias"),
+            fija_la_primera: dias("fijaLaPrimeraDias"),
         };
         r.indexar();
         r
@@ -429,15 +445,15 @@ mod pruebas {
         assert_eq!(r.titulos_capitulo[HechoEpico::Obra as usize], "La obra de las manos");
         let canteria = r.def(r.buscar("canteria").unwrap());
         assert_eq!(canteria.bonus, Some(Bonus { recurso: Recurso::Piedra, factor: 1_500_000 }));
-        assert_eq!(canteria.logro, Some(Logro::fijo(Contador::ExtraidoPiedra, 11_000_000)));
+        assert_eq!(canteria.logro, Some(Logro::por_plaza(Contador::ExtraidoPiedra, 150_000)));
         let por_plaza = |id: &str| r.def(r.buscar(id).unwrap()).logro;
         assert_eq!(por_plaza("escudos_ligeros"), Some(Logro::por_plaza(Contador::BandidosCampamentosDestruidos, 20)));
         assert_eq!(por_plaza("metalurgia_cobre"), Some(Logro::por_plaza(Contador::ExtraidoCobre, 1_000)));
         assert_eq!(por_plaza("cria_caballar"), Some(Logro::por_plaza(Contador::AnimalesComprados, 5)));
-        let aleacion = Logro { ademas: Some(Parte { contador: Contador::ExtraidoEstano, umbral: 1_000, por_plaza: true }), ..Logro::por_plaza(Contador::ExtraidoCobre, 2_000) };
+        let aleacion = Logro { ademas: Some(Parte { contador: Contador::ExtraidoEstano, umbral: 1_000_000, cifra: Cifra::PorCiudad }), ..Logro::por_plaza(Contador::ExtraidoCobre, 2_000) };
         assert_eq!(por_plaza("aleacion_bronce"), Some(aleacion));
         let ids: Vec<&str> = r.por_plazas.iter().map(|t| r.def(t).id.as_str()).collect();
-        assert_eq!(ids, ["metalurgia_cobre", "aleacion_bronce", "escudos_ligeros", "cria_caballar", "ejercito_permanente", "cuerpo_oficiales", "infanteria_profesional", "hostigadores_profesionales", "carga_caballeria", "camino_real", "reforma_macedonica", "formacion_cuna", "companeros_reales", "acero_templado"]);
+        assert_eq!(ids, ["metalurgia_cobre", "aleacion_bronce", "escudos_ligeros", "armamento_palacial", "arqueria_palacial", "cria_caballar", "carros_guerra", "canteria", "bronce_calidad_militar", "forja_hierro_temprana", "panoplia_bronce", "disciplina_formacion", "arco_compuesto", "equitacion_militar", "instituciones_civicas", "ciudadania_militar", "falange_hoplita", "pantalla_escaramuzadores", "arqueria_especializada", "forja_hierro_estandarizada", "bronce_laminado", "caballeria_organizada", "trabajos_asedio", "ejercito_permanente", "cuerpo_oficiales", "infanteria_profesional", "hostigadores_profesionales", "carga_caballeria", "camino_real", "reforma_macedonica", "formacion_cuna", "companeros_reales", "acero_templado"]);
         let bronce = r.def(r.buscar("aleacion_bronce").unwrap());
         assert_eq!(bronce.hito, vec![Condicion::Tecnologia(r.buscar("metalurgia_cobre").unwrap()), Condicion::Edificio { tipo: Tipo::Fundicion, nivel: 2 }, Condicion::RecursoEnCapital(Recurso::Estano)]);
         let civicas = r.def(r.buscar("instituciones_civicas").unwrap());

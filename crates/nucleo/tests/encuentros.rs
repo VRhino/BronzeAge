@@ -165,7 +165,7 @@ fn solo_la_alianza_es_de_los_tuyos_y_la_relacion_la_fija_la_administracion() {
 
 #[test]
 fn quien_pide_salir_del_mundo_perseguido_o_en_batalla_no_sale_hasta_que_toca() {
-    let fuera = |n: &Nucleo, h: u64| n.heroe(h).unwrap().heroe.presencia.fuera;
+    let fuera = |n: &Nucleo, h: u64| n.heroe(h).unwrap().heroe.presencia.fuera();
     let (mut n, _, q) = cazador_y_presa();
     let hq = heroe(&n, q);
     assert!(n.aplicar_en(0, Peticion::nueva("beto", "d", Comando::Desconectarse { heroe: hq })).aceptada());
@@ -198,7 +198,7 @@ fn quien_pide_salir_del_mundo_perseguido_o_en_batalla_no_sale_hasta_que_toca() {
 
 #[test]
 fn cerrar_sesion_saca_del_mundo_ya_aunque_le_persigan_y_en_batalla_al_acabarla() {
-    let fuera = |n: &Nucleo, h: u64| n.heroe(h).unwrap().heroe.presencia.fuera;
+    let fuera = |n: &Nucleo, h: u64| n.heroe(h).unwrap().heroe.presencia.fuera();
     let cerrar = |n: &mut Nucleo, t: Instante, id: &str, h: u64| n.aplicar_en(t, Peticion::nueva("beto", id, Comando::CerrarSesion { heroe: h }));
     let (mut n, _, q) = cazador_y_presa();
     let hq = heroe(&n, q);
@@ -705,7 +705,7 @@ fn inspeccionar_una_plaza_ajena_guarda_su_defensa_y_avisa_a_la_plaza() {
     let informes = n.informes_de_inspeccion(ho);
     assert_eq!(informes.len(), 1);
     let fundador: Vec<u64> = n.estado().militar.residentes_de(plaza).map(|h| h.heroe.id).collect();
-    assert_eq!(informes[0].contenido, Contenido::Plaza { faccion: 1, heroes: fundador, guarnicion: vec![], recintos: vec![] });
+    assert_eq!(informes[0].contenido, Contenido::Plaza { faccion: 1, heroes: fundador, guarnicion: vec![], recintos: vec![], decisiones: vec![] });
     let aviso = hechos(&n, "asentamiento.observado");
     assert_eq!((aviso.len(), aviso[0].2.clone()), (1, vec![plaza]));
 }

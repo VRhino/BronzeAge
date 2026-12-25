@@ -1,7 +1,7 @@
 # Economía y construcción de un asentamiento
 
 Cómo nace un asentamiento, qué produce, cómo se construye y se mejora, cómo crece y come su gente, qué cuesta mantenerlo y cómo sube (o baja) de nivel. Es el
-sistema que corre **dentro de cada asentamiento, con un paso de un minuto por plaza y los fines (obra, mejora, ascenso, política) en su instante exacto**; lo que ocurre entre asentamientos (comercio, caravanas) y la guerra están en otros documentos.
+sistema que corre **dentro de cada asentamiento, con un paso de un minuto por plaza y los fines (obra, mejora, ascenso) en su instante exacto**; lo que ocurre entre asentamientos (comercio, caravanas) y la guerra están en otros documentos.
 
 - **Reescrito el 2026-10-13** para el mundo reactivo: §1 pasa de «orden dentro del tick» a ritmos y eventos, el crecimiento de población es continuo (sin redondeo estocástico) y se añaden los pueblos extractores y la calibración (§14). Las fórmulas «por tick» de las demás secciones son **ritmos por minuto**, idénticos; donde el texto diga «cada tick» léase «continuamente, con eventos en los umbrales». El «cómo funcionaba» por tick está en `typescript-final:Docs/Mechanics/Economia_Construccion.md`.
 - **Corregido el 2026-10-22** ([`Economia_Por_Minuto_Definicion.md`](../../Consideraciones/Economia_Por_Minuto_Definicion.md)): la economía **no** es continua. Sustituye al plan de «economía continua», descartado ese día. Se queda **un paso de un minuto por plaza** (producción, consumo, recaudación, mantenimiento, población y evaluación de la auto-construcción) y solo lo que el jugador nota va en su instante exacto: el inicio de una obra encargada a mano (al clic), el fin de obra, de mejora y de ascenso, y la caducidad de política. La población es **siempre entera**, con un resto oculto, y el hambre sigue D7 y D8 (§9.2). Donde el texto de abajo diga «ritmo» o «continuo» (reescritura del 2026-10-13) léase «por minuto»; §1 y §9 están al día.
@@ -13,12 +13,12 @@ sistema que corre **dentro de cada asentamiento, con un paso de un minuto por pl
   `population.ts` (crecimiento, comida, impuestos), `mantenimiento.ts` (coste, medidor, nivel operativo, ruinas), `ascenso.ts` (subida de nivel),
   `politicas.ts` (factores), `zones.ts` (zona de influencia), `tropas.ts` (`reservaDeTrigo`), `world/mapa.ts` (nodos, bosques, regeneración),
   `session/comandos/construccion.ts` y `ascenso.ts` (comandos).
-- **Canon:** Doc 4 (4.1 población, 4.2 construcción y catálogo, 4.3 almacén, 4.4 políticas, 4.5 mantenimiento y nivel), Doc 1.2–1.3 (zona y fundación).
+- **Canon:** Doc 4 (4.1 población, 4.2 construcción y catálogo, 4.3 almacén, 4.4 decisiones de la ciudad, 4.5 mantenimiento y nivel), Doc 1.2–1.3 (zona y fundación).
 - **Fuera de alcance aquí:** la colocación sobre la rejilla (dónde cae cada edificio) → [`Trazado_Urbano.md`](Trazado_Urbano.md); los recintos → [`Murallas.md`](Murallas.md);
   la guarnición y las tropas (`avanzarMantenimientoTropas`, reclutar) → combate/militar; el comercio; el orden global del tick; la fertilidad y los nodos del mapa
   (los genera `worldgen`, aquí son una caja negra: `fertilidadEn`, `bosque`, `stock`).
 
-> **Unidades.** La economía de una plaza avanza de **un minuto de mundo** en un minuto (el evento recurrente `Carga::Minuto`, con la fase de su fundación): toda tasa «por minuto» se aplica entera en cada paso, y un cambio a mitad de minuto (edificio terminado, política, reclutamiento) cuenta el minuto entero en el paso siguiente. Los tiempos de obra, mejora, ascenso y política son **instantes de fin con su propio evento** (§1).
+> **Unidades.** La economía de una plaza avanza de **un minuto de mundo** en un minuto (el evento recurrente `Carga::Minuto`, con la fase de su fundación): toda tasa «por minuto» se aplica entera en cada paso, y un cambio a mitad de minuto (edificio terminado, decisión, reclutamiento) cuenta el minuto entero en el paso siguiente. Los tiempos de obra, mejora, ascenso y política son **instantes de fin con su propio evento** (§1).
 
 ## 1. Cómo corre un asentamiento (un paso por minuto y fines exactos)
 
@@ -29,18 +29,17 @@ Decidido por el autor el 2026-10-22 ([`Economia_Por_Minuto_Definicion.md`](../..
 | Gastos y entradas discretas: órdenes (pagar obra o mejora, reclutar, comprar), caravanas, entregas, botín, saqueo, acarreo | al instante de la orden o del evento |
 | **Inicio de una obra encargada a mano**, si hay cuadrilla libre | **al instante de la orden** |
 | **Fin de obra, de mejora y de ascenso** | **en su instante exacto**, con una cita propia en la cola (`Carga::FinDeObras`, prioridad 1: antes del paso de minuto del mismo instante) |
-| **Caducidad de política** | **en su instante exacto**, con cita propia (`Carga::CaducaPolitica`, prioridad 3: **después** del paso de minuto del mismo instante, para que una política de `d` minutos se aplique en `d` pasos; el fin de obra, en cambio, va antes del paso; decisión del autor, 2026-10-23) |
 | **Cuadrilla liberada y siguiente obra de la cola** | **en el mismo instante del fin** |
 | Producción, extracción, recetas, consumo de comida, recaudación, mantenimiento, guarnición, pueblos | en el paso de minuto |
 | Evaluación de necesidades de auto-construcción, mejoras automáticas, arranque de las obras comprometidas | en el paso de minuto |
 | Población (crecimiento y muertes) | en el paso de minuto, **siempre entera** (§9) |
 | Orden público (el medidor de la plaza) | al **empezar** el paso de minuto, antes que lo demás ([`Orden_Publico.md`](Orden_Publico.md) §1); una plaza tomada por los rebeldes solo come y se deteriora (§10.5) |
 
-> **Implementado en Rust (2026-10-18; fines exactos y población entera, 2026-10-22).** Reglas puras en `crates/asentamiento` (población, almacén, producción, obras, auto-construcción, mantenimiento, ascenso, políticas); su estado y su reloj en `crates/nucleo`: `economia.rs` (mapa, yacimientos y sitios sobre el mundo real, compartidos con el batch), `codec_economia.rs` (serialización para el hash y las fotos), `nucleo/construccion.rs` (el paso, las citas y las órdenes) y `nucleo/zonas.rs` (la zona crece con cada edificio completado). Cada plaza avanza con un evento recurrente `Carga::Minuto` (prioridad 2, fase = su instante de fundación). **Fines exactos:** cada obra, mejora o ascenso que empieza programa una cita `Carga::FinDeObras` en su `completaEn` (la programa `anotar_sucesos` a partir de `ObraIniciada`, `MejoraIniciada` y `AscensoIniciado`, que ahora llevan `completaEn`) y cada política activada, una `Carga::CaducaPolitica` en su `expiraEn`; ambas llevan la generación de la plaza (la ruina las descarta), no son recurrentes y desaparecen al cumplirse. La cita llama a `Asentamiento::cumplir_fines` (obras, mejoras, ascenso y, si acabó una obra o una mejora, el arranque de la cola con la cuadrilla recién libre) o a `caducar_politicas`, y el núcleo agranda la zona por los edificios completados en ese mismo instante. Son idempotentes: una cita que llega con la plaza ya cambiada (una conquista descartó el ascenso, `FijarNivelAsentamiento` también) no encuentra nada que cumplir. Quien no tiene cola (pruebas y batch) usa `Asentamiento::avanzar_hasta`, que cumple los fines de `(ultimo_minuto, t]` en su instante y da el paso. Una **mejora que espera hueco** (la Granja) conserva su cuadrilla y la reintenta el paso de minuto. Población, almacén y medidor cambian el hash pero no la versión del mundo; esta solo sube si el paso o la cita dejan algo discreto (obra, mejora, ascenso, política, hambruna, déficit...) o cambia la zona. La foto es `BAN14`. Parte del `Exterior` sigue fija en el núcleo (un ciudadano, capital sin distancia); la fertilidad es la de la zona desde la paridad P8 (2026-10-27, §5); la tecnología de la Facción, la ración de la guarnición y los factores de la ocupación ya vienen de sus sistemas.
+> **Implementado en Rust (2026-10-18; fines exactos y población entera, 2026-10-22).** Reglas puras en `crates/asentamiento` (población, almacén, producción, obras, auto-construcción, mantenimiento, ascenso, decisiones); su estado y su reloj en `crates/nucleo`: `economia.rs` (mapa, yacimientos y sitios sobre el mundo real, compartidos con el batch), `codec_economia.rs` (serialización para el hash y las fotos), `nucleo/construccion.rs` (el paso, las citas y las órdenes) y `nucleo/zonas.rs` (la zona crece con cada edificio completado). Cada plaza avanza con un evento recurrente `Carga::Minuto` (prioridad 2, fase = su instante de fundación). **Fines exactos:** cada obra, mejora o ascenso que empieza programa una cita `Carga::FinDeObras` en su `completaEn` (la programa `anotar_sucesos` a partir de `ObraIniciada`, `MejoraIniciada` y `AscensoIniciado`, que ahora llevan `completaEn`), con la generación de la plaza (la ruina las descarta), no son recurrentes y desaparecen al cumplirse. La cita llama a `Asentamiento::cumplir_fines` (obras, mejoras, ascenso y, si acabó una obra o una mejora, el arranque de la cola con la cuadrilla recién libre), y el núcleo agranda la zona por los edificios completados en ese mismo instante. Son idempotentes: una cita que llega con la plaza ya cambiada (una conquista descartó el ascenso, `FijarNivelAsentamiento` también) no encuentra nada que cumplir. Quien no tiene cola (pruebas y batch) usa `Asentamiento::avanzar_hasta`, que cumple los fines de `(ultimo_minuto, t]` en su instante y da el paso. Una **mejora que espera hueco** (la Granja) conserva su cuadrilla y la reintenta el paso de minuto. Población, almacén y medidor cambian el hash pero no la versión del mundo; esta solo sube si el paso o la cita dejan algo discreto (obra, mejora, ascenso, decisión, hambruna, déficit...) o cambia la zona. La foto es `BAN14`. Parte del `Exterior` sigue fija en el núcleo (un ciudadano, capital sin distancia); la fertilidad es la de la zona desde la paridad P8 (2026-10-27, §5); la tecnología de la Facción, la ración de la guarnición y los factores de la ocupación ya vienen de sus sistemas.
 >
 > **Implementado en Rust (2026-10-22, murallas, segunda tanda).** Los recintos de muralla son parte de `Asentamiento` (`recintos`, ver [`Murallas.md`](Murallas.md)): `Exterior.recinto_nivel` desaparece y el nivel del mejor recinto con integridad ≥ 1 sale de ellos (el gate del nivel 4 de `bloqueos_de_ascenso`; una mejora o una ampliación en obra no lo quita); `upkeepDeRecintos` entra, sin escala, en `coste_mantenimiento` (el paso de mantenimiento, la reserva de §6.3 y la solvencia del ascenso); y el Paso 8 (`avanzarObraDeRecintos`) corre en el paso de minuto como reintento (tras la auto-construcción y con la reserva del paso) y, sobre todo, en la cita de cada celda (`Carga::FinDeObras`, con la reserva calculada en ese instante). No ocupa cuadrilla ni cola. Desde la tercera tanda también retoma la **reparación** de un recinto dañado por una conquista: `conquistar_plaza` levanta ya la primera celda y deja la cita de la siguiente ([`Murallas.md`](Murallas.md) §9.6).
 
-**Desempate del mismo instante** (prioridad de tipo, [`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md) §2): el fin de una obra, mejora o ascenso va **antes** del paso de minuto de la plaza (el edificio terminado cuenta ese minuto, como siempre: `completar_obras` iba primero); la caducidad de una política va **después** (una política de `d` minutos se aplica en `d` pasos, incluido el que cae en su instante de caducidad); la población come antes que las tropas; la recaudación usa la población ya crecida; el oro recaudado paga el mantenimiento del mismo instante; una ruina deja de existir para el comercio y los ejércitos de ese instante.
+**Desempate del mismo instante** (prioridad de tipo, [`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md) §2): el fin de una obra, mejora o ascenso va **antes** del paso de minuto de la plaza (el edificio terminado cuenta ese minuto, como siempre: `completar_obras` iba primero); la población come antes que las tropas; la recaudación usa la población ya crecida; el oro recaudado paga el mantenimiento del mismo instante; una ruina deja de existir para el comercio y los ejércitos de ese instante.
 
 **Auto-construcción:** `evaluarNecesidades` (§6.2) corre en el paso de minuto, con el estado al empezar el paso, y compromete proyectos (pagados, en cola) que arrancan en el paso siguiente si hay cuadrilla. Una obra encargada **a mano** no espera: arranca en el instante de la orden.
 
@@ -81,13 +80,13 @@ Campos de `Asentamiento` que usa este documento:
 
 | Campo | Significado |
 |---|---|
-| `nivel` | **Nivel alcanzado**: monótono, solo sube al terminar una obra de ascenso. Fija el techo de población y el radio máximo de zona. |
+| `nivel` | **Nivel alcanzado**: sube al terminar una obra de ascenso y **baja al arrasar o abandonar la ciudad** (§11.5). Fija el techo de población y el radio máximo de zona. |
 | `nivelActual` | **Nivel operativo**: sube y baja con la salud del mantenimiento, nunca por encima de `nivel`. Decide qué se puede construir/mejorar y qué materiales cobra el mantenimiento. |
 | `rachaMantenimientoSano` | Ticks seguidos con el mantenimiento pagado entero (ausente = 0). |
 | `medidorMantenimiento` | 0–100, nace en 100. |
 | `nutricionPoblacion` | 0–100, ausente = 100. |
 | `poblacion` | `{ pesants, artesanos, nobleza }`, más (Rust) los restos, la nutrición, la marca de recuperación y el historial de cobertura de los últimos 15 minutos (§9.2). |
-| `radioPotencial` | Radio de la zona de influencia. |
+| `radioPotencial` | Cantidad de tierra de la ciudad: sin vecinos ni agua tiene π·r² (§3.1). |
 | `ascenso?` | `{ nivelObjetivo, iniciadoEn, completaEn }` — obra de ascenso en curso. |
 | `autoConstruccionPausada?`, `recetasPausadas?` (recursos), `reservaManual?` (por recurso, 0–`reservaManualMaxima`) | Controles del jugador. |
 | `extractoresTicksSinCupo?` | Contador anti-inanición por tipo de extractor (§6.2). |
@@ -102,7 +101,7 @@ Validaciones, en este orden (cada una lanza `FundacionInvalidaError`):
 
 1. Entre 1 y `FUNDACION.maxJugadoresFundacionGrupal` (5) héroes fundadores.
 2. La posición está dentro del mapa.
-3. `posicionLibreParaFundar`: el punto **no cae dentro del disco de ningún asentamiento existente** (de cualquier Facción, también la propia; vale lo mismo que la zona real, y además veda la línea neutral de una frontera, que no es de nadie) y está **a `FUNDACION.separacionPlazas` (60) o más de cualquier plaza** (Doc 1.0a). **Desde el 2026-11-04** (decisión del autor) la separación fue **10** (antes 30), y **20 desde el 2026-11-05**, y el motor lee las cifras del territorio de los bloques (`ZONA_INFLUENCIA`, `FUNDACION.separacionPlazas`, `MERCENARIOS.radioExclusionFundar`; antes iban escritas en el código, `ReglasTerritorio`). **Desde el 2026-11-23** (decisión del autor, «Tamaños y distancias del mapa»: las plazas se veían montadas unas encima de otras) la separación es **60** y la zona va de 24 a 90 u: junto a una plaza de nivel 1 o 2 (techos de 30 y 50 u) manda la separación y junto a una de nivel 3 o más, su zona (hasta 90 de radio): no se funda dentro de ella. Antes fue 20, con la zona de 12 a 60. **Y lejos de los nodos** (paso nuevo del 2026-11-23): el punto ha de estar a `FUNDACION.distanciaMinimaANodo` (10; 12 hasta el 2026-11-25) o más de **todo nodo de recurso** del mapa, explotado o no (`fundacion.cerca_de_nodo`; a 10 exactos se funda), para que la ciudad, que llega a 6,27 u de radio con muralla, no se levante encima de una mina (con 10, el 75 % del mapa es fundable; con 12, el 70 %). Es la última comprobación de la posición, después de los campamentos.
+3. `posicionLibreParaFundar`: el punto no es tierra de nadie más (`fundacion.dentro_de_zona`: cae en la tierra de cualquier Facción, también la propia; o está a menos de `ZONA_INFLUENCIA.nucleoCiudad` + `sitio` (19 u) de algo construido por **otra** Facción, o a menos de `sitio` (4 u) de unas ruinas de avanzada sin dueño) y está **a `FUNDACION.separacionPlazas` (60) o más de cualquier plaza** (Doc 1.0a; `fundacion.cerca_de_plaza`). El motor lee las cifras del territorio de los bloques (`ZONA_INFLUENCIA`, `FUNDACION.separacionPlazas`, `MERCENARIOS.radioExclusionFundar`). **Y lejos de los nodos** (2026-11-23): el punto ha de estar a `FUNDACION.distanciaMinimaANodo` (10) o más de **todo nodo de recurso** del mapa, explotado o no (`fundacion.cerca_de_nodo`; a 10 exactos se funda), para que la ciudad, que llega a 6,27 u de radio con muralla, no se levante encima de una mina. Es la última comprobación de la posición, después de los campamentos.
 4. El terreno no es `cima`, ni `agua`, ni una celda **no transitable** del artefacto (río sin vado, pendiente: la plaza quedaría incomunicada). En Rust las tres comprobaciones de terreno van antes que las de zona y distancia.
 5. La Facción existe y no ha llegado al tope de fundación `calcularCapFundacion(nivel de Facción)` (cuenta los asentamientos que ya tiene).
 
@@ -120,7 +119,7 @@ poblacion      = { pesants: POBLACION.pesants.inicial, artesanos: 0, nobleza: 0 
 almacen[tipo]  = { cantidad: FUNDACION.materialesIniciales[tipo] ?? 0, capacidad: ALMACEN.capacidadInicialPorRecurso }   (los 29 tipos)
 edificios      = centroUrbano (0,0) + FUNDACION.viviendasIniciales viviendas + 1 granja, todos 'activo' y de ámbito 'asentamiento',
                  colocados con sitioEnBarrio sobre una ciudad que solo tiene el centro (ids: 'edificio-<id>-centro-urbano', '-vivienda-inicial-<i>', '-granja-inicial')
-cargos         = todos null;  casasCompradas = fundadores;  politicasActivas = []
+cargos         = todos null;  casasCompradas = fundadores;  decisiones = []
 protegidaHasta = fundadoEn + OCUPACION.proteccionMinutos         (nace protegida un día, como una plaza recién conquistada)
 ```
 
@@ -129,23 +128,36 @@ protegidaHasta = fundadoEn + OCUPACION.proteccionMinutos         (nace protegida
 A la Facción se le quita `derrotadaPor` (quien vuelve a tener un asentamiento ya no está derrotado), cada fundador recibe ciudadanía, se borran sus solicitudes de ingreso y, **si la Facción ya tenía
 algún asentamiento**, gana `NIVEL_FACCION.xp.fundacion` de experiencia (el primero no: es nacer, no crecer). La fundación no cobra nada al almacén (el gasto es el de la caravana de fundación, fuera de aquí). La plaza nace con el orden público en `inicial` (30) y, dentro de su zona, con hasta 3 campamentos de bandidos fundacionales de nivel 1 ([`Orden_Publico.md`](Orden_Publico.md) §1, §6.1).
 
-**Viabilidad** (`evaluarViabilidadFundacion`, solo lectura, **no impide** fundar): `fundable = dentroDelMapa ∧ posicionLibre ∧ terreno ∉ {cima, agua}`; `recomendable = fundable ∧ hay un bosque con hueco libre de
-Leñera en la zona real con que nacería ∧ hay ≥ 1 nodo de piedra sin explotar en esa zona`. «Zona real» = círculo del radio inicial recortado contra los asentamientos de **otras** Facciones
-(`zonaInicialDeFundacion`). Hay bosque libre si algún bosque cuyo borde toca la zona tiene menos Leñeras que su capacidad (`capacidadLeneras`, §5.2).
+**Viabilidad** (`Nucleo::viabilidad`, solo lectura, **no impide** fundar): con un sitio que no se pueda fundar, rojo y su motivo. Si se puede, se calcula la tierra que la ciudad **tendría de verdad, con los vecinos de ahora** (§3.1), y en ella se cuentan las parcelas libres de bosque y los nodos de piedra: con las dos cosas en la tierra del radio inicial, verde; si falta alguna, ámbar.
 
-**Madera a 10 u (plaza condenada, Rust).** El aviso cuenta además las parcelas libres en la **zona del techo del nivel 1** (10 u) y su madera potencial; sin ninguna o con menos de `MADERA_MINIMA_POTENCIAL`, la plaza «caerá en ruinas». Esa zona es el disco de 10 u recortado contra **las plazas de otras Facciones que tocan ese disco**, aunque no toquen el de 6 u (decidido por el autor el 2026-10-24; antes solo recortaban las que tocaban el disco inicial). Cada zona del aviso la recortan las plazas que tocan su propio disco.
+**Plaza condenada.** El aviso cuenta además las parcelas libres y su madera potencial en la tierra que la ciudad tendría con el **techo del nivel 1**, también con los vecinos de ahora; sin ninguna o con menos de `MADERA_MINIMA_POTENCIAL`, la plaza «caerá en ruinas» (`InformeViabilidad.condenada`).
 
-> **Rendimiento en Rust (2026-10-24):** `Nucleo::viabilidad` cuenta parcelas y piedra con la rejilla de 10 u del mapa (`economia::Mapa::parcelas_en` y `piedra_en`, la misma que usa la construcción) en lugar de recorrer el mundo entero: solo mira lo que cae en el disco, que es lo único que `en_zona` puede aceptar, así que el resultado es idéntico (prueba `la_rejilla_cuenta_lo_mismo_que_el_recorrido_lineal` y misma huella del `batch territorio`). No cambia ninguna regla. Medido en el `batch territorio` (400 Facciones × 30 días, tres corridas alternas): la llamada baja de ~800 µs a ~5 µs, el tiempo en `viabilidad` de 136-155 s a 0,7-1,0 s y la pared del escenario de 250-271 s a 92-121 s; lo que queda es la economía de las plazas (16,8 millones de eventos).
+> **Rendimiento en Rust (2026-10-24):** `Nucleo::viabilidad` cuenta parcelas y piedra con la rejilla de 10 u del mapa (`economia::Mapa::parcelas_en` y `piedra_en`, la misma que usa la construcción) en lugar de recorrer el mundo entero: solo mira lo que cae hasta donde llega la tierra en línea recta desde la ciudad, que es lo único que `en_zona` puede aceptar, así que el resultado es idéntico (prueba `la_rejilla_cuenta_lo_mismo_que_el_recorrido_lineal` y misma huella del `batch territorio`). No cambia ninguna regla. Medido en el `batch territorio` (400 Facciones × 30 días, tres corridas alternas): la llamada baja de ~800 µs a ~5 µs, el tiempo en `viabilidad` de 136-155 s a 0,7-1,0 s y la pared del escenario de 250-271 s a 92-121 s; lo que queda es la economía de las plazas (16,8 millones de eventos).
 
-### 3.1 Zona de influencia
+### 3.1 Zona de influencia: la tierra según el terreno
 
-> **Implementado en Rust (2026-10-13)**: `crates/territorio/src/zona.rs` (reglas puras) y `crates/nucleo/src/nucleo/zonas.rs` (estado, órdenes y eventos).
+> **Implementado en Rust (2026-12-24, rediseño del 23-12)**: crate `crates/territorio` (`friccion.rs`, `campo.rs`, `tierra.rs`, `linde.rs`) y `crates/nucleo/src/nucleo/tierra.rs`. Pruebas: `rehecho_por_partes_es_igual_que_calcularlo_entero_y_no_depende_del_orden` y las demás de `crates/territorio/src/tierra/pruebas.rs`.
 
-La zona es un **disco** (centro = la plaza). Nace con `radioInicial` (24) y **solo crece por obra, nunca por tiempo**: cada edificio completado la agranda `crecimientoPorEdificioCompletado` (2), sin pasar del **techo de su nivel** (`radioMaximoPorNivel`: 30 / 50 / 70 / 80 / 90). **Desde el 2026-11-23** (decisión del autor, «Tamaños y distancias del mapa», con las plazas a 60 u): antes 12 y 20 / 30 / 40 / 50 / 60 (desde el 2026-11-05, el doble de 6 y 10 / 15 / 20 / 25 / 30). El crecimiento por edificio no cambia: del radio inicial al techo del nivel 1 van 3 edificios (antes 4), y del 1 al 2, 10. Subir de nivel solo levanta el techo: el radio no salta. La construcción llama a `AgrandarZona` al completar cada edificio (hasta entonces la administración); el ascenso, a `FijarNivelAsentamiento`.
+**La regla que lo ordena todo:** lo que funciona empuja o sujeta, y además ve ([`Niebla_De_Guerra.md`](Niebla_De_Guerra.md)). La frontera **no tiene memoria**: depende solo de lo que está en pie ahora, así que lo que avanza al construir retrocede al perderlo.
 
-**Contacto.** Como el radio solo cambia en esos instantes, no hay eventos programados: al fundar y al agrandar una zona se comprueba qué plazas de **otra Facción** quedan tocándola (`distancia ≤ suma de radios`) y se anuncia una sola vez por pareja (`zona.frontera`, `Estado.contactos`). Las zonas nunca se encogen, así que un contacto no se deshace.
+**La base de la ciudad.** `radioPotencial` es una **cantidad de tierra** (π·r²), no una distancia. Nace con `radioInicial` (24) y **crece solo por obra, nunca por tiempo**: cada edificio completado la agranda `crecimientoPorEdificioCompletado` (2), sin pasar del **techo de su nivel** (`radioMaximoPorNivel`: 30 / 50 / 70 / 80 / 90); subir de nivel solo levanta el techo. No se encoge: ni al arrasar ni al abandonar la ciudad (§11.5). La construcción llama a `AgrandarZona` al completar cada edificio; el ascenso, a `FijarNivelAsentamiento`.
 
-**Fronteras duras.** Desde el contacto la zona de una plaza pierde, frente a cada vecina de otra Facción que la toca, lo que cae a la vez dentro del disco rival y al otro lado de la frontera: esta pasa a `d · r_propio / (r_propio + r_rival)` del centro propio, perpendicular a la recta que une los centros, y **se mueve** cuando crece un radio. Solo se recorta donde llegan las dos zonas (decisión del autor, 2026-12-21): un punto del disco propio que el disco rival no alcanza sigue siendo propio, aunque quede al otro lado de la frontera, así que la zona puede no ser convexa. **La línea exacta de la frontera es neutral** (2026-12-21): no es de ninguna de las dos plazas, no importa cuál se fundó antes, y en ella no hay repostaje automático ni se puede fundar; se puede cruzar. Los de la **misma** Facción no se recortan (se solapan). Pertenecer a la zona es una consulta exacta en enteros (`Nucleo::en_zona`: dentro del disco propio y, por cada rival que toca, fuera de su disco o `(p − c)·(o − c)·(r + r') < d²·r`, sin raíces); el dibujo (`Nucleo::lazos_zona`, `Asentamiento.zona` en lazos: bordes exteriores y huecos, desde el contrato 0.80.0) es la misma regla hecha con polígonos de 48 lados: el disco menos lo que cae a la vez en cada disco rival (trazado por fuera) y al otro lado de su frontera, así que lo pintado nunca pasa de la regla; es solo presentación (`Asentamiento.zona`) y no entra en ninguna decisión ni en el hash.
+**Celdas y coste.** La tierra se reparte en celdas de 1 u. Entrar en una cuesta `coste³ + 1,2 × bosque`, con 30 más si la pisa un río, y como mínimo 1; el agua no se pasa (`ZONA_INFLUENCIA.terreno`, §14.3). La ciudad llega primero a la tierra que menos cuesta alcanzar andando desde ella (Dijkstra de 8 vecinos). Su **alcance** es el coste de la celda número π·r² en ese orden, y cada punto se mide por su **proporción**: lo que cuesta llegar a él partido por el alcance. Hasta 1 está dentro.
+
+**Las construcciones también empujan.** Los pueblos, aldeas y avanzadas son piezas de la provincia de su ciudad, con su propio radio (`ZONA_INFLUENCIA.empuje`: pueblo 8, aldea 10, atalaya 12, fuerte 18, ciudadela 24) y la misma cuenta.
+
+**Quién se lleva cada celda.**
+
+1. Gana la proporción más baja de todas las piezas que funcionan y llegan: esa es la Facción (empate, la de número menor).
+2. **Provincia:** entre las **ciudades** de esa Facción que llegan a la celda, la de proporción más baja. Si no llega ninguna, es de la plaza de la construcción que la ganó (empate, la ciudad de posición menor). Las ciudades de la misma Facción se reparten así la tierra, sin solaparse.
+3. **Sitios guardados**, por encima de lo anterior: primero las `nucleoCiudad` (15) u de cada ciudad, pase lo que pase; fuera de ellas, las `sitio` (4) u de cada construcción, funcione o no. Donde se pisan dos, manda el más cercano.
+4. El agua no es de nadie. Un trozo de tierra de una Facción sin ninguna pieza suya dentro no es de nadie. Una bolsa sin dueño de menos de `bolsaMaxima` (160) celdas se la queda la provincia que más la rodea.
+
+**Qué funciona.** La ciudad funciona si no está tomada por los rebeldes ni abandonada ([`Orden_Publico.md`](Orden_Publico.md) §10, §11.5). Un pueblo o aldea funciona si está activo, sin ocupar y sin un saqueo en las últimas 12 horas (§14); una avanzada, si está operativa y sin ocupar (mientras se mejora, sigue con la etapa de antes). Con la ciudad tomada o abandonada, **tampoco funciona nada suyo**: la ciudad conserva sus 15 u y sus construcciones sus 4 u, sin empujar ni sujetar. No hace falta guerra para morder tierra ajena, también de una Facción aliada, ni hay tope a lo que varias Facciones pueden morderle a una ciudad. La protección de una ciudad recién fundada o conquistada tampoco lo frena: conserva sus 15 u como cualquiera. Una Leñera conserva su parcela aunque la tierra retroceda y la deje fuera.
+
+**Contacto.** La primera vez que se tocan las tierras de dos plazas de Facciones distintas sale `zona.frontera` (datos `faccionA`, `faccionB`; punto: el borde común) y se anota la pareja en `Estado.contactos`; no se repite aunque el contacto se deshaga. La pareja se borra al caer la plaza.
+
+**Consultas y dibujo.** `Nucleo::en_zona(plaza, punto)` mira la celda del punto y `Nucleo::lazos_zona(plaza)` da el contorno (`Asentamiento.zona`, en lazos: exteriores y huecos), que sigue el borde de las celdas. `Asentamiento.base_por_nivel` (solo para la Facción dueña) lleva, por cada nivel alcanzado, el contorno que tendría la base a su techo sin vecinos. El cliente puede preguntar cómo quedaría la frontera con una avanzada o una ciudad nueva (`pedir_frontera`, que no cambia nada). La tierra es un derivado: no va en la foto ni en el hash, se rehace al cargar y por partes al cambiar lo construido.
 
 ## 4. Almacén
 
@@ -203,9 +215,9 @@ pesants → el excedente; artesanos → `artesanos − trabajadoresTransformacio
 **Lo que se enseña (2026-12-07, decisión del autor).** Lo que darían sus Granjas y Leñeras activas con toda la mano de obra, por recurso y minuto (la fórmula de arriba con `ratioManoObra = 1`, sin el tope del almacén), viaja en `Asentamiento.extraccion_con_todos` (contrato 0.48.0; `Nucleo::extraccion_de_plaza`, con la fertilidad de la zona y la densidad de cada parcela del paso de minuto; las dos usan `asentamiento::produccion::deseado`). Por `mano_de_obra.ratio_pesants` es lo que entra: la Extracción del cliente lo enseñaba con la base del catálogo, sin densidad ni fertilidad. Prueba: `la_plaza_enseña_lo_que_rinde_su_extraccion_con_todos` (`nucleo`, `tests/consumo.rs`).
 
 - **`fertilidadZona`** (`mejorFertilidadEnZona`): la mayor `mapa.fertilidadEn` de una lista de candidatos = la posición del asentamiento + `SITIO.muestrasFertilidad` (40) puntos `i = 0..39` en
-  `(pos.x + cos(2π·i/40)·r, pos.y + sin(2π·i/40)·r)` con `r = ((i mod 5)/5) · radioPotencial`, quedándose con los que caen dentro del polígono de zona (o con todos si el polígono está vacío). Todas las Granjas
+  `(pos.x + cos(2π·i/40)·r, pos.y + sin(2π·i/40)·r)` con `r = ((i mod 5)/5) · radioPotencial`, quedándose con los que caen en la tierra de la plaza (aquí `r` es hasta donde llega esa tierra en línea recta, `radio_que_cubre`, no la cantidad `radioPotencial`). Todas las Granjas
   del asentamiento comparten este único valor.
-  **Implementado en Rust (paridad P8, 2026-10-27):** `Nucleo::fertilidad_de_zona` (`nucleo/zonas.rs`), que el `Exterior` de cada paso lleva en ppm. La zona es la real (el disco recortado por las vecinas de otra Facción en contacto, como los sitios), el radio es el de la zona en
+  **Implementado en Rust (paridad P8, 2026-10-27):** `Nucleo::fertilidad_de_zona` (`nucleo/zonas.rs`), que el `Exterior` de cada paso lleva en ppm. La zona es la tierra real de la plaza (§3.1), el radio es `radio_que_cubre` en
   ese momento y los 40 senos y cosenos van en una tabla de enteros en ppm (el paso es determinista en cualquier máquina; una muestra puede caer a una milésima de donde la pone la coma flotante). El raster del artefacto es u8 (255 = 1,0); una muestra fuera del mapa no cuenta y,
   si no queda ninguna, la fertilidad es 0. `SITIO.muestrasFertilidad` es una constante del núcleo (`MUESTRAS_FERTILIDAD`), no un parámetro cargado. Prueba: `las_granjas_rinden_con_la_mejor_fertilidad_de_la_zona` (`tests/territorio.rs`).
 
@@ -247,7 +259,7 @@ descontar  porUnidad × cantidad  de cada insumo;  añadir cantidad de receta.pr
 - Con el producto sin sitio la receta **para**: solo se fabrica (y solo se consumen los insumos de) lo que cabe.
 - `reserva` es la misma de la auto-construcción (§6.3): un taller nunca baja un recurso por debajo de lo que el mantenimiento y la comida van a cobrar, más la reserva manual del Tesorero.
 - **No hay penalización por distancia** entre el taller y sus fuentes (se descartó el 2026-10-11): la posición de un edificio dentro de la ciudad no cambia lo que produce.
-- `factorProduccionTalleres` es el producto de las políticas activas (Barrios Gremiales ×1,1).
+- `factorProduccionTalleres` es el producto de las decisiones de la ciudad (§12: Gremial ×1,15; Plazas mayores ×0,9).
 - Las recetas devuelven además la cantidad fabricada por recurso, que alimenta los logros de Tecnología.
 
 > **Implementado en Rust (2026-11-08, tanda 69): los cinco edificios de la comida.** Cinco tipos nuevos del catálogo (§14.1) que se encargan **solo a mano** (la auto-construcción no propone ninguno, §6.2) y **sin tecnología** (autor, 2026-11-08: piden solo el nivel de la plaza; el árbol de tecnologías no cambia). Son talleres como los demás (`Tipo::es_taller`: `factorProduccionTalleres`, recetas pausables con `alternarReceta`) y tienen un solo nivel interno. **El molino y el horno los trabajan los pesants** (autor, 2026-11-08: de pesants para pesants; `Tipo::taller_de_pesants`): sus trabajadores cuentan con los de la Granja y la Leñera (`ratioManoObra` de los pesants) y no traen artesanos. La quesera, la bodega y la prensa los trabajan artesanos (`ratioManoObraArtesanos`). Código: `crates/asentamiento/src/{catalogo,produccion}.rs`.
@@ -378,7 +390,7 @@ Definiciones auxiliares:
   El **objetivo proyectado** usa una población `max(real, capacidad de Vivienda)` por clase: `enDeficitProyectado = produccionActual < consumoObjetivo`; `deficitRatio = (consumoObjetivo − produccionActual)/consumoObjetivo`.
 - **`granjasPendientes`** = granjas con estado ≠ activo; **`límite`** = `maximoGranjasPendientesEnDeficit` (3) si `enDeficitTrigo`, si no 1.
 - **`necesitaNuevoExtractor`**: de los edificios de ese tipo (en cualquier estado) cuenta los que tienen fuente viva (`stock > 0`): si ninguno → sí; si no → `vivos < EXTRACCION_MAXIMOS.porTipo`.
-- **Sitio del extractor mineral/cantera/corral**: el nodo de ese tipo **más cercano a la posición del asentamiento** (empates por orden de generación del mundo) con stock, dentro del polígono de zona, no reclamado y cuyo terreno no sea `cima`. Cantera y minas se plantan en la posición del nodo (ámbito `mapa`); el Corral conserva el `fuenteId` pero se coloca en la ciudad.
+- **Sitio del extractor mineral/cantera/corral**: el nodo de ese tipo **más cercano a la posición del asentamiento** (empates por orden de generación del mundo) con stock, en la tierra de la plaza (§3.1), no reclamado y cuyo terreno no sea `cima`. Cantera y minas se plantan en la posición del nodo (ámbito `mapa`); el Corral conserva el `fuenteId` pero se coloca en la ciudad.
 - **`ocupaciónMáx` de Vivienda**: `max(pesants/capacidadPesants, artesanos/capacidadArtesanos)`; una capacidad ≤ 0 cuenta como ocupación 1.
 - **`tieneInsumoDeArranque(tipo)`**: alguna receta del **nivel 1** del tipo consume un insumo con `cantidad > 0` en el almacén (sin recetas → verdadero). La Armería casi siempre pasa (Arma de Madera pide solo madera).
 - **Topes de transformación** (`MAXIMO_TRANSFORMACION_POR_NIVEL[nivelActual]`: 2→3, 3→5, 4→5, 5→5; nivel 1 sin tope): cuentan los edificios de ese tipo en cualquier estado.
@@ -510,7 +522,9 @@ Mientras espera en la cola y mientras se mejora, el edificio sigue activo y prod
 
 La conquista (Combate.md) baja un porcentaje de edificios a `estado: 'en_cola'` con `danado: true` (conservando `nivelInterno`) y les quita su capacidad de almacén. En el Paso 2 (§6.1) un `danado`: **no ocupa cuadrilla ni espera turno**, cobra
 `ceil(coste de catálogo × fraccionCosteReconstruccion)` **al arrancar** (si no hay con qué, espera), y tarda `tiempoConstruccionMinutos × factorTiempoConstruccion × fraccionCosteReconstruccion`. Al terminar vuelve a `activo`, recupera su capacidad (con el nivel que conservó) y `danado` se borra.
-Quitar de la cola un `danado` devuelve la mitad del coste y de las mejoras (§6.4). Si los rebeldes toman la plaza, un `danado` que espera no se toca y uno que ya había empezado vuelve a esperar con lo pagado devuelto ([`Orden_Publico.md`](Orden_Publico.md) §10.1).
+Quitar de la cola un `danado` devuelve la mitad del coste y de las mejoras (§6.4).
+
+**Lo arrasado (Implementado en Rust (2026-12-24, rediseño del 23-12)).** El daño por arrasar es un estado aparte del de conquista (`Edificio.arrasado`): cobra al arrancar la mitad (`OCUPACION.fraccionReconstruccionArrasado`, 0,5) de **todo lo invertido, mejoras incluidas**, tarda la mitad de la obra más las mejoras, y vuelve con su nivel interno; al terminar no da otra vez experiencia ni prestigio. No se repara mientras la plaza no tenga el nivel operativo que pide el edificio o su nivel interno. Quitarlo de la cola no devuelve nada y no ocupa sitio en ella. Pruebas: `reparar_un_palacio_de_nivel_3_arrasado_cobra_la_mitad_de_los_tres_niveles_y_uno_conquistado_la_del_basico`, `lo_arrasado_que_pide_un_nivel_perdido_no_se_repara_ni_si_lo_pide_su_nivel_interno` y `quitar_de_la_cola_lo_arrasado_no_devuelve_nada_y_no_ocupa_hueco_en_ella` (`obras.rs`). Si los rebeldes toman la plaza, un `danado` que espera no se toca y uno que ya había empezado vuelve a esperar con lo pagado devuelto ([`Orden_Publico.md`](Orden_Publico.md) §10.1).
 
 ## 9. Población
 
@@ -520,7 +534,7 @@ Las tres clases usan la misma forma: `esperado = actual × tasa`, con `tasa = ta
 
 ```
 comidaFactor = factorCrecimientoMinimo + (1 − factorCrecimientoMinimo) × nutricion/100
-felicidad    = factorCrecimientoPoblacion(políticas) × (ocupado ? OCUPACION.factorCrecimiento : 1) × (1 + AEDAS.residentes.bonoFelicidad × aedasResidentes)
+felicidad    = factorCrecimientoPoblacion(decisiones, §12) × (ocupado ? OCUPACION.factorCrecimiento : 1) × (1 + AEDAS.residentes.bonoFelicidad × aedasResidentes)
 
 Pesants:   espacio = capacidadPesants ≤ 0 ? 0 : clamp(1 − pesants/capacidadPesants, 0, 1)      (capacidad = nº de Viviendas activas × 15)
            tasa = pesants.tasaCrecimientoBase × comida × espacio × felicidad × modificadorDeBienes(pesants)      (en el empuje de la fundación, §3, `empujeFundacion.tasaCrecimientoPesants` en lugar de la base)
@@ -538,7 +552,7 @@ Crecen las tres clases **solo** si la plaza puede crecer (§9.2: nutrición mayo
 
 > **Implementado en Rust (2026-10-24, 5B), los residentes de la nobleza (Q8).** `Exterior.ciudadanos` ya no es un 1 fijo: son todos los residentes de la plaza, fundadores y quienes se mudaron (`Nucleo::ciudadanos_de`, una consulta al índice de residentes; `politica::residencia::ciudadanos_para_nobleza`). Desde 5B los fundadores pasan a residir en la plaza que fundan (Fundacion_Y_Refundacion §5).
 
-> **Implementado en Rust (2026-10-25, 6E), los Aedas residentes.** `Exterior.felicidad_extra` es el **producto** de la ocupación (`OCUPACION.factorCrecimiento` mientras la plaza está ocupada, si no 1) y `1 + bonoFelicidad × aedasResidentes` (D11 del plan del sistema 6: antes iba uno **o** el otro), y `Exterior.nobleza_extra` es `1 + bonoNobleza × aedasResidentes`, en ppm (`nucleo/construccion.rs::factores_extra`). El número de residentes de la plaza sale de un índice derivado (`Espacio::residentes_por_plaza`): el paso de minuto no recorre los residentes. `factorCrecimientoPoblacion(políticas)` lo pone la plaza, como antes.
+> **Implementado en Rust (2026-10-25, 6E), los Aedas residentes.** `Exterior.felicidad_extra` es el **producto** de la ocupación (`OCUPACION.factorCrecimiento` mientras la plaza está ocupada, si no 1) y `1 + bonoFelicidad × aedasResidentes` (D11 del plan del sistema 6: antes iba uno **o** el otro), y `Exterior.nobleza_extra` es `1 + bonoNobleza × aedasResidentes`, en ppm (`nucleo/construccion.rs::factores_extra`). El número de residentes de la plaza sale de un índice derivado (`Espacio::residentes_por_plaza`): el paso de minuto no recorre los residentes. `factorCrecimientoPoblacion(decisiones, §12)` lo pone la plaza, como antes.
 
 **El crecimiento no consume el generador aleatorio.** Los eventos «primeros artesanos» y «primeros nobles» (+1 sin dado) se disparan al cumplirse la condición.
 
@@ -680,7 +694,7 @@ cubierta < 1 (déficit):
     racha = 0;  medidor = max(0, medidor − degradacionPorDeficitTotal × (1 − cubierta))
     medidor ≤ 0:
         nivelActual > 1 → nivelActual −= 1, medidor = medidorInicial, evento mantenimiento.colapsado
-        nivelActual = 1 → RUINAS: evento asentamiento.ruinas { faccionId, nombre, razon, faltantes[], fundadoEn, duro }, destruido = true
+        nivelActual = 1 → RUINAS: evento asentamiento.ruinas { motivo: 'mantenimiento', nombre, faccion, faltantes[] }, destruido = true (con una batalla abierta sobre la plaza, la ruina espera a que acabe)
     si no: evento mantenimiento.deficit (si el medidor bajó)
 ```
 
@@ -694,14 +708,17 @@ La reserva de §6.3 existe para que la obra, los talleres y las mejoras nunca de
 
 ### 10.4 Ruinas
 
-Cuando `avanzarMantenimiento` devuelve `destruido`, el asentamiento desaparece del estado y el tick resuelve todo lo que colgaba de él: sus residentes pasan a la plaza más cercana de su Facción (o al campamento de mercenarios más cercano), su campamento de
-bandidos se dispersa, sus trueques se cancelan sin penalizar y las caravanas que iban o venían vuelven o se pierden (`engine/ruina.ts`, ver [`Comercio_Caravanas.md`](Comercio_Caravanas.md) §10). Si era la última plaza de la Facción, queda derrotada sin ganador.
+> **Implementado en Rust (2026-12-24, rediseño del 23-12)**: `Nucleo::arruinar` (`nucleo/construccion.rs`), con un motivo (`MotivoRuina`).
+
+Una plaza puede caer en ruinas por cuatro motivos: **`mantenimiento`** (`avanzar_minuto` la da por perdida en nivel 1), **`arrasada`** (un cerco arrasa una ciudad de nivel 1, [`Cerco.md`](Cerco.md)), **`abandonada`** (§11.5) y **`tomada`** (7 días en manos de los rebeldes, `ORDEN_PUBLICO.tomada.ruinaMinutos`). Las tres que no son arrasar **esperan a que acabe una batalla abierta** sobre la plaza, y la conquistada en esa batalla no cae. El hecho `asentamiento.ruinas` (`PlazaEnRuinas`: `asentamiento_id`, `motivo`, `nombre`, `faccion_id`, `recursos_faltantes` si es por mantenimiento y `ganador_faccion_id` si alguien la derribó) va también a la crónica.
+
+Cuando cae, el asentamiento desaparece del estado y en el mismo cambio se resuelve todo lo que colgaba de él: suelta toda su provincia (los vecinos crecen sobre ella), sus residentes pasan a la plaza más cercana de su Facción (o al campamento de mercenarios más cercano), su campamento de bandidos se dispersa, sus órdenes de mercado se cancelan y las caravanas que iban o venían vuelven o se pierden (ver [`Comercio_Caravanas.md`](Comercio_Caravanas.md) §10); los cercos sobre ella se levantan sin castigo. Si era la última plaza de la Facción, queda derrotada: por quien la arrasó, si fue arrasada, y sin ganador en los otros casos. Pruebas: `la_ruina_dice_su_motivo_y_quien_la_derribo_en_el_hecho_y_en_la_cronica`, `la_ruina_por_mantenimiento_espera_a_que_acabe_la_batalla_y_la_conquistada_no_cae` (`nucleo/tomada.rs`), `una_ciudad_tomada_cae_en_ruinas_a_los_siete_dias_y_retomada_antes_no` (`nucleo/ausencia.rs`).
 
 ### 10.5 Orden público y plaza tomada
 
 - Mientras el nivel operativo esté por debajo del nivel de la plaza, el factor `mantenimiento` resta `mantenimientoDegradado` (−25) al objetivo de su orden público; las 24 h que siguen a una conquista, `ocupacionTrasConquista` (−30) ([`Orden_Publico.md`](Orden_Publico.md) §2, §4).
-- Una plaza **tomada** por los rebeldes ([`Orden_Publico.md`](Orden_Publico.md) §10) no paga mantenimiento ni mueve el medidor, y no llega a ruinas. Pierde **un nivel operativo cada 24 h** (`tomada.deterioroMinutos`) desde que quedó tomada, hasta el 1, y retomarla no se lo devuelve: se recupera como siempre (§10.2). Su Facción conserva reservado el cupo del nivel que tenía (§11.2) y, mientras lo está, no hace de capital: la capital (§10.1) pasa a la siguiente plaza y con ella la tesorería de la Facción, y vuelve al retomarla.
-- Lo demás se congela: no produce, no crece, no recauda, no gasta y **nada termina** (obras, mejoras, ascenso, obras de pueblos y avanzadas, celdas de muralla: lo que vence espera a la retoma). La población solo come, y nunca por debajo de su suelo (§9.2). Al quedar tomada se cancelan y se devuelven la cola de obras, las obras y mejoras en marcha y el ascenso (lo que no cabe en el almacén se pierde), y se anulan las políticas.
+- Una plaza **tomada** por los rebeldes ([`Orden_Publico.md`](Orden_Publico.md) §10) no paga mantenimiento ni mueve el medidor, así que no cae por mantenimiento, pero **a los 7 días sin retomarla ni conquistarla cae en ruinas** (§10.4). Pierde **un nivel operativo cada 24 h** (`tomada.deterioroMinutos`) desde que quedó tomada, hasta el 1, y retomarla no se lo devuelve: se recupera como siempre (§10.2). Su Facción conserva reservado el cupo del nivel que tenía (§11.2) y, mientras lo está, no hace de capital: la capital (§10.1) pasa a la siguiente plaza y con ella la tesorería de la Facción, y vuelve al retomarla.
+- Lo demás se congela: no produce, no crece, no recauda, no gasta y **nada termina** (obras, mejoras, ascenso, obras de pueblos y avanzadas, celdas de muralla: lo que vence espera a la retoma). La población solo come, y nunca por debajo de su suelo (§9.2). Al quedar tomada se cancelan y se devuelven la cola de obras, las obras y mejoras en marcha y el ascenso (lo que no cabe en el almacén se pierde). Las decisiones de la ciudad se conservan sin efecto hasta la retoma (§12).
 
 ## 11. Nivel de asentamiento
 
@@ -742,6 +759,8 @@ Código: `crates/asentamiento/src/nivel.rs` (lee el bloque); los topes de Vivien
 
 Devuelve `null` si el nivel no tiene requisito. `calcularNivelAsentamiento` encadena los gates desde `nivel` y dice hasta dónde se cumplirían (la usan los bots para decidir si piden la subida; **no sube nada**).
 
+**Perder un nivel (arrasar o abandono).** La obra en curso que pide un nivel que la ciudad ya no tiene se para y vuelve a la cola, y lo gastado se pierde (como el ascenso en curso): al recuperar el nivel se vuelve a pagar antes de arrancar, y quitarla de la cola no devuelve nada. La mejora en curso cuyo nivel interno ya no se admite se pierde y el edificio queda como estaba. Lo que está en la cola y pide un nivel perdido (obras, mejoras y reparaciones) espera sin arrancar; no se cancela ni se borra. La cola y las reparaciones de una conquista miran el nivel **alcanzado**: el operativo bajado por mantenimiento no las para. Lo arrasado sigue mirando el operativo.
+
 ### 11.2 Pedir la subida (`evaluarAscenso` / `iniciarAscenso`)
 
 *(Atajo de administración, `FijarNivelAsentamiento`: fija el nivel alcanzado y el operativo; una obra de ascenso en curso hacia un nivel que el atajo ya concede **se descarta**, porque al acabar bajaría el nivel. Decisión del autor, 2026-10-23.)*
@@ -766,14 +785,28 @@ El asentamiento funciona con normalidad. Si lo conquistan, la obra se pierde sin
 
 Si `instante ≥ completaEn`: `nivel = nivelObjetivo` y, **solo si `nivelActual == nivel` antes de subir**, también `nivelActual = nivelObjetivo` (un asentamiento degradado no se «cura» de golpe); borra `ascenso`; evento `asentamiento.nivel_subio`. No vuelve a mirar gates, cupo ni solvencia.
 
-## 12. Políticas que tocan la economía
+### 11.5 Bajar de nivel: arrasar y abandonar
 
-`activarPolitica(cargo, politicaId)`: la política existe; si el cargo no es el Gobernador, la política es de su pool (`def.cargo == cargo`); el cargo está ocupado; no está ya activa en la plaza (sea cual sea el cargo que la activó); hay slot libre
-(`slotsDisponibles`: Gobernador `min(maximo, base + floor(nivelFaccion / nivelFaccionPorSlotExtraGobernador)) + (Sala del Consejo activa ? slotSalaConsejo : 0)`; el resto, `base`). Dura `duracionMinutosPorDefecto`, no se cancela,
-y `avanzarPoliticas` la borra cuando `instante ≥ expiraEn` (evento `politica.expirada`).
+> **Implementado en Rust (2026-12-24, rediseño del 23-12)**: `Asentamiento::bajar_nivel` (`asentamiento/src/ascenso.rs`) y `Nucleo::bajar_nivel_de_plaza` (`nucleo/construccion.rs`), una sola operación para los dos casos. El abandono está en `nucleo/ausencia.rs`.
 
-Los factores se **multiplican** entre las políticas activas del asentamiento (`productoFactor`; 1 si no hay ninguna) salvo `cupoCaravanaExtra` y `cupoGuarnicionExtra`, que se **suman**. Los que lee este documento: `factorTiempoConstruccion` (Vía Rápida ×0,01 **DE PRUEBA** desde el 2026-11-04, decisión del autor para agilizar las pruebas: un 99 % menos, con un mínimo de 1 minuto por obra; antes ×0,75, que se restaura al acabar las pruebas; afecta a obras **y** mejoras al arrancar; desde el 2026-11-06, pedido del autor, también a la obra de los pueblos y las aldeas de la plaza, a la subida de nivel de sus aldeas y a las obras de sus avanzadas, al arrancar con todo entregado; desde el 2026-11-15, pedido del autor, **a toda obra**: también la subida de nivel de la plaza y cada celda de sus murallas, donde se multiplica por `factorTiempoMuralla`), `factorProduccionTrigo` (Edicto de Cosecha ×1,5), `factorRecaudacion` y `factorCrecimientoPoblacion` (Presión Fiscal ×1,6 / ×0,8),
-`factorTiempoMuralla`, `factorProduccionTalleres`. Los demás (comisiones, caravanas, reclutamiento, guarnición, perfil de trazado) pertenecen a sus sistemas. Cada política activa entra además en el orden público de la plaza con su factor `politica:<id>`: Presión Fiscal resta 20 puntos y Plazas Mayores suma 10 (`ORDEN_PUBLICO.politicas`; las demás no puntúan; [`Orden_Publico.md`](Orden_Publico.md) §2). Quedar tomada la plaza las anula todas.
+Bajar de nivel baja el alcanzado y el operativo (el operativo ya más bajo se queda), pierde la obra de ascenso sin devolución, borra las decisiones de los niveles perdidos (§12) y echa a la población que no cabe en el techo del nivel nuevo, en proporción. **La tierra no se encoge** (`radioPotencial`), los pueblos y avanzadas siguen y los cupos de la Facción y los contadores se ponen al día. Subir otra vez a un nivel ya tenido no da de nuevo su prestigio ni su experiencia. Pruebas: `bajar_de_nivel_baja_los_dos_niveles_cancela_la_obra_y_echa_a_quien_no_cabe` (`ascenso.rs`), `bajar_de_nivel_en_el_nucleo_deja_al_dia_los_contadores_y_la_zona_no_se_encoge` (`nucleo/tomada.rs`).
+
+**Arrasar** es el final del cerco que baja la ciudad y la daña ([`Cerco.md`](Cerco.md)): la de nivel 5 queda en 3, las de 4 y 3 en 2, la de 2 en 1 y la de 1 cae en ruinas (`CERCO.nivelTrasArrasar`). Lo que sobrevive tiene los edificios dañados (§8), salvo los de `CERCO.edificiosQueSeSalvan`, y la muralla sin levantar.
+
+**Abandono.** Si ningún ciudadano sin marca de la Facción está conectado en 10 días (`CIUDADANIA.abandonoHoras`, [`Diplomacia_Facciones.md`](Diplomacia_Facciones.md)), cada ciudad suya pierde un nivel, y otro cada día (`abandonoPasoHoras`); la de nivel 1 cae en ruinas. No daña edificios ni muralla. Dos días antes avisa a la Facción (`faccion.abandono_aviso`). Mientras está abandonada no funciona para la tierra ni los ojos (§3.1). En cuanto se conecta alguien, la cuenta vuelve a cero; los niveles perdidos no vuelven solos. Pruebas: `sin_nadie_conectado_diez_dias_cada_ciudad_pierde_un_nivel_al_dia_hasta_las_ruinas` y `una_conexion_para_la_cuenta_del_abandono_y_la_ciudad_se_queda_como_este` (`nucleo/ausencia.rs`).
+
+## 12. Decisiones de la ciudad
+
+> **Implementado en Rust (2026-12-24, rediseño del 23-12)**: sustituyen a las políticas. `crates/asentamiento/src/decisiones.rs` y el bloque `DECISIONES_DE_CIUDAD` (§14.6).
+
+Al alcanzar cada nivel (la de nivel 1, desde la fundación) la ciudad toma **una decisión para siempre** entre las opciones de ese nivel: 13 opciones en total. La elige **solo el Gobernador** con `ElegirDecision { asentamiento, decision }` (195; rechazos `decision.desconocida`, `decision.nivel_no_alcanzado`, `decision.ya_tomada`; hecho `decision.elegida { decision, nivel }`). Sin Gobernador la ciudad espera. Ninguna caduca; el nivel que cuenta es el alcanzado, así que bajar el operativo por mantenimiento no quita ninguna.
+
+- **Nivel 1** es el trazado: cada opción fija el perfil ([`Trazado_Urbano.md`](Trazado_Urbano.md)); hasta elegirlo vale el de la tradición de la ciudad.
+- Perder niveles (§11.5) borra las decisiones de esos niveles. Una ciudad conquistada las conserva. Tomada por los rebeldes, las conserva sin efecto hasta la retoma.
+- Los factores de las decisiones **se multiplican** entre sí: `factorProduccionTrigo`, `factorRecaudacion`, `factorCrecimientoPoblacion`, `factorProduccionTalleres`, `factorCosteMuralla` y `factorTiempoMuralla` ([`Murallas.md`](Murallas.md)), y los de comercio, caravanas, reclutamiento y guarnición, que pertenecen a sus sistemas. Plazas mayores (+10) y Recaudación (−10) entran además en el orden público de la plaza ([`Orden_Publico.md`](Orden_Publico.md) §2).
+- **Vía Rápida** no es una decisión: es una herramienta de administración (`FijarViaRapida`, 196) que pone o quita en una ciudad el factor `viaRapida.factorTiempoConstruccion` (0,01, **de prueba**), sin caducidad. Acorta toda obra al arrancar: obras y mejoras, el ascenso, las obras de pueblos, aldeas y avanzadas, y cada celda de muralla (donde se multiplica por `factorTiempoMuralla`).
+
+La **política de comida** (`elegirPoliticaAlimentaria`) sigue aparte (§9.2). Pruebas: `una_ciudad_de_nivel_3_tiene_tres_decisiones_y_ninguna_caduca`, `las_trece_opciones_dan_y_cobran_lo_de_la_tabla_del_diseno`, `perder_un_nivel_borra_las_decisiones_de_ese_nivel_para_arriba` y `el_trazado_es_el_de_la_decision_de_nivel_1` (`decisiones.rs`).
 
 ## 13. Comandos
 
@@ -794,6 +827,7 @@ Los factores se **multiplican** entre las políticas activas del asentamiento (`
 | `asignarBuey { asentamientoId, cargo, edificioId }` | `gobernador` o `maestroObras` | §6.4 (tanda 69, orden `asignar_buey`). Compra el buey de un molino. `construccion.buey_asignado { edificio }` |
 | `elegirReceta { asentamientoId, cargo, edificioId, insumo }` | `gobernador` o `maestroObras` | §6.4 (2026-11-09, orden `elegir_receta`). La receta de una bodega o una prensa. `construccion.receta_elegida { edificio, insumo }` |
 | `solicitarAscenso { asentamientoId }` | `gobernador` | §11.2. Error `ascenso.invalido` con todos los bloqueos |
+| `elegirDecision { asentamientoId, decision }` | `gobernador` | §12. `decision.elegida { decision, nivel }` |
 
 > **Implementado en Rust (2026-10-23, 4H T5).** `AlternarAutoConstruccion` emite `construccion.auto_alternada { pausada }`, `AlternarReceta` `construccion.receta_alternada { recurso, pausada }` (el recurso por su índice) y `MejorarEdificio` (`mejorarEdificioAhora`) `construccion.mejora_forzada { edificio }` antes de su `construccion.mejora_iniciada`; los oyen la Facción de la plaza y quien está dentro. `construccion.yacimiento_agotado` se emite desde la paridad P8 (2026-10-27, §5) y `asentamiento.renombrado` desde 5C.
 
@@ -2150,8 +2184,12 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
     "4": 80,
     "5": 90
   },
-  "segmentosPoligono": 48,
-  "pasoFusionContorno": 1
+  "terreno": { "exponenteCoste": 3, "bosque": 1.2, "rio": 30 },
+  "nucleoCiudad": 15,
+  "sitio": 4,
+  "empuje": { "pueblo": 8, "aldea": 10, "atalaya": 12, "fuerte": 18, "ciudadela": 24 },
+  "bolsaMaxima": 160,
+  "separacionAjena": 8
 }
 ```
 <!-- /parametros -->
@@ -2428,129 +2466,28 @@ Listas del catálogo (también en `constants.ts`): `EDIFICIOS_UNICOS`, `EDIFICIO
 
 El bloque `CUPO_NIVEL_ASENTAMIENTO` vive en [`Diplomacia_Facciones.md`](Diplomacia_Facciones.md) §3.5 (desde 5C, 2026-10-24, un solo bloque: el cupo lo calcula `politica::nivel::cupo_nivel` con el nivel de Facción y la economía recibe si queda sitio).
 
-### 14.6 Políticas
+### 14.6 Decisiones de la ciudad
 
-<!-- parametros:POLITICAS -->
+<!-- parametros:DECISIONES_DE_CIUDAD -->
 ```json
 {
-  "slotsPorCargo": {
-    "gobernador": {
-      "base": 2,
-      "maximo": 5
-    },
-    "tesorero": {
-      "base": 2,
-      "maximo": 2
-    },
-    "general": {
-      "base": 1,
-      "maximo": 1
-    },
-    "maestroObras": {
-      "base": 1,
-      "maximo": 1
-    }
-  },
-  "nivelFaccionPorSlotExtraGobernador": 3,
-  "slotSalaConsejo": 1,
-  "duracionMinutosPorDefecto": 150
+  "viaRapida": { "factorTiempoConstruccion": 0.01 },
+  "catalogo": [
+    { "id": "compacta", "nivel": 1, "nombre": "Compacta", "perfilTrazado": "compacta", "factorCosteMuralla": 0.7, "factorTiempoMuralla": 0.7, "factorCrecimientoPoblacion": 0.85 },
+    { "id": "plazas_mayores", "nivel": 1, "nombre": "Plazas mayores", "perfilTrazado": "nucleos", "factorCrecimientoPoblacion": 1.25, "factorProduccionTalleres": 0.9 },
+    { "id": "gremial", "nivel": 1, "nombre": "Gremial", "perfilTrazado": "gremial", "factorProduccionTalleres": 1.15, "factorEspacioComercio": 0.85 },
+    { "id": "caminera", "nivel": 1, "nombre": "Caminera", "perfilTrazado": "caminera", "factorEspacioComercio": 1.25, "factorCosteMuralla": 1.3, "factorTiempoMuralla": 1.3 },
+    { "id": "cosecha", "nivel": 2, "nombre": "Cosecha", "factorProduccionTrigo": 1.4, "factorRecaudacion": 0.7 },
+    { "id": "recaudacion", "nivel": 2, "nombre": "Recaudación", "factorRecaudacion": 1.6, "factorProduccionTrigo": 0.85 },
+    { "id": "leva", "nivel": 3, "nombre": "Leva", "factorCostoReclutamiento": 0.75, "factorCupoGuarnicion": 0.8 },
+    { "id": "guarnicion", "nivel": 3, "nombre": "Guarnición", "factorCupoGuarnicion": 1.3, "factorCostoReclutamiento": 1.15 },
+    { "id": "flota", "nivel": 4, "nombre": "Flota", "factorFlota": 1.5 },
+    { "id": "carga", "nivel": 4, "nombre": "Carga", "factorCapacidadCaravana": 1.75, "factorVelocidadCaravana": 0.85 },
+    { "id": "rutas", "nivel": 4, "nombre": "Rutas", "factorVelocidadCaravana": 1.6, "factorCapacidadCaravana": 0.85 },
+    { "id": "puerto_franco", "nivel": 5, "nombre": "Puerto franco", "factorEspacioComercio": 2, "factorComisionExterna": 0.6 },
+    { "id": "aranceles", "nivel": 5, "nombre": "Aranceles", "factorComisionExterna": 1.5, "factorEspacioComercio": 0.75 }
+  ]
 }
-```
-<!-- /parametros -->
-
-<!-- parametros:POLITICA_CATALOGO -->
-```json
-[
-  {
-    "id": "via_rapida",
-    "cargo": "maestroObras",
-    "nombre": "Vía Rápida de Construcción",
-    "factorTiempoConstruccion": 0.01
-  },
-  {
-    "id": "postura_defensiva",
-    "cargo": "maestroObras",
-    "nombre": "Postura Defensiva",
-    "perfilTrazado": "compacta",
-    "factorTiempoMuralla": 0.75
-  },
-  {
-    "id": "arterias_comerciales",
-    "cargo": "maestroObras",
-    "nombre": "Arterias Comerciales",
-    "perfilTrazado": "caminera",
-    "factorComisionExterna": 0.8
-  },
-  {
-    "id": "barrios_gremiales",
-    "cargo": "maestroObras",
-    "nombre": "Barrios Gremiales",
-    "perfilTrazado": "gremial",
-    "factorProduccionTalleres": 1.1
-  },
-  {
-    "id": "plazas_mayores",
-    "cargo": "maestroObras",
-    "nombre": "Plazas Mayores",
-    "perfilTrazado": "nucleos",
-    "factorCrecimientoPoblacion": 1.25
-  },
-  {
-    "id": "comercio_abierto",
-    "cargo": "tesorero",
-    "nombre": "Comercio Abierto",
-    "factorComisionExterna": 0.6
-  },
-  {
-    "id": "aranceles",
-    "cargo": "tesorero",
-    "nombre": "Aranceles Proteccionistas",
-    "factorComisionExterna": 1.5
-  },
-  {
-    "id": "leva_forzosa",
-    "cargo": "general",
-    "nombre": "Leva Forzosa",
-    "factorCostoReclutamiento": 0.7
-  },
-  {
-    "id": "levas_guarnicion",
-    "cargo": "general",
-    "nombre": "Levas de guarnición",
-    "cupoGuarnicionExtra": 14
-  },
-  {
-    "id": "cupo_caravana_extra",
-    "cargo": "tesorero",
-    "nombre": "Ampliación de Flota",
-    "cupoCaravanaExtra": 1
-  },
-  {
-    "id": "carga_ampliada",
-    "cargo": "tesorero",
-    "nombre": "Carga Ampliada",
-    "factorCapacidadCaravana": 1.5
-  },
-  {
-    "id": "rutas_rapidas",
-    "cargo": "tesorero",
-    "nombre": "Rutas Rápidas",
-    "factorVelocidadCaravana": 1.5
-  },
-  {
-    "id": "edicto_cosecha",
-    "cargo": "gobernador",
-    "nombre": "Edicto de Cosecha",
-    "factorProduccionTrigo": 1.5
-  },
-  {
-    "id": "presion_fiscal",
-    "cargo": "tesorero",
-    "nombre": "Presión Fiscal",
-    "factorRecaudacion": 1.6,
-    "factorCrecimientoPoblacion": 0.8
-  }
-]
 ```
 <!-- /parametros -->
 
@@ -2564,7 +2501,7 @@ Todas las cifras de este documento son **placeholder sin calibrar** salvo que el
 | Todo lo almacenado va en unidades enteras y el resto oculto de cada recurso está en `(−1000, 1000)` (C3b, 2026-10-24) | Rust: `Nucleo::fracciones_almacenadas` en la auditoría de cambios y en el batch (`inv_fracciones`); `asentamiento::almacen` (pruebas) |
 | La población nunca es negativa ni NaN | ídem |
 | `medidorMantenimiento` siempre en [0, 100] | ídem |
-| `nivel` nunca baja; `nivelActual ≤ nivel` | ídem |
+| `nivelActual ≤ nivel`; `nivel` solo baja al arrasar o abandonar (§11.5) | ídem y `ascenso.rs` |
 | Un recurso nunca baja de la reserva por una obra o taller automáticos | `recetasTalleres.test.ts`, `regresiones_historicas.test.ts` |
 | El coste de mantenimiento escala con edificios activos (la Vivienda y las piezas gratuitas cuentan la mitad), con el nivel efectivo y con la distancia sin tope | `costoMantenimiento.test.ts` |
 | El colapso del medidor baja `nivelActual` un escalón; en nivel 1 es ruina | `eventosDominioMantenimiento.test.ts` |
@@ -2587,7 +2524,6 @@ Todas las cifras de este documento son **placeholder sin calibrar** salvo que el
 - **Gracia de mantenimiento** de un día desde `fundadoEn`; durante ella el medidor ni baja ni sube. La ocupación tras una conquista suspende el mantenimiento por completo (no cobra, no regenera).
 - **Las anclas pueden crearse sin llegar a construir nada** (§6.2): son suelo que ocupa un edificio gratuito.
 - **Cada candidato propuesto gasta un número de id** aunque no se comprometa.
-- **Las políticas expiran después de la construcción** del mismo tick (§1): el último tick de una política todavía la aplica.
 
 ## 17. Divergencias
 
@@ -2599,7 +2535,7 @@ Ninguna abierta (las encontradas al documentar se resolvieron el 2026-10-11; ver
 > - **Un pueblo no es un edificio de la ciudad.** Vive en `Asentamiento.pueblos` de su madre (por id ascendente; su id es de mundo, del mismo contador que ejércitos y plazas), no en `edificios`: no pasa por la cola, no ocupa cuadrilla, no tiene pieza en la ciudad y no agranda ni la ciudad ni la zona. Activo, cuenta como **un edificio activo más** en el mantenimiento de la madre y sus trabajadores (los del extractor del catálogo) entran en la demanda de pesants de `ratioManoObra`; mientras está pendiente o en obra no cuenta para nada. No cuenta en los gates de nivel (ninguno pide un mineral a partir del nivel 3).
 > - **Restricción de extracción.** `AnadirEdificio` rechaza con `obra.solo_por_pueblo` los minerales y **toda Cantera, también la primera desde el 2026-11-01** (hasta entonces la primera, en cualquier estado, era directa). La auto-construcción ya solo proponía la primera Cantera y el Corral (desde el 2026-10-27, solo la primera Cantera: el Corral es de la aldea agrícola y `AnadirEdificio` lo rechaza con `obra.solo_en_aldea`; desde el 2026-11-01, ninguna), y `Mapa::proponer` devuelve «sin sitio» a las minas y a la Cantera. Los pueblos no entran en `EXTRACCION_MAXIMOS` ni en el reemplazo automático. **Foto `BAN53`** (2026-11-01): sin los minutos sin cupo de los extractores de cada plaza, que ya no existen; `BAN52` se lee descartándolos.
 > - **Hitos y épicas (2026-11-01).** Un pueblo extractor activo cuenta como su edificio (Cantera o mina) para los hitos `edificio` de las tecnologías (`VistaFaccion::edificio_activo`), y completarlo anota la obra de su tipo en las épicas (la aldea, la de Corral): así la cantería aparece con la primera cantera de la Facción, que ya solo puede ser un pueblo, y su ×1,5 llega a la piedra que sacan sus pueblos (`factorTecnologia`).
-> - **Obra de mapa** (órdenes 45-48, con la autorización provisional de las demás órdenes de plaza: administración o propietario de una columna de la Facción de la madre). `MarcarPueblo { asentamiento, nodo }` exige un nodo de piedra o mineral **libre, dentro de la zona real** de la madre **y con ruta por tierra hasta ella** (el A\* del mapa sin la red de caminos; `pueblo.sin_ruta` si no la hay), madre de nivel operativo ≥ 1 (≥ 2 hasta el 2026-10-31), cupo (**2 / 3 / 4 / 5 / 6** por nivel desde el 2026-11-01, antes 1 / 3 / 4 / 5 / 6, contando pendientes y en obra y las aldeas agrícolas) y la tecnología del extractor; deja la obra «pendiente de materiales» (`pueblo.marcado`), reclama el nodo y **no cobra nada al almacén**. `EntregarMateriales { ejercito, pueblo }` lleva a la obra, con la columna **a la puerta** de la obra (a `radioPuerta`, 1 u, de su borde desde el 2026-11-23; antes 2 u de su nodo) y de la misma Facción, y la da cualquier héroe de la columna que sea **ciudadano** de esa Facción, sea o no su Líder (Doc 4.2.2; paridad, 2026-10-27), lo que falta de lo que cargan su carro (`suministro`) y sus caravanas adjuntas (primero el carro, luego las caravanas por id), recurso a recurso; con todo entregado arranca la obra (`pueblo.obra_iniciada`, la duración del extractor del catálogo: Cantera 4 h, cobre y hierro 6 h, oro y estaño 8 h, por el `factorTiempoConstruccion` de la madre desde el 2026-11-06: la Vía Rápida la acorta, como la de una aldea, la subida de nivel de una aldea y las obras de una avanzada) y el primer paso de minuto de la plaza con `t >= completaEn` la termina (precisión de un minuto, sin evento propio). `DestruirPueblo { pueblo }` cancela la obra o destruye el pueblo: libera cupo y nodo y **no devuelve nada** (ni lo entregado ni lo almacenado); el carro se pierde con su carga. `ReponerCarro { pueblo }` compra en la madre un carro nuevo (carro + buey) solo si el pueblo activo no tiene ninguno; sin la orden, la madre lo repone sola en su paso de minuto en cuanto puede pagarlo (2026-10-27; `Comercio_Caravanas.md`, el carro de acarreo). `Nucleo::candidatos_de_pueblo(plaza)` es el panel: los nodos de la zona sin pueblo cuyo extractor puede levantar la Facción.
+> - **Obra de mapa** (órdenes 45-48, con la autorización provisional de las demás órdenes de plaza: administración o propietario de una columna de la Facción de la madre). `MarcarPueblo { asentamiento, nodo }` exige un nodo de piedra o mineral **libre, en la tierra** de la madre **y con ruta por tierra hasta ella** (el A\* del mapa sin la red de caminos; `pueblo.sin_ruta` si no la hay), madre de nivel operativo ≥ 1 (≥ 2 hasta el 2026-10-31), cupo (**2 / 3 / 4 / 5 / 6** por nivel desde el 2026-11-01, antes 1 / 3 / 4 / 5 / 6, contando pendientes y en obra y las aldeas agrícolas) y la tecnología del extractor; deja la obra «pendiente de materiales» (`pueblo.marcado`), reclama el nodo y **no cobra nada al almacén**. `EntregarMateriales { ejercito, pueblo }` lleva a la obra, con la columna **a la puerta** de la obra (a `radioPuerta`, 1 u, de su borde desde el 2026-11-23; antes 2 u de su nodo) y de la misma Facción, y la da cualquier héroe de la columna que sea **ciudadano** de esa Facción, sea o no su Líder (Doc 4.2.2; paridad, 2026-10-27), lo que falta de lo que cargan su carro (`suministro`) y sus caravanas adjuntas (primero el carro, luego las caravanas por id), recurso a recurso; con todo entregado arranca la obra (`pueblo.obra_iniciada`, la duración del extractor del catálogo: Cantera 4 h, cobre y hierro 6 h, oro y estaño 8 h, por el `factorTiempoConstruccion` de la madre desde el 2026-11-06: la Vía Rápida la acorta, como la de una aldea, la subida de nivel de una aldea y las obras de una avanzada) y el primer paso de minuto de la plaza con `t >= completaEn` la termina (precisión de un minuto, sin evento propio). `DestruirPueblo { pueblo }` cancela la obra o destruye el pueblo: libera cupo y nodo y **no devuelve nada** (ni lo entregado ni lo almacenado); el carro se pierde con su carga. `ReponerCarro { pueblo }` compra en la madre un carro nuevo (carro + buey) solo si el pueblo activo no tiene ninguno; sin la orden, la madre lo repone sola en su paso de minuto en cuanto puede pagarlo (2026-10-27; `Comercio_Caravanas.md`, el carro de acarreo). `Nucleo::candidatos_de_pueblo(plaza)` es el panel: los nodos de la zona sin pueblo cuyo extractor puede levantar la Facción.
 > - **Coste.** `PUEBLOS_EXTRACTORES.costeAdicional` (50 madera) + el coste del extractor del catálogo + el carro con su buey de la flota (`comercio::acarreo::coste_reposicion`: 20 madera y 12 oro): una mina de cobre son **100 madera y 12 oro**, como dice el ejemplo de arriba.
 > - **Extracción.** Un minuto de extracción del pueblo activo es `produccionBase × ratioManoObra × factorTecnología` contra el almacén local (1.000 por recurso desde el 2026-11-05, antes 500: `capacidadAlmacenLocal`, que debe ser al menos la capacidad del carro). Con el almacén lleno para y avisa una sola vez (`pueblo.almacen_lleno`); con el nodo agotado espera a la regeneración (10 min) sin mudarse. Va dentro del paso de minuto de la plaza: no hay evento por pueblo, tampoco por el ocioso.
 > - **Lo que rinde por minuto, a la vista (2026-12-02, pedido del autor).** El pueblo de la proyección (`Pueblo.almacen_local` y `almacen_por_recurso`) lleva en `Existencia.produccion_por_minuto` lo que rinde **ahora** por minuto con la mano de obra de la madre y la tecnología de su Facción (`Pueblo::produccion`, `Asentamiento::produccion_de_pueblo`), **aunque el almacén local esté lleno** (lo que dan los edificios; decisión del autor). El extractor, su recurso; la aldea, su cosecha; la ganadera, la leche de verdad y la **piel y la carne como la media** del crecimiento del rebaño (las cabezas se sacrifican de una en una). 0 mientras es una obra. Sin campo nuevo en el contrato. Pruebas: `lo_que_rinde_un_pueblo_por_minuto_no_para_con_el_almacen_lleno_y_la_ganadera_da_la_media_de_su_rebano` (`pueblos.rs`) y `los_pueblos_y_las_avanzadas_de_la_faccion_viajan_en_resumen_con_su_obra_y_se_quitan_al_destruirlos` (`crates/nucleo/tests/propios.rs`).
@@ -2608,12 +2544,12 @@ Ninguna abierta (las encontradas al documentar se resolvieron el 2026-10-11; ver
 > - **Ruina y conquista de la madre.** Los pueblos son de la plaza: en la ruina desaparecen con ella (sus nodos quedan libres y sus carros, que la tienen por origen, se pierden en la cascada de comercio); en la conquista pasan con la plaza (y su carro, en la flota traspasada) a quien la tenga.
 > - **Planta del pueblo.** `Nucleo::planta_de_pueblo(id)` / `urbanismo::planta_de_pueblo`: función pura del id (`hash(semilla, "pueblo", [id])`), no se guarda; el trazado de asentamientos una sola vez con el extractor como ancla en el origen, **6 casas** (`casasDeLaPlanta`), el almacén y el corral del buey. La planta interna toma **el radio que necesiten sus piezas** (decisión del autor, 2026-10-23: el tope de 8 u. que salía del «0,2 de mapa» no lo decidió nadie; ver Trazado_Urbano, nota de los pueblos); en el mapa del mundo el pueblo sigue ocupando 0,2.
 > - **Hechos nuevos** (datos entre paréntesis): `pueblo.marcado` (pueblo, tipo, nodo), `pueblo.materiales_entregados` (pueblo, cantidad), `pueblo.obra_iniciada` (pueblo, completaEn), `pueblo.completado`, `pueblo.almacen_lleno`, `pueblo.destruido` (pueblo), `acarreo.sale` (pueblo, caravana, carga), `acarreo.llega` (caravana, carga, perdido), `acarreo.vuelve` (pueblo, caravana) y `acarreo.carro_repuesto` (pueblo, caravana). Rechazos nuevos: `obra.solo_por_pueblo` y `pueblo.*` (sin_carro, sin_carpinteria, carro_ya_reforzado, carro_de_viaje (mejorar el carro, 2026-12-07; `Comercio_Caravanas.md` §12), desconocido, nodo_desconocido, nodo_no_extraible, nodo_ocupado, fuera_de_la_zona, sin_ruta (2026-10-23), tecnologia_faltante, nivel_insuficiente, sin_cupo, no_esta_pendiente, nada_que_entregar, faccion_ajena, fuera_de_la_puerta, no_esta_activo, ya_tiene_carro).
-> - **Desde 5E (2026-10-25):** marcar, destruir y reponer el carro de un pueblo son del panel de la plaza madre: su Gobernador o su Maestro de Obras, residente y dentro (Proyecciones §5.1); las órdenes de la economía de la plaza, del cargo de §5.2.5 (las obras, el Gobernador o el Maestro de Obras; la reserva, el Tesorero; el ascenso, el Gobernador; activar una política, el titular del cargo que nombra, que ya no se da por ocupado).
+> - **Desde 5E (2026-10-25):** marcar, destruir y reponer el carro de un pueblo son del panel de la plaza madre: su Gobernador o su Maestro de Obras, residente y dentro (Proyecciones §5.1); las órdenes de la economía de la plaza, del cargo de §5.2.5 (las obras, el Gobernador o el Maestro de Obras; la reserva, el Tesorero; el ascenso y las decisiones de la ciudad, el Gobernador).
 > - **Límites.** Entrega materiales la cuenta de un héroe ciudadano de la Facción de la obra (2026-10-27). Desde la fase 4B-1 las tecnologías de la Facción (requisitos de edificios, recetas y pueblos) las da la administración (`FijarTecnologias`) y la ración de la guarnición de los residentes entra en el `Exterior` de la plaza. La guarnición de 30 mineros (el dato está en el bloque) y el saqueo son del sistema militar. Las avanzadas (§5.17) son la fase 4F (§14.1). Un pueblo completado no agranda la zona de la madre. La planta es un espacio interno: lo que ocupa en el mundo es su radio de `TAMANOS_MAPA` (`pueblo`, 1,27 u; 0,2 hasta el 2026-11-23 y 2,04 hasta el 25), no su radio interno.
 
 **La extracción mineral sale de la ciudad.** Los minerales (cobre, estaño, hierro, oro) y **toda Cantera, también la primera** (desde el 2026-11-01; antes la primera era directa) solo se explotan con un **pueblo extractor**; Granja y Leñera siguen dentro, y el Corral solo existe en la **aldea agrícola** (§14.0). La piedra del mantenimiento del nivel 2 sale de un pueblo de cantera, que la plaza puede levantar ya en el nivel 1. En nivel 1 ya no hay minas; el oro de esa etapa sale de la recaudación por población.
 
-- **Qué es**: el extractor de mapa (`ambito: 'mapa'`) sobre su nodo, **más un almacén local (500, placeholder), un carro con buey (Comercio §12) y una guarnición de serie de 30 mineros** (IA, sin dueño, fuera de cupo; se repone gratis **de uno en uno, un minero cada `mineros.minutosPorMinero` (12) minutos desde la primera baja**: 30 en 6 h; decisión del autor, 2026-10-23). No es un asentamiento: sin zona, nivel, cargos ni medidor; cuenta como **edificio activo de su plaza madre**, que paga su mantenimiento.
+- **Qué es**: el extractor de mapa (`ambito: 'mapa'`) sobre su nodo, **más un almacén local (500, placeholder), un carro con buey (Comercio §12) y una guarnición de serie de 30 mineros** (IA, sin dueño, fuera de cupo; se repone gratis **de uno en uno, un minero cada `mineros.minutosPorMinero` (12) minutos desde la primera baja**: 30 en 6 h; decisión del autor, 2026-10-23). No es un asentamiento: sin provincia propia (empuja la frontera de su madre, §3.1), nivel, cargos ni medidor; cuenta como **edificio activo de su plaza madre**, que paga su mantenimiento.
 - **Requisitos**: madre de **nivel 1 o más** (2 o más hasta el 2026-10-31), el nodo dentro de su zona y **con ruta por tierra hasta la madre** (decisión del autor, 2026-10-23: un pueblo sin ella no podría acarrear nunca, así que no se funda; rechazo `pueblo.sin_ruta`). **Cupo** por nivel de la madre: 2 / 3 / 4 / 5 / 6 pueblos (niveles 1 a 5; en el nivel 1 caben dos desde el 2026-11-01, la cantera y la aldea agrícola; del 2026-10-27 al 2026-11-01 cabía uno).
 - **Trabajadores**: pesants de la madre; el pueblo no tiene población propia ni crece.
 - **Extracción**: **ritmo** `produccionBase × ratioManoObra × factorTecnología` contra el almacén local; con el almacén lleno, la extracción para (evento «almacén lleno»). Con el nodo agotado espera a la regeneración (`REGENERACION_NODOS`) sin mudarse; los pueblos **no** entran en el reemplazo automático ni en `EXTRACCION_MAXIMOS`.
@@ -2623,7 +2559,7 @@ Ninguna abierta (las encontradas al documentar se resolvieron el 2026-10-11; ver
 - **Orden público**: un pueblo extractor o una aldea pueden sufrir **resistencia civil** (el extractor rinde la mitad de lo que ya da con el orden, la aldea igual) u **ocupación rebelde** (no produce ni acarrea, y no se entra, guarnece, carga ni deja nada en él); cada incidente resta puntos al orden de la madre ([`Orden_Publico.md`](Orden_Publico.md) §8). Con la madre tomada no hay acarreo ni reposición de carros y sus incidentes se conservan congelados (§10.5).
 - **Solvencia** del nivel siguiente (§11.2; desde el 2026-11-10 es una advertencia, no bloquea la subida): lo que llega por acarreo cuenta como la media de lo que **llega a la madre** en una ventana de 24 h, quepa o no en su almacén, desde que llega (decidido el 2026-10-19, el 2026-11-01 y el 2026-11-03; ya no la producción nominal del pueblo).
 
-**Obras de mapa** (pueblos y avanzadas): no pasan por la cola de construcción. (1) Panel en la plaza madre (Gobernador o Maestro de Obras presentes): candidatos = nodos de la zona sin pueblo; una avanzada no tiene candidatos (la coloca el héroe en el sitio, dentro de la zona). (2) La obra aparece en el mapa **«pendiente de materiales»** y ocupa cupo. (3) Los materiales se **llevan físicamente** en los carros de las columnas o en caravanas adjuntas a un ejército, y se entregan con la columna a `radioPuerta`. (4) Con todo entregado arranca la obra (corta; evento de fin). (5) Cancelar o destruir no recupera lo entregado. Pendiente, se ve pero no se puede atacar. Costes (placeholder): pueblo = su extractor + 50 madera + carro (20 madera) + buey (12 oro), obra de 4-8 h.
+**Obras de mapa** (pueblos y avanzadas): no pasan por la cola de construcción. (1) Panel en la plaza madre (Gobernador o Maestro de Obras presentes): candidatos = nodos en la tierra de la plaza sin pueblo; una avanzada no tiene candidatos (la coloca el héroe en el sitio, §14.1). (2) La obra aparece en el mapa **«pendiente de materiales»** y ocupa cupo. (3) Los materiales se **llevan físicamente** en los carros de las columnas o en caravanas adjuntas a un ejército, y se entregan con la columna a `radioPuerta`. (4) Con todo entregado arranca la obra (corta; evento de fin). (5) Cancelar o destruir no recupera lo entregado. Pendiente, se ve pero no se puede atacar. Costes (placeholder): pueblo = su extractor + 50 madera + carro (20 madera) + buey (12 oro), obra de 4-8 h.
 
 **Mineros**: tropa nueva del Centro Urbano (leva, escalón 1, 30 unidades, velocidad 30, 1 de piedra por soldado, sin oro). Desde el 2026-12-16 no hay tropa prestada del campamento: son las levas con las que nace el héroe, junto a los leñadores y los granjeros ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §3).
 
@@ -2636,14 +2572,15 @@ Ninguna abierta (las encontradas al documentar se resolvieron el 2026-10-11; ver
 > **Cambio del 2026-11-11 (decisión del autor): la aldea de trigo y la ganadera se separan.** La de trigo ya **no lleva corrales** (`cultivos.trigo.corrales: false`): solo cultiva. Los corrales y el rebaño pasan a la **aldea ganadera**, un «cultivo» más de `MarcarAldea` (`ganado`, `Cultivo::Ganado`, al final de la lista por la foto) con `"granjas": false` (campo nuevo de `cultivos.<cultivo>`, por defecto `true`): **ninguna granja**, los corrales de su nivel (`aldea.niveles`: 1 / 2 / 3) y la cría de siempre (pie de cría, leche, sacrificio en piel y carne, saqueo de la mitad). Se marca desde el **nivel 1** de la madre (`nivelMadre: 1`), con el mismo coste, obra, niveles, anillos, separación y guarnición que cualquier aldea, y pide el mismo mínimo de fertilidad **en la capa del trigo** (`Geografia::fertilidad_en` con `Ganado` lee la de trigo: pasta donde se daría el trigo; la fertilidad no cambia la cría). Su recurso principal es la piel (`Pueblo::recurso`; hasta el 2026-12-02, el ganado) y su carro lleva piel, carne y leche (`Pueblo::recursos`); pide 4 pesants por corral y ninguno por granja (`ReglasAldea::granjas`). Su planta tiene un **Corral por ancla** (`Nucleo::planta_de_pueblo`). El hito «Corral activo» y la «obra de corral» de la épica miran **solo las aldeas con corrales** (`Pueblo::tiene_corrales`); las demás aldeas cuentan como obra de su Granja. En el contrato, `Pueblo.cultivo` es `ganado` y `OrdenMarcarAldea.cultivo` lo acepta (sin cambio de `.proto`). Cambia la huella de las reglas: **partida nueva**. Pruebas: `la_aldea_de_trigo_cultiva_con_la_fertilidad_de_su_punto_sin_corrales_y_llena_su_almacen`, `la_aldea_ganadera_cria_sin_granjas_y_da_piel_carne_y_leche_contra_un_almacen_compartido`, `el_carro_de_cada_aldea_lleva_solo_lo_suyo` y `la_aldea_ganadera_nace_con_su_pie_de_cria_y_el_saqueo_se_lleva_la_mitad_de_las_cabezas` (`asentamiento`, `pueblos.rs`); la planta, en `la_planta_de_una_aldea_lleva_sus_granjas_y_sus_corrales_y_crece_con_el_nivel` (`nucleo`, `urbanismo.rs`).
 
 > **Implementado en Rust (2026-11-08, tanda 69):** **cada aldea es de un solo cultivo**, que se elige al marcarla (`MarcarAldea { asentamiento, punto, cultivo }`: `trigo`, `vid`, `oliva` y, desde el 2026-11-09, `cebada` o `sesamo`; sin cultivo es trigo; otro nombre, `orden.forma_invalida`) y no cambia (`Sitio::Punto { pos, fertilidad, cultivo }`, `Cultivo` y `ReglaCultivo` en `crates/asentamiento/src/pueblos.rs`; el bloque `PUEBLOS_EXTRACTORES.aldea.cultivos`). Sus granjas dan el producto del cultivo: trigo, **uva** (vid), **aceituna** (oliva), **cebada** o **sésamo**. La vid y la cebada piden el nivel 3 y la oliva y el sésamo el 4 (`nivelMadre`; el trigo, el 1), y **desde el 2026-11-09 lo mira la Facción, no la madre** (decisión del autor): basta que **alguna plaza de la Facción** que exista ahora haya **alcanzado** ese nivel (`Asentamiento.nivel`, no el operativo; `Nucleo::nivel_maximo_de_plazas(faccion)`, que `iniciar_aldea` recibe como `nivel_en_faccion`), y la madre puede ser de cualquier nivel (su cupo de pueblos sigue siendo el suyo). Si esa plaza se pierde (una plaza en ruinas sale del estado), las aldeas que ya hay siguen; solo se cierran las nuevas de ese cultivo. Con menos, `MarcarAldea` rechaza con **`pueblo.cultivo_bloqueado`** (`ErrorPueblo::CultivoBloqueado`). **Solo la aldea de trigo lleva corrales** (`cultivos.<cultivo>.corrales`): las de los demás cultivos no tienen rebaño. *(Desde el 2026-11-11, solo la ganadera: ver la nota de arriba.)* La fertilidad del punto sale de **la capa del mundo de su cultivo** (`fertilidad`, `fertilidad_vid`, `fertilidad_oliva`, `fertilidad_cebada` o `fertilidad_sesamo`, Generación del mundo; `Geografia::fertilidad_en(punto, cultivo)` en `zonas.rs`), con el mismo mínimo de 0,3; el panel `Nucleo::sitio_de_aldea(plaza, cultivo)` busca el punto más fértil para el cultivo pedido. El nivel de plaza de la quesera, la bodega y la prensa es el de su cultivo (§5.3); la cerveza de la bodega y el aceite de sésamo de la prensa salen de las aldeas de cebada y de sésamo.
-- **Dónde.** En un **punto** de la zona real de la madre, sin nodo (`Pueblo.sitio` es `Nodo(n)` o `Punto { pos, fertilidad }`): tierra firme, fertilidad del artefacto en el punto ≥ `fertilidadMinima` (0,3), a `separacionAPlaza` (15 u) de toda plaza y a `separacionAPueblo` (7,5 u) de todo pueblo y toda aldea, de cualquier Facción, y con ruta por tierra hasta la madre (desde el 2026-11-23, decisión del autor: antes una sola `separacionMinima` de 3 u para las dos cosas). Desde el **nivel 1** de la madre (`nivelMadreMinimo` es por tipo: `{extractor: 1, aldea: 1}` desde el 2026-10-31; el extractor pedía 2). Una plaza puede tener varias aldeas si el cupo se lo permite.
-- **Por anillos (2026-11-01, decisión del autor: que no se levanten todas juntas).** La aldea número k de la plaza (cuentan las que tiene en cualquier estado, no los pueblos extractores, que van donde está su nodo) va en el **anillo que añade a la zona el primer nivel cuyo cupo llega a k**: con el cupo 2 / 3 / 4 / 5 / 6 y los techos de la zona 30 / 50 / 70 / 80 / 90 u (`TERRITORIO.techos`; desde el 2026-11-23, antes 20 / 30 / 40 / 50 / 60), las dos primeras hasta 30 u de la plaza, la tercera de 30 a 50 u, la cuarta de 50 a 70 u, y así; el anillo es `(desde, hasta]` y lo recorta la zona real de la plaza. Fuera de su anillo, `MarcarAldea` rechaza con **`pueblo.fuera_de_su_anillo`** (se mira tras la zona y antes de la separación). `Nucleo::anillo_de_aldea`. Prueba: `las_aldeas_van_por_anillos_…` (`tests/pueblos.rs`).
+- **Dónde.** En un **punto** de la tierra de la madre, sin nodo (`Pueblo.sitio` es `Nodo(n)` o `Punto { pos, fertilidad }`): tierra firme, fertilidad del artefacto en el punto ≥ `fertilidadMinima` (0,3), a `separacionAPlaza` (15 u) de toda plaza y a `separacionAPueblo` (7,5 u) de todo pueblo y toda aldea, de cualquier Facción, y con ruta por tierra hasta la madre (desde el 2026-11-23, decisión del autor: antes una sola `separacionMinima` de 3 u para las dos cosas). Desde el **nivel 1** de la madre (`nivelMadreMinimo` es por tipo: `{extractor: 1, aldea: 1}` desde el 2026-10-31; el extractor pedía 2). Una plaza puede tener varias aldeas si el cupo se lo permite.
+- **Por niveles, medidos por el terreno** (implementado en Rust, 2026-12-24, rediseño del 23-12). La aldea número k de la plaza (cuentan las que tiene en cualquier estado, no los pueblos extractores, que van donde está su nodo) va en la tierra que la ciudad **gana con el primer nivel cuyo cupo llega a k**: con el cupo 2 / 3 / 4 / 5 / 6, la 1.ª y la 2.ª en la del nivel 1, la 3.ª en la que gana en el nivel 2, y así. «La que gana en un nivel» se calcula con la base de la ciudad sola, sin rivales, a los techos de `ZONA_INFLUENCIA.radioMaximoPorNivel`: lo que cuesta alcanzar por encima del techo del nivel anterior y hasta el suyo. Además ha de ser tierra de la plaza en ese momento. Fuera, `MarcarAldea` rechaza con **`pueblo.fuera_de_su_anillo`** y un mensaje que dice el nivel («La 3.ª aldea va en la tierra que la ciudad gana en el nivel 2»), después de la zona y antes de la separación. `sitio_de_aldea` busca en toda la provincia. Pruebas: `las_aldeas_van_en_la_tierra_que_gana_la_ciudad_las_del_cupo_del_nivel_1_y_la_siguiente_en_la_del_nivel_2` (`tests/pueblos.rs`) y `la_tercera_aldea_va_a_mas_de_50_u_si_se_gana_en_el_nivel_2_y_no_a_menos_de_50_si_se_gana_en_el_3` (`nucleo/pueblos/pruebas.rs`).
 - **Coste y obra.** Como cualquier obra de mapa: su nivel 1 (`coste`, 30 madera) + `costeAdicional` (50 madera) + el carro con su buey (20 madera, 12 oro) = **100 madera y 12 oro** (`Asentamiento::costo_de_aldea`), llevados en una columna y entregados con `EntregarMateriales`; obra de 4 h.
 - **Subir de nivel** (`MejorarAldea { pueblo }`, aldea activa sin mejora en curso y con nivel siguiente): deja una mejora «pendiente de materiales» con el coste del nivel siguiente (2: 180 madera y 60 piedra; 3: 360 y 120; triplicados por decisión del autor del 2026-10-31, antes 60/20 y 120/40), que se entrega igual que una obra; entregada, obra de 2 h. **La aldea sigue produciendo mientras tanto** con su nivel de antes; al acabar sube (`aldea.subio`) y crecen granjas, corrales y el tope del rebaño.
 - **Producción.** Por minuto, el trigo es `granjas × producción del cultivo × fertilidad del punto × ratioManoObra × factorProduccionTrigo` (la fertilidad del punto, no la de la zona de la madre; la producción por granja es `cultivos.<cultivo>.produccion`: trigo **8**, cebada y vid **2**, sésamo y olivo **1** desde el 2026-12-05; el trigo, 80 desde el 2026-11-11 y antes 120). Trabajan 4 pesants por granja y 4 por corral de la madre. **El almacén local es uno para todo lo que produce la aldea** (`capacidadAlmacenLocal`, 1.000 entre el producto del cultivo y, en la ganadera —en la de trigo hasta el 2026-11-11—, piel, carne y leche): el cultivo entra primero y el rebaño con el hueco que queda. Las granjas de vid, de oliva, de cebada y de sésamo cosechan con la misma fórmula (su `produccion` × granjas × fertilidad del punto de su capa × `ratioManoObra` × `factorProduccionTrigo`), pero dan uva, aceituna, cebada o sésamo.
 - **Cría (mecánica 51).** Al completarse la aldea nace su **rebaño** con el pie de cría de sus corrales (`ESPECIES.<especie>.pieDeCriaPorCorral × corrales`; `especieInicial` vacuno: 20 cabezas). Cada minuto crece `cabezas × crecimientoPorHora / 60 × ratioManoObra × factorTecnologia(ganado)` hasta el tope (`topePorCorral × corrales`), en milésimas de cabeza (crece continuo, sin azar). **Leche (2026-11-08, tanda 69):** cada minuto el rebaño vivo da además `cabezas × lechePorCabezaYHora / 60 × ratioManoObra × factorTecnologia(ganado)` de leche (`leche` es un recurso; vacuno: **6** por cabeza y hora desde el 2026-12-05, antes 12 y antes 6; **provisional, a calibrar con el batch**) sin sacrificar nada; la leche entra primero en el almacén local y las cabezas con el hueco que queda. Las **cabezas enteras por encima del pie de cría** se sacrifican mientras quepan en el almacén local y dan los `productos` de su especie (vacuno, desde el 2026-12-05: **60 de piel y 60 de `carne`** por cabeza; antes 60 de piel y 240 de carne, y antes 60 de piel y 120 de carne, y antes 60 de ganado y 60 de carne; **provisional, a calibrar con el batch**). Solo hay vacuno; la especie va en el rebaño para cuando haya caballos y bueyes. **Subida de nivel (2026-12-17):** los corrales que trae el nivel nuevo llegan con su pie de cría (`pieDeCriaPorCorral` por corral nuevo se suma a las cabezas); antes el pie subía sin cabezas y la aldea pasaba horas dando solo leche. Mientras el rebaño esté por debajo de su pie de cría (tras un saqueo), lo que rinde (`Pueblo::produccion`) da solo leche: lo que crece se queda en el rebaño. Prueba: `la_ganadera_que_sube_de_nivel_trae_el_pie_de_sus_corrales_nuevos_y_sin_pie_no_promete_piel` (`asentamiento`, `pueblos.rs`).
 - **El carro** sale cuando el almacén local suma su capacidad entre todos los recursos de la aldea, o cuando, con algo que llevar, han pasado `ACARREO.esperaMinutos` (30) desde su última salida o desde que quedó disponible (Comercio_Caravanas §12), y se lleva todo lo que produce (hasta la capacidad; **con un cerco puesto en la plaza madre no sale ningún carro**, 2026-12-22, [`Cerco.md`](Cerco.md)), por el orden de `Pueblo::recursos` (el cultivo y, en la ganadera, piel, carne y leche, por ese orden; `Pueblo::carga_del_carro`); al llegar, cada recurso entra en el almacén de la madre y en la ventana de la solvencia por su cuenta.
 - **Guarnición**: 30 **granjeros** de serie (`aldea.granjeros.escuadra`) en vez de mineros, con la misma reposición. **Saqueo**: quien gana en la aldea se lleva además la parte `saqueoRebano` (0,5) de sus cabezas enteras, hasta lo que quepa en sus carros, convertida en lo que da sacrificada (carne y piel: 120 y 60 por cabeza desde el 2026-12-02). La leche y la cosecha del almacén local no se saquean por esta vía.
+- **Saqueada no sujeta ni ve (Implementado en Rust (2026-12-24, rediseño del 23-12)).** Quien gana el saqueo de un pueblo o una aldea lo deja 12 horas (`saqueoSinSujetarMinutos`, [`Combate.md`](Combate.md)) sin funcionar: conserva sus 4 u pero no empuja, no sujeta ni ve (`Pueblo.sin_sujetar_hasta_ms`); un segundo saqueo alarga el plazo. Sigue produciendo. Pruebas: `una_aldea_saqueada_no_ve_durante_12_horas_y_despues_si` (`nucleo/exploracion.rs`).
 - **Comprar cabezas** (`ComprarCabezas { asentamiento, pueblo, cantidad }`): el Gobernador o el Tesorero de la madre, en la plaza, compran con el oro del almacén cabezas para una aldea ganadera activa y sin ocupar, a `ESPECIES.<especie>.oroPorCabeza` (vacuno, 12) cada una y solo hasta su pie de cría (20 por corral): se sirven las pedidas o las cabezas enteras que falten, lo que sea menos (`cantidad` en milésimas, solo cabezas enteras). Rechazos: `pueblo.desconocido`, `pueblo.no_esta_activo`, `orden.estructura_ocupada`, `cantidad.no_positiva`, `pueblo.sin_corrales`, `pueblo.pie_de_cria_completo` y `obra.recursos_insuficientes`.
 - **Rebaño, carne, piel y leche (2026-12-02, entrada 83).** **Implementado en Rust (2026-12-02, entrada 83).** El ganado deja de ser un recurso: son solo las cabezas del rebaño. Cada cabeza sacrificada (las que pasan del pie de cría) da **120 de carne** (antes 60) y **60 de piel** (la piel sustituye a los 60 de ganado), y cada cabeza viva da **6 de leche por hora** (antes 3), todo en `ESPECIES.vacuno` (`productos`, `lechePorCabezaYHora`). La producción de la aldea crece por niveles con sus corrales (1, 2 y 3 corrales: ×1, ×2 y ×3; **4 en el nivel 3** desde el 2026-12-02, abajo). El `factorTecnologia` de la piel (el del ganado de antes) sigue multiplicando la cría y la leche; el hito «Corral activo» no cambia. Con las cifras de partida, un corral produce unas 3 cabezas por hora (el 15 % de un pie de 20), unos 6 de carne por minuto, y una aldea ganadera de nivel 3 unos 18; una plaza de nivel 2 llena pide unos 38 de carne por minuto (§9.2), así que necesita dos aldeas ganaderas o comprar carne. **Pide partida nueva.**
 >
@@ -2883,7 +2820,7 @@ Las etapas son las tres de Doc 5.17 (atalaya → fuerte → ciudadela) y `obras`
 <!-- /parametros -->
 
 > **Implementado en Rust (2026-10-22, fase 4F).** Foto `BAN15` (hoy `BAN69`).
-> - **Colocar** (`ColocarAvanzada { asentamiento, heroe, posicion }`, 106): el Gobernador o el Maestro de Obras de la madre, que reside en ella y está **dentro** (como al marcar la aldea, desde el 2026-11-04; antes con su columna en el sitio; o la administración), la marca en tierra firme (`avanzada.fuera_del_sitio`), dentro de la zona real de la madre, con ruta por tierra hasta ella (`avanzada.sin_ruta`), lejos de su ciudad (`avanzada.dentro_del_asentamiento`: a menos de `AVANZADAS.distanciaALaMadre`, 15 u, de su centro, desde el 2026-11-23) ni sobre otro elemento del mapa (`avanzada.pisa_otro_elemento`: otra avanzada en cualquier estado, un pueblo, una aldea o un campamento de mercenarios o de bandidos a menos de la suma de los dos radios de `TAMANOS_MAPA`, con la ciudadela para toda avanzada y la aldea de nivel 3 para toda aldea). La madre ha de tener nivel operativo ≥ 2 y cupo. La obra queda **«pendiente de materiales»** (no se ve como puesto, no se ataca, no ve, ocupa cupo), no cobra nada al almacén y no pasa por la cola de construcción.
+> - **Colocar** (`ColocarAvanzada { asentamiento, heroe, posicion }`, 106): el Gobernador o el Maestro de Obras de la madre, que reside en ella y está **dentro** (como al marcar la aldea, desde el 2026-11-04; antes con su columna en el sitio; o la administración), la marca en tierra firme (`avanzada.fuera_del_sitio`), en la tierra de la madre en ese momento (`avanzada.fuera_de_la_zona`), donde llegaría la base **actual** de su ciudad sin rivales, al techo de su nivel (`avanzada.fuera_de_la_base`: así no se avanza encadenando avanzadas), a `ZONA_INFLUENCIA.separacionAjena` (8 u) o más de todo lo construido por otra Facción, terminado o no, y de unas ruinas sin dueño (`avanzada.cerca_de_lo_ajeno`), con ruta por tierra hasta ella (`avanzada.sin_ruta`), lejos de su ciudad (`avanzada.dentro_del_asentamiento`: a menos de `AVANZADAS.distanciaALaMadre`, 15 u, de su centro, desde el 2026-11-23) ni sobre otro elemento del mapa (`avanzada.pisa_otro_elemento`: otra avanzada en cualquier estado, un pueblo, una aldea o un campamento de mercenarios o de bandidos a menos de la suma de los dos radios de `TAMANOS_MAPA`, con la ciudadela para toda avanzada y la aldea de nivel 3 para toda aldea). La madre ha de tener nivel operativo ≥ 2 y cupo. La obra queda **«pendiente de materiales»** (no se ve como puesto, no se ataca, no ve, ocupa cupo; guarda ya sus 4 u), no cobra nada al almacén y no pasa por la cola de construcción. Al marcarla, cada Facción que perdería tierra con ella terminada como atalaya y **vea la obra** recibe `zona.avanzada_rival` (datos: `avanzada`, `etapa`, `tierraPerdida` en u²; punto: la obra). Pruebas: `la_avanzada_no_pasa_de_donde_llegaria_la_base_de_su_ciudad_sin_rivales`, `la_avanzada_queda_a_8_u_de_todo_lo_de_otra_faccion_terminado_o_no` y `el_aviso_de_avanzada_llega_a_quien_ve_la_obra_y_no_a_quien_no_la_ve` (`nucleo/avanzadas/pruebas.rs`).
 > - **Entregar** (`EntregarMaterialesAAvanzada { ejercito, avanzada }`, 107): con la columna a la puerta de la obra y de la misma Facción, y dada por un héroe de la columna ciudadano de esa Facción (como en un pueblo), lo que lleva su carro y sus caravanas adjuntas, recurso a recurso, como en un pueblo. Con todo entregado arranca la obra y su **fin tiene cita propia** (`SucesoCombate::FinObraAvanzada`, ligada a la avanzada —`entidad_obra_de_avanzada`—, prioridad 1, en su instante exacto: no espera al paso de minuto).
 > - **Mejorar** (108) y **reparar** (109) son la misma obra con otro coste: pasar a la etapa siguiente (a nivel de la madre suficiente) o reparar unas ruinas de fuerte o ciudadela (la mitad del coste de la etapa, la duración entera). Mientras se mejora la avanzada sigue funcionando; mientras se repara sigue en ruinas. Un ataque que la derriba pierde la obra. **Cancelar** (`CancelarObraDeAvanzada { heroe, avanzada }`, 116): la mejora o la reparación, pendiente de materiales o ya en marcha, se abandona **sin reembolso** (lo entregado se pierde) y la avanzada sigue como estaba (operativa en su etapa, o en ruinas). Rechazos: `avanzada.nada_que_cancelar` (sin obra, o la primera, que se cancela destruyendo la avanzada), `avanzada.desconocida`, `no_autorizado`. Su cita de fin deja de ser vigente (sube la generación de la entidad de su obra: lo mismo que pasa al destruir la avanzada, derribarla un ataque o caer su madre) y el hecho es `avanzada.obra_cancelada` (avanzada, tipo).
 > - **Destruir a mano** (110): atalaya y fuerte, también si solo es una obra pendiente; la ciudadela no. No recupera nada.
@@ -2891,7 +2828,7 @@ Las etapas son las tres de Doc 5.17 (atalaya → fuerte → ciudadela) y `obras`
 > - **Almacén y guarnición**: el almacén es **por recurso** (decisión del autor, 2026-10-22: 2.000 por cada recurso en un fuerte, 10.000 en una ciudadela). `DepositarEnAvanzada` (115) y `RepostarEnAvanzada` (114) llenan y vacían el almacén ([`Movimiento_Ejercitos.md`](Movimiento_Ejercitos.md) §8); `GuarnecerAvanzada` (112), `RetirarDeAvanzada` (113) y `ElegirTropaDeAvanzada` (111) manejan la guarnición ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md), [`Combate.md`](Combate.md) §7.4).
 > - **Desde dentro (2026-11-07, decisión del autor: como en los pueblos).** Las cinco órdenes de la avanzada que pedían la columna a la puerta valen también con el héroe **dentro** de esa avanzada (`EntrarEnAvanzada`), con la columna con la que entró, que lo espera dentro fuera del mapa: `GuarnecerAvanzada` y `RetirarDeAvanzada` (sus escuadras van y vienen de esa columna), `DepositarEnAvanzada` (la columna de la orden, si algún participante de la cuenta está dentro con ella) y `RepostarEnAvanzada` (su Líder). `ElegirTropaDeAvanzada` la da el Gobernador de la madre dentro de la plaza, como siempre, o dentro de la avanzada (residente de la madre y Gobernador). Son las mismas órdenes, con las mismas reglas de residencia y Facción, sin cambio de contrato. Desde dentro de otra avanzada no valen (`heroe.sin_columna`: el héroe no va en columna en el mapa). `Nucleo::columna_en_avanzada` (privada); prueba `desde_dentro_de_la_avanzada_…` (`tests/avanzadas.rs`).
 > - **Ocupación rebelde**: una atalaya puede ser ocupada por los rebeldes ([`Orden_Publico.md`](Orden_Publico.md) §8): sigue siendo suya y pagando mantenimiento, pero no ve, no se entra, no se guarnece ni retira, no se reposta ni deposita, no se mejora y su guarnición de serie no se repone. Fuertes y ciudadelas no sufren incidentes. Con la madre tomada las obras de sus avanzadas no terminan hasta la retoma (§10.5).
-> - **Ruinas y la madre**: una avanzada en ruinas no funciona (ni visión, ni guarnición, ni almacén, ni mantenimiento) y sigue ocupando cupo. Si la madre es **conquistada**, las avanzadas pasan con ella (su guarnición de jugadores se va con el desalojo y se reinician la de serie y las elecciones del Gobernador). Si la madre **cae en ruinas**, la atalaya y el fuerte desaparecen (la guarnición de jugadores vuelve intacta a su campamento) y la ciudadela queda como **ruina sin dueño** (`EstadoCombate::huerfanas`, con su almacén), que repara (`RepararAvanzada`) un héroe ciudadano de la Facción que tenga ahora su zona: la ruina pasa a esa plaza si tiene el nivel (3) y el cupo.
+> - **Ruinas y la madre**: una avanzada en ruinas no funciona (guarda sus 4 u; ni empuje, ni visión, ni guarnición, ni almacén, ni mantenimiento) y sigue ocupando cupo. Si la madre es **conquistada**, las avanzadas pasan con ella (su guarnición de jugadores se va con el desalojo y se reinician la de serie y las elecciones del Gobernador). Si la madre **cae en ruinas**, la atalaya y el fuerte desaparecen (la guarnición de jugadores vuelve intacta a su campamento) y la ciudadela queda como **ruina sin dueño** (`EstadoCombate::huerfanas`, con su almacén), que repara (`RepararAvanzada`) un héroe ciudadano de la Facción en cuya tierra están: la ruina pasa a esa plaza si tiene el nivel (3) y el cupo.
 > - **Hechos nuevos** (datos entre paréntesis): `avanzada.obra_marcada` (avanzada, tipo 0 construir / 1 mejorar / 2 reparar, x, y), `avanzada.materiales_entregados` (avanzada, cantidad), `avanzada.obra_iniciada` (avanzada, tipo, completaEn), `avanzada.obra_cancelada` (avanzada, tipo), `avanzada.completada` (avanzada, tipo, etapa), `avanzada.destruida` (avanzada, motivo: 0 a mano, 1 un ataque, 2 la ruina de la madre), `avanzada.sin_dueno`, `avanzada.adoptada`, `avanzada.tropa_elegida`, `avanzada.guarnecida` / `avanzada.guarnicion_retirada`, `avanzada.deposito`, `avanzada.reabastecimiento`, `avanzada.traspasada` (avanzada, faccion), `avanzada.encuentro` (una columna ajena junto a una avanzada que se puede atacar). Rechazos nuevos: `avanzada.*` (desconocida, nivel_insuficiente, sin_cupo, fuera_de_la_zona, dentro_del_asentamiento, fuera_del_sitio, faccion_ajena, fuera_de_la_puerta, no_esta_pendiente, nada_que_entregar, no_mejorable, no_reparable, ya_hay_obra, ciudadela_no_se_destruye, no_operativa, sin_almacen, almacen_lleno, nada_que_depositar, no_resides, escuadra_fuera_de_tu_columna, escuadra_no_esta, tropa_no_elegible, tropa_sin_tecnologia, tropa_sin_edificio, pisa_otro_elemento, nada_que_cancelar) y `combate.avanzada_*`.
 > - **Provisional** (filas de paridad): sin panel (desde 5E las obras de mapa las dan el Gobernador o el Maestro de Obras de la madre; colocar, desde dentro de la madre como la aldea desde el 2026-11-04: antes con su columna en el sitio, 5E-1); no hay planta de avanzada (el tamaño de 0,2 solo sirve para no pisar otros elementos del mapa).
 
@@ -2934,8 +2871,8 @@ Los códigos de los hechos de dominio de este documento (4H T5, 2026-10-23; cont
   "construccion.edificio_completado", "construccion.edificio_gratuito", "construccion.encolada", "construccion.mejora_completada", "construccion.mejora_forzada",
   "construccion.mejora_iniciada", "construccion.necesidad_detectada", "construccion.obra_iniciada", "construccion.receta_alternada", "construccion.receta_elegida", "construccion.yacimiento_agotado", "consumo.pausado", "consumo.politica_alimentaria",
   "faccion.experiencia", "faccion.nivel", "mantenimiento.colapsado", "mantenimiento.deficit", "mantenimiento.recuperado", "parcela.liberada", "parcela.reclamada",
-  "poblacion.hambruna", "poblacion.primeros_artesanos", "poblacion.primeros_nobles", "politica.activada", "politica.expirada", "pueblo.almacen_lleno", "pueblo.cargado", "pueblo.completado",
-  "pueblo.dejado", "pueblo.destruido", "pueblo.guarnecido", "pueblo.guarnicion_retirada", "pueblo.marcado", "pueblo.materiales_entregados", "pueblo.obra_iniciada", "pueblo.renombrado", "zona.frontera"
+  "poblacion.hambruna", "poblacion.primeros_artesanos", "poblacion.primeros_nobles", "decision.elegida", "pueblo.almacen_lleno", "pueblo.cargado", "pueblo.completado",
+  "pueblo.dejado", "pueblo.destruido", "pueblo.guarnecido", "pueblo.guarnicion_retirada", "pueblo.marcado", "pueblo.materiales_entregados", "pueblo.obra_iniciada", "pueblo.renombrado", "zona.avanzada_rival", "zona.frontera"
 ]
 ```
 <!-- /eventos -->

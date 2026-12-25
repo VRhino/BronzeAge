@@ -545,7 +545,6 @@ fn caravana_para_comerciar(e: &mut E) -> u64 {
         let _ = mc::dar(&mut e.n, "admin", Comando::DarRecursos { asentamiento: plaza, recurso, cantidad: 100_000 });
     }
     let k = mc::ok(&mut e.n, "admin", Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
-    mc::ok(&mut e.n, "admin", Comando::ReservarCaravana { caravana: k, reservada: true });
     mc::ok(&mut e.n, "admin", Comando::AnadirCarro { caravana: k, tipo: TipoCarro::Basico });
     mc::ok(&mut e.n, "admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
     mc::ok(&mut e.n, "admin", Comando::TerminarCaravana { caravana: k });

@@ -180,11 +180,7 @@ fn la_economia_el_comercio_y_las_convocatorias_dejan_sus_entidades_en_el_registr
     assert_eq!(r.tipo_creadas, Some(TipoCreado::Caravana));
     assert!(tocado_en(&x.n, v, Clase::Caravana, caravana));
     assert_eq!(x.n.version_de(Clase::Caravana, caravana), v);
-    let tr = x.ok("ana", Comando::ProponerTrueque { a, b, lineas_a: vec![(Madera, 40_000)], lineas_b: vec![(Piedra, 20_000)] });
-    assert_eq!(tr.tipo_creadas, Some(TipoCreado::Acuerdo));
-    x.ok("ana", Comando::AceptarTrueque { acuerdo: tr.creadas[0] });
-    assert!(tocado_en(&x.n, x.n.version(), Clase::Acuerdo, tr.creadas[0]));
-    let orden = x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: None });
+    let orden = x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 50_000, precio: None, a_cambio: false, duracion: None });
     assert_eq!(orden.tipo_creadas, Some(TipoCreado::OrdenMercado));
     x.ok("ana", Comando::CancelarOrdenMercado { orden: orden.creadas[0] });
     assert!(tocado_en(&x.n, x.n.version(), Clase::OrdenMercado, orden.creadas[0]));
@@ -227,6 +223,7 @@ fn atacar_sin_guerra_pide_confirmar_con_el_detalle_de_contra_quien() {
     let mut n = nucleo(10, 10);
     let ana = columna(&mut n, "ana", 1, c(5, 5), 350_000);
     let beto = columna(&mut n, "beto", 3, Punto::new(c(5, 5).x + 1_000, c(5, 5).y), 350_000);
+    assert!(n.aplicar_en(0, admin("f", Comando::DarCaravanaFundacion { ejercito: beto.0 })).aceptada());
     let ataque = |guerra| Peticion::nueva("ana", if guerra { "g" } else { "s" }, Comando::Atacar { heroe: ana.1, objetivo: ObjetivoAtaque::Ejercito(beto.0), declara_guerra: guerra });
     let r = n.aplicar_en(0, ataque(false));
     assert!(matches!(&r.resultado, Resultado::Rechazada { codigo: rechazos::GUERRA_CONFIRMAR, detalle: Some(Detalle::Guerra { objetivo: 3, arrastre }), .. } if arrastre.is_empty()), "{r:?}");

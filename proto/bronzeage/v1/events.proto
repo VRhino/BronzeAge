@@ -101,10 +101,14 @@ message PlazaConquistada {
   optional string defensor_faccion_id = 3;   // la dueña anterior
 }
 
-// La plaza perdió lo que necesita para vivir y quedó en ruinas.
+// La plaza quedó en ruinas.
 message PlazaEnRuinas {
   string asentamiento_id = 1;
-  repeated string recursos_faltantes = 2;
+  repeated string recursos_faltantes = 2;  // solo con `motivo` = mantenimiento
+  string motivo = 3;                       // mantenimiento | arrasada | abandonada | tomada
+  optional string ganador_faccion_id = 4;  // la Facción que la derribó, si la hubo
+  string nombre = 5;                       // la ciudad ya no existe cuando llega el hecho
+  string faccion_id = 6;                   // la dueña que la pierde
 }
 
 message AsedioResistido {
@@ -217,6 +221,7 @@ message CargoAsignado {
   string cargo = 2;                      // gobernador | tesorero | general | maestroObras | maestroCaravanas | rey | embajador
   string faccion_id = 3;
   optional string asentamiento_id = 4;   // solo los locales
+  optional string relevado_id = 5;       // solo `cargo.relevo`: quien lo pierde por ausencia; `heroe_id` vacío = queda vacante
 }
 
 // Un título de prestigio que nace o cambia de manos (público).
@@ -236,7 +241,7 @@ message SolicitudDeIngreso {
 message CiudadaniaCambiada {
   string heroe_id = 1;
   string faccion_id = 2;
-  string como = 3;                       // creada | ingreso | denegada | cancelada (2026-11-19) | abandono
+  string como = 3;                       // creada | ingreso | denegada | cancelada (2026-11-19) | abandono | ascenso | expulsion
 }
 
 // ───────────────────────────── La tecnología y los Aedas (6G) ─────────────────────────────

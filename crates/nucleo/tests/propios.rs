@@ -111,7 +111,6 @@ impl Esc {
 
     fn caravana(&mut self, actor: &str, plaza: u64) -> u64 {
         let id = self.ok(actor, Comando::CrearCaravana { asentamiento: plaza }).creadas[0];
-        self.ok(actor, Comando::ReservarCaravana { caravana: id, reservada: true });
         self.ok(actor, Comando::AnadirCarro { caravana: id, tipo: TipoCarro::Basico });
         self.ok(actor, Comando::AnadirAnimal { caravana: id, carro: 0, animal: Animal::Buey });
         self.ok(actor, Comando::TerminarCaravana { caravana: id });
@@ -226,7 +225,6 @@ de_tipo!(asentamientos, Asentamiento, pb::Asentamiento);
 de_tipo!(facciones, Faccion, pb::Faccion);
 de_tipo!(tecnologias, Tecnologias, pb::TecnologiasFaccion);
 de_tipo!(relaciones, Relacion, pb::RelacionPolitica);
-de_tipo!(trueques, AcuerdoTrueque, pb::AcuerdoTrueque);
 de_tipo!(ordenes, OrdenMercado, pb::OrdenMercado);
 de_tipo!(pueblos, Pueblo, pb::Pueblo);
 de_tipo!(obras, Obra, pb::ObraDeMapa);
@@ -290,7 +288,6 @@ impl Cliente {
             Cuerpo::Faccion(x) => (TipoEntidad::Faccion, x.id.clone()),
             Cuerpo::Tecnologias(x) => (TipoEntidad::TecnologiaFaccion, x.faccion_id.clone()),
             Cuerpo::Relacion(x) => (TipoEntidad::RelacionPolitica, x.id.clone()),
-            Cuerpo::AcuerdoTrueque(x) => (TipoEntidad::AcuerdoTrueque, x.id.clone()),
             Cuerpo::OrdenMercado(x) => (TipoEntidad::OrdenMercado, x.id.clone()),
             Cuerpo::Pueblo(x) => (TipoEntidad::Pueblo, x.id.clone()),
             Cuerpo::Obra(x) => (TipoEntidad::ObraDeMapa, x.id.clone()),
@@ -338,9 +335,8 @@ async fn la_foto_inicial_de_heroe_y_faccion_lleva_todo_lo_propio_y_nada_de_otra_
     let (a, b) = (x.a, x.b);
     let (as_a, as_b, h_ana) = (ids::asentamiento(a), ids::asentamiento(b), ids::heroe(x.ana));
     let escuadra = x.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: x.ana, tropa: Tropa::MiliciaLanceros }).creadas[0];
-    x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 10_000, precio: None });
+    x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 10_000, precio: None, a_cambio: false, duracion: None });
     let caravana = x.caravana("ana", a);
-    x.ok("ana", Comando::ProponerTrueque { a, b, lineas_a: vec![(Madera, 10_000)], lineas_b: vec![(Piedra, 5_000)] });
     x.ok("admin", Comando::FijarTecnologias { faccion: 1, tecnologias: vec!["arco_compuesto".into()] });
     x.ok("admin", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(nucleo::Relacion::Alianza) });
     let cupo = x.n.cupo_de_guarnicion(a).unwrap();
@@ -396,12 +392,10 @@ async fn la_foto_inicial_de_heroe_y_faccion_lleva_todo_lo_propio_y_nada_de_otra_
     assert_eq!((rel12.starts_with("rel-"), r[0].tipo, r[0].faccion_a_id.as_str(), r[0].faccion_b_id.as_str()), (true, pb::TipoRelacion::RelacionAlianza as i32, "f-1", "f-2"));
     let k = caravanas(&f1.entidades);
     assert_eq!(k.len(), 1);
-    assert_eq!((k[0].id.as_str(), k[0].origen_asentamiento_id.as_str(), k[0].estado, k[0].carros.len(), k[0].reservada_manual), (ids::caravana(caravana).as_str(), as_a.as_str(), pb::EstadoCaravana::CaravanaDisponible as i32, 1, true));
+    assert_eq!((k[0].id.as_str(), k[0].origen_asentamiento_id.as_str(), k[0].estado, k[0].carros.len()), (ids::caravana(caravana).as_str(), as_a.as_str(), pb::EstadoCaravana::CaravanaDisponible as i32, 1));
     assert_eq!(k[0].carros[0].animal.as_deref(), Some("buey"));
     let o = ordenes(&f1.entidades);
     assert_eq!((o.len(), o[0].asentamiento_id.as_str(), o[0].es_compra, o[0].recurso.as_str(), o[0].estado, o[0].apartado), (1, as_a.as_str(), false, "madera", pb::EstadoOrden::OrdenActiva as i32, 10_000));
-    let tr = trueques(&f1.entidades);
-    assert_eq!((tr.len(), tr[0].asentamiento_a_id.as_str(), tr[0].asentamiento_b_id.as_str(), tr[0].estado), (1, as_a.as_str(), as_b.as_str(), pb::EstadoTrueque::TruequePropuesto as i32));
     assert!(pueblos(&f1.entidades).is_empty() && obras(&f1.entidades).is_empty() && avanzadas(&f1.entidades).is_empty());
 
     let (_, _, mensajes) = w.conectar(hola_con("beto", TipoCliente::ClienteUnity, &[])).await;
@@ -411,7 +405,6 @@ async fn la_foto_inicial_de_heroe_y_faccion_lleva_todo_lo_propio_y_nada_de_otra_
     let (_, _, mensajes) = w.conectar(hola_con("gus", TipoCliente::ClienteUnity, &[])).await;
     let f2 = foto_de(&mensajes, "FACCION:f-2");
     assert_eq!(asentamientos(&f2.entidades).iter().map(|p| p.id.clone()).collect::<Vec<_>>(), [as_b]);
-    assert_eq!(ids_de(&trueques(&f2.entidades), |t| &t.id).len(), 1, "un trueque con una plaza propia es de las dos Facciones");
     assert_eq!(ids_de(&relaciones(&f2.entidades), |r| &r.id), [rel12.as_str()]);
     assert!(caravanas(&f2.entidades).is_empty() && ordenes(&f2.entidades).is_empty(), "la flota y las órdenes de F1 no son de F2");
     assert_eq!(facciones(&f2.entidades)[0].ciudadanos_ids, [ids::heroe(x.fundadores[1]), ids::heroe(x.gus)], "ni un ciudadano de F1");
@@ -438,7 +431,7 @@ async fn las_misiones_de_la_faccion_y_sus_cumplidas_llegan_a_cada_ciudadano_y_a_
     let f2 = foto_de(&mensajes, "FACCION:f-2");
     assert_eq!(estado(facciones(&f2.entidades)[0], "F1"), Some(cumplida), "gus ve las de su Facción");
     assert!(facciones(&f2.entidades).iter().all(|f| f.id == "f-2"), "y nada de F1");
-    let edicto = orden::Cuerpo::ActivarPolitica(pb::OrdenActivarPolitica { asentamiento_id: as_a, cargo: "gobernador".into(), politica_id: "edicto_cosecha".into() });
+    let edicto = orden::Cuerpo::ElegirDecision(pb::OrdenElegirDecision { asentamiento_id: as_a, decision_id: "compacta".into() });
     let (previos_ana, r) = dar_todo(&mut ciudadanos[0], "e1", edicto).await;
     aceptada(&r);
     let mut previos = BTreeMap::from([("ana", previos_ana)]);
@@ -660,10 +653,10 @@ async fn una_caravana_es_del_heroe_mientras_la_escolta_o_va_en_su_columna_y_de_l
 }
 
 #[tokio::test]
-async fn las_ordenes_de_mercado_los_trueques_y_las_relaciones_llegan_a_la_faccion_que_los_tiene_y_a_ninguna_mas() {
+async fn las_ordenes_de_mercado_y_las_relaciones_llegan_a_la_faccion_que_las_tiene_y_a_ninguna_mas() {
     let m = con_mundo!();
     let x = escenario(m);
-    let (as_a, as_b) = (ids::asentamiento(x.a), ids::asentamiento(x.b));
+    let as_a = ids::asentamiento(x.a);
     let w = arrancar_con(x.n).await;
     let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
     let (mut ana, _, _) = w.conectar(hola_con("ana", TipoCliente::ClienteUnity, &[])).await;
@@ -671,7 +664,7 @@ async fn las_ordenes_de_mercado_los_trueques_y_las_relaciones_llegan_a_la_faccio
     let (mut gus, _, _) = w.conectar(hola_con("gus", TipoCliente::ClienteUnity, &[])).await;
     let (f1, f2) = ("FACCION:f-1", "FACCION:f-2");
 
-    let colocar = orden::Cuerpo::ColocarOrdenMercado(pb::OrdenColocarOrdenMercado { asentamiento_id: as_a.clone(), tipo: "venta".into(), recurso: "madera".into(), cantidad: 10_000, precio: None });
+    let colocar = orden::Cuerpo::ColocarOrdenMercado(pb::OrdenColocarOrdenMercado { asentamiento_id: as_a.clone(), tipo: "venta".into(), recurso: "madera".into(), cantidad: 10_000, precio: None, a_cambio: false, duracion_ms: None });
     let (previos, r) = dar_todo(&mut ana, "m1", colocar).await;
     aceptada(&r);
     let orden_id = r.creadas[0].id.clone();
@@ -685,24 +678,6 @@ async fn las_ordenes_de_mercado_los_trueques_y_las_relaciones_llegan_a_la_faccio
     let cancelada = ordenes(nuevas(deltas_de(&previos, f1)[0]))[0];
     assert_eq!((cancelada.estado, cancelada.apartado), (pb::EstadoOrden::OrdenCancelada as i32, 0), "cancelada, y ya sin nada apartado");
     pendiente(&mut beto).await;
-
-    let lineas_a = vec![pb::orden_proponer_trueque::LineasA { recurso: "madera".into(), cantidad: 10_000 }];
-    let lineas_b = vec![pb::orden_proponer_trueque::LineasB { recurso: "piedra".into(), cantidad: 5_000 }];
-    let (previos, r) = dar_todo(&mut ana, "m3", orden::Cuerpo::ProponerTrueque(pb::OrdenProponerTrueque { asentamiento_a_id: as_a.clone(), lineas_a, asentamiento_b_id: as_b.clone(), lineas_b })).await;
-    aceptada(&r);
-    let acuerdo = r.creadas[0].id.clone();
-    let t = trueques(nuevas(deltas_de(&previos, f1)[0]));
-    assert_eq!((t.len(), t[0].id.as_str(), t[0].estado), (1, acuerdo.as_str(), pb::EstadoTrueque::TruequePropuesto as i32));
-    let de_gus = pendiente(&mut gus).await;
-    let t = trueques(nuevas(deltas_de(&de_gus, f2)[0]));
-    assert_eq!((t.len(), t[0].id.as_str(), t[0].asentamiento_b_id.as_str()), (1, acuerdo.as_str(), as_b.as_str()), "la otra plaza lo ve en su Facción");
-    assert!(deltas_de(&de_gus, f1).is_empty());
-    pendiente(&mut beto).await;
-    let (previos, r) = dar_todo(&mut gus, "m4", orden::Cuerpo::RechazarTrueque(pb::OrdenRechazarTrueque { acuerdo_id: acuerdo.clone() })).await;
-    aceptada(&r);
-    assert_eq!(trueques(nuevas(deltas_de(&previos, f2)[0]))[0].estado, pb::EstadoTrueque::TruequeRechazado as i32);
-    let de_ana = pendiente(&mut ana).await;
-    assert_eq!(trueques(nuevas(deltas_de(&de_ana, f1)[0]))[0].estado, pb::EstadoTrueque::TruequeRechazado as i32, "y la plaza que lo propuso, también");
 
     let fijar = |relacion: Option<&str>| {
         let mut p = vec![("faccion_a_id", "f-1"), ("faccion_b_id", "f-2")];
@@ -848,9 +823,8 @@ async fn la_plaza_conquistada_y_lo_que_depende_de_ella_pasan_de_una_faccion_a_la
     let mut x = escenario(m);
     let (a, b) = (x.a, x.b);
     let (as_a, as_b) = (ids::asentamiento(a), ids::asentamiento(b));
-    x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 10_000, precio: None });
+    x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 10_000, precio: None, a_cambio: false, duracion: None });
     let caravana = ids::caravana(x.caravana("ana", a));
-    let acuerdo = ids::acuerdo(x.ok("ana", Comando::ProponerTrueque { a, b, lineas_a: vec![(Madera, 10_000)], lineas_b: vec![(Piedra, 5_000)] }).creadas[0]);
     let puerta = x.n.estado().asentamientos[&a].posicion;
     let t = x.n.ahora();
     let columna = x.n.crear_ejercito(t, "gus", 2, Punto::new(puerta.x + 1_000, puerta.y), 500, 100_000).unwrap();
@@ -867,11 +841,8 @@ async fn la_plaza_conquistada_y_lo_que_depende_de_ella_pasan_de_una_faccion_a_la
     let (mut gus, _, de_gus) = w.conectar(hola_con("gus", TipoCliente::ClienteUnity, &[])).await;
     let mut f1 = Cliente::desde(foto_de(&de_ana, "FACCION:f-1"));
     let mut f2 = Cliente::desde(foto_de(&de_gus, "FACCION:f-2"));
-    for (cliente, id) in [(&f1, &caravana), (&f1, &acuerdo)] {
-        assert!(cliente.entidades.keys().any(|(_, i)| i == id), "{id} es de F1");
-    }
+    assert!(f1.entidades.keys().any(|(_, i)| i == &caravana), "{caravana} es de F1");
     assert!(f1.tiene(TipoEntidad::Asentamiento, &as_a) && !f2.tiene(TipoEntidad::Asentamiento, &as_a));
-    assert!(f2.tiene(TipoEntidad::AcuerdoTrueque, &acuerdo), "el trueque con A también es de F2");
 
     let texto = |v: String| prost_types::Value { kind: Some(prost_types::value::Kind::StringValue(v)) };
     let parametros = [("heroe_id".to_owned(), texto(ids::heroe(atacante))), ("asentamiento_id".to_owned(), texto(as_a.clone()))];
@@ -890,7 +861,6 @@ async fn la_plaza_conquistada_y_lo_que_depende_de_ella_pasan_de_una_faccion_a_la
     let todo_f1 = pendiente(&mut ana).await;
     let d1 = deltas_de(&todo_f1, "FACCION:f-1");
     assert!(d1.iter().any(|d| quitas(d).contains(&(TipoEntidad::Asentamiento, as_a.clone()))), "F1 pierde la plaza: {:?}", etiquetas(&todo_f1));
-    assert!(d1.iter().any(|d| quitas(d).contains(&(TipoEntidad::AcuerdoTrueque, acuerdo.clone()))), "y el trueque, que ahora es entre dos plazas de F2");
     for d in &d1 {
         f1.aplicar(d);
     }
@@ -942,7 +912,7 @@ async fn el_heroe_y_la_faccion_se_reanudan_por_deltas_aunque_el_heroe_cambiara_y
     aceptada(&dar_todo(&mut admin_c, "a3", colocar(ana_id, &ids::campamento(0))).await.1);
     aceptada(&dar_todo(&mut admin_c, "a4", colocar(ana_id, &as_a)).await.1);
 
-    let (_, b, mensajes) = w.conectar(hola_con("ana", TipoCliente::ClienteBot, &[(&k_heroe, v), (&k_faccion, v), (&k_plaza, v)])).await;
+    let (_viva, b, mensajes) = w.conectar(hola_con("ana", TipoCliente::ClienteBot, &[(&k_heroe, v), (&k_faccion, v), (&k_plaza, v)])).await;
     let decisiones: Vec<i32> = b.ambitos.iter().map(|a| a.decision).collect();
     assert_eq!(decisiones, [D::ReanudaConDeltas as i32; 3]);
     assert_eq!(etiquetas(&mensajes), [format!("delta {k_heroe}"), format!("delta {k_faccion}"), format!("delta {k_plaza}")]);
@@ -1047,9 +1017,9 @@ async fn quien_cambia_de_faccion_pierde_la_vieja_con_todo_lo_suyo_y_recibe_solo_
     let m = con_mundo!();
     let mut x = escenario(m);
     let (a, b, h_ana) = (x.a, x.b, ids::heroe(x.ana));
-    x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 10_000, precio: None });
+    x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 10_000, precio: None, a_cambio: false, duracion: None });
     let caravana = ids::caravana(x.caravana("ana", a));
-    x.ok("gus", Comando::ColocarOrdenMercado { asentamiento: b, venta: true, recurso: Piedra, cantidad: 10_000, precio: None });
+    x.ok("gus", Comando::ColocarOrdenMercado { asentamiento: b, venta: true, recurso: Piedra, cantidad: 10_000, precio: None, a_cambio: false, duracion: None });
     let dora = x.dora;
     x.ok("admin", Comando::AsignarCargoLocal { heroe: dora, asentamiento: a, cargo: asentamiento::Cargo::Tesorero, designado: dora });
     let w = arrancar_con(x.n).await;
@@ -1068,7 +1038,7 @@ async fn quien_cambia_de_faccion_pierde_la_vieja_con_todo_lo_suyo_y_recibe_solo_
     assert!(facciones(&f2.entidades)[0].ciudadanos_ids.contains(&h_ana));
     let (mut dora, _, _) = w.conectar(hola_con("dora", TipoCliente::ClienteUnity, &[])).await;
     let (mut gus, _, _) = w.conectar(hola_con("gus", TipoCliente::ClienteUnity, &[])).await;
-    let orden_en = |plaza: u64| orden::Cuerpo::ColocarOrdenMercado(pb::OrdenColocarOrdenMercado { asentamiento_id: ids::asentamiento(plaza), tipo: "compra".into(), recurso: "madera".into(), cantidad: 1_000, precio: None });
+    let orden_en = |plaza: u64| orden::Cuerpo::ColocarOrdenMercado(pb::OrdenColocarOrdenMercado { asentamiento_id: ids::asentamiento(plaza), tipo: "compra".into(), recurso: "madera".into(), cantidad: 1_000, precio: None, a_cambio: false, duracion_ms: None });
     aceptada(&dar_todo(&mut dora, "f2", orden_en(a)).await.1);
     let llega = pendiente(&mut ana).await;
     assert_eq!(etiquetas(&llega), [format!("delta HEROE:{h_ana}")]);

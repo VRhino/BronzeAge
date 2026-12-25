@@ -27,6 +27,7 @@ pub struct Cx<'a> {
     pub(crate) estado: &'a mut Estado,
     pub(crate) tr: &'a mut Transicion,
     pub(crate) generador: u16,
+    pub(crate) nodos: &'a [crate::economia::NodoMapa],
 }
 
 impl Cx<'_> {

@@ -398,7 +398,6 @@ fn una_caravana_adjunta_tambien_lleva_materiales() {
     e.ok("ana", Comando::AnadirCarro { caravana: car, tipo: comercio::caravana::TipoCarro::Basico });
     e.ok("ana", Comando::AnadirAnimal { caravana: car, carro: 0, animal: comercio::caravana::Animal::Buey });
     e.ok("ana", Comando::TerminarCaravana { caravana: car });
-    e.ok("ana", Comando::ReservarCaravana { caravana: car, reservada: true });
     let pos = e.n.estado().asentamientos[&plaza].posicion;
     let col = e.columna("ana", 1, Punto::new(pos.x + 1_000, pos.y));
     e.ok("ana", Comando::AdjuntarCaravana { caravana: car, ejercito: col });
@@ -1412,7 +1411,7 @@ fn el_pueblo_ajeno_se_recuerda_como_una_ciudad_y_se_olvida_cuando_se_vuelve_a_mi
         Mirada::de(n, Perspectiva::Faccion(2)).contenido(None, rect, &Default::default()).into_iter().filter_map(|v| v.cuerpo()).find(|c| matches!(c, Cuerpo::FichaConocida(f) if f.asentamiento_id == id))
     };
     let Some(Cuerpo::FichaConocida(f)) = recordado(&e.n) else { panic!("la vista lo recuerda") };
-    assert_eq!((f.tipo, f.faccion_id.as_str(), f.nivel, f.radio_potencial, f.estado), (TipoEntidad::Pueblo as i32, "f-1", 0, None, contrato::v1::EstadoSitio::SitioActivo as i32));
+    assert_eq!((f.tipo, f.faccion_id.as_str(), f.nivel, f.zona.len(), f.estado), (TipoEntidad::Pueblo as i32, "f-1", 0, 0, contrato::v1::EstadoSitio::SitioActivo as i32));
 
     e.ok("ana", Comando::DestruirPueblo { pueblo });
     assert!(e.n.estado().memoria.fichas[&2].contains_key(&Sitio::Pueblo(pueblo)));
@@ -1444,7 +1443,7 @@ impl Escenario {
 }
 
 #[test]
-fn las_aldeas_van_por_anillos_las_del_cupo_del_nivel_1_hasta_30_u_y_la_siguiente_en_el_anillo_que_suma_el_nivel_2() {
+fn las_aldeas_van_en_la_tierra_que_gana_la_ciudad_las_del_cupo_del_nivel_1_y_la_siguiente_en_la_del_nivel_2() {
     let m = con_mundo!();
     let mut e = montar(m, 7, 2);
     let plaza = e.plaza;
@@ -1458,17 +1457,14 @@ fn las_aldeas_van_por_anillos_las_del_cupo_del_nivel_1_hasta_30_u_y_la_siguiente
     };
     let mut puestas = vec![];
     for k in 1..=2 {
-        let punto = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("hay tierra fértil a 30 u o menos");
-        assert!(centro.dist(punto) <= 30_000, "la aldea {k} va a 30 u o menos: {}", centro.dist(punto));
+        let punto = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).unwrap_or_else(|| panic!("hay tierra fértil del nivel 1 para la aldea {k}"));
         e.ok("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo });
         puestas.push(punto);
     }
     let rastro = e.n.hash_estado();
     assert_eq!(e.rechazada("ana", Comando::MarcarAldea { asentamiento: plaza, punto: puestas[0], cultivo: Cultivo::Trigo }), rechazos::PUEBLO_FUERA_DE_SU_ANILLO);
     assert_eq!(e.n.hash_estado(), rastro);
-    let punto = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("hay tierra fértil de 30 a 50 u");
-    let d = centro.dist(punto);
-    assert!(d > 30_000 && d <= 50_000, "el panel propone el anillo del nivel 2: {d}");
+    let punto = e.n.sitio_de_aldea(plaza, Cultivo::Trigo).expect("hay tierra fértil que la ciudad gana en el nivel 2");
     e.ok("ana", Comando::MarcarAldea { asentamiento: plaza, punto, cultivo: Cultivo::Trigo });
     assert_eq!(e.n.pueblos_de(plaza).iter().filter(|p| p.es_aldea()).count(), 3);
     puestas.push(punto);
@@ -1924,6 +1920,33 @@ fn dentro_se_deja_en_el_almacen_local_solo_lo_que_produce_el_pueblo_y_se_carga_l
 }
 
 #[test]
+fn un_recluta_no_carga_del_almacen_de_un_pueblo_y_un_miembro_si() {
+    let m = con_mundo!();
+    let mut e = montar(m, 7, 2);
+    let pueblo = e.pueblo_levantado();
+    let (c0, h0) = e.visita("ana", 1, pueblo);
+    e.ok("admin", Comando::DarSuministro { ejercito: c0, recurso: Cobre, cantidad: 3_000 });
+    e.ok("ana", Comando::DejarEnPueblo { heroe: h0, pueblo, recurso: Cobre, cantidad: 2_000 });
+    let rey = e.n.faccion(1).unwrap().rey.unwrap();
+    let dueno = e.n.heroe(rey).unwrap().cuenta.clone();
+    let campamento = 0;
+    let rita = e.ok("rita", Comando::CrearHeroe { cuenta: "rita".into(), campamento, controlador: militar::heroe::Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    e.ok("rita", Comando::SolicitarIngreso { heroe: rita, faccion: 1 });
+    e.ok(&dueno, Comando::ResponderSolicitud { heroe: rey, faccion: 1, solicitante: rita, aceptar: true });
+    let columna = e.ok("rita", Comando::SalirDelCampamento { campamento, heroe: rita, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None }).creadas[0];
+    let destino = e.n.posicion_de_pueblo(pueblo).unwrap();
+    e.ok("rita", Comando::MarcharA { ejercito: columna, destino });
+    let fin = e.n.ejercito(columna).unwrap().plan.fin().unwrap();
+    e.n.avanzar_hasta(fin);
+    let cargar = Comando::CargarDePueblo { heroe: rita, pueblo, recurso: Cobre, cantidad: 1_000 };
+    let p = Peticion::nueva("rita", "recluta", cargar.clone());
+    let r = e.n.aplicar_en(e.n.ahora(), p);
+    assert_eq!(codigo(&r), rechazos::FACCION_RECLUTA);
+    e.ok(&dueno, Comando::AscenderRecluta { heroe: rey, faccion: 1, recluta: rita });
+    e.ok("rita", cargar);
+}
+
+#[test]
 fn cargar_y_dejar_en_un_pueblo_con_fracciones_no_crea_ni_destruye_mercancia() {
     let m = con_mundo!();
     let mut e = montar(m, 7, 2);
@@ -2232,7 +2255,7 @@ fn con_un_cerco_puesto_la_plaza_no_manda_carros() {
     let (mut cercada, _dir) = comun::mercenarios::retocado(m, &e.n, |s| {
         let posicion = s.asentamientos[&plaza].posicion;
         s.asentamientos.get_mut(&plaza).unwrap().economia.pueblos[0].almacen.poner(Cobre, 1_000_000);
-        let cerco = nucleo::Cerco { id: 9_000_001, plaza, atacante: 2, defensor: 1, lider: 0, posicion, plantado_en: ahora, desde: ahora, hora: 21, primera_hora: ahora + 48 * HORA, pagado: Default::default(), dotacion: (0, 0), almacen: Default::default(), ampliaciones: 0, sin_viveres_desde: None, ultima_salida_ganada: None, cita: None, batalla: None, eleccion: None };
+        let cerco = nucleo::Cerco { id: 9_000_001, plaza, atacante: 2, defensor: 1, lider: 0, posicion, plantado_en: ahora, desde: ahora, hora: 21, primera_hora: ahora + 48 * HORA, pagado: Default::default(), dotacion: (0, 0), almacen: Default::default(), ampliaciones: 0, sin_viveres_desde: None, ultima_salida_ganada: None, cita: None, batalla: None, eleccion: None, reconquista: false };
         s.cercos.cercos.insert(cerco.id, cerco);
     });
     let v = cercada.version();

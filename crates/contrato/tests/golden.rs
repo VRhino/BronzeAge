@@ -64,7 +64,7 @@ fn los_dorados_de_4h_dicen_lo_que_deben() {
     assert_eq!(a.version_interior, 361);
     assert_eq!((a.edificios[0].prioridad, a.edificios[1].mejora.as_ref().unwrap().nivel_objetivo), (Some(120), 3));
     assert_eq!((a.guarnicion_ids.len(), a.cupo_guarnicion, a.presentes_ids.len(), a.caravanas_aparcadas_ids.len(), a.flota_ids.len()), (2, 24, 2, 1, 2));
-    assert_eq!((a.politicas_activas[0].cargo.as_str(), a.ascenso.unwrap().nivel_objetivo), ("maestroObras", 3));
+    assert_eq!((a.decisiones[0].id.as_str(), a.decisiones_elegibles[0].nivel, a.via_rapida, a.ascenso.unwrap().nivel_objetivo), ("compacta", 2, true, 3));
     let ms::Cuerpo::Delta(d) = de_servidor("delta_paso_de_minuto") else { panic!() };
     assert!(!d.cambios[0].reemplaza);
     assert_eq!(d.cambios[0].campos, ["version", "version_interior", "poblacion", "almacen", "nutricion"]);
@@ -144,7 +144,7 @@ fn los_dorados_de_4h_dicen_lo_que_deben() {
     assert!(x.te_sigue && x.escuadron_ids.is_empty() && x.plan.as_ref().unwrap().vertices.len() == 2);
     assert_eq!((c.recursos_avistados.as_slice(), c.contenido.is_none()), (&["madera".to_owned(), "trigo".to_owned()][..], true));
     assert_eq!((h.escuadras_que_lleva[0].tropa_id.as_str(), h.escuadras_que_lleva[0].cantidad, h.jugador_id.is_none()), ("miliciaLanceros", 40, true));
-    assert_eq!((plaza.tipo, plaza.radio_potencial, pueblo.tipo, pueblo.radio_potencial), (TipoEntidad::Asentamiento as i32, Some(15_000), TipoEntidad::Pueblo as i32, None));
+    assert_eq!((plaza.tipo, plaza.zona.iter().map(|z| z.puntos.len()).collect::<Vec<_>>(), pueblo.tipo, pueblo.zona.len()), (TipoEntidad::Asentamiento as i32, vec![3], TipoEntidad::Pueblo as i32, 0));
     let ms::Cuerpo::Delta(d) = de_servidor("delta_vista_sin_faccion") else { panic!() };
     assert_eq!((d.ambito.as_ref().unwrap().id.as_str(), d.desde, d.hasta, d.niebla.is_some()), ("heroe-3", 81, 81, true));
     assert_eq!((d.cambios[0].tipo, d.cambios[1].entidad), (TipoCambio::CambioQuita as i32, TipoEntidad::FichaConocida as i32));

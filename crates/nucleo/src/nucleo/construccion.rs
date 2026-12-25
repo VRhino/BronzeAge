@@ -2,21 +2,19 @@ use super::*;
 use crate::comando::Detalle;
 use crate::codec_economia::{recurso_a_u8, tipo_a_u8};
 use crate::economia::{FuentesMundo, SitiosPlaza};
-use crate::estado::{SucesoCombate, PRIO_ASENTAMIENTO, PRIO_CADUCA_POLITICA, PRIO_FIN_DE_OBRAS};
+use crate::estado::{Dato, SucesoCombate, PRIO_ASENTAMIENTO, PRIO_FIN_DE_OBRAS};
 use crate::estado_combate::entidad_obra_de_avanzada;
 use base::MS_POR_MINUTO;
 use asentamiento::asentamiento::{con_lo_comido, AvisoSolvencia, Evento as EventoEco, Exterior, Tendencia};
 use asentamiento::ascenso::Bloqueo;
 use asentamiento::catalogo::Tipo;
 use asentamiento::datos::UNO;
-use asentamiento::edificio::{Edificios, Fuente};
+use asentamiento::edificio::Fuente;
 use asentamiento::obras::ErrorObra;
 use asentamiento::orden::ErrorFiesta;
 use asentamiento::recetas_unicas::ErrorReceta;
-use asentamiento::politicas::{Activador, ErrorPolitica};
+use asentamiento::decisiones::ErrorDecision;
 use asentamiento::Recurso;
-use std::cell::OnceCell;
-use territorio::Disco;
 
 type Comida = Vec<(Recurso, Mil)>;
 
@@ -89,20 +87,37 @@ fn rechazo_de_bloqueo(b: &Bloqueo) -> (&'static str, String) {
     }
 }
 
-fn rechazo_de_politica(e: ErrorPolitica) -> (&'static str, &'static str) {
+fn rechazo_de_decision(e: ErrorDecision) -> (&'static str, &'static str) {
     use rechazos::*;
     match e {
-        ErrorPolitica::Desconocida => (POLITICA_DESCONOCIDA, "no existe esa política"),
-        ErrorPolitica::NoEsDeSuPool => (POLITICA_FUERA_DE_POOL, "esa política no es de este cargo"),
-        ErrorPolitica::CargoVacio => (POLITICA_CARGO_VACIO, "el cargo no está ocupado"),
-        ErrorPolitica::YaActiva => (POLITICA_YA_ACTIVA, "esa política ya está activa en esta plaza"),
-        ErrorPolitica::SinSlot => (POLITICA_SIN_SLOT, "el cargo no tiene slots libres"),
+        ErrorDecision::Desconocida => (DECISION_DESCONOCIDA, "no existe esa decisión"),
+        ErrorDecision::NivelNoAlcanzado => (DECISION_NIVEL_NO_ALCANZADO, "la ciudad no ha alcanzado ese nivel"),
+        ErrorDecision::YaTomada => (DECISION_YA_TOMADA, "la ciudad ya tomó la decisión de ese nivel"),
     }
 }
 
-fn evento_nucleo(id: u64, t: Instante, punto: Punto, e: &EventoEco, reglas: &asentamiento::Reglas) -> EventoNucleo {
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum MotivoRuina {
+    Mantenimiento(Vec<Recurso>),
+    Arrasada,
+    Abandonada,
+    Tomada,
+}
+
+impl MotivoRuina {
+    pub fn nombre(&self) -> &'static str {
+        match self {
+            MotivoRuina::Mantenimiento(_) => "mantenimiento",
+            MotivoRuina::Arrasada => "arrasada",
+            MotivoRuina::Abandonada => "abandonada",
+            MotivoRuina::Tomada => "tomada",
+        }
+    }
+}
+
+fn evento_nucleo(id: u64, t: Instante, punto: Punto, e: &EventoEco) -> EventoNucleo {
     let (codigo, datos): (&'static str, Vec<(&'static str, i64)>) = match e {
-        EventoEco::EdificioCompletado { id, tipo, nivel } => ("construccion.edificio_completado", vec![("edificio", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("nivel", i64::from(*nivel))]),
+        EventoEco::EdificioCompletado { id, tipo, nivel, .. } => ("construccion.edificio_completado", vec![("edificio", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("nivel", i64::from(*nivel))]),
         EventoEco::EdificioGratuito { id, tipo, nivel } => ("construccion.edificio_gratuito", vec![("edificio", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("nivel", *nivel as i64)]),
         EventoEco::ObraIniciada { id, tipo, completa_en } => ("construccion.obra_iniciada", vec![("edificio", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("completaEn", *completa_en)]),
         EventoEco::MejoraIniciada { id, nivel, completa_en } => ("construccion.mejora_iniciada", vec![("edificio", *id as i64), ("nivel", *nivel as i64), ("completaEn", *completa_en)]),
@@ -115,11 +130,10 @@ fn evento_nucleo(id: u64, t: Instante, punto: Punto, e: &EventoEco, reglas: &ase
         EventoEco::PrimerosArtesanos => ("poblacion.primeros_artesanos", vec![]),
         EventoEco::PrimerosNobles => ("poblacion.primeros_nobles", vec![]),
         EventoEco::Hambruna { pesants, artesanos, nobleza } => ("poblacion.hambruna", vec![("pesants", *pesants), ("artesanos", *artesanos), ("nobleza", *nobleza)]),
-        EventoEco::PoliticaExpirada { id } => ("politica.expirada", vec![("politica", reglas.politicas.catalogo.iter().position(|p| &p.id == id).map_or(-1, |i| i as i64))]),
         EventoEco::MantenimientoDeficit => ("mantenimiento.deficit", vec![]),
         EventoEco::MantenimientoColapsado { nivel } => ("mantenimiento.colapsado", vec![("nivel", *nivel as i64)]),
         EventoEco::MantenimientoRecuperado { nivel } => ("mantenimiento.recuperado", vec![("nivel", *nivel as i64)]),
-        EventoEco::Ruinas { faltantes } => ("asentamiento.ruinas", vec![("faltantes", faltantes.iter().fold(0i64, |m, &r| m | 1 << recurso_a_u8(r)))]),
+        EventoEco::Ruinas { .. } => unreachable!("la ruina la canta `arruinar`, con su motivo"),
         EventoEco::AscensoIniciado { objetivo, completa_en } => ("asentamiento.ascenso_iniciado", vec![("objetivo", *objetivo as i64), ("completaEn", *completa_en)]),
         EventoEco::NivelSubio { nivel } => ("asentamiento.nivel_subio", vec![("nivel", *nivel as i64)]),
         EventoEco::PuebloMarcado { id, tipo, nodo } => ("pueblo.marcado", vec![("pueblo", *id as i64), ("tipo", tipo_a_u8(*tipo) as i64), ("nodo", *nodo as i64)]),
@@ -209,12 +223,16 @@ impl Nucleo {
         let importado: Vec<(Recurso, Mil)> = self.estado.reglas.economia.datos.poblacion.bienes.iter().map(|b| (b.recurso, self.importado_24h(id, b.recurso, t))).collect();
         let importado_24h = |recurso: Recurso| importado.iter().find(|i| i.0 == recurso).map_or(0, |i| i.1);
         let fertilidad = self.fertilidad_de_zona(id)?;
+        let radio_de_busqueda = self.radio_que_cubre(id);
         let vasalla = self.estado.politica.relaciones.senora_de(self.estado.asentamientos[&id].faccion).is_some();
+        let peor = self.estado.reglas.economia.datos.mantenimiento.degradacion_por_deficit_total;
+        let medidor = &self.estado.asentamientos.get(&id)?.economia.medidor;
+        let batalla_abierta = medidor.nivel_actual == 1 && medidor.valor <= peor && self.bloqueos().asentamientos.contains(&super::mercado::id32(id));
         let mut a = self.estado.asentamientos.remove(&id)?;
         let (nivel_antes, nobleza_antes, alcanzado_antes, subida_antes) = (a.nivel_actual(), a.economia.poblacion.nobleza > 0, a.nivel(), a.economia.ascenso.map(|s| s.nivel_objetivo));
         let tramo_antes = self.tramo_de_orden(&a);
         let (r, contado) = {
-            let Estado { reglas, asentamientos, parcelas_ocupadas, yacimientos, contactos, tecnologia, .. } = &mut self.estado;
+            let Estado { reglas, parcelas_ocupadas, yacimientos, tecnologia, .. } = &mut self.estado;
             let rt = &reglas.economia.tecnologia;
             let adoptadas = tecnologia.de(rt, a.faccion).adoptadas;
             let tiene_tecnologia = |t: &str| crate::estado::adopta(rt, adoptadas, t);
@@ -224,14 +242,13 @@ impl Nucleo {
             let mut sitios = SitiosPlaza {
                 mapa: &geo.mapa,
                 id,
-                yo: Disco { centro: a.posicion, radio: a.radio, faccion: a.faccion },
+                centro: a.posicion,
+                radio: radio_de_busqueda,
+                tierra: &self.tierra,
                 parcelas: &mut a.parcelas,
                 urbe: &mut a.urbe,
                 urbanismo: &reglas.economia.urbanismo,
                 parcelas_ocupadas,
-                otras: asentamientos,
-                contactos,
-                vecinos: OnceCell::new(),
             };
             let mut x = Exterior {
                 reglas: &reglas.economia.datos,
@@ -259,6 +276,7 @@ impl Nucleo {
                 valor_guarnicion,
                 campamentos,
                 cupo_para_recuperar,
+                batalla_abierta,
                 importado_24h: &importado_24h,
             };
             let r = f(&mut a.economia, &mut x);
@@ -338,10 +356,10 @@ impl Nucleo {
         }) else {
             return;
         };
-        let ruinas = sucesos.iter().any(|e| matches!(e, EventoEco::Ruinas { .. }));
+        let ruinas = sucesos.iter().find_map(|e| if let EventoEco::Ruinas { faltantes } = e { Some(faltantes.clone()) } else { None });
         self.anotar_sucesos(id, t, &sucesos);
-        if ruinas {
-            self.arruinar(id, t);
+        if let Some(faltantes) = ruinas {
+            self.arruinar(t, id, MotivoRuina::Mantenimiento(faltantes), None);
             return;
         }
         self.sincronizar_descontento(id, t);
@@ -376,12 +394,6 @@ impl Nucleo {
         if completados > 0 {
             self.agrandar_zona(id, completados as i64, t);
         }
-    }
-
-    pub(super) fn caduca_politica(&mut self, id: u64, t: Instante) {
-        let Some(a) = self.estado.asentamientos.get_mut(&id) else { return };
-        let sucesos = a.economia.caducar_politicas(t);
-        self.anotar_sucesos(id, t, &sucesos);
     }
 
     pub(super) fn anotar_sucesos(&mut self, id: u64, t: Instante, sucesos: &[EventoEco]) {
@@ -420,9 +432,9 @@ impl Nucleo {
             self.sincronizar_recintos(id);
         }
         let Some(a) = self.estado.asentamientos.get(&id) else { return };
-        let (punto, reglas, faccion) = (a.posicion, &self.estado.reglas.economia.datos, a.faccion);
-        for e in sucesos {
-            self.tr.emitir(&self.estado, evento_nucleo(id, t, punto, e, reglas));
+        let (punto, faccion) = (a.posicion, a.faccion);
+        for e in sucesos.iter().filter(|e| !matches!(e, EventoEco::Ruinas { .. })) {
+            self.tr.emitir(&self.estado, evento_nucleo(id, t, punto, e));
         }
         self.tr.tocar(Clase::Asentamiento, id);
         self.misiones_de_sucesos(id, t, sucesos);
@@ -436,9 +448,9 @@ impl Nucleo {
         let mut palacio = false;
         for s in sucesos {
             let hecho = match *s {
-                EventoEco::EdificioCompletado { id: e, tipo, .. } => {
+                EventoEco::EdificioCompletado { id: e, tipo, arrasado, .. } => {
                     palacio |= tipo == Tipo::Palacio;
-                    Some(tecnologia::epicas::Hecho::obra(id as u32, faccion, e, tipo, None))
+                    (!arrasado).then(|| tecnologia::epicas::Hecho::obra(id as u32, faccion, e, tipo, None))
                 }
                 EventoEco::MejoraCompletada { id: e, nivel } => {
                     let tipo = self.estado.asentamientos.get(&id).and_then(|a| a.economia.edificios.iter().find(|x| x.id == e)).map(|x| x.tipo);
@@ -453,13 +465,17 @@ impl Nucleo {
         if palacio {
             self.revisar_residentes(id, t);
         }
+        let record = self.estado.asentamientos.get(&id).map_or(0, |a| a.economia.nivel_record);
         for s in sucesos {
+            if matches!(*s, EventoEco::NivelSubio { nivel } if nivel <= record) {
+                continue;
+            }
             if let &EventoEco::NivelSubio { nivel } = s {
                 let por_nivel = self.estado.reglas.economia.politica.prestigio.ascenso_por_nivel;
                 self.dar_prestigio(t, faccion, por_nivel.saturating_mul(i64::from(nivel)), super::prestigio::motivo::ASCENSO);
             }
             let hecho = match s {
-                EventoEco::EdificioCompletado { .. } => (politica::nivel::Hecho::EdificioCompletado, super::experiencia::motivo::EDIFICIO),
+                EventoEco::EdificioCompletado { arrasado: false, .. } => (politica::nivel::Hecho::EdificioCompletado, super::experiencia::motivo::EDIFICIO),
                 &EventoEco::NivelSubio { nivel } => (politica::nivel::Hecho::Ascenso { nivel }, super::experiencia::motivo::ASCENSO),
                 _ => continue,
             };
@@ -467,10 +483,33 @@ impl Nucleo {
         }
     }
 
-    fn arruinar(&mut self, id: u64, t: Instante) {
-        if !self.estado.asentamientos.contains_key(&id) {
-            return;
+    pub fn bajar_nivel_de_plaza(&mut self, t: Instante, id: u64, nivel: u32) -> bool {
+        let Estado { reglas, asentamientos, .. } = &mut self.estado;
+        let Some(a) = asentamientos.get_mut(&id) else { return false };
+        let (operativo, alcanzado, faccion) = (a.nivel_actual(), a.nivel(), a.faccion);
+        if !a.economia.bajar_nivel(&reglas.economia.datos, nivel) {
+            return false;
         }
+        let (operativo_ahora, alcanzado_ahora) = (a.nivel_actual(), a.nivel());
+        self.tr.tocar(Clase::Asentamiento, id);
+        self.tr.tocar(Clase::Faccion, u64::from(faccion));
+        self.contar_alcanzado(Some(alcanzado), Some(alcanzado_ahora));
+        self.contar_nivel(t, faccion, Some(operativo), Some(operativo_ahora));
+        self.revisar_residentes(id, t);
+        self.mirar_misiones(t, Dueno::Asentamiento(id));
+        true
+    }
+
+    pub(super) fn arruinar(&mut self, t: Instante, id: u64, motivo: MotivoRuina, ganador: Option<u32>) {
+        let Some(a) = self.estado.asentamientos.get(&id) else { return };
+        let faltantes = match &motivo {
+            MotivoRuina::Mantenimiento(f) => f.iter().fold(0i64, |m, &r| m | 1 << recurso_a_u8(r)),
+            _ => 0,
+        };
+        let mut datos = vec![("faltantes", faltantes), ("faccion", i64::from(a.faccion))];
+        datos.extend(ganador.map(|g| ("por", i64::from(g))));
+        let hecho = EventoNucleo { asentamientos: vec![id], punto: Some(a.posicion), datos, valores: vec![("motivo", Dato::Texto(motivo.nombre().to_owned())), ("nombre", Dato::Texto(a.nombre.clone()))], facciones: ganador.into_iter().collect(), ..EventoNucleo::nuevo("asentamiento.ruinas", t, vec![]) };
+        self.tr.emitir(&self.estado, hecho);
         self.disolver_convocatorias_de_plaza(t, id);
         let Some(a) = self.estado.asentamientos.remove(&id) else { return };
         let nivel_actual = a.nivel_actual();
@@ -496,22 +535,26 @@ impl Nucleo {
         self.avanzadas_de_la_madre_arruinada(a.economia.avanzadas, t);
         self.estado.contactos.retain(|&(x, y)| x != id && y != id);
         self.quitar_plaza(id, a.faccion);
+        self.actualizar_tierra(t);
         self.residentes_tras_la_ruina(id);
         self.estado.participacion.remove(&id);
-        self.estado.recurrentes.tablones.remove(&crate::misiones::Dueno::Asentamiento(id));
+        self.estado.actividad.destacados.remove(&id);
+        self.estado.encargos.fondos.remove(&id);
+        self.estado.encargos.experiencia.remove(&(false, id));
         self.contar_nivel(t, a.faccion, Some(nivel_actual), None);
         self.estado.generaciones.subir(id);
         self.reubicar_residentes(id, a.posicion, t);
         self.cerrar_comercio(id, comercio::ruina::Motivo::Ruina, t);
         self.reconciliar_cercos(id, t);
-        self.bandidos_de_plaza_arruinada(id, t);
+        self.bandidos_de_plaza_arruinada(id, a.faccion, t);
         self.incidentes_de_plaza_arruinada(id, incidentes_de_la_plaza, t);
         self.levantamiento_de_plaza_arruinada(id, a.faccion, a.posicion, t);
         self.tr.tocar(Clase::Faccion, u64::from(a.faccion));
         if combate::conquista::faccion_derrotada(self.plazas_de(a.faccion).count()) {
-            self.registrar_derrota(a.faccion, None);
+            let ganador = ganador.filter(|&g| g != a.faccion);
+            self.registrar_derrota(a.faccion, ganador);
             self.diplomacia_tras_derrota(t, a.faccion);
-            self.emitir_propio(t, "faccion.derrotada", vec![], vec![("faccion", a.faccion as i64), ("por", 0)]);
+            self.emitir_propio(t, "faccion.derrotada", vec![], vec![("faccion", a.faccion as i64), ("por", ganador.map_or(0, i64::from))]);
             self.reprogramar_anillos(t);
         }
     }
@@ -568,7 +611,8 @@ impl Nucleo {
         | Comando::CelebrarFiesta { asentamiento, .. }
         | Comando::CalibrarReserva { asentamiento, .. }
         | Comando::SolicitarAscenso { asentamiento }
-        | Comando::ActivarPolitica { asentamiento, .. }) = &p.comando
+        | Comando::ElegirDecision { asentamiento, .. }
+        | Comando::FijarViaRapida { asentamiento, .. }) = &p.comando
         else {
             unreachable!("solo se llama con órdenes de economía")
         };
@@ -732,23 +776,22 @@ impl Nucleo {
                 }
                 sucesos.extend(ev);
             }
-            Comando::ActivarPolitica { politica, cargo, .. } => {
-                let nivel_faccion = self.nivel_de_faccion(faccion);
-                let plaza = self.estado.asentamientos.get_mut(&id).expect("existe");
-                let cargo_ocupado = p.admin || plaza.cargos.ocupado(*cargo);
-                let eco = &mut plaza.economia;
-                let activador = Activador { cargo: *cargo, cargo_ocupado, nivel_faccion, sala_consejo: eco.edificios.activos(Tipo::SalaConsejo) > 0 };
-                let expira = eco.politicas.activar(&datos.politicas, politica, &activador, t).map_err(|e| {
-                    let (c, m) = rechazo_de_politica(e);
+            Comando::ElegirDecision { decision, .. } => {
+                let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;
+                let nivel = eco.elegir_decision(&datos, decision).map_err(|e| {
+                    let (c, m) = rechazo_de_decision(e);
                     rechazo(c, m.into())
-                })?;
-                let punto = self.estado.asentamientos[&id].posicion;
-                let indice = datos.politicas.catalogo.iter().position(|q| &q.id == politica).map_or(-1, |i| i as i64);
-                self.tr.emitir(&self.estado, EventoNucleo { codigo: "politica.activada".into(), en: t, ejercitos: vec![], asentamientos: vec![id], punto: Some(punto), datos: vec![("politica", indice), ("expiraEn", expira)], ..Default::default() });
-                let faccion = self.estado.asentamientos[&id].faccion;
-                self.avance(t, Dueno::Faccion(faccion), "politicas", 1);
-                let clave = self.estado.generaciones.clave(id);
-                self.estado.cola.programar(expira, PRIO_CADUCA_POLITICA, clave, Carga::CaducaPolitica);
+                })?.nivel;
+                let indice = datos.decisiones.catalogo.iter().position(|d| &d.id == decision).map_or(-1, |i| i as i64);
+                self.emitir_propio(t, "decision.elegida", vec![id], vec![("decision", indice), ("nivel", i64::from(nivel))]);
+                self.avance(t, Dueno::Faccion(faccion), "decisiones", 1);
+                self.mirar_misiones_de_faccion(t, faccion);
+            }
+            Comando::FijarViaRapida { activa, .. } => {
+                let eco = &mut self.estado.asentamientos.get_mut(&id).expect("existe").economia;
+                if std::mem::replace(&mut eco.via_rapida, *activa) == *activa {
+                    return Err(sin_cambios());
+                }
             }
             _ => unreachable!("solo se llama con órdenes de economía"),
         }

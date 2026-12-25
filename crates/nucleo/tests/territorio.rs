@@ -185,13 +185,14 @@ fn la_zona_solo_crece_con_edificios_hasta_el_techo_de_su_nivel() {
     assert_eq!(codigo(&n.aplicar_en(t, admin("n9", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 9 }))), rechazos::NIVEL_INVALIDO);
 }
 
-fn mejor_fertilidad(m: &Mundo, p: Punto, radio: i64) -> i64 {
+fn mejor_fertilidad(n: &Nucleo, id: u64, m: &Mundo, p: Punto) -> i64 {
+    let radio = n.lazos_zona(id).iter().flatten().map(|&v| v.dist(p)).max().expect("contorno");
     let en = |q: Punto| m.fertilidad_en(q.x, q.y);
     let muestras = (0..40).map(|i| {
         let (a, r) = (i as f64 / 40.0 * std::f64::consts::TAU, radio as f64 * (i % 5) as f64 / 5.0);
         Punto::new(p.x + (r * a.cos()) as i64, p.y + (r * a.sin()) as i64)
     });
-    en(p).into_iter().chain(muestras.filter_map(en)).max().unwrap() as i64 * 1_000_000 / 255
+    en(p).into_iter().chain(muestras.filter(|&q| n.en_zona(id, q)).filter_map(en)).max().unwrap() as i64 * 1_000_000 / 255
 }
 
 #[test]
@@ -201,14 +202,14 @@ fn las_granjas_rinden_con_la_mejor_fertilidad_de_la_zona() {
     let p = sitio(&n, &m.0, 1, 60_000, 0, 1, false);
     let id = fundar_en(&mut n, 0, "a", 1, p);
     let f = n.fertilidad_de_zona(id).unwrap();
-    assert_eq!(f, mejor_fertilidad(&m.0, p, 24_000));
+    assert_eq!(f, mejor_fertilidad(&n, id, &m.0, p));
     assert!(f >= m.0.fertilidad_en(p.x, p.y).unwrap() as i64 * 1_000_000 / 255);
     assert!((0..=1_000_000).contains(&f));
     assert!(n.aplicar_en(0, admin("n3", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 3 })).aceptada());
     edificios(&mut n, MIN, id, 20);
     let r = n.radio_zona(id).unwrap();
     assert!(r > 24_000);
-    assert_eq!(n.fertilidad_de_zona(id).unwrap(), mejor_fertilidad(&m.0, p, r));
+    assert_eq!(n.fertilidad_de_zona(id).unwrap(), mejor_fertilidad(&n, id, &m.0, p));
     assert_eq!(n.fertilidad_de_zona(id + 1_000), None, "sin plaza no hay fertilidad");
 }
 
@@ -241,42 +242,38 @@ fn crecer_hasta_tocarse(n: &mut Nucleo, a: u64, b: u64, t: i64) -> (i64, i64) {
 }
 
 #[test]
-fn las_zonas_de_dos_facciones_se_tocan_justo_cuando_la_suma_de_radios_llega_a_la_distancia() {
+fn las_zonas_de_dos_facciones_se_anuncian_la_primera_vez_que_se_tocan() {
     let m = con_mundo!();
     let mut n = nuevo(m);
     let (a, b, pa, pb) = par(&mut n, &m.0, 100_000, (1, 2), 0);
-    let d = pa.dist(pb);
     n.avanzar_hasta(30 * 24 * 60 * MIN);
     assert!(eventos(&n, "zona.frontera").is_empty());
-    let (t, antes) = crecer_hasta_tocarse(&mut n, a, b, 31 * 24 * 60 * MIN);
-    assert!(antes < d && n.radio_zona(a).unwrap() + n.radio_zona(b).unwrap() >= d, "el edificio que las junta es el primero que alcanza la distancia");
+    let (t, _) = crecer_hasta_tocarse(&mut n, a, b, 31 * 24 * 60 * MIN);
     let ev = eventos(&n, "zona.frontera");
     assert_eq!(ev, vec![(t, vec![a.min(b), a.max(b)])]);
-    let (ra, rb) = (n.radio_zona(a).unwrap(), n.radio_zona(b).unwrap());
-    let k = d * ra / (ra + rb);
-    let sobre = |k: i64| Punto::new(pa.x + (pb.x - pa.x) * k / d, pa.y + (pb.y - pa.y) * k / d);
-    assert!(n.en_zona(a, sobre(k - 100)));
-    assert!(!n.en_zona(a, sobre(k + 300)));
-    let poligono: Vec<Punto> = n.lazos_zona(a).into_iter().flatten().collect();
-    assert!(poligono.len() >= 3);
-    let (ux, uy) = ((pb.x - pa.x) as f64 / d as f64, (pb.y - pa.y) as f64 / d as f64);
-    assert!(poligono.iter().all(|q| ((q.x - pa.x) as f64 * ux + (q.y - pa.y) as f64 * uy) <= k as f64 + 2.0 || (q.dist2(pb) as f64).sqrt() >= rb as f64 - 2.0));
+    let punto = n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).find(|e| e.codigo == "zona.frontera").and_then(|e| e.punto).expect("lleva punto");
+    let junto: std::collections::BTreeSet<Option<u64>> = [(-1_000, 0), (1_000, 0), (0, -1_000), (0, 1_000), (0, 0)].iter().map(|&(x, y)| [a, b].into_iter().find(|&id| n.en_zona(id, Punto::new(punto.x + x, punto.y + y)))).collect();
+    assert!(junto.contains(&Some(a)) && junto.contains(&Some(b)), "el punto está en el borde común: {junto:?}");
+    assert!(n.en_zona(a, pa) && n.en_zona(b, pb) && !n.en_zona(a, pb));
+    let ra = n.radio_zona(a).unwrap();
     edificios(&mut n, t + MIN, a, 1);
     assert!(n.radio_zona(a).unwrap() > ra);
     assert_eq!(eventos(&n, "zona.frontera").len(), 1);
 }
 
 #[test]
-fn las_zonas_de_la_misma_faccion_se_solapan_sin_frontera() {
+fn las_zonas_de_la_misma_faccion_se_reparten_sin_frontera() {
     let m = con_mundo!();
     let mut n = nuevo(m);
     n.aplicar_en(0, admin("nf", Comando::FijarNivelFaccion { faccion: 1, nivel: 2 }));
-    let (a, b, ..) = par(&mut n, &m.0, 100_000, (1, 1), 0);
+    let (a, b, pa, pb) = par(&mut n, &m.0, 100_000, (1, 1), 0);
     for (id, x) in [(a, "na"), (b, "nb")] {
         n.aplicar_en(0, admin(x, Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 3 }));
         edificios(&mut n, 0, id, 25);
     }
-    assert_eq!((n.radio_zona(a), n.radio_zona(b)), (Some(70_000), Some(70_000)), "70 + 70 > 100: se solapan");
+    assert_eq!((n.radio_zona(a), n.radio_zona(b)), (Some(70_000), Some(70_000)), "70 + 70 > 100: se llegan a tocar");
+    assert!((0..=100).map(|k| Punto::new(pa.x + (pb.x - pa.x) * k / 100, pa.y + (pb.y - pa.y) * k / 100)).all(|q| !(n.en_zona(a, q) && n.en_zona(b, q))), "cada punto es de una sola ciudad");
+    assert!(n.en_zona(a, pa) && n.en_zona(b, pb));
     assert!(eventos(&n, "zona.frontera").is_empty());
     assert!(n.estado().contactos.is_empty());
 }
@@ -343,12 +340,33 @@ fn el_territorio_sobrevive_a_la_foto_y_al_registro() {
         edificios(&mut n, t + MIN, b, 3);
         n.avanzar_hasta(t + 60 * MIN);
         n.apagar().unwrap();
-        n.hash_estado()
+        (n.hash_estado(), n.estado().asentamientos.keys().map(|&id| n.lazos_zona(id)).collect::<Vec<_>>())
     };
     let n = Nucleo::con_persistencia(con(ajustes), dir.path(), Default::default()).unwrap();
-    assert_eq!(n.hash_estado(), hash, "foto + registro reconstruyen el mismo mundo");
+    assert_eq!(n.hash_estado(), hash.0, "foto + registro reconstruyen el mismo mundo");
+    assert_eq!(n.estado().asentamientos.keys().map(|&id| n.lazos_zona(id)).collect::<Vec<_>>(), hash.1, "y la tierra, que no va en la foto, sale igual");
     assert_eq!(n.estado().asentamientos.len(), 2);
     assert_eq!(n.estado().contactos.len(), 1);
+}
+
+#[test]
+fn el_contorno_que_recorta_una_vecina_que_crece_llega_a_lo_que_se_recuerda() {
+    let m = con_mundo!();
+    let mut n = nuevo(m);
+    let (a, b, pa, pb) = par(&mut n, &m.0, 100_000, (1, 2), 0);
+    for (id, x) in [(a, "pausa-a"), (b, "pausa-b")] {
+        assert!(n.aplicar_en(0, admin(x, Comando::AlternarAutoConstruccion { asentamiento: id, pausada: true })).aceptada());
+    }
+    let (t, _) = crecer_hasta_tocarse(&mut n, a, b, MIN);
+    let junto = (0..36).map(|k| comun::real::hacia(pa, 10_000, k * 10)).find(|&q| m.0.transitable_en(q.x, q.y) && q.dist(pb) > pa.dist(pb)).expect("tierra al otro lado de la vecina");
+    let col = n.crear_ejercito(t, "carla", 3, junto, 500, 100_000).unwrap();
+    let antes = n.lazos_zona(a);
+    assert!(edificios(&mut n, t + MIN, b, 1) == 1 && n.lazos_zona(a) != antes, "la vecina recorta más a la primera, que no se toca");
+    let lejos = (0..36).map(|k| comun::real::hacia(pa, 90_000, k * 10)).find(|&q| m.0.transitable_en(q.x, q.y) && m.1.ruta(junto, q, &rutas::Opciones::de_columna()).is_some()).expect("un destino lejos");
+    assert!(n.aplicar_en(t + 2 * MIN, Peticion::nueva("carla", "irse", Comando::MarcharA { ejercito: col, destino: lejos })).aceptada());
+    n.avanzar_hasta(t + 60 * MIN);
+    let ficha = &n.estado().memoria.fichas[&3][&nucleo::memoria::Sitio::Plaza(a)];
+    assert_eq!(*ficha.datos.zona, n.lazos_zona(a));
 }
 
 #[test]
@@ -361,7 +379,9 @@ fn la_plaza_se_proyecta_al_contrato() {
     let e = nucleo::proyeccion::ficha_de_asentamiento(a, &n.lazos_zona(id), None);
     assert_eq!((e.id.as_str(), e.faccion_id.as_str(), e.nivel), (format!("as-{id}").as_str(), "f-1", 1));
     assert_eq!(e.radio_potencial, 24_000);
-    assert_eq!((e.zona.len(), e.zona[0].puntos.len()), (1, 48), "sin vecinas, la zona es el disco entero");
+    let lazos: Vec<usize> = e.zona.iter().map(|l| l.puntos.len()).collect();
+    assert_eq!(lazos, n.lazos_zona(id).iter().map(Vec::len).collect::<Vec<_>>(), "la ficha lleva el contorno de su tierra");
+    assert!(lazos.iter().all(|&k| k >= 4));
     assert!(e.protegida_hasta_ms.is_some() && e.protegida_hasta_ms == a.protegida_hasta, "la ficha de fuera dice hasta cuándo está protegida (2026-11-11)");
 }
 

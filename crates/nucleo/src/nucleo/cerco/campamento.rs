@@ -128,9 +128,12 @@ impl Nucleo {
             return Err(rechazo(rechazos::CERCO_ALMACEN_LLENO, format!("en el almacén del campamento no cabe más {}", recurso.nombre())));
         }
         let metido = cantidad.min(lleva).min(sitio);
+        let lider = e.columna.lider;
+        let antes = self.cerco(cerco).expect("existe").almacen.get(&recurso).copied().unwrap_or(0);
         self.quitar_de_columna(ejercito, &vec![(recurso, metido)]);
         *self.cerco_mut(cerco).expect("existe").almacen.entry(recurso).or_insert(0) += metido;
         self.tr.tocar(Clase::Ejercito, ejercito);
+        self.ayuda_de_deposito(t, cerco, lider, recurso, metido, antes);
         Ok(vec![])
     }
 
@@ -181,6 +184,7 @@ impl Nucleo {
         let tomado = racion::llenar_en_unidades(&mut self.estado.ejercitos.get_mut(&columna).expect("existe").columna.viveres, t, hay);
         let c = self.cerco_mut(cerco).expect("existe");
         sacar_trigo(&mut c.almacen, tomado);
+        self.comido_del_campamento(cerco, heroe, tomado);
         self.reprogramar_columna(columna, t);
         self.avance(t, Dueno::Heroe(heroe), "repostajes", 1);
         Ok(vec![])

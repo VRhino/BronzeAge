@@ -1,6 +1,6 @@
 use super::*;
 use crate::estado_cercos::Cerco;
-use asentamiento::datos::por;
+use asentamiento::datos::{por, UNO};
 use asentamiento::Costo;
 use combate::cerco::primera_hora;
 use combate::conquista::esta_protegida;
@@ -21,7 +21,7 @@ impl Nucleo {
         self.faccion(faccion).is_some_and(|f| f.rey == Some(heroe)) || self.plazas_de(faccion).any(|a| a.cargos.es_titular(politica::Cargo::General, heroe))
     }
 
-    pub(super) fn exigir_mando(&self, heroe: u64, c: &Cerco) -> Result<(), Respuesta> {
+    pub(in crate::nucleo) fn exigir_mando(&self, heroe: u64, c: &Cerco) -> Result<(), Respuesta> {
         if self.heroe(heroe).and_then(|h| h.faccion) != Some(c.atacante) || (c.lider != heroe && !self.manda_cercos(heroe, c.atacante)) {
             return Err(Respuesta::rechazo(rechazos::CERCO_SOLO_REY_O_GENERAL, "eso es del Rey, de un General o del Líder que plantó el cerco", self.estado.version));
         }
@@ -60,7 +60,8 @@ impl Nucleo {
             return Err(rechazo(rechazos::CERCO_AMIGOS, "con una alianza o un vasallaje de por medio no se cerca: hay que romperlo antes"));
         }
         let cr = self.estado.reglas.economia.combate.cerco.clone();
-        if self.faccion(yo).is_none_or(|f| f.prestigio < cr.prestigio_minimo) {
+        let reconquista = self.estado.cercos.plazas.get(&plaza).and_then(|x| x.reconquista).is_some_and(|x| x.faccion == yo && t < x.hasta);
+        if !reconquista && self.faccion(yo).is_none_or(|f| f.prestigio < cr.prestigio_minimo) {
             return Err(rechazo(rechazos::CERCO_SIN_PRESTIGIO, "a la Facción le falta prestigio para plantar un cerco"));
         }
         if esta_protegida(protegida, t) {
@@ -75,7 +76,8 @@ impl Nucleo {
         if !self.manda_cercos(heroe, yo) {
             return Err(rechazo(rechazos::CERCO_SOLO_REY_O_GENERAL, "solo el Rey o un General planta un cerco"));
         }
-        let coste: Costo = cr.coste_por_nivel.iter().map(|&(r, n)| (r, n * nivel)).collect();
+        let fraccion = if reconquista { cr.coste_reconquista } else { UNO };
+        let coste: Costo = cr.coste_por_nivel.iter().map(|&(r, n)| (r, por(n * nivel, fraccion))).collect();
         let llevado = self.material_de_columna(columna);
         if coste.iter().any(|(r, n)| llevado.get(r).copied().unwrap_or(0) < *n) {
             return Err(rechazo(rechazos::CERCO_SIN_MATERIALES, "los carros no traen la madera y el oro que cuesta el campamento"));
@@ -107,6 +109,7 @@ impl Nucleo {
             cita: None,
             batalla: None,
             eleccion: None,
+            reconquista,
         };
         if let Some(h) = heroes.iter().find(|&&h| !self.cerco_admite(&cerco, h)) {
             return Err(Respuesta::rechazo(rechazos::CERCO_FACCION_AJENA, format!("el campamento del cerco no admite al héroe {h}"), v));
@@ -117,6 +120,10 @@ impl Nucleo {
         self.tr.tocar(Clase::Ejercito, columna);
         if let Some((a, b)) = guerra {
             self.declarar_guerra(t, a, b);
+        }
+        if reconquista {
+            self.estado.cercos.plazas.entry(plaza).or_default().reconquista = None;
+            self.tr.tocar(Clase::Asentamiento, plaza);
         }
         self.poner_cerco(t, cerco);
         self.meter_en_cerco(t, p, id, heroe)?;
@@ -140,12 +147,15 @@ impl Nucleo {
         }
         let reembolso = self.estado.reglas.economia.combate.cerco.reembolso;
         let acabado = self.desmontar_cerco(t, cerco, MOTIVO_RETIRADA);
-        let mut vuelta = acabado.almacen;
+        let mut vuelta = acabado.almacen.clone();
         for (r, n) in acabado.pagado {
             *vuelta.entry(r).or_insert(0) += por(n, reembolso);
         }
         if let Some(columna) = self.columna_que_lleva(heroe) {
-            self.cargar_botin_en(columna, &vuelta);
+            let cargado = self.cargar_botin_en(columna, &vuelta);
+            for (r, n) in acabado.almacen {
+                self.sacar_para_encargos(t, heroe, acabado.plaza, r, n.min(cargado.get(&r).copied().unwrap_or(0)));
+            }
         }
         Ok(vec![])
     }

@@ -59,7 +59,7 @@ impl AdminVisto {
             restos: [0; tecnologia::Contador::N],
             logros: t.logros.clone(),
             plazas_al_cumplir: t.plazas_al_cumplir.clone(),
-            plazas: t.plazas,
+            ciudades: t.ciudades.clone(),
             primeros: t.primeros.clone(),
             cantadas: t.cantadas,
             por_faccion: BTreeMap::new(),
@@ -69,7 +69,7 @@ impl AdminVisto {
 
     fn igual_tecnologia(&self, n: &Nucleo) -> bool {
         let (v, t) = (&self.tecnologia, &n.estado().tecnologia);
-        v.era == t.era && v.era_desde == t.era_desde && v.contadores == t.contadores && v.logros == t.logros && v.plazas == t.plazas && v.primeros == t.primeros && v.cantadas == t.cantadas
+        v.era == t.era && v.era_desde == t.era_desde && v.contadores == t.contadores && v.logros == t.logros && v.ciudades == t.ciudades && v.primeros == t.primeros && v.cantadas == t.cantadas
     }
 }
 
@@ -165,7 +165,15 @@ pub(super) fn plazas_de(n: &Nucleo, a: Ambito) -> BTreeMap<u64, pb::Asentamiento
         Ambito::Admin => n.estado().asentamientos.keys().copied().collect(),
         _ => Vec::new(),
     };
-    ids.into_iter().filter_map(|p| Some((p, interior::asentamiento(n, p)?))).collect()
+    ids.into_iter().filter_map(|p| Some((p, plaza_de(n, a, p)?))).collect()
+}
+
+fn plaza_de(n: &Nucleo, a: Ambito, p: u64) -> Option<pb::Asentamiento> {
+    let mut plaza = interior::asentamiento(n, p)?;
+    if a == Ambito::Admin {
+        plaza.base_por_nivel.clear();
+    }
+    Some(plaza)
 }
 
 pub(super) fn foto(n: &Nucleo, s: &Sesion, a: Ambito, version: u64) -> pb::Foto {
@@ -261,7 +269,7 @@ pub(super) fn delta(n: &Nucleo, s: &Sesion, a: Ambito, desde: u64, hasta: u64, c
             }
         }
         if clase == Clase::Asentamiento && matches!(a, Ambito::Asentamiento(_) | Ambito::Admin) {
-            let (cambio, despues) = interior::cambio_de_plaza(n, id, s.plazas.get(&id));
+            let (cambio, despues) = interior::cambio_de_plaza(id, plaza_de(n, a, id), s.plazas.get(&id));
             cambios.extend(cambio);
             plazas.push((id, despues));
             continue;
@@ -699,7 +707,17 @@ impl Mesa {
                 s.contadores = Some((n.estado().tecnologia.contadores, n.ahora()));
             }
             Ambito::Admin => s.admin_visto = Some(AdminVisto::de(n)),
-            Ambito::Faccion(f) => s.propias = n.plazas_de(f).filter_map(|a| Some((a.id, n.version_interior(a.id)?))).collect(),
+            Ambito::Faccion(f) => {
+                s.propias = n.plazas_de(f).filter_map(|a| Some((a.id, n.version_interior(a.id)?))).collect();
+                let quien = s.espectador();
+                s.faccion = n
+                    .plazas_de(f)
+                    .filter_map(|a| match propios::proyectar(n, quien, Clase::Asentamiento, a.id).existen.into_iter().next() {
+                        Some((_, _, pb::entidad::Cuerpo::Asentamiento(x))) => Some((a.id, x)),
+                        _ => None,
+                    })
+                    .collect();
+            }
             Ambito::Campamento(c) => {
                 s.campamento = interior::CampamentoVisto::de(n, c, s.espectador());
             }

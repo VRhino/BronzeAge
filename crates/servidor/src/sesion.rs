@@ -291,7 +291,7 @@ async fn sesion<A: Autenticador>(ctx: Arc<Ctx<A>>, tcp: TcpStream) {
         let mut reg = ctx.registro.lock().unwrap_or_else(|e| e.into_inner());
         let fin = if *ctx.parada.borrow() {
             FinDeSesion::Apagado
-        } else if let Some(v) = reg.get(&c).filter(|v| v.id != id && v.rol == TipoCliente::ClienteUnity) {
+        } else if let Some(v) = reg.get(&c).filter(|v| v.id != id && matches!(v.rol, TipoCliente::ClienteUnity | TipoCliente::ClienteBot)) {
             FinDeSesion::Reemplazada(v.id)
         } else {
             FinDeSesion::Cierre
@@ -441,6 +441,8 @@ async fn bucle<A: Autenticador>(
     let mut cubo_chat = Cubo::con(CHAT_RAFAGA_SESION, CHAT_POR_S_SESION);
     let mut vista_libre = Instant::now();
     let mut vista_pendiente: Option<CambiarVista> = None;
+    let mut frontera_libre = Instant::now();
+    let mut frontera_pendiente = None;
     let mut latido = tokio::time::interval_at(Instant::now() + ctx.config.latido_ws, ctx.config.latido_ws);
     loop {
         tokio::select! {
@@ -457,6 +459,14 @@ async fn bucle<A: Autenticador>(
                 let Some(vista) = vista_pendiente.take() else { continue };
                 vista_libre = Instant::now() + ctx.config.intervalo_vista;
                 if ctx.nucleo.send_timeout(ComandoSesion::Vista { sesion: id, vista }, ctx.config.timeout_hola).await.is_err() {
+                    em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
+                    return;
+                }
+            }
+            _ = sleep_until(frontera_libre), if frontera_pendiente.is_some() => {
+                let Some(pedir) = frontera_pendiente.take() else { continue };
+                frontera_libre = Instant::now() + ctx.config.intervalo_frontera;
+                if ctx.nucleo.send_timeout(ComandoSesion::Frontera { sesion: id, pedir }, ctx.config.timeout_hola).await.is_err() {
                     em.error(error(codigos::INTERNO, "núcleo no disponible", true)).await;
                     return;
                 }
@@ -504,6 +514,7 @@ async fn bucle<A: Autenticador>(
                         Difusion::ChatRechazado(x) => (ms::Cuerpo::ChatRechazado(x), false),
                         Difusion::Ficha(x) => (ms::Cuerpo::Ficha(x), false),
                         Difusion::Amigos(x) => (ms::Cuerpo::AmigosConectados(x), false),
+                        Difusion::Frontera(x) => (ms::Cuerpo::FronteraPrevista(x), false),
                         Difusion::Cerrar(e) => {
                             let f = e.fatal;
                             (ms::Cuerpo::Error(e), f)
@@ -584,6 +595,10 @@ async fn bucle<A: Autenticador>(
                         if let Some(c) = ctx.config.centralita.as_ref().filter(|_| cubo_chat.gastar()) {
                             c.pedir_ficha(id, pedir.heroe_id);
                         }
+                        continue;
+                    }
+                    Some(mc::Cuerpo::PedirFrontera(pedir)) => {
+                        frontera_pendiente = Some(pedir);
                         continue;
                     }
                     Some(mc::Cuerpo::Hola(_)) => {

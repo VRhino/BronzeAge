@@ -92,6 +92,7 @@ macro_rules! exterior {
             valor_guarnicion: 0,
             campamentos: 0,
             cupo_para_recuperar: true,
+            batalla_abierta: false,
             importado_24h: &|_| 0,
         }
     };
@@ -577,7 +578,7 @@ fn los_minerales_y_la_cantera_solo_van_por_pueblo() {
 }
 
 fn pueblo_activo(r: &Reglas, tipo: Tipo, carro: Option<u64>) -> Pueblo {
-    Pueblo { id: 7, tipo, sitio: Sitio::Nodo(1), nivel: 1, mejora: None, rebano: None, estado: EstadoPueblo::Activo, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro, lleno: false, nombre: String::new(), incidente: None }
+    Pueblo { id: 7, tipo, sitio: Sitio::Nodo(1), nivel: 1, mejora: None, rebano: None, estado: EstadoPueblo::Activo, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro, lleno: false, nombre: String::new(), incidente: None, saqueado_hasta: None }
 }
 
 #[test]
@@ -688,21 +689,6 @@ fn una_mejora_y_un_ascenso_acaban_en_su_instante_exacto_y_el_paso_de_minuto_ya_n
 }
 
 #[test]
-fn una_politica_caduca_en_su_instante_exacto() {
-    use asentamiento::politicas::{Activador, Cargo};
-    let r = Reglas::cargar();
-    let mut a = rico(&r);
-    let id = &r.politicas.catalogo.iter().find(|p| p.cargo == Cargo::Gobernador.clave()).expect("hay políticas del Gobernador").id;
-    let activador = Activador { cargo: Cargo::Gobernador, cargo_ocupado: true, nivel_faccion: 1, sala_consejo: false };
-    let t = 12_345;
-    let expira = a.politicas.activar(&r.politicas, id, &activador, t).unwrap();
-    assert_eq!(expira, t + r.politicas.duracion_minutos * MS_POR_MINUTO);
-    assert!(a.caducar_politicas(expira - 1).is_empty());
-    assert_eq!(a.caducar_politicas(expira), vec![Evento::PoliticaExpirada { id: id.clone() }]);
-    assert!(a.politicas.activas().is_empty());
-}
-
-#[test]
 fn avanzar_hasta_cumple_los_fines_en_su_instante_y_deja_el_paso_en_el_minuto() {
     let r = Reglas::cargar();
     let (mut a, mut s, mut w) = (rico(&r), SitiosLibres, SinMundo);
@@ -716,7 +702,7 @@ fn avanzar_hasta_cumple_los_fines_en_su_instante_y_deja_el_paso_en_el_minuto() {
         assert!(!a.avanzar_hasta(m * MS_POR_MINUTO, &mut x).iter().any(|e| matches!(e, Evento::EdificioCompletado { .. })), "minuto {m}");
     }
     let ev = a.avanzar_hasta(minuto_del_fin, &mut x);
-    assert!(ev.contains(&Evento::EdificioCompletado { id, tipo: Tipo::Vivienda, nivel: 1 }) && a.edificio(id).unwrap().activo());
+    assert!(ev.contains(&Evento::EdificioCompletado { id, tipo: Tipo::Vivienda, nivel: 1, arrasado: false }) && a.edificio(id).unwrap().activo());
     assert_eq!(a.ultimo_minuto, minuto_del_fin);
 }
 
@@ -745,11 +731,10 @@ fn la_via_rapida_acorta_la_subida_de_nivel_de_la_plaza_al_arrancar() {
     let base = r.nivel.ascenso[&5].obra_minutos;
     let mut sin = lista_para_el_nivel_5(&r);
     sin.solicitar_ascenso(0, &r, false, &mut vec![]).unwrap();
-    assert_eq!(sin.ascenso.unwrap().completa_en, base * MS_POR_MINUTO, "sin política, la obra de catálogo");
+    assert_eq!(sin.ascenso.unwrap().completa_en, base * MS_POR_MINUTO, "sin Vía Rápida, la obra de catálogo");
     let mut a = lista_para_el_nivel_5(&r);
-    let gobernador = asentamiento::Activador { cargo: asentamiento::Cargo::Gobernador, cargo_ocupado: true, nivel_faccion: 1, sala_consejo: false };
-    a.politicas.activar(&r.politicas, "via_rapida", &gobernador, 0).unwrap();
-    let factor = a.politicas.factor(&r.politicas, "factorTiempoConstruccion");
+    a.via_rapida = true;
+    let factor = a.factor_de_obra(&r);
     a.solicitar_ascenso(0, &r, false, &mut vec![]).unwrap();
     let minutos = ((base as i128 * factor as i128 + UNO as i128 / 2) / UNO as i128).max(1) as i64;
     assert!(minutos < base);

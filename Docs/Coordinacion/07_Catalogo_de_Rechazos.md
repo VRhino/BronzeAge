@@ -37,6 +37,18 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `parcela.sin_libres` | `PARCELA_SIN_LIBRES` | — |
 | `parcela.no_es_tuya` | `PARCELA_AJENA` | — |
 
+Los motivos de un sitio que no vale para fundar no tienen constante propia: salen de `territorio::fundacion::Motivo::codigo` y llegan en el rechazo de la fundación:
+- `fundacion.fuera_del_mapa`: El punto cae fuera del mapa.
+- `fundacion.sobre_agua`: El punto es agua.
+- `fundacion.no_transitable`: La celda no es transitable.
+- `fundacion.pendiente`: La pendiente es demasiada.
+- `fundacion.bosque_denso`: Bosque denso.
+- `fundacion.junto_al_rio`: Tan cerca del río que la ciudad quedaría dentro del cauce.
+- `fundacion.dentro_de_zona`: El punto es tierra de una Facción, o está demasiado cerca de algo construido por otra o de unas ruinas.
+- `fundacion.cerca_de_plaza`: A menos de `FUNDACION.separacionPlazas` de otra plaza.
+- `fundacion.cerca_de_campamento`: A menos de `MERCENARIOS.radioExclusionFundar` de un campamento de mercenarios.
+- `fundacion.cerca_de_nodo`: A menos de `FUNDACION.distanciaMinimaANodo` de un nodo de recurso.
+
 ### Obras (`ErrorObra` del crate `asentamiento`)
 
 | Código | Constante | Qué dice |
@@ -116,30 +128,13 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `ascenso.sin_cupo_de_faccion` | `ASCENSO_SIN_CUPO_DE_FACCION` | — |
 | `ascenso.recursos_insuficientes` | `ASCENSO_RECURSOS_INSUFICIENTES` | — |
 
-### Políticas (`ErrorPolitica`)
+### Decisiones de la ciudad (`ErrorDecision`; `elegir_decision`, Economia_Construccion)
 
 | Código | Constante | Qué dice |
 |---|---|---|
-| `politica.desconocida` | `POLITICA_DESCONOCIDA` | — |
-| `politica.fuera_de_pool` | `POLITICA_FUERA_DE_POOL` | — |
-| `politica.cargo_vacio` | `POLITICA_CARGO_VACIO` | — |
-| `politica.ya_activa` | `POLITICA_YA_ACTIVA` | — |
-| `politica.sin_slot` | `POLITICA_SIN_SLOT` | — |
-
-### Trueque (`ErrorTrueque`)
-
-| Código | Constante | Qué dice |
-|---|---|---|
-| `trueque.desconocido` | `TRUEQUE_DESCONOCIDO` | — |
-| `trueque.mismo_asentamiento` | `TRUEQUE_MISMO_ASENTAMIENTO` | — |
-| `trueque.lado_vacio` | `TRUEQUE_LADO_VACIO` | — |
-| `trueque.cantidad_no_positiva` | `TRUEQUE_CANTIDAD_NO_POSITIVA` | — |
-| `trueque.cantidad_excesiva` | `TRUEQUE_CANTIDAD_EXCESIVA` | Una línea pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`: lo más que lleva de una vez la flota de una plaza). |
-| `trueque.demasiados` | `TRUEQUE_DEMASIADOS` | La plaza ya tiene `TRUEQUE.maxPropuestosPorPlaza` trueques propuestos sin contestar. |
-| `trueque.recurso_repetido` | `TRUEQUE_RECURSO_REPETIDO` | — |
-| `trueque.no_esta_propuesto` | `TRUEQUE_NO_ESTA_PROPUESTO` | — |
-| `trueque.propuesta_vencida` | `TRUEQUE_PROPUESTA_VENCIDA` | — |
-| `trueque.no_activo` | `TRUEQUE_NO_ACTIVO` | — |
+| `decision.desconocida` | `DECISION_DESCONOCIDA` | No hay ninguna decisión de ciudad con ese id. |
+| `decision.nivel_no_alcanzado` | `DECISION_NIVEL_NO_ALCANZADO` | La ciudad no ha alcanzado el nivel de esa decisión. |
+| `decision.ya_tomada` | `DECISION_YA_TOMADA` | La ciudad ya tomó la decisión de ese nivel: es para siempre. |
 
 ### Mercado de la plaza (`ErrorOrden`) y mostrador (`ErrorMostrador`)
 
@@ -149,7 +144,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.desconocida` | `ORDEN_DESCONOCIDA` | — |
 | `orden.no_activa` | `ORDEN_NO_ACTIVA` | — |
 | `orden.cantidad_no_positiva` | `ORDEN_CANTIDAD_NO_POSITIVA` | — |
-| `orden.cantidad_excesiva` | `ORDEN_CANTIDAD_EXCESIVA` | La cantidad pasa de 50.000 u. (`comercio::trueque::TOPE_CANTIDAD`). |
+| `orden.cantidad_excesiva` | `ORDEN_CANTIDAD_EXCESIVA` | La cantidad pasa de 50.000 u. (`comercio::orden_mercado::TOPE_CANTIDAD`). |
 | `orden.demasiadas` | `ORDEN_DEMASIADAS` | La plaza ya tiene `MERCADO.maxActivasPorPlaza` órdenes activas. |
 | `orden.sin_stock` | `ORDEN_SIN_STOCK` | — |
 | `orden.sin_oro` | `ORDEN_SIN_ORO` | Una compra aparta el oro que cuesta y la plaza no lo tiene en el almacén. |
@@ -157,6 +152,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `orden.precio_no_positivo` | `ORDEN_PRECIO_NO_POSITIVO` | Una orden con precio ≤ 0 (dado o de referencia) nunca se puede servir. |
 | `orden.sin_espacio` | `ORDEN_SIN_ESPACIO` | Lo que la orden aparta no cabe en lo que le queda al Mercado de la plaza del espacio de comercio de su sentido: el de mercancía para una venta, el de oro para una compra. |
 | `orden.repetida` | `ORDEN_REPETIDA` | Ya hay una orden activa de la plaza de ese recurso y sentido. |
+| `orden.duracion_invalida` | `ORDEN_DURACION_INVALIDA` | La duración pedida no es positiva o pasa del máximo (`MERCADO.plazoOrdenMaximoMinutos`). |
+| `orden.a_cambio_solo_compra` | `ORDEN_A_CAMBIO_SOLO_COMPRA` | Solo una orden de compra puede ser «a cambio». |
 | `mostrador.no_es_lider` | `MOSTRADOR_NO_ES_LIDER` | — |
 | `mostrador.orden_ajena` | `MOSTRADOR_ORDEN_AJENA` | — |
 | `mostrador.orden_caducada` | `MOSTRADOR_ORDEN_CADUCADA` | — |
@@ -164,6 +161,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `mostrador.cantidad_no_positiva` | `MOSTRADOR_CANTIDAD_NO_POSITIVA` | — |
 | `mostrador.precio_no_positivo` | `MOSTRADOR_PRECIO_NO_POSITIVO` | — |
 | `mostrador.nada_que_servir` | `MOSTRADOR_NADA_QUE_SERVIR` | — |
+| `mostrador.solo_a_cambio` | `MOSTRADOR_SOLO_A_CAMBIO` | Una orden «a cambio» no se sirve con un pago normal. |
+| `mostrador.ordenes_no_casan` | `MOSTRADOR_ORDENES_NO_CASAN` | El trato a cambio pide una orden de venta y una de compra de la misma plaza y de recursos distintos. |
 
 ### Caravanas (`ErrorCaravana`)
 
@@ -221,13 +220,6 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `encargo.ya_tiene` | `ENCARGO_YA_TIENE` | La caravana ya tiene un encargo: se cambia o se cancela. |
 | `encargo.no_tiene` | `ENCARGO_NO_TIENE` | La caravana no tiene encargo. |
 
-### Entrega manual (§4.5)
-
-| Código | Constante | Qué dice |
-|---|---|---|
-| `entrega.invalida` | `ENTREGA_INVALIDA` | — |
-| `entrega.no_debe` | `ENTREGA_NO_DEBE` | — |
-| `entrega.fuera_de_la_puerta` | `ENTREGA_FUERA_DE_LA_PUERTA` | — |
 | `cantidad.no_positiva` | `CANTIDAD_NO_POSITIVA` | — |
 
 ### Pueblos extractores y obras de mapa (`ErrorPueblo` y lo que el núcleo comprueba sobre el mapa)
@@ -256,7 +248,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `pueblo.carro_de_viaje` | `PUEBLO_CARRO_DE_VIAJE` | Mejorar el carro de acarreo: el carro no está parado en su pueblo. |
 | `pueblo.fertilidad_insuficiente` | `PUEBLO_FERTILIDAD_INSUFICIENTE` | Aldea agrícola (§14.2): el punto no llega a la fertilidad mínima. |
 | `pueblo.demasiado_cerca` | `PUEBLO_DEMASIADO_CERCA` | Aldea agrícola: el punto está a menos de `separacionAPlaza` (15 u) del centro de una plaza o a menos de `separacionAPueblo` (7,5 u) de otro pueblo. |
-| `pueblo.fuera_de_su_anillo` | `PUEBLO_FUERA_DE_SU_ANILLO` | Aldea agrícola: el punto no cae en el anillo de la zona que toca a la siguiente aldea de la plaza (2026-11-01). |
+| `pueblo.fuera_de_su_anillo` | `PUEBLO_FUERA_DE_SU_ANILLO` | Aldea agrícola: el punto no cae en la tierra que la ciudad gana en el nivel que toca a la siguiente aldea de la plaza (2026-12-24; el mensaje dice el nivel). |
 | `pueblo.nivel_maximo` | `PUEBLO_NIVEL_MAXIMO` | — |
 | `pueblo.mejora_en_curso` | `PUEBLO_MEJORA_EN_CURSO` | — |
 | `pueblo.sin_obra` | `PUEBLO_SIN_OBRA` | `cancelarObra` sobre un pueblo activo sin subida de nivel marcada (2026-11-19). |
@@ -283,6 +275,8 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `avanzada.nivel_insuficiente` | `AVANZADA_NIVEL_INSUFICIENTE` | — |
 | `avanzada.sin_cupo` | `AVANZADA_SIN_CUPO` | — |
 | `avanzada.fuera_de_la_zona` | `AVANZADA_FUERA_DE_LA_ZONA` | — |
+| `avanzada.fuera_de_la_base` | `AVANZADA_FUERA_DE_LA_BASE` | El sitio queda más allá de donde llegaría la base actual de la ciudad sin rivales, al techo de su nivel. |
+| `avanzada.cerca_de_lo_ajeno` | `AVANZADA_CERCA_DE_LO_AJENO` | El sitio está a menos de `ZONA_INFLUENCIA.separacionAjena` (8 u) de algo construido por otra Facción, terminado o no, ruinas incluidas. |
 | `avanzada.dentro_del_asentamiento` | `AVANZADA_DENTRO_DEL_ASENTAMIENTO` | El sitio está a menos de `AVANZADAS.distanciaALaMadre` (15 u) del centro de la plaza madre. |
 | `avanzada.pisa_otro_elemento` | `AVANZADA_PISA_OTRO_ELEMENTO` | El sitio pisa otra avanzada, un pueblo, una aldea o un campamento (con los radios de `TAMANOS_MAPA`; la avanzada reserva el de la ciudadela). |
 | `avanzada.nada_que_cancelar` | `AVANZADA_NADA_QUE_CANCELAR` | No hay una mejora ni una reparación que cancelar. |
@@ -464,7 +458,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `equipo.incompatible` | `EQUIPO_INCOMPATIBLE` | La clase del arma puesta no admite el peso de esa armadura (Objetos_Del_Heroe §3.2). |
 | `equipo.arma_fija` | `EQUIPO_ARMA_FIJA` | El arma no se quita: solo se cambia por otra. |
 | `equipo.hueco_vacio` | `EQUIPO_HUECO_VACIO` | No hay nada puesto en ese hueco. |
-| `mochila.llena` | `MOCHILA_LLENA` | Lo que va a la mochila no cabe en ella (D17): no cambia nada. |
+| `mochila.llena` | `MOCHILA_LLENA` | Lo que va a la mochila no cabe en ella (D17): no cambia nada. Al cobrar un encargo, que la paga no quepa ni en ella ni en el almacén de objetos. |
 | `almacen_objetos.lleno` | `ALMACEN_OBJETOS_LLENO` | `guardar_objeto`: no cabe en el almacén de objetos. |
 | `almacen_objetos.fuera_de_tu_residencia` | `ALMACEN_OBJETOS_FUERA_DE_TU_RESIDENCIA` | `guardar_objeto` o `sacar_objeto` fuera de la residencia del héroe, donde está su almacén de objetos (D22). |
 | `inventario.casilla_vacia` | `INVENTARIO_CASILLA_VACIA` | La casilla de la mochila o del almacén de objetos está vacía o pasa de su capacidad. |
@@ -486,6 +480,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `forja.sin_crisoles` | `FORJA_SIN_CRISOLES` | `forjar_objeto`: no hay en la mochila los crisoles de su tier. |
 | `forja.sin_materiales` | `FORJA_SIN_MATERIALES` | `forjar_objeto`: el almacén personal (en su residencia) y el carro no tienen los materiales de la receta (Heroe_Y_Tropa §4.6). |
 | `objeto.no_se_usa` | `OBJETO_NO_SE_USA` | `usar_objeto`: no es un consumible. |
+| `objeto.medalla_activa` | `OBJETO_MEDALLA_ACTIVA` | `usar_objeto`: ya hay una medalla del héroe activa; la medalla no se gasta. |
 | `escuadra.nivel_maximo` | `ESCUADRA_NIVEL_MAXIMO` | `usar_objeto`: una medalla de tropa sobre una escuadra que ya está en `nivelMaximoEscuadra`. |
 
 ### Presencia: dónde está el héroe y si está en el mundo
@@ -637,6 +632,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `combate.proteccion_de_campamento` | `COMBATE_PROTECCION_DE_CAMPAMENTO` | — |
 | `combate.lejos` | `COMBATE_LEJOS` | — |
 | `combate.propia` | `COMBATE_PROPIA` | — |
+| `combate.recluta` | `COMBATE_RECLUTA` | Un Recluta (en un ejército cuenta el Líder) da la orden que empezaría una guerra. |
 | `combate.vasallaje` | `COMBATE_VASALLAJE` | Atacar a la propia señora o a la propia vasalla (5D): un vasallaje no se convierte en guerra; la vasalla se rebela (`rebelion_vasallo`) y la señora la libera (`romper_relacion`). |
 | `guerra.confirmar` | `GUERRA_CONFIRMAR` | `atacar` contra una Facción con la que no se está en guerra y sin `declara_guerra`: el cliente tiene que confirmarla (`Detalle::Guerra` dice contra quién). |
 | `combate.a_cubierto` | `COMBATE_A_CUBIERTO` | — |
@@ -713,7 +709,11 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `faccion.en_ejercito` | `FACCION_EN_EJERCITO` | Dejar la Facción yendo en un ejército (aunque sea solo) o en uno en preparación (Q7): primero se separa. |
 | `faccion.no_ciudadano` | `FACCION_NO_CIUDADANO` | El designado para Rey o Embajador no es ciudadano de la Facción. |
 | `faccion.sin_rey` | `FACCION_SIN_REY` | Nombrar Embajador en una Facción sin Rey. |
+| `faccion.recluta` | `FACCION_RECLUTA` | Dar el trono, la embajada o un cargo de la ciudad a un Recluta (el trono, solo mientras quede algún Miembro); un Recluta saca del almacén, crea o equipa caravanas, funda o se lleva la Caravana de Fundación. |
 | `faccion.de_bots` | `FACCION_DE_BOTS` | Un héroe humano pide entrar (o se acepta su solicitud) en una Facción de bots, la que tiene un Rey bot (2026-11-01). |
+| `faccion.puerta_cerrada` | `FACCION_PUERTA_CERRADA` | Se pide entrar en una Facción con la puerta cerrada. |
+| `faccion.busca_larga` | `FACCION_BUSCA_LARGA` | La frase «qué buscan» pasa de `textoJugadorMaximo` caracteres (Diplomacia_Facciones, bloque CIUDADANIA). |
+| `faccion.busca_control` | `FACCION_BUSCA_CONTROL` | La frase «qué buscan» lleva caracteres de control. |
 | `faccion.llena` | `FACCION_LLENA` | Se pide o se acepta un ingreso con la Facción en el máximo de miembros de su nivel, o una anexión o fusión (al proponerla o aceptarla) dejaría a la que queda por encima de él (Diplomacia_Facciones §3.5). |
 | `faccion.no_es_de_bots` | `FACCION_NO_ES_DE_BOTS` | Un héroe bot pide entrar (o se acepta su solicitud) en una Facción cuyo Rey no es bot (2026-11-01). |
 | `residencia.cooldown` | `RESIDENCIA_COOLDOWN` | Cambió de residencia hace menos de `CIUDADANIA.cooldownCambioResidenciaMinutos`. |
@@ -852,28 +852,45 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 
 | Código | Constante | Qué dice |
 |---|---|---|
+| `tutorial.rama_fijada` | `TUTORIAL_RAMA_FIJADA` | La carta del tutorial se cambia hasta entrar en una Facción o fundar. |
+| `tutorial.capitulo` | `TUTORIAL_CAPITULO` | Solo se salta el capítulo del tutorial por el que se va. |
 | `mision.desconocida` | `MISION_DESCONOCIDA` | No hay misión con ese id para esa clase de dueño (`duenoId` de un héroe, una plaza o una Facción). |
 | `mision.no_cumplida` | `MISION_NO_CUMPLIDA` | La misión aún no se ha cumplido. |
 | `mision.ya_reclamada` | `MISION_YA_RECLAMADA` | La recompensa de la misión ya se reclamó. |
 | `mision.almacen_lleno` | `MISION_ALMACEN_LLENO` | Los recursos o el oro de la recompensa no caben enteros en el almacén de la plaza o de la capital: se reclaman cuando haya sitio. |
 | `mision.sin_capital` | `MISION_SIN_CAPITAL` | La recompensa lleva recursos u oro para una Facción que no tiene plazas: no hay capital donde dejarlos. |
 
-### Las misiones recurrentes y el tablón (mecánica 55; Misiones_Recurrentes §3, §4 y §6)
+### El catálogo de misiones y el tablón de encargos (Misiones §4; Participacion)
 
 | Código | Constante | Qué dice |
 |---|---|---|
-| `mision.fuera_de_ambito` | `MISION_FUERA_DE_AMBITO` | Aceptar: el héroe no es residente de la plaza ni ciudadano de la Facción del tablón (Misiones_Recurrentes §3). |
-| `mision.no_disponible` | `MISION_NO_DISPONIBLE` | Aceptar: esa misión no está hoy en el tablón. |
-| `mision.grupal` | `MISION_GRUPAL` | Aceptar: la misión es grupal: no se acepta, cuenta lo de todos. |
-| `mision.pide_cargo` | `MISION_PIDE_CARGO` | Aceptar: la misión es del titular de un cargo que el héroe no tiene. |
-| `mision.ya_aceptada` | `MISION_YA_ACEPTADA` | Aceptar: el héroe ya la aceptó en este periodo. |
-| `mision.tope_semanal` | `MISION_TOPE_SEMANAL` | Aceptar: esa misión llegó a su tope de aceptaciones de esta semana en el tablón. |
-| `mision.catalogo_invalido` | `MISION_CATALOGO_INVALIDO` | `fijar_catalogo_misiones`: el catálogo no es válido (el mensaje dice por qué); no entra nada. |
-| `mision.unicas_invalidas` | `MISION_UNICAS_INVALIDAS` | `fijar_misiones_unicas`: el catálogo no es válido (el mensaje dice por qué: forma, previas, recompensas o un id que choca con una recurrente); no entra nada. |
+| `mision.unicas_invalidas` | `MISION_UNICAS_INVALIDAS` | `fijar_misiones_unicas`: el catálogo no es válido (el mensaje dice por qué: forma, previas, recompensas); no entra nada. |
 | `mision.unicas_falta` | `MISION_UNICAS_FALTA` | `fijar_misiones_unicas`: al catálogo le falta una misión del vigente (no se borra ninguna). |
 | `mision.unicas_cambia_de_dueno` | `MISION_UNICAS_CAMBIA_DE_DUENO` | `fijar_misiones_unicas`: una misión existente cambia de dueño (héroe, plaza o Facción). |
-| `tablon.desconocido` | `TABLON_DESCONOCIDO` | El dueño no tiene tablón: no es una plaza ni una Facción que exista. |
-| `tablon.eleccion_invalida` | `TABLON_ELECCION_INVALIDA` | Elegir: más de 7 misiones en una lista, una repetida o una que no es del catálogo con ese ámbito y esa duración. |
+| `tablon.desconocido` | `TABLON_DESCONOCIDO` | El dueño no tiene tablón de encargos. |
+
+### Los encargos del tablón (Participacion)
+
+| Código | Constante | Cuándo |
+|---|---|---|
+| `encargo.desconocido` | `ENCARGO_DESCONOCIDO` | No hay encargo con ese id. |
+| `encargo.sin_cargo` | `ENCARGO_SIN_CARGO` | Colgar, retirar o premiar sin el cargo que toca (o con marca de mercenario). |
+| `encargo.objetivo_invalido` | `ENCARGO_OBJETIVO_INVALIDO` | El objetivo no vale para ese tablón, no existe o la Facción no lo conoce (ni lo ve ni, si es fijo, lo recuerda). |
+| `encargo.cifras_invalidas` | `ENCARGO_CIFRAS_INVALIDAS` | Cantidad, puestos, plazo, paga o premio fuera de rango. |
+| `encargo.sin_fondos` | `ENCARGO_SIN_FONDOS` | El fondo de la ciudad no cubre la paga de todos los puestos, o la Facción no tiene capital. |
+| `encargo.sin_cupo` | `ENCARGO_SIN_CUPO` | El cupo de medallas y planos de la ciudad no da, o los promete quien no es el Gobernador (ni el tablón de la Facción, que paga solo monedas). |
+| `encargo.tope_abiertos` | `ENCARGO_TOPE_ABIERTOS` | El tablón ya tiene todos sus encargos abiertos. |
+| `encargo.sin_puestos` | `ENCARGO_SIN_PUESTOS` | No quedan puestos. |
+| `encargo.ya_aceptado` | `ENCARGO_YA_ACEPTADO` | El héroe ya lo tiene aceptado. |
+| `encargo.no_elegible` | `ENCARGO_NO_ELEGIBLE` | Aceptar sin residir en la ciudad o sin ser ciudadano de la Facción, o con marca de mercenario. |
+| `encargo.pide_miembro` | `ENCARGO_PIDE_MIEMBRO` | Un porte que saca del almacén es para Miembros. |
+| `encargo.cerrado` | `ENCARGO_CERRADO` | El encargo ya está cerrado o vencido. |
+| `encargo.con_aceptados` | `ENCARGO_CON_ACEPTADOS` | No se retira un encargo que alguien ha aceptado. |
+| `encargo.no_aceptado` | `ENCARGO_NO_ACEPTADO` | Dejar un encargo que no se tiene en curso. |
+| `encargo.nada_que_cobrar` | `ENCARGO_NADA_QUE_COBRAR` | Cobrar sin haberlo cumplido, o dos veces. |
+| `encargo.tope_medallas` | `ENCARGO_TOPE_MEDALLAS` | Hoy ya no se pueden cobrar más medallas de héroe del tablón. |
+| `encargo.texto_largo` | `ENCARGO_TEXTO_LARGO` | El texto del encargo pasa del tope. |
+| `encargo.texto_control` | `ENCARGO_TEXTO_CONTROL` | El texto del encargo lleva caracteres de control. |
 
 ### Amigos y bloqueados (Grupos_Y_Chat §5)
 
@@ -914,7 +931,7 @@ El catálogo **estable** de los códigos con que el núcleo rechaza una orden (`
 | `cerco.sin_eleccion` | `CERCO_SIN_ELECCION` | El cerco no tiene ninguna elección pendiente. |
 | `cerco.no_eliges_tu` | `CERCO_NO_ELIGES_TU` | Elige el Rey de la Facción atacante o, si no está conectado, el Líder que plantó el cerco. |
 | `cerco.vasallaje_imposible` | `CERCO_VASALLAJE_IMPOSIBLE` | La Facción vencida ya es vasalla de otra: no se ofrece hacerla vasalla. |
-| `cerco.no_es_la_capital` | `CERCO_NO_ES_LA_CAPITAL` | Hacer vasalla a una Facción pide ganar el asalto a su capital; con otra ciudad solo se queda o se saquea. |
+| `cerco.no_es_la_capital` | `CERCO_NO_ES_LA_CAPITAL` | Hacer vasalla a una Facción pide ganar el asalto a su capital; con otra ciudad solo se queda o se arrasa. |
 | `cerco.tributo_excesivo` | `CERCO_TRIBUTO_EXCESIVO` | El tributo pasa del 10 % de lo que producen al minuto las ciudades de la vasalla de ese recurso. |
 | `cerco.brecha_desconocida` | `CERCO_BRECHA_DESCONOCIDA` | La ciudad no tiene abierta esa brecha. |
 | `cerco.brecha_en_obra` | `CERCO_BRECHA_EN_OBRA` | La brecha ya se está reparando. |

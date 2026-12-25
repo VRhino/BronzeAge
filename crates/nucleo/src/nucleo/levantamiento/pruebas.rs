@@ -361,7 +361,7 @@ fn sin_defensores_la_plaza_queda_tomada_sin_tirada() {
     let mut e = montar(m, true, POCO);
     let (plaza, lider, escuadra) = (e.plaza, e.lider, e.escuadra);
     e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.escuadra_mut(escuadra).unwrap().cantidad = 0;
-    e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.presencia.fuera = true;
+    e.n.estado.militar.heroes.get_mut(&lider).unwrap().heroe.presencia.fuera_desde = Some(0);
     e.convocar();
     e.en(12 * 60);
     assert!(e.n.es_tomada(plaza));
@@ -520,4 +520,35 @@ fn la_proyeccion_ensena_el_levantamiento_a_un_extrano_sin_la_hora() {
     assert_eq!(sin(&e.n, false), Some(contrato::v1::LevantamientoConvocado { batalla_en_ms: None }));
     assert_eq!(sin(&e.n, true), Some(contrato::v1::LevantamientoConvocado { batalla_en_ms: Some(hora) }));
     assert_eq!(crate::proyeccion::vista::plaza_avistada(&e.n, plaza).levantamiento, sin(&e.n, false), "el de fuera no lleva la hora");
+}
+
+#[test]
+fn la_guarnicion_que_pelea_un_levantamiento_sin_su_heroe_le_da_cinco() {
+    let m = con_mundo!();
+    for unity in [false, true] {
+        let mut e = montar(m, unity, POCO);
+        let (plaza, lider) = (e.plaza, e.lider);
+        let h = e.n.estado.militar.heroes.get_mut(&lider).unwrap();
+        h.heroe.residencia = Some(militar::heroe::Residencia::Asentamiento(plaza as u32));
+        h.heroe.presencia.ubicacion = militar::presencia::Ubicacion::Mercenarios(0);
+        e.convocar();
+        e.en(12 * 60);
+        if unity {
+            let id = e.batalla();
+            let mut orden = |k: &str, actor: &str, c: Comando| {
+                let p = Peticion::nueva(actor, k, c);
+                let r = e.n.aplicar_en(e.n.ahora(), if actor == "admin" { p.de_admin() } else { p });
+                assert!(r.aceptada(), "{r:?}");
+                r.creadas.first().copied().unwrap_or(0)
+            };
+            let bea = orden("b1", "bea", Comando::CrearHeroe { cuenta: "bea".into(), campamento: 0, controlador: militar::heroe::Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() });
+            orden("b2", "admin", Comando::FijarFaccionDeHeroe { heroe: bea, faccion: Some(1) });
+            orden("b3", "admin", Comando::ColocarHeroe { heroe: bea, ubicacion: militar::presencia::Ubicacion::Asentamiento(plaza as u32) });
+            orden("b4", "bea", Comando::UnirseABatalla { heroe: bea, batalla: id, lado: None, escuadras: vec![] });
+            e.n.avanzar_hasta(e.t0 + 12 * HORA + 61_000);
+            e.jugar(id, Lado::Defensor, 0);
+        }
+        assert_eq!(e.hechos("orden.levantamiento_sofocado").len(), 1, "unity {unity}");
+        assert_eq!(e.n.participacion_en(plaza).and_then(|x| x.get(&lider)).copied(), Some(5), "unity {unity}");
+    }
 }

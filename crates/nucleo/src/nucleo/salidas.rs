@@ -112,6 +112,9 @@ impl Nucleo {
         match lugar {
             Lugar::Asentamiento(a) => {
                 let a = a as u64;
+                if !pedido.is_empty() {
+                    self.exigir_miembro(heroe)?;
+                }
                 if self.es_tomada(a) {
                     if !pedido.is_empty() {
                         return Err(rechazo(rechazos::ORDEN_PLAZA_TOMADA, format!("{} está tomada por los rebeldes: no se saca nada de su almacén", ids::asentamiento(a))));
@@ -170,6 +173,9 @@ impl Nucleo {
                 });
                 almacen.quitar(Recurso::Trigo, *trigo);
                 self.tr.tocar(Clase::Asentamiento, *a as u64);
+                for (&r, &n) in carga {
+                    self.sacar_para_encargos(t, *heroe, *a as u64, r, n);
+                }
             }
             Lugar::Campamento(_) => {
                 let personal = &mut self.heroe_mut(*heroe).almacen_personal;
@@ -372,6 +378,15 @@ impl Nucleo {
         (en_el_carro, sigue)
     }
 
+    pub(super) fn conoce_la_ciudad(&mut self, t: Instante, plaza: u64, heroes: &[u64]) {
+        let Some(duena) = self.estado.asentamientos.get(&plaza).map(|a| a.faccion).filter(|&f| self.admite_gente(f)) else { return };
+        for &heroe in heroes {
+            if self.heroe(heroe).and_then(|h| h.faccion) != Some(duena) {
+                self.avance(t, crate::misiones::Dueno::Heroe(heroe), "ciudades_visitadas", 1);
+            }
+        }
+    }
+
     pub(super) fn entrar_en_plaza(&mut self, t: Instante, heroe: u64, plaza: u64) {
         let columna = self.estado.ejercito_de_heroe(heroe).expect("va en una columna");
         let en_casa: Vec<u64> = self.estado.ejercitos[&columna].caravanas_adjuntas.iter().copied().filter(|&c| self.estado.comercio.caravana(c).is_some_and(|k| k.origen as u64 == plaza && k.estado == EstadoCaravana::Adjunta)).collect();
@@ -391,6 +406,8 @@ impl Nucleo {
             let caravanas = self.estado.ejercitos[&columna].caravanas_adjuntas.len() as i64;
             self.emitir_propio(t, "jugador.entra_en_asentamiento", vec![plaza], vec![("heroe", heroe as i64), ("ejercito", columna as i64), ("residencia", 0), ("caravanas", caravanas)]);
         }
+        self.conoce_la_ciudad(t, plaza, &[heroe]);
+        self.mirar_misiones(t, crate::misiones::Dueno::Heroe(heroe));
     }
 
     pub(super) fn entrar_en_campamento(&mut self, t: Instante, heroe: u64, campamento: u32) {
@@ -410,6 +427,7 @@ impl Nucleo {
         }
         self.anunciar_columna(columna, Motivo::Plan);
         self.emitir_propio(t, "jugador.entra_en_campamento", vec![], vec![("heroe", heroe as i64), ("campamento", campamento as i64), ("ejercito", columna as i64), ("residencia", reside as i64), ("carro", carro)]);
+        self.mirar_misiones(t, crate::misiones::Dueno::Heroe(heroe));
     }
 
     pub(super) fn ejecutar_salidas(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {

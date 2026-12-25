@@ -22,6 +22,12 @@ Héroe que **crea y mueve el juego** (sin cuenta ni jugador detrás, 2026-12-03;
 ## Séquito
 Los hasta cuatro mercenarios que un **jugador** lleva a sus órdenes (Doc 7.8, 2026-12-02): contratados por él con un **contrato personal**, que paga él y no los hace miembros de su Facción, o **cedidos** por su Facción de entre sus permanentes. Solo les manda ese jugador, su **comandante**. Las plazas las abre su **Mando**, una carrera aparte del nivel del héroe (1 plaza, 2 con Mando 10, 3 con 25 y 4 con 50), y cada pareja de comandante y mercenario tiene su **lealtad**, que abarata sus contratos personales. Por defecto cada uno va **con su comandante** («Contigo»). El comandante elige y fija el equipo de cada uno (con piezas suyas en préstamo, que vuelven a su mochila o a su consigna) y su loadout, y puede juramentar a uno para que su contrato no venza nunca.
 
+## Recluta y Miembro
+Los dos rangos corrientes de un ciudadano (rediseño del 23-12; Doc 2.5). Quien entra en una Facción es **Recluta**: no saca del almacén, no funda para ella ni recibe cargos. Lo asciende a **Miembro** el Rey, el Embajador o el Gobernador de la ciudad donde reside. Por encima están el Embajador y el Rey.
+
+## Encargo
+Tarea con paga que un cargo cuelga en el tablón de su ciudad o de su Facción, o que aparece en el tablón de un cerco (Doc 2.5.2). Cumplirlo da Participación.
+
 ## Columna personal
 Un Héroe solo, moviéndose por el mapa. Nace cuando sale de su residencia por su cuenta (Doc 1.10), lleve tropas o no. Es la misma ENTIDAD que un Ejército en el motor, pero **no es un Ejército** a efectos de reglas: elige destino libremente y lo rectifica cuando quiera, no puede llevar caravanas adjuntas, y nadie puede unirse a ella: dos viajeros que se cruzan no forman un ejército por sí solos, aunque tres o más sí pueden organizar uno en campo (Doc 5.12.1, 5.14.4).
 
@@ -39,7 +45,7 @@ Son **tres conceptos distintos** y conviene no mezclarlos — la jerarquía de e
 Enclave neutral del mundo abierto (Doc 1.9b): no es de ninguna Facción, no tiene zona de influencia, no se puede atacar y no desaparece. Se puede residir en él, y es la casa de quien se queda sin asentamiento; también se puede reclutar, comprar y refundar desde él (Doc 1.9b). No confundir con el *Campamento* de un héroe (arriba) ni con un campamento de bandidos (Doc 1.9).
 
 ## Guarnición
-Los escuadrones que cada Héroe residente **asigna** a la guarnición de su asentamiento, dentro de un cupo por héroe que dan los edificios y las políticas de ese asentamiento; no gasta su Liderazgo. Los maneja la IA del juego y defienden aunque su héroe no esté. El resto de escuadrones guardados en el asentamiento no combaten sin su héroe. Un asentamiento recién conquistado queda sin guarnición (Doc 5.15.3 y 5.15.5). El Liderazgo de la guarnición de la plaza suma además al **orden público** (Doc 4.7.2).
+Los escuadrones que cada Héroe residente **asigna** a la guarnición de su asentamiento, dentro de un cupo por héroe que dan los edificios de ese asentamiento, por el factor de las decisiones de la ciudad; no gasta su Liderazgo. Los maneja la IA del juego y defienden aunque su héroe no esté. El resto de escuadrones guardados en el asentamiento no combaten sin su héroe. Un asentamiento recién conquistado queda sin guarnición (Doc 5.15.3 y 5.15.5). El Liderazgo de la guarnición de la plaza suma además al **orden público** (Doc 4.7.2).
 
 ## Campamento
 Donde un Héroe guarda los escuadrones que no lleva consigo; está en el asentamiento donde reside. Puede estar en un asentamiento o en un campamento de mercenarios (abajo). El estado de huérfano ya no existe (Doc 5.15.2).
@@ -73,7 +79,7 @@ Los escuadrones nunca quedan heridos: sus bajas son siempre permanentes.
 Con servidores de batalla, todo combate se juega como una partida aparte en Unity, también bot contra bot; sin ellos se resuelve con números (Doc 5.10). Mientras dura, **el mundo sigue**: solo queda bloqueado lo que interviene —la plaza asediada, o las columnas y la caravana que combaten, que en el mapa se ven como la batalla en su punto— y los héroes que combaten. Los héroes de la Facción de un bando pueden **unirse** a él mientras quede sitio. Quien la inició puede cancelarla antes de que empiece la partida (Doc 5.15.1). Los héroes del bando que pierde quedan **Heridos**, salvo en las batallas contra rebeldes (Doc 5.16.4).
 
 ## Cerco
-La única forma de atacar una ciudad: un ejército planta un campamento a su puerta, el asalto se cita a la hora que tiene fijada la Facción defensora y quien gana elige quedársela, saquearla o, si es la capital, hacer vasalla a su Facción (Doc 5.6).
+La única forma de atacar una ciudad: un ejército planta un campamento a su puerta, el asalto se cita a la hora que tiene fijada la Facción defensora y quien gana elige quedársela, arrasarla o, si es la capital, hacer vasalla a su Facción (Doc 5.6).
 
 ## Huérfano
 **Ya no existe** (2026-10-02). Era el héroe sin residencia ni campamento. Ahora quien pierde su casa —por conquista, ruina o dejándola— pasa en el acto a residir en el campamento de mercenarios más cercano al sitio que perdió (Doc 1.9b, 5.15.5), con sus escuadrones. Solo quedan sin campamento los héroes aún sin Facción.
@@ -119,15 +125,15 @@ Título dinámico de PRESTIGIO (no cargo mecánico nuevo) otorgado al Rey de la 
 ---
 
 ## Cargos (nivel Facción)
-- **Rey:** autoridad sobre vasallaje, designación de Gobernadores, políticas superiores hacia los asentamientos de la Facción, y todas las funciones del Embajador. Cargo de Facción: lo asigna el anterior Rey, sin votación (Doc 2.2). **Fase 0: una Facción SIEMPRE tiene Rey** — quien la crea lo es, y al abandonarla el trono pasa al siguiente ciudadano (ver Doc 2.2).
+- **Rey:** autoridad sobre vasallaje, designación de Gobernadores y todas las funciones del Embajador. Cargo de Facción: lo asigna el anterior Rey, sin votación (Doc 2.2). **Fase 0: una Facción SIEMPRE tiene Rey** — quien la crea lo es, y al abandonarla el trono pasa al siguiente ciudadano (ver Doc 2.2).
 - **Embajador:** crea alianzas y declara guerras (la guerra también la declara cualquier héroe al atacar con confirmación, Doc 2.4.1). Designado por el Rey.
 
 ## Cargos (nivel asentamiento, uno de cada por asentamiento)
 - **Gobernador:** máxima autoridad del asentamiento, designa al resto de cargos locales. Canónicamente electo por ciudadanos; **en Fase 0 lo designa el Rey de la Facción** (ver Doc 2.2).
-- **Tesorero:** gestión económica (acuerdos de trueque + Mercado).
+- **Tesorero:** gestión económica (Mercado).
 - **General:** mando militar del asentamiento.
 - **Maestro de Obras:** gestiona prioridades de auto-construcción, bonus de tiempos de construcción.
-- **Maestro de Caravanas:** da, cambia y cancela los encargos de las caravanas de su plaza (el Tesorero y el Gobernador también pueden; sin políticas propias).
+- **Maestro de Caravanas:** da, cambia y cancela los encargos de las caravanas de su plaza (el Tesorero y el Gobernador también pueden).
 
 ## Población NPC: Pesants / Artesanos / Nobleza
 Las 3 clases de población NPC de un asentamiento (distintas de los Héroes).
@@ -151,7 +157,7 @@ Las dos condiciones de aparición de una tecnología: algo que ha pasado en todo
 El asentamiento de la Facción donde el Rey adopta tecnología y que paga su adopción; también es el centro de poder del mantenimiento por distancia (Doc 4.5). La designa el Rey en un asentamiento con Palacio (Doc 2.2); mientras no la designa, o si la pierde, es el asentamiento vivo más antiguo de la Facción. Una plaza **tomada** por los rebeldes no hace de capital mientras lo esté: la capital pasa a la siguiente plaza y vuelve al retomarla (Doc 2.2, 4.7.6).
 
 ## Orden público
-Medidor de cada plaza, de −100 a +100, que dice cuánto se deja gobernar: empieza en 30 y se acerca despacio a lo que suman y restan el hambre, las políticas, la guarnición, el mantenimiento, los saqueos, el Gobernador, el tesoro, la muralla, la capital, los Aedas, una conquista reciente, los incidentes y lo demás de Doc 4.7.2. Según su **tramo** (Prosperidad, Estabilidad, Normalidad, Tensión, Descontento, Insurgencia, Rebelión y Colapso) multiplica la producción de lo que no es comida y el crecimiento de población. Es información interior de la plaza (Doc 4.7).
+Medidor de cada plaza, de −100 a +100, que dice cuánto se deja gobernar: empieza en 30 y se acerca despacio a lo que suman y restan el hambre, las decisiones de la ciudad, la guarnición, el mantenimiento, los saqueos, el Gobernador, el tesoro, la muralla, la capital, los Aedas, una conquista reciente, los incidentes y lo demás de Doc 4.7.2. Según su **tramo** (Prosperidad, Estabilidad, Normalidad, Tensión, Descontento, Insurgencia, Rebelión y Colapso) multiplica la producción de lo que no es comida y el crecimiento de población. Es información interior de la plaza (Doc 4.7).
 
 ## Tramo (de orden público)
 Cada uno de los ocho escalones del orden público de una plaza, de Prosperidad (desde +80) a Colapso (−100 exacto), con su multiplicador de producción y de crecimiento (Doc 4.7.1).
@@ -187,7 +193,7 @@ Estado de una plaza cuyo levantamiento ganaron los rebeldes: sigue siendo de su 
 Recuperar una plaza tomada: un ejército de su Facción, a su puerta, vence a los rebeldes. La plaza vuelve a gobernarse con el orden en −40 y 48 horas de ayuda (Doc 4.7.6).
 
 ## Oro
-Recurso/medio de intercambio: metal precioso en bruto pesado (no moneda acuñada), origen en minas ubicadas en el mapa. Se usa para servicios/NPCs (sueldos, mercenarios, tecnología) y también como recurso más de trueque entre Facciones. Es un recurso del **almacén del asentamiento**: no confundir con las monedas propias del héroe (bronce/plata/oro, Doc 5.16.1), que no tienen relación con él.
+Recurso/medio de intercambio: metal precioso en bruto pesado (no moneda acuñada), origen en minas ubicadas en el mapa. Se usa para servicios/NPCs (sueldos, mercenarios, tecnología) y también como recurso más del comercio entre Facciones. Es un recurso del **almacén del asentamiento**: no confundir con las monedas propias del héroe (bronce/plata/oro, Doc 5.16.1), que no tienen relación con él.
 
 ## Nodo / Zona de Influencia
 Al fundar un asentamiento se genera automáticamente su zona de influencia (también llamada nodo, usado como sinónimo del área territorial del asentamiento — NO como los "nodos" de grid fijo de proyectos previos; aquí la posición es libre en el mapa continuo).

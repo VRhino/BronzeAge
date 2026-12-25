@@ -1,4 +1,5 @@
 use super::*;
+use crate::memoria::Sitio;
 use crate::estado::Dato;
 use crate::codec_economia::recurso_a_u8;
 use asentamiento::Recurso;
@@ -27,7 +28,7 @@ pub(super) fn exigir_positiva(n: Mil, texto: &str, version: u64) -> Result<(), R
 impl Nucleo {
     pub(super) fn ejecutar_a_mano(&mut self, t: Instante, p: &Peticion) -> Result<Vec<u64>, Respuesta> {
         match &p.comando {
-            Comando::Desechar { heroe, caravana, recurso, cantidad } => self.desechar(t, p, *heroe, *caravana, *recurso, *cantidad),
+            Comando::Desechar { heroe, caravana, recurso, cantidad } => self.desechar(p, *heroe, *caravana, *recurso, *cantidad),
             Comando::GuardarEnAlmacenPersonal { heroe, recurso, cantidad } => self.mover_almacen_personal(t, p, *heroe, *recurso, *cantidad, true),
             Comando::SacarDelAlmacenPersonal { heroe, recurso, cantidad } => self.mover_almacen_personal(t, p, *heroe, *recurso, *cantidad, false),
             Comando::CargarCaravana { ejercito, caravana, asentamiento, recurso, cantidad } => self.cargar_caravana(t, p, *ejercito, *caravana, *asentamiento, *recurso, *cantidad),
@@ -42,7 +43,7 @@ impl Nucleo {
         }
     }
 
-    fn desechar(&mut self, t: Instante, p: &Peticion, heroe: u64, caravana: Option<u64>, recurso: Recurso, cantidad: Option<Mil>) -> Result<Vec<u64>, Respuesta> {
+    fn desechar(&mut self, p: &Peticion, heroe: u64, caravana: Option<u64>, recurso: Recurso, cantidad: Option<Mil>) -> Result<Vec<u64>, Respuesta> {
         use comercio::caravana::EstadoCaravana;
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: &str| Respuesta::rechazo(c, m, v);
@@ -85,9 +86,7 @@ impl Nucleo {
         if let Some(c) = adjunta {
             self.tr.tocar(Clase::Ejercito, c);
         }
-        if let Some(k) = caravana {
-            self.repartir_si_vacia(k, t);
-        } else if clase == Clase::Ejercito {
+        if caravana.is_none() && clase == Clase::Ejercito {
             self.tr.tocar(Clase::Heroe, heroe);
         }
         Ok(vec![])
@@ -204,6 +203,7 @@ impl Nucleo {
                 }
             }
             if saca {
+                self.exigir_miembro(heroe)?;
                 if hn.faccion != Some(duena) {
                     return Err(rechazo(rechazos::ALMACEN_SOLO_CIUDADANOS, "solo los ciudadanos de su Facción sacan del almacén de la plaza".into()));
                 }
@@ -271,6 +271,11 @@ impl Nucleo {
         if let Some(c) = columna {
             self.tr.tocar(Clase::Ejercito, c);
         }
+        if saca {
+            self.sacar_para_encargos(t, heroe, plaza, recurso, movido);
+        } else {
+            self.entregar_a_encargos(t, heroe, Sitio::Plaza(plaza), recurso, movido);
+        }
         let codigo = if saca { "almacen.cargado_en_carro" } else { "almacen.dejado_del_carro" };
         self.emitir_propio(t, codigo, vec![plaza], vec![("plaza", plaza as i64), ("heroe", heroe as i64), ("recurso", recurso_a_u8(recurso) as i64), ("cantidad", movido)]);
         Ok(vec![])
@@ -328,6 +333,7 @@ impl Nucleo {
     #[allow(clippy::too_many_arguments)]
     pub(super) fn cargar_caravana(&mut self, t: Instante, p: &Peticion, ejercito: u64, caravana: u64, plaza: u64, recurso: Recurso, cantidad: Mil) -> Result<Vec<u64>, Respuesta> {
         let (i, pedido) = self.caravana_a_la_puerta(t, p, (ejercito, caravana, plaza), cantidad)?;
+        self.exigir_miembro_de_cuenta(p, self.estado.ejercitos[&ejercito].columna.faccion)?;
         let a = &self.estado.asentamientos[&plaza];
         let existencias = a.economia.almacen.cantidad(recurso);
         let libre_columna = self.capacidad_de_carga(ejercito).unwrap_or(0) - total(&self.estado.ejercitos[&ejercito].columna.carga);
@@ -337,6 +343,8 @@ impl Nucleo {
         let sacado = self.estado.asentamientos.get_mut(&plaza).expect("existe").economia.almacen.quitar(recurso, cargado);
         debug_assert_eq!(sacado, cargado);
         sumar(&mut self.estado.comercio.flota[i].contenido, recurso, cargado);
+        let lider = self.estado.ejercitos[&ejercito].columna.lider;
+        self.sacar_para_encargos(t, lider, plaza, recurso, cargado);
         self.tr.tocar(Clase::Asentamiento, plaza);
         self.tr.tocar(Clase::Caravana, caravana);
         self.evento_de_columna("ejercito.caravana_cargada", t, ejercito, vec![plaza], vec![("caravana", caravana as i64), ("plaza", plaza as i64), ("recurso", recurso_a_u8(recurso) as i64), ("cargado", cargado)]);
@@ -360,6 +368,12 @@ impl Nucleo {
         let guardado = almacen.agregar(recurso, descargado);
         debug_assert_eq!(guardado, descargado);
         quitar(&mut self.estado.comercio.flota[i].contenido, recurso, descargado);
+        let lider = self.estado.ejercitos[&ejercito].columna.lider;
+        if u64::from(self.estado.comercio.flota[i].origen) == plaza {
+            self.saldar_lo_sacado(t, lider, plaza, recurso, descargado);
+        } else {
+            self.entregar_a_encargos(t, lider, Sitio::Plaza(plaza), recurso, descargado);
+        }
         self.tr.tocar(Clase::Asentamiento, plaza);
         self.tr.tocar(Clase::Caravana, caravana);
         self.evento_de_columna("ejercito.caravana_descargada", t, ejercito, vec![plaza], vec![("caravana", caravana as i64), ("plaza", plaza as i64), ("recurso", recurso_a_u8(recurso) as i64), ("descargado", descargado)]);

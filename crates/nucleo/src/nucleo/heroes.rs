@@ -100,8 +100,8 @@ impl Nucleo {
 
     pub fn cupo_de_guarnicion(&self, plaza: u64) -> Option<i64> {
         let eco = &self.estado.asentamientos.get(&plaza)?.economia;
-        let extra = eco.politicas.suma(&self.estado.reglas.economia.datos.politicas, "cupoGuarnicionExtra");
-        Some(guarnicion::cupo(&self.estado.reglas.economia.militar, &eco.edificios, asentamiento::recintos::nivel_del_mejor_completo(&eco.recintos), extra))
+        let factor = eco.factor(&self.estado.reglas.economia.datos, "factorCupoGuarnicion");
+        Some(guarnicion::cupo(&self.estado.reglas.economia.militar, &eco.edificios, asentamiento::recintos::nivel_del_mejor_completo(&eco.recintos), factor))
     }
 
     // shortcut: recorre todos los héroes en cada paso de minuto de cada plaza, un índice de guarniciones por plaza cuando pasen de unos miles.
@@ -127,19 +127,24 @@ impl Nucleo {
         if !p.admin && (h.cuenta != p.actor || (h.del_motor() && !self.motor_manda)) {
             return Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "el héroe no es tuyo", v));
         }
-        if h.heroe.presencia.fuera && !aunque_este_fuera {
+        if h.heroe.presencia.fuera() && !aunque_este_fuera {
             return Err(Respuesta::rechazo(rechazos::HEROE_FUERA_DEL_MUNDO, "fuera del mundo solo se puede conectar", v));
         }
         Ok(())
     }
 
     pub(super) fn exigir_nombre_de_jugador(&self, nombre: &str, que: &str, largo: &'static str, control: &'static str) -> Result<(), Respuesta> {
-        let (v, limpio, maximo) = (self.estado.version, nombre.trim(), self.estado.reglas.economia.datos.largo_maximo_nombre);
+        let maximo = self.estado.reglas.economia.datos.largo_maximo_nombre;
+        self.exigir_texto_de_jugador(nombre, &format!("el nombre de {que}"), maximo, largo, control)
+    }
+
+    pub(super) fn exigir_texto_de_jugador(&self, texto: &str, que: &str, maximo: usize, largo: &'static str, control: &'static str) -> Result<(), Respuesta> {
+        let (v, limpio) = (self.estado.version, texto.trim());
         if limpio.chars().count() > maximo {
-            return Err(Respuesta::rechazo(largo, format!("el nombre de {que} tiene como mucho {maximo} caracteres"), v));
+            return Err(Respuesta::rechazo(largo, format!("{que} tiene como mucho {maximo} caracteres"), v));
         }
         if limpio.chars().any(char::is_control) {
-            return Err(Respuesta::rechazo(control, format!("el nombre de {que} no puede llevar caracteres de control"), v));
+            return Err(Respuesta::rechazo(control, format!("{que} no puede llevar caracteres de control"), v));
         }
         Ok(())
     }

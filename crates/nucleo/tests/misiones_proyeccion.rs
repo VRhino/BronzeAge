@@ -5,9 +5,7 @@ use base::UNIDAD;
 use militar::heroe::Controlador;
 use nucleo::misiones::Dueno;
 use nucleo::proyeccion::{interior, propios};
-use nucleo::recurrentes::Catalogo;
 use nucleo::{Ajustes, Arranque, Comando, Nucleo, Peticion, Reglas};
-use std::sync::Arc;
 
 macro_rules! con_mundo {
     () => {
@@ -21,24 +19,8 @@ macro_rules! con_mundo {
     };
 }
 
-const CATALOGO: &str = r#"{
-  "asentamiento": [
-    {"id":"P1","duracion":"dia","tipo":"grupal","condiciones":{"escuadrones":2},"participacion":21,"recompensas":[{"tipo":"recurso","recurso":"piedra","cantidad":4},{"tipo":"oro","cantidad":2}],"titulo":"t","texto":"t","explicacion":"e"},
-    {"id":"P2","duracion":"dia","tipo":"individual","limiteSemanal":1,"condiciones":{"escuadrones":1},"participacion":10,"recompensas":[{"tipo":"xp","cantidad":2},{"tipo":"tropa","tropa":"milicia_lanceros","cantidad":5}],"titulo":"t","texto":"t","explicacion":"e"}
-  ],
-  "faccion": [
-    {"id":"FG","duracion":"semana","tipo":"grupal","condiciones":{"escuadrones":2},"xp":7,"recompensas":[{"tipo":"recurso","recurso":"madera","cantidad":3}],"titulo":"t","texto":"t","explicacion":"e"}
-  ]
-}"#;
-
 fn nucleo(m: &real::M) -> Nucleo {
-    let mut reglas = Reglas::default();
-    reglas.economia.recurrentes = Arc::new(Catalogo::desde_texto(CATALOGO, &[], &reglas.economia.militar).unwrap());
-    Nucleo::nuevo(Arranque { reglas, ajustes: Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) })
-}
-
-fn oro(cantidad: i64) -> RecompensaMision {
-    RecompensaMision { tipo: "oro".into(), clave: String::new(), cantidad }
+    Nucleo::nuevo(Arranque { reglas: Reglas::default(), ajustes: Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) })
 }
 
 fn recurso(clave: &str, cantidad: i64) -> RecompensaMision {
@@ -72,22 +54,4 @@ fn la_plaza_y_la_faccion_llevan_su_fija_y_su_lista() {
     let f1 = faccion.misiones.iter().find(|v| v.id == "F1").expect("F1 está activa");
     assert_eq!((f1.participacion, f1.recompensa_experiencia), (0, 10 * UNIDAD));
     assert!(f1.recompensas.is_empty());
-}
-
-#[test]
-fn el_catalogo_del_tablon_lleva_la_fija_de_su_ambito_y_la_lista_con_la_tropa() {
-    let m = con_mundo!();
-    let mut n = nucleo(m);
-    let p = sitio_rico(&n, &m.0, 0, 1);
-    let a = real::fundar(&mut n, "ana", 1, p);
-    let catalogo = interior::asentamiento(&n, a).unwrap().tablon.expect("la plaza lleva su tablón").catalogo;
-    assert_eq!(catalogo.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["P1", "P2"]);
-    assert_eq!((catalogo[0].participacion, catalogo[0].experiencia), (21, 0));
-    assert_eq!(catalogo[0].recompensas, [recurso("piedra", 4 * UNIDAD), oro(2 * UNIDAD)]);
-    assert_eq!((catalogo[1].participacion, catalogo[1].experiencia), (10, 0));
-    assert_eq!(catalogo[1].recompensas, [RecompensaMision { tipo: "xp".into(), clave: String::new(), cantidad: 2 * UNIDAD }, RecompensaMision { tipo: "tropa".into(), clave: "milicia_lanceros".into(), cantidad: 5 }]);
-    let catalogo = propios::faccion(&n, 1).tablon.expect("la Facción lleva su tablón").catalogo;
-    assert_eq!(catalogo.len(), 1);
-    assert_eq!((catalogo[0].participacion, catalogo[0].experiencia), (0, 7 * UNIDAD));
-    assert_eq!(catalogo[0].recompensas, [recurso("madera", 3 * UNIDAD)]);
 }

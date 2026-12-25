@@ -1,8 +1,8 @@
 [package]
 name = "comercio"
-version = "0.25.0"
+version = "0.26.0"
 edition = "2021"
-description = "Economía y comercio (Doc 3, Mechanics/Comercio_Caravanas): precios, comisiones, trueques, mercado, flota y caravanas. Reglas puras en enteros, sin reloj propio"
+description = "Economía y comercio (Doc 3, Mechanics/Comercio_Caravanas): precios, comisiones, mercado, flota y caravanas. Reglas puras en enteros, sin reloj propio"
 
 [dependencies]
 base = { path = "../base" }

@@ -119,11 +119,6 @@ fn un_catalogo_al_que_falta_un_id_o_que_cambia_un_dueno_o_no_vale_se_rechaza() {
     let mut cambia = quita("heroe", "H13");
     cambia["asentamiento"].as_array_mut().unwrap().push(json!({ "id": "H13", "condiciones": { "pueblos": 1 }, "participacion": 1 }));
     rechaza(&mut x, &cambia, rechazos::MISION_UNICAS_CAMBIA_DE_DUENO);
-    let mut choca = v.clone();
-    choca["faccion"].as_array_mut().unwrap().push(json!({ "id": "FG1", "condiciones": { "escuadrones": 1 }, "xp": 1 }));
-    let recurrente = x.n.recurrentes().catalogo.misiones[0].id.clone();
-    choca["faccion"][12]["id"] = json!(recurrente);
-    rechaza(&mut x, &choca, rechazos::MISION_UNICAS_INVALIDAS);
     let mut sin_recompensa = v.clone();
     sin_recompensa["heroe"].as_array_mut().unwrap().push(json!({ "id": "HX", "condiciones": { "alijos": 1 } }));
     rechaza(&mut x, &sin_recompensa, rechazos::MISION_UNICAS_INVALIDAS);

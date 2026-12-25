@@ -68,6 +68,7 @@ fn con_ciudad<R>(re: &ReglasEconomia, urbe: &mut Urbe, f: impl FnOnce(&mut Exter
         valor_guarnicion: 0,
         campamentos: 0,
         cupo_para_recuperar: true,
+        batalla_abierta: false,
         importado_24h: &|_| 0,
     };
     f(&mut x)
@@ -203,7 +204,7 @@ fn los_puestos_del_mercado_nacen_gratis_y_activos_al_completarse_y_al_mejorar() 
     let puestos = |a: &Asentamiento| a.edificios.iter().filter(|e| e.tipo == Tipo::PuestoMercado).map(|e| (e.nivel_interno, e.estado)).collect::<Vec<_>>();
     assert!(puestos(&a).is_empty(), "todavía en obras: sin puestos");
     let ev = avanzar(&re, &mut a, &mut urbe, 0, 481);
-    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1 }), "se completó");
+    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1, arrasado: false }), "se completó");
     let nuevos: Vec<_> = ev.iter().filter(|e| matches!(e, Evento::EdificioGratuito { tipo: Tipo::PuestoMercado, .. })).collect();
     assert_eq!(nuevos.len(), 5, "cinco puestos de nivel 1 (1·1·2·2·3): {ev:?}");
     let formas: Vec<u8> = puestos(&a).into_iter().map(|(forma, estado)| {
@@ -243,7 +244,7 @@ fn reparar_un_mercado_danado_no_levanta_otra_vez_sus_puestos() {
     let e = a.edificios.iter_mut().find(|e| e.id == mercado).unwrap();
     (e.estado, e.completa_en, e.danado) = (EstadoEdificio::EnConstruccion, Some(600 * MIN), true);
     let ev = avanzar(&re, &mut a, &mut urbe, 481, 601);
-    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1 }), "se reparó");
+    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1, arrasado: false }), "se reparó");
     assert_eq!(puestos(&a), 5, "los mismos puestos: {ev:?}");
     assert!(!a.edificio(mercado).unwrap().danado);
 }
@@ -267,7 +268,7 @@ fn un_puesto_sin_sitio_se_salta_en_silencio() {
     urbe.set_recintos(vec![Recinto { muros, puertas: vec![], completo: false, ..Default::default() }]);
     let antes = a.siguiente_edificio;
     let ev = avanzar(&re, &mut a, &mut urbe, 0, 481);
-    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1 }));
+    assert!(ev.contains(&Evento::EdificioCompletado { id: mercado, tipo: Tipo::Mercado, nivel: 1, arrasado: false }));
     assert_eq!(a.edificios.iter().filter(|e| e.tipo == Tipo::PuestoMercado).count(), 0);
     assert_eq!(a.siguiente_edificio, antes, "un puesto sin sitio no gasta ids");
 }
@@ -403,7 +404,7 @@ fn la_ciudad_se_guarda_en_la_foto_con_su_version_de_geometria_y_se_rechaza_otra(
         urbe.tomar(&s.reglas.economia.urbanismo, 8 + k, Tipo::Vivienda, &urbano(1), &mut ids).unwrap();
     }
     let anillo = vec![CeldaMuro { celda: Celda::new(40, 40), clase: ClaseCelda::Muro }, CeldaMuro { celda: Celda::new(41, 40), clase: ClaseCelda::Muro }, CeldaMuro { celda: Celda::new(42, 40), clase: ClaseCelda::Puerta }];
-    economia.recintos.push(asentamiento::recintos::Recinto { id: 1, nivel: 1, celdas: anillo, red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(42, 40), camino: false }], tras_pieza: 3, avance: 2, mejora: Some(asentamiento::recintos::Mejora { nivel: 2, avance: 0 }), siguiente_celda_en: Some(77), comprometido_en: 5, completado_en: Some(9) });
+    economia.recintos.push(asentamiento::recintos::Recinto { id: 1, nivel: 1, celdas: anillo, red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(42, 40), camino: false }], tras_pieza: 3, avance: 2, mejora: Some(asentamiento::recintos::Mejora { nivel: 2, avance: 0 }), siguiente_celda_en: Some(77), comprometido_en: 5, completado_en: Some(9), arrasado: false });
     urbe.set_recintos(asentamiento::recintos::proyeccion(&economia.recintos));
     assert_eq!(urbe.ciudad().recintos(), &[Recinto { muros: vec![Celda::new(40, 40), Celda::new(41, 40)], puertas: vec![Celda::new(42, 40)], red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(42, 40), camino: false }], tras_pieza: 3, completo: true }]);
     s.asentamientos.insert(1, nucleo::Asentamiento { id: 1, faccion: 1, posicion: Punto::new(1000, 2000), fundado_en: 0, radio: 6_000, parcelas: Default::default(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: String::new(), capital_de: None, de_la_faccion_desde: 0, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores: Vec::new(), forja: nucleo::Forja::de_partida(&s.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });

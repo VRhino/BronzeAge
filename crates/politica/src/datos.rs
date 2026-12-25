@@ -35,7 +35,7 @@ pub struct XpPorHecho {
     pub conquista: Mil,
     pub ascenso_por_nivel: Mil,
     pub fundacion: Mil,
-    pub trueque_cumplido: Mil,
+    pub primer_trato_del_dia: Mil,
     pub bandidos: Mil,
 }
 
@@ -80,8 +80,14 @@ impl ReglasPrestigio {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reglas {
     pub cooldown_ingreso: Instante,
+    pub texto_jugador_maximo: usize,
     pub cooldown_residencia: Instante,
     pub cooldown_capital: Instante,
+    pub relevo_cargos: Instante,
+    pub relevo_rey: Instante,
+    pub abandono: Instante,
+    pub abandono_aviso: Instante,
+    pub abandono_paso: Instante,
     pub puerta_por_defecto: Grupos,
     pub caducidad_relacion: Instante,
     pub caducidad_anexion: Instante,
@@ -108,8 +114,14 @@ impl Reglas {
             .collect::<Vec<_>>();
         Self {
             cooldown_ingreso: horas(&ciudadania, "cooldownIngresoFaccionHoras"),
+            texto_jugador_maximo: usize::try_from(ciudadania["textoJugadorMaximo"].as_u64().expect("textoJugadorMaximo")).expect("cabe"),
             cooldown_residencia: horas(&ciudadania, "cooldownCambioResidenciaMinutos") / 60,
             cooldown_capital: dias(&bloque("CAPITAL"), "cooldownDias"),
+            relevo_cargos: horas(&ciudadania, "relevoCargosHoras"),
+            relevo_rey: horas(&ciudadania, "relevoReyHoras"),
+            abandono: horas(&ciudadania, "abandonoHoras"),
+            abandono_aviso: horas(&ciudadania, "abandonoAvisoHoras"),
+            abandono_paso: horas(&ciudadania, "abandonoPasoHoras"),
             puerta_por_defecto: Grupos::de(puerta),
             caducidad_relacion: dias(&bloque("RELACION_PROPUESTA"), "caducidadDias"),
             caducidad_anexion: dias(&bloque("ANEXION"), "caducidadDias"),
@@ -125,7 +137,7 @@ impl Reglas {
                     conquista: xp("conquista"),
                     ascenso_por_nivel: xp("ascensoPorNivel"),
                     fundacion: xp("fundacion"),
-                    trueque_cumplido: xp("truequeCumplido"),
+                    primer_trato_del_dia: xp("primerTratoDelDia"),
                     bandidos: xp("bandidos"),
                 },
                 nivel_sin_xp_bandidos: num(&nivel, "nivelSinXpBandidos") as u32,
@@ -183,7 +195,7 @@ mod pruebas {
         assert_eq!(n.nivel_maximo, 10);
         assert_eq!(n.umbrales, [100, 180, 300, 480, 760, 1200, 1900, 3000, 4800].map(|x| x * 1000));
         assert_eq!(
-            (n.xp.combate, n.xp.edificio_completado, n.xp.conquista, n.xp.ascenso_por_nivel, n.xp.fundacion, n.xp.trueque_cumplido, n.xp.bandidos),
+            (n.xp.combate, n.xp.edificio_completado, n.xp.conquista, n.xp.ascenso_por_nivel, n.xp.fundacion, n.xp.primer_trato_del_dia, n.xp.bandidos),
             (2_500, 1_000, 10_000, 30_000, 20_000, 2_000, 1_000)
         );
         assert_eq!((n.nivel_sin_xp_bandidos, n.ratio_combate_digno), (5, 500_000));

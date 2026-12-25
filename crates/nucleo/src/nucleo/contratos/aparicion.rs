@@ -94,7 +94,17 @@ impl Nucleo {
         m.nombres.remove(&heroe);
         m.aspectos.remove(&heroe);
         self.estado.misiones.duenos.remove(&Dueno::Heroe(heroe));
-        self.estado.participacion.retain(|_, p| p.remove(&heroe).is_none() || !p.is_empty());
+        let a = &mut self.estado.actividad;
+        for tabla in [&mut self.estado.participacion, &mut a.semana] {
+            tabla.retain(|_, p| p.remove(&heroe).is_none() || !p.is_empty());
+        }
+        a.destacados.retain(|_, tres| {
+            tres.retain(|x| x.0 != heroe);
+            !tres.is_empty()
+        });
+        a.origenes.remove(&heroe);
+        a.guardias.remove(&heroe);
+        a.sin_heroe.remove(&heroe);
         self.estado.combate.destruidos.remove(&heroe);
         self.estado.generaciones.subir(heroe);
         self.estado.generaciones.subir(entidad_contrato(heroe));

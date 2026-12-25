@@ -88,7 +88,7 @@ El motor común es `resolverCombate` (§4), salvo caravana y campamento, que com
 Un comando, un objetivo: `ejercito` · `caravana` · `campamento` (de bandidos) · `cerco` (la salida contra un campamento de cerco, [`Cerco.md`](Cerco.md) §3.7) · `pueblo` · `avanzada`. Contra un `asentamiento` se rechaza con `cerco.hace_falta`. **Los choques nacen de un encuentro exacto** (dos planes que se acercan a ≤ `radioEncuentro`, [`Reloj_Y_Eventos.md`](Reloj_Y_Eventos.md) §2): el servidor ofrece atacar en ese instante y el jugador decide; llegar nunca ataca.
 
 1. El héroe debe estar **sano** (`exigirSano`) y en una columna.
-2. **Toda agresión entre Facciones exige guerra o la declara** (Doc 2.4.1). Si no hay guerra con el dueño del objetivo, `atacar` sin `declaraGuerra: true` se rechaza con un `detalleError` que enumera las consecuencias (contra quién queda la Facción en guerra y quién entra por arrastre); con la confirmación, **declara la guerra** (cualquier héroe puede) y ataca. Los bandidos y los campamentos no la requieren.
+2. **Toda agresión contra lo que es de una ciudad o de la Facción exige guerra o la declara** (Doc 2.4.1). La excepción (implementada en Rust, 2026-12-24, rediseño del 23-12): una columna o un ejército **sin caravanas adjuntas ni de Fundación** de una Facción neutral se ataca sin guerra, por −2 de reputación ([`Diplomacia_Facciones.md`](Diplomacia_Facciones.md) §5.4). Si no hay guerra con el dueño del objetivo, `atacar` sin `declaraGuerra: true` se rechaza con un `detalleError` que enumera las consecuencias (contra quién queda la Facción en guerra y quién entra por arrastre); con la confirmación, **declara la guerra** (cualquier Miembro o más; un Recluta, `combate.recluta`) y ataca. Los bandidos y los campamentos no la requieren.
 3. **Protección de campamento de mercenarios** (`radioProteccion` = 10): nadie inicia un combate a menos de ese radio de un campamento, ni desde allí ni contra lo que esté allí.
 4. Si hay servidores de batalla (`ctx.batallasEnUnity`) → se abre batalla de Unity y termina aquí (en el TypeScript, solo con un humano en alguno de los bandos; en Rust, siempre, desde la cuarta ronda).
 5. Si no, se resuelve según el objetivo (§4–§7), y el comando aplica las consecuencias.
@@ -158,8 +158,9 @@ bajasPerdedor = 0,30 + 0,40 · (1 − ratio)
 
 > **Implementado en Rust (2026-11-12, entradas 73 y 74).** La experiencia de combate pasa por **un solo punto de entrada** para la escuadra (`Nucleo::experiencia_de_escuadra`) y otro para el héroe (`Nucleo::experiencia_de_heroe`), en `crates/nucleo/src/nucleo/progresion.rs`:
 >
-> - **Con números**: `combate` anota en cada `Baja` la experiencia base (`experienciaGanadaPorVictoria` 1, `experienciaGanadaPorDerrota` 0,5) y el núcleo se la da a cada escuadra que combatió; **cada héroe sano que combatió con ellas gana lo mismo, una vez por combate** (no una por escuadra). Vale en el encuentro entre columnas (§5), el asedio (§6; no en las ramas sin combate), el asalto a una caravana y a la Caravana de Fundación (§7.1; la escolta cedida gana, sus héroes no, porque no están), el campamento de bandidos (§7.2, gana si lo destruye), la emboscada y el acoso de los bandidos, el saqueo de un pueblo (§7.3) y el ataque a una avanzada (§7.4).
-> - **En una batalla de Unity** ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §9): `experienciaUnityPorVictoria` (4) o `experienciaUnityPorDerrota` (2) según gane su bando, a cada escuadra que entró y desplegó al menos un soldado (las de los héroes que participaron y las guarniciones y escoltas del ticket) y a cada héroe que participó. El motor **no lee** la experiencia de Unity (D7: `xp_ganada` sale del contrato). Una escuadra sin ningún desplegado no gana nada y un héroe que no participó no sale herido (2026-12-21). Una salida anticipada no da nada.
+> - **Con números**: `combate` anota en cada `Baja` la experiencia base (`experienciaGanadaPorVictoria` 1, `experienciaGanadaPorDerrota` 0,5) y el núcleo se la da a cada escuadra que combatió; **cada héroe sano que combatió con ellas gana la suya, por rival (abajo), una vez por combate** (no una por escuadra). Vale en el encuentro entre columnas (§5), el asedio (§6; no en las ramas sin combate), el asalto a una caravana y a la Caravana de Fundación (§7.1; la escolta cedida gana, sus héroes no, porque no están), el campamento de bandidos (§7.2, gana si lo destruye), la emboscada y el acoso de los bandidos, el saqueo de un pueblo (§7.3) y el ataque a una avanzada (§7.4).
+> - **En una batalla de Unity** ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §9): `experienciaUnityPorVictoria` (4) o `experienciaUnityPorDerrota` (2) según gane su bando, a cada escuadra que entró y desplegó al menos un soldado (las de los héroes que participaron y las guarniciones y escoltas del ticket); cada héroe que participó gana la suya, por rival (abajo). El motor **no lee** la experiencia de Unity (D7: `xp_ganada` sale del contrato). Una escuadra sin ningún desplegado no gana nada y un héroe que no participó no sale herido (2026-12-21). Una salida anticipada no da nada.
+> - **La del héroe va por rival** (implementado en Rust, 2026-12-24, rediseño del 23-12): al ganar, contra bandidos según el nivel del campamento (`experienciaHeroeBandidos`: 3, 4, 6, 9, 12), contra jugadores `experienciaHeroeJugadores` (12) y contra rebeldes `experienciaHeroeRebeldes` (4); al perder, `experienciaHeroeDerrota` (1). Con números es la cuarta parte (`experienciaHeroeParteConNumeros`). Encima van el bono de grupo y la Medalla del héroe, que la multiplica mientras corre (`medallaMinutos`, 120; [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md)). Hecho `heroe.experiencia_de_batalla`. Prueba `la_experiencia_del_heroe_va_por_rival_y_con_numeros_es_la_cuarta_parte`.
 > - **Ejército permanente** (`bonusExperiencia`): las escuadras de los héroes de una Facción que tiene la tecnología ganan un 10 % más. El héroe, no.
 > - **Grupo** (2026-12-16; [`Grupos_Y_Chat.md`](Grupos_Y_Chat.md) §4.2): `GRUPO.bonoExperiencia` (+10 %, **fijo** a quien está en un grupo, sean cuantos sean y peleen juntos o no), al héroe **y** a sus escuadras. Lo suma `Nucleo::con_bono_de_grupo`, que llaman `aplicar_resultado` (Unity) y `experiencia_de_bando` (con números: también contra rebeldes, levantamiento y bandidos) **antes** de pasar por el punto de entrada de la experiencia. Cuenta el grupo **del momento de aplicar el resultado**. **Va antes del bono de Ejército permanente y los dos se multiplican.** La escolta cedida y la guarnición sin héroe no reciben bono.
 > - **`escuadras.veteranas`**: +1 al logro cada vez que una escuadra cruza el nivel 5.
@@ -169,7 +170,7 @@ bajasPerdedor = 0,30 + 0,40 · (1 − ratio)
 
 ## 5. Encuentro entre columnas (`atacarColumna` / `encuentroEntreEjercitos`)
 
-Validaciones (`validarAtaqueAColumna`, compartidas con la apertura de batalla Unity): no la propia columna; **no a los tuyos ni a un aliado** (Q2, 2026-10-24: con `declaraGuerra`, atacar a un aliado es la traición de Diplomacia §5.4; hoy Rust rechaza con `combate.aliada` hasta 5D); **misma clase** (personal contra personal, ejército contra ejército); atacante a ≤ `LOGISTICA.radioEncuentro` (**1** desde el 2026-10-31, antes 3; 15 en el bloque TypeScript) con héroe sano; el defensor con algún héroe sano.
+Validaciones (`validarAtaqueAColumna`, compartidas con la apertura de batalla Unity): no la propia columna; **no a los tuyos** y, a un aliado, solo con `declaraGuerra` (Q2, 2026-10-24: es la traición de Diplomacia §5.4); **misma clase** (personal contra personal, ejército contra ejército); atacante a ≤ `LOGISTICA.radioEncuentro` (**1** desde el 2026-10-31, antes 3; 15 en el bloque TypeScript) con héroe sano; el defensor con algún héroe sano.
 
 1. Cada bando pasa por `enBatalla`. El atacante es el «atacante» del motor y el otro el «defensor»; **sin muralla** (multiplicador 1) y, por tanto, el defensor en campo abierto conserva la cohesión y la ventaja de 1,05 (el motor no distingue).
 2. **Gana quien dice la resolución por poder** (§4), igual que en un asedio (decisión del autor, 2026-10-10; antes el atacante solo ganaba si dejaba al defensor sin un soldado en pie y casi siempre perdía). Las bajas del 30–70 % al bando que pierde ya vienen aplicadas por `resolverCombate`. `encuentroEntreEjercitos` devuelve `ganador: 'a' | 'b'` (a = atacante).
@@ -190,7 +191,7 @@ Validaciones (`validarAtaqueAColumna`, compartidas con la apertura de batalla Un
 - **Batalla:** `BATALLA.capacidad.asedio` héroes por bando. Dura `CERCO.duracionSinMurallaMinutos` sin recinto en pie y `CERCO.duracionConMurallaMinutos` con él.
 - **Fases:** una sola. Una ciudad de nivel 5 tiene dos, Murallas e Interior, en dos días y a la misma hora. La segunda solo se juega si el atacante gana la primera.
 - **Quién:** atacan los de dentro del campamento; defienden la guarnición y quien esté dentro de la ciudad (§3.2). Fuera quien cambió de Facción después de plantarse el cerco.
-- **Fin:** si gana el atacante, elige entre quedársela, saquearla o, si es la capital, hacer vasalla a la Facción. Ganar ya no conquista por sí solo. Si pierde o no se presenta, pierde el campamento ([`Cerco.md`](Cerco.md) §3.8).
+- **Fin:** si gana el atacante, elige entre quedársela, arrasarla o, si es la capital, hacer vasalla a la Facción. Ganar ya no conquista por sí solo. Si pierde o no se presenta, pierde el campamento ([`Cerco.md`](Cerco.md) §3.8).
 
 Con números (`Nucleo::resolver_asalto_con_numeros`), a la hora atacan todos los héroes de dentro del campamento, sin unirse:
 
@@ -261,7 +262,7 @@ Pura y determinista (no usa RNG). A una ciudad se llega aquí al elegir quedárs
 - **Edificios**: de los `activo`, ordenados por id, exentos el Centro Urbano y la **primera Granja y la primera Leñera** activas, los primeros `ceil(fraccionEdificiosDanados × n)` pasan a `en_cola` marcados `danado` (se reconstruyen por `fraccionCosteReconstruccion`). Un Almacén o Granero dañado deja de aportar capacidad y lo guardado que ya no cabe se pierde. **Un Molino dañado pierde su buey** (tanda 69, [`Economia_Construccion.md`](Economia_Construccion.md) §5.3; `aplicar_conquista`): el nuevo dueño tendrá que comprarlo otra vez.
 - **Recintos**: cada recinto completo y sin mejora en curso pierde `floor(fraccionDanoMuralla × celdas)` de `avance` (mínimo −1): no cae, deja de dar el multiplicador pleno, el cupo de guarnición y el requisito del nivel 4 hasta repararse solo por la obra normal, a costa del nuevo dueño; no se puede abandonar ([`Murallas.md`](Murallas.md) §9.6). El predicado «muralla completa» de los contadores de logros (`asentamiento::recintos::muralla_completa`: algún recinto con integridad ≥ 1) se calcula antes del daño; el hecho `asentamiento.conquistada` lleva `murallaCompleta` y `murallaDanada`. El daño es el mismo por los números y por el resultado de Unity (los dos pasan por `conquistar_plaza`), y la reparación empieza en ese instante (la primera celda sale en él, si hay con qué).
 - **La obra de ascenso en curso se pierde** sin devolución.
-- **Las decisiones del gobierno derrotado caen**: políticas activas, reserva manual del Tesorero, pausa de auto-construcción y recetas paradas. **La forja de su Armería** vuelve a la de partida (cerrada a aliados, neutrales y enemigos, con el recargo de partida, `OBJETOS.forja.recargoInicialPct`; 2026-11-12, `conquistar_plaza`, [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §4.6); **su fondo de monedas pasa con la plaza** al conquistador ([`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §5.1).
+- **Caen las órdenes del gobierno derrotado**: reserva manual del Tesorero, pausa de auto-construcción, recetas y consumo parados y la política alimentaria (vuelve a normal). **Las decisiones de la ciudad se conservan** (prueba `cae_el_ascenso_las_decisiones_de_la_ciudad_siguen_y_empieza_la_ocupacion`). **La forja de su Armería** vuelve a la de partida (cerrada a aliados, neutrales y enemigos, con el recargo de partida, `OBJETOS.forja.recargoInicialPct`; 2026-11-12, `conquistar_plaza`, [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §4.6); **su fondo de monedas pasa con la plaza** al conquistador ([`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §5.1).
 - `medidorMantenimiento = 100`; `protegidaHasta = ahora + proteccionMinutos` (inmune a otro asedio un día; **la misma protección nace con toda plaza fundada**, `protegida_hasta = fundado_en + proteccionMinutos`, sin ventana de ocupación: Doc 1.2, [`Fundacion_Y_Refundacion.md`](Fundacion_Y_Refundacion.md) §5); `ocupacionHasta = ahora + duracionMinutos` (recaudación y crecimiento al `factorRecaudacion` / `factorCrecimiento`, mantenimiento congelado).
 - **Queda sin guarnición**: nadie la guarnece por haberla ganado; si los conquistadores quieren defenderla, tienen que pasar a residir en ella.
 - **El orden público de la plaza** ([`Orden_Publico.md`](Orden_Publico.md) §4): el efectivo queda entre `conquista.minimo` y `conquista.maximo` y lleva el factor `conquista` 24 h (`limitar_orden_por_conquista`). Se **dispersan sus campamentos de descontento**, sin botín (los fundacionales y los exteriores se quedan; los que estén en una batalla o reservados por un saqueo, también) y sus plazos empiezan de nuevo (`descontento_tras_conquista`); se **liberan todas sus resistencias y ocupaciones** (`orden.liberada`, causa 1; `incidentes_tras_conquista`); y se cancela su **levantamiento convocado** (`orden.levantamiento_cancelado`, causa 2; `levantamiento_tras_conquista`).
@@ -272,9 +273,9 @@ Pura y determinista (no usa RNG). A una ciudad se llega aquí al elegir quedárs
 
 Antes de dañar los edificios (un Tesoro dañado ya no protege), la conquista **y la sola bandera del Tesoro** se llevan oro de la plaza (`combate::conquista::saquear_oro`, `Nucleo::saquear_oro`):
 
-- **Solo contra una plaza de otra Facción** (el atacante tiene Facción y no es la de la plaza); atacar a una Facción neutral le declara la guerra, como siempre.
+- **Solo contra una plaza de otra Facción** (el atacante tiene Facción y no es la de la plaza); atacar la plaza de una Facción neutral le declara la guerra, como siempre.
 - **Cuánto**: `OCUPACION.fraccionSaqueoOro` (30 %) del **oro robable** de la plaza (`Asentamiento::oro_robable`: su oro menos lo que protege su Tesoro activo, `oro_protegido`: 2.000, 12.000 o 45.000 según el nivel; sin Tesoro, o con el Tesoro en obra, en cola o dañado, nada está protegido), en unidades enteras hacia abajo.
-- **Cuándo**: el atacante gana el asalto y elige quedársela o saquearla, **o** el resultado de Unity trae el objetivo `tesoro` capturado por el atacante (la **bandera del Tesoro**: `BattleResult.objetivos` con `objetivoId` `tesoro` y el atacante como `capturadoPor`; `Resultado::bandera_del_tesoro`, `Batalla_Unity_Ciclo.md` §9). Un asalto perdido sin esa bandera no se lleva nada. Por los números (sin Unity) solo hay saqueo al elegir, porque no hay bandera.
+- **Cuándo**: el atacante gana el asalto y elige quedársela o arrasarla, **o** el resultado de Unity trae el objetivo `tesoro` capturado por el atacante (la **bandera del Tesoro**: `BattleResult.objetivos` con `objetivoId` `tesoro` y el atacante como `capturadoPor`; `Resultado::bandera_del_tesoro`, `Batalla_Unity_Ciclo.md` §9). Un asalto perdido sin esa bandera no se lleva nada. Por los números (sin Unity) solo hay saqueo al elegir, porque no hay bandera.
 - **A quién**: a partes iguales entre los héroes atacantes que residen en una plaza (al elegir, los de las columnas vencedoras; con la bandera, solo los que **participaron**, `participo`), y **directo**, sin carros: entra en el almacén de la plaza de residencia de cada uno, hasta donde quepa. Quien no reside en una plaza no cuenta en el reparto (decisión del autor del 2026-12-16; prueba `el_atacante_sin_plaza_de_residencia_no_cuenta_en_el_reparto_del_oro`, `crates/nucleo/tests/batallas.rs`). Lo que no cabe y el resto de la división se **pierden**, y todo si ninguno reside en una plaza. Los demás materiales siguen yendo en carros (el medio carro del defensor derrotado, de siempre).
 - **Descanso del Tesoro** (`OCUPACION.tesoroSinSaqueoMinutos`, 24 h): tras un saqueo que se llevó algo de oro, con o sin Tesoro, la plaza no se vuelve a saquear de oro hasta pasadas 24 h (`Asentamiento.tesoro_sin_saqueo_hasta_ms`, 91; ausente si ya se puede). La plaza sigue siendo atacable; solo el oro descansa. Un saqueo que no se llevó nada (todo el oro era protegido) no deja descanso.
 
@@ -299,7 +300,7 @@ Nadie se queda dentro de una plaza enemiga:
 
 > **Implementado en Rust (2026-10-22, entrar con todo, cuarta ronda).** Foto `BAN18` (sin estado nuevo). `conquistar_plaza` (`conquistas.rs`) **reinicia el acceso de la plaza al de por defecto** (`Acceso::default()`: aliados y neutrales sí, enemigos no, respecto al dueño nuevo) antes de evaluar la salida de sus pueblos y avanzadas, que lo heredan: salen al mapa quienes ya no podrían entrar con ese acceso (los enemigos del conquistador; lo que el dueño viejo había cerrado a los neutrales ya no cuenta). El nuevo dueño lo cambia luego con `FijarAcceso` (cerrar la puerta expulsa). Cierra la `// DUDA` de la tercera ronda («el acceso de la plaza no se reinicia al conquistarla»). Con servidores de batalla la conquista llega siempre por el resultado de Unity (también bot contra bot, [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §2); sin ellos, por números.
 ## 10. Derrota de Facción (`registrarDerrota`)
-Si tras caer la plaza la Facción perdedora **no conserva ningún asentamiento**, queda anotada `derrotadaPor = ganadora` (o `null` si la última colapsó sin que nadie la derrotara). **En Rust desde 5C (2026-10-24):** `politica::faccion::Derrota::{Por, Colapso}` en la conquista (por números o por Unity: `conquistar_plaza`) y en la ruina; se borra al fundar; la conquista da además `NIVEL_FACCION.xp.conquista` al conquistador. Qué hace después con sus héroes lo decide quien los gobierna.
+Si tras caer la plaza la Facción perdedora **no conserva ningún asentamiento**, queda anotada `derrotadaPor = ganadora` (o `null` si la última colapsó sin que nadie la derrotara). También la anota arrasar la última plaza de nivel 1 ([`Cerco.md`](Cerco.md) §3.8). **En Rust desde 5C (2026-10-24):** `politica::faccion::Derrota::{Por, Colapso}` en la conquista (por números o por Unity: `conquistar_plaza`) y en la ruina; se borra al fundar; la conquista da además `NIVEL_FACCION.xp.conquista` al conquistador. Qué hace después con sus héroes lo decide quien los gobierna.
 
 ## 11. Heridos
 
@@ -331,6 +332,17 @@ Si tras caer la plaza la Facción perdedora **no conserva ningún asentamiento**
   "experienciaGanadaPorDerrota": 0.5,
   "experienciaUnityPorVictoria": 4,
   "experienciaUnityPorDerrota": 2,
+  "experienciaHeroeBandidos": [
+    3,
+    4,
+    6,
+    9,
+    12
+  ],
+  "experienciaHeroeJugadores": 12,
+  "experienciaHeroeRebeldes": 4,
+  "experienciaHeroeDerrota": 1,
+  "experienciaHeroeParteConNumeros": 4,
   "nivelesHabilidadEscuadra": [
     4,
     7,
@@ -363,7 +375,8 @@ Los bloques de este documento son los vigentes (2026-10-19). `radioEncuentro` (2
   "ventajaAguante": 1.25,
   "fraccionCargaPerdidaAguante": 0.7,
   "fraccionCarrosPerdidos": 0.5,
-  "fraccionProtegidaPueblo": 0.5
+  "fraccionProtegidaPueblo": 0.5,
+  "saqueoSinSujetarMinutos": 720
 }
 ```
 <!-- /parametros -->
@@ -406,7 +419,8 @@ Los bloques de este documento son los vigentes (2026-10-19). `radioEncuentro` (2
 {
   "monedasIniciales": 1500,
   "topeAtributo": 100,
-  "heridoMinutos": 2
+  "heridoMinutos": 2,
+  "medallaMinutos": 120
 }
 ```
 <!-- /parametros -->

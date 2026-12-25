@@ -1,8 +1,7 @@
 use crate::datos::{DefAnimal, DefCarro, ReglasFlota};
 use crate::encargo::{Encargo, Fase, Punta};
 use crate::precio::TablaPrecios;
-use crate::reparto::Candidata;
-use crate::tipos::{total, AcuerdoId, AsentamientoId, CaravanaId, Carga, EscuadraId, HeroeId, Lado};
+use crate::tipos::{total, AsentamientoId, CaravanaId, Carga, EscuadraId, HeroeId};
 use crate::viaje::{instante_de_progreso, invertir_plan, invertir_ruta, progreso_en, CobroPeaje, Escala, Peaje};
 use asentamiento::datos::{por, UNO};
 use asentamiento::{Almacen, Recurso};
@@ -90,7 +89,7 @@ pub enum ErrorCaravana {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Llegada {
-    Entrega { destino: AsentamientoId, contenido: Carga, origen_acuerdo: Option<(AcuerdoId, Lado)> },
+    Entrega { destino: AsentamientoId, contenido: Carga },
     Casa { contenido: Carga, escolta: Vec<Escuadra> },
     Parada { punta: Punta },
     Acarreo { destino: AsentamientoId, contenido: Carga },
@@ -119,11 +118,9 @@ pub struct Caravana {
     pub plan: Option<Plan>,
     pub peajes: Vec<Peaje>,
     pub escalas: Vec<Escala>,
-    pub origen_acuerdo: Option<(AcuerdoId, Lado)>,
     pub prepara_hasta: Option<Instante>,
     pub escolta: Vec<Escuadra>,
     pub escolta_mercenarios: Vec<HeroeId>,
-    pub reservada_manual: bool,
     pub en_creacion: bool,
     pub anfitriona: Option<AsentamientoId>,
     pub antes_de_batalla: Option<EstadoCaravana>,
@@ -246,11 +243,9 @@ impl Caravana {
             plan: None,
             peajes: Vec::new(),
             escalas: Vec::new(),
-            origen_acuerdo: None,
             prepara_hasta: None,
             escolta: Vec::new(),
             escolta_mercenarios: Vec::new(),
-            reservada_manual: false,
             en_creacion: false,
             anfitriona: None,
             antes_de_batalla: None,
@@ -315,12 +310,6 @@ impl Caravana {
 
     pub fn carga_total(&self) -> Mil {
         total(&self.contenido)
-    }
-
-    pub fn candidata_de_reparto(&self, r: &ReglasFlota, origen: AsentamientoId, factor_capacidad: i64) -> Option<Candidata> {
-        let capacidad = self.capacidad_efectiva(r, factor_capacidad);
-        (self.tipo == TipoCaravana::Comercial && self.estado == EstadoCaravana::Disponible && self.contenido.is_empty() && !self.reservada_manual && self.origen == origen && capacidad > 0)
-            .then_some(Candidata { caravana: self.id, capacidad })
     }
 
     fn exigir_disponible_comercial(&self) -> Result<(), ErrorCaravana> {
@@ -419,10 +408,6 @@ impl Caravana {
         Ok(())
     }
 
-    pub fn reservar(&mut self, reservada: bool) {
-        self.reservada_manual = reservada;
-    }
-
     pub fn asignar_escolta(&mut self, nuevas: Vec<Escuadra>, cupo: i64) -> Result<(), ErrorCaravana> {
         self.exigir_disponible_escoltable()?;
         if nuevas.is_empty() || nuevas.iter().enumerate().any(|(i, e)| nuevas[..i].iter().any(|x| x.id == e.id) || self.escolta.iter().any(|x| x.id == e.id)) {
@@ -490,7 +475,6 @@ impl Caravana {
             }
         }
         self.destino = Some(p.destino);
-        self.origen_acuerdo = None;
         self.posicion = ruta.first().copied().unwrap_or(self.posicion);
         self.ruta = ruta;
         self.peajes = p.peajes;
@@ -534,6 +518,7 @@ impl Caravana {
         let de_donde = e.plaza_fuera();
         (e.punta, e.tramo) = (punta, if punta == Punta::Origen { 0 } else { tramo });
         e.fase = Fase::Descarga;
+        e.trocado = Carga::new();
         (e.fin_paso, e.inicio_paso) = (None, None);
         self.destino = Some(if punta == Punta::Origen { de_donde } else { e.plaza_fuera() });
         self.posicion = ruta.first().copied().unwrap_or(self.posicion);
@@ -556,7 +541,6 @@ impl Caravana {
 
     fn limpiar_viaje(&mut self) {
         self.destino = None;
-        self.origen_acuerdo = None;
         self.prepara_hasta = None;
         self.ruta.clear();
         self.costes.clear();
@@ -588,22 +572,6 @@ impl Caravana {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn salir_por_reparto(&mut self, destino: AsentamientoId, carga: Carga, acuerdo: AcuerdoId, lado: Lado, ruta: Vec<Punto>, peajes: Vec<Peaje>, plan: Plan) -> Result<(), ErrorCaravana> {
-        self.exigir_disponible_comercial()?;
-        if !self.contenido.is_empty() {
-            return Err(ErrorCaravana::ConCarga);
-        }
-        self.pasar(EstadoCaravana::EnTransito)?;
-        self.destino = Some(destino);
-        self.contenido = carga;
-        self.origen_acuerdo = Some((acuerdo, lado));
-        self.posicion = ruta.first().copied().unwrap_or(self.posicion);
-        self.ruta = ruta;
-        self.peajes = peajes;
-        self.plan = Some(plan);
-        Ok(())
-    }
-
     pub fn poner_plan(&mut self, plan: Plan) -> Result<(), ErrorCaravana> {
         if !matches!(self.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando) {
             return Err(ErrorCaravana::EstadoInvalido);
@@ -714,7 +682,6 @@ impl Caravana {
         let destino = self.destino.ok_or(ErrorCaravana::SinPlan)?;
         let vuelta = invertir_plan(plan, ahora, plan.generacion + 1);
         let contenido = std::mem::take(&mut self.contenido);
-        let origen_acuerdo = self.origen_acuerdo.take();
         self.pasar(EstadoCaravana::Retornando)?;
         self.posicion = aqui;
         self.plan = Some(vuelta);
@@ -722,7 +689,7 @@ impl Caravana {
         self.costes.reverse();
         self.peajes.clear();
         self.escalas.clear();
-        Ok(if self.tipo == TipoCaravana::Acarreo { Llegada::Acarreo { destino, contenido } } else { Llegada::Entrega { destino, contenido, origen_acuerdo } })
+        Ok(if self.tipo == TipoCaravana::Acarreo { Llegada::Acarreo { destino, contenido } } else { Llegada::Entrega { destino, contenido } })
     }
 
     pub fn desaparece(&self, origen_existe: bool, destino_existe: bool) -> bool {
@@ -735,7 +702,6 @@ impl Caravana {
             (e.punta, e.tramo, e.cancelado) = (Punta::Origen, 0, true);
         }
         self.destino = Some(ruina);
-        self.origen_acuerdo = None;
         self.peajes.clear();
         self.escalas.clear();
         self.prepara_hasta = None;
@@ -936,10 +902,6 @@ pub fn mover_carro(de: &mut Caravana, a: &mut Caravana, indice: usize) -> Result
     Ok(())
 }
 
-pub fn candidatas_de_reparto(caravanas: &[Caravana], r: &ReglasFlota, origen: AsentamientoId, factor_capacidad: i64) -> Vec<Candidata> {
-    caravanas.iter().filter_map(|c| c.candidata_de_reparto(r, origen, factor_capacidad)).collect()
-}
-
 fn porcion(n: Mil, num: i64, den: i64) -> Mil {
     entero((n as i128 * num as i128 / den as i128) as Mil)
 }
@@ -1086,7 +1048,7 @@ mod pruebas {
         let c = crear(cd, 100 + 10 * MIN).unwrap_err();
         assert_eq!(c, ErrorCaravana::CupoDeCaravanas, "pasado el cooldown ya solo manda el cupo");
         let ok = crear(base, 0).unwrap();
-        assert_eq!((ok.estado, ok.carros.len(), ok.posicion, ok.reservada_manual), (EnTaller, 0, Punto::new(1, 2), false));
+        assert_eq!((ok.estado, ok.carros.len(), ok.posicion), (EnTaller, 0, Punto::new(1, 2)));
         assert!(ok.contenido.is_empty(), "casco vacío y gratis");
     }
 
@@ -1207,24 +1169,6 @@ mod pruebas {
         assert_eq!(carros_en_uso(&v, 10), 3, "sin las no comerciales");
     }
 
-    #[test]
-    fn el_reparto_no_ve_las_reservadas_ni_las_sin_animal_ni_las_de_otro_origen() {
-        let r = r();
-        let mut a = buey();
-        let sin_animal = Caravana { id: 2, ..con(&[(TipoCarro::Basico, None)]) };
-        let mut reservada = Caravana { id: 3, ..buey() };
-        reservada.reservar(true);
-        let mut ocupada = Caravana { id: 4, ..buey() };
-        ocupada.estado = EnTransito;
-        let ajena = Caravana { id: 5, origen: 99, ..buey() };
-        let buena = Caravana { id: 6, ..buey() };
-        a.id = 1;
-        let v = vec![a, sin_animal, reservada, ocupada, ajena, buena];
-        let c = candidatas_de_reparto(&v, &r, 10, 1_500_000);
-        assert_eq!(c.iter().map(|x| x.caravana).collect::<Vec<_>>(), vec![1, 6]);
-        assert_eq!(c[0].capacidad, 750_000, "con la política del origen");
-    }
-
     fn esc(id: u64, heroe: u64, lid: i64) -> Escuadra {
         Escuadra { id, heroe, liderazgo: lid }
     }
@@ -1286,7 +1230,6 @@ mod pruebas {
         assert_eq!((alm.cantidad(Recurso::Madera), c.contenido[&Recurso::Madera]), (100_000, 200_000), "la carga se reserva ya");
         assert_eq!(c.ruta.len(), 3);
         assert!(c.plan.is_none(), "el núcleo le pone el plan desde `sale_en`");
-        assert!(c.origen_acuerdo.is_none(), "el lanzamiento manual no se vincula a un trueque");
     }
 
     #[test]
@@ -1430,28 +1373,25 @@ mod pruebas {
         let mut c = en_marcha(&r, &[(Recurso::Madera, 200_000)], vec![]);
         let fin = c.llegada_en().unwrap();
         assert_eq!(c.llegar(fin - 1), Err(ErrorCaravana::NoHaLlegado));
-        c.origen_acuerdo = Some((9, Lado::A));
         match c.llegar(fin).unwrap() {
-            Llegada::Entrega { destino, contenido, origen_acuerdo } => {
-                assert_eq!((destino, contenido[&Recurso::Madera], origen_acuerdo), (20, 200_000, Some((9, Lado::A))));
+            Llegada::Entrega { destino, contenido } => {
+                assert_eq!((destino, contenido[&Recurso::Madera]), (20, 200_000));
             }
             l => panic!("{l:?}"),
         }
         assert_eq!(c.estado, Retornando);
-        assert!(c.contenido.is_empty() && c.origen_acuerdo.is_none(), "pierde las marcas del trueque al entregar");
+        assert!(c.contenido.is_empty());
         assert_eq!(c.posicion, Punto::new(60_000, 80_000), "en el destino");
         assert_eq!(c.destino, Some(20), "el destino ya entregado sigue siendo `destino`");
         assert_eq!(c.ruta[0], Punto::new(60_000, 80_000));
         let plan = c.plan.as_ref().unwrap();
         assert_eq!((plan.inicio(), plan.fin()), (Some(fin), Some(fin + fin)), "mismas duraciones en la vuelta");
-        assert!(c.candidata_de_reparto(&r, 10, UNO).is_none());
         let vuelta = c.llegada_en().unwrap();
         match c.llegar(vuelta).unwrap() {
             Llegada::Casa { contenido, escolta } => assert!(contenido.is_empty() && escolta.is_empty()),
             l => panic!("{l:?}"),
         }
         assert_eq!((c.estado, c.destino, c.posicion, c.ruta.len()), (Disponible, None, Punto::new(0, 0), 0));
-        assert!(c.candidata_de_reparto(&r, 10, UNO).is_some(), "vuelve a ser candidata al llegar a casa");
     }
 
     #[test]
@@ -1867,18 +1807,6 @@ mod pruebas {
         assert_eq!(c.estado, Retornando);
         let mut d = buey();
         assert_eq!(d.volver_por_su_cuenta(plan_uniforme(&ruta(), 0, 24_000, 1).unwrap()), Err(ErrorCaravana::EstadoInvalido));
-    }
-
-    #[test]
-    fn el_reparto_envia_con_marcas_y_ruta() {
-        let r = r();
-        let mut c = buey();
-        let carga: Carga = [(Recurso::Madera, 100_000)].into_iter().collect();
-        let plan = plan_uniforme(&ruta(), 0, c.velocidad(&r), 1).unwrap();
-        c.salir_por_reparto(20, carga, 9, Lado::B, ruta(), vec![], plan).unwrap();
-        assert_eq!((c.estado, c.destino, c.origen_acuerdo), (EnTransito, Some(20), Some((9, Lado::B))));
-        let plan = plan_uniforme(&ruta(), 0, 1, 1).unwrap();
-        assert_eq!(c.salir_por_reparto(20, Carga::new(), 9, Lado::B, ruta(), vec![], plan), Err(ErrorCaravana::NoDisponible));
     }
 
     #[test]

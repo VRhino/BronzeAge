@@ -229,15 +229,12 @@ impl Jugador {
         let previos = pendiente(&mut vieja).await;
         contar(cuenta, &previos);
         self.almacen.aplicar_todo(&previos);
-        vieja.cerrar().await;
         let (cuenta_, tipo, rect) = (self.cuenta, self.tipo, self.vista);
-        let (c, al_dia, mensajes, b) = conectar(w, cuenta_, tipo, rect, &self.almacen).await;
+        let (_al_dia, al_dia, mensajes, b) = conectar(w, cuenta_, tipo, rect, &self.almacen).await;
         contar_reanudaciones(cuenta, &b);
         let repetidos: Vec<&str> = mensajes.iter().filter_map(|m| if let ms::Cuerpo::Delta(d) = m { Some(d) } else { None }).flat_map(|d| d.eventos.iter().map(|e| e.codigo.as_str())).collect();
         assert!(repetidos.is_empty(), "{donde}: {cuenta_} reanuda al día y le llegan otra vez hechos que ya tenía: {repetidos:?}");
-        c.cerrar().await;
-        let (c, nueva, _, _) = conectar(w, cuenta_, tipo, rect, &Almacen::default()).await;
-        c.cerrar().await;
+        let (_nueva, nueva, _, _) = conectar(w, cuenta_, tipo, rect, &Almacen::default()).await;
         let esperado = nueva.contenido();
         assert_eq!(self.almacen.contenido(), esperado, "{donde}: lo acumulado por {cuenta_} (foto + deltas) no es la foto nueva");
         assert_eq!(al_dia.contenido(), esperado, "{donde}: {cuenta_} reanuda con lo que tiene y no queda como la foto nueva");
@@ -502,17 +499,15 @@ async fn un_hecho_llega_una_vez_aunque_el_ambito_que_lo_oye_se_acabe_de_abrir_y_
     aceptada(&admin.dar("fuera", de_admin("colocar_heroe", &[("heroe_id", texto(&ids::heroe(ana))), ("ubicacion", texto(&ids::campamento(camp)))]), &mut cuenta).await);
     let mut c = j.c.take().unwrap();
     j.almacen.aplicar_todo(&pendiente(&mut c).await);
-    c.cerrar().await;
     assert!(!j.almacen.ambitos.contains_key(&format!("ASENTAMIENTO:{}", ids::asentamiento(a))), "la plaza se le revocó");
     let faccion = format!("FACCION:{}", ids::faccion(1));
     let mut mezcla = j.almacen.clone();
     mezcla.ambitos.insert(faccion.clone(), j.anterior.ambitos[&faccion].clone());
     assert!(mezcla.ambitos[&faccion].version < v_auto, "el caso exige que FACCION vuelva de antes del hecho");
-    let (c, al_dia, mensajes, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &mezcla).await;
+    let (_mezclada, al_dia, mensajes, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &mezcla).await;
     let hechos = |mensajes: &[ms::Cuerpo]| mensajes.iter().filter_map(|m| if let ms::Cuerpo::Delta(d) = m { Some(d) } else { None }).flat_map(|d| d.eventos.iter().map(|e| e.codigo.clone())).collect::<Vec<_>>();
     assert_eq!(hechos(&mensajes), Vec::<String>::new(), "al reanudar no se repite ningún hecho de antes de la mayor versión que declara");
     assert_eq!(al_dia.contenido(), j.almacen.contenido());
-    c.cerrar().await;
     let (c, _, mensajes, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &j.anterior).await;
     let todos = hechos(&mensajes);
     for codigo in ["jugador.sale_al_mundo", "jugador.entra_en_asentamiento", "construccion.auto_alternada"] {
@@ -530,8 +525,8 @@ async fn el_registro_reanuda_por_deltas_hasta_la_version_mas_vieja_que_retiene_y
     let a = x.a;
     let w = arrancar_con(x.n).await;
     let mut cuenta = Cuenta::new();
-    let mut admin = Jugador::nuevo(&w, "admin", TipoCliente::ClienteAdminWeb, None, &mut cuenta).await;
     let mut ana = Jugador::nuevo(&w, "ana", TipoCliente::ClienteBot, None, &mut cuenta).await;
+    let mut admin = Jugador::nuevo(&w, "admin", TipoCliente::ClienteAdminWeb, None, &mut cuenta).await;
     let mut copias = vec![(admin.almacen.clone(), ana.almacen.clone())];
     for i in 0..9 {
         let r = admin.dar(&format!("dar{i}"), admin_dar_recursos(a, "madera", 1_000.0), &mut cuenta).await;
@@ -543,13 +538,12 @@ async fn el_registro_reanuda_por_deltas_hasta_la_version_mas_vieja_que_retiene_y
     }
     let hoy = admin.almacen.ambitos["ADMIN:"].version;
     assert_eq!(copias[0].0.ambitos["ADMIN:"].version + 9, hoy, "una versión por orden");
-    for j in [&mut admin, &mut ana] {
-        j.c.take().unwrap().cerrar().await;
-    }
+    admin.c.take().unwrap().cerrar().await;
     let (_, nueva_admin, _, _) = conectar(&w, "admin", TipoCliente::ClienteAdminWeb, None, &Almacen::default()).await;
-    let (_, nueva_ana, _, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &Almacen::default()).await;
+    let (_nueva_ana, nueva_ana, _, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &Almacen::default()).await;
     let decision = |b: &pb::Bienvenida, ambito: &str| b.ambitos.iter().find(|x| clave_de_ambito(&x.ambito) == ambito).map(|x| x.decision).expect("el ámbito vuelve");
     let plaza = format!("ASENTAMIENTO:{}", ids::asentamiento(a));
+    let mut relevos = Vec::new();
     for (i, esperada) in [(0, pb::DecisionReanudacion::ReanudaConFoto), (1, pb::DecisionReanudacion::ReanudaConDeltas), (8, pb::DecisionReanudacion::ReanudaConDeltas)] {
         let (c, b, mensajes) = w.conectar(copias[i].0.hola("ok:admin", TipoCliente::ClienteAdminWeb)).await;
         assert_eq!(decision(&b, "ADMIN:"), esperada as i32, "ADMIN desde la versión {}", copias[i].0.ambitos["ADMIN:"].version);
@@ -562,7 +556,7 @@ async fn el_registro_reanuda_por_deltas_hasta_la_version_mas_vieja_que_retiene_y
         let mut almacen = copias[i].1.clone();
         almacen.aplicar_todo(&mensajes);
         assert_eq!(almacen.contenido(), nueva_ana.contenido(), "ana reanuda desde la copia {i} y no queda como la foto nueva");
-        c.cerrar().await;
+        relevos.push(c);
     }
     w.parar().await;
 }
@@ -596,7 +590,6 @@ async fn version_esperada_obsoleta_se_rechaza_y_una_orden_repetida_no_se_aplica_
     let v = r.version_tras;
     let (previos, r) = dar_todo(ana.c.as_mut().unwrap(), "al_dia", auto(true)).await;
     assert_eq!((r.resultado, r.version_tras, previos.len()), (pb::Resultado::OrdenDuplicada as i32, v, 0), "{r:?}");
-    ana.c.take().unwrap().cerrar().await;
     let (mut c, al_dia, mensajes, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &ana.almacen).await;
     assert!(mensajes.is_empty(), "reanuda sin novedad: {mensajes:?}");
     let (previos, r) = dar_todo(&mut c, "al_dia", auto(true)).await;
@@ -642,8 +635,7 @@ async fn tras_una_parada_limpia_quien_conserva_una_version_de_antes_recibe_la_fo
     assert!(recuperado.recuperado());
     assert_eq!((recuperado.version(), recuperado.hash_estado()), (version, hash), "el mismo mundo");
     let w = arrancar_con(recuperado).await;
-    let (c, nueva, _, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &Almacen::default()).await;
-    c.cerrar().await;
+    let (_nueva, nueva, _, _) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &Almacen::default()).await;
     let (c, reanudada, _, b) = conectar(&w, "ana", TipoCliente::ClienteBot, None, &de_antes).await;
     let decisiones: Vec<(String, i32)> = b.ambitos.iter().map(|x| (clave_de_ambito(&x.ambito), x.decision)).collect();
     assert!(decisiones.iter().all(|(_, d)| *d == pb::DecisionReanudacion::ReanudaConFoto as i32), "todo con foto tras la parada limpia: {decisiones:?}");

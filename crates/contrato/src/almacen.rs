@@ -32,7 +32,6 @@ pub fn clave(c: &Cuerpo) -> Clave {
         Cuerpo::Escuadron(x) => (TipoEntidad::Escuadron, x.id.clone()),
         Cuerpo::Caravana(x) => (TipoEntidad::Caravana, x.id.clone()),
         Cuerpo::Convocatoria(x) => (TipoEntidad::Convocatoria, x.id.clone()),
-        Cuerpo::AcuerdoTrueque(x) => (TipoEntidad::AcuerdoTrueque, x.id.clone()),
         Cuerpo::OrdenMercado(x) => (TipoEntidad::OrdenMercado, x.id.clone()),
         Cuerpo::Batalla(x) => (TipoEntidad::Batalla, x.id.clone()),
         Cuerpo::Relacion(x) => (TipoEntidad::RelacionPolitica, x.id.clone()),

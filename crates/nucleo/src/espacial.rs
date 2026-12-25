@@ -1,10 +1,20 @@
-use crate::estado::EventoNucleo;
+use crate::economia::{posicion_de_pueblo, NodoMapa};
+use crate::estado::{Asentamiento, EventoNucleo};
 use crate::estado_comercio::entidad_caravana;
 use crate::generadores::{Cx, GeneradorDeEventos};
+use crate::memoria::Sitio;
+use base::{Mil, Punto};
 use comercio::caravana::EstadoCaravana;
+use militar::datos::ReglasVision;
 use vision::{Donde, Movil, Muestra, Observador, Vision};
 
 pub const BANDERA_AEDAS: u32 = u32::MAX - 1;
+
+pub(crate) fn ojos_de_plaza<'a>(vision: &'a ReglasVision, nodos: &'a [NodoMapa], a: &'a Asentamiento, funciona: bool) -> impl Iterator<Item = (Sitio, Punto, Mil)> + 'a {
+    let pueblos = a.economia.pueblos.iter().filter(|p| p.funciona()).filter_map(move |p| Some((Sitio::Pueblo(p.id), posicion_de_pueblo(nodos, p)?, vision.pueblo)));
+    let avanzadas = a.economia.avanzadas.iter().filter(|x| x.funciona()).map(move |x| (Sitio::Avanzada(x.id), x.posicion, vision.avanzada[x.etapa.indice()]));
+    std::iter::once((Sitio::Plaza(a.id), a.posicion, vision.ciudad)).chain(pueblos).chain(avanzadas).filter(move |_| funciona)
+}
 
 #[derive(Clone)]
 pub struct GeneradorVision {
@@ -48,13 +58,13 @@ impl GeneradorDeEventos for GeneradorVision {
             let donde = if e.marchando() { Donde::Plan(&e.plan) } else { Donde::Fijo(e.posicion) };
             let participantes: Vec<u64> = e.columna.participantes.iter().map(|p| p.heroe).collect();
             let radio = vision::radios::columna(estado.militar.soldados_de(&participantes, &e.columna.escuadras) > 0);
-            ojos.push(Observador { faccion: e.bandera(), radio, donde });
+            ojos.push(Observador { faccion: e.bandera(), radio, donde, ve_grandes: true });
             moviles.push(Movil::new(e.id, e.bandera(), donde));
         }
         for a in estado.asentamientos.values() {
-            ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| Observador::fijo(a.faccion, v.posicion, estado.reglas.economia.militar.vision.avanzada)));
+            let mira = ojos_de_plaza(&estado.reglas.economia.militar.vision, cx.nodos, a, estado.ausencia.funciona(a));
+            ojos.extend(mira.map(|(s, p, radio)| Observador { ve_grandes: !matches!(s, Sitio::Pueblo(_)), ..Observador::fijo(a.faccion, p, radio) }));
         }
-        ojos.extend(estado.asentamientos.values().map(|a| Observador::fijo(a.faccion, a.posicion, a.radio)));
         ojos.extend(estado.memoria.miradas.iter().filter(|m| m.activa(t)).map(|m| Observador::fijo(m.faccion, m.centro, m.radio)));
         let reglas = &estado.reglas.economia.comercio.flota;
         for c in estado.comercio.flota.iter().filter(|c| matches!(c.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando)) {

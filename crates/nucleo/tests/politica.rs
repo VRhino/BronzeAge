@@ -153,6 +153,7 @@ fn crear_pedir_responder_nombrar_y_dejar_la_faccion_con_la_sucesion_del_trono() 
     assert_eq!(e.no("ana", Comando::ResponderSolicitud { heroe: ana, faccion: 9, solicitante: bea, aceptar: true }), rechazos::FACCION_NO_EXISTE);
     e.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: 1, solicitante: bea, aceptar: true });
     e.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: 1, solicitante: cai, aceptar: false });
+    e.ok("ana", Comando::AscenderRecluta { heroe: ana, faccion: 1, recluta: bea });
     assert_eq!(e.no("ana", Comando::ResponderSolicitud { heroe: ana, faccion: 1, solicitante: cai, aceptar: true }), rechazos::FACCION_NO_HA_PEDIDO);
     let f = e.faccion(1);
     assert_eq!((f.ciudadanos.clone(), f.solicitudes.clone()), (vec![ana, bea], vec![]));
@@ -199,10 +200,8 @@ fn crear_y_dejar_una_faccion_sin_nada_la_borra() {
     let mut e = E::nuevo(m);
     let ana = e.heroe("ana");
     let f = e.crear("ana", ana, "Micenas");
-    assert!(e.n.tablon_de(nucleo::misiones::Dueno::Faccion(f)).is_some());
     e.ok("ana", Comando::DejarFaccion { heroe: ana });
     assert!(e.n.faccion(f).is_none(), "se borra");
-    assert!(e.n.tablon_de(nucleo::misiones::Dueno::Faccion(f)).is_none(), "con su tablón");
     assert_eq!(dato(&e.hechos("faccion.disuelta")[0], "faccion"), i64::from(f));
     e.avanzar(DIA);
     assert_eq!(e.crear("ana", ana, "Micenas"), f + 1, "su id no se vuelve a dar, y su nombre queda libre");
@@ -381,6 +380,19 @@ fn los_ciudadanos_de_la_columna_pasan_a_residir_en_la_plaza_que_fundan_y_sin_nin
 }
 
 #[test]
+fn un_tercero_no_ve_las_solicitudes_y_el_directorio_dice_lo_que_busca_la_faccion() {
+    let m = con_mundo!();
+    let mut e = E::nuevo(m);
+    let (ana, bea) = (e.heroe("ana"), e.heroe("bea"));
+    let f = e.crear("ana", ana, "Micenas");
+    e.ok("bea", Comando::SolicitarIngreso { heroe: bea, faccion: f });
+    e.ok("ana", Comando::FijarBuscaDeFaccion { heroe: ana, faccion: f, texto: "arqueros".into() });
+    assert_eq!(propios::faccion(&e.n, f).solicitudes.len(), 1);
+    assert!(propios::faccion_publica(&e.n, f).solicitudes.is_empty(), "lo de quien pide el ingreso no es público");
+    assert_eq!(propios::directorio_facciones(&e.n).iter().find(|x| x.id == ids::faccion(f)).unwrap().busca, "arqueros");
+}
+
+#[test]
 fn la_faccion_se_proyecta_con_su_nombre_sigilo_rey_embajador_y_ciudadanos_en_orden_de_ingreso() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);
@@ -388,10 +400,11 @@ fn la_faccion_se_proyecta_con_su_nombre_sigilo_rey_embajador_y_ciudadanos_en_ord
     let f = e.crear("ana", ana, "Micenas");
     e.ok("bea", Comando::SolicitarIngreso { heroe: bea, faccion: f });
     let pb = propios::faccion(&e.n, f);
-    assert_eq!((pb.nombre.as_str(), pb.rey_id.clone(), pb.ciudadanos_ids.clone(), pb.solicitudes_ids.clone()), ("Micenas", Some(ids::heroe(ana)), vec![ids::heroe(ana)], vec![ids::heroe(bea)]));
+    assert_eq!((pb.nombre.as_str(), pb.rey_id.clone(), pb.ciudadanos_ids.clone(), pb.solicitudes.clone()), ("Micenas", Some(ids::heroe(ana)), vec![ids::heroe(ana)], vec![contrato::v1::SolicitanteDeIngreso { heroe_id: ids::heroe(bea), nivel: e.n.heroe(bea).unwrap().heroe.nivel, clase: e.n.heroe(bea).unwrap().heroe.clase(&e.n.estado().reglas.economia.militar).to_owned() }]));
     let s = pb.sigilo.expect("con sigilo");
     assert_eq!(s.emblema_id, e.faccion(f).sigilo.emblema);
     e.ok("ana", Comando::ResponderSolicitud { heroe: ana, faccion: f, solicitante: bea, aceptar: true });
+    e.ok("ana", Comando::AscenderRecluta { heroe: ana, faccion: f, recluta: bea });
     e.ok("ana", Comando::AsignarEmbajador { heroe: ana, faccion: f, designado: bea });
     let pb = propios::faccion(&e.n, f);
     assert_eq!((pb.embajador_id, pb.ciudadanos_ids, pb.derrotada_por, pb.version), (Some(ids::heroe(bea)), vec![ids::heroe(ana), ids::heroe(bea)], None, e.n.version()));

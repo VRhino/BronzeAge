@@ -52,7 +52,7 @@ fn la_era_cambia_por_plazo_en_su_cita_global_y_la_ultima_no_tiene_cita() {
     }
     assert_eq!(n.estado().era_en, None);
     n.avanzar_hasta(desde + 30 * SEMANA);
-    assert_eq!(n.eventos_en_cola(), 0);
+    assert_eq!(n.estado().cola.volcar().into_iter().map(|e| e.carga).collect::<Vec<_>>(), [Carga::Revision], "solo queda la revisión diaria de ciudades");
     assert_eq!(n.tecnologia().era, 4);
 }
 
@@ -167,26 +167,49 @@ fn el_record_de_plazas_por_nivel_actual_sube_con_el_indice_y_no_baja() {
 }
 
 #[test]
-fn los_umbrales_por_plaza_siguen_a_las_plazas_vivas_del_mundo_y_se_ven_en_la_forma_publica() {
+fn las_ciudades_activas_se_fijan_al_tercer_dia_y_solo_bajan() {
     use nucleo::proyeccion::propios::{estado_tecnologia, Espectador};
     let Some(m) = comun::real::mundo() else { return eprintln!("sin artefacto de mundo real: se omite") };
-    let a = nucleo::Arranque { reglas: comun::reglas(), ajustes: nucleo::Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
+    let a = nucleo::Arranque { reglas: comun::sin_bandidos_que_aparecen(comun::reglas()), ajustes: nucleo::Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) };
     let mut n = Nucleo::nuevo(a);
     let pendiente = |n: &Nucleo, c: Contador| n.tecnologia().umbral_pendiente(&n.estado().reglas.economia.tecnologia, c);
-    assert_eq!((n.tecnologia().plazas, pendiente(&n, Contador::BandidosCampamentosDestruidos)), (0, Some(20)));
+    let vigente = |n: &Nucleo| n.tecnologia().ciudades[0];
     let p1 = comun::real::sitio_rico(&n, &m.0, 0, 1);
     comun::real::fundar(&mut n, "ana", 1, p1);
     let p2 = comun::real::sitio_rico(&n, &m.0, 3, 2);
     comun::real::fundar(&mut n, "beto", 2, p2);
-    assert_eq!(n.tecnologia().plazas, 2, "las dos plazas vivas, de dos Facciones");
-    assert_eq!(pendiente(&n, Contador::BandidosCampamentosDestruidos), Some(40), "20 × 2");
-    assert_eq!(pendiente(&n, Contador::AnimalesComprados), Some(10), "5 × 2");
-    assert_eq!(pendiente(&n, Contador::ExtraidoCobre), Some(2_000), "1.000 × 2 (la metalurgia; la aleación pide 4.000)");
-    assert_eq!(pendiente(&n, Contador::ExtraidoEstano), Some(2_000), "1.000 × 2 (la aleación)");
+    let beto = n.faccion(2).unwrap().rey.unwrap();
+    n.avanzar_hasta(3 * DIA - 1);
+    assert_eq!((vigente(&n), pendiente(&n, Contador::BandidosCampamentosDestruidos)), (None, None), "sin cifra no hay umbral por ciudad");
+    assert_eq!(pendiente(&n, Contador::ConquistasConMurallaCompleta), Some(1), "las hazañas, sí");
+    assert_eq!(estado_tecnologia(&n, Espectador::Heroe(None)).ciudades_activas, [0, 0, 0, 0, 0]);
+    n.avanzar_hasta(3 * DIA);
+    assert_eq!((vigente(&n), pendiente(&n, Contador::BandidosCampamentosDestruidos)), (Some(2), Some(40)), "20 × 2");
+    assert_eq!(pendiente(&n, Contador::ExtraidoPiedra), Some(300_000), "150.000 × 2");
     let publico = estado_tecnologia(&n, Espectador::Heroe(None));
-    assert_eq!(publico.plazas, 2);
+    assert_eq!(publico.ciudades_activas, [2, 0, 0, 0, 0]);
     let de = |c: &str| publico.logros_pendientes.iter().filter(|l| l.contador == c).map(|l| l.umbral).collect::<Vec<_>>();
-    assert_eq!((de("bandidos.campamentosDestruidos"), de("extraido.cobre"), de("extraido.estano"), de("animales.comprados")), (vec![40], vec![2_000, 4_000], vec![2_000], vec![10]));
-    assert_eq!(de("extraido.piedra"), vec![11_000_000], "las de umbral fijo, igual");
-    assert!(publico.logros.is_empty(), "qué tecnología abre cada logro sigue siendo de ADMIN");
+    assert_eq!((de("bandidos.campamentosDestruidos"), de("extraido.cobre"), de("asedios.resistidosConResidentes")), (vec![40], vec![2_000, 4_000], vec![]), "las de otra Era aún no tienen cifra");
+    let p3 = comun::real::sitio_rico(&n, &m.0, 1, 3);
+    comun::real::fundar(&mut n, "cira", 3, p3);
+    n.avanzar_hasta(6 * DIA);
+    assert_eq!(vigente(&n), Some(2), "fundar a mitad de Era no sube ninguna cifra");
+    let cira = n.faccion(3).unwrap().rey.unwrap();
+    for (cuenta, heroe) in [("beto", beto), ("cira", cira)] {
+        let r = n.aplicar_en(n.ahora(), Peticion::nueva(cuenta, "fuera", Comando::CerrarSesion { heroe }));
+        assert!(r.aceptada(), "{r:?}");
+    }
+    n.avanzar_hasta(13 * DIA);
+    assert_eq!(vigente(&n), Some(2), "a los 7 días aún cuentan");
+    n.avanzar_hasta(14 * DIA);
+    assert_eq!(vigente(&n), Some(1), "con 8 días sin conexión ya no, y la cifra baja");
+    assert_eq!(pendiente(&n, Contador::BandidosCampamentosDestruidos), Some(20));
+    for (cuenta, heroe) in [("beto", beto), ("cira", cira)] {
+        let r = n.aplicar_en(n.ahora(), Peticion::nueva(cuenta, "dentro", Comando::Conectarse { heroe }));
+        assert!(r.aceptada(), "{r:?}");
+    }
+    let plazo = estado_tecnologia(&n, Espectador::Heroe(None)).era_plazo_hasta_ms.expect("la Era I tiene plazo");
+    n.avanzar_hasta(plazo + 3 * DIA);
+    assert_eq!(n.tecnologia().era, 1);
+    assert_eq!(estado_tecnologia(&n, Espectador::Heroe(None)).ciudades_activas, [1, 3, 0, 0, 0], "cada Era conserva la suya");
 }

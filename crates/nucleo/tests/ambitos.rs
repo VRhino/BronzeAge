@@ -275,7 +275,8 @@ async fn el_heroe_nuevo_abre_su_ambito_en_caliente_y_gana_la_faccion_cuando_se_l
     let (foto, delta) = (nueva.esperar().await, nueva.esperar().await);
     assert_eq!(etiquetas(&[foto.cuerpo.clone().unwrap(), delta.cuerpo.clone().unwrap()]), ["foto FACCION:f-1".to_owned(), format!("delta HEROE:{heroe}")]);
     assert!(foto.nombres_heroes.is_empty() && delta.nombres_heroes.is_empty());
-    assert!(pendiente(&mut nueva).await.is_empty());
+    let resto = pendiente(&mut nueva).await;
+    assert_eq!(etiquetas(&resto), [format!("delta CAMPAMENTO:{}", ids::campamento(0))], "el tablón de dentro cuenta a la Facción que ha ganado gente");
 
     w.parar().await;
 }
@@ -330,13 +331,12 @@ async fn al_reconectar_cada_ambito_se_reanuda_sin_novedad_con_deltas_o_con_foto(
     let (plaza, as_, h_ana, ana_id) = (x.plaza, ids::asentamiento(x.plaza), ids::heroe(x.ana), x.ana);
     let w = arrancar_con(x.n).await;
     let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
-    let (ana, b, _) = w.conectar(hola_con("ana", TipoCliente::ClienteBot, &[])).await;
+    let (_ana, b, _) = w.conectar(hola_con("ana", TipoCliente::ClienteBot, &[])).await;
     let (k_heroe, k_faccion, k_plaza) = (format!("HEROE:{h_ana}"), "FACCION:f-1".to_owned(), format!("ASENTAMIENTO:{as_}"));
     let v = b.ambitos[0].version_actual;
     assert!(b.ambitos.iter().all(|a| a.version_actual == v));
     let vi = b.ambitos[2].version_interior_actual;
     assert!(b.ambitos[..2].iter().all(|a| a.version_interior_actual == 0), "solo ASENTAMIENTO lleva secuencia interior");
-    ana.cerrar().await;
     let conoce = |v: u64| {
         let mut h = hola_con("ana", TipoCliente::ClienteBot, &[(&k_heroe, v), (&k_faccion, v), (&k_plaza, v)]);
         h.versiones_interiores_conocidas.insert(k_plaza.clone(), vi);
@@ -349,25 +349,22 @@ async fn al_reconectar_cada_ambito_se_reanuda_sin_novedad_con_deltas_o_con_foto(
     assert_eq!(decisiones(&b), [D::ReanudaSinNovedad as i32; 3]);
     assert!(mensajes.is_empty());
     silencio(&mut ana).await;
-    ana.cerrar().await;
 
     let (_, r) = dar(&mut admin_c, "r1", dar_madera(plaza, 1_000)).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
     let (_, r) = dar(&mut admin_c, "r2", dar_madera(plaza, 2_000)).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
-    let (ana, b, mensajes) = w.conectar(conoce(v)).await;
+    let (_ana, b, mensajes) = w.conectar(conoce(v)).await;
     assert_eq!(decisiones(&b), [D::ReanudaSinNovedad as i32, D::ReanudaConDeltas as i32, D::ReanudaConDeltas as i32]);
     assert_eq!(etiquetas(&mensajes), [format!("delta {k_faccion}"), format!("delta {k_plaza}")]);
     assert_eq!(plazas_de_delta(delta_de(&mensajes[0])), [as_.clone()]);
     let d = delta_de(&mensajes[1]);
     assert_eq!((ambito(&d.ambito), d.desde, d.hasta, plazas_de_delta(d)), (k_plaza.clone(), v, b.ambitos[2].version_actual, vec![as_.clone()]), "una sola delta de v a hoy, con la plaza una vez");
     assert!(d.hasta >= r.version_tras);
-    ana.cerrar().await;
 
-    let (ana, b, mensajes) = w.conectar(conoce(999_999)).await;
+    let (_ana, b, mensajes) = w.conectar(conoce(999_999)).await;
     assert_eq!(decisiones(&b), [D::ReanudaConFoto as i32; 3]);
     assert!(mensajes.iter().all(|m| matches!(m, ms::Cuerpo::Foto(_))) && mensajes.len() == 3);
-    ana.cerrar().await;
 
     let (_, r) = dar(&mut admin_c, "r3", colocar(ana_id, &ids::campamento(0))).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
@@ -405,10 +402,80 @@ async fn el_socket_de_unity_lleva_la_presencia_de_su_heroe_y_cerrar_sesion_le_sa
     let (_c2, _) = w.entrar("beto", TipoCliente::ClienteUnity).await;
     let (b, _) = w.entrar("dora", TipoCliente::ClienteBot).await;
     b.cerrar().await;
+    assert!(esperar_hecho(&mut admin_c, "heroe.se_desconecta").await.eventos.iter().any(|e| e.heroes_ids.contains(&ids::heroe(dora))), "el socket de un bot, como el de un jugador");
     let n = w.parar().await;
     let p = n.heroe(beto).unwrap().heroe.presencia;
-    assert!(!p.fuera && p.desconecta_en.is_none(), "ni la sesión sustituida ni apagar el servidor le desconectan");
-    assert_eq!(n.heroe(dora).unwrap().heroe.presencia.desconecta_en, None);
+    assert!(!p.fuera() && p.desconecta_en.is_none(), "ni la sesión sustituida ni apagar el servidor le desconectan");
+    assert!(n.heroe(dora).unwrap().heroe.presencia.desconecta_en.is_some());
+}
+
+#[tokio::test]
+async fn al_arrancar_sale_a_los_dos_y_medio_quien_estaba_dentro_y_no_vuelve() {
+    let m = con_mundo!();
+    let mut x = aldea(m, Ajustes::default(), true);
+    let columnistas = ["eva", "fer", "gil"].map(|cuenta| {
+        let h = x.ok(cuenta, Comando::CrearHeroe { cuenta: cuenta.into(), campamento: 0, controlador: Controlador::Humano, nombre: Some(cuenta.into()), clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+        x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
+        x.ok(cuenta, Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras: vec![], carga: vec![], politica: militar::columna::Politica::Rechazar, caravana_fundacion: None });
+        h
+    });
+    let [eva, fer, gil] = columnistas;
+    for (cuenta, h) in [("fer", fer), ("gil", gil)] {
+        x.ok("eva", Comando::InvitarAGrupo { heroe: eva, nombre: cuenta.into() });
+        let grupo = x.n.estado().grupos.invitaciones.iter().find(|i| i.para == h).expect("invitación").grupo;
+        x.ok(cuenta, Comando::ResponderInvitacionGrupo { heroe: h, grupo, si: true });
+    }
+    let campo = x.n.crear_ejercito(x.n.ahora(), "campo", 2, sitio_rico(&x.n, &m.0, 2), 500, 100_000).unwrap();
+    let de_campo = x.n.estado().ejercitos[&campo].columna.lider;
+    let (ana, plaza, t0) = (x.ana, x.plaza, x.n.ahora());
+    let columna = x.n.estado().ejercito_de_heroe(eva);
+
+    let w = arrancar_con(x.n).await;
+    let (_eva, _) = w.entrar("eva", TipoCliente::ClienteUnity).await;
+    let (_gil, _) = w.entrar("gil", TipoCliente::ClienteBot).await;
+    let mut n = w.parar().await;
+    assert_eq!([eva, gil, de_campo].map(|h| n.heroe(h).unwrap().heroe.presencia.desconecta_en), [None; 3], "quien vuelve a tiempo y el héroe de campo no salen");
+    let sale = n.heroe(fer).unwrap().heroe.presencia.desconecta_en.expect("fer no volvió: tiene salida pedida");
+    assert!(sale >= t0 + 150_000);
+    n.avanzar_hasta(sale - 1);
+    assert!(!n.heroe(fer).unwrap().heroe.presencia.fuera());
+    n.avanzar_hasta(sale);
+    let p = n.heroe(fer).unwrap().heroe.presencia;
+    assert_eq!((p.fuera_desde, n.ultima_conexion(fer)), (Some(sale), Some(sale)));
+    assert!(!n.heroe(eva).unwrap().heroe.presencia.fuera());
+    assert_eq!(n.estado().ejercito_de_heroe(eva), columna);
+    assert_eq!(n.estado().grupos.de_heroe(eva).expect("conserva el grupo").miembros, vec![eva, gil]);
+
+    let sale_ana = n.heroe(ana).unwrap().heroe.presencia.fuera_desde.expect("ana tampoco volvió");
+    let relevos = nucleo::proyeccion::interior::asentamiento(&n, plaza).unwrap().relevos;
+    let gobernador = relevos.iter().find(|r| r.cargo == "gobernador").expect("ana gobierna y está fuera");
+    assert_eq!(gobernador.en_ms, sale_ana + 5 * 24 * 60 * MS_POR_MINUTO, "su reloj de relevo corre desde que sale");
+}
+
+#[tokio::test]
+async fn el_socket_de_un_bot_lleva_la_presencia_como_el_de_un_jugador() {
+    let m = con_mundo!();
+    let x = aldea(m, Ajustes::default(), true);
+    let dora = x.dora;
+    let w = arrancar_con(x.n).await;
+    let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
+    let suyo = |d: &pb::Delta, codigo: &str| d.eventos.iter().find(|e| e.codigo == codigo).is_some_and(|e| e.heroes_ids.contains(&ids::heroe(dora)));
+    let (mut c, _) = w.entrar("dora", TipoCliente::ClienteBot).await;
+    let (_, r) = dar(&mut c, "x1", orden::Cuerpo::CerrarSesion(pb::OrdenCerrarSesion { heroe_id: ids::heroe(dora) })).await;
+    assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+    assert!(suyo(&esperar_hecho(&mut admin_c, "heroe.sale_del_mundo").await, "heroe.sale_del_mundo"));
+    c.cerrar().await;
+    let (c, _) = w.entrar("dora", TipoCliente::ClienteBot).await;
+    assert!(suyo(&esperar_hecho(&mut admin_c, "heroe.vuelve_al_mundo").await, "heroe.vuelve_al_mundo"), "abrir la sesión le conecta");
+    let (c2, _) = w.entrar("dora", TipoCliente::ClienteBot).await;
+    c.cerrar().await;
+    c2.cerrar().await;
+    assert!(suyo(&esperar_hecho(&mut admin_c, "heroe.se_desconecta").await, "heroe.se_desconecta"), "al cerrarse la última, sale");
+    let (_c3, _) = w.entrar("dora", TipoCliente::ClienteBot).await;
+    let (_c4, _) = w.entrar("dora", TipoCliente::ClienteBot).await;
+    let n = w.parar().await;
+    let p = n.heroe(dora).unwrap().heroe.presencia;
+    assert!(!p.fuera() && p.desconecta_en.is_none(), "volver cancela la salida y una sesión sustituida no desconecta");
 }
 
 #[tokio::test]
@@ -418,16 +485,14 @@ async fn sin_registro_que_alcance_la_version_del_cliente_la_reanudacion_es_con_f
     let (plaza, as_, h_ana) = (x.plaza, ids::asentamiento(x.plaza), ids::heroe(x.ana));
     let w = arrancar_con(x.n).await;
     let (mut admin_c, _) = w.entrar("admin", TipoCliente::ClienteAdminWeb).await;
-    let (ana, b, _) = w.conectar(hola_con("ana", TipoCliente::ClienteBot, &[])).await;
+    let (_ana, b, _) = w.conectar(hola_con("ana", TipoCliente::ClienteBot, &[])).await;
     let v = b.ambitos[0].version_actual;
-    ana.cerrar().await;
     let conoce = |v: u64| hola_con("ana", TipoCliente::ClienteBot, &[(&format!("HEROE:{h_ana}"), v), (&format!("ASENTAMIENTO:{as_}"), v)]);
 
     let (_, r) = dar(&mut admin_c, "r1", dar_madera(plaza, 1_000)).await;
     assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
-    let (ana, b, _) = w.conectar(conoce(v)).await;
+    let (_ana, b, _) = w.conectar(conoce(v)).await;
     assert_eq!(b.ambitos.iter().map(|a| a.decision).collect::<Vec<_>>(), [D::ReanudaSinNovedad as i32, D::ReanudaConFoto as i32, D::ReanudaConDeltas as i32]);
-    ana.cerrar().await;
 
     for (i, cantidad) in [2_000, 3_000, 4_000].into_iter().enumerate() {
         let (_, r) = dar(&mut admin_c, &format!("s{i}"), dar_madera(plaza, cantidad)).await;
@@ -504,9 +569,9 @@ async fn la_plaza_propia_en_faccion_llega_parcial_tras_la_primera_vez_y_sin_dive
             almacen.aplicar(&msj);
         }
     }
-    assert!(!de_la_plaza.is_empty() && de_la_plaza[0].0, "la primera vez, entera: {de_la_plaza:?}");
-    for (reemplaza, campos) in &de_la_plaza[1..] {
-        assert!(!reemplaza && !campos.iter().any(|c| c == "zona" || c == "edificios"), "después, solo lo que cambió: {campos:?}");
+    assert!(!de_la_plaza.is_empty(), "{de_la_plaza:?}");
+    for (reemplaza, campos) in &de_la_plaza {
+        assert!(!reemplaza && !campos.iter().any(|c| c == "zona" || c == "base_por_nivel" || c == "edificios"), "tras la foto, solo lo que cambió: el contorno no vuelve a viajar: {campos:?}");
     }
     let plaza_de = |a: &contrato::almacen::Almacen| {
         let f = a.ambitos.iter().find(|(k, _)| k.starts_with("FACCION")).expect("su FACCION").1;
@@ -550,6 +615,49 @@ async fn una_plaza_tocada_sin_cambio_visible_deja_a_quien_la_tiene_abierta_en_la
         let mut nuevo = contrato::almacen::Almacen::default();
         nuevo.aplicar_todo(&fotos);
         assert_eq!(version(tiene, ambito), version(&nuevo, ambito), "{quien}");
+    }
+    w.parar().await;
+}
+
+#[tokio::test]
+async fn la_base_por_nivel_no_la_recibe_admin_y_al_jugador_no_se_le_repite_si_no_cambia() {
+    let m = con_mundo!();
+    let x = aldea(m, Ajustes::default(), true);
+    let as_ = ids::asentamiento(x.plaza);
+    let siguiente = (x.n.ahora() / MS_POR_MINUTO + 1) * MS_POR_MINUTO;
+    let w = arrancar_con(x.n).await;
+    let plaza_en = |a: &contrato::almacen::Almacen, ambito: &str| {
+        let f = a.ambitos.iter().find(|(k, _)| k.starts_with(ambito)).expect("el ambito").1;
+        f.entidades.values().find_map(|c| match c { pb::entidad::Cuerpo::Asentamiento(x) if x.id == as_ => Some(x.clone()), _ => None }).expect("la plaza")
+    };
+    let mut quienes = Vec::new();
+    for (cuenta, tipo, ambito) in [("admin", TipoCliente::ClienteAdminWeb, "ADMIN"), ("ana", TipoCliente::ClienteUnity, "ASENTAMIENTO"), ("beto", TipoCliente::ClienteUnity, "FACCION")] {
+        let (c, _, fotos) = w.conectar(hola_con(cuenta, tipo, &[])).await;
+        let mut almacen = contrato::almacen::Almacen::default();
+        almacen.aplicar_todo(&fotos);
+        assert_eq!(plaza_en(&almacen, ambito).base_por_nivel.is_empty(), cuenta == "admin", "la foto de {cuenta}");
+        quienes.push((c, almacen, ambito));
+    }
+    let mut campos: Vec<Vec<String>> = vec![Vec::new(); quienes.len()];
+    for (i, t) in [siguiente, siguiente + MS_POR_MINUTO].into_iter().enumerate() {
+        let reloj = orden::Cuerpo::ControlarReloj(pb::OrdenControlarReloj { accion: "avanzar_hasta".into(), factor_milesimas: None, hasta_ms: Some(t + 1_000) });
+        let (mut de_admin, r) = dar_todo(&mut quienes[0].0, &format!("m{i}"), reloj).await;
+        assert_eq!(r.resultado, pb::Resultado::OrdenAceptada as i32);
+        for (k, (c, almacen, _)) in quienes.iter_mut().enumerate() {
+            let mut llegados = std::mem::take(&mut de_admin);
+            llegados.extend(pendiente(c).await);
+            for msj in llegados {
+                if let ms::Cuerpo::Delta(d) = &msj {
+                    campos[k].extend(d.cambios.iter().filter(|c| c.id == as_).flat_map(|c| c.campos.clone()));
+                }
+                almacen.aplicar(&msj);
+            }
+        }
+    }
+    for ((_, almacen, ambito), campos) in quienes.iter().zip(&campos) {
+        assert!(campos.iter().any(|c| c == "almacen"), "{ambito}: el minuto movió el almacén: {campos:?}");
+        assert!(!campos.iter().any(|c| c == "base_por_nivel"), "{ambito}: {campos:?}");
+        assert_eq!(plaza_en(almacen, ambito).base_por_nivel.is_empty(), *ambito == "ADMIN", "{ambito}");
     }
     w.parar().await;
 }
@@ -712,5 +820,5 @@ async fn srv_02_si_el_relevo_falla_no_queda_un_heroe_sin_socket_como_conectado()
     let n = w.parar().await;
     let p = n.heroe(beto).unwrap().heroe.presencia;
     assert!(sigue_activa, "un mundo incompatible no puede expulsar al titular");
-    assert!(!p.fuera && p.desconecta_en.is_none());
+    assert!(!p.fuera() && p.desconecta_en.is_none());
 }

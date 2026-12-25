@@ -129,7 +129,7 @@ impl Nucleo {
         }
         if !p.admin {
             let lider = self.heroe(e.columna.lider).map(|h| &h.heroe.presencia);
-            if lider.is_some_and(|l| l.fuera) {
+            if lider.is_some_and(|l| l.fuera()) {
                 return Err(Respuesta::rechazo(rechazos::HEROE_FUERA_DEL_MUNDO, "fuera del mundo solo se puede conectar", v));
             }
             if lider.is_none_or(|l| l.ubicacion != Ubicacion::Columna(e.id)) {
@@ -357,7 +357,7 @@ impl Nucleo {
     }
 
     pub(super) fn sucesor_automatico(&self, columna: &Columna, saliente: u64) -> Option<u64> {
-        let conectado = |h: u64| self.heroe(h).is_some_and(|x| !x.heroe.presencia.fuera && x.heroe.presencia.desconecta_en.is_none());
+        let conectado = |h: u64| self.heroe(h).is_some_and(|x| !x.heroe.presencia.fuera() && x.heroe.presencia.desconecta_en.is_none());
         let libre = |h: u64| !self.es_marcado(h);
         columna
             .sucesor(saliente, &|h| conectado(h) && libre(h))
@@ -379,7 +379,7 @@ impl Nucleo {
             (Ubicacion::Columna(c), _) => c,
             (_, Some(puerta)) => self.salir_al_mapa(t, id, puerta),
             _ => {
-                self.heroe_mut(id).heroe.presencia.salir_del_mundo(Punto::default());
+                self.sacar_del_mundo(t, id, Punto::default());
                 self.emitir_propio(t, "heroe.sale_del_mundo", residencia.into_iter().collect(), vec![("heroe", id as i64)]);
                 return;
             }
@@ -419,7 +419,7 @@ impl Nucleo {
         hn.carro = carro;
         hn.heroe.viveres = viveres.min(cap);
         hn.columna = None;
-        hn.heroe.presencia.salir_del_mundo(posicion);
+        self.sacar_del_mundo(t, id, posicion);
         if solo {
             self.disolver_columna(t, c);
         } else {
@@ -429,6 +429,7 @@ impl Nucleo {
     }
 
     pub(super) fn volver_al_mundo(&mut self, t: Instante, id: u64) -> Vec<u64> {
+        self.cambia_presencia(t, id, true);
         let mr = self.militar_de(self.heroe(id).and_then(|h| h.faccion));
         let hn = self.heroe(id).expect("existe");
         let residencia = match hn.heroe.residencia {
@@ -474,7 +475,7 @@ impl Nucleo {
     }
 
     pub(super) fn si_esta_fuera_sale_del_mundo(&mut self, id: u64, t: Instante) {
-        if self.heroe(id).is_some_and(|h| h.heroe.presencia.fuera) {
+        if self.heroe(id).is_some_and(|h| h.heroe.presencia.fuera()) {
             self.sale_del_mundo(id, t);
         }
     }
@@ -541,7 +542,7 @@ impl Nucleo {
                 self.reprogramar_columna(id, t);
             }
         }
-        let pendientes: Vec<u64> = heroes.into_iter().filter(|&h| self.heroe(h).is_some_and(|x| x.heroe.presencia.desconecta_en.is_some() && !x.heroe.presencia.fuera)).collect();
+        let pendientes: Vec<u64> = heroes.into_iter().filter(|&h| self.heroe(h).is_some_and(|x| x.heroe.presencia.desconecta_en.is_some() && !x.heroe.presencia.fuera())).collect();
         for h in pendientes {
             let clave = self.estado.generaciones.clave(h);
             self.estado.cola.programar(t, PRIO_SALIDA, clave, Carga::SalidaDelMundo);

@@ -45,7 +45,7 @@ pub struct RecintoAvistado {
 pub enum Contenido {
     Columna { faccion: Option<FaccionId>, heroes: Vec<HeroeVisto>, escuadras: Vec<Avistada> },
     Caravana { escoltada: bool, recursos: Vec<Recurso> },
-    Plaza { faccion: FaccionId, heroes: Vec<HeroeId>, guarnicion: Vec<Avistada>, recintos: Vec<RecintoAvistado> },
+    Plaza { faccion: FaccionId, heroes: Vec<HeroeId>, guarnicion: Vec<Avistada>, recintos: Vec<RecintoAvistado>, decisiones: Vec<String> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -120,7 +120,7 @@ mod pruebas {
         assert_eq!(informes.len(), 2);
         let c = informes.iter().find(|i| i.objetivo == Objetivo::Caravana(7)).unwrap();
         assert_eq!((c.visto_en, c.expira_en, c.donde, &c.contenido), (6 * MS_POR_MINUTO, 16 * MS_POR_MINUTO, Punto::new(5, 6), &caravana(true)));
-        anotar(&r, &mut informes, Objetivo::Asentamiento(1), 15 * MS_POR_MINUTO, Punto::new(0, 0), Contenido::Plaza { faccion: 2, heroes: vec![], guarnicion: vec![], recintos: vec![] });
+        anotar(&r, &mut informes, Objetivo::Asentamiento(1), 15 * MS_POR_MINUTO, Punto::new(0, 0), Contenido::Plaza { faccion: 2, heroes: vec![], guarnicion: vec![], recintos: vec![], decisiones: vec![] });
         assert_eq!(informes.iter().map(|i| i.objetivo).collect::<Vec<_>>(), [Objetivo::Caravana(7), Objetivo::Asentamiento(1)]);
     }
 }

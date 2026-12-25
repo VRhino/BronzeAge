@@ -78,3 +78,6 @@ impl Nucleo {
         self.emitir_nombrando(t, "heroe.equipo_cambiado", vec![], oyen, vec![("heroe", mercenario as i64)]);
     }
 }
+
+#[cfg(test)]
+mod pruebas;

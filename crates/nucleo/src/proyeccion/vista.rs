@@ -1,5 +1,5 @@
 use super::propios;
-use super::{con_brechas_y_descanso, ficha_de_asentamiento, ids, interior, mercenarios, plan, punto, sin_signo};
+use super::{con_brechas_y_descanso, contornos, ficha_de_asentamiento, ids, interior, mercenarios, plan, punto, sin_signo};
 use crate::estado::{Clase, Ejercito};
 
 use crate::memoria::{DatosSitio, EstadoSitio, Ficha, InformeDePlaza, Mirada as MiradaIntel, OrigenIntel, Sitio};
@@ -17,7 +17,7 @@ use militar::presencia::Ubicacion;
 use pb::entidad::Cuerpo;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock};
-use vision::{radios, tramo_visible, Mascara, Rect};
+use vision::{radios, tramo_visible, Mascara, Ojos, Rect};
 
 type Ojo = (Punto, Mil);
 
@@ -136,7 +136,9 @@ pub struct Mirada<'n> {
     faccion: Option<u32>,
     t: Instante,
     de_todas: Arc<DeTodas<'n>>,
-    ojos: Vec<Ojo>,
+    ojos: Ojos,
+    de_pueblo: Vec<usize>,
+    grandes: OnceLock<Ojos>,
     propias: BTreeSet<u64>,
     suelo: BTreeMap<u64, Option<u32>>,
     celdas: Option<Mascara>,
@@ -155,6 +157,10 @@ pub struct Mirada<'n> {
 
 fn aliados(n: &Nucleo, f: u32) -> Vec<u32> {
     n.estado().politica.relaciones.activas().filter(|r| r.incluye(f) && r.tipo != politica::relaciones::TipoRelacion::Guerra).map(|r| r.otra(f)).collect()
+}
+
+fn huella_de_zona(zona: &[Vec<Punto>]) -> u64 {
+    zona.iter().flat_map(|l| std::iter::once(l.len() as u64).chain(l.iter().flat_map(|p| [p.x.cast_unsigned(), p.y.cast_unsigned()]))).fold(0xcbf2_9ce4_8422_2325, mezclar)
 }
 
 fn cuenta_de(n: &Nucleo, viewer: u64) -> Option<&str> {
@@ -198,12 +204,17 @@ impl<'n> Mirada<'n> {
         miran.sort_unstable();
         miran.dedup();
         let mut ojos: Vec<Ojo> = Vec::new();
+        let mut de_pueblo = Vec::new();
         let mut propios = 0;
         for mios in [true, false] {
             ojos.extend(miran.iter().filter(|&&i| de_todas.en_el_mapa[i] && propias.contains(&columnas[i].0.id) == mios).map(|&i| (columnas[i].1, n.radio_de_vista(columnas[i].0))));
             for a in e.asentamientos.values().filter(|a| grupo.contains(&a.faccion) && (Some(a.faccion) == faccion) == mios) {
-                ojos.push((a.posicion, a.radio));
-                ojos.extend(a.economia.avanzadas.iter().filter(|v| v.funciona()).map(|v| (v.posicion, e.reglas.economia.militar.vision.avanzada)));
+                for (s, p, r) in n.ojos_de(a) {
+                    if matches!(s, Sitio::Pueblo(_)) {
+                        de_pueblo.push(ojos.len());
+                    }
+                    ojos.push((p, r));
+                }
             }
             if mios {
                 propios = ojos.len();
@@ -262,9 +273,10 @@ impl<'n> Mirada<'n> {
             .unwrap_or_default();
         let niebla = celdas.as_ref().zip(visibles.as_ref()).map(|(c, v)| vision::niebla_proyectada(c, v));
         let suelo = mias.iter().map(|&i| columnas[i].0.id).zip(n.faccion_del_suelo(&mias.iter().map(|&i| columnas[i].1).collect::<Vec<_>>())).collect();
-        let ve = |p: Punto| ojos.iter().any(|&(c, r)| crate::nucleo::cerca(c, p, r));
-        let aedas = e.aedas.iter().map(|a| (a, a.plan.as_ref().and_then(|x| x.posicion_en(t)).unwrap_or(a.posicion))).filter(|&(_, p)| ve(p)).collect();
         let vistas = de_todas.a_la_vista(&ojos);
+        let ojos = Ojos::nuevos(ojos);
+        let ve = |p: Punto| ojos.ve(p);
+        let aedas = e.aedas.iter().map(|a| (a, a.plan.as_ref().and_then(|x| x.posicion_en(t)).unwrap_or(a.posicion))).filter(|&(_, p)| ve(p)).collect();
         debug_assert!(vistas.iter().copied().eq((0..columnas.len()).filter(|&i| de_todas.en_el_mapa[i] && ve(columnas[i].1))), "la rejilla ve lo mismo que mirar todas las columnas");
         let mut candidatas: Vec<usize> = mias.iter().chain(&vistas).copied().collect();
         candidatas.sort_unstable();
@@ -275,6 +287,8 @@ impl<'n> Mirada<'n> {
             faccion,
             t,
             ojos,
+            de_pueblo,
+            grandes: OnceLock::new(),
             propias,
             suelo,
             celdas,
@@ -294,7 +308,15 @@ impl<'n> Mirada<'n> {
     }
 
     pub fn ve(&self, p: Punto) -> bool {
-        self.ojos.iter().any(|&(c, r)| crate::nucleo::cerca(c, p, r))
+        self.ojos.ve(p)
+    }
+
+    pub(crate) fn recuerda(&self, s: Sitio) -> bool {
+        self.fichas.contains_key(&s) || matches!(s, Sitio::Plaza(id) if self.informes.contains_key(&id))
+    }
+
+    fn ojos_de_grandes(&self) -> &Ojos {
+        self.grandes.get_or_init(|| Ojos::nuevos(self.ojos.lista().iter().enumerate().map(|(i, &(p, r))| (p, if self.de_pueblo.binary_search(&i).is_ok() { r } else { r.max(radios::CARAVANA_GRANDE) })).collect()))
     }
 
     pub fn niebla(&self) -> Option<&pb::NieblaProyectada> {
@@ -369,17 +391,17 @@ impl<'n> Mirada<'n> {
                 continue;
             }
             let version = columna.map_or(version, |x| version.max(x.version));
-            let atencion = c.es_grande(flota) && matches!(c.estado, EstadoCaravana::Preparando | EstadoCaravana::EnTransito) && self.ojos.iter().any(|&(o, _)| crate::nucleo::cerca(o, p, radios::CARAVANA_GRANDE));
-            if self.ve(p) || atencion {
+            let grande = c.es_grande(flota) && matches!(c.estado, EstadoCaravana::Preparando | EstadoCaravana::EnTransito);
+            let ojos = if grande { self.ojos_de_grandes() } else { &self.ojos };
+            if ojos.ve(p) {
                 let plan = match columna {
                     Some(x) => x.plan.clone(),
                     None => c.plan.clone().filter(|_| matches!(c.estado, EstadoCaravana::EnTransito | EstadoCaravana::Retornando)).unwrap_or_default(),
                 };
-                let grande: Option<Vec<Ojo>> = atencion.then(|| self.ojos.iter().map(|&(o, r)| (o, r.max(radios::CARAVANA_GRANDE))).collect());
-                let tramo = self.tramo(&plan, version, tiene.get(&(pb::TipoEntidad::Caravana as i32, id)), grande.as_deref().unwrap_or(&self.ojos));
+                let tramo = self.tramo(&plan, version, tiene.get(&(pb::TipoEntidad::Caravana as i32, id)), ojos);
                 let sello = Sello(version, tramo.as_ref().map_or_else(|v| *v, |t| t.last().map_or(0, |v| v.en)));
                 nombradas.extend(e.asentamientos.get(&u64::from(c.origen)).map(|a| a.faccion));
-                v.push(visible(pb::TipoEntidad::Caravana, id, sello, move || Some(Cuerpo::Caravana(self.caravana_avistada(c, p, &plan, grande.as_deref().unwrap_or(&self.ojos))))));
+                v.push(visible(pb::TipoEntidad::Caravana, id, sello, move || Some(Cuerpo::Caravana(self.caravana_avistada(c, p, &plan, ojos)))));
             }
         }
 
@@ -422,7 +444,8 @@ impl<'n> Mirada<'n> {
         for a in e.asentamientos.values() {
             let duena = Some(a.faccion) == self.faccion;
             let dentro = dentro_de == Some(a.id);
-            if dentro || (rect.contiene(a.posicion) && (duena || self.ve(a.posicion))) {
+            let cercada = n.cercos_de(a.id).any(|c| Some(c.atacante) == self.faccion);
+            if dentro || (rect.contiene(a.posicion) && (duena || cercada || self.ve(a.posicion))) {
                 vistos.insert(Sitio::Plaza(a.id));
                 let id = a.id;
                 if duena {
@@ -432,7 +455,7 @@ impl<'n> Mirada<'n> {
                     v.push(visible(pb::TipoEntidad::Asentamiento, id, Sello(n.version_de(Clase::Asentamiento, a.id), 1), move || Some(Cuerpo::Asentamiento(plaza_desde_dentro(n, a.id)))));
                 } else {
                     nombradas.push(a.faccion);
-                    v.push(visible(pb::TipoEntidad::Asentamiento, id, Sello(a.version, 0), move || Some(Cuerpo::Asentamiento(plaza_avistada(n, a.id)))));
+                    v.push(visible(pb::TipoEntidad::Asentamiento, id, Sello(a.version, if cercada { 2 } else { 0 }), move || Some(Cuerpo::Asentamiento(plaza_cercada_o_avistada(n, a.id, cercada)))));
                 }
             }
             if !duena && (dentro || con_caravana_dentro.contains(&a.id) || self.ordenes_a_la_vista.contains(&a.id)) {
@@ -475,8 +498,9 @@ impl<'n> Mirada<'n> {
             if dentro || (rect.contiene(c.posicion) && (parte || self.ve(c.posicion) || ve_la_plaza)) {
                 nombradas.extend([c.atacante, c.defensor]);
                 let id = c.id;
-                let sello = Sello(n.version_de(Clase::Cerco, id), n.peso_de_turno(c, t) << 1 | i64::from(propios::del_cerco(n, quien, c)));
-                v.push(visible(pb::TipoEntidad::Cerco, id, sello, move || Some(Cuerpo::Cerco(propios::cerco(n, c, propios::del_cerco(n, quien, c))))));
+                let (suyo, defiende) = (propios::del_cerco(n, quien, c), propios::del_defensor(n, quien, c));
+                let sello = Sello(n.version_de(Clase::Cerco, id), n.peso_de_turno(c, t) << 2 | i64::from(defiende) << 1 | i64::from(suyo));
+                v.push(visible(pb::TipoEntidad::Cerco, id, sello, move || Some(Cuerpo::Cerco(propios::cerco(n, c, suyo, defiende)))));
             }
         }
         for x in n.avanzadas_huerfanas().filter(|x| rect.contiene(x.posicion) && self.ve(x.posicion)) {
@@ -486,7 +510,7 @@ impl<'n> Mirada<'n> {
         for (&s, f) in self.fichas.iter().filter(|(s, _)| !vistos.contains(s)) {
             let d = &f.datos;
             nombradas.push(d.faccion);
-            let sello = Sello(u64::from(d.faccion) << 32 | u64::from(d.nivel) << 2 | d.estado as u64, f.conocido_en ^ d.radio.rotate_left(20));
+            let sello = Sello(u64::from(d.faccion) << 32 | u64::from(d.nivel) << 2 | d.estado as u64, f.conocido_en ^ huella_de_zona(&d.zona).rotate_left(20).cast_signed());
             v.push(visible(pb::TipoEntidad::FichaConocida, numero_de_sitio(s), sello, move || Some(Cuerpo::FichaConocida(ficha_conocida(s, id_de_sitio(s), f)))));
         }
 
@@ -602,7 +626,7 @@ impl<'n> Mirada<'n> {
         })])
     }
 
-    fn tramo(&self, plan: &Plan, version: u64, tiene: Option<&Sello>, ojos: &[Ojo]) -> Result<Vec<Vertice>, i64> {
+    fn tramo(&self, plan: &Plan, version: u64, tiene: Option<&Sello>, ojos: &Ojos) -> Result<Vec<Vertice>, i64> {
         self.tramo_con(plan, version, tiene, || tramo_visible(plan, self.t, radios::HORIZONTE_MS, ojos))
     }
 
@@ -656,7 +680,7 @@ impl<'n> Mirada<'n> {
         }
     }
 
-    fn caravana_avistada(&self, c: &Caravana, p: Punto, plan_: &Plan, ojos: &[Ojo]) -> pb::Caravana {
+    fn caravana_avistada(&self, c: &Caravana, p: Punto, plan_: &Plan, ojos: &Ojos) -> pb::Caravana {
         let e = self.n.estado();
         let tramo = if plan_.vertices.is_empty() { Vec::new() } else { tramo_visible(plan_, self.t, radios::HORIZONTE_MS, ojos) };
         let mut recursos: Vec<String> = c.contenido.iter().filter(|(_, &q)| q > 0).map(|(r, _)| r.nombre().to_owned()).collect();
@@ -709,6 +733,7 @@ impl<'n> Mirada<'n> {
             let rebano = p.rebano.as_ref().map(|r| (r.especie.clone(), r.cabezas));
             let nombre = p.nombre.clone();
             let incidente = propios::incidente(p.incidente);
+            let sin_sujetar_hasta_ms = p.saqueado_hasta;
             let sello = Sello(version, rebano.as_ref().map_or(0, |r| r.1 / 1_000));
             return vec![visible(pb::TipoEntidad::Pueblo, pid, sello, move || {
                 Some(Cuerpo::Pueblo(pb::Pueblo {
@@ -723,6 +748,7 @@ impl<'n> Mirada<'n> {
                     rebano_cabezas: rebano.as_ref().map(|r| r.1),
                     nombre: nombre.clone(),
                     incidente,
+                    sin_sujetar_hasta_ms,
                     ..Default::default()
                 }))
             })];
@@ -740,6 +766,7 @@ impl<'n> Mirada<'n> {
         let mut v = Vec::new();
         if x.estado != asentamiento::avanzadas::Estado::EnConstruccion {
             let (etapa, ruinas) = (x.etapa.indice() as u32 + 1, x.en_ruinas());
+            let radio_vision = n.estado().reglas.economia.militar.vision.avanzada[x.etapa.indice()];
             let invulnerable = match x.estado {
                 asentamiento::avanzadas::Estado::EnRuinas { invulnerable_hasta } => invulnerable_hasta,
                 _ => None,
@@ -754,7 +781,7 @@ impl<'n> Mirada<'n> {
                     etapa,
                     posicion: Some(punto(pos)),
                     estado: if ruinas { pb::EstadoAvanzada::AvanzadaEnRuinas } else { pb::EstadoAvanzada::AvanzadaActiva } as i32,
-                    radio_vision: n.estado().reglas.economia.militar.vision.avanzada,
+                    radio_vision,
                     invulnerable_hasta_ms: invulnerable,
                     batalla_id: propios::batalla_sobre(n, Ubicacion::Avanzada(vid)),
                     estilo_epoca_madre: estilo,
@@ -793,6 +820,15 @@ pub fn plaza_avistada(n: &Nucleo, id: u64) -> pb::Asentamiento {
     p.pueblos_ids.clear();
     p.avanzadas_ids.clear();
     p.levantamiento = propios::levantamiento(n, id, false);
+    p
+}
+
+fn plaza_cercada_o_avistada(n: &Nucleo, id: u64, cercada: bool) -> pb::Asentamiento {
+    let mut p = plaza_avistada(n, id);
+    if cercada {
+        let datos = &n.estado().reglas.economia.datos;
+        p.decisiones = interior::decisiones_de_ciudad(datos, n.estado().asentamientos[&id].economia.decisiones.values());
+    }
     p
 }
 
@@ -835,6 +871,7 @@ pub fn pueblo_desde_dentro(n: &Nucleo, madre: u64, pid: u64, de_su_faccion: bool
             rebano_cabezas: p.rebano.as_ref().map(|r| r.cabezas),
             nombre: p.nombre.clone(),
             incidente: propios::incidente(p.incidente),
+            sin_sujetar_hasta_ms: p.saqueado_hasta,
             ..Default::default()
         }
     };
@@ -900,7 +937,7 @@ pub(crate) fn mirada_intel(m: &MiradaIntel) -> pb::MiradaIntel {
 }
 
 pub(crate) fn informe_de_plaza(id: u64, i: &InformeDePlaza) -> pb::InformePlaza {
-    let militar::inspeccion::Contenido::Plaza { faccion, heroes, guarnicion, recintos } = &i.defensa else { unreachable!("un Informe guarda la defensa de una plaza") };
+    let militar::inspeccion::Contenido::Plaza { faccion, heroes, guarnicion, recintos, .. } = &i.defensa else { unreachable!("un Informe guarda la defensa de una plaza") };
     pb::InformePlaza {
         asentamiento_id: ids::asentamiento(id),
         version: 0,
@@ -934,7 +971,7 @@ fn numero_de_sitio(s: Sitio) -> u64 {
     }
 }
 
-fn id_de_sitio(s: Sitio) -> String {
+pub(crate) fn id_de_sitio(s: Sitio) -> String {
     match s {
         Sitio::Plaza(x) => ids::asentamiento(x),
         Sitio::Pueblo(x) => ids::pueblo(x),
@@ -960,15 +997,14 @@ pub(crate) fn ficha_conocida(s: Sitio, id: String, f: &Ficha) -> pb::FichaConoci
         posicion: Some(punto(f.datos.posicion)),
         nivel: f.datos.nivel,
         conocido_en_ms: f.conocido_en,
-        radio_potencial: matches!(s, Sitio::Plaza(_)).then_some(f.datos.radio),
+        zona: contornos(&f.datos.zona),
         tipo: tipo as i32,
         estado: estado as i32,
     }
 }
 
 pub(crate) fn zona_faccion(n: &Nucleo, f: u32) -> pb::ZonaFaccion {
-    let zonas: Vec<Vec<Punto>> = n.plazas_de(f).flat_map(|a| n.lazos_zona(a.id)).collect();
-    pb::ZonaFaccion { faccion_id: ids::faccion(f), contornos: territorio::contornos(&zonas).into_iter().map(|l| pb::ContornoZona { puntos: l.into_iter().map(punto).collect() }).collect() }
+    pb::ZonaFaccion { faccion_id: ids::faccion(f), contornos: contornos(&n.contorno_de_faccion(f)) }
 }
 
 pub(crate) fn red_caminos(n: &Nucleo, aristas: &[&Arista], ruta: impl Fn(&RutaComercial) -> bool) -> pb::RedCaminos {
@@ -1027,7 +1063,7 @@ pub fn huellas_de_admin(n: &Nucleo) -> BTreeMap<ClaveAdmin, u64> {
                 Sitio::Avanzada(i) => (2, i),
             };
             let d = &x.datos;
-            for y in [k, i, x.conocido_en as u64, u64::from(d.faccion), u64::from(d.nivel), d.estado as u64, d.radio as u64, d.posicion.x as u64, d.posicion.y as u64] {
+            for y in [k, i, x.conocido_en as u64, u64::from(d.faccion), u64::from(d.nivel), d.estado as u64, huella_de_zona(&d.zona), d.posicion.x as u64, d.posicion.y as u64] {
                 h = mezclar(h, y);
             }
         }

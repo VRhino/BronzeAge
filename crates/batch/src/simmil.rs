@@ -1050,10 +1050,7 @@ impl Sim<'_> {
         let Some(cupos) = self.n.cupos_de_flota(p) else { return };
         let mut carros_libres = (cupos.carros as usize).saturating_sub(flota.iter().map(|f| f.1).sum::<usize>());
         if flota.len() < 2.min(cupos.caravanas as usize) {
-            let r = self.suya(t, i, "CrearCaravana", Comando::CrearCaravana { asentamiento: p });
-            if let Some(&caravana) = r.creadas.first().filter(|_| r.aceptada()) {
-                self.suya(t, i, "ReservarCaravana", Comando::ReservarCaravana { caravana, reservada: true });
-            }
+            self.suya(t, i, "CrearCaravana", Comando::CrearCaravana { asentamiento: p });
         }
         for (caravana, carros, con_animal) in flota {
             if carros < 2 && carros_libres > 0 && self.suya(t, i, "AnadirCarro", Comando::AnadirCarro { caravana, tipo: TipoCarro::Basico }).aceptada() {
@@ -1809,10 +1806,11 @@ impl Sim<'_> {
     fn atacar(&mut self, t: Instante, i: usize, c: u64, obj: ObjetivoAtaque) {
         let heroe = self.bots[i].heroe;
         let (yo, contra) = (self.faccion_bot(i), self.faccion_de(obj));
+        let neutral_sin_caravanas = matches!(obj, ObjetivoAtaque::Ejercito(x) if self.n.ejercito(x).is_some_and(|e| e.caravanas_adjuntas.is_empty()) && self.n.estado().fundacion.de_columna(x).is_none() && contra.is_some_and(|f| self.n.relacion(yo, f).is_none()));
         let declara_guerra = contra.is_some_and(|f| f != yo && self.n.relacion(yo, f) != Some(Relacion::Guerra));
         let antes = Antes::de(&self.n, c, obj);
         let solo = self.n.soldados_de_columna(c) == Some(0);
-        let esperado = contra.filter(|_| declara_guerra && self.pol.is_some()).map(|f| (yo, f, self.n.estado().politica.relaciones.arrastre(yo, f)));
+        let esperado = contra.filter(|_| declara_guerra && !neutral_sin_caravanas && self.pol.is_some()).map(|f| (yo, f, self.n.estado().politica.relaciones.arrastre(yo, f)));
         let version = self.n.version();
         let r = self.suya(t, i, "Atacar", Comando::Atacar { heroe, objetivo: obj, declara_guerra });
         if !r.aceptada() {

@@ -15,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use territorio::{Disco, DistanciasDeFundacion, Terreno, Viabilidad};
+use territorio::{DistanciasDeFundacion, Terreno, Viabilidad};
 use trazado::{Categoria, Rol};
 
 const MIN_POR_DIA: i64 = 1440;
@@ -156,7 +156,7 @@ fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil
     let mut rng = Rng::derivado(semilla, "poblacion");
     let r = &mapa.reglas;
     let dist = DistanciasDeFundacion { separacion_plazas: r.separacion_plazas, exclusion_campamento: r.exclusion_campamento, distancia_nodo: r.distancia_nodo };
-    let (mut discos, mut puntos, mut sin_colocar) = (Vec::<Disco>::new(), Vec::new(), 0);
+    let (mut plazas_puestas, mut puntos, mut sin_colocar) = (Vec::<Punto>::new(), Vec::new(), 0);
     for i in 0..plazas {
         let centro = mapa.campamentos[i as usize % mapa.campamentos.len()];
         let mut elegido: Option<(Punto, bool)> = None;
@@ -166,7 +166,7 @@ fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil
                 let radio = (ANILLO_CAMPAMENTO.0 + rng.por_debajo((ANILLO_CAMPAMENTO.1 - ANILLO_CAMPAMENTO.0) as u64) as i64) as f64;
                 let ang = (rng.por_debajo(360_000) as f64 / 1000.0).to_radians();
                 let p = Punto::new(centro.x + (radio * ang.cos()) as i64, centro.y + (radio * ang.sin()) as i64);
-                if territorio::validar(p, terreno(mundo, p, pendiente), &discos, mapa.campamentos.iter().copied(), mapa.nodos.iter().map(|n| n.pos), &dist).is_err() {
+                if territorio::validar(p, terreno(mundo, p, pendiente), false, &plazas_puestas, mapa.campamentos.iter().copied(), mapa.nodos.iter().map(|n| n.pos), &dist).is_err() {
                     continue;
                 }
                 if madera_potencial(mapa, base_lenera, p) < nucleo::economia::MADERA_MINIMA_POTENCIAL {
@@ -186,7 +186,7 @@ fn colocar(mundo: &Mundo, mapa: &Mapa, plazas: u32, semilla: u64, pendiente: Mil
         }
         match elegido {
             Some((p, verde)) => {
-                discos.push(Disco { centro: p, radio: r.radio_inicial, faccion: i + 1 });
+                plazas_puestas.push(p);
                 puntos.push((p, verde));
             }
             None => sin_colocar += 1,
@@ -238,6 +238,7 @@ fn paso(v: &mut Villa, indice: u32, minuto: i64, re: &ReglasEconomia, mapa: &Map
         valor_guarnicion: 0,
         campamentos: 0,
         cupo_para_recuperar: true,
+        batalla_abierta: false,
         importado_24h: &|_| 0,
     };
     let nivel_antes = a.nivel;

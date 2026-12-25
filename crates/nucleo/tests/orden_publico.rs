@@ -258,10 +258,10 @@ fn el_tope_y_el_ritmo_dependen_del_tramo_y_el_sitio_cae_dentro_de_la_zona_a_12_u
         n.avanzar_hasta(n.ahora() + 12 * HORA);
         let vivos = descontentos(&n, plaza);
         assert_eq!(vivos.len(), tope, "orden {efectivo}");
-        let radio = n.estado().asentamientos[&plaza].radio;
+        let linde = n.lazos_zona(plaza);
         for c in vivos {
-            let d = c.posicion.dist(centro);
-            assert!((12_000..=radio).contains(&d), "a {d} de la plaza (radio {radio})");
+            let (d, al_borde) = (c.posicion.dist(centro), linde.iter().flatten().map(|&v| c.posicion.dist(v)).min().expect("contorno"));
+            assert!(d >= 12_000 && al_borde <= 12_000, "a {d} de la plaza y {al_borde} de la linde");
             assert!(n.en_zona(plaza, c.posicion));
             assert_eq!(c.nivel, 1, "plaza de nivel 1");
         }
@@ -410,6 +410,8 @@ fn con_orden_de_menos_10_o_mejor_se_dispersan_todos_a_la_vez_y_empeorar_cancela_
 fn la_conquista_dispersa_los_campamentos_de_descontento_sin_botin_y_reinicia_el_intervalo() {
     let m = con_mundo!();
     let (n, b, _, fin, _dir) = asedio_con(m, -80_000, |e, b| {
+        let almacen = &mut e.asentamientos.get_mut(&b).unwrap().economia.almacen;
+        almacen.poner(asentamiento::Recurso::Trigo, almacen.capacidad(asentamiento::Recurso::Trigo));
         let posicion = e.asentamientos[&b].posicion;
         for _ in 0..2 {
             let id = e.combate.siguiente_bandidos;
@@ -427,6 +429,7 @@ fn la_conquista_dispersa_los_campamentos_de_descontento_sin_botin_y_reinicia_el_
     assert_eq!(citas(&n), vec![(aparece, SucesoCombate::DescontentoAparece)]);
     let mut n = n;
     n.avanzar_hasta(aparece - 1);
+    assert!(factor(&n, b, "hambre").is_none(), "sin hambre que adelante la cita");
     assert!(descontentos(&n, b).is_empty(), "no antes de cumplirse el intervalo desde la conquista");
     assert_eq!(hechos(&n, v0, "bandidos.campamento_aparece"), 0);
 }
@@ -514,7 +517,7 @@ use asentamiento::pueblos::{Cultivo, EstadoPueblo, Pueblo, Sitio};
 fn pueblo(id: u64, aldea: bool, incidente: Option<Incidente>) -> Pueblo {
     let sitio = if aldea { Sitio::Punto { pos: Punto::new(0, 0), fertilidad: 100, cultivo: Cultivo::Trigo } } else { Sitio::Nodo(0) };
     let tipo = if aldea { asentamiento::Tipo::Granja } else { asentamiento::Tipo::Mina };
-    Pueblo { id, tipo, sitio, nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente }
+    Pueblo { id, tipo, sitio, nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente, saqueado_hasta: None }
 }
 
 fn avanzada(id: u64, etapa: Etapa) -> Avanzada {

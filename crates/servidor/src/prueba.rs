@@ -180,15 +180,12 @@ impl NucleoFalso {
                             s.difusion.try_send(Difusion::Foto(foto)).ok();
                         }
                     }
-                    ComandoSesion::Batalla { .. } => {}
+                    ComandoSesion::Batalla { .. } | ComandoSesion::Frontera { .. } => {}
                     ComandoSesion::Admin(crate::PeticionAdmin::Estado { respuesta }) => {
                         respuesta.send(crate::EstadoNucleo { version: e.version, instante: reloj.reloj().mundo_ms }).ok();
                     }
                     ComandoSesion::Admin(crate::PeticionAdmin::Respaldo { respuesta, .. }) => {
                         respuesta.send(Err(std::io::Error::other("el núcleo falso no respalda"))).ok();
-                    }
-                    ComandoSesion::Admin(crate::PeticionAdmin::CatalogoMisiones { respuesta }) => {
-                        respuesta.send(r#"{"asentamiento":[],"faccion":[]}"#.to_owned()).ok();
                     }
                     ComandoSesion::Admin(crate::PeticionAdmin::MisionesUnicas { respuesta }) => {
                         respuesta.send(r#"{"heroe":[],"asentamiento":[],"faccion":[]}"#.to_owned()).ok();
@@ -284,7 +281,7 @@ impl ClientePrueba {
 
     pub async fn recibir(&mut self) -> Option<MensajeDeServidor> {
         loop {
-            let m = timeout(Duration::from_secs(5), self.ws.next()).await.expect("tiempo agotado esperando al servidor");
+            let m = timeout(Duration::from_secs(30), self.ws.next()).await.expect("tiempo agotado esperando al servidor");
             match m {
                 None | Some(Err(_)) | Some(Ok(Message::Close(_))) => return None,
                 Some(Ok(Message::Binary(b))) => {

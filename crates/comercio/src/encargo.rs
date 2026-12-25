@@ -68,6 +68,7 @@ pub struct Encargo {
     pub llego_en: Option<Instante>,
     pub mas: Vec<ParadaEn>,
     pub tramo: u8,
+    pub trocado: Carga,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -94,7 +95,7 @@ pub struct ContextoEncargo {
 
 impl Encargo {
     pub fn nuevo(modo: Modo, destino: AsentamientoId, salir_en: Option<Instante>, en_origen: Parada, en_destino: Parada) -> Self {
-        Self { modo, destino, salir_en, en_origen, en_destino, vueltas: 0, punta: Punta::Origen, fase: Fase::Espera, fin_paso: None, cancelado: false, inicio_paso: None, detener: false, llego_en: None, mas: Vec::new(), tramo: 0 }
+        Self { modo, destino, salir_en, en_origen, en_destino, vueltas: 0, punta: Punta::Origen, fase: Fase::Espera, fin_paso: None, cancelado: false, inicio_paso: None, detener: false, llego_en: None, mas: Vec::new(), tramo: 0, trocado: Carga::new() }
     }
 
     pub fn con_mas(mut self, mas: Vec<ParadaEn>) -> Self {

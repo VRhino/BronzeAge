@@ -171,8 +171,8 @@ ritmo de consumo (por minuto) = Σ(cantidad de soldados) × MILITAR.racionPorSol
 
 ## 8. Repostar (Doc 5.13)
 
-- **Columna personal: automático, dentro de la zona de influencia.** Mientras el héroe con su columna está dentro de la zona de una plaza donde puede repostar, sus víveres se rellenan **solos**, sin orden y sin límite de veces. La plaza es la dueña del polígono de zona donde está (las zonas no se solapan); en la línea exacta de una frontera no hay dueña y no se reposta (2026-12-21). Es un evento de entrada en la zona más un ritmo de rellenado mientras permanece.
-  *Implementado en Rust (decisión del autor, 2026-10-27, D3 de la paridad):* `Nucleo::repostar_en_la_zona` (`nucleo/uniones.rs`), en el paso de minuto de cada plaza, tras comer su guarnición y antes del tributo. Reposta **solo a columnas personales de la misma Facción** que la plaza (no a las aliadas) que están en el mapa, fuera de batalla, dentro de su zona real (no en la línea neutral de una frontera, que no es de nadie desde el 2026-12-21) y sin los víveres llenos. Cada minuto les pasa `LOGISTICA.factorRepostajeEnZona` (1,25) veces lo que comen en un minuto, en unidades enteras hacia arriba y al menos una (algo más rápido de lo que se lo gastan), hasta su tope, por orden de id y **solo de lo que a la plaza le sobra** por encima de su reserva de trigo (la misma que mira `Repostar`): sin sobra deja de repostar a todas. No es un evento de entrada en la zona sino un goteo por minuto, y no se narra. Un ejército sigue necesitando la orden. Prueba: `una_columna_personal_de_la_faccion_reposta_sola_en_la_zona_de_lo_que_sobra_y_algo_mas_rapido_de_lo_que_come` (`tests/columnas.rs`).
+- **Columna personal: automático, dentro de la zona de influencia.** Mientras el héroe con su columna está dentro de la zona de una plaza donde puede repostar, sus víveres se rellenan **solos**, sin orden y sin límite de veces. La plaza es la dueña de la tierra donde está la columna: cada celda tiene como mucho una ([`Economia_Construccion.md`](Economia_Construccion.md) §3.1; 2026-12-24, rediseño del 23-12). Es un evento de entrada en la zona más un ritmo de rellenado mientras permanece.
+  *Implementado en Rust (decisión del autor, 2026-10-27, D3 de la paridad):* `Nucleo::repostar_en_la_zona` (`nucleo/uniones.rs`), en el paso de minuto de cada plaza, tras comer su guarnición y antes del tributo. Reposta **solo a columnas personales de la misma Facción** que la plaza (no a las aliadas) que están en el mapa, fuera de batalla, en su tierra, también la que empujan sus pueblos y avanzadas y sin los víveres llenos. Cada minuto les pasa `LOGISTICA.factorRepostajeEnZona` (1,25) veces lo que comen en un minuto, en unidades enteras hacia arriba y al menos una (algo más rápido de lo que se lo gastan), hasta su tope, por orden de id y **solo de lo que a la plaza le sobra** por encima de su reserva de trigo (la misma que mira `Repostar`): sin sobra deja de repostar a todas. No es un evento de entrada en la zona sino un goteo por minuto, y no se narra. Un ejército sigue necesitando la orden. Prueba: `una_columna_personal_de_la_faccion_reposta_sola_en_la_zona_de_lo_que_sobra_y_algo_mas_rapido_de_lo_que_come` (`tests/columnas.rs`); `la_plaza_reposta_a_la_columna_que_esta_en_su_tierra_y_no_solo_en_su_radio` (`nucleo/conquistas.rs`).
 - **Ejército: con la orden `repostar { heroeId }`, en la puerta.** El Líder, con el ejército a ≤ `radioPuerta` (1 del borde) de un asentamiento donde pueda repostar, rellena los **víveres del ejército** de su almacén. Un ejército no reposta solo.
 - **En una avanzada con almacén** (fuerte o ciudadela, Doc 5.17): un ejército de la Facción reposta en su puerta con la misma orden. *Implementado en Rust (2026-10-22, fase 4F): `RepostarEnAvanzada { heroe, avanzada }` (114), del Líder con la columna a `radioPuerta` de una avanzada operativa (o él dentro de ella con su columna, desde el 2026-11-07) de su Facción; toma `min(hueco, trigo del almacén)` por unidades enteras sin reserva (la avanzada no tiene población que alimentar) y, como `repostar` en una plaza, vale también para una columna personal (decisión del autor, 2026-10-22). Rechazos: `avanzada.sin_almacen` (la atalaya), `avanzada.no_operativa`, `repostar.sin_existencias` (menos de una unidad), `columna.viveres_llenos`, `avanzada.faccion_ajena`, `avanzada.fuera_de_la_puerta`. El almacén se llena con `DepositarEnAvanzada` (115): descarga de la columna (y sus caravanas adjuntas) un recurso hasta donde quepa (2.000 por recurso en un fuerte, 10.000 en una ciudadela).*
 - **Dónde se puede (`puedeRepostarEn`):** plaza **propia**, siempre; **aliada** —alianza o vasallaje, en cualquier dirección— solo si tiene `permiteReabastecerAliados`; neutral u hostil, nunca; **campamento de mercenarios**, cualquiera y gratis.
@@ -180,7 +180,7 @@ ritmo de consumo (por minuto) = Σ(cantidad de soldados) × MILITAR.racionPorSol
 - **`alternarReabastecerAliados { asentamientoId, permitido }`**: abre o cierra el almacén de la plaza a los ejércitos aliados (Gobernador o Tesorero). Sin cambio → `sinCambios`; con cambio → `logistica.reabastecer_aliados`. Cerrar no es retroactivo.
 
 > **Implementado en Rust (2026-10-24, 5D):** `AlternarReabastecerAliados` (152; desde 5E, el Gobernador o el Tesorero, residente y dentro) guarda `Asentamiento::permite_reabastecer_aliados` (en la foto; la conquista lo cierra, como el acceso); `Nucleo::abre_su_almacen_a` es `puedeRepostarEn`: la plaza propia, siempre; la de una aliada o vasalla (o la señora), si lo permite. Lo miran `Repostar` y `CargarCaravana` (la duda 3 de 5G-a). Repostar en una avanzada sigue siendo solo de la propia Facción.
-- **`radioReabastecimiento` desaparece** (Doc 5.13): recoger tropas, adjuntar y cargar caravanas y entregar un trueque se hacen en la **puerta**.
+- **`radioReabastecimiento` desaparece** (Doc 5.13): recoger tropas y adjuntar y cargar caravanas se hacen en la **puerta**.
 
 ## 9. Caravanas adjuntas
 
@@ -332,7 +332,7 @@ Cada uno lo emite el comando que lo nombra, en la misma transición. «Plaza» e
 | `LOGISTICA.radioReabastecimiento` | 60 | **retirado** (§8) |
 | `VISION.ejercito` | 150 | **30** |
 | `VISION.jugadorSolo` | 80 | **15** |
-| `VISION.margenAsentamiento` | 60 | **0** (la plaza ve solo su zona; las avanzadas ven `VISION.avanzada`, 24 desde el 2026-11-05) |
+| Visión de una ciudad (`VISION.ciudad`) | su zona + 60 | **20** (fija; los pueblos ven 12 y las avanzadas 24 / 30 / 36, [`Niebla_De_Guerra.md`](Niebla_De_Guerra.md) §3) |
 | `VISION.caravanaGrande.radio` | 300 | **60** |
 | `PERSECUCION.umbralRecalculo` | 30 | **retirado** (§7) |
 
@@ -370,8 +370,9 @@ El bloque `LIDERAZGO` vive solo en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12 (
 {
   "ejercito": 30,
   "jugadorSolo": 15,
-  "avanzada": 24,
-  "margenAsentamiento": 0,
+  "ciudad": 20,
+  "pueblo": 12,
+  "avanzada": { "atalaya": 24, "fuerte": 30, "ciudadela": 36 },
   "caravanaGrande": {
     "carros": 3,
     "radio": 60
@@ -418,13 +419,15 @@ El bloque `LIDERAZGO` vive solo en [`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §12 (
 - **Una escuadra mermada paga su Liderazgo completo**: si se midiera por soldados vivos, la tropa cara se podría sacar «en dosis pequeñas» (regla en Doc 5.11.1).
 - **Una orden a mitad de camino parte de la posición real del instante de la orden** (Reloj_Y_Eventos §10).
 - **Los eventos de deserción llevan `asentamientoId`**: sin él saldrían globales.
-- **Una columna que cruza una frontera de zona** deja de repostar sola en una plaza y empieza a hacerlo en la otra, en el instante exacto del cruce (sobre la línea, en ninguna).
+- **Una columna que cruza una frontera** deja de repostar sola en una plaza y empieza a hacerlo en la otra en el primer paso de minuto en que está en su tierra.
 
 ## 17. Divergencias
 
 Con el motor TypeScript (a rehacer en Rust): `regresando`, `origenAsentamientoId`, `replegarEjercito`, `radioReabastecimiento`, la disolución que devolvía la tropa «a la plaza de origen» y la posición por tick. El canon (Doc 5.12-5.14) es el que manda.
 
 > **Implementado en Rust (2026-10-20, fase 4D: atacar).** `Atacar { heroe, objetivo, declara_guerra }` (95) con seis objetivos (`Ejercito`, `Caravana`, `Campamento`, `Asentamiento`, `Pueblo`, `Avanzada`; desde el 2026-12-22 `Asentamiento` se rechaza con `cerco.hace_falta` y hay además `Cerco`, la salida contra un campamento de cerco, [`Cerco.md`](Cerco.md)): el héroe sano de la columna ataca lo que tiene a su alcance (el encuentro de 4C o el radio de ataque) y el combate se resuelve al instante con `combate::resolver_*`; el encuentro hostil que una orden pide pasa a combate numérico. Las consecuencias (heridos, mitad del carro del derrotado, botín, chatarra, experiencia de escuadra, deserción) se aplican a las columnas reales; la escolta de una caravana derrotada pierde soldados. Sin Unity (4E) se pierden los últimos carros. Rechazos nuevos `combate.*` y `heroe.herido`. **Recortes:** atacar a un aliado se rechaza, la guerra se declara por pareja de Facciones sin arrastrar aliados y sustituye al vasallaje (anotado en las filas de paridad); el asedio no reúne varias columnas (sin convocatoria).
+>
+> **Cuándo hace falta guerra** (implementado en Rust, 2026-12-24, rediseño del 23-12): solo si el objetivo es de una ciudad o de una Facción. Atacar a una columna que no lleva caravanas, sin relación con su Facción, no la declara; cuesta reputación ([`Combate.md`](Combate.md)). Un Recluta no puede dar la orden que empieza una guerra (`combate.recluta`).
 
 > **Orden público (2026-12-13): atacar con el orden público** ([`Orden_Publico.md`](Orden_Publico.md) §6 a §10; combate en [`Combate.md`](Combate.md) §7 y [`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §4).
 > - **`recuperar_estructura { heroe, pueblo | avanzada | asentamiento }`** (comando 206/64, proto 256) es una orden de ataque más, solo de la Facción **dueña** (no de una aliada): con su ejército con soldados junto a un pueblo, una aldea o una atalaya **ocupados** («Recuperar»), o a la puerta de una plaza **tomada** («Retomar»), sano y sin batalla sobre el objetivo, abre una convocatoria de 30 s contra los rebeldes que quien la lanza puede cancelar con `cancelar_batalla` ([`Orden_Publico.md`](Orden_Publico.md) §8.4 y §10.5). Rechazos propios: `orden.no_ocupada`, `orden.no_tomada`, `orden.no_es_tuya`; los demás son los de atacar (`combate.lejos`, `columna.en_batalla`, `heroe.herido`, `combate.sin_faccion`, `combate.solo_un_ejercito`, `combate.sin_atacantes`, `batalla.bloqueado`). Sobre una estructura de una plaza **tomada** se rechaza con `orden.plaza_tomada`: se liberan al retomar la plaza.

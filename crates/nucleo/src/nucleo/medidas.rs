@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 
 pub const FICHERO: &str = "medidas.jsonl";
 
-const HECHOS: [&str; 7] = ["heroe.creado", "mision.cumplida", "mercado.", "cerco.", "batalla.aplicada", "combate.asedio_conquista", "combate.asedio_resistido"];
+const HECHOS: [&str; 8] = ["heroe.creado", "mision.cumplida", "mision.saltada", "mercado.", "cerco.", "batalla.aplicada", "combate.asedio_conquista", "combate.asedio_resistido"];
 
 struct Orden {
     nombre: String,

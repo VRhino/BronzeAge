@@ -57,6 +57,7 @@ enum Encargo {
     Pasos { pasos: Vec<Paso>, version: u64, huella: Option<[u8; 32]>, causante: Option<SesionId>, parado: bool },
     Conecta(Box<Conexion>),
     Vista { sesion: SesionId, vista: pb::CambiarVista },
+    Frontera { sesion: SesionId, pedir: pb::PedirFrontera },
     Resultado { sesion: SesionId, difusion: Box<Difusion>, recibida: Option<Pared>, tipo: Option<String> },
     Desconecta(SesionId),
     AvisoDeReloj,
@@ -139,7 +140,6 @@ pub fn lanzar(nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<Comando
 pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Receiver<ComandoSesion>, red: Option<std::sync::Arc<servidor::MetricasRed>>, centralita: Option<servidor::Centralita>) -> JoinHandle<std::io::Result<Nucleo>> {
     nucleo.conectar_reloj(reloj.clone());
     nucleo.seguir_pertenencias();
-    nucleo.publicar_pasos(true);
     let pone_la_hora = nucleo.carpeta().is_some();
     let historial = nucleo.carpeta().and_then(|d| d.parent()).map(|p| p.join(carga::HISTORIAL_DE_CARGA));
     let cuantos = cuantos_repartidores();
@@ -147,6 +147,11 @@ pub fn lanzar_con_red(mut nucleo: Nucleo, reloj: RelojCompartido, rx: mpsc::Rece
     let (tx_avisos, avisos) = mpsc::unbounded_channel();
     let con_vistas = Arc::new(AtomicUsize::new(0));
     let mut principal = Principal { nucleo, reloj, repartidores: Vec::new(), cuantos, tx_avisos, centralita, con_vistas, sesiones: BTreeMap::new(), por_cliente: BTreeMap::new(), presentes: BTreeMap::new(), carga, tandas: 0, pone_la_hora, hora_mirada: None };
+    let dentro: Vec<String> = principal.nucleo.heroes().filter(|h| !h.sintetico && !h.heroe.presencia.fuera()).map(|h| h.cuenta.clone()).collect();
+    for cuenta in dentro {
+        principal.presencia(&cuenta, false);
+    }
+    principal.nucleo.publicar_pasos(true);
     principal.repartidores = (0..cuantos).map(|i| principal.nueva_fila(i)).collect();
     tokio::task::spawn_blocking(move || {
         let rt = tokio::runtime::Builder::new_current_thread().enable_time().build().expect("el runtime del actor");
@@ -369,6 +374,11 @@ impl Principal {
                     self.encargar(f.repartidor, Encargo::Vista { sesion, vista });
                 }
             }
+            ComandoSesion::Frontera { sesion, pedir } => {
+                if let Some(f) = self.sesiones.get(&sesion) {
+                    self.encargar(f.repartidor, Encargo::Frontera { sesion, pedir });
+                }
+            }
             ComandoSesion::Batalla { sesion, mensaje } => self.batalla(sesion, mensaje),
             ComandoSesion::Cronica { sesion, pedir } => {
                 let Some(tx) = self.sesiones.get(&sesion).and_then(|f| f.tx.upgrade()) else { return };
@@ -403,9 +413,6 @@ impl Principal {
                     continuar.await.ok();
                 }
             }
-            ComandoSesion::Admin(PeticionAdmin::CatalogoMisiones { respuesta }) => {
-                respuesta.send(self.nucleo.recurrentes().catalogo.a_json().to_string()).ok();
-            }
             ComandoSesion::Admin(PeticionAdmin::MisionesUnicas { respuesta }) => {
                 respuesta.send(self.nucleo.estado().misiones.catalogo.a_json().to_string()).ok();
             }
@@ -429,7 +436,7 @@ impl Principal {
         }
         let repartidor = self.repartidor_de(&cliente, rol);
         self.sesiones.insert(sesion, Ficha { cliente: cliente.clone(), rol, moderador, repartidor, tx: difusion.downgrade() });
-        if rol == pb::TipoCliente::ClienteUnity {
+        if es_jugador(rol) {
             self.presentes.insert(sesion, cliente.clone());
             self.presencia(&cliente, true);
         }
@@ -683,6 +690,13 @@ impl Repartidor {
             }
             Encargo::Conecta(c) => self.conecta(*c),
             Encargo::Vista { sesion, vista } => self.vista(sesion, vista),
+            Encargo::Frontera { sesion, pedir } => {
+                if let Some(s) = self.mesa.get(sesion) {
+                    if let Some(f) = s.heroe.and_then(|h| self.nucleo.frontera_prevista(h, pedir)) {
+                        depositar(&s.tx, Difusion::Frontera(f));
+                    }
+                }
+            }
             Encargo::Resultado { sesion, difusion, recibida, tipo } => {
                 if self.mesa.get(sesion).is_some_and(|s| !depositar(&s.tx, *difusion)) {
                     self.mesa.quitar(sesion);

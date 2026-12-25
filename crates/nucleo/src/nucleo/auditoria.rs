@@ -1,4 +1,5 @@
 use super::*;
+use crate::estado_encargos::DuenoEncargo;
 use crate::estado::Asentamiento;
 use militar::heroe::Residencia;
 use std::collections::BTreeSet;
@@ -27,7 +28,7 @@ impl Nucleo {
     fn huella_de_plaza(&self, a: &Asentamiento) -> String {
         let (e, eco) = (&self.estado, &a.economia);
         let edificios: Vec<_> = eco.edificios.iter().map(|b| (b.id, b.tipo, b.estado, b.completa_en, b.prioridad, b.nivel_interno, b.mejora, b.mejora_en_cola, b.danado, b.fuente)).collect();
-        let vecinas: Vec<_> = e.contactos.iter().filter_map(|&(x, y)| if x == a.id { Some(y) } else { (y == a.id).then_some(x) }).filter_map(|o| e.asentamientos.get(&o).map(|o| (o.id, o.radio))).collect();
+        let zona = self.tierra.contorno(a.id);
         let residentes: Vec<u64> = e.militar.residentes_de(a.id).map(|h| h.heroe.id).collect();
         let presentes: Vec<u64> = e.militar.heroes.values().filter(|h| matches!(h.heroe.presencia.ubicacion, militar::presencia::Ubicacion::Asentamiento(x) if u64::from(x) == a.id)).map(|h| h.heroe.id).collect();
         let guarnicion: Vec<u64> = self.guarnicion_de_plaza(a.id);
@@ -36,12 +37,12 @@ impl Nucleo {
         let pueblos: Vec<_> = eco.pueblos.iter().map(|p| p.id).collect();
         let avanzadas: Vec<_> = eco.avanzadas.iter().map(|v| v.id).collect();
         huella(&(
-            (a.faccion, a.radio, vecinas, a.nivel(), a.nivel_actual(), (a.protegida_hasta, a.conquistada_hasta), a.ocupada_hasta, &a.puerta, a.cargos, &a.fundadores, (a.permite_reabastecer_aliados, a.almacen_cerrado_a_ciudadanos, a.reclutamiento_cerrado_a_ciudadanos, &a.forja, a.estilo), e.comercio.ultima_caravana.get(&a.id)),
-            (edificios, &eco.recintos, &eco.politicas, eco.ascenso, &eco.recetas_pausadas, &eco.consumo_pausado, (eco.politica_alimentaria, eco.politica_alimentaria_cambiada_en), eco.auto_pausada, eco.reserva_manual),
+            (a.faccion, a.radio, zona, a.nivel(), a.nivel_actual(), (a.protegida_hasta, a.conquistada_hasta), a.ocupada_hasta, &a.puerta, a.cargos, &a.fundadores, (a.permite_reabastecer_aliados, a.almacen_cerrado_a_ciudadanos, a.reclutamiento_cerrado_a_ciudadanos, &a.forja, a.estilo), e.comercio.ultima_caravana.get(&a.id)),
+            (edificios, &eco.recintos, (&eco.decisiones, eco.via_rapida), eco.ascenso, &eco.recetas_pausadas, &eco.consumo_pausado, (eco.politica_alimentaria, eco.politica_alimentaria_cambiada_en), eco.auto_pausada, eco.reserva_manual),
             (residentes, presentes, guarnicion, flota, aparcadas, pueblos, avanzadas, self.batalla_sobre(militar::presencia::Ubicacion::Asentamiento(a.id as u32)).map(|b| b.id)),
-            e.participacion.get(&a.id),
+            (e.participacion.get(&a.id), e.actividad.destacados.get(&a.id)),
             e.cercos.plazas.get(&a.id).map(|p| (&p.brechas, p.descanso)),
-            (e.recurrentes.tablones.get(&crate::misiones::Dueno::Asentamiento(a.id)), std::sync::Arc::as_ptr(&e.recurrentes.catalogo)),
+            (e.encargos.encargos.iter().filter(|(_, x)| x.dueno == DuenoEncargo::Ciudad(a.id)).collect::<Vec<_>>(), e.encargos.cupos.get(&a.id), e.encargos.fondos.get(&a.id)),
         ))
     }
 
@@ -60,12 +61,11 @@ impl Nucleo {
         m.extend(e.ejercitos.iter().map(|(&id, x)| ((Clase::Ejercito, id), huella(x))));
         for (&id, h) in &e.militar.heroes {
             let solicitudes: Vec<u32> = e.politica.facciones.iter().filter(|f| f.solicitudes.contains(&id)).map(|f| f.id).collect();
-            m.insert((Clase::Heroe, id), huella(&(h, solicitudes, e.grupos.de_heroe(id).map(|g| g.id), e.grupos.invitaciones.iter().filter(|i| i.para == id).collect::<Vec<_>>())));
+            m.insert((Clase::Heroe, id), huella(&(h, solicitudes, (e.encargos.dias.get(&id), e.encargos.sacado.iter().filter(|(k, _)| k.0 == id).collect::<Vec<_>>()), e.grupos.de_heroe(id).map(|g| g.id), e.grupos.invitaciones.iter().filter(|i| i.para == id).collect::<Vec<_>>())));
             m.extend(h.heroe.escuadras.iter().map(|x| ((Clase::Escuadra, x.id), huella(x))));
         }
         m.extend(e.comercio.flota.iter().map(|c| ((Clase::Caravana, c.id), huella(c))));
         m.extend(e.fundacion.caravanas.values().map(|c| ((Clase::Caravana, c.id), huella(c))));
-        m.extend(e.comercio.acuerdos.iter().map(|a| ((Clase::Acuerdo, a.id), huella(a))));
         m.extend(e.comercio.libro.ordenes.iter().chain(&e.comercio.libro.historial).map(|o| ((Clase::OrdenMercado, o.id), huella(o))));
         for a in e.asentamientos.values() {
             m.insert((Clase::Asentamiento, a.id), self.huella_de_plaza(a));
@@ -74,7 +74,7 @@ impl Nucleo {
         }
         m.extend(e.combate.huerfanas.iter().map(|(&id, v)| ((Clase::Avanzada, id), huella(&(v, e.combate.avanzadas.get(&id))))));
         m.extend(e.combate.bandidos.iter().map(|(&id, b)| ((Clase::Bandidos, id), huella(b))));
-        m.extend(e.cercos.cercos.iter().map(|(&id, c)| ((Clase::Cerco, id), huella(&(c, self.guarnicion_de_jugadores_de_cerco(id).iter().map(|e| e.id).collect::<Vec<_>>())))));
+        m.extend(e.cercos.cercos.iter().map(|(&id, c)| ((Clase::Cerco, id), huella(&(c, self.guarnicion_de_jugadores_de_cerco(id).iter().map(|e| e.id).collect::<Vec<_>>(), [false, true].map(|d| self.clasificacion_de_cerco(id, d)))))));
         m.extend(e.militar.convocatorias.iter().map(|(&id, c)| ((Clase::Convocatoria, id), huella(c))));
         m.extend(e.batallas.batallas.iter().map(|(&id, b)| ((Clase::Batalla, id), huella(b))));
         let n = self.geografia.as_ref().map_or(0, |g| g.mapa.campamentos.len() as u32);
@@ -83,7 +83,7 @@ impl Nucleo {
         m.extend(crate::proyeccion::audiencia::facciones(e).into_iter().map(|f| {
             let relaciones: Vec<_> = e.politica.relaciones.iter().filter(|r| r.incluye(f)).collect();
             let aedas: Vec<_> = e.residentes.aedas.iter().filter(|a| a.faccion == f).collect();
-            ((Clase::Faccion, f as u64), huella(&(e.politica.facciones.get(f), e.comercio.reputacion.get(&f), e.tecnologia.por_faccion.get(&f), relaciones, self.liga_de(f), aedas, e.residentes.cumplidas.get(&f), self.miembros_de(f), e.cercos.horas.get(&f), e.recurrentes.tablones.get(&crate::misiones::Dueno::Faccion(f)), std::sync::Arc::as_ptr(&e.recurrentes.catalogo), self.cupos_de_faccion(f))))
+            ((Clase::Faccion, f as u64), huella(&(e.politica.facciones.get(f), e.comercio.reputacion.get(&f), e.tecnologia.por_faccion.get(&f), relaciones, self.liga_de(f), aedas, e.residentes.cumplidas.get(&f), self.miembros_de(f), e.cercos.horas.get(&f), e.encargos.encargos.iter().filter(|(_, x)| x.dueno == DuenoEncargo::Faccion(f)).collect::<Vec<_>>(), self.cupos_de_faccion(f))))
         }));
         m.extend(e.politica.relaciones.iter().map(|r| ((Clase::Relacion, r.id), huella(r))));
         m.extend(e.politica.titulos.iter().map(|x| ((Clase::Titulo, x.id.indice()), huella(x))));
@@ -91,7 +91,7 @@ impl Nucleo {
         m.extend(e.residentes.aedas.iter().map(|a| ((Clase::Residente, u64::from(a.id)), huella(a))));
         m.extend(e.grupos.grupos.values().map(|g| ((Clase::Grupo, g.id), huella(&(g, e.grupos.solicitudes.iter().filter(|s| s.grupo == g.id).collect::<Vec<_>>())))));
         let t = &e.tecnologia;
-        m.insert((Clase::Tecnologia, 0), huella(&(t.era, t.era_desde, &t.logros, &t.plazas_al_cumplir, t.plazas, t.cantadas)));
+        m.insert((Clase::Tecnologia, 0), huella(&(t.era, t.era_desde, &t.logros, &t.plazas_al_cumplir, &t.ciudades, t.cantadas)));
         m
     }
 
@@ -173,8 +173,6 @@ impl Nucleo {
         for (id, s) in &e.comercio.mercenarios.stock {
             carga(format!("las existencias del campamento {id}"), &s.stock);
         }
-        let lineas = e.comercio.acuerdos.iter().flat_map(|a| a.lineas_a.iter().chain(&a.lineas_b).map(move |l| (a.id, l.cantidad_total, l.cantidad_entregada)));
-        v.extend(lineas.filter(|&(_, t, d)| t % u != 0 || d % u != 0).map(|(id, t, d)| format!("el trueque {id} pacta {t} y lleva entregado {d}")));
         let ordenes = e.comercio.libro.ordenes.iter().chain(&e.comercio.libro.historial);
         v.extend(ordenes.filter(|o| o.cantidad % u != 0 || o.cantidad_cumplida % u != 0).map(|o| format!("la orden {} pide {} y lleva {}", o.id, o.cantidad, o.cantidad_cumplida)));
         let mut almacen = |donde: String, a: &asentamiento::Almacen| {

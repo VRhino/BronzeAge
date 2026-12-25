@@ -47,6 +47,7 @@ pub struct ReglasHeroe {
     pub monedas_iniciales: i64,
     pub tope_atributo: i64,
     pub herido: i64,
+    pub medalla: i64,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -112,7 +113,9 @@ pub struct ReglasFormacion {
 pub struct ReglasVision {
     pub ejercito: Mil,
     pub jugador_solo: Mil,
-    pub avanzada: Mil,
+    pub ciudad: Mil,
+    pub pueblo: Mil,
+    pub avanzada: [Mil; 3],
     pub tamano_celda: Mil,
 }
 
@@ -127,6 +130,11 @@ pub struct ReglasMilitar {
     pub experiencia_para_subir: Vec<Mil>,
     pub experiencia_unity_victoria: Mil,
     pub experiencia_unity_derrota: Mil,
+    pub experiencia_heroe_bandidos: Vec<Mil>,
+    pub experiencia_heroe_jugadores: Mil,
+    pub experiencia_heroe_rebeldes: Mil,
+    pub experiencia_heroe_derrota: Mil,
+    pub experiencia_heroe_parte_con_numeros: i64,
     pub tecnologia_bonus_experiencia: String,
     pub bonus_experiencia: i64,
 }
@@ -213,7 +221,7 @@ impl Reglas {
             version_catalogo_tropas: entero_como(&bloque(HEROE_Y_TROPA, "VERSION_CATALOGO_TROPAS"), "version"),
             formaciones: crate::formaciones::ReglasFormaciones::de(&bloque(HEROE_Y_TROPA, "FORMACIONES")),
             liderazgo: ReglasLiderazgo { base: entero(&l, "base"), nivel_del_tope: entero_como(&l, "nivelDelTope"), tope: entero(&l, "tope"), coste_por_escalon: por_escalon(&l["costePorEscalon"]).map(|x| x as i64) },
-            heroe: ReglasHeroe { monedas_iniciales: entero(&h, "monedasIniciales"), tope_atributo: entero(&h, "topeAtributo"), herido: entero(&h, "heridoMinutos") * MS_POR_MINUTO },
+            heroe: ReglasHeroe { monedas_iniciales: entero(&h, "monedasIniciales"), tope_atributo: entero(&h, "topeAtributo"), herido: entero(&h, "heridoMinutos") * MS_POR_MINUTO, medalla: entero(&h, "medallaMinutos") * MS_POR_MINUTO },
             progresion: {
                 let p = bloque(HEROE_Y_TROPA, "PROGRESION_HEROE");
                 let incrementos = p["incrementos"].as_array().expect("PROGRESION_HEROE.incrementos").iter().map(|t| (entero_como(t, "desdeNivel"), mil(num(t, "suma")))).collect::<Vec<_>>();
@@ -256,7 +264,7 @@ impl Reglas {
                 volver_a_base: entero(&mv, "volverABaseHoras") * 60 * MS_POR_MINUTO,
             },
             formacion: ReglasFormacion { minimo: entero_como(&fm, "minimo"), plazo: entero(&fm, "plazoMinutos") * MS_POR_MINUTO },
-            vision: ReglasVision { ejercito: mil(num(&vs, "ejercito")), jugador_solo: mil(num(&vs, "jugadorSolo")), avanzada: mil(num(&vs, "avanzada")), tamano_celda: mil(num(&bloque(NIEBLA, "EXPLORACION"), "tamanoCelda")) },
+            vision: ReglasVision { ejercito: mil(num(&vs, "ejercito")), jugador_solo: mil(num(&vs, "jugadorSolo")), ciudad: mil(num(&vs, "ciudad")), pueblo: mil(num(&vs, "pueblo")), avanzada: ["atalaya", "fuerte", "ciudadela"].map(|k| mil(num(&vs["avanzada"], k))), tamano_celda: mil(num(&bloque(NIEBLA, "EXPLORACION"), "tamanoCelda")) },
             militar: ReglasMilitar {
                 racion_por_soldado: mil(num(&mi, "racionPorSoldadoPorMinuto")),
                 regeneracion_moral: mil(num(&mi, "regeneracionMoralPorMinuto")),
@@ -267,6 +275,11 @@ impl Reglas {
                 experiencia_para_subir: lista(&mi, "experienciaParaSubirEscuadra").into_iter().map(mil).collect(),
                 experiencia_unity_victoria: mil(num(&mi, "experienciaUnityPorVictoria")),
                 experiencia_unity_derrota: mil(num(&mi, "experienciaUnityPorDerrota")),
+                experiencia_heroe_bandidos: lista(&mi, "experienciaHeroeBandidos").into_iter().map(mil).collect(),
+                experiencia_heroe_jugadores: mil(num(&mi, "experienciaHeroeJugadores")),
+                experiencia_heroe_rebeldes: mil(num(&mi, "experienciaHeroeRebeldes")),
+                experiencia_heroe_derrota: mil(num(&mi, "experienciaHeroeDerrota")),
+                experiencia_heroe_parte_con_numeros: entero(&mi, "experienciaHeroeParteConNumeros"),
                 tecnologia_bonus_experiencia: mi["bonusExperiencia"]["tecnologia"].as_str().expect("bonusExperiencia.tecnologia").to_owned(),
                 bonus_experiencia: ppm(num(&mi, "bonusExperiencia.pct") / 100.0),
             },
@@ -389,6 +402,7 @@ mod pruebas {
         assert_eq!((r.movimiento.vida_peticion_union, r.movimiento.radio_inspeccion, r.inspeccion.informe), (10_000, 8_000, 10 * MS_POR_MINUTO));
         assert_eq!((r.formacion.minimo, r.formacion.plazo), (3, 10 * MS_POR_MINUTO));
         assert_eq!((r.vision.ejercito, r.vision.jugador_solo), (30_000, 15_000));
+        assert_eq!((r.vision.ciudad, r.vision.pueblo, r.vision.avanzada), (20_000, 12_000, [24_000, 30_000, 36_000]));
         assert_eq!((r.presencia.retardo_desconexion, r.presencia.tope_aplazamiento), (150_000, 300_000));
         let i = &r.intel;
         assert_eq!((i.oro_region, i.enfriamiento_region, i.caducidad_region), (60_000, 360 * MS_POR_MINUTO, 200 * MS_POR_MINUTO), "el informe de región, de precio fijo (tanda 69)");

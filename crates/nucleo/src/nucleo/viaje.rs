@@ -7,18 +7,16 @@ use crate::nucleo::flota::rechazo_de_caravana;
 use crate::nucleo::mercado::id32;
 use asentamiento::datos::UNO;
 use asentamiento::Recurso;
-use base::{Vertice, MS_POR_MINUTO};
-use comercio::caravana::{candidatas_de_reparto, Caravana, EstadoCaravana, Llegada, PerdidaCarros, TipoCaravana};
+use base::Vertice;
+use comercio::caravana::{Caravana, EstadoCaravana, Llegada, PerdidaCarros, TipoCaravana};
 use comercio::encargo::Punta;
 use comercio::evento::Evento as EventoComercio;
 use comercio::red_caminos::{Arista, RedCaminos};
-use comercio::reparto::{asignar_origen, lados_pendientes, EntornoReparto, LadoPendiente};
-use comercio::viaje::{longitud_ruta, peajes_de_paradas, CobroPeaje, Escala};
-use comercio::{total, Lado};
+use comercio::viaje::{longitud_ruta, CobroPeaje, Escala};
+use comercio::total;
 use militar::{sumar, Carga as Mercancia};
 use rutas::{a_plan_por_minuto, clave_arista, Atraccion, Camino};
 use std::collections::{BTreeSet, HashMap};
-use territorio::Disco;
 
 const MAX_CAMINOS_EN_MEMORIA: usize = 4096;
 
@@ -75,8 +73,7 @@ impl Nucleo {
     }
 
     pub fn camino_compartido_abierto(&self) -> bool {
-        let discos: Vec<Disco> = self.discos().into_iter().map(|(_, d)| d).collect();
-        comercio::red_caminos::camino_compartido_abierto(self.rutas_vigentes(), &self.estado.reglas.economia.comercio.red, &|p| discos.iter().any(|d| territorio::en_zona(p, d, discos.iter())))
+        comercio::red_caminos::camino_compartido_abierto(self.rutas_vigentes(), &self.estado.reglas.economia.comercio.red, &|p| self.tierra.dueno_de(p).is_some())
     }
 
     pub(super) fn militar_de(&self, faccion: Option<u32>) -> militar::Reglas {
@@ -168,9 +165,7 @@ impl Nucleo {
             return None;
         }
         let atraccion = self.atraccion_de_red(t);
-        let todos: Vec<(u64, Disco)> = self.discos();
-        let mut pendientes: Vec<(u64, Disco)> = todos.iter().copied().filter(|&(id, d)| id != origen && id != destino && d.faccion != faccion).collect();
-        let discos: Vec<Disco> = todos.iter().map(|&(_, d)| d).collect();
+        let mut pendientes: Vec<(u64, Punto)> = self.estado.asentamientos.values().filter(|a| a.id != origen && a.id != destino && a.faccion != faccion).map(|a| (a.id, a.posicion)).collect();
         let (mut puntos, mut costes, mut paradas, mut actual) = (vec![po], Vec::<i64>::new(), Vec::<(u32, Mil)>::new(), po);
         let extender = |puntos: &mut Vec<Punto>, costes: &mut Vec<i64>, c: &Camino| {
             puntos.extend_from_slice(&c.puntos[1..]);
@@ -185,19 +180,19 @@ impl Nucleo {
                 return None;
             };
             primero = false;
-            let zona = tramo.puntos.iter().skip(1).find_map(|&p| pendientes.iter().position(|(_, d)| territorio::en_zona(p, d, discos.iter())));
+            let zona = tramo.puntos.iter().skip(1).find_map(|&p| pendientes.iter().position(|&(id, _)| self.tierra.dueno_de(p) == Some(id)));
             let Some(zona) = zona else {
                 extender(&mut puntos, &mut costes, &tramo);
                 break;
             };
-            let (ciudad, disco) = pendientes.remove(zona);
-            let Some(hasta) = self.camino(actual, disco.centro, atraccion.as_ref()) else {
+            let (ciudad, centro) = pendientes.remove(zona);
+            let Some(hasta) = self.camino(actual, centro, atraccion.as_ref()) else {
                 extender(&mut puntos, &mut costes, &tramo);
                 break;
             };
             extender(&mut puntos, &mut costes, &hasta);
             paradas.push((id32(ciudad), longitud_ruta(&puntos)));
-            actual = disco.centro;
+            actual = centro;
         }
         if puntos.len() < 2 {
             puntos.push(pd);
@@ -353,7 +348,7 @@ impl Nucleo {
         }
         let mut gens = std::mem::take(&mut self.generadores);
         for (i, g) in gens.iter_mut().enumerate() {
-            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16 };
+            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16, nodos: self.geografia.as_ref().map_or(&[], |g| &g.mapa.nodos) };
             match &plan {
                 Some(p) => g.plan_cambiado(&mut cx, entidad, p),
                 None => g.plan_retirado(&mut cx, entidad),
@@ -497,7 +492,7 @@ impl Nucleo {
             self.escolta_llega(t, id);
         }
         match llegada {
-            Llegada::Entrega { destino, contenido, origen_acuerdo } => {
+            Llegada::Entrega { destino, contenido } => {
                 if let Some(plan) = self.estado.comercio.flota[i].plan.clone() {
                     self.instalar_plan(id, plan);
                 }
@@ -506,13 +501,9 @@ impl Nucleo {
                     self.perder_caravana(t, id, Some(CausaPerdida::SinPlaza));
                     return;
                 };
-                if let Some((acuerdo, lado)) = origen_acuerdo {
-                    self.abonar_a_trueque(t, acuerdo, lado, &contenido);
-                }
                 let ev = EventoComercio::CaravanaLlega { caravana: id, destino: id32(destino), comision: entrega.comision, recargo: entrega.recargo };
                 self.hecho_de_caravana(id, comercial, origen, total(&contenido));
                 self.emitir_comercio(t, ev, vec![origen, destino], &[("carga", total(&contenido)), ("perdido", total(&entrega.perdido)), ("valor", entrega.valor)]);
-                self.reparto_de_plaza(origen, t);
             }
             Llegada::Acarreo { destino, contenido } => {
                 let estancia = self.estancia_en_plaza(self.estado.comercio.flota[i].carros_con_traccion().count());
@@ -535,7 +526,6 @@ impl Nucleo {
                 let volcado = self.estado.asentamientos.get_mut(&origen).map_or(0, |a| contenido.iter().map(|(&r, &n)| a.economia.almacen.agregar(r, n)).sum::<Mil>());
                 self.tr.tocar(Clase::Asentamiento, origen);
                 self.emitir_propio(t, "comercio.caravana_en_casa", vec![origen], vec![("caravana", id as i64), ("volcado", volcado), ("perdido", total(&contenido) - volcado)]);
-                self.reparto_de_plaza(origen, t);
             }
             Llegada::Perdida { escolta, .. } => {
                 self.devolver_escolta(&escolta);
@@ -543,74 +533,6 @@ impl Nucleo {
             }
             Llegada::Parada { punta } => self.llegada_a_parada(t, id, punta),
         }
-    }
-
-    fn lados_pendientes_de(&self, origen: u64, t: Instante) -> Vec<LadoPendiente> {
-        let asentamientos = &self.estado.asentamientos;
-        let flota = &self.estado.comercio.flota;
-        let distancia = |a: u32, b: u32| match (asentamientos.get(&(a as u64)), asentamientos.get(&(b as u64))) {
-            (Some(x), Some(y)) => x.posicion.dist(y.posicion),
-            _ => 0,
-        };
-        let existe = |id: u32| asentamientos.contains_key(&(id as u64));
-        let con_cargamento: std::collections::BTreeSet<(u64, Lado)> = flota.iter().filter(|c| c.estado == EstadoCaravana::EnTransito).filter_map(|c| c.origen_acuerdo).collect();
-        let en_ruta = |acuerdo: u64, lado: Lado| con_cargamento.contains(&(acuerdo, lado));
-        let entorno = EntornoReparto { ahora: t, distancia: &distancia, existe: &existe, en_ruta: &en_ruta };
-        lados_pendientes(&self.estado.reglas.economia.comercio.asignacion, &self.estado.comercio.acuerdos, &entorno).into_iter().filter(|p| p.origen as u64 == origen).collect()
-    }
-
-    pub(super) fn reparto_de_plaza(&mut self, origen: u64, t: Instante) {
-        let Some(plaza) = self.estado.asentamientos.get(&origen) else { return };
-        let cr = self.estado.reglas.economia.comercio.clone();
-        let factores = self.factores_de(plaza);
-        let mut almacen = plaza.economia.almacen.clone();
-        let candidatas = candidatas_de_reparto(&self.estado.comercio.flota, &cr.flota, id32(origen), factores.capacidad);
-        if candidatas.is_empty() {
-            return;
-        }
-        let pendientes = self.lados_pendientes_de(origen, t);
-        if pendientes.is_empty() {
-            return;
-        }
-        let salidas = asignar_origen(id32(origen), &pendientes, &candidatas, &mut almacen, &mut |o, d| self.trazar_ruta_comercial(o as u64, d as u64, t));
-        if !salidas.is_empty() {
-            self.estado.asentamientos.get_mut(&origen).expect("existe").economia.almacen = almacen;
-            self.tr.tocar(Clase::Asentamiento, origen);
-            let lanzadas: Vec<u64> = salidas.iter().map(|s| s.caravana).collect();
-            for s in salidas {
-                let (id, destino, tz) = (s.caravana, s.destino as u64, s.trazado);
-                let Some(i) = self.estado.comercio.posicion_caravana(id) else { continue };
-                let plan = self.plan_de(&self.estado.comercio.flota[i], &tz.puntos, &tz.costes, t);
-                let peajes = peajes_de_paradas(&tz.paradas, longitud_ruta(&tz.puntos));
-                let c = &mut self.estado.comercio.flota[i];
-                if c.salir_por_reparto(s.destino, s.carga, s.acuerdo, s.lado, tz.puntos.clone(), peajes, plan.clone()).is_err() {
-                    continue;
-                }
-                c.costes = tz.costes.clone();
-                self.instalar_plan(id, plan);
-                self.emitir_comercio(t, EventoComercio::CaravanaSale { caravana: id }, vec![origen, destino], &[("acuerdo", s.acuerdo as i64), ("lado", (s.lado == Lado::B) as i64)]);
-                self.registrar_ruta_en_red(origen, destino, &tz.puntos, t, &lanzadas);
-            }
-        }
-        let quedan = candidatas_de_reparto(&self.estado.comercio.flota, &cr.flota, id32(origen), factores.capacidad);
-        let sigue = !quedan.is_empty() && self.lados_pendientes_de(origen, t).iter().any(|p| !self.cache.inalcanzables.contains(&(origen, p.destino as u64)));
-        if sigue {
-            self.armar_pulso_de_reparto(origen, t);
-        }
-    }
-
-    fn armar_pulso_de_reparto(&mut self, plaza: u64, t: Instante) {
-        if self.estado.comercio.reparto.contains_key(&plaza) {
-            return;
-        }
-        let en = t + MS_POR_MINUTO;
-        self.estado.comercio.reparto.insert(plaza, en);
-        self.programar_comercio(en, plaza, SucesoComercio::PulsoReparto);
-    }
-
-    pub(super) fn pulso_de_reparto(&mut self, plaza: u64, t: Instante) {
-        self.estado.comercio.reparto.remove(&plaza);
-        self.reparto_de_plaza(plaza, t);
     }
 
     pub fn caravana_entra_en_batalla(&mut self, t: Instante, id: u64) -> bool {
@@ -850,9 +772,6 @@ impl Nucleo {
         }
         datos.extend_from_slice(extra);
         self.evento(codigo, t, ejercito, None, datos);
-        if en_casa {
-            self.reparto_de_plaza(plaza, t);
-        }
         Ok(())
     }
 

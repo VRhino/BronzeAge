@@ -281,6 +281,8 @@ impl Sim<'_> {
         self.segura(t, cuenta, "SolicitarIngreso", Comando::SolicitarIngreso { heroe, faccion: f });
         if let Some((rey, rc)) = self.rey_de(f) {
             self.segura(t, &rc, "ResponderSolicitud", Comando::ResponderSolicitud { heroe: rey, faccion: f, solicitante: heroe, aceptar: true });
+            // shortcut: el batch asciende a todo el que entra y no mide al Recluta, medirlo cuando los bots sepan vivir sin almacén
+            self.segura(t, &rc, "AscenderRecluta", Comando::AscenderRecluta { heroe: rey, faccion: f, recluta: heroe });
         }
         self.segura(t, cuenta, "CambiarResidencia", Comando::CambiarResidencia { heroe, asentamiento: plaza });
         self.admin(t, "ColocarHeroe", Comando::ColocarHeroe { heroe, ubicacion: Ubicacion::Asentamiento(plaza as u32) });
@@ -345,6 +347,7 @@ impl Sim<'_> {
             let c = Comando::ResponderSolicitud { heroe: rey, faccion: f, solicitante, aceptar };
             if aceptar {
                 self.orden(t, &rc, "AceptarSolicitud", c);
+                self.segura(t, &rc, "AscenderRecluta", Comando::AscenderRecluta { heroe: rey, faccion: f, recluta: solicitante });
             } else {
                 self.segura(t, &rc, "DenegarSolicitud", c);
             }
@@ -962,8 +965,7 @@ impl Sim<'_> {
             "reputacion.cambio" => {
                 p.m.rep_cambios += 1;
                 let maximo = [
-                    Suceso::TruequeCumplido,
-                    Suceso::TruequeIncumplido { fraccion: asentamiento::datos::UNO },
+                    Suceso::PrimerTratoDelDia,
                     Suceso::LiberarVasalloVoluntario,
                     Suceso::RebelionParaSenora,
                     Suceso::RomperAlianza,

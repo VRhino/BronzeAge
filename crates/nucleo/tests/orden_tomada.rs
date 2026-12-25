@@ -98,14 +98,14 @@ impl E {
     }
 }
 
-fn administracion(a: u64, b: u64, rey: u64, car: u64) -> Vec<(&'static str, Comando)> {
+fn administracion(a: u64, rey: u64, car: u64) -> Vec<(&'static str, Comando)> {
     use asentamiento::catalogo::Tipo;
     use asentamiento::poblacion::PoliticaAlimentaria;
     use asentamiento::Cargo;
     vec![
         ("construir", Comando::AnadirEdificio { asentamiento: a, tipo: Tipo::Vivienda }),
         ("ascenso", Comando::SolicitarAscenso { asentamiento: a }),
-        ("política", Comando::ActivarPolitica { asentamiento: a, politica: "x".into(), cargo: Cargo::Gobernador }),
+        ("decisión", Comando::ElegirDecision { asentamiento: a, decision: "compacta".into() }),
         ("recinto", Comando::ComprometerRecinto { asentamiento: a, cargo: Cargo::Gobernador, nivel: 1 }),
         ("política alimentaria", Comando::ElegirPoliticaAlimentaria { asentamiento: a, politica: PoliticaAlimentaria::Bonanza }),
         ("pausar consumo", Comando::PausarConsumo { asentamiento: a, recurso: Trigo, pausado: true }),
@@ -113,7 +113,7 @@ fn administracion(a: u64, b: u64, rey: u64, car: u64) -> Vec<(&'static str, Coma
         ("reserva", Comando::CalibrarReserva { asentamiento: a, recurso: Madera, valor: 1_000 }),
         ("auto-construcción", Comando::AlternarAutoConstruccion { asentamiento: a, pausada: false }),
         ("receta", Comando::AlternarReceta { asentamiento: a, recurso: Madera, pausada: true }),
-        ("orden de mercado", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 1_000, precio: None }),
+        ("orden de mercado", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Madera, cantidad: 1_000, precio: None, a_cambio: false, duracion: None }),
         ("crear caravana", Comando::CrearCaravana { asentamiento: a }),
         ("puerta", Comando::FijarPuerta { heroe: rey, asentamiento: a, cerrada_a: Grupos::default() }),
         ("veto", Comando::VetarJugador { heroe: rey, asentamiento: a, vetado: 999, vetar: true }),
@@ -122,8 +122,6 @@ fn administracion(a: u64, b: u64, rey: u64, car: u64) -> Vec<(&'static str, Coma
         ("avanzada", Comando::ColocarAvanzada { asentamiento: a, heroe: rey, posicion: Punto::new(0, 0) }),
         ("renombrar", Comando::RenombrarAsentamiento { heroe: rey, asentamiento: a, nombre: "Nueva".into() }),
         ("tecnología de un Aeda", Comando::ComprarTecnologiaAeda { heroe: rey, asentamiento: a, tecnologia: 0 }),
-        ("trueque desde ella", Comando::ProponerTrueque { a, b, lineas_a: vec![(Madera, 1_000)], lineas_b: vec![(Trigo, 1_000)] }),
-        ("trueque hacia ella", Comando::ProponerTrueque { a: b, b: a, lineas_a: vec![(Madera, 1_000)], lineas_b: vec![(Trigo, 1_000)] }),
         ("sacar del almacén", Comando::CargarDePlaza { heroe: rey, asentamiento: a, recurso: Trigo, cantidad: 1_000 }),
         ("dejar lo que no es comida", Comando::DejarEnPlaza { heroe: rey, asentamiento: a, recurso: Madera, cantidad: 1_000 }),
         ("repostar", Comando::Repostar { heroe: rey, asentamiento: a }),
@@ -142,7 +140,7 @@ fn cada_familia_de_administracion_se_rechaza_en_una_plaza_tomada_y_no_en_una_lib
     let mut tomada = E::nuevo(m);
     let a = tomada.a;
     tomada.tomar(m, a);
-    for (nombre, c) in administracion(libre.a, libre.b, libre.rey, libre.car) {
+    for (nombre, c) in administracion(libre.a, libre.rey, libre.car) {
         assert_ne!(libre.codigo("rey", c.clone()), Some(rechazos::ORDEN_PLAZA_TOMADA), "{nombre}: una plaza libre no es una tomada");
         assert_eq!(tomada.codigo("rey", c), Some(rechazos::ORDEN_PLAZA_TOMADA), "{nombre}");
     }

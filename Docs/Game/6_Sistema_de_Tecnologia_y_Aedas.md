@@ -69,19 +69,14 @@ Para que una tecnología aparezca por desarrollo propio hacen falta dos cosas:
 Cuando una Facción cumple el hito de una tecnología cuyo logro ya existe y cuya Era ya empezó, la tecnología **le
 aparece**. La primera Facción en conseguirla —por hito o por épica de un Aeda— queda en la crónica como su descubridora.
 
-**Logros que se adaptan al tamaño del servidor (decisión del autor, 2026-11-07).** Algunos logros no piden una X fija sino
-una X **por plaza viva del mundo** (N, las plazas de todas las Facciones que existen en ese momento, mínimo 1): el umbral
-sube cuando se funda una plaza y baja cuando una cae, y una vez cumplido queda fijo. El contador sigue siendo de todo el
-servidor: todas las Facciones suman para todas. Así un servidor con poca población no se queda con logros imposibles ni
-uno grande con logros regalados. Hoy van por plaza `escudos_ligeros` (20 × N campamentos de bandidos destruidos),
-`metalurgia_cobre` (1.000 × N de cobre extraído), `cria_caballar` (5 × N animales comprados) y `aleacion_bronce`, que pide
-dos cosas a la vez: 2.000 × N de cobre extraído y 1.000 × N de estaño extraído. Desde el 2026-11-12 van también por plaza nueve de las doce tecnologías de las Eras IV y V; las otras tres
-(`logistica_campana`, `falange_sarisa` y `cuerpo_hipaspistas`) piden una cifra fija (6.6).
-
-Las cifras X de los logros se ajustan para que cada logro se cumpla en una semana concreta de su Era: los de cada
-Era se reparten por su tramo en el orden de adopción, y el último cae una semana antes del plazo. Ese es el objetivo; hoy
-las X son las del servidor TypeScript y **no se vuelven a medir hasta la fase 7**, con bots reales (decisión del autor,
-2026-10-24): ver 6.6.
+**Logros que se adaptan al tamaño del servidor (decisión del autor, 2026-12-24).** Casi todos los logros piden una cifra
+**por ciudad activa** (N): una ciudad con algún residente conectado en los últimos 7 días. N se fija al empezar cada Era (el
+de la Era I, al tercer día) y después **solo baja**, así que el objetivo no se aleja cuando el mundo crece. Los contadores
+suman desde el primer momento, pero el logro no se cumple antes de fijarse N. Los logros de «ciudades en un nivel» piden
+**una de cada cuatro** ciudades activas a la vez (mínimo 2, máximo 12). Cuatro son de cifra fija: `carpinteria_militar`,
+`logistica_campana`, `falange_sarisa` y `cuerpo_hipaspistas`. Los decimales se redondean hacia arriba en las cifras por
+ciudad. Que una ciudad baje de nivel o desaparezca no quita lo ya contado. El contador sigue siendo de todo el servidor y
+un logro cumplido queda fijo. Las cifras son placeholder y se miden en la fase 7.
 
 Los reclutas cuentan para los logros de reclutamiento igual en un asentamiento (reponer incluido) que en un campamento
 de mercenarios (decisión del autor, 2026-10-24).
@@ -94,8 +89,8 @@ de mercenarios (decisión del autor, 2026-10-24).
   tecnologías que conocen y la Facción aún no tiene aparecidas: cuáles son, qué requisitos de hito le faltan y quién
   las desbloqueó.
 - **Lo público del avance** son los logros cumplidos (sin decir qué tecnología abren), la Era y, desde el 2026-11-06,
-  los contadores en curso de todo el servidor (para ver cuánto falta para cada logro) y, desde el 2026-11-07, las plazas
-  vivas del mundo y el umbral de ahora de cada logro pendiente (los que van por plaza cambian con ellas). Qué tecnología abre cada logro
+  los contadores en curso de todo el servidor (para ver cuánto falta para cada logro), las ciudades activas fijadas en
+  cada Era y el umbral de ahora de cada logro pendiente. Qué tecnología abre cada logro
   solo lo ve la administración (decisión del autor, 2026-10-24).
 - **La ventaja del primero** es ese tiempo: los Aedas conocen una tecnología **24 horas** después de que alguien la
   desbloquea (`AEDAS.retrasoConocimientoMinutos`, 24 · 60, placeholder), no antes. No hay descuento: todos pagan la misma tarifa.
@@ -124,7 +119,7 @@ Un campamento de mercenarios (Doc 1.9b) no adopta nada: **desbloquea cada tecnol
 
 ## 6.6 Catálogo
 
-Las X son las del servidor TypeScript: las de la Era I se calibraron con su batch (en otro mundo y con otra economía) y las de las Eras II y III eran provisionales (sus contadores dependen de qué tecnologías adopta cada Facción, y con jugadores NPC se adoptan pocas). **No se vuelven a medir hasta la fase 7**, con bots reales (decisión del autor, 2026-10-24). En el mundo de hoy, con los bots mínimos del batch tecnológico (2026-10-26), la Era II llega por plazo el día 35, los logros de la Era I caen entre el día 3 y el 26 (el del bronce no se cumple: no se extrae estaño) y los de las Eras II y III casi no se mueven. Siguen sin medida `carpinteria_militar`, `falange_hoplita`, `arqueria_especializada`, `bronce_laminado` y `trabajos_asedio`, cuyo contador no se mueve. "Edificio" en un hito = activo en cualquier asentamiento de la Facción. Las
+En las tablas, **N** son las ciudades activas de la Era de la tecnología (6.3). "Edificio" en un hito = activo en cualquier asentamiento de la Facción. Las
 tropas de cada tecnología, con su edificio, equipo y escalón, en Doc 5.8. **Una tecnología también puede dar un
 bonus de producción** en vez de abrir contenido (`bonusProduccion`: un recurso y un factor sobre lo que sacan sus
 extractores): hoy solo `canteria`, que se pensó para la piedra del nivel 3 (Doc 4.5).
@@ -135,45 +130,45 @@ extractores): hoy solo `canteria`, que se pensó para la piedra del nivel 3 (Doc
 |---|---|---|---|
 | `leva_comunal` | milicia de lanceros, leñadores, granjeros | — (de arranque) | — |
 | `hostigamiento_tribal` | honderos, escaramuzadores con jabalina | — (de arranque) | — |
-| `metalurgia_cobre` | Arma de Cobre (Armería 1) | 1.000 × N de cobre extraído (N = plazas vivas del mundo, 6.3) | Fundición activa |
+| `metalurgia_cobre` | Arma de Cobre (Armería 1) | 1.000 × N de cobre extraído | Fundición activa |
 | `aleacion_bronce` | Lingote de Estaño y de Bronce (Fundición 2), Arma de Bronce (Armería 2); espadachines de bronce, hacheros armados | 2.000 × N de cobre extraído y 1.000 × N de estaño extraído en el mundo (Uluburun) | `metalurgia_cobre` + Fundición 2 + estaño en el almacén de la capital |
 | `escudos_ligeros` | lanceros con escudo de mimbre | 20 × N campamentos de bandidos destruidos | Barracón activo |
-| `armamento_palacial` | espadachines de cobre, hacheros ligeros | X asentamientos en nivel 2 (lineal B) | Armería activa + `metalurgia_cobre` adoptada |
-| `arqueria_palacial` | arqueros | X batallas libradas | Galería de tiro activa |
+| `armamento_palacial` | espadachines de cobre, hacheros ligeros | una de cada 4 ciudades activas (2 a 12) en nivel 2 a la vez (lineal B) | Armería activa + `metalurgia_cobre` adoptada |
+| `arqueria_palacial` | arqueros | 40 × N batallas libradas | Galería de tiro activa |
 | `cria_caballar` | Caballerizas; exploradores a caballo | 5 × N animales comprados (caravanas incluidas) | Corral activo (el de una aldea agrícola, 4.2.2) |
-| `carros_guerra` | Carro de Guerra (Carpintería 2); carros de guerra | X batallas a campo abierto (Qadesh) | `cria_caballar` + Caballerizas 2 + Carpintería 2 |
-| `canteria` | las Canteras de la Facción sacan **1,5×** la piedra (en todos sus asentamientos) | X de piedra extraída en el mundo | Cantera activa (un pueblo de cantera, desde el 2026-11-01) |
+| `carros_guerra` | Carro de Guerra (Carpintería 2); carros de guerra | 3 × N batallas a campo abierto (Qadesh) | `cria_caballar` + Caballerizas 2 + Carpintería 2 |
+| `canteria` | las Canteras de la Facción sacan **1,5×** la piedra (en todos sus asentamientos) | 150.000 × N de piedra extraída en el mundo | Cantera activa (un pueblo de cantera, desde el 2026-11-01) |
 
 **Era II — Crisis y adaptación**
 
 | Tecnología | Desbloquea | Logro del servidor | Hito de la Facción |
 |---|---|---|---|
-| `bronce_calidad_militar` | Arma de Bronce de Calidad y Armadura de Bronce (Armería 3); Shardana | X piezas de equipo de bronce fabricadas (Dendra) | `aleacion_bronce` + Armería 3 |
-| `forja_hierro_temprana` | Mina de hierro, Lingote de Hierro (Fundición 2), Arma de Hierro (Armería 2); guerreros filisteos | X caravanas destruidas o capturadas (colapso del estaño) | Fundición 2 + yacimiento de hierro en su territorio |
-| `panoplia_bronce` | lanceros pesados micénicos, Hequetai | X escuadrones reclutados (Vaso de los Guerreros) | `armamento_palacial` + `bronce_calidad_militar` + Barracón 3 |
-| `disciplina_formacion` | formaciones cerradas (táctico, en la batalla): muro de escudos, testudo, cuadro y cuña (desde el 2026-11-11, Doc 5.3) | X asedios resistidos en combate (Batalla del Delta); no cuentan las plazas sin defensores | Barracón 2 |
-| `arco_compuesto` | arqueros con arco compuesto | X arqueros reclutados | `arqueria_palacial` + `aleacion_bronce` + Carpintería 2 + Galería 3 |
-| `equitacion_militar` | jinetes asirios | X soldados de caballería reclutados, **cada soldado de carro de guerra vale por 5 de jinete** (Assurnasirpal) | `cria_caballar` + Caballerizas activas |
+| `bronce_calidad_militar` | Arma de Bronce de Calidad y Armadura de Bronce (Armería 3); Shardana | 100 × N piezas de equipo de bronce fabricadas (Dendra) | `aleacion_bronce` + Armería 3 |
+| `forja_hierro_temprana` | Mina de hierro, Lingote de Hierro (Fundición 2), Arma de Hierro (Armería 2); guerreros filisteos | 2 × N caravanas destruidas o capturadas (colapso del estaño) | Fundición 2 + yacimiento de hierro en su territorio |
+| `panoplia_bronce` | lanceros pesados micénicos, Hequetai | 20 × N escuadrones reclutados (Vaso de los Guerreros) | `armamento_palacial` + `bronce_calidad_militar` + Barracón 3 |
+| `disciplina_formacion` | formaciones cerradas (táctico, en la batalla): muro de escudos, testudo, cuadro y cuña (desde el 2026-11-11, Doc 5.3) | 1 × N asedios resistidos en combate (Batalla del Delta); no cuentan las plazas sin defensores | Barracón 2 |
+| `arco_compuesto` | arqueros con arco compuesto | 20 × N arqueros reclutados | `arqueria_palacial` + `aleacion_bronce` + Carpintería 2 + Galería 3 |
+| `equitacion_militar` | jinetes asirios | 40 × N soldados de caballería reclutados, **cada soldado de carro de guerra vale por 5 de jinete** (Assurnasirpal) | `cria_caballar` + Caballerizas activas |
 | `carpinteria_militar` | escalas y defensas de campaña (equipo) | primera conquista de una plaza con muralla completa (Dapur) | Carpintería 2 |
 
 **Era III — Polis e imperios**
 
 | Tecnología | Desbloquea | Logro del servidor | Hito de la Facción |
 |---|---|---|---|
-| `instituciones_civicas` | Sala del Consejo (requisito del nivel 4) | X asentamientos en nivel 3 (nacimiento de la polis) | capital en nivel 3 con Mercado activo |
-| `ciudadania_militar` | hoplitas ciudadanos | X asedios resistidos con los residentes dentro (reforma hoplita) | `instituciones_civicas` + Barracón 2 |
-| `falange_hoplita` | Espartiatas | X batallas libradas usando hoplitas | `ciudadania_militar` + Barracón 3 |
-| `pantalla_escaramuzadores` | peltastas, honderos rodios | X escaramuzadores con jabalina reclutados | Galería 2 + Armería 2 |
-| `arqueria_especializada` | arqueros escitas | X arqueros con arco compuesto reclutados | `arco_compuesto` + Galería 3 |
-| `forja_hierro_estandarizada` | Fundición 3, Arma de Hierro de Calidad (Armería 3) | X de hierro extraído (los cálibes) | `forja_hierro_temprana` + Fundición 2 + Mina de hierro activa |
-| `bronce_laminado` | Armadura de Bronce de Calidad (Armería 3) | X armaduras de bronce fabricadas (coraza musculada) | `bronce_calidad_militar` + Armería 3 |
-| `caballeria_organizada` | jinetes escitas, caballería asiria | X jinetes asirios reclutados (Tiglat-Pileser III) | `forja_hierro_temprana` + `equitacion_militar` + Caballerizas 2 |
-| `trabajos_asedio` | equipo de asedio de Carpintería 2 | X asedios contra plazas con muralla completa (Laquis) | Carpintería 2 |
+| `instituciones_civicas` | Sala del Consejo (requisito del nivel 4) | una de cada 4 ciudades activas (2 a 12) en nivel 3 a la vez (nacimiento de la polis) | capital en nivel 3 con Mercado activo |
+| `ciudadania_militar` | hoplitas ciudadanos | 1,5 × N asedios resistidos con los residentes dentro (reforma hoplita) | `instituciones_civicas` + Barracón 2 |
+| `falange_hoplita` | Espartiatas | 3 × N batallas libradas usando hoplitas | `ciudadania_militar` + Barracón 3 |
+| `pantalla_escaramuzadores` | peltastas, honderos rodios | 20 × N escaramuzadores con jabalina reclutados | Galería 2 + Armería 2 |
+| `arqueria_especializada` | arqueros escitas | 10 × N arqueros con arco compuesto reclutados | `arco_compuesto` + Galería 3 |
+| `forja_hierro_estandarizada` | Fundición 3, Arma de Hierro de Calidad (Armería 3) | 20.000 × N de hierro extraído (los cálibes) | `forja_hierro_temprana` + Fundición 2 + Mina de hierro activa |
+| `bronce_laminado` | Armadura de Bronce de Calidad (Armería 3) | 20 × N armaduras de bronce fabricadas (coraza musculada) | `bronce_calidad_militar` + Armería 3 |
+| `caballeria_organizada` | jinetes escitas, caballería asiria | 40 × N jinetes asirios reclutados (Tiglat-Pileser III) | `forja_hierro_temprana` + `equitacion_militar` + Caballerizas 2 |
+| `trabajos_asedio` | equipo de asedio de Carpintería 2 | 0,5 × N asedios contra plazas con muralla completa (Laquis) | Carpintería 2 |
 
 Las escalas, las defensas de campaña y el equipo de asedio de Carpintería 2 no tienen efecto en el combate con números (decidido el
 2026-10-19): la tecnología se adopta y su equipo, si llega, será cosa de Unity.
 
-**Era IV — Profesionalización** (desde el 2026-11-12; N = plazas vivas del mundo, 6.3)
+**Era IV — Profesionalización** (desde el 2026-11-12)
 
 | Tecnología | Desbloquea | Logro del servidor | Hito de la Facción |
 |---|---|---|---|
@@ -196,7 +191,7 @@ Las escalas, las defensas de campaña y el equipo de asedio de Carpintería 2 no
 | `companeros_reales` | Compañeros | 1 × N batallas a campo abierto ganadas con caballería de escalón 4 o 5 | `formacion_cuna` + Caballerizas 3 + Palacio 3 |
 | `acero_templado` | comprar y forjar las piezas de acero del héroe (las armas de tier V, Doc 5.16) | 20 × N armas de hierro de calidad fabricadas | Fundición 3 + Armería 3 |
 
-Los umbrales de las Eras IV y V son provisionales, como los demás, y se miden con bots en la fase 7. Las tecnologías de asedio de estas Eras (maestría de asedio, maestros de obras militares y la catapulta de torsión) esperan a que haya equipo de asedio, y el Batallón Sagrado se quitó (`Docs/Mecanicas a desarrollar.md`, entrada 20).
+Las tecnologías de asedio de estas Eras (maestría de asedio, maestros de obras militares y la catapulta de torsión) esperan a que haya equipo de asedio, y el Batallón Sagrado se quitó (`Docs/Mecanicas a desarrollar.md`, entrada 20).
 
 ## 6.7 Aedas
 

@@ -11,7 +11,7 @@ use asentamiento::Recurso;
 use base::{Instante, Punto, Rng, MS_POR_MINUTO};
 use comercio::caravana::{Animal, EstadoCaravana, TipoCarro};
 use comercio::red_caminos::Arista;
-use comercio::trueque::EstadoTrueque;
+use comercio::encargo::{LineaDejar, LineaRecoger, Modo, Parada};
 use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
 use nucleo::{Comando, Nucleo, Peticion, Resultado};
@@ -28,12 +28,11 @@ pub const PLAZAS_POR_FACCION: u32 = 4;
 pub const NIVEL_FACCION: u32 = 8;
 pub const TURNO_MIN: i64 = 60;
 pub const OBSERVAR_MIN: i64 = 30;
-pub const RESPUESTA_MIN: i64 = 10;
 pub const RESERVA_MADERA: i64 = 50_000;
 pub const COSTE_MERCADO: i64 = 100_000;
 pub const CARROS_POR_CARAVANA: usize = 2;
 pub const VECINAS: usize = 10;
-pub const RADIO_TRUEQUE: i64 = 300_000;
+pub const RADIO_TRATO: i64 = 300_000;
 pub const PROPONE_PCT: u64 = 20;
 pub const OTRA_FACCION_PCT: u64 = 60;
 pub const OFERTA_MAX: i64 = 80_000;
@@ -144,7 +143,6 @@ struct Mision {
 #[derive(Clone, Copy, Debug)]
 enum Accion {
     Turno(u64),
-    Responder(u64),
     Observar,
     Mision { plaza: u64, paso: Paso },
     Sondeo { plaza: u64, tipo: Clase },
@@ -154,7 +152,7 @@ struct Pj {
     info: Colocada,
     vecinas: Vec<u64>,
     mision: Option<Mision>,
-    propuesta: Option<u64>,
+    envio: Option<u64>,
     obra_pendiente: Option<u64>,
     viajes_obra: u32,
     proxima_obra: Instante,
@@ -182,6 +180,7 @@ struct Sim<'a> {
     viajes_por_obra: Vec<u32>,
     misiones: BTreeMap<&'static str, (u32, u32)>,
     adopcion_rey_fuera: u64,
+    pactos: std::collections::BTreeSet<(u32, u32)>,
 }
 
 fn jugador(f: u32) -> String {
@@ -212,29 +211,7 @@ pub(crate) fn sitio(n: &Nucleo, rng: &mut Rng, f: u32, centro: Punto, anillo: (i
 
 pub fn simular(c: &Cargado, geo: &Geo, plazas: u32, dias: u32, semilla: u64, control: bool, paso_normal: bool) -> Corrida {
     let t0 = Instant::now();
-    let mut s = Sim {
-        n: nucleo_nuevo(c, semilla),
-        geo,
-        rng: Rng::derivado(semilla, "batch-comercio"),
-        fin: dias as i64 * DIA,
-        control,
-        cola: BinaryHeap::new(),
-        acciones: Vec::new(),
-        pjs: BTreeMap::new(),
-        facciones: Vec::new(),
-        vigia: Vigia::default(),
-        faccion_de: BTreeMap::new(),
-        pico_red: BTreeMap::new(),
-        minerales0: Vec::new(),
-        ordenes: BTreeMap::new(),
-        muestras: Vec::new(),
-        contador: 0,
-        oro_inyectado: 0,
-        violaciones: Violaciones::default(),
-        viajes_por_obra: Vec::new(),
-        misiones: BTreeMap::new(),
-        adopcion_rey_fuera: 0,
-    };
+    let mut s = Sim::nueva(c, geo, dias, semilla, control);
     s.fundar_todas(plazas);
     s.arrancar();
     s.correr(paso_normal);
@@ -257,6 +234,35 @@ pub fn simular(c: &Cargado, geo: &Geo, plazas: u32, dias: u32, semilla: u64, con
         misiones: s.misiones,
         adopcion_rey_fuera: s.adopcion_rey_fuera,
         pared: t0.elapsed(),
+    }
+}
+
+impl<'a> Sim<'a> {
+    fn nueva(c: &Cargado, geo: &'a Geo, dias: u32, semilla: u64, control: bool) -> Self {
+        Sim {
+            n: nucleo_nuevo(c, semilla),
+            geo,
+            rng: Rng::derivado(semilla, "batch-comercio"),
+            fin: dias as i64 * DIA,
+            control,
+            cola: BinaryHeap::new(),
+            acciones: Vec::new(),
+            pjs: BTreeMap::new(),
+            facciones: Vec::new(),
+            vigia: Vigia::default(),
+            faccion_de: BTreeMap::new(),
+            pico_red: BTreeMap::new(),
+            minerales0: Vec::new(),
+            ordenes: BTreeMap::new(),
+            muestras: Vec::new(),
+            contador: 0,
+            oro_inyectado: 0,
+            violaciones: Violaciones::default(),
+            viajes_por_obra: Vec::new(),
+            misiones: BTreeMap::new(),
+            adopcion_rey_fuera: 0,
+            pactos: Default::default(),
+        }
     }
 }
 
@@ -339,11 +345,11 @@ impl Sim<'_> {
             self.facciones[f as usize - 1].push(id);
             self.faccion_de.insert(id, f);
             let info = Colocada { faccion: f, pos: p, columna, heroe, cuenta, campamento };
-            self.pjs.insert(id, Pj { info, vecinas: Vec::new(), mision: None, propuesta: None, obra_pendiente: None, viajes_obra: 0, proxima_obra: 0 });
+            self.pjs.insert(id, Pj { info, vecinas: Vec::new(), mision: None, envio: None, obra_pendiente: None, viajes_obra: 0, proxima_obra: 0 });
         }
         let todas: Vec<(u64, Punto)> = self.pjs.iter().map(|(&i, p)| (i, p.info.pos)).collect();
         for (id, pos) in &todas {
-            let mut v: Vec<(i64, u64)> = todas.iter().filter(|(o, _)| o != id).map(|&(o, q)| (pos.dist(q), o)).filter(|&(d, _)| d <= RADIO_TRUEQUE).collect();
+            let mut v: Vec<(i64, u64)> = todas.iter().filter(|(o, _)| o != id).map(|&(o, q)| (pos.dist(q), o)).filter(|&(d, _)| d <= RADIO_TRATO).collect();
             v.sort_unstable();
             self.pjs.get_mut(id).expect("existe").vecinas = v.into_iter().take(VECINAS).map(|(_, o)| o).collect();
         }
@@ -386,7 +392,6 @@ impl Sim<'_> {
             self.n.avanzar_hasta(t);
             match self.acciones[i] {
                 Accion::Turno(id) => self.turno(t, id),
-                Accion::Responder(acuerdo) => self.responder(t, acuerdo),
                 Accion::Observar => self.observar(t),
                 Accion::Mision { plaza, paso } => self.mision(t, plaza, paso),
                 Accion::Sondeo { plaza, tipo } => self.sondeo(t, plaza, tipo),
@@ -427,7 +432,7 @@ impl Sim<'_> {
             return;
         }
         self.flota(t, id);
-        self.proponer(t, id);
+        self.enviar(t, id);
         self.pueblo(t, id);
         self.comida(t, id);
     }
@@ -527,11 +532,9 @@ impl Sim<'_> {
         None
     }
 
-    fn proponer(&mut self, t: Instante, id: u64) {
-        if let Some(ac) = self.pjs.get(&id).and_then(|p| p.propuesta) {
-            if self.n.acuerdo(ac).is_some_and(|a| !a.estado.terminado()) {
-                return;
-            }
+    fn enviar(&mut self, t: Instante, id: u64) {
+        if self.pjs[&id].envio.is_some_and(|c| self.n.caravana(c).is_some_and(|k| k.encargo.is_some())) {
+            return;
         }
         if !self.flota_lista(id) || self.rng.por_debajo(100) >= PROPONE_PCT {
             return;
@@ -540,28 +543,39 @@ impl Sim<'_> {
         let otra = self.rng.por_debajo(100) < OTRA_FACCION_PCT;
         let hallada = self.pjs[&id].vecinas.iter().copied().find_map(|v| {
             let q = self.pjs.get(&v)?;
-            (self.vive(v) && (q.info.faccion != mi_faccion) == otra && self.flota_lista(v)).then(|| self.pareja(id, v).map(|o| (v, o)))?
+            (self.vive(v) && (q.info.faccion != mi_faccion) == otra).then(|| self.pareja(id, v).map(|o| (v, q.info.faccion, o)))?
         });
-        let Some((socia, (da, q_da, quiere, q_quiere))) = hallada else { return };
-        let r = self.orden(t, &gobernador(id), "ProponerTrueque", Comando::ProponerTrueque { a: id, b: socia, lineas_a: vec![(da, q_da)], lineas_b: vec![(quiere, q_quiere)] });
-        if let Some(&ac) = r.creadas.first().filter(|_| r.aceptada()) {
-            self.pjs.get_mut(&id).expect("existe").propuesta = Some(ac);
-            self.programar(t + RESPUESTA_MIN * MIN, Accion::Responder(ac));
+        let Some((socia, faccion, (da, q_da, quiere, q_quiere))) = hallada else { return };
+        let Some(caravana) = self.n.flota_de(id).iter().find(|c| c.estado == EstadoCaravana::Disponible && c.carros.iter().any(|k| k.animal.is_some())).map(|c| c.id) else { return };
+        let ajena = faccion != mi_faccion;
+        if ajena {
+            self.pactar(t, mi_faccion, faccion);
+            for (venta, recurso, cantidad, a_cambio) in [(true, quiere, q_quiere, false), (false, da, q_da, true)] {
+                self.admin(t, "ColocarOrdenMercado", Comando::ColocarOrdenMercado { asentamiento: socia, venta, recurso, cantidad, precio: None, a_cambio, duracion: None });
+            }
+        }
+        let en_origen = Parada { recoger: vec![LineaRecoger { recurso: da, cantidad: q_da, precio_max: None }], ..Parada::default() };
+        let en_destino = Parada {
+            recoger: vec![LineaRecoger { recurso: quiere, cantidad: q_quiere, precio_max: ajena.then(|| 2 * self.precio(quiere)) }],
+            dejar: vec![LineaDejar { recurso: da, tope: None, precio_min: ajena.then_some(1) }],
+            ..Parada::default()
+        };
+        let r = self.admin(t, "EncargarCaravana", Comando::EncargarCaravana { caravana, destino: socia, modo: Modo::Envio, salir_en: None, en_origen, en_destino, mas: vec![] });
+        if r.aceptada() {
+            self.pjs.get_mut(&id).expect("existe").envio = Some(caravana);
         }
     }
 
-    fn responder(&mut self, t: Instante, acuerdo: u64) {
-        let Some(a) = self.n.acuerdo(acuerdo).filter(|a| a.estado == EstadoTrueque::Propuesto) else { return };
-        let b = a.b as u64;
-        let lineas: Vec<(Recurso, i64)> = a.lineas_b.iter().map(|l| (l.recurso, l.cantidad_total)).collect();
-        let entra: Vec<(Recurso, i64)> = a.lineas_a.iter().map(|l| (l.recurso, l.cantidad_total)).collect();
-        if !self.vive(b) {
+    fn pactar(&mut self, t: Instante, a: u32, b: u32) {
+        if !self.pactos.insert((a.min(b), a.max(b))) {
             return;
         }
-        let almacen = &self.n.estado().asentamientos[&b].economia.almacen;
-        let puede = self.flota_lista(b) && lineas.iter().all(|&(r, n)| almacen.cantidad(r) >= n) && entra.iter().all(|&(r, n)| almacen.espacio(r) >= n);
-        let (etiqueta, c) = if puede { ("AceptarTrueque", Comando::AceptarTrueque { acuerdo }) } else { ("RechazarTrueque", Comando::RechazarTrueque { acuerdo }) };
-        self.orden(t, &gobernador(b), etiqueta, c);
+        let rey = |n: &Nucleo, f: u32| n.faccion(f).and_then(|x| x.rey);
+        let (Some(rey_a), Some(rey_b)) = (rey(&self.n, a), rey(&self.n, b)) else { return };
+        let r = self.admin(t, "ProponerAcuerdoComercial", Comando::ProponerAcuerdoComercial { heroe: rey_a, a, b });
+        if let Some(&propuesta) = r.creadas.first().filter(|_| r.aceptada()) {
+            self.admin(t, "ResponderRelacion", Comando::ResponderRelacion { heroe: rey_b, propuesta, aceptar: true });
+        }
     }
 
     fn pueblo(&mut self, t: Instante, id: u64) {
@@ -729,7 +743,7 @@ impl Sim<'_> {
             }
             (Clase::Minerales, Paso::Vender) => {
                 let (recurso, cantidad) = self.minerales_de(id, faccion);
-                let r = self.orden(t, &gobernador(id), "ColocarOrdenMercado", Comando::ColocarOrdenMercado { asentamiento: id, venta: false, recurso, cantidad, precio: None });
+                let r = self.orden(t, &gobernador(id), "ColocarOrdenMercado", Comando::ColocarOrdenMercado { asentamiento: id, venta: false, recurso, cantidad, precio: None, a_cambio: false, duracion: None });
                 if let Some(&orden) = r.creadas.first().filter(|_| r.aceptada()) {
                     self.orden(t, &actor, "ComerciarEnPlaza", Comando::ComerciarEnPlaza { ejercito: columna, orden, cantidad });
                 }
@@ -816,4 +830,54 @@ impl Sim<'_> {
 
 pub fn huella(c: &Corrida) -> [u8; 32] {
     c.nucleo.hash_estado()
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn dos_plazas_de_facciones_distintas_que_se_completan_cierran_el_trato_a_cambio() {
+        let c = crate::pruebas_auditoria::mundo();
+        let geo = Geo::de(&c.mundo);
+        let mut s = Sim::nueva(c, &geo, 10, 42, false);
+        s.fundar_todas(2 * PLAZAS_POR_FACCION);
+        let a = s.facciones[0][0];
+        let b = *s.facciones[1].iter().min_by_key(|&&x| s.pjs[&x].info.pos.dist(s.pjs[&a].info.pos)).expect("la otra Facción tiene plaza");
+        s.pjs.get_mut(&a).expect("existe").vecinas = vec![b];
+        let mut t = s.n.ahora();
+        for id in [a, b] {
+            s.admin(t, "DarRecursos", Comando::DarRecursos { asentamiento: id, recurso: Recurso::Madera, cantidad: COSTE_MERCADO + RESERVA_MADERA });
+            s.admin(t, "AnadirEdificio(Mercado)", Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Mercado });
+        }
+        for _ in 0..24 {
+            t += HORA;
+            s.n.avanzar_hasta(t);
+            s.flota(t, a);
+        }
+        assert!(s.flota_lista(a), "sin caravana no hay envío");
+        for (id, recurso) in [(a, Recurso::Cobre), (b, Recurso::Estano)] {
+            s.admin(t, "DarRecursos", Comando::DarRecursos { asentamiento: id, recurso, cantidad: 4 * MINERAL_MIN });
+        }
+        let otras: Vec<u64> = s.pjs.keys().copied().filter(|&x| x != a && x != b).collect();
+        for id in otras {
+            s.admin(t, "DarRecursos", Comando::DarRecursos { asentamiento: id, recurso: Recurso::Estano, cantidad: OFERTA_MAX });
+        }
+        t += HORA;
+        s.n.avanzar_hasta(t);
+        for _ in 0..200 {
+            s.enviar(t, a);
+        }
+        assert!(s.pjs[&a].envio.is_some(), "el bot no dio el envío: {:?}", s.ordenes);
+        let cerrado = |s: &Sim| {
+            let libro = &s.n.estado().comercio.libro;
+            s.vigia.tratos_de_caravana > 0 && libro.ordenes.iter().chain(&libro.historial).any(|o| o.a_cambio && o.cantidad_cumplida > 0)
+        };
+        while !cerrado(&s) && t < s.fin {
+            t += HORA;
+            s.n.avanzar_hasta(t);
+            s.leer();
+        }
+        assert!(cerrado(&s), "la caravana no cerró el trato a cambio: {:?}", s.ordenes);
+    }
 }

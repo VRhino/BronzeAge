@@ -6,11 +6,10 @@ use asentamiento::edificio::{Edificio, Estado, Fuente, Mejora};
 use asentamiento::mantenimiento::Medidor;
 use asentamiento::orden::{Agravio, Calculo, Fiesta, Incidente, Orden};
 use asentamiento::poblacion::PoliticaAlimentaria;
-use asentamiento::politicas::Activa;
 use asentamiento::pueblos::{Cultivo, EstadoPueblo, IngresoAcarreo, Pueblo, Rebano, Sitio};
 use asentamiento::recintos::{Mejora as MejoraDeRecinto, Recinto};
 use asentamiento::recurso::{N, TODOS};
-use asentamiento::{Almacen, Cargo, Costo, Politicas, Poblacion, Recurso};
+use asentamiento::{Almacen, Cargo, Costo, Poblacion, Recurso};
 use trazado::{Celda, CeldaDeRed, CeldaMuro, ClaseCelda};
 
 pub(crate) fn tipo_a_u8(t: Tipo) -> u8 {
@@ -224,7 +223,7 @@ pub(crate) fn leer_celdas(r: &mut Lector) -> Result<Vec<CeldaMuro>, ErrorFormato
 }
 
 fn escribir_recinto(w: &mut Escritor, r: &Recinto) {
-    let Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance, mejora, siguiente_celda_en, comprometido_en, completado_en } = r;
+    let Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance, mejora, siguiente_celda_en, comprometido_en, completado_en, arrasado } = r;
     w.u32(*id);
     w.u8(*nivel);
     escribir_celdas(w, celdas);
@@ -247,6 +246,7 @@ fn escribir_recinto(w: &mut Escritor, r: &Recinto) {
     w.opt_i64(*siguiente_celda_en);
     w.i64(*comprometido_en);
     w.opt_i64(*completado_en);
+    w.bool(*arrasado);
 }
 
 fn leer_recinto(r: &mut Lector) -> Result<Recinto, ErrorFormato> {
@@ -266,7 +266,7 @@ fn leer_recinto(r: &mut Lector) -> Result<Recinto, ErrorFormato> {
     if !(-1..=ultima).contains(&avance) || mejora.is_some_and(|m| m.nivel != nivel + 1 || m.nivel > 3 || !(-1..ultima).contains(&m.avance)) {
         return Err(ErrorFormato("avance de recinto fuera del anillo"));
     }
-    Ok(Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance, mejora, siguiente_celda_en: r.opt_i64()?, comprometido_en: r.i64()?, completado_en: r.opt_i64()? })
+    Ok(Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance, mejora, siguiente_celda_en: r.opt_i64()?, comprometido_en: r.i64()?, completado_en: r.opt_i64()?, arrasado: r.bool()? })
 }
 
 pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
@@ -276,7 +276,8 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         medidor,
         poblacion,
         almacen,
-        politicas,
+        decisiones,
+        via_rapida,
         edificios,
         pueblos,
         avanzadas,
@@ -300,6 +301,8 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         completados_pendientes,
         destruido,
         ultimo_minuto,
+        sin_cobro_hasta,
+        nivel_record,
         tendencia,
         aviso_solvencia: _,
         orden,
@@ -327,15 +330,15 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         w.i64(cobertura);
     });
     escribir_almacen(w, almacen);
-    w.u64(politicas.activas().len() as u64);
-    for Activa { id, cargo, expira_en } in politicas.activas() {
+    w.u64(decisiones.len() as u64);
+    for (nivel, id) in decisiones {
+        w.u32(*nivel);
         w.texto(id);
-        w.u8(cargo_a_u8(*cargo));
-        w.i64(*expira_en);
     }
+    w.bool(*via_rapida);
     w.u64(edificios.len() as u64);
     for e in edificios {
-        let Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, fuente, pausado_por_almacen, buey, receta } = e;
+        let Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, arrasado, fuente, pausado_por_almacen, buey, receta, por_pagar } = e;
         w.u32(*id);
         w.u8(tipo_a_u8(*tipo));
         w.u8(estado_a_u8(*estado));
@@ -352,6 +355,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         }
         w.bool(*mejora_en_cola);
         w.bool(*danado);
+        w.bool(*arrasado);
         match fuente {
             None => w.u8(0),
             Some(Fuente::Parcela(p)) => {
@@ -360,6 +364,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
             }
         }
         w.bool(*pausado_por_almacen);
+        w.bool(*por_pagar);
         w.bool(*buey);
         w.bool(receta.is_some());
         if let Some(insumo) = receta {
@@ -367,7 +372,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         }
     }
     w.u64(pueblos.len() as u64);
-    for Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen, carro, lleno, nombre, incidente } in pueblos {
+    for Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen, carro, lleno, nombre, incidente, saqueado_hasta } in pueblos {
         w.u64(*id);
         w.u8(tipo_a_u8(*tipo));
         match sitio {
@@ -398,6 +403,7 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
         w.bool(*lleno);
         w.texto(nombre);
         escribir_incidente(w, incidente);
+        w.opt_i64(*saqueado_hasta);
     }
     w.u64(avanzadas.len() as u64);
     avanzadas.iter().for_each(|av| escribir_avanzada(w, av));
@@ -450,6 +456,8 @@ pub(crate) fn escribir(w: &mut Escritor, a: &Asentamiento) {
     w.u32(*completados_pendientes);
     w.bool(*destruido);
     w.i64(*ultimo_minuto);
+    w.i64(*sin_cobro_hasta);
+    w.u32(*nivel_record);
     tendencia.almacen.iter().for_each(|&x| w.i64(x));
     tendencia.poblacion.iter().for_each(|&x| w.i64(x));
     tendencia.producido.iter().chain(&tendencia.consumido).for_each(|&x| w.i64(x));
@@ -477,10 +485,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
     let cesta = (0..r.cuenta()?).map(|_| Ok((recurso_de_u8(r.u8()?)?, r.i64()?, r.i64()?))).collect::<Result<Vec<_>, ErrorFormato>>()?;
     let poblacion = Poblacion { pesants, artesanos, nobleza, restos, nutricion, recuperando, historial, cesta };
     let almacen = leer_almacen(r)?;
-    let mut activas = Vec::new();
-    for _ in 0..r.cuenta()? {
-        activas.push(Activa { id: r.texto()?, cargo: cargo_de_u8(r.u8()?)?, expira_en: r.i64()? });
-    }
+    let decisiones = (0..r.cuenta()?).map(|_| Ok((r.u32()?, r.texto()?))).collect::<Result<_, ErrorFormato>>()?;
+    let via_rapida = r.bool()?;
     let mut edificios = Vec::new();
     for _ in 0..r.cuenta()? {
         let (id, tipo) = (r.u32()?, tipo_de_u8(r.u8()?)?);
@@ -493,15 +499,15 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         let (completa_en, prioridad, nivel_interno) = (r.opt_i64()?, r.i64()?, r.u8()?);
         let mejora = if r.bool()? { Some(Mejora { nivel_objetivo: r.u8()?, completa_en: r.i64()? }) } else { None };
         let mejora_en_cola = r.bool()?;
-        let danado = r.bool()?;
+        let (danado, arrasado) = (r.bool()?, r.bool()?);
         let fuente = match r.u8()? {
             0 => None,
             2 => Some(Fuente::Parcela(r.u32()?)),
             _ => return Err(ErrorFormato("fuente de edificio desconocida")),
         };
-        let (pausado_por_almacen, buey) = (r.bool()?, r.bool()?);
+        let (pausado_por_almacen, por_pagar, buey) = (r.bool()?, r.bool()?, r.bool()?);
         let receta = if r.bool()? { Some(recurso_de_u8(r.u8()?)?) } else { None };
-        edificios.push(Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, fuente, pausado_por_almacen, buey, receta });
+        edificios.push(Edificio { id, tipo, estado, completa_en, prioridad, nivel_interno, mejora, mejora_en_cola, danado, arrasado, fuente, pausado_por_almacen, buey, receta, por_pagar });
     }
     let mut pueblos = Vec::new();
     for _ in 0..r.cuenta()? {
@@ -514,7 +520,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         let (nivel, estado) = (r.u32()?, leer_estado_pueblo(r)?);
         let mejora = if r.bool()? { Some(leer_estado_pueblo(r)?) } else { None };
         let rebano = if r.bool()? { Some(Rebano { especie: r.texto()?, cabezas: r.i64()? }) } else { None };
-        pueblos.push(Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen: leer_almacen(r)?, carro: r.opt_u64()?, lleno: r.bool()?, nombre: r.texto()?, incidente: leer_incidente(r)? });
+        pueblos.push(Pueblo { id, tipo, sitio, nivel, estado, mejora, rebano, almacen: leer_almacen(r)?, carro: r.opt_u64()?, lleno: r.bool()?, nombre: r.texto()?, incidente: leer_incidente(r)?, saqueado_hasta: r.opt_i64()? });
     }
     let mut avanzadas = Vec::new();
     for _ in 0..r.cuenta()? {
@@ -558,7 +564,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         medidor,
         poblacion,
         almacen,
-        politicas: Politicas::desde_activas(activas),
+        decisiones,
+        via_rapida,
         edificios,
         pueblos,
         avanzadas,
@@ -582,6 +589,8 @@ pub(crate) fn leer(r: &mut Lector) -> Result<Asentamiento, ErrorFormato> {
         completados_pendientes: r.u32()?,
         destruido: r.bool()?,
         ultimo_minuto: r.i64()?,
+        sin_cobro_hasta: r.i64()?,
+        nivel_record: r.u32()?,
         tendencia: {
             let mut t = Tendencia::default();
             for x in &mut t.almacen {

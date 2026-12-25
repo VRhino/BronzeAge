@@ -1,9 +1,11 @@
 use crate::estado_comercio::CausaPerdida;
+use comercio::reputacion::Suceso;
 use asentamiento::orden::Agravio;
 use super::bandidos::datos_del_botin;
 use super::contratos::puerta::{duenos_en_pie, Desenlace};
 use super::persecuciones::Fin;
 use super::*;
+use super::progresion::Rival;
 use crate::comando::{Detalle, ObjetivoAtaque};
 use crate::estado::{SucesoCombate, PRIO_UMBRAL};
 use crate::estado_combate::entidad_guarnicion;
@@ -70,11 +72,8 @@ impl Nucleo {
 
     pub(super) fn zona_en(&self, p: Punto, dueno: Option<u32>) -> Zona {
         let mut zona = Zona::Ninguna;
-        for a in self.estado.asentamientos.values().filter(|a| a.posicion.dist(p) <= a.radio) {
-            if !self.en_zona(a.id, p) {
-                continue;
-            }
-            let amiga = dueno.is_some_and(|d| d == a.faccion || matches!(self.estado.relacion(d, a.faccion), Some(Relacion::Alianza | Relacion::Vasallaje)));
+        if let Some(faccion) = self.tierra.faccion_de(p) {
+            let amiga = dueno.is_some_and(|d| d == faccion || matches!(self.estado.relacion(d, faccion), Some(Relacion::Alianza | Relacion::Vasallaje)));
             if amiga {
                 return Zona::DelDuenoOAliado;
             }
@@ -216,6 +215,7 @@ impl Nucleo {
             SucesoCombate::DescontentoDispersa => self.descontento_dispersa(id, t),
             SucesoCombate::ResistenciaToca => self.resistencia_toca(id, t),
             SucesoCombate::OcupacionToca => self.ocupacion_toca(id, t),
+            SucesoCombate::FinDeSaqueo => self.fin_de_saqueo(id, t),
             SucesoCombate::LiberacionToca => self.liberacion_toca(id, t),
         }
     }
@@ -268,6 +268,7 @@ impl Nucleo {
         match self.estado.relacion(yo, otra) {
             Some(Relacion::Guerra) => Ok(None),
             Some(Relacion::Vasallaje) => Err(rechazo(rechazos::COMBATE_VASALLAJE, "no se ataca a la propia señora ni a la propia vasalla: la vasalla se rebela y la señora la libera".into())),
+            _ if !self.es_miembro(e.columna.lider) => Err(rechazo(rechazos::COMBATE_RECLUTA, "un Recluta no puede dar la orden que empieza una guerra".into())),
             _ if declara_guerra => Ok(Some((yo, otra))),
             rel => {
                 let traicion = if rel == Some(Relacion::Alianza) { " Es una aliada: atacarla es una traición que rompe la alianza y cuesta reputación." } else { "" };
@@ -300,7 +301,12 @@ impl Nucleo {
             return Err(rechazo(rechazos::COMBATE_SIN_HEROE_SANO, m));
         }
         self.exigir_sin_companeros(&Self::participantes_de(e), &Self::participantes_de(o))?;
-        let guerra = self.comprobar_agresion(e, t, o.posicion_en(t), 0, o.columna.faccion, declara_guerra)?;
+        let sin_caravanas = o.caravanas_adjuntas.is_empty() && self.estado.fundacion.de_columna(x).is_none();
+        let sin_guerra = e.columna.faccion.zip(o.columna.faccion).filter(|&(a, b)| sin_caravanas && a != b && self.relacion(a, b).is_none());
+        let guerra = self.comprobar_agresion(e, t, o.posicion_en(t), 0, o.columna.faccion.filter(|_| sin_guerra.is_none()), declara_guerra)?;
+        if let Some((a, _)) = sin_guerra {
+            self.aplicar_reputacion(t, a, Suceso::AtaqueSinGuerra);
+        }
         if self.estado.reglas.batallas_en_unity {
             let ap = self.apertura_de_columna(t, heroe, id, x);
             self.abrir_batalla_de_ataque(t, ap, guerra);
@@ -314,6 +320,7 @@ impl Nucleo {
         let (participantes_a, participantes_d) = (Self::participantes_de(&self.estado.ejercitos[&id]), Self::participantes_de(&self.estado.ejercitos[&x]));
         let combatieron = [participantes_a.clone(), participantes_d.clone()].concat();
         let atacados = self.atacados_en_campo(&[x]);
+        let presas = self.presas_de_cerco(t, &atacados);
         let al_empezar = |x: &[Escuadra]| x.iter().map(|s| s.cantidad).collect::<Vec<i64>>();
         let (antes_a, antes_d) = (al_empezar(&atac.escuadras), al_empezar(&def.escuadras));
         if let Some((a, b)) = guerra {
@@ -381,7 +388,10 @@ impl Nucleo {
         self.contar(t, logros);
         self.avance_de_heroes(t, &combatieron, "batallas", 1);
         let ganadores = if informe.ganador == Lado::Atacante { &participantes_a } else { &participantes_d };
-        self.participacion_de_batalla(t, &[], &[], ganadores);
+        self.participacion_de_batalla(&[], &[], ganadores);
+        if informe.ganador == Lado::Atacante {
+            self.cortar_convoyes(t, &presas, &participantes_a);
+        }
         self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &participantes_a, defensores: &participantes_d, tropa_defensora: &[], gana_atacante: informe.ganador == Lado::Atacante, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }
@@ -447,12 +457,13 @@ impl Nucleo {
         if let Some((a, b)) = guerra {
             self.declarar_guerra(t, a, b);
         }
+        let presas = self.presas_de_cerco(t, &[Objetivo::Caravana(x)]);
         let defensores = self.defensores_de_la_caravana(x, &escolta);
         let defensa = if con_escolta { Defensa::Escolta(&mut escolta) } else { Defensa::Base };
         let persecucion = tecnologia::contador::persecucion(&self.bando_de_batalla(&atac.heroes, atac.escuadras.iter().map(|s| (s.tropa, s.cantidad, s.cantidad))));
         let r = asalto::resolver_asalto(&cr, Bando { escuadras: &mut atac.escuadras, heroes: &atac.heroes }, defensa, modalidad, &mut self.estado.rng).expect("la columna lleva al menos un héroe sano");
-        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas_atacante, &atac.heroes, r.gana_atacante);
-        self.experiencia_de_bando(t, &mut escolta, &r.bajas_escolta, &[], !r.gana_atacante);
+        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas_atacante, &atac.heroes, Rival::Jugadores, r.gana_atacante);
+        self.experiencia_de_bando(t, &mut escolta, &r.bajas_escolta, &[], Rival::Jugadores, !r.gana_atacante);
         self.experiencia_de_asalto(t, &atac.heroes, r.poder_atacante, r.defensa);
         self.defensa_de_vasallo(t, dueno, &[], !r.gana_atacante);
         self.volcar_escuadras(&atac.escuadras);
@@ -490,7 +501,11 @@ impl Nucleo {
             self.contar(t, tecnologia::contador::Delta::uno(tecnologia::Contador::CaravanasDestruidasOCapturadas));
         }
         self.contar(t, persecucion);
-        self.participacion_de_batalla(t, &[origen], &defensores, if r.gana_atacante { &participantes } else { &defensores });
+        self.participacion_de_batalla(&[], &[], if r.gana_atacante { &participantes } else { &[] });
+        self.participacion_sin_heroe(t, origen, &defensores, &[]);
+        if r.gana_atacante {
+            self.cortar_convoyes(t, &presas, &participantes);
+        }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Caravana(x)], atacantes: &participantes, defensores: &defensores, tropa_defensora: &[], gana_atacante: r.gana_atacante, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
     }
@@ -543,7 +558,7 @@ impl Nucleo {
         let participantes = Self::participantes_de(&self.estado.ejercitos[&id]);
         let punto = self.estado.ejercitos[&id].posicion_en(t);
         let r = combate::bandidos::resolver_campamento(&cr, Bando { escuadras: &mut atac.escuadras, heroes: &atac.heroes }, nivel, &mut self.estado.rng).expect("la columna lleva al menos un héroe sano");
-        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas, &atac.heroes, r.destruido);
+        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas, &atac.heroes, Rival::Bandidos(nivel), r.destruido);
         self.volcar_escuadras(&atac.escuadras);
 
         let (mut botin, mut monedas, mut heridos, mut perdido) = (Mercancia::new(), 0, 0, Mercancia::new());
@@ -572,8 +587,8 @@ impl Nucleo {
         }
         self.avance_de_heroes(t, &participantes, "batallas", 1);
         if r.destruido {
-            self.participacion_de_batalla(t, &[], &[], &participantes);
-            self.avance_de_heroes(t, &participantes, "bandidos", 1);
+            self.participacion_de_batalla(&[], &[], &participantes);
+            self.avance_de_bandidos(t, &participantes);
             if let Some(f) = self.estado.ejercitos.get(&id).and_then(|e| e.columna.faccion) {
                 self.avance(t, Dueno::Faccion(f), "bandidos", 1);
             }
@@ -587,7 +602,7 @@ impl Nucleo {
         let a = &self.estado.asentamientos[&plaza];
         let tope = cr.batalla.capacidad_asedio;
         let en_pie = |s: &&Escuadra| s.con_soldados();
-        let (dentro, sana_y_conectada) = (Ubicacion::Asentamiento(plaza as u32), |h: &HeroeNucleo| !h.heroe.esta_herido(t) && !h.heroe.presencia.fuera);
+        let (dentro, sana_y_conectada) = (Ubicacion::Asentamiento(plaza as u32), |h: &HeroeNucleo| !h.heroe.esta_herido(t) && !h.heroe.presencia.fuera());
 
         let residentes: Vec<&HeroeNucleo> = self.estado.militar.residentes_de(plaza).collect();
         let mut escuadras: Vec<Escuadra> = self.escuadras_de_guarnicion(plaza).into_iter().filter(en_pie).cloned().collect();
@@ -613,7 +628,7 @@ impl Nucleo {
             vec![]
         } else {
             let propio = |h: &HeroeNucleo| residentes_de.is_some_and(|p| h.heroe.residencia == Some(militar::heroe::Residencia::Asentamiento(p)));
-            let sano_y_conectado = |h: &HeroeNucleo| !h.heroe.esta_herido(t) && !h.heroe.presencia.fuera;
+            let sano_y_conectado = |h: &HeroeNucleo| !h.heroe.esta_herido(t) && !h.heroe.presencia.fuera();
             self.heroes().filter(|h| !propio(h) && h.heroe.presencia.ubicacion == dentro && sano_y_conectado(h) && self.estado.defiende_a(faccion, h.faccion)).map(|h| Candidato::de(cr, &h.heroe, &de_su_columna(h), self.puesto_en_sequito(h.heroe.id))).collect()
         };
         let (mut escuadras, mut lucharon) = (vec![], vec![]);
@@ -691,7 +706,8 @@ impl Nucleo {
         if en_combate {
             self.avance_de_heroes(t, &[participantes.clone(), defensa.tropa.heroes.to_vec()].concat(), "batallas", 1);
             let ganadores = if conquistada { participantes.clone() } else { defensa.tropa.heroes.to_vec() };
-            self.participacion_de_batalla(t, &[x], &defensa.tropa.heroes, &ganadores);
+            self.participacion_de_batalla(&[x], &defensa.tropa.heroes, &ganadores);
+            self.participacion_sin_heroe(t, x, &tropa_defensora, &[participantes.clone(), defensa.tropa.heroes.clone()].concat());
         }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Plaza(x)], atacantes: &participantes, defensores: &defensa.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: conquistada, empate: false, jugada: false, nivel_bandidos: None });
         if !conquistada && en_combate {
@@ -778,6 +794,7 @@ impl Nucleo {
                 *llevado.entry(r).or_insert(0) += n;
             }
             let [CarroDeColumna { carga, .. }] = carros;
+            self.dejar_sin_sujetar(madre, x, t);
             self.estado.ejercitos.get_mut(&id).expect("existe").columna.carga = carga;
             self.tr.tocar(Clase::Ejercito, id);
             let chatarra_cogida = self.cargar_botin_en(id, &chatarra);
@@ -806,7 +823,8 @@ impl Nucleo {
         self.hecho_de_combate(if gana { "combate.pueblo_saqueado" } else { "combate.pueblo_resiste" }, t, vec![id], vec![madre], punto, datos);
         if informe.is_some() {
             let ganadores = if gana { participantes.clone() } else { dentro.tropa.heroes.to_vec() };
-            self.participacion_de_batalla(t, &[madre], &dentro.tropa.heroes, &ganadores);
+            self.participacion_de_batalla(&[madre], &dentro.tropa.heroes, &ganadores);
+            self.participacion_sin_heroe(t, madre, &tropa_defensora, &dentro.tropa.heroes);
         }
         self.tras_batalla(t, &Desenlace { atacados: &[Objetivo::Pueblo(x)], atacantes: &participantes, defensores: &dentro.tropa.heroes, tropa_defensora: &tropa_defensora, gana_atacante: gana, empate: false, jugada: false, nivel_bandidos: None });
         Ok(())
@@ -821,6 +839,20 @@ impl Nucleo {
             self.estado.combate.guarniciones.insert(x, crate::estado_combate::GuarnicionDePueblo { escuadra, repone_en: None });
             self.tr.tocar(Clase::Pueblo, x);
         }
+    }
+
+    pub(super) fn dejar_sin_sujetar(&mut self, madre: u64, pueblo: u64, t: Instante) {
+        let hasta = t + self.estado.reglas.economia.combate.numericas.saqueo_sin_sujetar;
+        self.estado.asentamientos.get_mut(&madre).and_then(|a| a.economia.pueblos.iter_mut().find(|p| p.id == pueblo)).expect("existe").saqueado_hasta = Some(hasta);
+        self.tr.tocar(Clase::Pueblo, pueblo);
+        let clave = self.estado.generaciones.clave(pueblo);
+        self.estado.cola.programar(hasta, PRIO_UMBRAL, clave, Carga::Combate(SucesoCombate::FinDeSaqueo));
+    }
+
+    fn fin_de_saqueo(&mut self, pueblo: u64, t: Instante) {
+        let Some((madre, _)) = self.pueblo(pueblo).filter(|(_, p)| p.saqueado_hasta.is_some_and(|h| h <= t)) else { return };
+        self.estado.asentamientos.get_mut(&madre).and_then(|a| a.economia.pueblos.iter_mut().find(|p| p.id == pueblo)).expect("existe").saqueado_hasta = None;
+        self.tr.tocar(Clase::Pueblo, pueblo);
     }
 
     pub(super) fn guardar_guarnicion(&mut self, pueblo: u64, escuadra: Escuadra, t: Instante) {

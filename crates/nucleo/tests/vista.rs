@@ -78,6 +78,8 @@ fn escenario(m: &M) -> Esc {
     let mut reglas = Reglas::default();
     let b = &mut Arc::make_mut(&mut reglas.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
+    let cerco = &mut Arc::make_mut(&mut reglas.economia.combate).cerco;
+    (cerco.prestigio_minimo, cerco.coste_por_nivel) = (0, vec![]);
     let n = Nucleo::nuevo(Arranque { reglas, ajustes: Ajustes::default(), semilla: 7, inicio: 0, rutas: m.1.clone(), mundo_hash: m.0.hash().into(), mundo: Some(m.0.clone()) });
     let mut x = Esc { n, plaza: 0, centro: Punto::new(0, 0), radio: 0, ana: 0, gus: 0, nora: 0, dora: 0, peticiones: 0 };
     x.centro = sitio_rico(&x.n, &m.0, 0, 1);
@@ -93,7 +95,7 @@ fn escenario(m: &M) -> Esc {
     for _ in 0..14 {
         x.ok("admin", Comando::AgrandarZona { asentamiento: plaza });
     }
-    x.radio = x.n.estado().asentamientos[&plaza].radio;
+    x.radio = x.n.estado().reglas.economia.militar.vision.ciudad;
     x.ana = x.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     let ana = x.ana;
     x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: ana, faccion: Some(1) });
@@ -108,6 +110,27 @@ fn escenario(m: &M) -> Esc {
     x.n.avanzar_hasta((t / MS_POR_MINUTO + 1) * MS_POR_MINUTO + 1_000);
     x.ok("admin", Comando::Reloj(AccionReloj::Pausar));
     x
+}
+
+fn enviar_con_encargo(x: &mut Esc, caravana: u64, destino: u64) {
+    use asentamiento::Recurso::{Cobre, Oro};
+    use comercio::encargo::{LineaDejar, LineaRecoger, Modo, Parada};
+    let reyes = [(1, x.ana), (2, 0)].map(|(faccion, nuevo)| {
+        if let Some(rey) = x.n.faccion(faccion).and_then(|f| f.rey) {
+            return (faccion, rey);
+        }
+        let heroe = if nuevo > 0 { nuevo } else { x.ok("beto", Comando::CrearHeroe { cuenta: "beto".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0] };
+        x.ok("admin", Comando::FijarFaccionDeHeroe { heroe, faccion: Some(faccion) });
+        x.ok("admin", Comando::AsignarRey { heroe, faccion, designado: heroe });
+        (faccion, heroe)
+    });
+    let propuesta = x.ok("admin", Comando::ProponerAcuerdoComercial { heroe: reyes[0].1, a: 1, b: 2 }).creadas[0];
+    x.ok("admin", Comando::ResponderRelacion { heroe: reyes[1].1, propuesta, aceptar: true });
+    x.ok("admin", Comando::DarRecursos { asentamiento: destino, recurso: Oro, cantidad: 100_000 });
+    x.ok("admin", Comando::ColocarOrdenMercado { asentamiento: destino, venta: false, recurso: Cobre, cantidad: 10_000, precio: None, a_cambio: false, duracion: None });
+    let en_origen = Parada { recoger: vec![LineaRecoger { recurso: Cobre, cantidad: 10_000, precio_max: None }], ..Parada::default() };
+    let en_destino = Parada { dejar: vec![LineaDejar { recurso: Cobre, tope: None, precio_min: Some(1) }], ..Parada::default() };
+    x.ok("admin", Comando::EncargarCaravana { caravana, destino, modo: Modo::Envio, salir_en: None, en_origen, en_destino, mas: vec![] });
 }
 
 fn ambito(a: &Option<pb::Ambito>) -> String {
@@ -756,7 +779,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_trazado_y_sus_ordenes_de_mercado_a
     let t = x.n.ahora() + 9 * 60 * MS_POR_MINUTO;
     x.n.avanzar_hasta(t);
     x.ok("admin", Comando::AlternarAutoConstruccion { asentamiento: plaza, pausada: true });
-    let orden = x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: plaza, venta: true, recurso: asentamiento::Recurso::Madera, cantidad: 10_000, precio: None }).creadas[0];
+    let orden = x.ok("ana", Comando::ColocarOrdenMercado { asentamiento: plaza, venta: true, recurso: asentamiento::Recurso::Madera, cantidad: 10_000, precio: None, a_cambio: false, duracion: None }).creadas[0];
     let eva = x.ok("eva", Comando::CrearHeroe { cuenta: "eva".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
     x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: eva, faccion: Some(2) });
     let (id_plaza, id_orden) = (ids::asentamiento(plaza), ids::orden_de_mercado(orden));
@@ -896,7 +919,7 @@ fn quien_esta_dentro_de_una_plaza_ajena_ve_su_muralla_y_sus_obras_pero_no_su_col
     assert_eq!(a.edificios, visibles);
     assert!(!interior.recintos.is_empty());
     assert_eq!(a.recintos, interior.recintos.iter().map(|r| pb::Recinto { siguiente_celda_en_ms: None, ..r.clone() }).collect::<Vec<_>>());
-    assert!(a.almacen.is_empty() && a.poblacion.is_none() && a.cargos.is_none() && a.presentes_ids.is_empty() && a.politicas_activas.is_empty());
+    assert!(a.almacen.is_empty() && a.poblacion.is_none() && a.cargos.is_none() && a.presentes_ids.is_empty() && a.decisiones.is_empty() && a.decisiones_elegibles.is_empty() && !a.via_rapida);
 }
 
 fn mira_todo(n: &Nucleo, p: Perspectiva, quien: u64) -> BTreeMap<(i32, String), Cuerpo> {
@@ -952,8 +975,7 @@ fn la_caravana_ajena_que_vuelve_de_tu_plaza_no_se_ve_a_traves_de_la_niebla() {
     x.ok("admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
     x.ok("admin", Comando::TerminarCaravana { caravana: k });
     x.ok("admin", Comando::DarRecursos { asentamiento: suya, recurso: Cobre, cantidad: 100_000 });
-    let trueque = x.ok("admin", Comando::ProponerTrueque { a: suya, b: plaza, lineas_a: vec![(Cobre, 10_000)], lineas_b: vec![(Madera, 1_000)] }).creadas[0];
-    x.ok("admin", Comando::AceptarTrueque { acuerdo: trueque });
+    enviar_con_encargo(&mut x, k, plaza);
     for _ in 0..(3 * 24 * 6) {
         if x.n.caravana(k).is_some_and(|c| c.estado == EstadoCaravana::Retornando) {
             break;
@@ -991,8 +1013,7 @@ fn al_mover_el_rectangulo_la_red_de_caminos_se_vuelve_a_mandar() {
     x.ok("admin", Comando::AnadirAnimal { caravana: k, carro: 0, animal: Animal::Buey });
     x.ok("admin", Comando::TerminarCaravana { caravana: k });
     x.ok("admin", Comando::DarRecursos { asentamiento: suya, recurso: Cobre, cantidad: 100_000 });
-    let trueque = x.ok("admin", Comando::ProponerTrueque { a: suya, b: plaza, lineas_a: vec![(Cobre, 10_000)], lineas_b: vec![(Madera, 1_000)] }).creadas[0];
-    x.ok("admin", Comando::AceptarTrueque { acuerdo: trueque });
+    enviar_con_encargo(&mut x, k, plaza);
     for _ in 0..(3 * 24 * 6) {
         if x.n.caravana(k).is_some_and(|c| c.estado == EstadoCaravana::Retornando) {
             break;
@@ -1015,4 +1036,55 @@ fn al_mover_el_rectangulo_la_red_de_caminos_se_vuelve_a_mandar() {
         }
     }
     assert!(vistas.len() > 1, "hay red a la vista");
+}
+
+#[test]
+fn las_decisiones_viajan_a_quien_la_inspecciona_y_a_quien_la_cerca() {
+    let m = con_mundo!();
+    let mut x = escenario(m);
+    let (plaza, centro) = (x.plaza, x.centro);
+    let (n, _dir) = comun::mercenarios::retocado(m, &x.n, |s| s.asentamientos.get_mut(&plaza).unwrap().protegida_hasta = None);
+    x.n = n;
+    x.ok("admin", Comando::ElegirDecision { asentamiento: plaza, decision: "compacta".into() });
+    let ejercito = x.n.crear_ejercito(x.n.ahora(), "yago", 2, Punto::new(centro.x + 2_000, centro.y), 500, 100_000).unwrap();
+    let zoe = x.n.ejercito(ejercito).unwrap().columna.lider;
+    let decisiones = |n: &Nucleo| {
+        let vista = mira_todo(n, Perspectiva::Faccion(2), zoe);
+        let Some(Cuerpo::Asentamiento(a)) = vista.get(&(TipoEntidad::Asentamiento as i32, ids::asentamiento(plaza))).cloned() else { panic!("ve la plaza") };
+        assert!(a.decisiones_elegibles.is_empty() && !a.via_rapida);
+        a.decisiones.into_iter().map(|d| d.id).collect::<Vec<_>>()
+    };
+    assert!(decisiones(&x.n).is_empty(), "mirarla no enseña lo que decidió");
+    x.ok("yago", Comando::Inspeccionar { heroe: zoe, objetivo: militar::inspeccion::Objetivo::Asentamiento(plaza) });
+    let informe = nucleo::proyeccion::propios::informe_de_inspeccion(&x.n, zoe, x.n.informes_de_inspeccion(zoe)[0]);
+    let Some(pb::informe_inspeccion::Contenido::Plaza(p)) = informe.contenido else { panic!("la defensa de una plaza") };
+    assert_eq!(p.decisiones.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(), ["compacta"]);
+    let milicia = militar::catalogo::Tropa::MiliciaLanceros;
+    x.ok("admin", Comando::DarEscuadra { heroe: zoe, tropa: milicia, cantidad: x.n.estado().reglas.economia.militar.tropas.tropa(milicia).unidades });
+    let otra = (0..96u32)
+        .find_map(|k| {
+            let p = comun::real::hacia(centro, x.radio + i64::from(40 + 10 * (k / 8)) * U, (k % 8 * 45) as i32);
+            let col = x.n.crear_ejercito(x.n.ahora(), &format!("otro{k}"), 3, p, 500, 100_000).ok()?;
+            x.ok("admin", Comando::DarCaravanaFundacion { ejercito: col });
+            x.peticiones += 1;
+            let pide = Peticion::nueva(&format!("otro{k}"), &format!("otra{k}"), Comando::Fundar { ejercito: col });
+            x.n.aplicar_en(x.n.ahora(), pide).creadas.first().copied()
+        })
+        .expect("cabe una segunda plaza cerca");
+    comun::cerco::coronar(&mut x.n, zoe);
+    let cerco = x.ok("yago", Comando::PlantarCerco { heroe: zoe, asentamiento: plaza, declara_guerra: true }).creadas[0];
+    assert_eq!(decisiones(&x.n), ["compacta"], "quien la cerca las ve");
+    let en_vista = |n: &Nucleo, id: u64| mira_todo(n, Perspectiva::Faccion(2), zoe).remove(&(TipoEntidad::Asentamiento as i32, ids::asentamiento(id)));
+    let Some(Cuerpo::Asentamiento(cercada)) = en_vista(&x.n, plaza) else { panic!("ve la cercada") };
+    assert_eq!(pb::Asentamiento { decisiones: vec![], ..cercada }, vista::plaza_avistada(&x.n, plaza), "solo el exterior, más las decisiones");
+    assert!(en_vista(&x.n, otra).is_none(), "cercar una no enseña la de al lado");
+    x.ok("yago", Comando::LevantarCerco { heroe: zoe, cerco });
+    assert!(decisiones_si_la_ve(en_vista(&x.n, plaza)).is_empty(), "levantado el cerco, se acaba");
+}
+
+fn decisiones_si_la_ve(c: Option<Cuerpo>) -> Vec<pb::DecisionDeCiudad> {
+    match c {
+        Some(Cuerpo::Asentamiento(a)) => a.decisiones,
+        _ => vec![],
+    }
 }

@@ -20,8 +20,8 @@ option csharp_namespace = "BronzeAge.Contract.V1";
 
 // La Facción. En `FACCION` (la propia) y en `ADMIN`, entera. En `VISTA`, la de cada OTRA Facción que nombra lo que se ve (sus columnas, caravanas, plazas, pueblos, avanzadas,
 // fichas y batallas, y las relaciones y los títulos, que son públicos) como **forma pública** (5H; Proyecciones §6, «facciones: públicas en
-// la ficción»): `id`, `version`, `nombre`, `sigilo`, `nivel`, `reputacion`, `rey_id`, `embajador_id`, `ciudadanos_ids`, `solicitudes_ids`, `derrotada_por`, `admite_otras_en_ataques`
-// y `liga`; sin `experiencia`, `capital_designada_en_ms` ni `capital_id` (dónde está su capital es de la niebla).
+// la ficción»): `id`, `version`, `nombre`, `sigilo`, `nivel`, `reputacion`, `rey_id`, `embajador_id`, `ciudadanos_ids`, `derrotada_por`, `admite_otras_en_ataques`
+// y `liga`; sin `solicitudes`, `tratos_de_hoy`, `experiencia`, `capital_designada_en_ms` ni `capital_id` (dónde está su capital es de la niebla).
 message Faccion {
   string id = 1;
   uint64 version = 2;
@@ -33,7 +33,8 @@ message Faccion {
   uint32 nivel = 8;
   sint64 experiencia = 9;
   repeated string ciudadanos_ids = 10;
-  repeated string solicitudes_ids = 11;
+  reserved 11;
+  reserved "solicitudes_ids";
   Ritmo reputacion = 12;                 // -100..100 (milésimas); decae como ritmo
   optional string derrotada_por = 13;    // "" = colapsó sin ganador; ausente = no derrotada
   bool admite_otras_en_ataques = 14;
@@ -44,8 +45,8 @@ message Faccion {
   repeated Mision misiones = 17;
   // Sus ciudadanos con su participación (Participacion §3), en orden de ingreso: solo en la Facción propia (`FACCION`) y en `ADMIN`; vacío en la forma pública.
   repeated MiembroFaccion miembros = 18;
-  // Su tablón de misiones recurrentes (Misiones_Recurrentes §8): solo en la Facción propia (`FACCION`) y en `ADMIN`; ausente en la forma pública.
-  optional Tablon tablon = 19;
+  reserved 19;                           // antes `tablon`: las misiones recurrentes se quitaron
+  reserved "tablon";
   // Si es una Facción de bots: su Rey es un héroe bot (2026-11-01). Público. Sin Rey, falso. Un jugador no entra en una de bots ni un bot en una que no lo es.
   bool es_bot = 20;
   reserved 21;                         // antes `contratos`: desde el paso 2 de los mercenarios al motor un contrato es de una plaza (`Asentamiento.contratos`) o personal, nunca de la Facción entera
@@ -65,6 +66,27 @@ message Faccion {
   uint32 hora_de_asalto = 29;
   optional uint32 hora_de_asalto_nueva = 30;
   optional int64 hora_nueva_en_ms = 31;
+  string puerta = 33;                    // abierta | con_permiso | cerrada (Diplomacia_Facciones §3.2). Público.
+  string busca = 34;                     // la frase «qué buscan» del Rey; vacía sin ella. Público.
+  repeated SolicitanteDeIngreso solicitudes = 35;
+  repeated TratoDeHoy tratos_de_hoy = 36;
+  // Sin nadie conectado: cuándo pierden sus ciudades el próximo nivel. Solo en la Facción propia (`FACCION`) y en `ADMIN`.
+  optional int64 abandono_en_ms = 37;
+  // Rey fuera: cuándo pasa el trono. Solo en la Facción propia (`FACCION`) y en `ADMIN`.
+  optional int64 relevo_rey_en_ms = 38;
+  // Su tablón de encargos: solo en la Facción propia (`FACCION`) y en `ADMIN`; ausente en la forma pública.
+  optional TablonDeEncargos encargos = 40;
+}
+
+message SolicitanteDeIngreso {
+  string heroe_id = 1;
+  uint32 nivel = 2;
+  string clase = 3;
+}
+
+message TratoDeHoy {
+  string faccion_id = 1;
+  int64 hasta_ms = 2;
 }
 
 message AcuerdoComercial {
@@ -97,6 +119,21 @@ message CupoDeNivel {
   uint32 ocupadas = 3;
 }
 
+// Lo sumado en la semana en curso entre todas las ciudades, por origen; `sin_heroe_hoy` es lo de hoy y `guarnicion_al_dia`, en milésimas, lo que daría un día entero con las tropas puestas ahora.
+message SemanaDeHeroe {
+  uint64 encargos = 1;                   // encargos, misiones de ciudad y tablón del cerco
+  uint64 batallas = 2;                   // ganadas y defendidas
+  uint64 guarnicion = 3;
+  uint64 sin_heroe = 4;
+  uint64 sin_heroe_hoy = 5;
+  uint64 guarnicion_al_dia = 6;          // 0 a 5000
+}
+
+message DestacadoDeLaSemana {
+  string heroe_id = 1;
+  uint64 puntos = 2;
+}
+
 // Un ciudadano de la Facción (Participacion §3).
 message MiembroFaccion {
   string heroe_id = 1;
@@ -104,6 +141,7 @@ message MiembroFaccion {
   repeated string cargos = 3;          // `rey`, `embajador` y los locales de su plaza de residencia como `gobernador@as-3`
   uint64 participacion = 4;            // la suma de su participación en las plazas que son de la Facción hoy
   optional string marca = 5;           // mercenario con contrato (Mercenarios_Por_Contrato §2): temporal | permanente | sequito; ausente en un ciudadano sin marca
+  optional string rango = 6;           // recluta | miembro | embajador | rey; ausente en un mercenario con contrato
   string clase = 7;                    // el `class_definition_id` del arma que lleva (2026-12-24)
 }
 
@@ -290,82 +328,65 @@ message Mision {
   optional string texto = 10;
 }
 
-// Un elemento de la lista libre de una recompensa de misión (Misiones §4, Misiones_Recurrentes §5).
+// Un elemento de la lista libre de una recompensa de misión (Misiones §4).
 message RecompensaMision {
   string tipo = 1;      // recurso, oro, xp, tropa, objeto
   string clave = 2;     // el recurso, la tropa o el objeto (ids de los datos); vacío en oro y xp
   sint64 cantidad = 3;  // milésimas (recurso, oro, xp), soldados (tropa) o piezas (objeto)
 }
 
-enum DuracionMision {
-  DURACION_MISION_NO_ESPECIFICADA = 0;
-  MISION_DIARIA = 1;     // se renueva cada día a las 00:00 de mundo
-  MISION_SEMANAL = 2;    // se renueva en la renovación semanal
-}
-
-enum TipoMision {
-  TIPO_MISION_NO_ESPECIFICADO = 0;
-  MISION_INDIVIDUAL = 1;   // la acepta un héroe y cuenta lo suyo desde entonces
-  MISION_GRUPAL = 2;       // no se acepta: cuenta lo de todos los héroes del ámbito
-}
-
-enum EstadoMisionRecurrente {
-  ESTADO_MISION_RECURRENTE_NO_ESPECIFICADO = 0;
-  RECURRENTE_EN_CURSO = 1;   // aceptada (individual) o corriendo (grupal)
-  RECURRENTE_CUMPLIDA = 2;   // cumplida y sin reclamar: `reclamar_recompensa`
-  RECURRENTE_RECLAMADA = 3;
-  RECURRENTE_CADUCADA = 4;   // acabó su periodo sin cumplirse
-}
-
-// Una misión recurrente del catálogo, con sus textos (Misiones_Recurrentes §1 y §6).
-message DefinicionMisionRecurrente {
-  string id = 1;                           // PD1, FS3...
-  DuracionMision duracion = 2;
-  TipoMision tipo = 3;
-  uint32 limite_semanal = 4;               // individual: aceptaciones por semana en el tablón, entre todos (0 en una grupal)
-  optional string cargo = 5;               // solo la acepta su titular: gobernador, tesorero, general, maestroObras, maestroCaravanas; rey, embajador
-  repeated CondicionMision condiciones = 6; // con `avance` 0
-  sint64 experiencia = 7;                  // la recompensa fija de una de Facción: experiencia, en milésimas
-  uint64 participacion = 8;                // la recompensa fija de una de plaza: la del héroe (individual) o la que se reparte (grupal)
-  reserved 9;                              // antes `oro`: desde las recompensas flexibles (2026-11-01) va en `recompensas`
-  string titulo = 10;
-  string texto = 11;
-  string explicacion = 12;
-  repeated RecompensaMision recompensas = 13;  // la lista libre
-}
-
-// La misión individual de un héroe que la aceptó.
-message AceptacionMision {
+message AceptacionDeEncargo {
   string heroe_id = 1;
-  EstadoMisionRecurrente estado = 2;
-  repeated CondicionMision condiciones = 3;  // lo que lleva desde que la aceptó
+  sint64 avance = 2;
+  bool cumplida = 3;
+  bool cobrada = 4;
+  sint64 sacado = 5;                     // de un porte con origen: lo que sacó del almacén y aún no ha llegado
+  optional int64 desde_ms = 6;           // de una guarnición: desde cuándo corre su guardia
 }
 
-// Una misión en el tablón con su periodo (Misiones_Recurrentes §8). Las vencidas siguen mientras queda algo cumplido por reclamar.
-message MisionRecurrente {
-  DefinicionMisionRecurrente definicion = 1;  // tal como salió (un cambio del catálogo vale desde la siguiente renovación)
-  int64 desde_ms = 2;
-  int64 hasta_ms = 3;
-  // Individual: cada aceptación, en orden de héroe, y cuántas lleva esta misión esta semana en el tablón (para el tope).
-  repeated AceptacionMision aceptaciones = 4;
-  uint32 aceptadas_semana = 5;
-  // Grupal: su estado, lo que llevan entre todos y lo que aportó cada héroe (id de héroe → avance).
-  EstadoMisionRecurrente estado = 6;
-  repeated CondicionMision condiciones = 7;
-  map<string, uint64> aportes = 8;
+// Un encargo del tablón (no el de una caravana, `Encargo`). `cantidad` y `avance`: milésimas en porte y material, minutos en guarnición (el avance, 0 hasta que se cumple) y 1 en los demás.
+message EncargoDeTablon {
+  string id = 1;                         // encargo-N
+  ObjetivoDeEncargo objetivo = 2;
+  sint64 cantidad = 3;                   // por persona
+  uint32 puestos = 4;
+  int64 hasta_ms = 5;                    // abierto, cuándo vence; cerrado, hasta cuándo se cobra lo cumplido
+  PagaDeEncargo paga = 6;                // por persona
+  string texto = 7;
+  optional string autor_id = 8;          // ausente: lo colgó la ciudad sola
+  optional string cargo = 9;
+  bool cerrado = 10;                     // ya no admite aceptar ni avanzar; queda lo cumplido por cobrar
+  repeated AceptacionDeEncargo aceptaciones = 11;
 }
 
-// El tablón de una plaza o de una Facción (Misiones_Recurrentes §4 y §8).
-message Tablon {
-  repeated MisionRecurrente misiones = 1;
-  repeated string diarias_ids = 2;              // las diarias que salen esta semana
-  repeated string semanales_ids = 3;            // las semanales de esta semana
-  bool con_eleccion = 4;                        // false: sin elección, salen las primeras del catálogo
-  repeated string elegidas_diarias_ids = 5;     // lo elegido para la próxima renovación semanal
-  repeated string elegidas_semanales_ids = 6;
-  int64 renovacion_diaria_ms = 7;               // las próximas 00:00 de mundo
-  int64 renovacion_semanal_ms = 8;              // la próxima renovación semanal
-  repeated DefinicionMisionRecurrente catalogo = 9;  // las del catálogo vigente de su ámbito, en orden, para elegir
+message BorradorDeEncargo {
+  ObjetivoDeEncargo objetivo = 1;
+  sint64 cantidad = 2;
+  uint32 puestos = 3;
+}
+
+// Lo que le queda a la ciudad para prometer: hoy las medallas, esta semana los planos.
+message CupoDeEncargos {
+  uint32 medallas_heroe = 1;
+  uint32 medallas_unidad = 2;
+  uint32 planos_2 = 3;
+  uint32 planos_3 = 4;
+}
+
+message TablonDeEncargos {
+  repeated EncargoDeTablon encargos = 1;
+  uint32 abiertos_maximo = 2;
+  repeated BorradorDeEncargo borradores = 3;  // solo el de una ciudad
+  optional CupoDeEncargos cupo = 4;           // solo el de una ciudad
+  // Las monedas que quedan para pagar encargos: las de la ciudad; en el de la Facción, las de su capital.
+  uint64 fondo = 5;
+}
+
+message SacadoDeCiudad {
+  string ciudad_id = 1;
+  string recurso = 2;
+  sint64 cantidad = 3;
+  int64 hasta_ms = 4;
 }
 
 // Una Liga (Diplomacia §5.7): la componente conexa de Facciones unidas por relaciones activas de cualquier clase (la guerra incluida). No tiene id propio: viaja en cada Facción miembro.
@@ -497,6 +518,7 @@ message Edificio {
   // `prioridad` de cola; al arrancar pasa a `mejora` (en curso). Distingue «mejora a nivel N» de un edificio nuevo en cola.
   optional uint32 mejora_en_cola = 21;
   bool nota_nutricion = 22;              // taller cuya producción cambia con la nutrición de la plaza (los de comida no)
+  bool arrasado = 23;
 }
 
 enum ClaseCelda {
@@ -523,6 +545,7 @@ message Recinto {
   optional int64 completado_en_ms = 8;
   // Con una mejora en curso (`mejorando_a`), cuántas celdas, en el orden de `celdas`, ya son del nivel nuevo (paridad P7: el `avance` de la mejora del TypeScript).
   optional uint32 mejoradas = 9;
+  bool arrasado = 10;
 }
 
 message Cargos {
@@ -535,12 +558,12 @@ message Cargos {
   optional string maestro_caravanas_id = 6;  // da, cambia y cancela los encargos de las caravanas de la plaza (2026-10-31)
 }
 
-message PoliticaActiva {
+// Una decisión de ciudad (diseño 105). `gana` y `paga` van por factor (`factor…`, cambio en ppm sobre 1) y `ordenPublico` (milésimas de punto).
+message DecisionDeCiudad {
   string id = 1;
-  string politica_id = 2;
-  string cargo = 3;                      // gobernador | tesorero | general | maestroObras | maestroCaravanas
-  int64 activada_en_ms = 4;
-  int64 expira_en_ms = 5;
+  uint32 nivel = 2;
+  map<string, sint64> gana = 3;
+  map<string, sint64> paga = 4;
 }
 
 enum GrupoPuerta {
@@ -583,7 +606,7 @@ message Asentamiento {
   uint32 nivel_actual = 8;               // operativo (baja con el mantenimiento)
   optional uint32 racha_mantenimiento_sano = 9;
   int64 fundado_en_ms = 10;
-  sint64 radio_potencial = 11;           // zona de influencia, en milésimas de unidad de mapa
+  sint64 radio_potencial = 11;           // cantidad de tierra de la base (π·r²), como radio en milésimas de unidad de mapa
   reserved 12;                           // antes `zona` como un solo polígono: desde el 2026-12-21 va en `zona` (98), con sus huecos (TER-02)
   Poblacion poblacion = 13;
   // Por id de recurso. Cambia en el paso de minuto: cada `Existencia.cantidad` viene `en_escalones = true`, con su tendencia «+N/min»
@@ -596,7 +619,8 @@ message Asentamiento {
   repeated GrupoPuerta puerta_cerrada_a = 19;
   optional string capital_de_faccion_id = 20;
   repeated string vetados_ids = 21;
-  repeated PoliticaActiva politicas_activas = 22;
+  reserved 22;                           // antes `politicas_activas`: desde el 2026-12-24 no hay políticas, la ciudad decide
+  reserved "politicas_activas";
   optional int64 ocupacion_hasta_ms = 23;
   optional int64 bandidos_reaparecen_en_ms = 24;
   optional int64 protegida_hasta_ms = 25;
@@ -618,7 +642,7 @@ message Asentamiento {
   optional string batalla_id = 37;
   // El interior visto desde dentro (4H T3c), todo en ids del contrato:
   repeated string guarnicion_ids = 38;           // las escuadras (`esc-N`) en la guarnición de la plaza: las de sus residentes que se quedan dentro y, desde 2026-11-04, las que dejan los de su Facción de visita
-  uint32 cupo_guarnicion = 39;                   // cuántos soldados admite la guarnición (nivel, recintos completos, Palacio, políticas)
+  uint32 cupo_guarnicion = 39;                   // cuántos soldados admite la guarnición (nivel, recintos completos, Palacio, decisiones)
   repeated string presentes_ids = 40;            // los héroes que están dentro ahora: residentes y visitantes (su ficha pública llega por `VISTA`; aquí solo quiénes)
   repeated string caravanas_aparcadas_ids = 41;  // las caravanas aparcadas en la plaza, de quien sean
   repeated string flota_ids = 42;                // las caravanas de la plaza (su origen), estén donde estén
@@ -631,8 +655,10 @@ message Asentamiento {
   repeated Mision misiones = 44;
   // La participación de cada héroe en la plaza (Participacion §3; id de héroe → puntos), resida o no en ella: interior y `ADMIN`.
   map<string, uint64> participacion = 45;
-  // Su tablón de misiones recurrentes (Misiones_Recurrentes §8): interior y `ADMIN`.
-  optional Tablon tablon = 46;
+  // Las personas que más aportaron en la última semana cerrada, de más a menos: interior y `ADMIN`.
+  repeated DestacadoDeLaSemana destacados_de_la_semana = 114;
+  reserved 46;                           // antes `tablon`: las misiones recurrentes se quitaron
+  reserved "tablon";
   // Si el Gobernador cerró a los ciudadanos el sacar del almacén al carro (`cargar_de_plaza`, 2026-10-29): interior y `ADMIN`.
   bool almacen_cerrado_a_ciudadanos = 47;
   // La guarnición de la plaza escuadra a escuadra, en el orden de `guarnicion_ids`: tropa, soldados en pie y de qué héroe es (2026-11-04).
@@ -755,6 +781,31 @@ message Asentamiento {
   repeated ContornoZona zona = 98;       // zona real recortada por fronteras: bordes exteriores antihorarios y huecos horarios (derivado, solo lectura)
   repeated Brecha brechas = 99;
   optional DescansoDeAsalto descanso_de_asalto = 100;
+  optional string reconquista_faccion_id = 101;
+  optional int64 reconquista_hasta_ms = 102;
+  optional int64 arrasada_hasta_ms = 103;
+  // Tomada: cuándo cae en ruinas si nadie la retoma ni la conquista. Pública; ausente si no está tomada.
+  optional int64 ruina_en_ms = 105;
+  // Desde cuándo está abandonada (su Facción lleva 10 días sin nadie conectado): no empuja, no sujeta ni ve. Pública; ausente si no lo está.
+  optional int64 abandonada_desde_ms = 106;
+  // Los cargos cuyo titular está fuera, con cuándo se le releva. Interior y plaza propia.
+  repeated RelevoPendiente relevos = 107;
+  // Abandonada: cuándo pierde el próximo nivel; si es de nivel 1, cuándo cae en ruinas. Pública; ausente si no está abandonada.
+  optional int64 pierde_nivel_en_ms = 108;
+  // Las decisiones tomadas (diseño 105). Interior, plaza propia, quien la cerca y `ADMIN`. Con la plaza tomada siguen, sin efecto.
+  repeated DecisionDeCiudad decisiones = 109;
+  // Las que su Gobernador puede tomar ya. Interior, plaza propia y `ADMIN`.
+  repeated DecisionDeCiudad decisiones_elegibles = 110;
+  bool via_rapida = 111;                 // herramienta de administración; interior, plaza propia y `ADMIN`
+  // Hasta dónde llega la ciudad sola, sin rivales, por cada nivel del 1 al alcanzado. Interior y plaza propia; el ámbito `ADMIN` no lo lleva.
+  repeated BaseDeNivel base_por_nivel = 120;
+  // Su tablón de encargos. Interior, plaza propia y `ADMIN`. Los `borradores` son solo de dentro, y el `fondo` que se ve desde fuera es el de la última vez que se tocó el tablón.
+  optional TablonDeEncargos encargos = 113;
+}
+
+message RelevoPendiente {
+  string cargo = 1;                       // gobernador | tesorero | general | maestroObras | maestroCaravanas
+  int64 en_ms = 2;
 }
 
 // La fiesta que se celebra en una plaza (`Asentamiento.fiesta`, Orden_Publico §11): `id` es `banquete`, `festival` o `juegos`.
@@ -895,6 +946,8 @@ message Pueblo {
   string nombre = 25;
   // Su resistencia u ocupación (Orden_Publico §8.5: la ve todo el mundo); ausente sin incidente.
   Incidente incidente = 26;
+  // Saqueado: ni sujeta ni empuja hasta este instante de mundo; ausente si no lo está.
+  optional int64 sin_sujetar_hasta_ms = 27;
 }
 
 enum EstadoAvanzada {
@@ -910,7 +963,7 @@ message Avanzada {
   uint32 etapa = 4;                      // 1 atalaya, 2 fuerte, 3 ciudadela
   Punto posicion = 5;
   EstadoAvanzada estado = 6;
-  sint64 radio_vision = 7;               // 12 unidades (en milésimas), fijo
+  sint64 radio_vision = 7;               // lo que ve, en milésimas de unidad, según la etapa
   Existencia almacen = 8;                // sin uso: el almacén de una avanzada es por recurso (`almacen_por_recurso`)
   repeated string guarnicion_serie_ids = 9;    // escuadras de serie (IA, fuera de cupo)
   optional string tropa_elegida_escalon2 = 10; // la elige el Gobernador de la madre (= `tropa_elegida_por_escalon[2]`; se conserva por v1)
@@ -1096,7 +1149,7 @@ message Heroe {
   sint64 capacidad_almacen_personal = 36;
   // Su ciudadanía (5H, 5B-11): la Facción de la que es ciudadano (`f-N`); ausente sin bandera. En el héroe propio (`HEROE`), en `ADMIN` y, desde el 2026-10-27, también en el héroe público de la `VISTA`.
   optional string faccion_id = 37;
-  // Las Facciones a las que ha pedido el ingreso y aún no han contestado (5H, Diplomacia §3.2): lo que el solicitante ve de sus solicitudes (la Facción las ve en `Faccion.solicitudes_ids`).
+  // Las Facciones a las que ha pedido el ingreso y aún no han contestado (5H, Diplomacia §3.2): lo que el solicitante ve de sus solicitudes (la Facción las ve en `Faccion.solicitudes`).
   repeated string solicitudes_faccion_ids = 38;
   // Sus misiones (Misiones §5): solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated Mision misiones = 39;
@@ -1126,6 +1179,10 @@ message Heroe {
   repeated ItemInstancia consigna = 50;
   // Las piezas que le toca elegir a un mercenario que acaba de completar un contrato a su servicio (o a su firma). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   repeated EleccionPieza elecciones_pieza = 51;
+  // La medalla de experiencia activa (104): su porcentaje y, si el héroe está fuera, lo que le queda (ms) o, si está dentro, cuándo vence (ms). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional uint32 medalla_experiencia_pct = 62;
+  optional int64 medalla_queda_ms = 63;
+  optional int64 medalla_vence_en_ms = 64;
   // Desde cuándo (ms) puede volver a usar `volver_a_base`; ausente = ya puede. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
   optional int64 volver_a_base_desde_ms = 52;
   // Las preguntas «¿la entregas o sigues con ella?» que le tocan contestar como Líder de su columna (2026-12-11): una caravana comercial adjunta a ella a la que un cargo de su plaza de origen ha
@@ -1142,6 +1199,20 @@ message Heroe {
   repeated string solicitudes_amistad_recibidas = 58;
   repeated string solicitudes_amistad_enviadas = 59;
   repeated string bloqueados = 60;
+  // Las medallas de héroe que ha cobrado hoy del tablón (tope diario) y lo que sacó de cada ciudad y no cuenta si vuelve. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  uint32 medallas_de_encargos_hoy = 65;
+  repeated SacadoDeCiudad sacado_de_ciudades = 66;
+  // Cuántos encargos cumplidos hoy le han dado Participación (tope diario). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  uint32 encargos_con_participacion_hoy = 67;
+  // Su Participación de la semana en curso. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  SemanaDeHeroe semana = 74;
+  // El tutorial: la carta elegida (`unirse` | `fundar`), si ya no se puede cambiar, los capítulos saltados y por cuál va (ausente = acabados). Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional string rama = 68;
+  bool rama_fija = 69;
+  repeated uint32 capitulos_saltados = 70;
+  optional uint32 capitulo = 71;
+  // Hasta cuándo no puede entrar en otra Facción quien dejó la suya o fue expulsado; ausente cuando ya pasó. Solo en el héroe propio (`HEROE`) y en `ADMIN`.
+  optional int64 faccion_libre_en_ms = 73;
 }
 
 // Una invitación a un grupo, a contestar con `responder_invitacion_grupo` hasta `vence_en_ms`. Si quien invita no tiene grupo, `grupo_id` es el que tendrá al aceptar.
@@ -1405,7 +1476,7 @@ message OrdenPublico {
   map<string, sint64> retirada_de_resistencias = 11;
 }
 
-// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `politica:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos` (−5 por campamento de descontento vivo, hasta −30), `resistencias`, `ocupaciones`, `saqueos`, `caravanas`, `sin_gobernador`, `tesoro_vacio`, `tesoro_lleno`, `sin_guarnicion`, `vasallaje`, `muralla`, `imperio` o `capital`.
+// Un factor del objetivo de orden (`OrdenPublico.factores`): `hambre`, `decision:<id>`, `mantenimiento`, `conquista`, `retoma`, `bonanza`, `aedas`, `guarnicion`, `abundancia`, `campamentos` (−5 por campamento de descontento vivo, hasta −30), `resistencias`, `ocupaciones`, `saqueos`, `caravanas`, `sin_gobernador`, `tesoro_vacio`, `tesoro_lleno`, `sin_guarnicion`, `vasallaje`, `muralla`, `imperio` o `capital`.
 message FactorDeOrden {
   string id = 1;
   sint64 puntos = 2;                     // milésimas con signo
@@ -1445,15 +1516,16 @@ message Caravana {
   Punto posicion = 9;
   optional Plan plan = 10;
   repeated Peaje peajes = 11;
-  optional string origen_acuerdo_id = 12;
-  optional string lado_acuerdo = 13;     // A | B
+  reserved 12, 13;                       // antes `origen_acuerdo_id` y `lado_acuerdo`: desde el 2026-12-23 no hay trueque
+  reserved "origen_acuerdo_id", "lado_acuerdo";
   optional string titular_id = 14;
   optional int64 caduca_en_ms = 15;
   map<string, Cantidades> aportes = 16;
   EstadoCaravana estado = 17;
   repeated CarroCaravana carros = 18;
   repeated string escolta_ids = 19;
-  bool reservada_manual = 20;
+  reserved 20;                           // antes `reservada_manual`: desde el 2026-12-23 no hay reparto de caravanas del trueque
+  reserved "reservada_manual";
   optional int64 prepara_hasta_ms = 21;
   optional string pueblo_id = 22;        // acarreo
   // Solo en la proyección: «llama la atención» (caravana grande), tramo visible, recursos sin cantidades.
@@ -1608,6 +1680,9 @@ message CampamentoMercenarios {
   repeated TropaDeCampamento reclutables = 24;
   // Los mercenarios ofrecidos en este campamento (Mercenarios_Por_Contrato §3), solo en `CAMPAMENTO`.
   repeated OfertaMercenario tablon = 25;
+  // El tablón del que llega, solo en `CAMPAMENTO`: las Facciones con sitio, puerta no cerrada y sin bots, primero las que tienen ciudad y gente hoy, luego las que tienen gente hoy sin ciudad y al final las que no tienen a nadie (en cada grupo, las pequeñas primero), y los encargos del héroe que mira que aún no ha cobrado.
+  repeated FaccionDelDirectorio facciones_que_buscan = 26;
+  repeated Mision encargos = 27;
 }
 
 // Una tropa del edificio militar de un campamento tal como la recluta su residente (`reclutar_en_campamento`, 2026-10-27).
@@ -1620,36 +1695,6 @@ message TropaDeCampamento {
 }
 
 // ───────────────────────────── Comercio ─────────────────────────────
-
-message LineaTrueque {
-  string recurso = 1;
-  sint64 cantidad_total = 2;
-  sint64 cantidad_entregada = 3;
-}
-
-enum EstadoTrueque {
-  ESTADO_TRUEQUE_NO_ESPECIFICADO = 0;
-  TRUEQUE_PROPUESTO = 1;
-  TRUEQUE_ACTIVO = 2;
-  TRUEQUE_RECHAZADO = 3;
-  TRUEQUE_CUMPLIDO = 4;
-  TRUEQUE_EXPIRADO = 5;
-  TRUEQUE_RETIRADO = 6;                  // (2026-12-12) quien lo propuso lo retiró antes de que lo aceptaran
-}
-
-message AcuerdoTrueque {
-  string id = 1;
-  uint64 version = 2;
-  string asentamiento_a_id = 3;
-  string asentamiento_b_id = 4;
-  repeated LineaTrueque lineas_a = 5;
-  repeated LineaTrueque lineas_b = 6;
-  int64 creado_en_ms = 7;
-  int64 expira_en_ms = 8;
-  EstadoTrueque estado = 9;
-  // El héroe que lo propuso: el único que puede retirarlo (contrato 0.64.0). Vacío si lo puso el administrador.
-  string propuesto_por_heroe_id = 10;
-}
 
 enum EstadoOrden {
   ESTADO_ORDEN_NO_ESPECIFICADO = 0;
@@ -1678,6 +1723,7 @@ message OrdenMercado {
   // La comisión cobrada en lo que ya se ha servido, en milésimas de oro: a su propia Facción y a las demás. Solo la ve su Facción, como `apartado`.
   sint64 comision_propia = 13;
   sint64 comision_ajena = 14;
+  bool a_cambio = 15;                    // compra sin oro apartado: se paga con lo que la plaza vende
 }
 
 message RutaComercial {
@@ -1742,6 +1788,11 @@ message FaccionDelDirectorio {
   uint32 hora_de_asalto = 9;
   optional uint32 hora_de_asalto_nueva = 10;
   optional int64 hora_nueva_en_ms = 11;
+  string puerta = 12;                    // abierta | con_permiso | cerrada
+  string busca = 13;
+  // Solo en `CampamentoMercenarios.facciones_que_buscan`: cuántos de los suyos se conectaron en las últimas 24 h y dónde está su capital.
+  uint32 conectados_hoy = 14;
+  optional Punto ciudad = 15;
 }
 
 // Estado global de tecnología (Eras I a V).
@@ -1760,10 +1811,11 @@ message EstadoTecnologia {
   // (`era_desde_ms` + el mínimo) y cuándo empieza por plazo aunque no los cumpla. Ausentes en la última Era. Públicos: no dicen si los logros están cumplidos.
   optional int64 era_minimo_hasta_ms = 8;
   optional int64 era_plazo_hasta_ms = 9;
-  // 2026-11-07 (umbrales por plaza, decisión del autor): N, las plazas vivas del mundo ahora, con las que se calcula el umbral de los logros con `porPlaza`
-  // (`porPlaza × max(N, 1)`), y las partes de los logros aún pendientes con su umbral de ahora, en el orden del catálogo y sin decir qué tecnología abren
-  // (la aleación del bronce son dos: cobre y estaño). Públicos, como los contadores. Un logro cumplido queda con el umbral con que se cumplió (`logros_cumplidos`).
-  uint32 plazas = 10;
+  // `ciudades_activas`: las ciudades activas (con un residente conectado en los últimos 7 días) fijadas en cada Era, en orden, con las que se calculan sus umbrales por
+  // ciudad; 0 en las aún sin fijar.
+  // `logros_pendientes`: las partes aún sin cumplir con su cifra vigente, en el orden del catálogo y sin decir qué tecnología abren; las de una Era sin cifra fijada no salen.
+  reserved 10;                           // antes `plazas`: las plazas vivas del mundo
+  repeated uint32 ciudades_activas = 12;
   repeated LogroPendiente logros_pendientes = 11;
 }
 
@@ -1913,6 +1965,7 @@ message InspeccionPlaza {
   repeated string heroes_ids = 2;
   repeated GuarnicionInforme guarnicion = 3;
   repeated RecintoInforme recintos = 4;
+  repeated DecisionDeCiudad decisiones = 5;
 }
 
 // Ficha de un sitio ajeno que la Facción vio alguna vez (última foto, con su fecha): una plaza, un pueblo o una avanzada («se recuerdan como una ciudad»).
@@ -1931,9 +1984,10 @@ message FichaConocida {
   Punto posicion = 4;
   uint32 nivel = 5;                      // de una plaza, su nivel; de una avanzada, su etapa (1 atalaya, 2 fuerte, 3 ciudadela); de un pueblo, 0
   int64 conocido_en_ms = 6;
-  optional sint64 radio_potencial = 7;   // solo de una plaza: hasta dónde llegaba su zona cuando se vio
+  reserved 7;                            // antes `radio_potencial`: el contorno va en `zona`
   TipoEntidad tipo = 8;                  // ASENTAMIENTO, PUEBLO o AVANZADA (sin especificar = ASENTAMIENTO, la de v1)
   EstadoSitio estado = 9;                // tal como estaba cuando se vio
+  repeated ContornoZona zona = 10;       // solo de una plaza: el contorno de su tierra cuando se vio
 }
 
 // Memoria de la Facción: lo explorado y lo conocido. Lo explorado es una máscara de bits sobre la rejilla (celda de 5
@@ -1978,6 +2032,12 @@ message TramoDeNiebla {
 message ZonaFaccion {
   string faccion_id = 1;
   repeated ContornoZona contornos = 2;
+}
+
+// Una aldea va entre la `zona` del nivel anterior y la del suyo; una avanzada, dentro de la del último.
+message BaseDeNivel {
+  uint32 nivel = 1;
+  repeated ContornoZona zona = 2;        // con el techo de radio del nivel
 }
 
 message ContornoZona {
@@ -2029,11 +2089,35 @@ message Cerco {
   repeated string guarnicion_ids = 21;
   uint32 ampliaciones_de_almacen = 22;
   optional OpcionesDeFin opciones_de_fin = 23;
+  bool reconquista = 24;
+  repeated PuestoDeCerco clasificacion = 27;            // el tablón del campamento: atacante, quien está dentro y ADMIN; de más a menos puntos
+  repeated PuestoDeCerco clasificacion_defensora = 28;  // el de la ciudad cercada: solo la Facción defensora y ADMIN
+  optional TablonDeEncargos encargos = 29;              // los del mando atacante
+  optional Cantidades faltan_en_el_campamento = 30;     // madera y piedra que aún suman en «Materiales»
+  optional Cantidades faltan_en_la_ciudad = 31;
+}
+
+// Lo que un héroe ha hecho en un tablón de cerco. `resto_*`: milésimas depositadas que aún no completan una entrega (negativo: comido del campamento, hay que reponerlo antes).
+message PuestoDeCerco {
+  string heroe_id = 1;
+  uint64 puntos = 2;
+  uint32 abastecer = 3;
+  uint32 materiales = 4;
+  uint32 escoltas = 5;
+  uint32 convoyes = 6;
+  uint32 salidas = 7;
+  uint32 asaltos = 8;
+  sint64 resto_trigo = 9;
+  sint64 resto_materiales = 10;
+  bool escoltado_hoy = 11;
+  uint32 rivales_hoy = 12;
 }
 
 message OpcionesDeFin {
   sint64 oro = 1;
-  Cantidades saqueo = 2;
+  reserved 2;
+  reserved "saqueo";
   optional string sin_vasallaje = 3;
   Cantidades tributo_maximo_por_minuto = 4;
+  uint32 nivel_al_arrasar = 5;           // nivel en que quedaría al arrasarla; 0 = ruinas
 }

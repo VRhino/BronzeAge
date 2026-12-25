@@ -97,7 +97,7 @@ impl Nucleo {
             return self.concluir_levantamiento(t, plaza, true);
         }
         if !self.estado.reglas.batallas_en_unity {
-            let gana = self.pelear_levantamiento(t, nivel_plaza, defensa);
+            let gana = self.pelear_levantamiento(t, plaza, nivel_plaza, defensa);
             return self.concluir_levantamiento(t, plaza, gana);
         }
         let ap = self.apertura_de_levantamiento(t, plaza);
@@ -113,7 +113,7 @@ impl Nucleo {
         let plaza = u64::from(*asentamiento);
         let escuadras = self.escuadras_de_guarnicion(plaza).into_iter().filter(|s| s.con_soldados()).cloned().collect();
         let defensa = DefensoresDeDentro { tropa: Tropa { escuadras, heroes: vec![] }, lucharon: vec![] };
-        let gana = !hay_alguien(&defensa) || self.pelear_levantamiento(t, *nivel_plaza, defensa);
+        let gana = !hay_alguien(&defensa) || self.pelear_levantamiento(t, plaza, *nivel_plaza, defensa);
         self.concluir_levantamiento(t, plaza, gana);
         gana
     }
@@ -123,7 +123,7 @@ impl Nucleo {
         self.concluir_levantamiento(t, u64::from(*asentamiento), gana_el_rebelde);
     }
 
-    fn pelear_levantamiento(&mut self, t: Instante, nivel: u32, d: DefensoresDeDentro) -> bool {
+    fn pelear_levantamiento(&mut self, t: Instante, plaza: u64, nivel: u32, d: DefensoresDeDentro) -> bool {
         let cr = self.estado.reglas.economia.combate.clone();
         let poder = self.estado.reglas.economia.datos.orden.rebeldes.plaza_por_nivel * i64::from(nivel);
         let heroes = d.tropa.heroes.clone();
@@ -134,6 +134,7 @@ impl Nucleo {
         self.solo_experiencia_de_bando(t, &mut escuadras, &e.bajas, &heroes, !e.gana_el_bandido);
         self.volcar_escuadras(&escuadras);
         self.recomponer_tras_bajas(&columnas, t);
+        self.participacion_sin_heroe(t, plaza, &tropa_defensora, &heroes);
         self.tras_batalla(t, &Desenlace { atacados: &[], atacantes: &[], defensores: &heroes, tropa_defensora: &tropa_defensora, gana_atacante: e.gana_el_bandido, empate: false, jugada: false, nivel_bandidos: None });
         e.gana_el_bandido
     }

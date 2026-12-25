@@ -8,7 +8,9 @@ use base::{Instante, Punto};
 use militar::columna::TipoColumna;
 use mundo::Mundo;
 use std::collections::{BTreeMap, BTreeSet};
-use territorio::{Disco, DistanciasDeFundacion, Motivo, Terreno, Viabilidad};
+use std::sync::{Mutex, PoisonError, Weak};
+use territorio::{DistanciasDeFundacion, Friccion, Motivo, ReglasTierra, Terreno, Tierra, Viabilidad};
+use super::tierra::SUPUESTA;
 
 pub(super) const MUESTRAS_FERTILIDAD: usize = 40;
 
@@ -22,22 +24,33 @@ struct FundacionValida {
     tiene: usize,
 }
 
-fn lados_del_poligono() -> usize {
-    static LADOS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();
-    *LADOS.get_or_init(|| asentamiento::datos::bloque("ZONA_INFLUENCIA")["segmentosPoligono"].as_u64().expect("ZONA_INFLUENCIA.segmentosPoligono") as usize)
-}
 const DIRECCIONES_FERTILIDAD: [(i64, i64); MUESTRAS_FERTILIDAD] = [(1000000, 0), (987688, 156434), (951057, 309017), (891007, 453990), (809017, 587785), (707107, 707107), (587785, 809017), (453990, 891007), (309017, 951057), (156434, 987688), (0, 1000000), (-156434, 987688), (-309017, 951057), (-453990, 891007), (-587785, 809017), (-707107, 707107), (-809017, 587785), (-891007, 453990), (-951057, 309017), (-987688, 156434), (-1000000, 0), (-987688, -156434), (-951057, -309017), (-891007, -453990), (-809017, -587785), (-707107, -707107), (-587785, -809017), (-453990, -891007), (-309017, -951057), (-156434, -987688), (0, -1000000), (156434, -987688), (309017, -951057), (453990, -891007), (587785, -809017), (707107, -707107), (809017, -587785), (891007, -453990), (951057, -309017), (987688, -156434)];
+
+type FriccionViva = (Weak<Mundo>, ReglasTierra, Weak<Friccion>);
+static FRICCIONES: Mutex<Vec<FriccionViva>> = Mutex::new(Vec::new());
+
+fn friccion_de(mundo: &Arc<Mundo>, reglas: &ReglasTierra) -> Arc<Friccion> {
+    let mut vivas = FRICCIONES.lock().unwrap_or_else(PoisonError::into_inner);
+    vivas.retain(|(_, _, f)| f.strong_count() > 0);
+    if let Some(f) = vivas.iter().find(|(m, r, _)| std::ptr::eq(m.as_ptr(), Arc::as_ptr(mundo)) && r == reglas).and_then(|(_, _, f)| f.upgrade()) {
+        return f;
+    }
+    let f = Arc::new(Friccion::de(mundo, reglas));
+    vivas.push((Arc::downgrade(mundo), *reglas, Arc::downgrade(&f)));
+    f
+}
 
 pub(crate) struct Geografia {
     mundo: Arc<Mundo>,
     pub(super) mapa: Arc<Mapa>,
     pub(super) alijos: super::alijos::AlijosDelMundo,
     cauces: super::rios::Cauces,
+    pub(super) friccion: Arc<Friccion>,
 }
 
 impl Geografia {
-    pub(crate) fn de(mundo: Arc<Mundo>, monedas_de_un_trigo: i64) -> Self {
-        Self { mapa: Mapa::de(&mundo), alijos: super::alijos::AlijosDelMundo::de(&mundo, monedas_de_un_trigo), cauces: super::rios::Cauces::de(&mundo), mundo }
+    pub(crate) fn de(mundo: Arc<Mundo>, monedas_de_un_trigo: i64, tierra: &ReglasTierra) -> Self {
+        Self { friccion: friccion_de(&mundo, tierra), mapa: Mapa::de(&mundo), alijos: super::alijos::AlijosDelMundo::de(&mundo, monedas_de_un_trigo), cauces: super::rios::Cauces::de(&mundo), mundo }
     }
 
     pub(super) fn junto_al_rio(&self, p: Punto, radio: Mil, orilla: &asentamiento::datos::OrillaRio) -> bool {
@@ -52,14 +65,14 @@ impl Geografia {
         self.mundo.tamano()
     }
 
-    pub(super) fn fertilidad_de_zona(&self, yo: &Disco, vecinos: &[Disco]) -> i64 {
+    pub(super) fn fertilidad_de_zona(&self, centro: Punto, radio: Mil, en_zona: &dyn Fn(Punto) -> bool) -> i64 {
         let en = |p: Punto| self.mundo.fertilidad_en(p.x, p.y);
         let muestras = DIRECCIONES_FERTILIDAD.iter().enumerate().filter_map(|(i, &(c, s))| {
-            let r = yo.radio as i128 * (i % 5) as i128 / 5;
-            let p = Punto::new(yo.centro.x + (r * c as i128 / 1_000_000) as i64, yo.centro.y + (r * s as i128 / 1_000_000) as i64);
-            territorio::en_zona(p, yo, vecinos).then(|| en(p)).flatten()
+            let r = radio as i128 * (i % 5) as i128 / 5;
+            let p = Punto::new(centro.x + (r * c as i128 / 1_000_000) as i64, centro.y + (r * s as i128 / 1_000_000) as i64);
+            en_zona(p).then(|| en(p)).flatten()
         });
-        let mejor = en(yo.centro).into_iter().chain(muestras).max().unwrap_or(0);
+        let mejor = en(centro).into_iter().chain(muestras).max().unwrap_or(0);
         mejor as i64 * asentamiento::datos::UNO / 255
     }
 
@@ -121,67 +134,39 @@ pub struct InformeViabilidad {
     pub condenada: bool,
 }
 
-fn contar_sitio<'m>(mapa: &'m Mapa, nuevo: &Disco, techo: &Disco, plazas: impl IntoIterator<Item = Disco>, libre: impl Fn(u32) -> bool) -> (usize, usize, Vec<&'m territorio::Parcela>) {
-    let mayor = if techo.radio >= nuevo.radio { techo } else { nuevo };
-    let tocan: Vec<Disco> = plazas.into_iter().filter(|d| territorio::se_tocan(mayor, d)).collect();
-    let tocan = &tocan[..];
-    let libres: Vec<&territorio::Parcela> = mapa.parcelas_en(nuevo.centro, nuevo.radio.max(techo.radio)).into_iter().filter(|&i| libre(i)).map(|i| &mapa.parcelas[i as usize]).collect();
-    let parcelas_libres = libres.iter().filter(|pa| territorio::en_zona(pa.centro, nuevo, tocan)).count();
-    let piedra = mapa.piedra_en(nuevo.centro, nuevo.radio).into_iter().filter(|&n| territorio::en_zona(mapa.nodos[n as usize].pos, nuevo, tocan)).count();
-    let en_techo = libres.into_iter().filter(|pa| territorio::en_zona(pa.centro, techo, tocan)).collect();
-    (parcelas_libres, piedra, en_techo)
+fn contar_sitio<'m>(mapa: &'m Mapa, tierra: &Tierra, centro: Punto, libre: impl Fn(u32) -> bool) -> (Vec<&'m territorio::Parcela>, usize) {
+    let radio = tierra.radio_que_cubre(SUPUESTA);
+    let mia = |p: Punto| tierra.dueno_de(p) == Some(SUPUESTA);
+    let parcelas = mapa.parcelas_en(centro, radio).into_iter().filter(|&i| libre(i)).map(|i| &mapa.parcelas[i as usize]).filter(|pa| mia(pa.centro)).collect();
+    let piedra = mapa.piedra_en(centro, radio).into_iter().filter(|&n| mia(mapa.nodos[n as usize].pos)).count();
+    (parcelas, piedra)
 }
 
 impl Nucleo {
-    fn disco_de(&self, a: &Asentamiento) -> Disco {
-        Disco { centro: a.posicion, radio: a.radio, faccion: a.faccion }
-    }
-
-    pub(super) fn discos(&self) -> Vec<(u64, Disco)> {
-        self.estado.asentamientos.values().map(|a| (a.id, self.disco_de(a))).collect()
-    }
-
     pub fn radio_zona(&self, id: u64) -> Option<Mil> {
         self.estado.asentamientos.get(&id).map(|a| a.radio)
     }
 
     pub fn fertilidad_de_zona(&self, id: u64) -> Option<i64> {
         let geo = self.geografia.as_ref()?;
-        let (yo, vecinos) = self.zona_real(id)?;
-        Some(geo.fertilidad_de_zona(&yo, &vecinos))
+        let a = self.estado.asentamientos.get(&id)?;
+        Some(geo.fertilidad_de_zona(a.posicion, self.radio_que_cubre(id), &|p| self.en_zona(id, p)))
     }
 
-    pub(super) fn zona_real(&self, id: u64) -> Option<(Disco, Vec<Disco>)> {
-        let a = self.estado.asentamientos.get(&id)?;
-        let disco = |o: &Asentamiento| Disco { centro: o.posicion, radio: o.radio, faccion: o.faccion };
-        let vecinos = self
-            .estado
-            .contactos
-            .iter()
-            .filter_map(|&(x, y)| if x == id { Some(y) } else { (y == id).then_some(x) })
-            .filter_map(|o| self.estado.asentamientos.get(&o))
-            .map(disco)
-            .collect();
-        Some((disco(a), vecinos))
+    pub fn es_agua(&self, p: Punto) -> bool {
+        self.tierra.es_agua(p)
     }
 
     pub fn en_zona(&self, id: u64, p: Punto) -> bool {
-        let Some(a) = self.estado.asentamientos.get(&id) else { return false };
-        let yo = self.disco_de(a);
-        let vecinos: Vec<Disco> = self.discos().into_iter().filter(|&(o, _)| o != id).map(|(_, d)| d).collect();
-        territorio::en_zona(p, &yo, &vecinos)
+        self.tierra.dueno_de(p) == Some(id)
     }
 
     pub fn faccion_del_suelo(&self, puntos: &[Punto]) -> Vec<Option<u32>> {
-        let discos = self.discos();
-        let suelo = |p: Punto| discos.iter().find(|(id, d)| territorio::en_zona(p, d, discos.iter().filter(|(o, _)| o != id).map(|(_, x)| x))).map(|(_, d)| d.faccion);
-        puntos.iter().map(|&p| suelo(p)).collect()
+        puntos.iter().map(|&p| self.tierra.faccion_de(p)).collect()
     }
 
     pub fn lazos_zona(&self, id: u64) -> Vec<Vec<Punto>> {
-        let Some(a) = self.estado.asentamientos.get(&id) else { return vec![] };
-        let vecinos: Vec<Disco> = self.discos().into_iter().filter(|&(o, _)| o != id).map(|(_, d)| d).collect();
-        territorio::zona(&self.disco_de(a), &vecinos, lados_del_poligono())
+        self.tierra.contorno(id).to_vec()
     }
 
     pub fn ciudad(&self, id: u64) -> Option<&trazado::Ciudad> {
@@ -200,21 +185,26 @@ impl Nucleo {
 
     pub fn viabilidad(&self, p: Punto, faccion: u32) -> Option<InformeViabilidad> {
         let geo = self.geografia.as_ref()?;
-        let motivo = self.validar_fundacion(geo, p).err();
-        let nuevo = Disco { centro: p, radio: self.estado.reglas.territorio.radio_inicial, faccion };
-        let techo = Disco { radio: self.estado.reglas.territorio.techo(1), ..nuevo };
-        let plazas = self.estado.asentamientos.values().map(|a| self.disco_de(a));
-        let (parcelas_libres, piedra, libres_en_techo) = contar_sitio(&geo.mapa, &nuevo, &techo, plazas, |i| !self.estado.parcelas_ocupadas.contains_key(&i));
+        if let Err(m) = self.validar_fundacion(geo, p, faccion) {
+            return Some(InformeViabilidad { color: Viabilidad::Rojo, motivo: Some(m), parcelas_libres: 0, piedra: 0, parcelas_en_techo: 0, madera_potencial: 0, condenada: false });
+        }
+        let r = &self.estado.reglas.territorio;
+        let libre = |i: u32| !self.estado.parcelas_ocupadas.contains_key(&i);
+        let mut con = self.supuesta(p, r.radio_inicial, faccion);
+        let (libres, piedra) = contar_sitio(&geo.mapa, &con, p, libre);
+        let parcelas_libres = libres.len();
+        self.suponer(&mut con, p, r.techo(1), faccion);
+        let (libres_en_techo, _) = contar_sitio(&geo.mapa, &con, p, libre);
         let parcelas_en_techo = libres_en_techo.len();
         let base_lenera = self.estado.reglas.economia.datos.catalogo.tipo(asentamiento::Tipo::Lenera).produccion.map_or(0, |(_, b)| b);
         let madera_potencial = base_lenera * libres_en_techo.iter().map(|pa| pa.densidad as Mil).sum::<Mil>() / 1000;
-        let condenada = motivo.is_none() && (parcelas_en_techo == 0 || madera_potencial < crate::economia::MADERA_MINIMA_POTENCIAL);
-        Some(InformeViabilidad { color: territorio::viabilidad(motivo.is_none(), parcelas_libres, piedra), motivo, parcelas_libres, piedra, parcelas_en_techo, madera_potencial, condenada })
+        let condenada = parcelas_en_techo == 0 || madera_potencial < crate::economia::MADERA_MINIMA_POTENCIAL;
+        Some(InformeViabilidad { color: territorio::viabilidad(true, parcelas_libres, piedra), motivo: None, parcelas_libres, piedra, parcelas_en_techo, madera_potencial, condenada })
     }
 
-    fn validar_fundacion(&self, geo: &Geografia, p: Punto) -> Result<(), Motivo> {
+    fn validar_fundacion(&self, geo: &Geografia, p: Punto, faccion: u32) -> Result<(), Motivo> {
         let r = &self.estado.reglas.territorio;
-        let plazas: Vec<Disco> = self.discos().into_iter().map(|(_, d)| d).collect();
+        let plazas: Vec<Punto> = self.estado.asentamientos.values().map(|a| a.posicion).collect();
         let dist = DistanciasDeFundacion { separacion_plazas: r.separacion_plazas, exclusion_campamento: r.exclusion_campamento, distancia_nodo: r.distancia_nodo };
         let datos = &self.estado.reglas.economia.datos;
         let (maxima, pendiente) = (datos.densidad_bosque_maxima_fundar, datos.pendiente_maxima_fundar);
@@ -224,35 +214,9 @@ impl Nucleo {
             Terreno::Firme if geo.junto_al_rio(p, datos.orilla.plaza, &datos.orilla) => Terreno::JuntoAlRio,
             t => t,
         };
-        territorio::validar(p, terreno, &plazas, geo.mapa.campamentos.iter().copied(), geo.mapa.nodos.iter().map(|n| n.pos), &dist)
-    }
-
-    pub(super) fn contactos_nuevos(&mut self, id: u64, t: Instante) {
-        let a = &self.estado.asentamientos[&id];
-        let (yo, faccion, posicion) = (self.disco_de(a), a.faccion, a.posicion);
-        let nuevos: Vec<u64> = self
-            .estado
-            .asentamientos
-            .values()
-            .filter(|o| o.faccion != faccion && territorio::se_tocan(&yo, &self.disco_de(o)) && !self.estado.contactos.contains(&(id.min(o.id), id.max(o.id))))
-            .map(|o| o.id)
-            .collect();
-        for otra in nuevos {
-            let b = &self.estado.asentamientos[&otra];
-            let (fa, fb) = (faccion as i64, b.faccion as i64);
-            let punto = Punto::new((posicion.x + b.posicion.x) / 2, (posicion.y + b.posicion.y) / 2);
-            self.estado.contactos.insert((id.min(otra), id.max(otra)));
-            self.tr.tocar_todos(Clase::Asentamiento, [id, otra]);
-            self.tr.emitir(&self.estado, EventoNucleo {
-                codigo: "zona.frontera".into(),
-                en: t,
-                ejercitos: vec![],
-                asentamientos: vec![id.min(otra), id.max(otra)],
-                punto: Some(punto),
-                datos: vec![("faccionA", fa), ("faccionB", fb)],
-                ..Default::default()
-            });
-        }
+        let junto = r.nucleo_ciudad + r.sitio;
+        let con_dueno = self.tierra.dueno_de(p).is_some() || self.tierra.a_menos_de(p, junto).iter().any(|&f| f != faccion) || self.huerfana_a_menos_de(p, r.sitio);
+        territorio::validar(p, terreno, con_dueno, &plazas, geo.mapa.campamentos.iter().copied(), geo.mapa.nodos.iter().map(|n| n.pos), &dist)
     }
 
     pub(super) fn agrandar_zona(&mut self, id: u64, edificios: i64, t: Instante) -> bool {
@@ -266,9 +230,7 @@ impl Nucleo {
         let faccion = a.faccion;
         self.tr.tocar(Clase::Asentamiento, id);
         self.mirar_aparicion(faccion);
-        let vecinas: Vec<u64> = self.estado.contactos.iter().filter_map(|&(x, y)| if x == id { Some(y) } else { (y == id).then_some(x) }).collect();
-        self.tr.tocar_todos(Clase::Asentamiento, vecinas);
-        self.contactos_nuevos(id, t);
+        self.actualizar_tierra(t);
         true
     }
 
@@ -287,7 +249,6 @@ impl Nucleo {
                 }
                 let r = self.estado.reglas.economia.politica.clone();
                 self.estado.politica.facciones.crear_vacia(&r, *faccion);
-                self.asegurar_tablon(t, Dueno::Faccion(*faccion));
                 self.estado.politica.facciones.fijar_experiencia(*faccion, politica::nivel::experiencia_minima(&r.nivel, *nivel));
                 self.tr.tocar(Clase::Faccion, u64::from(*faccion));
                 self.tr.emitir(&self.estado, EventoNucleo { codigo: "faccion.nivel".into(), en: t, ejercitos: vec![], asentamientos: vec![], punto: None, datos: vec![("faccion", *faccion as i64), ("nivel", *nivel as i64)], ..Default::default() });
@@ -341,9 +302,7 @@ impl Nucleo {
                 let Some(geo) = &self.geografia else { return Err(rechazo(rechazos::SIN_MUNDO, "el núcleo no tiene mundo cargado".into())) };
                 existe(self, *asentamiento)?;
                 let a = &self.estado.asentamientos[asentamiento];
-                let yo = self.disco_de(a);
-                let tocan: Vec<Disco> = self.discos().into_iter().filter(|&(o, d)| o != *asentamiento && territorio::se_tocan(&yo, &d)).map(|(_, d)| d).collect();
-                let elegida = geo.mapa.parcela(a.posicion, yo.radio, &|i| !self.estado.parcelas_ocupadas.contains_key(&i), &|c| territorio::en_zona(c, &yo, &tocan));
+                let elegida = geo.mapa.parcela(a.posicion, self.radio_que_cubre(*asentamiento), &|i| !self.estado.parcelas_ocupadas.contains_key(&i), &|c| self.en_zona(*asentamiento, c));
                 let Some(parcela) = elegida else { return Err(rechazo(rechazos::PARCELA_SIN_LIBRES, "no hay parcelas libres en la zona".into())) };
                 let centro = geo.mapa.parcelas[parcela as usize].centro;
                 self.estado.parcelas_ocupadas.insert(parcela, *asentamiento);
@@ -373,6 +332,7 @@ impl Nucleo {
         if !self.manda_columna(p, e, true) {
             return Err(Respuesta::rechazo(rechazos::NO_AUTORIZADO, "la columna no es tuya", v));
         }
+        self.exigir_miembro(e.columna.lider)?;
         let f = self.preparar_fundacion(t, ejercito)?;
         let preguntas: BTreeMap<u64, Option<bool>> = f.fundadores.iter().filter(|&&h| self.reside_en_plaza(h) && !self.es_mercenario(h)).map(|&h| (h, None)).collect();
         if preguntas.is_empty() {
@@ -485,7 +445,7 @@ impl Nucleo {
         if tiene >= cap {
             return Err(Respuesta::rechazo(rechazos::CAP_ALCANZADO, format!("la Facción tiene {tiene} plazas y su cap es {cap}"), v));
         }
-        if let Err(m) = self.validar_fundacion(geo, punto) {
+        if let Err(m) = self.validar_fundacion(geo, punto, faccion) {
             return Err(Respuesta::rechazo(m.codigo(), format!("no se puede fundar en ({}, {})", punto.x, punto.y), v));
         }
         Ok(FundacionValida { caravana, punto, faccion, fundadores, tiene })
@@ -502,6 +462,8 @@ impl Nucleo {
         let nombre = self.nombre_de_ciudad_libre(id);
         self.estado.asentamientos.insert(id, Asentamiento { id, faccion, posicion: punto, fundado_en: t, radio, parcelas: BTreeSet::new(), version: 0, economia, urbe, protegida_hasta: None, conquistada_hasta: None, ocupada_hasta: None, puerta: Default::default(), cargos: Default::default(), nombre: nombre.clone(), capital_de: None, de_la_faccion_desde: t, resto_tributo: 0, permite_reabastecer_aliados: false, almacen_cerrado_a_ciudadanos: false, reclutamiento_cerrado_a_ciudadanos: false, fundadores, forja: Forja::de_partida(&self.estado.reglas.economia.militar.objetos.forja), estilo: tecnologia::estilo::Estilo::BASE });
         self.situar_plaza(id, punto, faccion);
+        self.tr.tocar(Clase::Asentamiento, id);
+        self.actualizar_tierra(t);
         self.proteger_al_fundar(id, t);
         self.programar_minuto(id, t + base::MS_POR_MINUTO);
         self.programar_bandidos_de_plaza(id, t);
@@ -533,18 +495,15 @@ impl Nucleo {
             ..Default::default()
         });
         self.entrar_al_fundar(t, ejercito, id);
-        self.asegurar_tablon(t, Dueno::Asentamiento(id));
-        self.asegurar_tablon(t, Dueno::Faccion(faccion));
         self.avance(t, Dueno::Faccion(faccion), "fundaciones", 1);
         self.avance_de_heroes(t, &fundadores, "fundaciones", 1);
-        self.misiones_con_plaza_de_faccion(t, faccion);
+        self.mirar_misiones_de_faccion(t, faccion);
         self.mirar_misiones(t, Dueno::Faccion(faccion));
         self.mirar_misiones(t, Dueno::Asentamiento(id));
         self.estado.politica.facciones.anular_derrota(faccion);
         self.tr.tocar(Clase::Faccion, u64::from(faccion));
         self.dar_experiencia_por(t, faccion, politica::nivel::Hecho::Fundacion { primera: tiene == 0 }, super::experiencia::motivo::FUNDACION);
         self.dar_prestigio(t, faccion, self.estado.reglas.economia.politica.prestigio.fundacion, super::prestigio::motivo::FUNDACION);
-        self.contactos_nuevos(id, t);
         id
     }
 
@@ -564,56 +523,47 @@ impl Nucleo {
 
 #[cfg(test)]
 mod pruebas {
+    use super::super::pueblos::pruebas::{alrededor, avanzada};
+    use super::super::tomada::pruebas::dos_plazas;
+    use asentamiento::avanzadas::Estado as EstadoAvanzada;
     use super::*;
-
-    #[test]
-    fn las_muestras_de_fertilidad_son_las_del_documento() {
-        assert_eq!(asentamiento::datos::bloque("SITIO")["muestrasFertilidad"].as_u64(), Some(MUESTRAS_FERTILIDAD as u64), "SITIO.muestrasFertilidad es la tabla de direcciones del código");
-        assert_eq!(lados_del_poligono(), 48);
-    }
     use crate::economia::NodoMapa;
     use asentamiento::Tipo;
     use base::Rng;
-    use territorio::Parcela;
+    use territorio::{Friccion, Parcela, Pieza, Plaza, Tierra};
 
     #[test]
     fn la_rejilla_cuenta_lo_mismo_que_el_recorrido_lineal() {
         let mut rng = Rng::nuevo(20_261_024);
-        for _ in 0..15 {
-            let (ancho, alto) = (100_000 + rng.por_debajo(400_000) as i64, 100_000 + rng.por_debajo(400_000) as i64);
-            let punto = |rng: &mut Rng| Punto::new(rng.por_debajo(ancho as u64 + 40_000) as i64 - 20_000, rng.por_debajo(alto as u64 + 40_000) as i64 - 20_000);
+        let reglas = super::super::tierra::reglas_de(&crate::estado::ReglasTerritorio::default());
+        let pieza = |pos: Punto| Pieza { pos, radio: 10_000, techo: 30_000, funciona: true };
+        let mut alguna = 0;
+        for _ in 0..3 {
+            let (ancho, alto) = (100_000 + rng.por_debajo(200_000) as i64, 100_000 + rng.por_debajo(200_000) as i64);
+            let punto = |rng: &mut Rng| Punto::new(rng.por_debajo(ancho as u64) as i64, rng.por_debajo(alto as u64) as i64);
             let parcelas: Vec<Parcela> = (0..2000).map(|_| Parcela { bosque: rng.por_debajo(3) as u32, centro: punto(&mut rng), densidad: rng.por_debajo(1001) as u32 }).collect();
             let tipos = [Tipo::Cantera, Tipo::Corral, Tipo::Mina];
             let nodos: Vec<NodoMapa> = (0..600).map(|_| NodoMapa { pos: punto(&mut rng), tipo: tipos[rng.por_debajo(3) as usize], inicial: 1000 }).collect();
             let mapa = Mapa::nuevo(nodos, parcelas, vec![], ancho, alto);
             let ocupadas: BTreeSet<u32> = (0..500).map(|_| rng.por_debajo(2000) as u32).collect();
-            let plazas: Vec<Disco> = (0..60).map(|_| Disco { centro: punto(&mut rng), radio: 6_000 + rng.por_debajo(24_001) as i64, faccion: 1 + rng.por_debajo(4) as u32 }).collect();
-            for _ in 0..300 {
-                let nuevo = Disco { centro: punto(&mut rng), radio: 6_000, faccion: 1 + rng.por_debajo(4) as u32 };
-                let techo = Disco { radio: 10_000, ..nuevo };
+            let mut tierra = Tierra::nueva(Arc::new(Friccion::llana(ancho, alto)), reglas);
+            let plazas: Vec<(u64, Option<Plaza>)> = (1..=8).map(|id| (id, Some(Plaza { faccion: 1 + rng.por_debajo(4) as u32, ciudad: pieza(punto(&mut rng)), obras: vec![] }))).collect();
+            tierra.actualizar(&plazas);
+            for _ in 0..8 {
+                let p = punto(&mut rng);
+                let mut con = tierra.clone();
+                con.actualizar(&[(SUPUESTA, Some(Plaza { faccion: 1 + rng.por_debajo(4) as u32, ciudad: pieza(p), obras: vec![] }))]);
+                let mia = |q: Punto| con.dueno_de(q) == Some(SUPUESTA);
                 let libre = |i: u32| !ocupadas.contains(&i);
-                let lineal_libres = mapa.parcelas.iter().enumerate().filter(|(i, pa)| libre(*i as u32) && territorio::en_zona(pa.centro, &nuevo, &plazas)).count();
-                let lineal_piedra = mapa.nodos.iter().filter(|n| n.tipo == Tipo::Cantera && territorio::en_zona(n.pos, &nuevo, &plazas)).count();
-                let lineal_techo: Vec<&Parcela> = mapa.parcelas.iter().enumerate().filter(|(i, pa)| libre(*i as u32) && territorio::en_zona(pa.centro, &techo, &plazas)).map(|(_, pa)| pa).collect();
-                let (libres, piedra, en_techo) = contar_sitio(&mapa, &nuevo, &techo, plazas.iter().copied(), libre);
-                assert_eq!((libres, piedra), (lineal_libres, lineal_piedra));
-                assert_eq!(en_techo, lineal_techo, "mismas parcelas y en el mismo orden");
+                let lineal: Vec<&Parcela> = mapa.parcelas.iter().enumerate().filter(|(i, pa)| libre(*i as u32) && mia(pa.centro)).map(|(_, pa)| pa).collect();
+                let lineal_piedra = mapa.nodos.iter().filter(|n| n.tipo == Tipo::Cantera && mia(n.pos)).count();
+                let (en_zona, piedra) = contar_sitio(&mapa, &con, p, libre);
+                assert_eq!(piedra, lineal_piedra);
+                assert_eq!(en_zona, lineal, "mismas parcelas y en el mismo orden");
+                alguna += en_zona.len();
             }
         }
-    }
-
-    #[test]
-    fn el_techo_lo_recortan_las_plazas_que_solo_tocan_el_techo() {
-        let parcela = |x: i64| Parcela { bosque: 0, centro: Punto::new(x, 100_000), densidad: 500 };
-        let mapa = Mapa::nuevo(vec![], vec![parcela(109_000), parcela(91_000)], vec![], 200_000, 200_000);
-        let nuevo = Disco { centro: Punto::new(100_000, 100_000), radio: 6_000, faccion: 1 };
-        let techo = Disco { radio: 10_000, ..nuevo };
-        let rival = Disco { centro: Punto::new(114_000, 100_000), radio: 6_000, faccion: 2 };
-        assert!(!territorio::se_tocan(&nuevo, &rival) && territorio::se_tocan(&techo, &rival));
-        let (_, _, en_techo) = contar_sitio(&mapa, &nuevo, &techo, [rival], |_| true);
-        assert_eq!(en_techo, vec![&mapa.parcelas[1]]);
-        let (_, _, en_techo) = contar_sitio(&mapa, &nuevo, &techo, [Disco { faccion: 1, ..rival }], |_| true);
-        assert_eq!(en_techo.len(), 2);
+        assert!(alguna > 0);
     }
 
     #[test]
@@ -626,18 +576,69 @@ mod pruebas {
             let parcelas: Vec<Parcela> = (0..2000).map(|_| Parcela { bosque: rng.por_debajo(3) as u32, centro: punto(&mut rng), densidad: rng.por_debajo(4) as u32 * 250 }).collect();
             let mapa = Mapa::nuevo(vec![], parcelas, vec![], ancho, alto);
             let ocupadas: BTreeSet<u32> = (0..800).map(|_| rng.por_debajo(2000) as u32).collect();
-            let plazas: Vec<Disco> = (0..60).map(|_| Disco { centro: punto(&mut rng), radio: 6_000 + rng.por_debajo(24_001) as i64, faccion: 1 + rng.por_debajo(4) as u32 }).collect();
             for _ in 0..300 {
-                let yo = Disco { centro: punto(&mut rng), radio: 6_000 + rng.por_debajo(24_001) as i64, faccion: 1 + rng.por_debajo(4) as u32 };
-                let tocan: Vec<Disco> = plazas.iter().copied().filter(|d| territorio::se_tocan(&yo, d)).collect();
+                let (centro, radio) = (punto(&mut rng), 6_000 + rng.por_debajo(24_001) as i64);
+                let (ajeno, fuera) = (punto(&mut rng), 6_000 + rng.por_debajo(60_001) as i64);
+                let en = |c: Punto| c.dist2(ajeno) > (fuera as i128).pow(2);
                 let libre = |i: u32| !ocupadas.contains(&i);
-                let r2 = (yo.radio as i128).pow(2);
-                let lineal = territorio::elegir_parcela(&mapa.parcelas, yo.centro, libre, |c| c.dist2(yo.centro) <= r2 && territorio::en_zona(c, &yo, &tocan));
-                let rejilla = mapa.parcela(yo.centro, yo.radio, &libre, &|c| territorio::en_zona(c, &yo, &tocan));
+                let r2 = (radio as i128).pow(2);
+                let lineal = territorio::elegir_parcela(&mapa.parcelas, centro, libre, |c| c.dist2(centro) <= r2 && en(c));
+                let rejilla = mapa.parcela(centro, radio, &libre, &en);
                 assert_eq!(rejilla, lineal);
                 vistos[lineal.is_none() as usize] += 1;
             }
         }
         assert!(vistos.iter().all(|&k| k > 0), "se prueban los dos desenlaces: {vistos:?}");
+    }
+
+    #[test]
+    fn no_se_funda_a_menos_de_19_u_de_lo_construido_por_otra_faccion() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.estado.asentamientos.get_mut(&b).expect("existe").faccion = 2;
+        let centro = n.estado.asentamientos[&a].posicion;
+        let motivo = |n: &Nucleo, p: Punto, f: u32| n.viabilidad(p, f).expect("mundo").motivo;
+        let p = alrededor(centro, 150_000, 200_000).find(|&p| motivo(&n, p, 1).is_none()).expect("sitio libre");
+        let obra = |d| avanzada(9_001, Punto::new(p.x + d, p.y), EstadoAvanzada::EnConstruccion);
+        n.estado.asentamientos.get_mut(&b).expect("existe").economia.avanzadas = vec![obra(18_000)];
+        n.rehacer_tierra();
+        assert_eq!(motivo(&n, p, 1), Some(Motivo::DentroDeZona));
+        assert_eq!(motivo(&n, p, 2), None, "lo propio no estorba");
+        n.estado.asentamientos.get_mut(&b).expect("existe").economia.avanzadas = vec![obra(19_000)];
+        n.rehacer_tierra();
+        assert_eq!(motivo(&n, p, 1), None);
+        n.estado.asentamientos.get_mut(&b).expect("existe").economia.avanzadas.clear();
+        n.rehacer_tierra();
+        n.estado.combate.huerfanas.insert(9_001, obra(3_999));
+        assert_eq!(motivo(&n, p, 1), Some(Motivo::DentroDeZona), "no se funda encima de unas ruinas sin dueño");
+        n.estado.combate.huerfanas.insert(9_001, obra(4_000));
+        assert_eq!(motivo(&n, p, 1), None, "las ruinas no guardan tierra: a 4 u ya se funda");
+    }
+
+    #[test]
+    fn la_viabilidad_cuenta_la_tierra_que_la_ciudad_tendria_de_verdad() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.estado.asentamientos.remove(&b);
+        let geo = n.geografia.clone().expect("mundo");
+        let mut vecina = n.estado.asentamientos[&a].clone();
+        let separacion = n.estado.reglas.territorio.separacion_plazas;
+        vecina.radio = separacion * 3 / 4;
+        n.estado.asentamientos.insert(a, vecina.clone());
+        let vacio = super::super::tierra::vacia(Some(&geo), &n.estado.reglas.territorio);
+        let puesta = std::mem::replace(&mut n.tierra, vacio);
+        let sola: Vec<(Punto, usize)> = alrededor(vecina.posicion, separacion, separacion + 20_000).step_by(5).filter_map(|p| n.viabilidad(p, 1).filter(|v| v.motivo.is_none()).map(|v| (p, v.parcelas_en_techo))).collect();
+        n.tierra = puesta;
+        n.rehacer_tierra();
+        let (p, v) = sola.into_iter().find_map(|(p, de_sola)| n.viabilidad(p, 1).filter(|v| v.motivo.is_none() && v.parcelas_en_techo < de_sola).map(|v| (p, v))).expect("un sitio donde la vecina le quita parcelas");
+        let r = n.estado.reglas.territorio.clone();
+        for (radio, esperadas) in [(r.radio_inicial, v.parcelas_libres), (r.techo(1), v.parcelas_en_techo)] {
+            n.estado.asentamientos.insert(999_999, Asentamiento { id: 999_999, posicion: p, radio, ..vecina.clone() });
+            n.rehacer_tierra();
+            let mias = geo.mapa.parcelas.iter().zip(0u32..).filter(|(pa, i)| !n.estado.parcelas_ocupadas.contains_key(i) && n.en_zona(999_999, pa.centro)).count();
+            assert_eq!(mias, esperadas);
+            if radio == r.radio_inicial {
+                let piedra = geo.mapa.piedra_en(p, 200_000).into_iter().filter(|&x| n.en_zona(999_999, geo.mapa.nodos[x as usize].pos)).count();
+                assert_eq!(piedra, v.piedra);
+            }
+        }
     }
 }

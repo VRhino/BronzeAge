@@ -91,6 +91,23 @@ fn tres() -> E {
 }
 
 #[test]
+fn la_reputacion_baja_del_umbral_y_sale_sola() {
+    let mut e = tres();
+    for (cuenta, f) in [("beto", 2), ("gus", 3)] {
+        let alianza = e.alianza("ana", 1, cuenta, f);
+        let ra = e.rey(1);
+        e.ok("ana", Comando::RomperRelacion { heroe: ra, relacion: alianza, iniciador: 1 });
+        e.ok("ana", Comando::DeclararGuerra { heroe: ra, a: 1, b: f });
+    }
+    assert!(e.n.reputacion(1) < -40_000_000);
+    let umbral = |e: &E| e.hechos("reputacion.umbral_bajo").iter().map(|h| (dato(h, "faccion"), dato(h, "entra"))).collect::<Vec<_>>();
+    assert_eq!(umbral(&e), vec![(1, 1)]);
+    let t = e.n.ahora() + 30 * 86_400_000;
+    e.n.avanzar_hasta(t);
+    assert_eq!(umbral(&e), vec![(1, 1), (1, 0)]);
+}
+
+#[test]
 fn una_alianza_se_propone_y_se_acepta_por_los_reyes_y_una_sola_pendiente_por_par() {
     let mut e = tres();
     let (ra, rb) = (e.rey(1), e.rey(2));

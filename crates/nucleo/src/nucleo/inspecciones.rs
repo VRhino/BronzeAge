@@ -9,7 +9,7 @@ impl Nucleo {
         let guarnicion = self.escuadras_de_guarnicion(x).into_iter().filter(|s| s.con_soldados());
         let guarnicion = guarnicion.map(|s| Avistada { tropa: s.tropa, cantidad: s.cantidad, nivel: s.nivel, heroe: s.heroe }).collect();
         let recintos = a.economia.recintos.iter().filter(|r| r.levantadas() > 0).map(|r| RecintoAvistado { nivel: r.nivel, celdas: r.celdas.clone(), avance: r.levantadas() as u32 }).collect();
-        Contenido::Plaza { faccion: a.faccion, heroes: dentro, guarnicion, recintos }
+        Contenido::Plaza { faccion: a.faccion, heroes: dentro, guarnicion, recintos, decisiones: a.economia.decisiones.values().cloned().collect() }
     }
 
     pub(super) fn sabe_como_va(&self, id: u64, x: u64) -> bool {
@@ -105,6 +105,11 @@ impl Nucleo {
 
         let informes = &mut self.heroe_mut(heroe).informes;
         inspeccion::anotar(&mr, informes, objetivo, t, donde, contenido);
+        if let Objetivo::Ejercito(x) = objetivo {
+            if faccion.is_none() || self.estado.ejercitos.get(&x).and_then(|o| o.columna.faccion) != faccion {
+                self.avance(t, crate::misiones::Dueno::Heroe(heroe), "gente", 1);
+            }
+        }
         let (codigo, columna, plazas) = aviso;
         let datos = vec![("observador", heroe as i64)];
         match columna {

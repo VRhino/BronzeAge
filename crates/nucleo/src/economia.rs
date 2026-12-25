@@ -6,12 +6,10 @@ use asentamiento::edificio::Fuente;
 use asentamiento::produccion::Fuentes;
 use base::{Instante, Mil, Punto, MS_POR_MINUTO};
 use mundo::Mundo;
-use std::cell::OnceCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use territorio::{Disco, Parcela};
+use territorio::{Parcela, Tierra};
 
-use crate::estado::Asentamiento;
 use crate::urbanismo::{Urbanismo, Urbe};
 
 const CELDA: i64 = 10_000;
@@ -226,37 +224,19 @@ impl Fuentes for FuentesMundo<'_> {
 pub(crate) struct SitiosPlaza<'a> {
     pub mapa: &'a Mapa,
     pub id: u64,
-    pub yo: Disco,
+    pub centro: Punto,
+    pub radio: Mil,
+    pub tierra: &'a Tierra,
     pub parcelas: &'a mut BTreeSet<u32>,
     pub urbe: &'a mut Urbe,
     pub urbanismo: &'a Urbanismo,
     pub parcelas_ocupadas: &'a mut BTreeMap<u32, u64>,
-    pub otras: &'a BTreeMap<u64, Asentamiento>,
-    pub contactos: &'a BTreeSet<(u64, u64)>,
-    pub vecinos: OnceCell<Vec<Disco>>,
-}
-
-impl SitiosPlaza<'_> {
-    fn vecinos(&self) -> &[Disco] {
-        self.vecinos.get_or_init(|| {
-            let id = self.id;
-            self.contactos
-                .iter()
-                .filter_map(|&(a, b)| if a == id { Some(b) } else { (b == id).then_some(a) })
-                .filter_map(|o| self.otras.get(&o))
-                .map(|o| Disco { centro: o.posicion, radio: o.radio, faccion: o.faccion })
-                .collect()
-        })
-    }
 }
 
 impl Sitios for SitiosPlaza<'_> {
     fn proponer(&mut self, tipo: Tipo, u: &Urbano, ids: &mut u32, anclas: &mut Vec<Gratuito>) -> Option<Option<Fuente>> {
-        let yo = self.yo;
-        let ligado = matches!(tipo, Tipo::Lenera | Tipo::Cantera);
-        let vecinos: &[Disco] = if ligado { self.vecinos() } else { &[] };
         let po = &*self.parcelas_ocupadas;
-        let fuente = self.mapa.proponer(tipo, yo.centro, yo.radio, &|i| !po.contains_key(&i), &|c| territorio::en_zona(c, &yo, vecinos))?;
+        let fuente = self.mapa.proponer(tipo, self.centro, self.radio, &|i| !po.contains_key(&i), &|c| self.tierra.dueno_de(c) == Some(self.id))?;
         let (cabe, nuevas) = self.urbe.proponer(self.urbanismo, tipo, u, ids);
         anclas.extend(nuevas);
         cabe.then_some(fuente)

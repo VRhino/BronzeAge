@@ -13,7 +13,7 @@ pub(super) enum Destino {
 pub(super) struct Cobro {
     pub destino: Destino,
     pub faccion: Option<u32>,
-    pub participacion: Option<(u64, Vec<u64>)>,
+    pub participacion: Option<(u64, u64)>,
 }
 
 pub(super) struct Dado {
@@ -26,6 +26,7 @@ impl Nucleo {
         let mut entregas = Vec::new();
         let mut tropas = Vec::new();
         let mut objetos = Vec::new();
+        let mut monedas = 0;
         let mut xp = match r.fija {
             Some(Fija::Experiencia(x)) => x,
             Some(Fija::Participacion(_)) | None => 0,
@@ -37,6 +38,7 @@ impl Nucleo {
                 &Elemento::Experiencia(n) => xp += n,
                 &Elemento::Tropa(tropa, n) => tropas.push((tropa, n)),
                 Elemento::Objeto(o, n) => objetos.push((o.clone(), *n)),
+                &Elemento::Monedas(n) => monedas += n,
             }
         }
         let mut dado = Dado { datos: Vec::new(), valores: Vec::new() };
@@ -51,16 +53,19 @@ impl Nucleo {
                 }
             }
         }
-        if let (Some(Fija::Participacion(puntos)), Some((plaza, mut heroes))) = (r.fija, cobro.participacion) {
-            heroes.retain(|&h| !self.es_marcado(h));
-            let parte = puntos.checked_div(heroes.len() as u64).unwrap_or(0);
-            if parte > 0 {
-                self.sumar_participacion(plaza, &heroes, parte);
-                dado.datos.push(("participacion", parte as i64));
+        if let (Some(Fija::Participacion(puntos)), Some((plaza, heroe))) = (r.fija, cobro.participacion) {
+            if !self.es_marcado(heroe) {
+                self.sumar_participacion(crate::participacion::Origen::Encargo, plaza, &[heroe], puntos);
+                dado.datos.push(("participacion", puntos as i64));
             }
         }
         if let Destino::Heroe(h) = cobro.destino {
             self.entregar_objetos(t, h, "mision", objetos);
+            if monedas > 0 {
+                self.heroe_mut(h).heroe.monedas += i64::try_from(monedas).unwrap_or(i64::MAX);
+                self.tr.tocar(Clase::Heroe, h);
+                dado.datos.push(("monedas", i64::try_from(monedas).unwrap_or(i64::MAX)));
+            }
         }
         if let (Some(f), true) = (cobro.faccion, xp > 0) {
             self.dar_experiencia(t, f, xp, super::experiencia::motivo::MISION);

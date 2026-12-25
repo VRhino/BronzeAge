@@ -2,21 +2,21 @@ use super::*;
 use crate::estado::{entidad_precios, Asentamiento, CitaReputacion, SucesoComercio, PRIO_COMERCIO, PRIO_PRECIOS, PRIO_REPUTACION};
 use base::MS_POR_MINUTO;
 use std::borrow::Cow;
-use crate::estado_comercio::{entidad_orden, entidad_reputacion, entidad_trueque, id_de_entidad, EstadoComercio};
+use crate::estado_comercio::{entidad_orden, entidad_reputacion, id_de_entidad};
 use asentamiento::catalogo::Tipo;
+use asentamiento::datos::por;
 use asentamiento::Recurso;
 use cola::Clave;
 use comercio::encargo::Modo;
 use comercio::entrega::{entregar, DatosEntrega, ResultadoEntrega};
 use comercio::evento::{Evento as EventoComercio, MotivoEncargo};
-use comercio::flota::{cupos, Cupos, FactoresPolitica};
+use comercio::flota::{cupos, Cupos, FactoresCiudad};
 use comercio::flujo::Cuenta;
-use comercio::mostrador::{comerciar, Carro, ContextoMostrador, ErrorMostrador, Trato};
+use comercio::mostrador::{comerciar, comerciar_a_cambio, Carro, ContextoMostrador, ErrorMostrador, Trato};
 use comercio::orden_mercado::{ErrorOrden, EstadoOrden, OrdenMercado, TipoOrden};
 use comercio::precio::{acunado_externo, ContextoComision, TablaPrecios};
 use comercio::reputacion::Suceso;
-use comercio::trueque::{podar, AcuerdoTrueque, ErrorTrueque, Vencimiento};
-use comercio::{total, Carga as Mercancia, Lado};
+use comercio::{total, Carga as Mercancia};
 
 pub(super) fn id32(id: u64) -> u32 {
     id as u32
@@ -26,22 +26,9 @@ pub(super) fn nivel_mercado(a: &Asentamiento) -> Option<u8> {
     a.economia.edificios.iter().find(|e| e.tipo == Tipo::Mercado && e.activo()).map(|e| e.nivel_interno)
 }
 
-fn espacio_de_comercio(a: &Asentamiento, catalogo: &asentamiento::catalogo::Catalogo) -> Mil {
-    nivel_mercado(a).and_then(|n| catalogo.tipo(Tipo::Mercado).nivel(n)).map_or(0, |n| n.espacio_comercio)
-}
-
-fn rechazo_de_trueque(e: ErrorTrueque) -> (&'static str, &'static str) {
-    use rechazos::*;
-    match e {
-        ErrorTrueque::MismoAsentamiento => (TRUEQUE_MISMO_ASENTAMIENTO, "un trueque necesita dos asentamientos distintos"),
-        ErrorTrueque::LadoVacio => (TRUEQUE_LADO_VACIO, "cada lado del trueque necesita al menos una línea"),
-        ErrorTrueque::CantidadNoPositiva => (TRUEQUE_CANTIDAD_NO_POSITIVA, "las cantidades del trueque deben ser mayores que cero"),
-        ErrorTrueque::CantidadExcesiva => (TRUEQUE_CANTIDAD_EXCESIVA, "ninguna línea del trueque puede pasar de 50.000: lo más que lleva de una vez la flota de una plaza"),
-        ErrorTrueque::RecursoRepetido => (TRUEQUE_RECURSO_REPETIDO, "un lado del trueque no puede repetir recurso"),
-        ErrorTrueque::NoAutorizado => (NO_AUTORIZADO, "el comercio de la plaza es de su Tesorero o su Gobernador, residente y dentro"),
-        ErrorTrueque::NoEstaPropuesto => (TRUEQUE_NO_ESTA_PROPUESTO, "el trueque ya no está pendiente de respuesta"),
-        ErrorTrueque::PropuestaVencida => (TRUEQUE_PROPUESTA_VENCIDA, "el plazo para contestar ya venció"),
-    }
+fn espacio_de_comercio(a: &Asentamiento, datos: &asentamiento::Reglas) -> Mil {
+    let base = nivel_mercado(a).and_then(|n| datos.catalogo.tipo(Tipo::Mercado).nivel(n)).map_or(0, |n| n.espacio_comercio);
+    por(base, a.economia.factor(datos, "factorEspacioComercio"))
 }
 
 fn rechazo_de_orden(e: ErrorOrden) -> (&'static str, &'static str) {
@@ -56,6 +43,8 @@ fn rechazo_de_orden(e: ErrorOrden) -> (&'static str, &'static str) {
         ErrorOrden::RecursoOro => (ORDEN_RECURSO_ORO, "el oro no se comercia en el mercado"),
         ErrorOrden::PrecioNoPositivo => (ORDEN_PRECIO_NO_POSITIVO, "el precio debe ser mayor que cero"),
         ErrorOrden::SinEspacio => (ORDEN_SIN_ESPACIO, "lo que aparta la orden no cabe en el espacio de comercio del Mercado"),
+        ErrorOrden::DuracionInvalida => (ORDEN_DURACION_INVALIDA, "la orden dura como máximo siete días"),
+        ErrorOrden::ACambioSoloCompra => (ORDEN_A_CAMBIO_SOLO_COMPRA, "solo una orden de compra puede ser «a cambio»"),
         ErrorOrden::Repetida => (ORDEN_REPETIDA, "la plaza ya tiene una orden activa de ese recurso y sentido: cancélala para poner otra"),
     }
 }
@@ -72,19 +61,14 @@ fn rechazo_de_mostrador(e: ErrorMostrador) -> (&'static str, &'static str) {
         ErrorMostrador::CantidadNoPositiva => (MOSTRADOR_CANTIDAD_NO_POSITIVA, "la cantidad debe ser mayor que cero"),
         ErrorMostrador::PrecioNoPositivo => (MOSTRADOR_PRECIO_NO_POSITIVO, "la comisión se come el precio: la orden no se liquida"),
         ErrorMostrador::NadaQueServir => (MOSTRADOR_NADA_QUE_SERVIR, "no se puede servir nada: faltan existencias, oro o sitio"),
+        ErrorMostrador::SoloACambio => (MOSTRADOR_SOLO_A_CAMBIO, "la orden es «a cambio»: se sirve comprando otra cosa a la misma plaza, no con oro"),
+        ErrorMostrador::OrdenesNoCasan => (MOSTRADOR_ORDENES_NO_CASAN, "el trato a cambio pide una orden de venta y otra de compra, de la misma plaza y de recursos distintos"),
     }
 }
 
 fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
     use EventoComercio::*;
     match ev {
-        TruequePropuesto { acuerdo } | TruequeAceptado { acuerdo } | TruequeRechazado { acuerdo } | TruequeRetirado { acuerdo } | TruequeExpirado { acuerdo } => vec![("acuerdo", *acuerdo as i64)],
-        TruequeCumplido { acuerdo, entre_facciones, intercambiado } => {
-            let mut d = vec![("acuerdo", *acuerdo as i64), ("entreFacciones", *entre_facciones as i64)];
-            d.extend(intercambiado.iter().map(|(r, n)| (r.nombre(), *n)));
-            d
-        }
-        TruequeCancelado { acuerdo, socia } => vec![("acuerdo", *acuerdo as i64), ("socia", *socia as i64)],
         CaravanaConstruida { caravana }
         | CaravanaCarroAgregado { caravana }
         | CaravanaCarroMovido { caravana }
@@ -98,7 +82,6 @@ fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
         | CaravanaSale { caravana }
         | CaravanaPerdida { caravana }
         | CaravanaVuelve { caravana } => vec![("caravana", *caravana as i64)],
-        CaravanaReserva { caravana, reservada } => vec![("caravana", *caravana as i64), ("reservada", *reservada as i64)],
         PeajePaso { caravana, ciudad, oro, cobrado } => {
             let mut d = vec![("caravana", *caravana as i64), ("ciudad", *ciudad as i64), ("oroPagado", *oro)];
             d.extend(cobrado.iter().map(|(r, n)| (r.nombre(), *n)));
@@ -138,7 +121,6 @@ fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
             ("perdido", *perdido),
         ],
         CaravanaLlega { caravana, destino, comision, recargo } => vec![("caravana", *caravana as i64), ("destino", *destino as i64), ("comision", *comision), ("recargo", *recargo)],
-        EntregaEscoltada { acuerdo, caravana } => vec![("acuerdo", *acuerdo as i64), ("caravana", *caravana as i64)],
         OrdenColocada { orden } | OrdenExpirada { orden } => vec![("orden", *orden as i64)],
         ComercioEnPlaza { orden, cantidad, entre_facciones } => vec![("orden", *orden as i64), ("cantidad", *cantidad), ("entreFacciones", *entre_facciones as i64)],
         MercenariosComprado { campamento, heroe, recurso, cantidad } => vec![("campamento", *campamento as i64), ("heroe", *heroe as i64), ("recurso", crate::codec_economia::recurso_a_u8(*recurso) as i64), ("cantidad", *cantidad)],
@@ -149,14 +131,6 @@ fn datos_de(ev: &EventoComercio) -> Vec<(&'static str, i64)> {
 impl Nucleo {
     pub(super) fn radio_puerta(&self) -> Mil {
         self.estado.reglas.economia.militar.movimiento.radio_puerta
-    }
-
-    pub fn acuerdo(&self, id: u64) -> Option<&AcuerdoTrueque> {
-        self.estado.comercio.acuerdo(id)
-    }
-
-    pub fn acuerdos_de(&self, plaza: u64) -> Vec<&AcuerdoTrueque> {
-        self.estado.comercio.acuerdos.iter().filter(|a| a.a as u64 == plaza || a.b as u64 == plaza).collect()
     }
 
     pub fn libro_ordenes(&self) -> &comercio::orden_mercado::LibroOrdenes {
@@ -184,15 +158,15 @@ impl Nucleo {
 
     pub(crate) fn espacio_de_comercio_de(&self, id: u64) -> (Mil, Mil, Mil) {
         let libro = &self.estado.comercio.libro;
-        (libro.apartado_de(id32(id), TipoOrden::Venta), libro.apartado_de(id32(id), TipoOrden::Compra), espacio_de_comercio(&self.estado.asentamientos[&id], &self.estado.reglas.economia.datos.catalogo))
+        (libro.apartado_de(id32(id), TipoOrden::Venta), libro.apartado_de(id32(id), TipoOrden::Compra), espacio_de_comercio(&self.estado.asentamientos[&id], &self.estado.reglas.economia.datos))
     }
 
     pub(super) fn plaza_o_rechazo(&self, id: u64) -> Result<&Asentamiento, Respuesta> {
         self.estado.asentamientos.get(&id).ok_or_else(|| Respuesta::rechazo(rechazos::ASENTAMIENTO_DESCONOCIDO, ids::asentamiento(id), self.estado.version))
     }
 
-    pub(super) fn factores_de(&self, a: &Asentamiento) -> FactoresPolitica {
-        FactoresPolitica::de(&a.economia.politicas, &self.estado.reglas.economia.datos.politicas)
+    pub(super) fn factores_de(&self, a: &Asentamiento) -> FactoresCiudad {
+        FactoresCiudad::de(&a.economia, &self.estado.reglas.economia.datos)
     }
 
     pub(super) fn cupos_de(&self, a: &Asentamiento) -> Cupos {
@@ -233,15 +207,6 @@ impl Nucleo {
     fn anotar_ordenes_cambiadas(&mut self, antes: &std::collections::BTreeSet<u64>, cambiadas: &[u64]) {
         let ahora = self.ordenes_del_libro();
         self.tr.tocar_todos(Clase::OrdenMercado, antes.difference(&ahora).copied().chain(cambiadas.iter().copied()));
-    }
-
-    fn podar_trueques(&mut self, t: Instante) {
-        let cr = self.estado.reglas.economia.comercio.clone();
-        let EstadoComercio { acuerdos, flota, .. } = &mut self.estado.comercio;
-        let antes: Vec<u64> = acuerdos.iter().map(|a| a.id).collect();
-        podar(acuerdos, &cr, t, |id| flota.iter().any(|c| c.origen_acuerdo.is_some_and(|(a, _)| a == id)));
-        let podados: Vec<u64> = antes.into_iter().filter(|&id| acuerdos.binary_search_by_key(&id, |a| a.id).is_err()).collect();
-        self.tr.tocar_todos(Clase::Acuerdo, podados);
     }
 
     pub(super) fn aplicar_reputacion(&mut self, t: Instante, faccion: u32, suceso: Suceso) {
@@ -297,33 +262,16 @@ impl Nucleo {
         }
         let id = id_de_entidad(clave.entidad);
         match suceso {
-            SucesoComercio::CaducaTrueque => self.caduca_trueque(id, t),
             SucesoComercio::CaducaOrden => self.caduca_orden(id, t),
             SucesoComercio::FinPreparacion => self.salida_de_preparacion(id, t),
             SucesoComercio::LlegadaCaravana => self.llegada_de_caravana(id, t),
             SucesoComercio::PeajeCaravana => self.peaje_de_caravana(id, t),
-            SucesoComercio::PulsoReparto => self.pulso_de_reparto(id, t),
             SucesoComercio::FinPasoEncargo => self.fin_de_paso_de_encargo(id, t),
             SucesoComercio::SalidaDeLaPlaza => self.salida_de_la_plaza(id, t),
             SucesoComercio::EntradaEnPlaza => self.entrada_en_plaza(id, t),
             SucesoComercio::PulsoEncargo => self.pulso_de_encargo(id, t),
             SucesoComercio::ReponeMercenarios => self.repone_mercenarios(t),
         }
-    }
-
-    fn caduca_trueque(&mut self, id: u64, t: Instante) {
-        let Some(i) = self.estado.comercio.posicion_acuerdo(id) else { return };
-        let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
-        let facciones = (self.estado.asentamientos.get(&a).map_or(0, |p| p.faccion), self.estado.asentamientos.get(&b).map_or(0, |p| p.faccion));
-        let Some(vencimiento) = self.estado.comercio.acuerdos[i].vencer(t, facciones) else { return };
-        self.tr.tocar(Clase::Acuerdo, id);
-        self.emitir_comercio(t, EventoComercio::TruequeExpirado { acuerdo: id }, vec![a, b], &[("incumplido", matches!(vencimiento, Vencimiento::Incumplido { .. }) as i64)]);
-        if let Vencimiento::Incumplido { reputacion } = vencimiento {
-            for (faccion, suceso) in reputacion {
-                self.aplicar_reputacion(t, faccion, suceso);
-            }
-        }
-        self.podar_trueques(t);
     }
 
     fn caduca_orden(&mut self, _id: u64, t: Instante) {
@@ -364,76 +312,18 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         let sin_cambios = || Respuesta::sin_cambios(v);
         let cr = self.estado.reglas.economia.comercio.clone();
-        let de_trueque = |e: ErrorTrueque| {
-            let (c, m) = rechazo_de_trueque(e);
-            rechazo(c, m.into())
-        };
         match &p.comando {
-            Comando::ProponerTrueque { a, b, lineas_a, lineas_b } => {
-                self.plaza_o_rechazo(*a)?;
-                self.plaza_o_rechazo(*b)?;
-                self.rechazar_si_tomada(p, *a)?;
-                self.rechazar_si_tomada(p, *b)?;
-                let puede = self.autorizar_en_plaza(p, *a, None).is_ok();
-                let id = self.estado.comercio.siguiente_acuerdo;
-                let mut acuerdo = AcuerdoTrueque::proponer(&cr.trueque, id, id32(*a), id32(*b), lineas_a, lineas_b, t, puede).map_err(de_trueque)?;
-                acuerdo.propuesto_por = crate::proyeccion::audiencia::heroe_de_sesion(&self.estado, &p.actor);
-                let vivos = self.estado.comercio.acuerdos.iter().filter(|x| x.a == id32(*a) && x.estado == comercio::trueque::EstadoTrueque::Propuesto && t < x.expira_en).count();
-                if vivos >= cr.trueque.max_propuestos_por_plaza {
-                    return Err(rechazo(rechazos::TRUEQUE_DEMASIADOS, format!("la plaza ya tiene {vivos} trueques propuestos sin contestar")));
-                }
-                self.estado.comercio.siguiente_acuerdo += 1;
-                let expira = acuerdo.expira_en;
-                self.estado.comercio.acuerdos.push(acuerdo);
-                self.programar_comercio(expira, entidad_trueque(id), SucesoComercio::CaducaTrueque);
-                self.podar_trueques(t);
-                self.emitir_comercio(t, EventoComercio::TruequePropuesto { acuerdo: id }, vec![*a, *b], &[]);
-                Ok(Some(id))
-            }
-            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } => {
-                let aceptar = matches!(p.comando, Comando::AceptarTrueque { .. });
-                let i = self.estado.comercio.posicion_acuerdo(*acuerdo).ok_or_else(|| rechazo(rechazos::TRUEQUE_DESCONOCIDO, format!("trueque-{acuerdo}")))?;
-                let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
-                self.plaza_o_rechazo(b)?;
-                self.rechazar_si_tomada(p, b)?;
-                let puede = self.autorizar_en_plaza(p, b, None).is_ok();
-                let ac = &mut self.estado.comercio.acuerdos[i];
-                if aceptar {
-                    let vence = ac.aceptar(&cr.trueque, t, puede).map_err(de_trueque)?;
-                    self.invalidar_comercio(entidad_trueque(*acuerdo));
-                    self.programar_comercio(vence, entidad_trueque(*acuerdo), SucesoComercio::CaducaTrueque);
-                    self.emitir_comercio(t, EventoComercio::TruequeAceptado { acuerdo: *acuerdo }, vec![a, b], &[]);
-                    self.reparto_de_plaza(a, t);
-                    self.reparto_de_plaza(b, t);
-                } else {
-                    ac.rechazar(t, puede).map_err(de_trueque)?;
-                    self.invalidar_comercio(entidad_trueque(*acuerdo));
-                    self.emitir_comercio(t, EventoComercio::TruequeRechazado { acuerdo: *acuerdo }, vec![a, b], &[]);
-                }
-                Ok(None)
-            }
-            Comando::RetirarTrueque { acuerdo } => {
-                let i = self.estado.comercio.posicion_acuerdo(*acuerdo).ok_or_else(|| rechazo(rechazos::TRUEQUE_DESCONOCIDO, format!("trueque-{acuerdo}")))?;
-                let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
-                self.plaza_o_rechazo(a)?;
-                let quien = self.estado.comercio.acuerdos[i].propuesto_por;
-                let puede = p.admin || quien.is_some_and(|q| crate::proyeccion::audiencia::heroe_de_sesion(&self.estado, &p.actor) == Some(q));
-                self.estado.comercio.acuerdos[i].retirar(t, puede).map_err(de_trueque)?;
-                self.invalidar_comercio(entidad_trueque(*acuerdo));
-                self.emitir_comercio(t, EventoComercio::TruequeRetirado { acuerdo: *acuerdo }, vec![a, b], &[]);
-                Ok(None)
-            }
-            Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio } => {
+            Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio, a_cambio, duracion } => {
                 self.rechazar_si_tomada(p, *asentamiento)?;
                 let plaza = self.plaza_o_rechazo(*asentamiento)?;
                 let tiene_mercado = nivel_mercado(plaza).is_some();
                 let disponible = plaza.economia.almacen.cantidad(if *venta { *recurso } else { Recurso::Oro });
                 let tipo = if *venta { TipoOrden::Venta } else { TipoOrden::Compra };
-                let espacio_libre = espacio_de_comercio(plaza, &self.estado.reglas.economia.datos.catalogo) - self.estado.comercio.libro.apartado_de(id32(*asentamiento), tipo);
+                let espacio_libre = espacio_de_comercio(plaza, &self.estado.reglas.economia.datos) - self.estado.comercio.libro.apartado_de(id32(*asentamiento), tipo);
                 let puede = self.autorizar_en_plaza(p, *asentamiento, None).is_ok();
                 let referencia = if precio.is_none() { self.tabla_de_precios().precio(*recurso) } else { 0 };
                 let id = self.estado.comercio.siguiente_orden;
-                let orden = OrdenMercado::colocar(&cr.mercado, id, id32(*asentamiento), tipo, *recurso, *cantidad, *precio, referencia, t, puede, tiene_mercado, disponible, espacio_libre).map_err(|e| {
+                let orden = OrdenMercado::colocar(&cr.mercado, id, id32(*asentamiento), tipo, *recurso, *cantidad, *precio, referencia, t, puede, tiene_mercado, disponible, espacio_libre, *a_cambio, *duracion).map_err(|e| {
                     let (c, m) = rechazo_de_orden(e);
                     rechazo(c, m.into())
                 })?;
@@ -465,6 +355,7 @@ impl Nucleo {
                 Ok(None)
             }
             Comando::ComerciarEnPlaza { ejercito, orden, cantidad } => self.comerciar_en_plaza(t, p, *ejercito, *orden, *cantidad),
+            Comando::ComerciarACambio { ejercito, venta, compra, cantidad } => self.comerciar_a_cambio_en_plaza(t, p, *ejercito, [*venta, *compra], *cantidad),
             Comando::DarRecursos { asentamiento, recurso, cantidad } => {
                 self.plaza_o_rechazo(*asentamiento)?;
                 if *cantidad <= 0 {
@@ -539,15 +430,64 @@ impl Nucleo {
         *sum.entry(Recurso::Oro).or_insert(0) += s.delta_carro_oro;
         *sum.entry(recurso).or_insert(0) += s.delta_carro_recurso;
         sum.retain(|_, n| *n > 0);
+        self.comprado_para_encargos(t, ejercito, plaza_id, &[(recurso, s.delta_carro_recurso)]);
         self.tr.tocar(Clase::Ejercito, ejercito);
         self.tras_servir(t, plaza_id, &antes, ("ejercito", ejercito), (faccion_columna, None), &[Trato { orden, servido: s }]);
         Ok(None)
     }
 
-    pub(super) fn por_recurso(&self, tratos: &[Trato]) -> Mercancia {
+    fn comerciar_a_cambio_en_plaza(&mut self, t: Instante, p: &Peticion, ejercito: u64, [venta, compra]: [u64; 2], cantidad: Mil) -> Result<Option<u64>, Respuesta> {
+        let v = self.estado.version;
+        let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
+        let cr = self.estado.reglas.economia.comercio.clone();
+        let e = self.estado.ejercitos.get(&ejercito).ok_or_else(|| rechazo(rechazos::EJERCITO_DESCONOCIDO, ids::ejercito(ejercito)))?;
+        let (es_lider, pos_columna, faccion_columna) = (self.manda_columna(p, e, true), e.posicion_en(t), e.bandera());
+        let suministro = e.columna.carga.clone();
+        let libro = &self.estado.comercio.libro;
+        let en_pie = |id: u64| {
+            libro.ordenes.iter().position(|o| o.id == id).ok_or_else(|| match libro.buscar(id) {
+                Some(_) => rechazo(rechazos::ORDEN_NO_ACTIVA, format!("{} ya no está activa", ids::orden_de_mercado(id))),
+                None => rechazo(rechazos::ORDEN_DESCONOCIDA, ids::orden_de_mercado(id)),
+            })
+        };
+        let (i, j) = (en_pie(venta)?, en_pie(compra)?);
+        let (plaza_id, recurso, dado) = (libro.ordenes[i].asentamiento as u64, libro.ordenes[i].recurso, libro.ordenes[j].recurso);
+        let plaza = self.plaza_o_rechazo(plaza_id)?;
+        let factor = self.factores_de(plaza).comision_externa;
+        let ctx = ContextoMostrador {
+            ahora: t,
+            es_lider,
+            en_puerta: self.en_la_puerta_de_plaza(plaza, pos_columna),
+            mercado_activo: nivel_mercado(plaza).is_some(),
+            misma_faccion: faccion_columna == plaza.faccion,
+            factor_comision_externa: factor,
+        };
+        let antes = self.ordenes_del_libro();
+        let capacidad = self.capacidad_de_carga(ejercito).unwrap_or(self.capacidad_carro());
+        let carro = Carro { oro: comercio::de(&suministro, Recurso::Oro), oro_ocupa: true, recurso: comercio::de(&suministro, dado), espacio: (capacidad - total(&suministro)).max(0) };
+        let Estado { comercio, asentamientos, ejercitos, .. } = &mut self.estado;
+        let almacen = &mut asentamientos.get_mut(&plaza_id).expect("existe").economia.almacen;
+        let casan = |e| {
+            let (c, m) = rechazo_de_mostrador(e);
+            rechazo(c, m.into())
+        };
+        let Ok([de_venta, de_compra]) = comercio.libro.ordenes.get_disjoint_mut([i, j]) else { return Err(casan(ErrorMostrador::OrdenesNoCasan)) };
+        let (s, p) = comerciar_a_cambio(&cr, de_venta, de_compra, id32(plaza_id), almacen, &carro, cantidad, &ctx).map_err(casan)?;
+        let sum = &mut ejercitos.get_mut(&ejercito).expect("existe").columna.carga;
+        *sum.entry(Recurso::Oro).or_insert(0) += s.delta_carro_oro;
+        *sum.entry(recurso).or_insert(0) += s.delta_carro_recurso;
+        *sum.entry(dado).or_insert(0) += p.delta_carro_recurso;
+        sum.retain(|_, n| *n > 0);
+        self.comprado_para_encargos(t, ejercito, plaza_id, &[(recurso, s.delta_carro_recurso), (dado, p.delta_carro_recurso)]);
+        self.tr.tocar(Clase::Ejercito, ejercito);
+        self.tras_servir(t, plaza_id, &antes, ("ejercito", ejercito), (faccion_columna, None), &[Trato { orden: venta, servido: s }, Trato { orden: compra, servido: p }]);
+        Ok(None)
+    }
+
+    pub(super) fn por_recurso(&self, tratos: &[Trato], tipo: Option<TipoOrden>) -> Mercancia {
         let mut servido = Mercancia::new();
         for tr in tratos {
-            if let Some(o) = self.estado.comercio.libro.buscar(tr.orden) {
+            if let Some(o) = self.estado.comercio.libro.buscar(tr.orden).filter(|o| tipo.is_none_or(|x| o.tipo == x)) {
                 *servido.entry(o.recurso).or_insert(0) += tr.servido.cantidad;
             }
         }
@@ -555,7 +495,7 @@ impl Nucleo {
     }
 
     pub(super) fn tras_servir(&mut self, t: Instante, plaza_id: u64, antes: &std::collections::BTreeSet<u64>, quien: (&'static str, u64), (faccion, desde): (u32, Option<u64>), tratos: &[Trato]) {
-        let servido = self.por_recurso(tratos);
+        let servido = self.por_recurso(tratos, None);
         let cumplidas: Vec<u64> = tratos.iter().filter(|x| x.servido.cumplida).map(|x| x.orden).collect();
         if !cumplidas.is_empty() {
             let cr = self.estado.reglas.economia.comercio.clone();
@@ -570,6 +510,9 @@ impl Nucleo {
         let duena = self.estado.asentamientos.get(&plaza_id).map(|p| p.faccion).filter(|&d| d != faccion);
         let entre_facciones = duena.is_some();
         self.registrar_comercio_de_mercenarios(entre_facciones, &servido);
+        if let Some(duena) = duena {
+            self.trato_entre_facciones(t, [faccion, duena], tratos.iter().map(|x| x.servido.valor).max().unwrap_or(0));
+        }
         for x in tratos {
             let perdido = if x.servido.cumplida { self.devolver_apartado(x.orden) } else { 0 };
             let pr = &self.estado.reglas.economia.politica.prestigio;
@@ -583,6 +526,25 @@ impl Nucleo {
             let s = x.servido;
             let hecho = EventoComercio::ComercioEnPlaza { orden: x.orden, cantidad: s.cantidad, entre_facciones };
             self.emitir_comercio(t, hecho, vec![plaza_id], &[(quien.0, quien.1 as i64), ("valor", s.valor), ("comision", s.comision), ("oroMovido", s.oro_movido), ("perdido", perdido), ("acunado", acunado)]);
+        }
+    }
+
+    fn trato_entre_facciones(&mut self, t: Instante, facciones: [u32; 2], valor: Mil) {
+        if facciones.contains(&crate::estado::SIN_BANDERA) {
+            return;
+        }
+        for f in facciones {
+            self.avance(t, Dueno::Faccion(f), "tratos", 1);
+        }
+        let dia = t.div_euclid(crate::estado::DIA);
+        let pareja = (facciones[0].min(facciones[1]), facciones[0].max(facciones[1]));
+        if valor < self.estado.reglas.economia.comercio.reputacion.valor_minimo_primer_trato || self.estado.comercio.primer_trato.get(&pareja) == Some(&dia) {
+            return;
+        }
+        self.estado.comercio.primer_trato.insert(pareja, dia);
+        for f in facciones {
+            self.aplicar_reputacion(t, f, Suceso::PrimerTratoDelDia);
+            self.dar_experiencia_por(t, f, politica::nivel::Hecho::PrimerTratoDelDia, super::experiencia::motivo::TRATO);
         }
     }
 
@@ -720,31 +682,74 @@ impl Nucleo {
         }
     }
 
-    pub(super) fn abonar_a_trueque(&mut self, t: Instante, acuerdo: u64, lado: Lado, carga: &Mercancia) -> bool {
-        let Some(i) = self.estado.comercio.posicion_acuerdo(acuerdo) else { return false };
-        let (a, b) = (self.estado.comercio.acuerdos[i].a as u64, self.estado.comercio.acuerdos[i].b as u64);
-        let facciones = (self.estado.asentamientos.get(&a).map_or(0, |p| p.faccion), self.estado.asentamientos.get(&b).map_or(0, |p| p.faccion));
-        let cierre = self.estado.comercio.acuerdos[i].abonar(lado, carga, facciones);
-        self.tr.tocar(Clase::Acuerdo, acuerdo);
-        let Some(cierre) = cierre else { return false };
-        self.invalidar_comercio(entidad_trueque(acuerdo));
-        self.registrar_comercio_de_mercenarios(cierre.entre_facciones, &cierre.intercambiado);
-        let ev = EventoComercio::TruequeCumplido { acuerdo, entre_facciones: cierre.entre_facciones, intercambiado: cierre.intercambiado };
-        self.emitir_comercio(t, ev, vec![a, b], &[("trasVencer", cierre.tras_vencer as i64)]);
-        if cierre.entre_facciones {
-            self.avance(t, Dueno::Faccion(facciones.0), "trueques", 1);
-            self.avance(t, Dueno::Faccion(facciones.1), "trueques", 1);
-            for faccion in [facciones.0, facciones.1] {
-                self.dar_prestigio(t, faccion, self.estado.reglas.economia.politica.prestigio.comercio, super::prestigio::motivo::COMERCIO);
-            }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::super::tablon::pruebas::{montar, Esc};
+    use super::*;
+    use crate::{Comando, Peticion};
+    use asentamiento::edificio::{Edificio, Estado as EstadoEdificio};
+    use base::Punto;
+    use comercio::datos::PUNTO;
+    use militar::columna::Politica;
+
+    fn codigo(e: &mut Esc, actor: &str, c: Comando) -> &'static str {
+        static ORDEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let p = Peticion::nueva(actor, &format!("acambio{}", ORDEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed)), c);
+        match e.n.aplicar_en(e.n.ahora(), p).resultado {
+            crate::Resultado::Rechazada { codigo, .. } => codigo,
+            otro => panic!("se esperaba un rechazo: {otro:?}"),
         }
-        for (faccion, suceso) in cierre.reputacion {
-            self.aplicar_reputacion(t, faccion, suceso);
-        }
-        for faccion in cierre.experiencia {
-            self.dar_experiencia_por(t, faccion, politica::nivel::Hecho::TruequeCumplido, super::experiencia::motivo::TRUEQUE);
-        }
-        self.podar_trueques(t);
-        true
+    }
+
+    fn columna(e: &mut Esc, cuenta: &str, lejos: i64) -> (u64, u64) {
+        let p = e.n.estado().asentamientos[&e.plaza].posicion;
+        let t = e.n.ahora();
+        let col = e.n.crear_ejercito(t, cuenta, 2, Punto::new(p.x + lejos, p.y), 500, 100_000).unwrap();
+        (col, e.n.ejercito(col).unwrap().columna.lider)
+    }
+
+    #[test]
+    fn comerciar_a_cambio_pide_lider_puerta_mercado_y_carro_y_emite_los_dos_tratos_con_el_primero_del_dia() {
+        let Some(mut e) = montar() else { return };
+        let plaza = e.plaza;
+        let economia = &mut e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
+        let mercado = economia.siguiente_edificio;
+        economia.siguiente_edificio += 1;
+        economia.edificios.push(Edificio::nuevo(mercado, Tipo::Mercado, EstadoEdificio::Activo));
+        e.ok("admin", Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Madera, cantidad: 500_000 });
+        let orden = |e: &mut Esc, venta, recurso, precio, a_cambio| e.ok("admin", Comando::ColocarOrdenMercado { asentamiento: plaza, venta, recurso, cantidad: 100_000, precio: Some(precio), a_cambio, duracion: None });
+        let venta = orden(&mut e, true, Recurso::Madera, 2 * PUNTO, false);
+        let compra = orden(&mut e, false, Recurso::Cobre, 5 * PUNTO, true);
+        let (col, lider) = columna(&mut e, "beto", 1_000);
+        let trato = |ejercito| Comando::ComerciarACambio { ejercito, venta, compra, cantidad: 100_000 };
+
+        assert_eq!(codigo(&mut e, "beto", trato(col)), rechazos::MOSTRADOR_NADA_QUE_SERVIR, "con el carro vacío no hay qué dar");
+        e.ok("admin", Comando::DarSuministro { ejercito: col, recurso: Recurso::Cobre, cantidad: 40_000 });
+
+        let (otra, segundo) = columna(&mut e, "eli", 1_000);
+        e.n.estado.ejercitos.get_mut(&col).unwrap().columna.politica = Politica::Aceptar;
+        e.ok("eli", Comando::UnirseEnCampo { heroe: segundo, ejercito: col });
+        assert!(e.n.ejercito(otra).is_none() && e.n.ejercito(col).unwrap().columna.lider == lider);
+        assert_eq!(codigo(&mut e, "eli", trato(col)), rechazos::MOSTRADOR_NO_ES_LIDER);
+
+        let (lejos, _) = columna(&mut e, "lejana", 60_000);
+        e.ok("admin", Comando::DarSuministro { ejercito: lejos, recurso: Recurso::Cobre, cantidad: 40_000 });
+        assert_eq!(codigo(&mut e, "lejana", trato(lejos)), rechazos::MOSTRADOR_FUERA_DE_LA_PUERTA);
+
+        let estado_mercado = |e: &mut Esc, estado| e.n.estado.asentamientos.get_mut(&plaza).unwrap().economia.edificios.iter_mut().find(|x| x.id == mercado).unwrap().estado = estado;
+        estado_mercado(&mut e, EstadoEdificio::EnCola);
+        assert_eq!(codigo(&mut e, "beto", trato(col)), rechazos::MERCADO_SIN_MERCADO);
+        estado_mercado(&mut e, EstadoEdificio::Activo);
+
+        let tratos = |e: &Esc| e.n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|x| x.codigo == "mercado.comercio_en_plaza").map(|x| (x.dato("orden").unwrap() as u64, x.dato("cantidad").unwrap())).collect::<Vec<_>>();
+        let carro = |e: &Esc, r| e.n.ejercito(col).unwrap().columna.carga.get(&r).copied().unwrap_or(0);
+        assert_eq!((e.n.reputacion(1), tratos(&e).len()), (0, 0));
+        e.ok("beto", trato(col));
+        let hechos = tratos(&e);
+        assert_eq!(hechos.iter().map(|x| x.0).collect::<Vec<_>>(), [venta, compra]);
+        assert_eq!((carro(&e, Recurso::Madera), carro(&e, Recurso::Cobre)), (hechos[0].1, 40_000 - hechos[1].1));
+        assert_eq!((e.n.reputacion(1), e.n.reputacion(2)), (3 * PUNTO, 3 * PUNTO));
     }
 }

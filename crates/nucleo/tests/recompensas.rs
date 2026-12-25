@@ -10,11 +10,11 @@ use militar::heroe::{Controlador, Residencia};
 use militar::presencia::Ubicacion;
 use nucleo::misiones::Dueno;
 use nucleo::proyeccion::ids;
-use nucleo::recurrentes::{Catalogo, Progreso, Situacion, DIA};
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Dato, EventoNucleo, Nucleo, Peticion, Reglas, Respuesta, Resultado};
 use std::sync::Arc;
 
 const HORA: i64 = 60 * MS_POR_MINUTO;
+const DIA: i64 = 24 * HORA;
 
 macro_rules! con_mundo {
     () => {
@@ -41,33 +41,24 @@ fn misiones() -> String {
     {{"id":"HTOPE","condiciones":{{"salidas":1}},"recompensas":[{{"tipo":"tropa","tropa":"arqueros","cantidad":{tope}}}]}},
     {{"id":"HSIN","condiciones":{{"salidas":1}},"recompensas":[{{"tipo":"xp","cantidad":3}},{{"tipo":"oro","cantidad":4}}]}},
     {{"id":"HCOMPLETA","condiciones":{{"salidas":1}},"recompensas":[{{"tipo":"oro","cantidad":4}},{{"tipo":"recurso","recurso":"madera","cantidad":3}},{{"tipo":"xp","cantidad":2}},{{"tipo":"tropa","tropa":"honderos","cantidad":2}}]}},
-    {{"id":"HOBJ","condiciones":{{"salidas":1}},"recompensas":[{{"tipo":"objeto","objeto":"medalla_heroe_grande","cantidad":2}},{{"tipo":"objeto","objeto":"dagas_cobre","cantidad":1}}]}}
+    {{"id":"HOBJ","condiciones":{{"salidas":1}},"recompensas":[{{"tipo":"objeto","objeto":"medalla_heroe_grande","cantidad":2}},{{"tipo":"objeto","objeto":"dagas_cobre","cantidad":1}}]}},
+    {{"id":"HGRANDE","condiciones":{{"escuadrones":1}},"recompensas":[{{"tipo":"xp","cantidad":2}},{{"tipo":"oro","cantidad":300}},{{"tipo":"recurso","recurso":"madera","cantidad":300}}]}}
   ],
   "asentamiento": [
     {{"id":"AP","condiciones":{{"nivel":2}},"participacion":10,"recompensas":[{{"tipo":"recurso","recurso":"madera","cantidad":3}}]}},
     {{"id":"AQ","condiciones":{{"nivel":2}},"participacion":10,"recompensas":[{{"tipo":"recurso","recurso":"piedra","cantidad":3}}]}}
   ],
   "faccion": [
-    {{"id":"FA","condiciones":{{"capital":1}},"xp":5}}
+    {{"id":"FA","condiciones":{{"capital":1}},"xp":5}},
+    {{"id":"FB","condiciones":{{"capital":1}},"xp":7,"recompensas":[{{"tipo":"oro","cantidad":3}}]}}
   ]
 }}"#
     )
 }
 
-const RECURRENTES: &str = r#"{
-  "asentamiento": [
-    {"id":"I1","duracion":"dia","tipo":"individual","limiteSemanal":1,"condiciones":{"escuadrones":1},"participacion":10,"recompensas":[{"tipo":"xp","cantidad":2},{"tipo":"oro","cantidad":5}],"titulo":"t","texto":"t","explicacion":"e"},
-    {"id":"IT","duracion":"dia","tipo":"individual","limiteSemanal":1,"condiciones":{"escuadrones":1},"participacion":10,"recompensas":[{"tipo":"xp","cantidad":2},{"tipo":"oro","cantidad":300},{"tipo":"recurso","recurso":"madera","cantidad":300}],"titulo":"t","texto":"t","explicacion":"e"}
-  ],
-  "faccion": [
-    {"id":"FO","duracion":"semana","tipo":"grupal","condiciones":{"salidas":1},"xp":7,"recompensas":[{"tipo":"oro","cantidad":3}],"titulo":"t","texto":"t","explicacion":"e"}
-  ]
-}"#;
-
 fn reglas() -> Reglas {
     let mut r = Reglas::default();
     r.economia.misiones = Arc::new(nucleo::misiones::Reglas::desde(&serde_json::from_str(&misiones()).unwrap(), &r.economia.militar).unwrap());
-    r.economia.recurrentes = Arc::new(Catalogo::desde_texto(RECURRENTES, &[], &r.economia.militar).unwrap());
     let b = &mut Arc::make_mut(&mut r.economia.combate).bandidos;
     (b.radio_ataque_caravana, b.anillo_minimo, b.anillo_maximo) = (0, 0, 0);
     Arc::make_mut(&mut r.economia.datos).capacidad_inicial = 100_000_000;
@@ -168,20 +159,9 @@ impl X {
         let x = self.n.misiones_de(d).unwrap();
         x.cumplidas.contains(&i) && !x.reclamadas.contains(&i)
     }
-    fn situacion(&self, d: Dueno, id: &str, h: u64) -> Situacion {
-        let m = self.n.tablon_de(d).unwrap().misiones.iter().find(|m| m.def.id == id).unwrap();
-        match &m.progreso {
-            Progreso::Individual(a) => a[&h].situacion,
-            Progreso::Grupal { situacion, .. } => *situacion,
-        }
-    }
     fn escuadra(&self, h: u64, tropa: Tropa) -> &militar::escuadra::Escuadra {
         self.n.heroe(h).unwrap().heroe.escuadra_de(tropa).expect("tiene la escuadra")
     }
-}
-
-fn aceptar(heroe: u64, dueno: Dueno, mision: &str) -> Comando {
-    Comando::AceptarMision { heroe, dueno, mision: mision.into() }
 }
 
 fn reclamar(heroe: u64, dueno: Dueno, mision: &str) -> Comando {
@@ -207,26 +187,25 @@ fn reclamar_es_todo_o_nada_si_no_caben_juntos_el_oro_y_el_recurso_no_se_da_nada_
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     let a = x.plaza(m, "ana", 0);
-    let pa = Dueno::Asentamiento(a);
     x.con_poblacion(a);
     let h = x.heroe_en("ana", a);
+    let d = Dueno::Heroe(h);
     x.ok("admin", Comando::DarAlmacenPersonal { heroe: h, recurso: Recurso::Piedra, cantidad: 1_600 * UNIDAD });
-    x.ok("ana", aceptar(h, pa, "IT"));
     x.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros });
-    assert_eq!(x.situacion(pa, "IT", h), Situacion::Cumplida);
+    assert!(x.por_reclamar(d, "HGRANDE"));
 
-    let (almacen, xp, participacion) = (x.n.heroe(h).unwrap().almacen_personal.clone(), x.experiencia(1), x.participacion(a, h));
-    assert_eq!(x.rechazo("ana", reclamar(h, pa, "IT")), rechazos::ALMACEN_PERSONAL_LLENO);
+    let (almacen, xp) = (x.n.heroe(h).unwrap().almacen_personal.clone(), x.experiencia(1));
+    assert_eq!(x.rechazo("ana", reclamar(h, d, "HGRANDE")), rechazos::ALMACEN_PERSONAL_LLENO);
     assert_eq!(x.n.heroe(h).unwrap().almacen_personal, almacen, "ni el oro ni la madera");
-    assert_eq!((x.experiencia(1), x.participacion(a, h)), (xp, participacion), "ni la experiencia ni la participación");
-    assert_eq!(x.situacion(pa, "IT", h), Situacion::Cumplida, "sigue por reclamar");
+    assert_eq!(x.experiencia(1), xp, "ni la experiencia");
+    assert!(x.por_reclamar(d, "HGRANDE"), "sigue por reclamar");
     assert!(x.reclamadas().is_empty());
 
     x.ok("ana", Comando::SacarDelAlmacenPersonal { heroe: h, recurso: Recurso::Piedra, cantidad: 500 * UNIDAD });
-    x.ok("ana", reclamar(h, pa, "IT"));
+    x.ok("ana", reclamar(h, d, "HGRANDE"));
     assert_eq!((x.personal(h, Recurso::Oro), x.personal(h, Recurso::Madera)), (300 * UNIDAD, 300 * UNIDAD));
-    assert_eq!((x.experiencia(1) - xp, x.participacion(a, h) - participacion), (2 * UNIDAD, 10));
-    assert_eq!(x.situacion(pa, "IT", h), Situacion::Reclamada);
+    assert_eq!(x.experiencia(1) - xp, 2 * UNIDAD);
+    assert!(!x.por_reclamar(d, "HGRANDE"));
 }
 
 #[test]
@@ -295,7 +274,7 @@ fn la_tropa_sin_residencia_se_rechaza_y_la_mision_sigue_por_reclamar() {
 }
 
 #[test]
-fn la_grupal_de_faccion_con_oro_va_a_la_capital_efectiva_y_sin_plazas_se_rechaza() {
+fn la_de_faccion_con_oro_va_a_la_capital_efectiva_y_sin_plazas_se_rechaza() {
     let m = con_mundo!();
     let mut x = X::nuevo(m);
     x.ok("admin", Comando::FijarNivelFaccion { faccion: 1, nivel: 3 });
@@ -306,15 +285,21 @@ fn la_grupal_de_faccion_con_oro_va_a_la_capital_efectiva_y_sin_plazas_se_rechaza
     x.saliendo("carla", Some(1));
     x.saliendo("dora", Some(sin_plazas));
     let (oro_capital, oro_otra, xp) = (x.en_plaza(capital, Recurso::Oro), x.en_plaza(otra, Recurso::Oro), x.experiencia(1));
-    x.ok("admin", reclamar(0, Dueno::Faccion(1), "FO"));
+    x.ok("admin", reclamar(0, Dueno::Faccion(1), "FB"));
     assert_eq!(x.en_plaza(capital, Recurso::Oro) - oro_capital, 3 * UNIDAD, "el oro va a la capital");
     assert_eq!(x.en_plaza(otra, Recurso::Oro), oro_otra, "y a ninguna otra plaza");
     assert_eq!(x.experiencia(1) - xp, 7 * UNIDAD);
 
-    let xp = x.experiencia_total();
-    assert_eq!(x.rechazo("admin", reclamar(0, Dueno::Faccion(sin_plazas), "FO")), rechazos::MISION_SIN_CAPITAL);
-    assert_eq!(x.experiencia_total(), xp, "ni la experiencia: sigue por reclamar");
     assert_eq!(x.reclamadas().len(), 1);
+    let i = x.n.estado().reglas.economia.misiones.buscar(Dueno::Faccion(sin_plazas).clase(), "FB").unwrap();
+    let (n, _dir) = mc::retocado(m, &x.n, |s| {
+        s.misiones.duenos.entry(Dueno::Faccion(sin_plazas)).or_default().cumplidas.insert(i);
+    });
+    x.n = n;
+    let xp = x.experiencia_total();
+    assert_eq!(x.rechazo("admin", reclamar(0, Dueno::Faccion(sin_plazas), "FB")), rechazos::MISION_SIN_CAPITAL);
+    assert_eq!(x.experiencia_total(), xp, "ni la experiencia: sigue por reclamar");
+    assert!(x.por_reclamar(Dueno::Faccion(sin_plazas), "FB"));
 }
 
 #[test]
@@ -328,24 +313,6 @@ fn un_heroe_sin_faccion_cobra_el_oro_de_su_cadena_y_no_suma_experiencia() {
     assert_eq!(x.personal(h, Recurso::Oro) - oro, 4 * UNIDAD, "cobra el oro");
     assert_eq!(x.experiencia_total(), xp, "y no hay Facción a la que sumar la xp");
     assert_eq!(lo_dado(&x.reclamadas()[0]), (vec![("oro", 4 * UNIDAD)], vec![]), "el hecho no cuenta la xp que no se dio");
-}
-
-#[test]
-fn la_xp_de_una_recurrente_individual_de_plaza_va_a_la_faccion_del_heroe_y_no_a_la_de_la_plaza() {
-    let m = con_mundo!();
-    let mut x = X::nuevo(m);
-    let a = x.plaza(m, "ana", 0);
-    let pa = Dueno::Asentamiento(a);
-    x.con_poblacion(a);
-    let h = x.heroe_en("ana", a);
-    x.ok("ana", aceptar(h, pa, "I1"));
-    x.ok("ana", Comando::ReclutarTropa { asentamiento: a, heroe: h, tropa: Tropa::MiliciaLanceros });
-    let otra = 2;
-    x.ok("admin", Comando::FijarNivelFaccion { faccion: otra, nivel: 2 });
-    x.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(otra) });
-    let (propia, de_la_plaza) = (x.experiencia(otra), x.experiencia(1));
-    x.ok("ana", reclamar(h, pa, "I1"));
-    assert_eq!((x.experiencia(otra) - propia, x.experiencia(1) - de_la_plaza), (2 * UNIDAD, 0));
 }
 
 #[test]

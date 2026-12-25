@@ -1,4 +1,7 @@
 use super::{audiencia, batalla, ids, mercenarios, plan, punto, ritmo, sin_signo};
+use crate::comando::ObjetivoAtaque;
+use crate::estado_encargos::{Aceptacion, DuenoEncargo, EncargoDeTablon, FilaDeCerco, ObjetivoEncargo, ABASTECER, ASALTO, CARGOS_DE_ENCARGO, CORTAR, ESCOLTAR, MATERIALES, SALIDA};
+use crate::proyeccion::vista::id_de_sitio;
 use crate::estado::{Clase, Ejercito};
 use crate::estado_cercos::Cerco;
 use crate::estado_militar::{HeroeNucleo, PlazaRecordada};
@@ -15,7 +18,6 @@ use combate::ciclo::{Batalla, EstadoBatalla};
 use comercio::caravana::{Animal, Caravana, Carro, EstadoCaravana, TipoCaravana, TipoCarro};
 use comercio::encargo::{Encargo, Fase, Modo, Parada, Punta};
 use comercio::orden_mercado::{EstadoOrden, OrdenMercado, TipoOrden};
-use comercio::trueque::{AcuerdoTrueque, EstadoTrueque, Linea};
 use contrato::v1 as pb;
 use militar::convocatoria::{Convocatoria, Lugar, Seleccion};
 use militar::escuadra::{Contenedor, Escuadra};
@@ -165,6 +167,8 @@ pub(super) fn ubicacion(u: Ubicacion) -> pb::UbicacionHeroe {
 
 pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     let e = n.estado();
+    let sin_tutorial = crate::misiones::DeDueno::default();
+    let tutorial = n.misiones_de(crate::misiones::Dueno::Heroe(h.heroe.id)).unwrap_or(&sin_tutorial);
     let r = &e.reglas.economia.militar;
     let loadouts = h
         .heroe
@@ -184,7 +188,12 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
     };
     let residencia = h.heroe.residencia.map(residencia_id);
     let con_algo = |c: &Carga| (!c.is_empty()).then(|| carga(c));
+    let sacado = n.estado().encargos.sacado.iter().filter(|(k, v)| k.0 == h.heroe.id && v.1 > n.ahora());
     pb::Heroe {
+        medallas_de_encargos_hoy: n.dia_de_heroe(h.heroe.id, n.ahora()).medallas,
+        encargos_con_participacion_hoy: n.dia_de_heroe(h.heroe.id, n.ahora()).con_participacion,
+        semana: Some(semana(n, h.heroe.id)),
+        sacado_de_ciudades: sacado.map(|(&(_, ciudad, r), &(cantidad, hasta_ms))| pb::SacadoDeCiudad { ciudad_id: ids::asentamiento(ciudad), recurso: r.nombre().to_owned(), cantidad, hasta_ms }).collect(),
         id: ids::heroe(h.heroe.id),
         version: n.version_de(Clase::Heroe, h.heroe.id),
         jugador_id: (!h.sintetico && !h.del_motor()).then(|| h.cuenta.clone()),
@@ -212,6 +221,9 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         herido_hasta_ms: h.heroe.herido_hasta,
         volver_a_base_desde_ms: h.volver_a_base_en.map(|u| u + n.estado().reglas.economia.militar.movimiento.volver_a_base),
         desconecta_en_ms: h.heroe.presencia.desconecta_en,
+        medalla_experiencia_pct: h.medalla.map(|m| u32::try_from(m.pct).unwrap_or(0)),
+        medalla_queda_ms: h.medalla.and_then(|m| m.desde.is_none().then_some(m.queda)),
+        medalla_vence_en_ms: h.medalla.and_then(|m| Some(m.desde? + m.queda)),
         mudanza_al_fundar: n.estado().fundacion.pendientes.iter().find_map(|(&ej, p)| {
             let respuesta = *p.preguntas.get(&h.heroe.id)?;
             Some(pb::MudanzaAlFundar { ejercito_id: ids::ejercito(ej), punto: Some(punto(n.ejercito(ej)?.posicion_en(n.ahora()))), vence_en_ms: p.vence, ya_contestado: respuesta })
@@ -228,6 +240,11 @@ pub fn heroe(n: &Nucleo, h: &HeroeNucleo) -> pb::Heroe {
         residencia_id: residencia,
         faccion_id: h.faccion.map(ids::faccion),
         solicitudes_faccion_ids: e.politica.facciones.iter().filter(|f| f.solicitudes.contains(&h.heroe.id)).map(|f| ids::faccion(f.id)).collect(),
+        rama: tutorial.rama.map(|x| x.nombre().to_owned()),
+        rama_fija: tutorial.rama_fija,
+        capitulos_saltados: tutorial.saltados.iter().map(|&x| u32::from(x)).collect(),
+        capitulo: tutorial.capitulo_actual(&e.misiones.catalogo).map(u32::from),
+        faccion_libre_en_ms: e.politica.facciones.libre_en(&e.reglas.economia.politica, h.heroe.id, e.ahora),
         plazas_recordadas: h.plazas_recordadas.iter().map(|(&plaza, x)| (ids::asentamiento(u64::from(plaza)), interior_recordado(u64::from(plaza), x))).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Heroe(h.heroe.id)),
         llamadas_caravana: llamadas_de_caravana(n, h.heroe.id),
@@ -296,6 +313,7 @@ fn recompensa_mision(e: &Elemento) -> pb::RecompensaMision {
     let cantidad = match *e {
         Elemento::Recurso(_, n) | Elemento::Oro(n) | Elemento::Experiencia(n) | Elemento::Tropa(_, n) => n,
         Elemento::Objeto(_, n) => i64::from(n),
+        Elemento::Monedas(n) => i64::try_from(n).unwrap_or(i64::MAX),
     };
     pb::RecompensaMision { tipo: tipo.into(), clave: clave.into(), cantidad }
 }
@@ -341,76 +359,72 @@ pub fn misiones(n: &Nucleo, d: crate::misiones::Dueno) -> Vec<pb::Mision> {
         .collect()
 }
 
-fn definicion_recurrente(m: &crate::recurrentes::Recurrente) -> pb::DefinicionMisionRecurrente {
-    use crate::recurrentes::{Duracion, Tipo};
-    let (tipo, limite_semanal) = match m.tipo {
-        Tipo::Individual { limite_semanal } => (pb::TipoMision::MisionIndividual, limite_semanal),
-        Tipo::Grupal => (pb::TipoMision::MisionGrupal, 0),
+fn objetivo_de_encargo(o: ObjetivoEncargo) -> pb::ObjetivoDeEncargo {
+    let (tipo, objetivo_id, recurso, origen) = match o {
+        ObjetivoEncargo::Porte { recurso, destino, origen } => ("porte", ids::asentamiento(destino), Some(recurso), origen),
+        ObjetivoEncargo::Material { recurso, sitio } => ("material", id_de_sitio(sitio), Some(recurso), None),
+        ObjetivoEncargo::Escolta { caravana } => ("escolta", ids::caravana(caravana), None, None),
+        ObjetivoEncargo::Limpieza { campamento } => ("limpieza", ids::bandidos(campamento), None, None),
+        ObjetivoEncargo::Guarnicion { sitio } => ("guarnicion", id_de_sitio(sitio), None, None),
+        ObjetivoEncargo::Salida => ("salida", String::new(), None, None),
+        ObjetivoEncargo::Asalto => ("asalto", String::new(), None, None),
+        ObjetivoEncargo::Ataque { objetivo } => {
+            let id = match objetivo {
+                ObjetivoAtaque::Ejercito(x) => ids::ejercito(x),
+                ObjetivoAtaque::Caravana(x) => ids::caravana(x),
+                ObjetivoAtaque::Campamento(x) => ids::bandidos(x),
+                ObjetivoAtaque::Asentamiento(x) => ids::asentamiento(x),
+                ObjetivoAtaque::Pueblo(x) => ids::pueblo(x),
+                ObjetivoAtaque::Avanzada(x) => ids::avanzada(x),
+                ObjetivoAtaque::Cerco(x) => ids::cerco(x),
+            };
+            ("ataque", id, None, None)
+        }
     };
-    let (participacion, experiencia) = fija(&m.recompensa);
-    pb::DefinicionMisionRecurrente {
-        id: m.id.clone(),
-        duracion: (if m.duracion == Duracion::Dia { pb::DuracionMision::MisionDiaria } else { pb::DuracionMision::MisionSemanal }) as i32,
-        tipo: tipo as i32,
-        limite_semanal,
-        cargo: m.cargo.clone(),
-        condiciones: m.condiciones.iter().map(|(c, u)| pb::CondicionMision { contador: c.clone(), avance: 0, umbral: *u }).collect(),
-        participacion,
-        experiencia,
-        recompensas: m.recompensa.lista.iter().map(recompensa_mision).collect(),
-        titulo: m.titulo.clone(),
-        texto: m.texto.clone(),
-        explicacion: m.explicacion.clone(),
+    pb::ObjetivoDeEncargo { tipo: tipo.to_owned(), objetivo_id, recurso: recurso.map(|r| r.nombre().to_owned()), origen_id: origen.map(ids::asentamiento) }
+}
+
+fn encargo_de_tablon(id: u64, e: &EncargoDeTablon) -> pb::EncargoDeTablon {
+    let aceptacion = |(&h, a): (&u64, &Aceptacion)| pb::AceptacionDeEncargo { heroe_id: ids::heroe(h), avance: a.avance, cumplida: a.cumplida, cobrada: a.cobrada, sacado: a.sacado, desde_ms: a.desde };
+    let p = e.paga;
+    pb::EncargoDeTablon {
+        id: ids::encargo(id),
+        objetivo: Some(objetivo_de_encargo(e.objetivo)),
+        cantidad: e.cantidad,
+        puestos: e.puestos,
+        hasta_ms: e.hasta,
+        paga: Some(pb::PagaDeEncargo { monedas: p.monedas, medallas_heroe: p.medallas_heroe, medallas_unidad: p.medallas_unidad, planos_2: p.planos_2, planos_3: p.planos_3 }),
+        texto: e.texto.clone(),
+        autor_id: (e.autor != 0).then(|| ids::heroe(e.autor)),
+        cargo: (e.autor != 0).then(|| CARGOS_DE_ENCARGO[usize::from(e.cargo)].to_owned()),
+        cerrado: e.cerrado,
+        aceptaciones: e.aceptaciones.iter().map(aceptacion).collect(),
     }
 }
 
-pub(crate) fn tablon(n: &Nucleo, d: crate::misiones::Dueno) -> Option<pb::Tablon> {
-    use crate::recurrentes::{Ambito, EstadoRecurrentes, Progreso, Situacion};
-    let t = n.tablon_de(d)?;
-    let r = n.recurrentes();
-    let estado = |s: Situacion| {
-        (match s {
-            Situacion::Aceptada => pb::EstadoMisionRecurrente::RecurrenteEnCurso,
-            Situacion::Cumplida => pb::EstadoMisionRecurrente::RecurrenteCumplida,
-            Situacion::Reclamada => pb::EstadoMisionRecurrente::RecurrenteReclamada,
-            Situacion::Caducada => pb::EstadoMisionRecurrente::RecurrenteCaducada,
-        }) as i32
+fn semana(n: &Nucleo, heroe: u64) -> pb::SemanaDeHeroe {
+    let a = &n.estado().actividad;
+    let [encargos, batallas, guarnicion, sin_heroe] = a.origenes.get(&heroe).copied().unwrap_or_default();
+    let dia = n.ahora().div_euclid(crate::estado::DIA);
+    let sin_heroe_hoy = a.sin_heroe.get(&heroe).filter(|x| x.0 == dia).map_or(0, |x| x.1);
+    pb::SemanaDeHeroe { encargos, batallas, guarnicion, sin_heroe, sin_heroe_hoy, guarnicion_al_dia: n.guarnicion_al_dia(heroe) }
+}
+
+pub(crate) fn tablon(n: &Nucleo, d: DuenoEncargo) -> pb::TablonDeEncargos {
+    let encargos = n.estado().encargos.encargos.iter().filter(|(_, e)| e.dueno == d).map(|(&id, e)| encargo_de_tablon(id, e)).collect();
+    let mut t = pb::TablonDeEncargos { encargos, abiertos_maximo: u32::try_from(n.tope_de_abiertos(d)).unwrap_or(u32::MAX), ..Default::default() };
+    let pagadora = match d {
+        DuenoEncargo::Ciudad(x) => Some(x),
+        DuenoEncargo::Faccion(f) => n.capital_de(f),
+        DuenoEncargo::Cerco(_) => None,
     };
-    let avance = |def: &crate::recurrentes::Recurrente, lleva: &std::collections::BTreeMap<String, u64>| {
-        def.condiciones.iter().map(|(c, u)| pb::CondicionMision { contador: c.clone(), avance: lleva.get(c).copied().unwrap_or(0).min(*u), umbral: *u }).collect::<Vec<_>>()
-    };
-    let misiones = t
-        .misiones
-        .iter()
-        .map(|m| {
-            let mut x = pb::MisionRecurrente { definicion: Some(definicion_recurrente(&m.def)), desde_ms: m.desde, hasta_ms: m.hasta, ..Default::default() };
-            match &m.progreso {
-                Progreso::Individual(a) => {
-                    x.aceptaciones = a.iter().map(|(&h, ac)| pb::AceptacionMision { heroe_id: ids::heroe(h), estado: estado(ac.situacion), condiciones: avance(&m.def, &ac.contadores) }).collect();
-                    x.aceptadas_semana = t.aceptadas_semana.get(&m.def.id).copied().unwrap_or(0);
-                }
-                Progreso::Grupal { contadores, aportes, situacion } => {
-                    x.estado = estado(*situacion);
-                    x.condiciones = avance(&m.def, contadores);
-                    x.aportes = aportes.iter().map(|(&h, &v)| (ids::heroe(h), v)).collect();
-                }
-            }
-            x
-        })
-        .collect();
-    let ahora = n.estado().ahora;
-    let ambito = Ambito::de(d)?;
-    Some(pb::Tablon {
-        misiones,
-        diarias_ids: t.diarias.clone(),
-        semanales_ids: t.semanales.clone(),
-        con_eleccion: t.elegidas_diarias.is_some() || t.elegidas_semanales.is_some(),
-        elegidas_diarias_ids: t.elegidas_diarias.clone().unwrap_or_default(),
-        elegidas_semanales_ids: t.elegidas_semanales.clone().unwrap_or_default(),
-        renovacion_diaria_ms: EstadoRecurrentes::siguiente_dia(ahora),
-        renovacion_semanal_ms: r.siguiente_semana(ahora),
-        catalogo: r.catalogo.misiones.iter().filter(|m| m.ambito == ambito).map(|m| definicion_recurrente(m)).collect(),
-    })
+    t.fondo = pagadora.map_or(0, |p| n.fondo_publicado(p));
+    if let DuenoEncargo::Ciudad(plaza) = d {
+        let [medallas_heroe, medallas_unidad, planos_2, planos_3] = n.cupo_restante(plaza, n.ahora());
+        t.cupo = Some(pb::CupoDeEncargos { medallas_heroe, medallas_unidad, planos_2, planos_3 });
+        t.borradores = n.borradores(plaza).into_iter().map(|(o, cantidad, puestos)| pb::BorradorDeEncargo { objetivo: Some(objetivo_de_encargo(o)), cantidad, puestos }).collect();
+    }
+    t
 }
 
 fn interior_recordado(plaza: u64, x: &PlazaRecordada) -> pb::InteriorRecordado {
@@ -507,11 +521,12 @@ pub fn informe_de_inspeccion(n: &Nucleo, heroe: u64, i: &Informe) -> pb::Informe
                 .collect(),
         }),
         Contenido::Caravana { escoltada, recursos } => C::Caravana(pb::InspeccionCaravana { escoltada: *escoltada, recursos: recursos.iter().map(|r| r.nombre().to_owned()).collect() }),
-        Contenido::Plaza { faccion, heroes, guarnicion, recintos } => C::Plaza(pb::InspeccionPlaza {
+        Contenido::Plaza { faccion, heroes, guarnicion, recintos, decisiones } => C::Plaza(pb::InspeccionPlaza {
             faccion_id: ids::faccion(*faccion),
             heroes_ids: heroes.iter().map(|&h| ids::heroe(h)).collect(),
             guarnicion: avistadas(guarnicion),
             recintos: recintos.iter().map(|r| pb::RecintoInforme { nivel: u32::from(r.nivel), celdas: celdas(&r.celdas), avance: r.avance }).collect(),
+            decisiones: super::interior::decisiones_de_ciudad(&n.estado().reglas.economia.datos, decisiones.iter()),
         }),
     };
     pb::InformeInspeccion {
@@ -631,8 +646,6 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
         contenido: Some(carga(&c.contenido)),
         posicion: Some(punto(n.posicion_de_caravana(c.id, t).unwrap_or(c.posicion))),
         plan: c.plan.as_ref().filter(|p| !p.vertices.is_empty() && c.estado != EstadoCaravana::Adjunta).map(plan),
-        origen_acuerdo_id: c.origen_acuerdo.map(|(a, _)| ids::acuerdo(a)),
-        lado_acuerdo: c.origen_acuerdo.map(|(_, l)| if l == comercio::Lado::A { "A" } else { "B" }.to_owned()),
         estado: estado as i32,
         carros: c
             .carros
@@ -664,7 +677,6 @@ pub fn caravana(n: &Nucleo, c: &Caravana) -> pb::Caravana {
             .collect(),
         capacidad: Some(n.capacidad_de_caravana(c)),
         protegida_hasta_ms: c.protegida_hasta,
-        reservada_manual: c.reservada_manual,
         en_creacion: c.en_creacion,
         prepara_hasta_ms: c.prepara_hasta,
         pueblo_id: pueblo,
@@ -842,7 +854,9 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         capital_designada_en_ms: x.capital_designada_en,
         experiencia: x.experiencia,
         ciudadanos_ids: heroes(&x.ciudadanos),
-        solicitudes_ids: heroes(&x.solicitudes),
+        // shortcut: nivel y clase son los de la última vez que cambió la Facción, tocarla al subir de nivel o cambiar de arma si el cliente lo pide.
+        solicitudes: x.solicitudes.iter().filter_map(|&h| n.heroe(h)).map(|h| pb::SolicitanteDeIngreso { heroe_id: ids::heroe(h.heroe.id), nivel: h.heroe.nivel, clase: h.heroe.clase(&e.reglas.economia.militar).to_owned() }).collect(),
+        tratos_de_hoy: tratos_de_hoy(n, f),
         derrotada_por: x.derrota.map(|d| match d {
             politica::faccion::Derrota::Por(g) => ids::faccion(g),
             politica::faccion::Derrota::Colapso => String::new(),
@@ -853,8 +867,12 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         informes_region: informes_de_region(n, f),
         acuerdos_comerciales: e.politica.relaciones.acuerdos_de(f).map(|(con, desde)| pb::AcuerdoComercial { faccion_id: ids::faccion(con), desde_ms: desde }).collect(),
         misiones: misiones(n, crate::misiones::Dueno::Faccion(f)),
-        miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()), clase: m.clase }).collect(),
-        tablon: tablon(n, crate::misiones::Dueno::Faccion(f)),
+        miembros: n.miembros_de(f).into_iter().map(|m| pb::MiembroFaccion { heroe_id: ids::heroe(m.heroe), residencia_id: m.residencia.map(residencia_id), cargos: m.cargos, participacion: m.participacion, marca: x.marcas.get(&m.heroe).map(|&marca| mercenarios::marca(marca).to_owned()), rango: x.rango(m.heroe).map(|r| r.nombre().to_owned()), clase: m.clase }).collect(),
+        encargos: Some(tablon(n, DuenoEncargo::Faccion(f))),
+        puerta: x.admision.nombre().to_owned(),
+        busca: x.busca.clone(),
+        abandono_en_ms: n.abandono_cae_en(f),
+        relevo_rey_en_ms: x.rey.and_then(|r| n.heroe(r)?.heroe.presencia.fuera_desde).map(|u| u + e.reglas.economia.politica.relevo_rey),
         es_bot: n.es_faccion_de_bots(f),
         cap_fundacion: Some(pb::CapFundacion { cap: cupos.cap, plazas: cupos.plazas, caravanas: cupos.caravanas }),
         cupos_de_nivel: cupos.niveles.into_iter().map(|(nivel, cupo, ocupadas)| pb::CupoDeNivel { nivel, cupo, ocupadas }).collect(),
@@ -866,6 +884,13 @@ pub fn faccion(n: &Nucleo, f: u32) -> pb::Faccion {
         }),
         ..base
     }
+}
+
+fn tratos_de_hoy(n: &Nucleo, f: u32) -> Vec<pb::TratoDeHoy> {
+    let hoy = n.ahora().div_euclid(crate::estado::DIA);
+    let hasta_ms = (hoy + 1) * crate::estado::DIA;
+    let tratos = n.estado().comercio.primer_trato.iter().filter(|&(&(a, b), &dia)| dia == hoy && (a == f || b == f));
+    tratos.map(|(&(a, b), _)| pb::TratoDeHoy { faccion_id: ids::faccion(if a == f { b } else { a }), hasta_ms }).collect()
 }
 
 fn horas_de_asalto(n: &Nucleo, f: u32) -> (u32, Option<u32>, Option<i64>) {
@@ -898,6 +923,23 @@ pub(super) fn sigilo(s: &politica::sigilo::Sigilo) -> pb::Sigilo {
     }
 }
 
+pub fn facciones_que_buscan(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
+    const DIA: i64 = 24 * 60 * base::MS_POR_MINUTO;
+    let e = n.estado();
+    let mut v: Vec<pb::FaccionDelDirectorio> = directorio_facciones(n)
+        .into_iter()
+        .zip(e.politica.facciones.iter())
+        .filter(|(_, f)| n.admite_gente(f.id))
+        .map(|(d, f)| {
+            let cuentas: std::collections::BTreeSet<&str> = f.sin_marca().filter(|&h| n.conectado_en(h, DIA) && !n.es_bot(h)).filter_map(|h| n.heroe(h)).map(|h| h.cuenta.as_str()).collect();
+            let ciudad = n.capital_de(f.id).and_then(|c| e.asentamientos.get(&c)).map(|a| punto(a.posicion));
+            pb::FaccionDelDirectorio { conectados_hoy: u32::try_from(cuentas.len()).unwrap_or(u32::MAX), ciudad, ..d }
+        })
+        .collect();
+    v.sort_by_key(|d| (d.conectados_hoy == 0, d.conectados_hoy > 0 && d.ciudad.is_none(), d.ciudadanos));
+    v
+}
+
 pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
     n.estado()
         .politica
@@ -916,12 +958,16 @@ pub fn directorio_facciones(n: &Nucleo) -> Vec<pb::FaccionDelDirectorio> {
             hora_de_asalto,
             hora_de_asalto_nueva,
             hora_nueva_en_ms,
+            puerta: x.admision.nombre().to_owned(),
+            busca: x.busca.clone(),
+            conectados_hoy: 0,
+            ciudad: None,
         })
         .collect()
 }
 
 pub fn faccion_publica(n: &Nucleo, f: u32) -> pb::Faccion {
-    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], tablon: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], ..faccion(n, f) }
+    pb::Faccion { experiencia: 0, capital_designada_en_ms: None, capital_id: None, misiones: vec![], miembros: vec![], encargos: None, cap_fundacion: None, cupos_de_nivel: vec![], capacidad: None, informes_region: vec![], solicitudes: vec![], tratos_de_hoy: vec![], abandono_en_ms: None, relevo_rey_en_ms: None, ..faccion(n, f) }
 }
 
 pub fn tecnologias(n: &Nucleo, f: u32) -> pb::TecnologiasFaccion {
@@ -984,7 +1030,7 @@ pub fn estado_tecnologia(n: &Nucleo, quien: Espectador) -> pb::EstadoTecnologia 
         logros_cumplidos,
         era_minimo_hasta_ms: t.fin_del_plazo(r).map(|_| t.era_desde + r.eras[t.era as usize].minimo),
         era_plazo_hasta_ms: t.fin_del_plazo(r),
-        plazas: t.plazas,
+        ciudades_activas: t.ciudades.iter().map(|c| c.unwrap_or(0)).collect(),
         logros_pendientes: t.umbrales_pendientes(r).map(|(c, umbral)| pb::LogroPendiente { contador: c.nombre().to_owned(), umbral: umbral as i64 }).collect(),
     }
 }
@@ -1107,6 +1153,7 @@ pub fn pueblo(n: &Nucleo, madre: u64, p: &Pueblo) -> pb::Pueblo {
         guarnicion_escuadron_id: guarnicion.map(|g| ids::escuadra(g.escuadra.id)),
         guarnicion_repone_en_ms: guarnicion.and_then(|g| g.repone_en),
         batalla_id: batalla_sobre(n, Ubicacion::Pueblo(p.id)),
+        sin_sujetar_hasta_ms: p.saqueado_hasta,
         version_interior: n.version_interior(madre).unwrap_or(0),
         nivel_aldea: Some(p.nivel),
         fertilidad: match p.sitio {
@@ -1199,7 +1246,7 @@ pub fn avanzada(n: &Nucleo, madre: Option<u64>, v: &Avanzada) -> pb::Avanzada {
         etapa: v.etapa.indice() as u32 + 1,
         posicion: Some(punto(v.posicion)),
         estado: if v.en_ruinas() { pb::EstadoAvanzada::AvanzadaEnRuinas } else { pb::EstadoAvanzada::AvanzadaActiva } as i32,
-        radio_vision: e.reglas.economia.militar.vision.avanzada,
+        radio_vision: e.reglas.economia.militar.vision.avanzada[v.etapa.indice()],
         guarnicion_serie_ids: g.into_iter().flat_map(|g| &g.escuadras).map(|s| ids::escuadra(s.id)).collect(),
         tropa_elegida_escalon2: elegida(2),
         invulnerable_hasta_ms: match v.estado {
@@ -1249,7 +1296,30 @@ pub(super) fn del_cerco(n: &Nucleo, quien: Espectador, c: &Cerco) -> bool {
     }
 }
 
-pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool) -> pb::Cerco {
+pub(crate) fn del_defensor(n: &Nucleo, quien: Espectador, c: &Cerco) -> bool {
+    quien == Espectador::Admin || de_su_faccion(n, quien, c.defensor)
+}
+
+fn clasificacion(n: &Nucleo, cerco: u64, defensor: bool) -> Vec<pb::PuestoDeCerco> {
+    let hoy = n.ahora().div_euclid(crate::estado::DIA);
+    let puesto = |(h, f): (u64, FilaDeCerco)| pb::PuestoDeCerco {
+        heroe_id: ids::heroe(h),
+        puntos: f.puntos,
+        abastecer: f.veces[ABASTECER],
+        materiales: f.veces[MATERIALES],
+        escoltas: f.veces[ESCOLTAR],
+        convoyes: f.veces[CORTAR],
+        salidas: f.veces[SALIDA],
+        asaltos: f.veces[ASALTO],
+        resto_trigo: f.resto[0],
+        resto_materiales: f.resto[1],
+        escoltado_hoy: f.escoltado == Some(hoy),
+        rivales_hoy: if f.dia == hoy { u32::try_from(f.rivales.len()).unwrap_or(u32::MAX) } else { 0 },
+    };
+    n.clasificacion_de_cerco(cerco, defensor).into_iter().map(puesto).collect()
+}
+
+pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool, defiende: bool) -> pb::Cerco {
     let t = n.ahora();
     let publico = pb::Cerco {
         id: ids::cerco(c.id),
@@ -1270,12 +1340,22 @@ pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool) -> pb::Cerco {
         eleccion_hasta_ms: c.eleccion.as_ref().map(|x| x.hasta),
         sin_salidas_hasta_ms: c.ultima_salida_ganada.map(|x| x + n.estado().reglas.economia.combate.cerco.salida_cada),
         batalla_id: c.batalla.map(|b| n.uuid_de_batalla(b)),
+        reconquista: c.reconquista,
         ..Default::default()
+    };
+    let publico = if defiende {
+        let faltan = n.materiales_que_faltan_en_la_ciudad(c.plaza);
+        pb::Cerco { clasificacion_defensora: clasificacion(n, c.id, true), faltan_en_la_ciudad: Some(cantidades(faltan)), ..publico }
+    } else {
+        publico
     };
     if !suyo {
         return publico;
     }
     pb::Cerco {
+        clasificacion: clasificacion(n, c.id, false),
+        encargos: Some(tablon(n, DuenoEncargo::Cerco(c.id))),
+        faltan_en_el_campamento: Some(cantidades(n.materiales_que_faltan_en_el_campamento(c))),
         almacen: Some(cantidades(c.almacen.iter().map(|(&r, &x)| (r, x)))),
         consumo_por_minuto: n.consumo_de_cerco(c),
         sin_viveres_desde_ms: c.sin_viveres_desde,
@@ -1283,7 +1363,7 @@ pub fn cerco(n: &Nucleo, c: &Cerco, suyo: bool) -> pb::Cerco {
         ampliaciones_de_almacen: u32::from(c.ampliaciones),
         opciones_de_fin: n.opciones_de_fin(c).map(|o| pb::OpcionesDeFin {
             oro: o.oro,
-            saqueo: Some(cantidades(o.saqueo)),
+            nivel_al_arrasar: o.nivel_al_arrasar,
             sin_vasallaje: o.sin_vasallaje.map(Into::into),
             tributo_maximo_por_minuto: Some(cantidades(o.tributo_maximo)),
         }),
@@ -1317,33 +1397,6 @@ pub(super) fn origen_de_campamento(origen: crate::estado_combate::OrigenBandidos
     }
 }
 
-fn lineas(ls: &[Linea]) -> Vec<pb::LineaTrueque> {
-    ls.iter().map(|l| pb::LineaTrueque { recurso: l.recurso.nombre().into(), cantidad_total: l.cantidad_total, cantidad_entregada: l.cantidad_entregada }).collect()
-}
-
-pub fn trueque(n: &Nucleo, a: &AcuerdoTrueque) -> pb::AcuerdoTrueque {
-    let estado = match a.estado {
-        EstadoTrueque::Propuesto => pb::EstadoTrueque::TruequePropuesto,
-        EstadoTrueque::Activo => pb::EstadoTrueque::TruequeActivo,
-        EstadoTrueque::Rechazado => pb::EstadoTrueque::TruequeRechazado,
-        EstadoTrueque::Retirado => pb::EstadoTrueque::TruequeRetirado,
-        EstadoTrueque::Cumplido => pb::EstadoTrueque::TruequeCumplido,
-        EstadoTrueque::Expirado => pb::EstadoTrueque::TruequeExpirado,
-    };
-    pb::AcuerdoTrueque {
-        id: ids::acuerdo(a.id),
-        version: n.version_de(Clase::Acuerdo, a.id),
-        asentamiento_a_id: ids::asentamiento(u64::from(a.a)),
-        asentamiento_b_id: ids::asentamiento(u64::from(a.b)),
-        lineas_a: lineas(&a.lineas_a),
-        lineas_b: lineas(&a.lineas_b),
-        creado_en_ms: a.creado_en,
-        expira_en_ms: a.expira_en,
-        estado: estado as i32,
-        propuesto_por_heroe_id: a.propuesto_por.map(ids::heroe).unwrap_or_default(),
-    }
-}
-
 pub fn orden_de_mercado(n: &Nucleo, o: &OrdenMercado) -> pb::OrdenMercado {
     let estado = match o.estado {
         EstadoOrden::Activa => pb::EstadoOrden::OrdenActiva,
@@ -1366,6 +1419,7 @@ pub fn orden_de_mercado(n: &Nucleo, o: &OrdenMercado) -> pb::OrdenMercado {
         creado_en_ms: o.creado_en,
         expira_en_ms: o.expira_en,
         estado: estado as i32,
+        a_cambio: o.a_cambio,
     }
 }
 
@@ -1390,7 +1444,7 @@ pub(crate) fn de_su_faccion(n: &Nucleo, quien: Espectador, f: u32) -> bool {
     !marcado && n.heroe(h).is_some_and(|x| x.faccion == Some(f))
 }
 
-pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 48] = [
+pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 51] = [
     "version_interior",
     "racha_mantenimiento_sano",
     "poblacion",
@@ -1404,7 +1458,7 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 48] = [
     "guarnicion",
     "cupo_guarnicion",
     "auto_construccion_pausada",
-    "politicas_activas",
+    "decisiones", "decisiones_elegibles", "via_rapida",
     "ultima_caravana_creada_en_ms",
     "insolvencia_ascenso",
     "consumo_pausado",
@@ -1432,6 +1486,7 @@ pub const CAMPOS_DE_PLAZA_PROPIA: [&str; 48] = [
     "espacio_comercio_total",
     "espacio_comercio_oro_usado",
     "tomada",
+    "relevos",
     "retomada_hasta_ms",
     "empuje_hasta_ms",
     "levantamiento",
@@ -1468,7 +1523,10 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         guarnicion: i.guarnicion,
         cupo_guarnicion: i.cupo_guarnicion,
         auto_construccion_pausada: i.auto_construccion_pausada,
-        politicas_activas: i.politicas_activas,
+        decisiones: i.decisiones,
+        decisiones_elegibles: i.decisiones_elegibles,
+        via_rapida: i.via_rapida,
+        base_por_nivel: i.base_por_nivel,
         ultima_caravana_creada_en_ms: i.ultima_caravana_creada_en_ms,
         insolvencia_ascenso: i.insolvencia_ascenso,
         consumo_pausado: i.consumo_pausado,
@@ -1498,6 +1556,7 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         contratos: i.contratos,
         estilo_epoca: i.estilo_epoca,
         tomada: i.tomada,
+        relevos: i.relevos,
         retomada_hasta_ms: i.retomada_hasta_ms,
         empuje_hasta_ms: i.empuje_hasta_ms,
         levantamiento: i.levantamiento,
@@ -1505,6 +1564,7 @@ pub fn plaza_propia(n: &Nucleo, id: u64, ficha: pb::Asentamiento) -> pb::Asentam
         tesoro_sin_saqueo_hasta_ms: i.tesoro_sin_saqueo_hasta_ms,
         fiesta: i.fiesta,
         fiesta_descanso_hasta_ms: i.fiesta_descanso_hasta_ms,
+        encargos: i.encargos.map(|t| pb::TablonDeEncargos { borradores: vec![], fondo: n.fondo_publicado(id), ..t }),
         ..ficha
     }
 }
@@ -1536,7 +1596,6 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
             un(T::Caravana, ids::caravana(id), cuerpo.map(Cuerpo::Caravana))
         }
         Clase::Convocatoria => un(T::Convocatoria, ids::convocatoria(id), e.militar.convocatorias.get(&id).map(|c| Cuerpo::Convocatoria(convocatoria(n, c, quien, n.version_de(Clase::Convocatoria, id))))),
-        Clase::Acuerdo => un(T::AcuerdoTrueque, ids::acuerdo(id), e.comercio.acuerdo(id).map(|a| Cuerpo::AcuerdoTrueque(trueque(n, a)))),
         Clase::OrdenMercado => un(
             T::OrdenMercado,
             ids::orden_de_mercado(id),
@@ -1590,7 +1649,7 @@ pub fn proyectar(n: &Nucleo, quien: Espectador, clase: Clase, id: u64) -> Proyec
         }
         Clase::Campamento => un(T::CampamentoMercenarios, ids::campamento(id as u32), super::interior::campamento_por_dentro(n, id as u32, quien).map(Cuerpo::CampamentoMercenarios)),
         Clase::Bandidos => un(T::CampamentoBandidos, ids::bandidos(id), e.combate.bandidos.get(&id).map(|b| Cuerpo::CampamentoBandidos(campamento_bandidos(n, b)))),
-        Clase::Cerco => un(T::Cerco, ids::cerco(id), n.cerco(id).map(|c| Cuerpo::Cerco(cerco(n, c, del_cerco(n, quien, c))))),
+        Clase::Cerco => un(T::Cerco, ids::cerco(id), n.cerco(id).map(|c| Cuerpo::Cerco(cerco(n, c, del_cerco(n, quien, c), del_defensor(n, quien, c))))),
         Clase::Interior => Proyeccion { existen: Vec::new(), posibles: Vec::new() },
     }
 }

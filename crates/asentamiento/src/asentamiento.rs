@@ -1,4 +1,5 @@
 use crate::almacen::Almacen;
+use std::collections::BTreeMap;
 use crate::avanzadas::{Avanzada, TipoObra};
 use crate::catalogo::Tipo;
 use crate::datos::{por, Reglas, UNO};
@@ -6,7 +7,6 @@ use crate::edificio::{Edificio, Edificios, Estado, Fuente};
 use crate::mantenimiento::{self, Medidor};
 use crate::orden::{Agravio, Fiesta, Orden};
 use crate::poblacion::{self, Entorno, Poblacion, PoliticaAlimentaria};
-use crate::politicas::Politicas;
 use crate::produccion::{self, Fuentes};
 use crate::recintos::{self, Recinto};
 use crate::pueblos::{IngresoAcarreo, Pueblo};
@@ -88,6 +88,7 @@ pub struct Exterior<'a> {
     pub valor_guarnicion: Mil,
     pub campamentos: u32,
     pub cupo_para_recuperar: bool,
+    pub batalla_abierta: bool,
     pub importado_24h: &'a dyn Fn(Recurso) -> Mil,
 }
 
@@ -99,7 +100,7 @@ pub struct ResumenReclutamiento {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Evento {
-    EdificioCompletado { id: u32, tipo: Tipo, nivel: u8 },
+    EdificioCompletado { id: u32, tipo: Tipo, nivel: u8, arrasado: bool },
     EdificioGratuito { id: u32, tipo: Tipo, nivel: u8 },
     ObraIniciada { id: u32, tipo: Tipo, completa_en: Instante },
     MejoraIniciada { id: u32, nivel: u8, completa_en: Instante },
@@ -112,7 +113,6 @@ pub enum Evento {
     PrimerosArtesanos,
     PrimerosNobles,
     Hambruna { pesants: i64, artesanos: i64, nobleza: i64 },
-    PoliticaExpirada { id: String },
     MantenimientoDeficit,
     MantenimientoColapsado { nivel: u32 },
     MantenimientoRecuperado { nivel: u32 },
@@ -212,7 +212,8 @@ pub struct Asentamiento {
     pub orden: Orden,
     pub poblacion: Poblacion,
     pub almacen: Almacen,
-    pub politicas: Politicas,
+    pub decisiones: BTreeMap<u32, String>,
+    pub via_rapida: bool,
     pub edificios: Vec<Edificio>,
     pub pueblos: Vec<Pueblo>,
     pub avanzadas: Vec<Avanzada>,
@@ -236,6 +237,8 @@ pub struct Asentamiento {
     pub completados_pendientes: u32,
     pub destruido: bool,
     pub ultimo_minuto: Instante,
+    pub sin_cobro_hasta: Instante,
+    pub nivel_record: u32,
     pub tendencia: Tendencia,
     pub aviso_solvencia: AvisoSolvencia,
 }
@@ -258,7 +261,8 @@ impl Asentamiento {
             orden: Orden::nuevo(&r.orden),
             poblacion: Poblacion::nueva(&r.poblacion),
             almacen,
-            politicas: Politicas::default(),
+            decisiones: BTreeMap::new(),
+            via_rapida: false,
             edificios,
             pueblos: vec![],
             avanzadas: vec![],
@@ -282,6 +286,8 @@ impl Asentamiento {
             completados_pendientes: 0,
             destruido: false,
             ultimo_minuto: fundado_en,
+            sin_cobro_hasta: 0,
+            nivel_record: 0,
             tendencia: Tendencia::default(),
             aviso_solvencia: AvisoSolvencia::default(),
         }
@@ -295,7 +301,7 @@ impl Asentamiento {
         let fundacion = r.viviendas_iniciales + 2;
         let gratuitas = &r.mantenimiento.piezas_gratuitas;
         let completados = self.edificios.iter().filter(|e| e.activo() && e.id >= fundacion && !gratuitas.contains(&e.tipo)).count() as u32;
-        Urbano { nivel: self.nivel, nivel_operativo: self.nivel_actual(), completados, perfil: self.politicas.perfil_trazado(&r.politicas), siguiente_id: self.siguiente_edificio }
+        Urbano { nivel: self.nivel, nivel_operativo: self.nivel_actual(), completados, perfil: self.perfil_trazado(r), siguiente_id: self.siguiente_edificio }
     }
 
     pub(crate) fn proponer(&mut self, x: &mut Exterior, tipo: Tipo, u: &Urbano, ev: &mut Vec<Evento>) -> Option<Option<Fuente>> {
@@ -350,7 +356,7 @@ impl Asentamiento {
     }
 
     pub fn extraccion_con_todos(&self, r: &Reglas, fertilidad: i64, densidad: &dyn Fn(u32) -> i64) -> Costo {
-        let (factor_trigo, factor_orden) = (self.politicas.factor(&r.politicas, "factorProduccionTrigo"), self.estado_orden(r).factor_produccion);
+        let (factor_trigo, factor_orden) = (self.factor(r, "factorProduccionTrigo"), self.estado_orden(r).factor_produccion);
         let mut total: Costo = vec![];
         for e in self.edificios.iter().filter(|e| e.activo()) {
             let Some((recurso, n)) = produccion::deseado(&r.catalogo, e, UNO, fertilidad, factor_trigo, factor_orden, densidad) else { continue };
@@ -364,7 +370,6 @@ impl Asentamiento {
 
     pub(crate) fn entorno_poblacion(&self, r: &Reglas, x: &Exterior) -> Entorno {
         let (cap_p, cap_a, cap_n) = self.capacidades(r);
-        let pol = &r.politicas;
         Entorno {
             capacidad_pesants: cap_p,
             capacidad_artesanos: cap_a,
@@ -374,10 +379,10 @@ impl Asentamiento {
             hay_palacio: self.edificios.activos(Tipo::Palacio) > 0,
             ciudadanos: x.ciudadanos,
             politica: self.politica_alimentaria,
-            felicidad: por(self.politicas.factor(pol, "factorCrecimientoPoblacion"), x.felicidad_extra),
+            felicidad: por(self.factor(r, "factorCrecimientoPoblacion"), x.felicidad_extra),
             orden: self.estado_orden(r).factor_demografico,
             factor_nobleza: x.nobleza_extra,
-            factor_recaudacion: por(self.politicas.factor(pol, "factorRecaudacion"), x.recaudacion_extra),
+            factor_recaudacion: por(self.factor(r, "factorRecaudacion"), x.recaudacion_extra),
             suelo: 0,
             empuje: false,
             cesta: self.poblacion.cesta_de_impuestos(&r.poblacion, x.importado_24h),
@@ -416,7 +421,7 @@ impl Asentamiento {
         let (pesants_libres, artesanos_libres) = produccion::disponibles_para_reclutar(&mano, pesants, artesanos);
         ResumenReclutamiento {
             disponibles: [pesants_libres, artesanos_libres, nobleza],
-            factor_costo: self.politicas.factor(&r.politicas, "factorCostoReclutamiento"),
+            factor_costo: self.factor(r, "factorCostoReclutamiento"),
         }
     }
 
@@ -442,7 +447,7 @@ impl Asentamiento {
         let reserva_auto = self.reserva(r, x, true);
         let pausadas = self.recetas_pausadas.clone();
         let paradas = self.recetas_paradas(r);
-        let ctx = produccion::Contexto { fertilidad: x.fertilidad, factor_trigo: self.politicas.factor(&r.politicas, "factorProduccionTrigo"), factor_talleres: self.politicas.factor(&r.politicas, "factorProduccionTalleres"), factor_tecnologia: x.factor_tecnologia, tiene_tecnologia: x.tiene_tecnologia, recetas_pausadas: &pausadas, recetas_paradas: &paradas, factor_nutricion: self.poblacion.banda(&r.poblacion.alimentaria).factor_produccion, factor_orden: self.estado_orden(r).factor_produccion };
+        let ctx = produccion::Contexto { fertilidad: x.fertilidad, factor_trigo: self.factor(r, "factorProduccionTrigo"), factor_talleres: self.factor(r, "factorProduccionTalleres"), factor_tecnologia: x.factor_tecnologia, tiene_tecnologia: x.tiene_tecnologia, recetas_pausadas: &pausadas, recetas_paradas: &paradas, factor_nutricion: self.poblacion.banda(&r.poblacion.alimentaria).factor_produccion, factor_orden: self.estado_orden(r).factor_produccion };
         produccion::extraer_y_cultivar(&r.catalogo, &mut self.edificios, &mut self.almacen, &mano, &ctx, x.fuentes);
         self.extraer_pueblos(r, &mano, &ctx, x.fuentes, &mut ev);
         for (recurso, n) in produccion::recetas(&r.catalogo, &mut self.edificios, &mut self.almacen, &mano, &ctx, &reserva_auto) {
@@ -473,9 +478,14 @@ impl Asentamiento {
         let coste = self.coste_mantenimiento(r, x.distancia_capital);
         let vida = (t - self.fundado_en) / MS_POR_MINUTO;
         let antes = self.medidor.valor;
-        self.tesoro_vacio = vida >= r.mantenimiento.gracia_minutos && !self.ocupado && coste.iter().any(|&(rec, n)| rec == Recurso::Oro && self.almacen.disponible(rec) < n);
+        let exento = self.ocupado || t < self.sin_cobro_hasta;
+        self.tesoro_vacio = vida >= r.mantenimiento.gracia_minutos && !exento && coste.iter().any(|&(rec, n)| rec == Recurso::Oro && self.almacen.disponible(rec) < n);
         let techo = if x.cupo_para_recuperar { self.nivel } else { self.nivel.min(self.medidor.nivel_actual) };
-        match mantenimiento::avanzar_minuto(&r.mantenimiento, &mut self.medidor, techo, &coste, &mut self.almacen, vida, self.ocupado) {
+        let mut medido = mantenimiento::avanzar_minuto(&r.mantenimiento, &mut self.medidor, techo, &coste, &mut self.almacen, vida, exento);
+        if x.batalla_abierta && matches!(medido, mantenimiento::Resultado::Ruinas { .. }) {
+            medido = mantenimiento::Resultado::Deficit;
+        }
+        match medido {
             mantenimiento::Resultado::Deficit if self.medidor.valor < antes => ev.push(Evento::MantenimientoDeficit),
             mantenimiento::Resultado::Colapsado => ev.push(Evento::MantenimientoColapsado { nivel: self.medidor.nivel_actual }),
             mantenimiento::Resultado::Recuperado => ev.push(Evento::MantenimientoRecuperado { nivel: self.medidor.nivel_actual }),
@@ -521,10 +531,6 @@ impl Asentamiento {
         ev
     }
 
-    pub fn caducar_politicas(&mut self, t: Instante) -> Vec<Evento> {
-        self.politicas.caducar(t).into_iter().map(|p| Evento::PoliticaExpirada { id: p.id }).collect()
-    }
-
     pub fn avanzar_hasta(&mut self, t: Instante, x: &mut Exterior) -> Vec<Evento> {
         let desde = self.ultimo_minuto;
         let obras = self.edificios.iter().filter(|e| e.estado == Estado::EnConstruccion).filter_map(|e| e.completa_en);
@@ -533,7 +539,6 @@ impl Asentamiento {
         instantes.dedup();
         let mut ev: Vec<Evento> = instantes.into_iter().flat_map(|f| self.cumplir_fines(f, x)).collect();
         ev.extend(self.avanzar_minuto(t, x));
-        ev.extend(self.caducar_politicas(t));
         ev
     }
 

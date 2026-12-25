@@ -82,7 +82,7 @@ fn se_pide_amistad_a_quien_no_esta_en_el_mundo() {
     let E { mut n, ana, cai, .. } = E::nuevo(m);
     mc::ok(&mut n, "cai", Comando::CerrarSesion { heroe: cai });
     n.avanzar_hasta(n.ahora());
-    assert!(n.heroe(cai).unwrap().heroe.presencia.fuera, "Cai ya no está en el mundo");
+    assert!(n.heroe(cai).unwrap().heroe.presencia.fuera(), "Cai ya no está en el mundo");
     mc::ok(&mut n, "ana", pedir(ana, "Cai"));
     assert_eq!(rel(&n, cai).recibidas, conj([ana]));
     mc::ok(&mut n, "cai", responder(cai, ana, true));

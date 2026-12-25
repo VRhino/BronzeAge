@@ -1,4 +1,5 @@
 use super::*;
+use super::progresion::Rival;
 use crate::codec_economia::recurso_a_u8;
 use crate::comando::{Detalle, LadoDelFondo};
 use crate::estado::{Dato, SucesoFundacion, PRIO_COMERCIO};
@@ -597,7 +598,7 @@ impl Nucleo {
         }
         let persecucion = tecnologia::contador::persecucion(&self.bando_de_batalla(&atac.heroes, atac.escuadras.iter().map(|s| (s.tropa, s.cantidad, s.cantidad))));
         let r = asalto::resolver_asalto(&cr, Bando { escuadras: &mut atac.escuadras, heroes: &atac.heroes }, Defensa::Base, modalidad, &mut self.estado.rng).expect("la columna lleva al menos un héroe sano");
-        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas_atacante, &atac.heroes, r.gana_atacante);
+        self.experiencia_de_bando(t, &mut atac.escuadras, &r.bajas_atacante, &atac.heroes, Rival::Jugadores, r.gana_atacante);
         self.experiencia_de_asalto(t, &atac.heroes, r.poder_atacante, r.defensa);
         self.defensa_de_vasallo(t, dueno, &[], !r.gana_atacante);
         self.volcar_escuadras(&atac.escuadras);
@@ -651,6 +652,7 @@ impl Nucleo {
         if hn.faccion != Some(faccion) {
             return Err(rechazo(rechazos::FUNDACION_NO_CIUDADANO, "solo un ciudadano de la Facción de la plaza lanza su Caravana de Fundación".into()));
         }
+        self.exigir_miembro(heroe)?;
         let aqui = Residencia::Asentamiento(plaza as u32);
         if hn.heroe.residencia != Some(aqui) || hn.heroe.presencia.ubicacion != Ubicacion::Asentamiento(plaza as u32) {
             return Err(rechazo(rechazos::FUNDACION_NO_RESIDES, "la lanza quien reside en la plaza, estando dentro".into()));
@@ -788,6 +790,7 @@ impl Nucleo {
         self.tr.emitir(&self.estado, EventoNucleo { valores: vec![("sentido", sentido)], ..EventoNucleo::nuevo("mercenarios.fondo_refundacion", t, datos) });
         if aporta {
             self.avance(t, crate::misiones::Dueno::Heroe(heroe), "aportes", (movido / UNIDAD) as u64);
+            self.mirar_misiones(t, crate::misiones::Dueno::Heroe(heroe));
         }
         Ok(vec![])
     }
@@ -796,6 +799,7 @@ impl Nucleo {
         let v = self.estado.version;
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         self.autorizar_heroe(p, heroe, false)?;
+        self.exigir_miembro(heroe)?;
         let (campamento, faccion) = self.campamento_y_faccion(heroe)?;
         if self.plazas_de(faccion).next().is_some() {
             return Err(rechazo(rechazos::REFUNDACION_CON_PLAZAS, "solo una Facción sin plazas refunda desde un campamento".into()));
@@ -845,6 +849,7 @@ impl Nucleo {
         let c = self.estado.fundacion.caravanas[&id].clone();
         self.hecho_de_fundacion(t, "mercenarios.caravana_refundacion", &c, vec![], vec![("campamento", i64::from(campamento))]);
         self.avance_de_heroes(t, &compradores, "caravanas", 1);
+        self.mirar_misiones_de_faccion(t, faccion);
         Ok(vec![id])
     }
 

@@ -67,7 +67,7 @@ impl Nucleo {
         let anterior = a.economia.recintos.last();
         Ok(Presupuesto {
             nivel,
-            coste: m.coste_de_trazo(&trazo.celdas, nivel),
+            coste: a.economia.coste_de_muralla(&self.estado.reglas.economia.datos, m.coste_de_trazo(&trazo.celdas, nivel)),
             extramuros: anterior.map_or(0, |r| extramuros_de(ciudad, r)),
             envuelve: anterior.is_none_or(|r| contiene_a(&trazo.celdas, &r.celdas)),
             trazo,

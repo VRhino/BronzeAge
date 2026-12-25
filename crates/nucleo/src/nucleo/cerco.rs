@@ -17,10 +17,13 @@ mod pruebas_l5;
 mod pruebas_l3;
 #[cfg(test)]
 mod pruebas_l6;
+#[cfg(test)]
+mod pruebas_tablon;
 mod salidas;
 mod turno;
 
 use super::*;
+use crate::estado::Dato;
 use crate::estado_cercos::{entidad_cerco, Cerco};
 use militar::escuadra::Contenedor;
 use militar::presencia::Ubicacion;
@@ -103,13 +106,19 @@ impl Nucleo {
         self.estado.cercos.cercos.remove(&id);
         self.apartar(entidad_cerco(id));
         self.tr.tocar(Clase::Cerco, id);
-        self.avisar_de_cerco(t, "cerco.acabado", &cerco, vec![("motivo", motivo)]);
+        let primeros = self.clasificacion_de_cerco(id, false).into_iter().filter(|(_, f)| f.puntos > 0).take(3).map(|(h, _)| Dato::Texto(ids::heroe(h))).collect();
+        self.estado.encargos.cercos.retain(|&(x, _, _), _| x != id);
+        self.avisar_de_cerco_con(t, "cerco.acabado", &cerco, vec![("motivo", motivo)], vec![("primeros", Dato::Lista(primeros))]);
         cerco
     }
 
     fn avisar_de_cerco(&mut self, t: Instante, codigo: &'static str, cerco: &Cerco, extras: Vec<(&'static str, i64)>) {
+        self.avisar_de_cerco_con(t, codigo, cerco, extras, vec![]);
+    }
+
+    fn avisar_de_cerco_con(&mut self, t: Instante, codigo: &'static str, cerco: &Cerco, extras: Vec<(&'static str, i64)>, valores: Vec<(&'static str, Dato)>) {
         let mut datos = vec![("cerco", cerco.id as i64), ("plaza", cerco.plaza as i64), ("faccionAtacante", i64::from(cerco.atacante)), ("faccionDefensora", i64::from(cerco.defensor))];
         datos.extend(extras);
-        self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![cerco.plaza], punto: Some(cerco.posicion), facciones: vec![cerco.atacante, cerco.defensor], ..EventoNucleo::nuevo(codigo, t, datos) });
+        self.tr.emitir(&self.estado, EventoNucleo { asentamientos: vec![cerco.plaza], punto: Some(cerco.posicion), facciones: vec![cerco.atacante, cerco.defensor], valores, ..EventoNucleo::nuevo(codigo, t, datos) });
     }
 }

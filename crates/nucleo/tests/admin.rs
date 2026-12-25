@@ -175,7 +175,6 @@ fn clave(c: &Cuerpo) -> (i32, String) {
         Cuerpo::Escuadron(x) => (TipoEntidad::Escuadron, &x.id),
         Cuerpo::Caravana(x) => (TipoEntidad::Caravana, &x.id),
         Cuerpo::Convocatoria(x) => (TipoEntidad::Convocatoria, &x.id),
-        Cuerpo::AcuerdoTrueque(x) => (TipoEntidad::AcuerdoTrueque, &x.id),
         Cuerpo::OrdenMercado(x) => (TipoEntidad::OrdenMercado, &x.id),
         Cuerpo::Batalla(x) => (TipoEntidad::Batalla, &x.id),
         Cuerpo::Relacion(x) => (TipoEntidad::RelacionPolitica, &x.id),
@@ -264,14 +263,24 @@ async fn foto_nueva(w: &Servicio, cuenta: &str) -> Almacen {
     a
 }
 
+fn como_al_arrancar(n: &mut Nucleo) {
+    let dentro: Vec<(u64, String)> = n.heroes().filter(|h| !h.sintetico && !h.heroe.presencia.fuera()).map(|h| (h.heroe.id, h.cuenta.clone())).collect();
+    for (heroe, cuenta) in dentro {
+        let p = Peticion::nueva(&cuenta, &format!("presencia:desconecta:v{}", n.version()), Comando::Desconectarse { heroe });
+        n.aplicar_en(n.ahora(), p);
+    }
+}
+
 #[tokio::test]
 async fn la_administracion_ve_todo_el_mundo_sin_niebla_ni_redaccion_y_todo_lo_que_cambia() {
     let m = con_mundo!();
-    let x = escenario(m, Ajustes::default());
+    let mut x = escenario(m, Ajustes::default());
+    como_al_arrancar(&mut x.n);
     let (plaza, as_, centro, radio, gus_col, dora, t0) = (x.plaza, ids::asentamiento(x.plaza), x.centro, x.radio, x.gus, x.dora, x.n.ahora());
     let gus = x.n.ejercito(gus_col).unwrap().columna.lider;
     let ej_gus = ids::ejercito(gus_col);
-    let plaza_entera = interior::asentamiento(&x.n, plaza).unwrap();
+    let mut plaza_entera = interior::asentamiento(&x.n, plaza).unwrap();
+    assert!(!std::mem::take(&mut plaza_entera.base_por_nivel).is_empty(), "la dueña sí la tiene; ADMIN no la recibe");
     let columnas = [gus_col, x.nora].map(|c| propios::ejercito(&x.n, x.n.ejercito(c).unwrap()));
     let heroes = [x.ana, x.dora, gus].map(|h| propios::heroe(&x.n, x.n.heroe(h).unwrap()));
     let escuadra = x.n.heroe(x.ana).unwrap().heroe.escuadras.iter().map(|s| propios::escuadron(&x.n, s)).next().expect("la escuadra de ana");
@@ -478,8 +487,10 @@ async fn admin_se_reanuda_sin_novedad_o_por_deltas_con_la_secuencia_interior_de_
 #[tokio::test]
 async fn la_version_y_el_hash_son_los_mismos_con_una_sesion_de_administracion_y_sin_ninguna() {
     let m = con_mundo!();
-    let (con, mut sin) = (escenario(m, Ajustes::default()), escenario(m, Ajustes::default()));
+    let (mut con, mut sin) = (escenario(m, Ajustes::default()), escenario(m, Ajustes::default()));
     sin.n.seguir_pertenencias();
+    como_al_arrancar(&mut con.n);
+    como_al_arrancar(&mut sin.n);
     assert_eq!((con.n.version(), con.n.hash_estado()), (sin.n.version(), sin.n.hash_estado()), "partida igual");
     let (plaza, t0) = (con.plaza, con.n.ahora());
     let pasos: Vec<(String, &str, orden::Cuerpo, Comando)> = (1..=4i64)
@@ -510,6 +521,8 @@ async fn la_version_y_el_hash_son_los_mismos_con_una_sesion_de_administracion_y_
     assert!(vistos.iter().filter(|m| matches!(m, ms::Cuerpo::Delta(_))).count() >= pasos.len(), "el observador lo vio todo pasar");
     let con = w.parar().await;
 
+    let conecta = Peticion::nueva("ana", &format!("presencia:conecta:v{}", sin.n.version()), Comando::Conectarse { heroe: sin.ana });
+    assert!(sin.n.aplicar_en(sin.n.ahora(), conecta).aceptada());
     for (peticion, cuenta, _, comando) in pasos {
         let p = Peticion { actor: cuenta.into(), admin: cuenta == "admin", peticion_id: peticion, version_esperada: None, comando };
         let t = sin.n.ahora();
@@ -563,7 +576,7 @@ fn coste_de_proyectar_admin_con_300_columnas_y_30_facciones() {
         i0.elapsed().as_secs_f64() * 1e6 / f64::from(veces)
     };
     let foto = || {
-        let plazas = n.estado().asentamientos.keys().filter_map(|&p| interior::asentamiento(&n, p)).map(|p| pb::Entidad { cuerpo: Some(Cuerpo::Asentamiento(p)) });
+        let plazas = n.estado().asentamientos.keys().filter_map(|&p| interior::asentamiento(&n, p)).map(|p| pb::Asentamiento { base_por_nivel: Vec::new(), ..p }).map(|p| pb::Entidad { cuerpo: Some(Cuerpo::Asentamiento(p)) });
         let resto = propios::todo_menos_plazas(&n).into_iter().flat_map(|(clase, id)| propios::proyectar(&n, Espectador::Admin, clase, id).existen).map(|(_, _, c)| pb::Entidad { cuerpo: Some(c) });
         pb::Foto { entidades: plazas.chain(resto).collect(), ..Default::default() }
     };

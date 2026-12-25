@@ -790,10 +790,10 @@ fn quien_se_desconecta_en_campo_se_lleva_lo_suyo_el_mando_pasa_al_mas_antiguo_y_
     let t = e.n.ahora();
     e.ok("ana", Comando::Desconectarse { heroe: a });
     e.n.avanzar_hasta(t + 150_000 - 1);
-    assert!(!e.n.heroe(a).unwrap().heroe.presencia.fuera);
+    assert!(!e.n.heroe(a).unwrap().heroe.presencia.fuera());
     e.n.avanzar_hasta(t + 150_000);
     let hn = e.n.heroe(a).unwrap();
-    assert!(hn.heroe.presencia.fuera && hn.columna.is_none());
+    assert!(hn.heroe.presencia.fuera() && hn.columna.is_none());
     assert_eq!(hn.heroe.presencia.ubicacion, Ubicacion::Desconectado(punto));
     assert!(ia.iter().all(|&s| e.escuadra(a, s).contenedor == Contenedor::Fuera));
     assert!(hn.heroe.viveres > 0);
@@ -812,7 +812,7 @@ fn quien_se_desconecta_en_campo_se_lleva_lo_suyo_el_mando_pasa_al_mas_antiguo_y_
     e.ok("beto", Comando::Desconectarse { heroe: b });
     e.avanzar(150_000);
     assert!(e.n.ejercito(ej).is_none());
-    assert!(e.n.heroe(b).unwrap().heroe.presencia.fuera);
+    assert!(e.n.heroe(b).unwrap().heroe.presencia.fuera());
 }
 
 #[test]
@@ -1237,7 +1237,7 @@ fn quien_sale_del_lugar_por_su_cuenta_se_queda_fuera_de_la_convocatoria_al_parti
     convocar(&mut e, "dana", d, &id_, Politica::Aceptar);
     e.ok("dana", Comando::Desconectarse { heroe: d });
     e.avanzar(150_000);
-    assert!(e.n.heroe(d).unwrap().heroe.presencia.fuera);
+    assert!(e.n.heroe(d).unwrap().heroe.presencia.fuera());
     assert_eq!(e.rechazada("dana", Comando::PartirConvocatoria { heroe: d, caravana_fundacion: None, caravanas: vec![] }), rechazos::HEROE_FUERA_DEL_MUNDO);
 }
 

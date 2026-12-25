@@ -7,7 +7,7 @@ use politica::capital::{self, ErrorCapital, PlazaDeCapital};
 use politica::nivel::{self as reglas_nivel, Hecho};
 
 pub(super) mod motivo {
-    pub const TRUEQUE: i64 = 1;
+    pub const TRATO: i64 = 1;
     pub const COMBATE: i64 = 2;
     pub const BATALLA: i64 = 3;
     pub const EDIFICIO: i64 = 4;

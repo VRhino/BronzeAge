@@ -625,7 +625,9 @@ impl Sim<'_> {
                 if d.logro.is_none() {
                     continue;
                 }
-                let cumple = e.partes_del_logro(r, x as tecnologia::TecId).all(|(c, umbral)| e.contador(c) >= umbral);
+                let tec_id = x as tecnologia::TecId;
+                let sin_cifra = r.por_plazas.contiene(tec_id) && e.ciudades[usize::from(d.era)].is_none();
+                let cumple = !sin_cifra && e.partes_del_logro(r, tec_id).all(|(c, umbral)| e.contador(c) >= umbral);
                 v.logro += match (a.logros[x], e.logros[x]) {
                     (Some(x0), Some(x1)) => x0 != x1,
                     (Some(_), None) => true,

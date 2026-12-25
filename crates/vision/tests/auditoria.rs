@@ -23,7 +23,7 @@ fn vis_01_un_punto_quieto_se_ve_hasta_el_relevo() {
         let muestra = v.muestrear(t, &ojos, &[Movil::new(7, 2, Donde::Plan(ruta))]);
         assert_eq!(muestra.de(1).contains(&7), visible);
         assert_eq!(
-            !tramo_visible(ruta, t, 30000, &[(p(0, 0), 15000)]).is_empty(),
+            !tramo_visible(ruta, t, 30000, &vision::Ojos::nuevos(vec![(p(0, 0), 15000)])).is_empty(),
             visible
         );
     }

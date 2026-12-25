@@ -4,14 +4,6 @@ use std::collections::BTreeMap;
 
 const DIA: i64 = 24 * 60 * base::MS_POR_MINUTO;
 
-#[derive(Clone, Debug, Default)]
-pub struct DatosTrueque {
-    pub propuesto: Instante,
-    pub aceptado: Option<Instante>,
-    pub cumplido: Option<Instante>,
-    pub entre_facciones: bool,
-}
-
 #[derive(Clone, Copy, Debug)]
 pub struct Viaje {
     pub origen: u64,
@@ -33,10 +25,11 @@ pub struct Vigia {
     visto: u64,
     pub huecos: u64,
     pub hechos: BTreeMap<String, u64>,
-    pub trueques: BTreeMap<u64, DatosTrueque>,
-    pub trueques_de_minerales: u64,
-    pub repartos_ms: Vec<i64>,
-    pub incumplidos: u64,
+    pub envios_dados: Vec<Instante>,
+    pub envios_cumplidos: Vec<(Instante, Instante)>,
+    pub envios_entre_facciones: u64,
+    pub tratos_de_caravana: u64,
+    abiertos: BTreeMap<u64, (Instante, bool)>,
     pub viajes: Vec<Viaje>,
     en_ruta: BTreeMap<u64, (Instante, u64, u64, u32)>,
     pub peajes_pagados: BTreeMap<u32, (u64, i64)>,
@@ -88,30 +81,30 @@ impl Vigia {
 
     fn hecho(&mut self, codigo: &str, t: Instante, plazas: &[u64], datos: &[(&'static str, i64)], faccion_de: &dyn Fn(u64) -> Option<u32>) {
         *self.hechos.entry(codigo.to_string()).or_insert(0) += 1;
-        let acuerdo = dato(datos, "acuerdo") as u64;
         let caravana = dato(datos, "caravana") as u64;
         match codigo {
-            "comercio.trueque_propuesto" => {
-                self.trueques.insert(acuerdo, DatosTrueque { propuesto: t, ..DatosTrueque::default() });
+            "comercio.encargo_dado" => {
+                let entre = plazas.first().and_then(|&p| faccion_de(p)) != plazas.get(1).and_then(|&p| faccion_de(p));
+                self.envios_dados.push(t);
+                self.abiertos.insert(caravana, (t, entre));
             }
-            "comercio.trueque_aceptado" => {
-                if let Some(x) = self.trueques.get_mut(&acuerdo) {
-                    x.aceptado = Some(t);
+            "comercio.encargo_terminado" => {
+                if let Some((dado, entre)) = self.abiertos.remove(&caravana).filter(|_| dato(datos, "motivo") == 0) {
+                    self.envios_cumplidos.push((dado, t));
+                    self.envios_entre_facciones += entre as u64;
                 }
             }
-            "comercio.trueque_cumplido" => {
-                if let Some(x) = self.trueques.get_mut(&acuerdo) {
-                    x.cumplido = Some(t);
-                    x.entre_facciones = dato(datos, "entreFacciones") == 1;
+            "mercado.comercio_en_plaza" => self.tratos_de_caravana += datos.iter().any(|(k, _)| *k == "caravana") as u64,
+            "comercio.caravana_descarga" => {
+                let entra: i64 = datos.iter().filter(|(k, _)| !["caravana", "plaza", "tirado", "aBordo", "carros", "finPaso"].contains(k)).map(|&(_, v)| v).sum();
+                self.carga_entregada += entra;
+                self.perdido_en_entrega += dato(datos, "tirado");
+                if let Some((sale, origen, destino, peajes)) = self.en_ruta.remove(&caravana) {
+                    self.viajes.push(Viaje { origen, destino, dura_ms: t - sale, carga: entra, peajes });
                 }
-                self.trueques_de_minerales += datos.iter().any(|(k, _)| ["cobre", "estano", "hierro"].contains(k)) as u64;
             }
-            "comercio.trueque_expirado" => self.incumplidos += (dato(datos, "incumplido") == 1) as u64,
             "comercio.caravana_sale" => {
                 self.en_ruta.insert(caravana, (t, plazas[0], plazas.get(1).copied().unwrap_or(plazas[0]), 0));
-                if let Some(aceptado) = self.trueques.get(&acuerdo).and_then(|x| x.aceptado).filter(|_| datos.iter().any(|(k, _)| *k == "acuerdo")) {
-                    self.repartos_ms.push(t - aceptado);
-                }
             }
             "comercio.caravana_llega" => {
                 self.comision += dato(datos, "comision");

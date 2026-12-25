@@ -88,7 +88,7 @@ impl EstadoTecnologia {
 pub(crate) mod pruebas {
     use super::*;
     use crate::contador::Contador;
-    use crate::estado::pruebas::{r, t};
+    use crate::estado::pruebas::{con, r, t};
     use crate::estado::Primero;
 
     #[derive(Default)]
@@ -151,7 +151,7 @@ pub(crate) mod pruebas {
 
     pub fn con_cobre_desbloqueado() -> EstadoTecnologia {
         let r = r();
-        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        let mut e = con(&r, 1);
         let cobre = t(&r, "metalurgia_cobre");
         e.logros[cobre as usize] = Some(0);
         e.primeros[cobre as usize] = Some(Primero { faccion: 1, en: 0 });
@@ -163,7 +163,7 @@ pub(crate) mod pruebas {
         let r = r();
         let cobre = t(&r, "metalurgia_cobre");
         let (f1, f2) = (con_fundicion(), Vista::default());
-        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        let mut e = con(&r, 1);
         assert!(e.aparecer_por_hito(&r, 1, &f1, 1).is_empty());
         assert!(e.logros[cobre as usize].is_none());
 
@@ -181,7 +181,7 @@ pub(crate) mod pruebas {
     fn una_tecnologia_de_una_era_aun_cerrada_no_aparece_aunque_su_logro_y_su_hito_se_cumplan() {
         let r = r();
         let civicas = t(&r, "instituciones_civicas");
-        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        let mut e = con(&r, 1);
         e.subir_record(&r, Contador::PlazasEnNivel3, 99, 0);
         let v = Vista { edificios: vec![(Tipo::Mercado, 1)], nivel_capital: 3, ..Vista::default() };
         assert!(e.aparecer_por_hito(&r, 1, &v, 1).is_empty());
@@ -194,7 +194,7 @@ pub(crate) mod pruebas {
     fn una_condicion_tecnologia_mira_las_adoptadas() {
         let r = r();
         let (cobre, palacial) = (t(&r, "metalurgia_cobre"), t(&r, "armamento_palacial"));
-        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        let mut e = con(&r, 1);
         e.subir_record(&r, Contador::PlazasEnNivel2, 12, 0);
         e.hacer_aparecer(&r, 1, cobre, 0);
         let v = Vista { edificios: vec![(Tipo::Armeria, 1)], ..Vista::default() };
@@ -206,7 +206,7 @@ pub(crate) mod pruebas {
     #[test]
     fn el_recurso_en_capital_solo_se_mira_si_una_candidata_lo_pide() {
         let r = r();
-        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        let mut e = con(&r, 1);
         assert!(!e.pide_paso_de_capital(&r, 1));
         e.sumar(&r, Contador::ExtraidoEstano, 1_000, 0);
         assert!(!e.pide_paso_de_capital(&r, 1), "la aleación pide también el cobre");
@@ -229,7 +229,7 @@ pub(crate) mod pruebas {
     }
 
     fn era_v_con_logro(r: &Reglas, id: &str) -> (EstadoTecnologia, TecId) {
-        let mut e = EstadoTecnologia::nuevo(r, 0);
+        let mut e = con(r, 1);
         e.era = 4;
         let x = t(r, id);
         e.logros[x as usize] = Some(0);
@@ -275,7 +275,7 @@ pub(crate) mod pruebas {
     fn el_paso_de_minuto_de_la_capital_no_mira_las_cifras_si_ninguna_candidata_las_pide() {
         let r = r();
         let v = Vista { edificios: vec![(Tipo::Barracon, 3)], escuadras: 10, heroes: 5, plazas: vec![(4, Tipo::Mercado, 1)], nivel: 5, columnas: 3, ..Vista::default() };
-        let mut e = EstadoTecnologia::nuevo(&r, 0);
+        let mut e = con(&r, 1);
         e.era = 4;
         assert!(!e.pide_paso_de_capital(&r, 1));
         assert!(e.listas_por_hito(&r, 1, &v, r.piden_capital).is_empty());

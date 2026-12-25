@@ -21,7 +21,7 @@ referencias antiguas (§34, §39…) sigan valiendo.
 | # | Área | Qué se balancea | Cómo se mide |
 |---|---|---|---|
 | 20 | TECNOLOGÍA | X de cada logro de las Eras I-III | **Fase 7** (Q3); `batch tecnologia` deja el día de cada logro |
-| 32 | POLÍTICA | Reputación: valor de cada evento, decaimiento y umbrales (`REPUTACION`), con la concentrada (C1b), el salto con la economía entera (EE-7) y la que no sube en el batch político (P6) | **Fase 7**, con bots que incumplan trueques |
+| 32 | POLÍTICA | Reputación: valor de cada evento, decaimiento y umbrales (`REPUTACION`), con la concentrada (C1b), el salto con la economía entera (EE-7), la que no sube en el batch político (P6), los ataques sin guerra y el mínimo del primer trato | **Fase 7**, con bots |
 | 32b | POLÍTICA | Caducidad de las propuestas de anexión y de fusión (`ANEXION.caducidadDias`, `FUSION.caducidadDias`) | playtest |
 | 33 | COMERCIO | Tasa de comisión intermedia entre Facciones aliadas o vasallas de la misma Liga | batch |
 | 34 | SUMINISTRO | La economía no llena los víveres de un ejército; los 350 por héroe | batch, tras el doble de la Granja y los víveres |
@@ -37,6 +37,13 @@ referencias antiguas (§34, §39…) sigan valiendo.
 | — | ECONOMÍA | Piezas gratuitas, almacén lleno y recetas sin penalización por distancia (2026-10-11) | batch |
 | — | TERRITORIO | Bosque, metales aislados, cobertura de metales y Facciones sin plaza | batch; la cobertura y las Facciones sin plaza, **Fase 7** |
 | 56 | ECONOMÍA | Arranque rápido de la plaza (Vivienda 10, Granja 5 y Leñera 2 minutos) y gate del nivel 2 con Granja a nivel 2 (2026-10-28): el nivel 2 llega a los 3,6 días de mediana en vez de 5,2 y los 200 pesants a los 0,36 días; decidir si es el ritmo buscado (`Economia_Construccion.md` §11.1) | `batch poblacion` |
+| 98 | GUERRA | Arrasar, reconquista, −2 de reputación y tablón del cerco | prueba del cerco |
+| 99 | MUNDO | Tierra por nivel, empuje y visión | batch / playtest |
+| 101 | ASENTAMIENTO | Plazos de relevo, abandono y ruina | playtest |
+| 103 | SOCIAL | Encargos: paga, cupos y topes | playtest |
+| 104 | HÉROE | Experiencia por rival y medallas | playtest |
+| 105 | ASENTAMIENTO | Factores de las decisiones de ciudad | batch / playtest |
+| 107 | JUGADOR | Abandono del tutorial por capítulo | `scripts/medidas.mjs` |
 
 ## 20. Tecnología por Eras: calibrar los logros
 
@@ -46,6 +53,8 @@ TypeScript (las de las Eras II y III eran placeholder) y no se vuelven a medir h
 `batch tecnologia` (6H, 2026-10-26) deja el día de cada logro y de cada Era con esas X (la Era II llega por plazo el
 día 35; tabla en `Sistema6_Contraste_y_Plan.md` (retirado el 2026-11-23; sigue en git), «Avance de 6H»). Lo mismo para la velocidad y la
 estancia de los Aedas (§42). Bitácora del TypeScript: `typescript-final:Consideraciones/Tecnologia_Eras_I-III_Definicion.md`.
+
+**Desde el 2026-12-24** los 37 umbrales son por ciudad activa o fijos (`Mechanics/Tecnologia_Aedas.md`) y se ajustan con los datos de la próxima prueba: la Arquería palacial (40 por ciudad) es la cifra más frágil, porque cuentan las batallas contra bandidos. Medir 12 y 60 ciudades en batch con la economía real. Con las fronteras hay menos yacimientos por ciudad: volver a medir Metalurgia del cobre, Aleación del bronce, Cantería, Bronce de calidad militar, Forja del hierro estandarizada, Bronce laminado y Acero templado.
 
 ## 34. La economía no llena los víveres de un ejército
 
@@ -105,10 +114,11 @@ Las cifras de `INTEL` y de `EDIFICIO_CATALOGO.taberna` (`constants.ts`) son plac
 ## 32. Reputación: cifras
 
 **Fase 7** (C1 del 2026-10-19, C1b y EE-7 del 2026-10-24, P6 del 2026-10-25; filas de reputación de «Para la fase 7»).
-`REPUTACION` (`Comercio_Caravanas.md`, canon 2.7) es placeholder: el valor de cada suceso (+5 por trueque cumplido, −8 por
-incumplido, −10 por rebelión, −12 por romper una alianza, −25 por atacar a un aliado…), el decaimiento (0,002 por minuto
+`REPUTACION` (`Comercio_Caravanas.md`, canon 2.7) es placeholder: el valor de cada suceso (+3 por el primer trato del día entre dos
+Facciones, con una orden servida de 100 de oro o más; −2 por atacar sin guerra; −10 por rebelión, −12 por romper una alianza, −25 por atacar a un aliado…), el decaimiento (0,002 por minuto
 desde el 2026-10-18; era 0,2), el bonus por minuto de alianza (0,0005; era 0,05) y los umbrales (−40 para el Embajador y
-para la comisión, ×1,5). Medir con bots que incumplan trueques que el score no se sature en ±100 ni quede pegado a 0, y
+para la comisión, ×1,5). El trueque ya no existe (2026-12-24): las medidas de abajo son de antes. Ver con bots que el mínimo de 100 de oro del primer trato
+aguante frente a la caída de 2,88 al día. Medir que el score no se sature en ±100 ni quede pegado a 0, y
 que los umbrales muerdan sin bloquear la diplomacia. Lo medido hasta ahora (las decisiones, en
 `Consideraciones/Calibracion_Sistema4_Decisiones.md` y `Consideraciones/Politica_Tecnologia_Decisiones.md`):
 
@@ -192,3 +202,31 @@ Sistema 1 de la fase 6 (mundo y territorio) implementado; el informe de batch es
 - **Cuatro veces más tierra al nacer:** con la zona inicial de 24 u la plaza nueva tiene unas cuatro veces más parcelas de bosque y tierra fértil que antes. El crecimiento por edificio sigue en 2: del inicial al techo del nivel 1 bastan 3 edificios.
 - **Plazas a 60 y campamentos a 60:** menos sitio para fundar junto a cada campamento; con 400 Facciones sobre 9 campamentos (Fase 7) ya había un 26 % sin plaza. Vigilar con los bots.
 - **Nada a menos de 12 u de un nodo:** cuánta tierra fundable queda con los nodos nuevos no está medido.
+
+## 98. Arrasar, reconquista y tablón del cerco: cifras
+
+Las cifras de arrasar (niveles que baja, descanso de 7 días, reparación ×0,5), de la reconquista (7 días, ×0,5), el −2 de reputación por atacar sin guerra y los puntos y cantidades del tablón del cerco (`CERCO`, `ENCARGOS.cerco`) son placeholder. Mirar en la prueba los cercos amañados (una Facción amiga que arrasa da 7 días de descanso contra todos; cuesta uno o dos niveles) y, si los fuertes borran a los nuevos, alargar la protección.
+
+## 99. Fronteras y visión: cifras
+
+Las ciudades llegan a menos nodos que antes (en el prototipo, 4,2 frente a 5,6 por ciudad): si aprieta, ajustar la tierra por nivel. Calibrar las cifras de empuje, la visión, el núcleo de 15 u, el sitio de 4 u, la separación de 8 u y la bolsa de 160 celdas.
+
+## 101. Abandono y relevo: cifras
+
+Relevo a los 5 días (el Rey, a los 10), abandono a los 10 días y un nivel al día, aviso de 48 h y ruina de una ciudad tomada a los 7 días.
+
+## 103. Encargos: cifras
+
+La paga, el cupo por nivel, los topes de 5 y 7 al día, las 5 medallas y el encargo automático a las 24 h. Una ciudad sin forja no tiene monedas para pagar: ver si basta con Participación y medallas. Los planos van justos a propósito (los bandidos ya dan 5 o 6 planos II por semana a quien apura sus ocho victorias diarias).
+
+## 104. Experiencia por rival y medallas: cifras
+
+Ver si la medalla de +10 % hace ilusión (media hora son unas 8 batallas y no da una victoria más). La tabla de experiencia por rival es placeholder (96, 58 o 36 días a nivel 25 con 3, 5 u 8 victorias al día).
+
+## 105. Decisiones de la ciudad: cifras
+
+Los factores de las 13 decisiones están sin calibrar: Cosecha rinde algo más en una ciudad de nivel 3 y Recaudación en una grande con muchos artesanos.
+
+## 107. Tutorial: medir
+
+Con `scripts/medidas.mjs`, que ningún capítulo pierda a más de 1 de cada 4 jugadores.

@@ -409,7 +409,7 @@ fn colocar_se_rechaza_sin_rastro_y_en_su_orden() {
     assert_eq!(e.rechazada("ana", colocar(plaza, h3, dentro)), rechazos::AVANZADA_DENTRO_DEL_ASENTAMIENTO, "a menos de 15 u del centro de la madre (desde el 2026-11-23)");
     let mut uno = montar(m, 7, 1);
     let (p1, centro) = (uno.plaza, uno.centro);
-    let dentro_de_zona = Punto::new(centro.x + 20_000, centro.y);
+    let dentro_de_zona = (0..36).map(|g| comun::real::hacia(centro, 20_000, g * 10)).find(|&p| uno.n.en_zona(p1, p) && m.0.transitable_en(p.x, p.y)).expect("tierra de la madre a 20 u");
     let (_, h) = uno.colocador(dentro_de_zona);
     assert_eq!(uno.rechazada("ana", Comando::ColocarAvanzada { asentamiento: p1, heroe: h, posicion: dentro_de_zona }), rechazos::AVANZADA_NIVEL_INSUFICIENTE);
     let sin_cargo = e.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];

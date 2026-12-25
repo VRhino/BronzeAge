@@ -5,8 +5,7 @@ pub const MAXIMO: i64 = 100 * PUNTO;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Suceso {
-    TruequeCumplido,
-    TruequeIncumplido { fraccion: i64 },
+    PrimerTratoDelDia,
     LiberarVasalloVoluntario,
     RebelionParaSenora,
     RomperAlianza,
@@ -14,14 +13,14 @@ pub enum Suceso {
     DefenderVasallo,
     NoDefenderVasallo,
     GuerraTrasRomperAlianza,
+    AtaqueSinGuerra,
     NoPresentarseAlAsalto { puntos: i64 },
 }
 
 impl Suceso {
     pub fn delta(self, r: &ReglasReputacion) -> i64 {
         match self {
-            Suceso::TruequeCumplido => r.bonus_trueque_cumplido,
-            Suceso::TruequeIncumplido { fraccion } => asentamiento::datos::por(r.penalizacion_trueque_incumplido, fraccion),
+            Suceso::PrimerTratoDelDia => r.bonus_primer_trato_del_dia,
             Suceso::LiberarVasalloVoluntario => r.bonus_liberar_vasallo_voluntario,
             Suceso::RebelionParaSenora => r.penalizacion_rebelion_para_senora,
             Suceso::RomperAlianza => r.penalizacion_romper_alianza,
@@ -29,6 +28,7 @@ impl Suceso {
             Suceso::DefenderVasallo => r.bonus_defender_vasallo,
             Suceso::NoDefenderVasallo => r.penalizacion_no_defender_vasallo,
             Suceso::GuerraTrasRomperAlianza => r.penalizacion_guerra_tras_romper_alianza,
+            Suceso::AtaqueSinGuerra => r.penalizacion_ataque_sin_guerra,
             Suceso::NoPresentarseAlAsalto { puntos } => puntos * PUNTO,
         }
     }
@@ -118,9 +118,7 @@ mod pruebas {
     #[test]
     fn los_sucesos_usan_las_cifras_del_bloque() {
         let r = r();
-        assert_eq!(Suceso::TruequeCumplido.delta(&r), 5 * PUNTO);
-        assert_eq!(Suceso::TruequeIncumplido { fraccion: 1_000_000 }.delta(&r), -8 * PUNTO);
-        assert_eq!(Suceso::TruequeIncumplido { fraccion: 250_000 }.delta(&r), -2 * PUNTO);
+        assert_eq!(Suceso::PrimerTratoDelDia.delta(&r), 3 * PUNTO);
         assert_eq!(Suceso::AtacarAliado.delta(&r), -25 * PUNTO);
         assert_eq!(Suceso::DefenderVasallo.delta(&r), 15 * PUNTO);
     }
@@ -129,9 +127,9 @@ mod pruebas {
     fn decae_lentamente_hacia_cero_sin_pasarse() {
         let r = r();
         let mut rep = Reputacion::nueva(0);
-        rep.aplicar(&r, 0, Suceso::TruequeCumplido);
-        assert_eq!(rep.valor_en(1_000 * MS_POR_MINUTO), 3 * PUNTO);
-        assert_eq!(rep.valor_en(30 * MS_POR_MINUTO), 5 * PUNTO - 60_000);
+        rep.aplicar(&r, 0, Suceso::PrimerTratoDelDia);
+        assert_eq!(rep.valor_en(1_000 * MS_POR_MINUTO), PUNTO);
+        assert_eq!(rep.valor_en(30 * MS_POR_MINUTO), 3 * PUNTO - 60_000);
         assert_eq!(rep.valor_en(100_000 * MS_POR_MINUTO), 0, "suelo en 0");
     }
 
@@ -139,7 +137,7 @@ mod pruebas {
     fn una_reputacion_negativa_sube_hasta_cero_y_avisa_del_cruce() {
         let r = r();
         let mut rep = Reputacion::nueva(0);
-        rep.aplicar(&r, 0, Suceso::TruequeIncumplido { fraccion: 1_000_000 });
+        rep.ajustar(&r, 0, -8 * PUNTO);
         assert_eq!(rep.valor_en(0), -8 * PUNTO);
         let cruce = rep.proximo_cambio(0).unwrap();
         assert_eq!(cruce, 4_000 * MS_POR_MINUTO, "8 puntos a 0,002 por minuto");
@@ -194,9 +192,9 @@ mod pruebas {
         let r = r();
         let hacer = || {
             let mut x = Reputacion::nueva(7);
-            x.aplicar(&r, 1_000, Suceso::TruequeCumplido);
+            x.aplicar(&r, 1_000, Suceso::PrimerTratoDelDia);
             x.con_alianzas(&r, 50_000, 2);
-            x.aplicar(&r, 90_000, Suceso::TruequeIncumplido { fraccion: 333_333 });
+            x.ajustar(&r, 90_000, -2 * PUNTO);
             x.valor_en(7_000_000)
         };
         assert_eq!(hacer(), hacer());

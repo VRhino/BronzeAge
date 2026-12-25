@@ -68,7 +68,7 @@ Se recluta pagando equipo (5.8), y cada tropa sale de una clase de población se
 
 ## 5.6 El cerco: cómo se conquista una ciudad (2026-12-22)
 
-**El cerco es la única forma de asediar una ciudad** (un asentamiento con su plaza), ya sea para quedársela, saquearla o someter a su Facción. No hay ataque directo a cualquier hora: una ciudad no se pierde por sorpresa. La guerra abierta sigue las 24 h contra todo lo demás (columnas, caravanas, pueblos, aldeas y avanzadas). Sustituye al «Attack Timer» heredado de Iberia. Las cifras y el detalle están en `Docs/Mechanics/Cerco.md`; aquí se citan por su nombre.
+**El cerco es la única forma de asediar una ciudad** (un asentamiento con su plaza), ya sea para quedársela, arrasarla o someter a su Facción. No hay ataque directo a cualquier hora: una ciudad no se pierde por sorpresa. La guerra abierta sigue las 24 h contra todo lo demás (columnas, caravanas, pueblos, aldeas y avanzadas). Sustituye al «Attack Timer» heredado de Iberia. Las cifras y el detalle están en `Docs/Mechanics/Cerco.md`; aquí se citan por su nombre.
 
 ### Hora de asalto
 Cada Facción tiene **una hora en punto de asalto**, la misma para todas sus ciudades, entre `CERCO.horaMinima` y `CERCO.horaMaxima` (hora de Madrid). Nace con `CERCO.horaDePartida`. La cambia el Rey y es pública. El cambio tarda `CERCO.cambioDeHoraMinutos` en valer y no mueve los asaltos ya citados.
@@ -77,10 +77,10 @@ Cada Facción tiene **una hora en punto de asalto**, la misma para todas sus ciu
 Lo planta el **Líder de un ejército** a la puerta de una ciudad enemiga, si además es el **Rey o un General**. Plantar **es** la declaración: abre la guerra si no la había (con su arrastre, 2.4.1) y avisa a las dos Facciones. No se puede:
 
 - con alianza o vasallaje entre las dos, o si son vasallas de la misma señora (hay que romper antes);
-- con menos prestigio que `CERCO.prestigioMinimo`;
+- con menos prestigio que `CERCO.prestigioMinimo` (no se pide al reconquistar);
 - contra una ciudad protegida (recién fundada o conquistada, 5.12.9);
 - si la Facción ya tiene un cerco en esa ciudad, o perdió uno allí hace menos de `CERCO.vetoMinutos`;
-- si los carros no traen la madera y el oro que cuesta (`CERCO.costePorNivel`, por nivel de la ciudad);
+- si los carros no traen la madera y el oro que cuesta (`CERCO.costePorNivel`, por nivel de la ciudad; reconquistando, por `CERCO.fraccionCosteReconquista`);
 - con un Líder herido, o con un héroe en el ejército al que el campamento no admite.
 
 ### El campamento de cerco
@@ -90,7 +90,7 @@ Es un lugar del mapa junto a la ciudad, donde se entra como en una avanzada. Tie
 La **primera hora** de un cerco es la primera hora de asalto del defensor pasado `CERCO.avisoMinimoMinutos` desde que se planta. Cada Facción defensora sufre **como mucho un asalto al día**, sea cual sea la ciudad. El turno se cierra `CERCO.cierreDeTurnoMinutos` antes, con aviso a todos: el defensor sabe quién viene y a dónde. Si varios cercos compiten:
 
 - **Peso** = prestigio, corregido por la reputación (reputación ÷ `CERCO.divisorDeReputacion`).
-- **Espera:** cada día entero esperando suma `CERCO.esperaPorDia` al peso, como mucho hasta `CERCO.esperaMaxima` veces.
+- **Espera:** cada día entero esperando suma `CERCO.esperaPorDia` al peso, sin tope (implementado en Rust, 2026-12-24, rediseño del 23-12).
 - Gana el de mayor peso; si empatan, el que plantó antes.
 - Quien rompió una alianza o un vasallaje con el defensor (o se rebeló contra él) va **detrás de todos** durante `CERCO.lazoRotoMinutos`.
 
@@ -109,14 +109,18 @@ La convocatoria se abre `CERCO.convocatoriaMinutos` antes de la hora. Atacan qui
 | Elección | Qué pasa |
 |---|---|
 | **Quedársela** | La conquista (5.12.9, 5.15.5); lo del campamento pasa al almacén de la ciudad |
-| **Saquearla** | Se lleva el oro como en una conquista y, del resto, lo que pase de `CERCO.fraccionAlmacenProtegido` de cada almacén y le quepa en los carros. La ciudad sigue siendo de su dueño y descansa |
+| **Arrasarla** | Se lleva el oro como en una conquista y lo del campamento vuelve a los carros. La ciudad baja de nivel (`CERCO.nivelTrasArrasar`) y sigue siendo de su dueño; una de nivel 1 cae en ruinas |
 | **Hacer vasalla a la Facción** | Solo si la ciudad ganada es su **capital** (2026-12-23). Nace el vasallaje y acaba la guerra entre las dos, con un tributo de hasta `CERCO.tributoMaximo` de lo que la vasalla produce de un recurso. No puede rebelarse durante `CERCO.sinRebelionMinutos`. No se ofrece si ya es vasalla de otra |
 
-Antes de elegir, quien elige ve lo que daría cada opción: el oro, lo que cabría en los carros y el tributo máximo.
+Antes de elegir, quien elige ve lo que daría cada opción: el oro, el nivel en que quedaría la ciudad al arrasarla y el tributo máximo.
 
 **Si el atacante pierde**, pierde el campamento: `CERCO.fraccionBotinDelDefensor` de lo que guardaba pasa a la ciudad y el resto se destruye; no puede cercarla en `CERCO.vetoMinutos`. **Si no se presenta**, lo mismo y además `CERCO.noPresentarseReputacion` de reputación. **Retirarse** (Rey, General o el Líder que plantó) antes de cerrarse el turno devuelve `CERCO.fraccionReembolso` del coste y lo guardado, sin castigo; después cuenta como no presentarse.
 
-**Descanso de la ciudad.** Tras un asalto **jugado de verdad** que no cambia de dueño (al menos `CERCO.descansoHeroes` héroes jugadores atacando y, en Unity, `CERCO.descansoBatallaMinutos` de pelea o ganar), la ciudad descansa `CERCO.descansoMinutos`, solo frente a Facciones que pesen **igual o menos** que la que asaltó. Saquear también da descanso.
+**Descanso de la ciudad.** Tras un asalto **jugado de verdad** que no cambia de dueño (al menos `CERCO.descansoHeroes` héroes jugadores atacando y, en Unity, `CERCO.descansoBatallaMinutos` de pelea o ganar), la ciudad descansa `CERCO.descansoMinutos`, solo frente a Facciones que pesen **igual o menos** que la que asaltó. Una ciudad **arrasada** descansa `CERCO.descansoArrasadaMinutos` frente a cualquiera.
+
+**Reconquista** (implementada en Rust, 2026-12-24). Quien pierde una ciudad porque otra Facción se la queda tiene `CERCO.plazoReconquistaMinutos` para cercarla con ventaja: paga `CERCO.fraccionCosteReconquista` del coste, no necesita prestigio y va el primero del turno.
+
+**El tablón del cerco** (implementado en Rust, 2026-12-24). Los dos bandos tienen encargos propios del cerco y, al acabar, se ve la clasificación de quienes más aportaron (`Docs/Mechanics/Participacion.md`).
 
 **Cambios por el camino.** Si la ciudad cambia de dueño (conquista, anexión, fusión), los demás cercos siguen contra el nuevo, con guerra y con su aviso mínimo otra vez; los de Facciones amigas del nuevo dueño se levantan sin castigo. También se levanta sin castigo un cerco cuyas Facciones hacen la paz.
 
@@ -464,8 +468,8 @@ Una marcha en curso **se puede cancelar en cualquier momento**, y hacerlo **deti
 
 Un jugador ve de lo AJENO lo que alcancen sus tres clases de ojos:
 
-1. **Sus plazas**, que vigilan **solo su zona de influencia** (`VISION.margenAsentamiento` = 0): ni un paso más allá de su frontera. Lo de fuera lo ven las avanzadas (5.17).
-   - **Sus avanzadas**, cada una con un círculo de **24** unidades de mapa alrededor de sí (`VISION.avanzada`; 12 hasta el 2026-11-05, decisión del autor), fijo en las tres etapas e independiente del de la plaza. Puesta en la frontera, asoma 24 más allá; como solo se construye dentro de la zona, nunca ve más de 24 por fuera.
+1. **Sus ciudades, pueblos, aldeas y avanzadas**, con un círculo fijo alrededor de cada una que no depende de su tierra ni del nivel: una ciudad ve `VISION.ciudad` (20) y un pueblo o aldea, `VISION.pueblo` (12). La tierra propia queda además explorada en cuanto es de la Facción, pero explorada no es visible (implementado en Rust, 2026-12-24, rediseño del 23-12).
+   - **Sus avanzadas**, según su etapa (`VISION.avanzada`): la atalaya ve **24**, el fuerte **30** y la ciudadela **36** (5.17). Una ciudad tomada o abandonada no ve nada, ni ella ni sus pueblos ni sus avanzadas.
 2. **Sus ejércitos en marcha**, que ven **30** a la redonda.
 3. **Él mismo, viajando solo**, que ve **15**, más o menos el ancho de la pantalla. Menos que una columna a propósito: un hombre solo no despliega batidores. Es bastante para viajar sin caer a ciegas en una emboscada, y poco para que el explorador solitario sea la mejor unidad de información del juego.
 
@@ -473,9 +477,9 @@ Un jugador ve de lo AJENO lo que alcancen sus tres clases de ojos:
 
 Sobre el mundo de 2.667×2.000, los 30 del ejército son **un minuto de camino**: el anillo de plazas vecinas con un minuto de aviso, y siguen muy por debajo del radio de cohesión de un reino (~5 provincias): ver no es lo mismo que controlar.
 
-La visión de la plaza se mide sobre su **radio**, no sobre la silueta de su zona. La zona viene recortada por las fronteras con Facciones rivales (Doc 1.2), y ese recorte es político, no óptico: que un rival plante su frontera pegada a tu ciudad no ciega a tus vigías.
+La visión de una ciudad no sale de su zona: la zona dice de quién es la tierra (Doc 1.2) y los ojos, qué se ve. Que un rival muerda tu tierra no ciega a tus vigías.
 
-> **Consecuencia** (con las zonas al doble desde el 2026-11-05, decisión del autor: la visión sigue ligada a la zona): una plaza joven (zona de 24 a 30) ve menos que un ejército (30), que gana iniciativa frente a ella; el día de protección tras fundar amortigua el arranque. Desde el nivel 2 (techo 30) una plaza puede ver tanto como un ejército, y una capital de nivel 5 (60) el doble; solo las avanzadas le dan ojos más allá de su frontera.
+> **Consecuencia:** una ciudad (20) ve menos que un ejército (30) en todos los niveles; para mirar más lejos están las avanzadas y las Miradas.
 
 De lo ajeno se ve **quién es y dónde está, nunca su interior**:
 
@@ -548,7 +552,7 @@ Diseño en `typescript-final:Consideraciones/Ocupacion_Post_Conquista_Definicion
 2. **Saqueo determinista** (sin azar): `pesants`, `artesanos` y `nobleza` pierden `OCUPACION.fraccionSaqueoPoblacion`; una fracción `OCUPACION.fraccionEdificiosDanados` de los edificios activos —por orden de id, **exentos Centro Urbano y al menos una Granja y una Leñera**— pasan a la cola marcados `danado` (un Almacén o Granero dañado deja de aportar capacidad hasta reconstruirse, y lo guardado que ya no cabe se pierde; un Molino dañado pierde su buey); cada recinto de muralla completo pierde `OCUPACION.fraccionDanoMuralla` de su `avance` (la muralla no cae: deja de dar el multiplicador defensivo pleno, el cupo y el requisito del nivel 4 hasta repararse sola por la vía normal de obra, a costa del nuevo dueño; un recinto en obra o en mejora no recibe daño).
 2b. **Saqueo del oro** (desde el 2026-12-16, decisión del autor; Mechanics/Combate §8.1): antes de dañar nada, el atacante que conquista —o que solo toma la **bandera del Tesoro**, una bandera opcional del asedio— se lleva el 30 % del oro **no protegido** de la plaza (el Tesoro protege el 10, 20 o 30 % de su capacidad según su nivel, Doc 4.2.1). El oro no va en carros: llega directo, a partes iguales, a la plaza de residencia de cada héroe atacante que la tenga; quien no reside en una plaza no cuenta en el reparto (lo que no cabe se pierde). Tras un saqueo que se llevó oro, la plaza no se vuelve a saquear de oro durante 24 horas.
 3. `medidorMantenimiento` a 100 y arrancan la **protección** (`Asentamiento.protegidaHasta`, `OCUPACION.proteccionMinutos`: un día de mundo) y la **ventana de ocupación** (`Asentamiento.ocupacionHasta`, `OCUPACION.duracionMinutos`, mismo orden que el período de gracia de fundación).
-4. **Las decisiones del gobierno derrotado caen con él** (decidido el 2026-10-02): se cancelan sus políticas activas, la reserva manual del Tesorero, la pausa de la auto-construcción y las recetas paradas. El nuevo dueño no hereda decisiones de quien ya no manda.
+4. **Las decisiones del gobierno derrotado caen con él** (decidido el 2026-10-02): se cancelan la reserva manual del Tesorero, la pausa de la auto-construcción, las recetas paradas y la política alimentaria. Las **decisiones de la ciudad** (4.4) sí se conservan.
 
 **Un edificio `danado`** se reconstruye por la auto-construcción normal, pero al arrancar la obra cuesta solo `OCUPACION.fraccionCosteReconstruccion` del costo de catálogo y tarda esa misma fracción — se repara, no se levanta de cero. El flag se limpia al volver a activo.
 
@@ -675,7 +679,7 @@ En la práctica son estos actos del jugador:
 1. **Enganchar** una caravana disponible, estando el ejército dentro del asentamiento donde está la caravana (5.13.2).
 2. **Cargar** lo que quiera del almacén de una plaza que le abra la puerta —la propia siempre, una aliada si tiene la opción activa—, con el ejército **en su puerta**. Son las mismas plazas donde puede repostar.
 3. **Descargar** de vuelta, recurso a recurso, al almacén de una plaza, con las mismas condiciones que para cargar; entra lo que quepa en el almacén.
-4. **Entregar**, al llegar a la puerta del destino: interactuando con un asentamiento se ven los **trueques activos**, cuánto falta **por tu parte** en cada uno, y se entrega de lo que la caravana lleve. Se entrega el menor de lo cargado y lo que falta, y el destino cobra su comisión exactamente igual que en una entrega automática — el camino manual no es una puerta trasera con otras reglas.
+4. **Comerciar**: el trueque entre plazas, y con él la entrega a mano de lo que se debía, desapareció (2026-12-24); comerciar con otra Facción es servir órdenes de mercado (Doc 3.3).
 
 **Los bandidos atacan a la columna, no a la caravana**: una caravana escoltada se resuelve contra el poder de combate del ejército y no contra la defensa base fija. Si no, escoltar no protegería de los bandidos. Con servidores de batalla y héroes sanos en la columna, el saqueo es una batalla de caravana de Unity entre los bandidos y esos héroes (5.2.5, 5.15.1c, 5.15.6), también si la columna solo lleva la Caravana de Fundación: se juegan los carros, y los que se quedan los bandidos se destruyen (decisión de Víctor, 2026-12-13).
 
@@ -853,7 +857,7 @@ Una partida de asalto a una ciudad dura lo que dice el cerco (5.6). Como mucho d
 | **Recuperar** (contra rebeldes) | Un ejército de la Facción dueña, sobre su estructura ocupada (4.7.4) o su plaza tomada (retoma, 4.7.6); 30 s de convocatoria | **Atacante:** los héroes de la Facción dueña y de sus aliadas, **estando fuera**. Nadie defiende a los rebeldes. Un enemigo que ataca una estructura ocupada lucha también contra los rebeldes, con su Facción y sus aliadas, nunca la dueña |
 | **Levantamiento popular** | Nadie: lo convoca el orden de la plaza (4.7.5) | **Defensor:** de oficio, la guarnición; y los héroes de la Facción dueña y de sus aliadas **estando dentro y uniéndose**. Nadie se une a los rebeldes ni lo cancela |
 
-- **Toda agresión entre Facciones exige guerra o la declara** (2.4.1); unirse a un asalto ajeno como atacante no la declara.
+- **Toda agresión contra lo que es de una ciudad o de la Facción exige guerra o la declara** (2.4.1); un Recluta no puede dar la orden que la empieza. La excepción: una columna o un ejército sin caravanas de una Facción neutral se ataca sin guerra, a cambio de 2 de reputación (implementado en Rust, 2026-12-24). Unirse a un asalto ajeno como atacante no la declara.
 - **Vasallo y señor cuentan como aliados para unirse a una batalla**: pueden defenderse entre sí, y ninguno puede unirse al ataque contra el otro.
 - **La opción del Rey «Admitir a otras Facciones en nuestros ataques» (2.2) es la regla de asedios, saqueos y avanzadas** (decisiones de Víctor, 2026-12-11 (batallas de caravana)): al ataque solo van la Facción atacante y sus amigas, salvo que su Rey admita otras. No rige en las batallas de caravana.
 - **Solo un ejército planta un cerco.** Una Columna personal no, pero sí puede unirse a un asalto abierto, desde dentro del campamento.
@@ -972,7 +976,7 @@ El detalle de datos del héroe está en `typescript-final:Docs/Coordinacion/01_M
 
 - Héroe y escuadrones progresan con **nivel y experiencia**, al estilo de Conquest.
 - **El nivel de un escuadrón va del 1 al 10** y cada nivel le da **+3% de poder** en el combate con números: el nivel 1 tiene +3% y el 10, el máximo, +30% (decisión del autor del 2026-11-11, para acercarse a lo que pesa el nivel en Unity; antes era +1%). Cada nivel pide una cantidad de experiencia; al llenarla, sube al siguiente (`MILITAR.experienciaParaSubirEscuadra`: 10, 25, 50, 100, 150, 200, 250, 275 y 315, 1.375 hasta el 10; 2026-11-12). En el combate con números, un escuadrón gana 1 de experiencia si su bando vence y 0,5 si pierde; en una batalla de Unity, 4 o 2. Con **Ejército permanente** (Era IV), los escuadrones de los héroes de la Facción ganan un 10 % más.
-- **La experiencia del Héroe la pone el motor** (2026-11-12): con números, lo mismo que sus escuadrones (1 o 0,5), una vez por combate; en Unity, 4 si su bando gana y 2 si pierde (en un empate de una batalla de caravana, 4 para todos), solo si participó. Unity no la calcula. Desde el 2026-11-13 el tope es el **50** y los primeros niveles son baratos: 3 para pasar al 2 y 3 más cada nivel hasta el 10 (27), 10 más cada nivel hasta el 20 (127) y 20 más hasta el 50 (727); 14.065 en total, y desde el 50, 747 cada uno. Hasta el 50, cada nivel le da **un punto de atributo**; el Liderazgo llega a 100 en el 25; habilidades en los niveles 1, 4, 8 y 16 y perks en el 11 y el 20 (los aplica Conquest); desde el 51 sube sin dar nada.
+- **La experiencia del Héroe la pone el motor** (2026-11-12), una vez por combate y, en Unity, solo si participó. Desde el 2026-12-24 va **por rival**: al ganar, 3, 4, 6, 9 o 12 contra bandidos según el nivel del campamento, 12 contra jugadores y 4 contra rebeldes; al perder, 1. Con números es la cuarta parte, y la Medalla del héroe la multiplica mientras corre. Unity no la calcula. Desde el 2026-11-13 el tope es el **50** y los primeros niveles son baratos: 3 para pasar al 2 y 3 más cada nivel hasta el 10 (27), 10 más cada nivel hasta el 20 (127) y 20 más hasta el 50 (727); 14.065 en total, y desde el 50, 747 cada uno. Hasta el 50, cada nivel le da **un punto de atributo**; el Liderazgo llega a 100 en el 25; habilidades en los niveles 1, 4, 8 y 16 y perks en el 11 y el 20 (los aplica Conquest); desde el 51 sube sin dar nada.
 - **El botín lo pone el motor, no la partida** (decidido el 2026-11-12): en una batalla de Unity, cada héroe que participó cobra las monedas como en el combate con números (500 o 150, con los mismos rendimientos) y una tirada de la tabla de objetos de Unity (crisoles, planos, medallas y el cofre; nunca piezas hechas), en la que algunas cosas solo caen si su bando gana. Unity ya no manda botín. Los objetos que llegan sin pedirlos (botín de Unity, de bandidos y de alijos, misiones, premio de rango de un mercenario) van a la **mochila**; lo que no cabe, al **almacén de objetos** de su residencia aunque el héroe esté fuera, y si tampoco cabe, se pierde (`Docs/Mechanics/Objetos_Del_Heroe.md` §3.7).
 
 ### 5.16.4 Herido
@@ -1024,8 +1028,8 @@ Tres piezas sociales para los héroes de jugador, con o sin Facción. Los bots q
 **Una avanzada es un puesto fortificado de la plaza madre, en el mapa.** Tres etapas, que son sus tres niveles: **atalaya → fuerte (empalizada) → ciudadela (piedra)** (nombres de etapa: una avanzada no tiene recintos de muralla, su fortaleza es su guarnición de serie). Siempre se empieza por la atalaya y se va subiendo; no se construye directamente un fuerte ni una ciudadela.
 
 - **Plaza madre**: atalaya y fuerte desde el **nivel 2**; ciudadela desde el **3** (como las murallas). **Cupo**: una avanzada por nivel de la madre (2 en nivel 2 … 5 en nivel 5).
-- **Ubicación**: donde quiera el jugador **dentro de la zona propia, nunca fuera**, a 15 u o más del centro de su plaza madre (desde el 2026-11-23, con los tamaños reales del mapa; antes, sin pisar su ciudad, una vigésima del radio de la zona) y sin pisar ningún otro elemento del mapa: cada uno mide su tamaño real (`TAMANOS_MAPA`, la avanzada según su etapa, de 0,9 a 2,3 u de radio), así que dos no se pisan si sus centros distan al menos la suma de sus radios. Se construye, se mejora y se repara como obra de mapa (4.2.2); una mejora o una reparación en marcha se puede **cancelar** (sin reembolso: lo entregado se pierde) y la avanzada sigue como estaba. **No genera zona de influencia.**
-- **Visión**: círculo fijo de **12** alrededor de sí (5.12.7). Es lo que ve la plaza fuera de su frontera.
+- **Ubicación**: donde quiera el jugador **dentro de la zona propia, nunca fuera**, a 15 u o más del centro de su plaza madre (desde el 2026-11-23, con los tamaños reales del mapa; antes, sin pisar su ciudad, una vigésima del radio de la zona), donde llegaría la base actual de la ciudad sin vecinos al techo de su nivel, a 8 u o más de todo lo construido por otra Facción, y sin pisar ningún otro elemento del mapa: cada uno mide su tamaño real (`TAMANOS_MAPA`, la avanzada según su etapa, de 0,9 a 2,3 u de radio), así que dos no se pisan si sus centros distan al menos la suma de sus radios. Se construye, se mejora y se repara como obra de mapa (4.2.2); una mejora o una reparación en marcha se puede **cancelar** (sin reembolso: lo entregado se pierde) y la avanzada sigue como estaba. **Operativa y sin ocupar, empuja la frontera** de su ciudad (Doc 1.2): puede morder tierra ajena sin guerra.
+- **Visión**: círculo alrededor de sí, **24 / 30 / 36** según la etapa (5.12.7).
 - **Protección contra bandidos**: a 5 u (atalaya), 7 (fuerte) o 10 (ciudadela) no nace ningún campamento de bandidos ni se asalta ninguna caravana (Doc 1.9); los campamentos que ya estaban dentro se quedan. No protege de otros jugadores, y deja de proteger mientras la ocupan los rebeldes.
 - **Guarnición de jugadores**: cupo **por héroe residente de la madre y por avanzada**, en puntos de Liderazgo: **14 / 45 / 90** (atalaya / fuerte / ciudadela). Las escuadras las llevan sus héroes hasta allí y comen el trigo de la madre.
 - **Guarnición de serie**, manejada por la IA y fuera de cupo, que se repone gratis **soldado a soldado, entera en 6 horas desde cero** (como los mineros de un pueblo; decisión del autor, 2026-10-24). **La tropa la elige el Gobernador de la madre** para cada escalón, solo entre las que la plaza madre puede reclutar (la tecnología de la Facción y el edificio activo al nivel que pide); por defecto, milicia de lanceros —la del escalón 2— en todos los escalones.

@@ -403,6 +403,7 @@ fn ingresar(e: &mut Esc, cuenta: &str, f: u32, rey: u64, campamento: u32) -> u64
     e.ok(cuenta, Comando::SolicitarIngreso { heroe: h, faccion: f });
     let rey_cuenta = e.n.heroe(rey).unwrap().cuenta.clone();
     e.ok(&rey_cuenta, Comando::ResponderSolicitud { heroe: rey, faccion: f, solicitante: h, aceptar: true });
+    e.ok(&rey_cuenta, Comando::AscenderRecluta { heroe: rey, faccion: f, recluta: h });
     h
 }
 

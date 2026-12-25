@@ -168,7 +168,7 @@ impl Nucleo {
         }
     }
 
-    fn separar_de_su_columna(&mut self, t: Instante, mercenario: u64) {
+    pub(super) fn separar_de_su_columna(&mut self, t: Instante, mercenario: u64) {
         if let Some(lider) = self.estado.militar.convocatoria_de(mercenario).map(|c| c.lider) {
             let resultado = if lider == mercenario { self.cancelar_convocatoria(t, mercenario) } else { self.separar_de_convocatoria(t, mercenario) };
             resultado.expect("el Líder de una convocatoria la cancela y quien va en ella se separa: ninguno falla");

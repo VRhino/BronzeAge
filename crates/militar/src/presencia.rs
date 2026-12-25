@@ -32,16 +32,20 @@ pub enum Salida {
 pub struct Presencia {
     pub ubicacion: Ubicacion,
     pub desconecta_en: Option<Instante>,
-    pub fuera: bool,
+    pub fuera_desde: Option<Instante>,
 }
 
 impl Presencia {
     pub fn nueva(ubicacion: Ubicacion) -> Self {
-        Self { ubicacion, desconecta_en: None, fuera: false }
+        Self { ubicacion, desconecta_en: None, fuera_desde: None }
+    }
+
+    pub fn fuera(&self) -> bool {
+        self.fuera_desde.is_some()
     }
 
     pub fn desconectarse(&mut self, r: &Reglas, ahora: Instante) -> Option<Instante> {
-        if self.fuera || self.desconecta_en.is_some() {
+        if self.fuera() || self.desconecta_en.is_some() {
             return None;
         }
         let sale_en = ahora + r.presencia.retardo_desconexion;
@@ -50,8 +54,7 @@ impl Presencia {
     }
 
     pub fn conectarse(&mut self) -> Conexion {
-        if self.fuera {
-            self.fuera = false;
+        if self.fuera_desde.take().is_some() {
             Conexion::Vuelve
         } else if self.desconecta_en.take().is_some() {
             Conexion::CancelaLaSalida
@@ -61,7 +64,7 @@ impl Presencia {
     }
 
     pub fn cerrar_sesion(&mut self, ahora: Instante, combate: bool) -> Option<Salida> {
-        if self.fuera {
+        if self.fuera() {
             return None;
         }
         if !combate {
@@ -75,7 +78,7 @@ impl Presencia {
     }
 
     pub fn al_vencer_la_salida(&self, r: &Reglas, ahora: Instante, combate: bool, perseguido: bool) -> Option<Salida> {
-        let sale_en = self.desconecta_en.filter(|_| !self.fuera)?;
+        let sale_en = self.desconecta_en.filter(|_| !self.fuera())?;
         if combate {
             return Some(Salida::EsperaAlFinDeLaBatalla);
         }
@@ -84,8 +87,8 @@ impl Presencia {
         Some(if perseguido && ahora < tope { Salida::AplazadaHasta(tope) } else { Salida::Sale })
     }
 
-    pub fn salir_del_mundo(&mut self, punto: Punto) {
-        self.fuera = true;
+    pub fn salir_del_mundo(&mut self, punto: Punto, ahora: Instante) {
+        self.fuera_desde.get_or_insert(ahora);
         self.desconecta_en = None;
         if matches!(self.ubicacion, Ubicacion::Columna(_)) {
             self.ubicacion = Ubicacion::Desconectado(punto);
@@ -148,7 +151,7 @@ mod pruebas {
         let mut p = en_la_columna();
         p.desconectarse(&r, 0);
         assert_eq!(p.cerrar_sesion(10_000, false), Some(Salida::Sale));
-        p.salir_del_mundo(Punto::default());
+        p.salir_del_mundo(Punto::default(), 10_000);
         assert_eq!(p.cerrar_sesion(11_000, false), None, "fuera no sale otra vez");
         let mut b = en_la_columna();
         b.desconectarse(&r, 0);
@@ -164,16 +167,26 @@ mod pruebas {
         let r = Reglas::cargar();
         let mut c = en_la_columna();
         c.desconectarse(&r, 0);
-        c.salir_del_mundo(Punto::new(5_000, 7_000));
-        assert_eq!((c.fuera, c.desconecta_en, c.ubicacion), (true, None, Ubicacion::Desconectado(Punto::new(5_000, 7_000))));
+        c.salir_del_mundo(Punto::new(5_000, 7_000), 150_000);
+        assert_eq!((c.fuera_desde, c.desconecta_en, c.ubicacion), (Some(150_000), None, Ubicacion::Desconectado(Punto::new(5_000, 7_000))));
         assert_eq!(c.desconectarse(&r, 1), None, "fuera no se desconecta otra vez");
         assert_eq!(c.conectarse(), Conexion::Vuelve);
-        assert!(!c.fuera);
+        assert!(!c.fuera());
 
         let mut d = Presencia::nueva(Ubicacion::Asentamiento(4));
         d.desconectarse(&r, 0);
-        d.salir_del_mundo(Punto::default());
-        assert_eq!((d.fuera, d.ubicacion), (true, Ubicacion::Asentamiento(4)), "dentro de una plaza no se mueve nada");
+        d.salir_del_mundo(Punto::default(), 1);
+        assert_eq!((d.fuera(), d.ubicacion), (true, Ubicacion::Asentamiento(4)), "dentro de una plaza no se mueve nada");
         assert_eq!(d.al_vencer_la_salida(&r, 150_000, false, false), None, "ya está fuera");
+    }
+
+    #[test]
+    fn quien_ya_esta_fuera_conserva_desde_cuando_aunque_se_le_vuelva_a_sacar() {
+        let mut p = en_la_columna();
+        p.salir_del_mundo(Punto::default(), 100);
+        p.salir_del_mundo(Punto::default(), 500);
+        assert_eq!(p.fuera_desde, Some(100));
+        p.conectarse();
+        assert_eq!(p.fuera_desde, None);
     }
 }

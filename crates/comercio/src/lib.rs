@@ -11,11 +11,9 @@ pub mod mostrador;
 pub mod orden_mercado;
 pub mod precio;
 pub mod red_caminos;
-pub mod reparto;
 pub mod reputacion;
 pub mod ruina;
 pub mod tipos;
-pub mod trueque;
 pub mod viaje;
 
 pub use datos::Reglas;

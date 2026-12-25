@@ -19,6 +19,7 @@ pub enum Elemento {
     Experiencia(Mil),
     Tropa(Tropa, i64),
     Objeto(String, u32),
+    Monedas(u64),
 }
 
 impl Elemento {
@@ -29,6 +30,7 @@ impl Elemento {
             Elemento::Experiencia(_) => ("xp", ""),
             Elemento::Tropa(t, _) => ("tropa", t.nombre()),
             Elemento::Objeto(o, _) => ("objeto", o),
+            Elemento::Monedas(_) => ("monedas", ""),
         }
     }
 
@@ -39,6 +41,7 @@ impl Elemento {
             Elemento::Experiencia(n) => json!({ "tipo": "xp", "cantidad": mil_a_json(*n) }),
             Elemento::Tropa(t, n) => json!({ "tipo": "tropa", "tropa": t.nombre(), "cantidad": n }),
             Elemento::Objeto(o, n) => json!({ "tipo": "objeto", "objeto": o, "cantidad": n }),
+            Elemento::Monedas(n) => json!({ "tipo": "monedas", "cantidad": n }),
         }
     }
 }
@@ -50,7 +53,7 @@ pub struct Recompensa {
 }
 
 impl Recompensa {
-    pub fn leer(m: &Value, clase: ClaseDueno, personal: bool, militar: &militar::Reglas) -> Result<Recompensa, String> {
+    pub fn leer(m: &Value, clase: ClaseDueno, militar: &militar::Reglas) -> Result<Recompensa, String> {
         let id = m.get("id").and_then(Value::as_str).unwrap_or("?");
         let (clave_fija, ajenas): (Option<&str>, &[&str]) = match clase {
             ClaseDueno::Heroe => (None, &["participacion", "xp"]),
@@ -81,8 +84,9 @@ impl Recompensa {
         for e in &lista {
             match e {
                 Elemento::Experiencia(_) if clase == ClaseDueno::Faccion => return Err(format!("{id}: la xp ya es la recompensa fija de una misión de Facción")),
-                Elemento::Tropa(..) if !personal => return Err(format!("{id}: solo una misión personal (individual o de héroe) da tropa")),
-                Elemento::Objeto(..) if !personal => return Err(format!("{id}: solo una misión personal (individual o de héroe) da objetos")),
+                Elemento::Tropa(..) if clase != ClaseDueno::Heroe => return Err(format!("{id}: solo una misión de héroe da tropa")),
+                Elemento::Objeto(..) if clase != ClaseDueno::Heroe => return Err(format!("{id}: solo una misión de héroe da objetos")),
+                Elemento::Monedas(_) if clase != ClaseDueno::Heroe => return Err(format!("{id}: solo una misión de héroe da monedas")),
                 _ => {}
             }
             if !vistas.insert(e.clave()) {
@@ -143,7 +147,8 @@ fn elemento(id: &str, e: &Value, militar: &militar::Reglas) -> Result<Elemento, 
             let n = cantidad.as_u64().filter(|&n| n > 0).and_then(|n| u32::try_from(n).ok()).ok_or_else(|| format!("{id}: las piezas de «{nombre}» son un entero mayor que 0"))?;
             Elemento::Objeto(nombre.to_owned(), n)
         }
-        otro => return Err(format!("{id}: el tipo de recompensa «{otro}» no existe (recurso, oro, xp, tropa u objeto)")),
+        "monedas" => Elemento::Monedas(cantidad.as_u64().filter(|&n| n > 0).ok_or_else(|| format!("{id}: las monedas son un entero mayor que 0"))?),
+        otro => return Err(format!("{id}: el tipo de recompensa «{otro}» no existe (recurso, oro, xp, tropa, objeto o monedas)")),
     })
 }
 
@@ -174,15 +179,15 @@ mod pruebas {
         militar::Reglas::cargar()
     }
 
-    fn leer(m: Value, clase: ClaseDueno, personal: bool) -> Result<Recompensa, String> {
-        Recompensa::leer(&m, clase, personal, &reglas())
+    fn leer(m: Value, clase: ClaseDueno) -> Result<Recompensa, String> {
+        Recompensa::leer(&m, clase, &reglas())
     }
 
     #[test]
     fn la_fija_y_la_lista_se_leen_y_vuelven_igual_por_su_json() {
         let tropa = Tropa::Arqueros;
         let m = json!({
-            "id": "PS1", "participacion": 10,
+            "id": "PS1",
             "recompensas": [
                 { "tipo": "xp", "cantidad": 2.5 },
                 { "tipo": "recurso", "recurso": "madera", "cantidad": 300 },
@@ -191,14 +196,14 @@ mod pruebas {
                 { "tipo": "objeto", "objeto": "medalla_heroe_grande", "cantidad": 2 }
             ]
         });
-        let r = leer(m.clone(), ClaseDueno::Asentamiento, true).unwrap();
-        assert_eq!(r.fija, Some(Fija::Participacion(10)));
+        let r = leer(m.clone(), ClaseDueno::Heroe).unwrap();
+        assert_eq!(r.fija, None);
         assert_eq!(r.lista, vec![Elemento::Experiencia(2_500), Elemento::Recurso(Recurso::Madera, 300 * UNIDAD), Elemento::Oro(5 * UNIDAD), Elemento::Tropa(tropa, 1), Elemento::Objeto("medalla_heroe_grande".into(), 2)]);
         let mut vuelta = Map::new();
         vuelta.insert("id".into(), json!("PS1"));
         r.escribir(&mut vuelta);
         assert_eq!(Value::Object(vuelta), m);
-        let f = leer(json!({ "id": "F1", "xp": 10 }), ClaseDueno::Faccion, false).unwrap();
+        let f = leer(json!({ "id": "F1", "xp": 10 }), ClaseDueno::Faccion).unwrap();
         assert_eq!(f, Recompensa { fija: Some(Fija::Experiencia(10 * UNIDAD)), lista: vec![] });
     }
 
@@ -206,44 +211,45 @@ mod pruebas {
     fn una_recompensa_mal_hecha_no_entra_y_dice_por_que() {
         let tropa = Tropa::Arqueros;
         let tope = reglas().tropas.tropa(tropa).unidades;
-        let mal = |m: Value, clase: ClaseDueno, personal: bool| leer(m, clase, personal).unwrap_err();
+        let mal = |m: Value, clase: ClaseDueno| leer(m, clase).unwrap_err();
+        let heroe = |l: Value| json!({ "id": "X", "recompensas": l });
         let plaza = |extra: Value| {
             let mut m = json!({ "id": "X", "participacion": 10 });
             m.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
             m
         };
         let con = |l: Value| plaza(json!({ "recompensas": l }));
-        assert!(mal(json!({ "id": "X" }), ClaseDueno::Asentamiento, false).contains("fija «participacion»"));
-        assert!(mal(json!({ "id": "X", "participacion": 0 }), ClaseDueno::Asentamiento, false).contains("mayor que 0"));
-        assert!(mal(json!({ "id": "X", "xp": 0 }), ClaseDueno::Faccion, false).contains("mayor que 0"));
-        assert!(mal(json!({ "id": "X" }), ClaseDueno::Heroe, true).contains("necesita alguna"));
-        assert!(mal(plaza(json!({ "xp": 2 })), ClaseDueno::Asentamiento, false).contains("«xp» no es la recompensa fija"));
-        assert!(mal(plaza(json!({ "oro": 2 })), ClaseDueno::Asentamiento, true).contains("«oro» no es la recompensa fija"));
-        assert!(mal(json!({ "id": "X", "xp": 5, "recompensas": [{ "tipo": "xp", "cantidad": 1 }] }), ClaseDueno::Faccion, false).contains("ya es la recompensa fija"));
-        assert!(mal(con(json!([{ "tipo": "joya", "cantidad": 1 }])), ClaseDueno::Asentamiento, false).contains("«joya» no existe"));
-        assert!(mal(con(json!([{ "tipo": "oro", "cantidad": 0 }])), ClaseDueno::Asentamiento, false).contains("mayor que 0"));
-        assert!(mal(con(json!([{ "tipo": "oro", "cantidad": 1.5 }])), ClaseDueno::Asentamiento, false).contains("unidades enteras"));
-        assert!(mal(con(json!([{ "tipo": "recurso", "recurso": "madera", "cantidad": 0.5 }])), ClaseDueno::Asentamiento, false).contains("unidades enteras"));
-        assert!(mal(con(json!([{ "tipo": "recurso", "recurso": "nada", "cantidad": 1 }])), ClaseDueno::Asentamiento, false).contains("«nada» no existe"));
-        assert!(mal(con(json!([{ "tipo": "recurso", "recurso": "oro", "cantidad": 1 }])), ClaseDueno::Asentamiento, false).contains("«tipo»: «oro»"));
-        assert!(mal(con(json!([{ "tipo": "oro", "cantidad": 1 }, { "tipo": "oro", "cantidad": 2 }])), ClaseDueno::Asentamiento, false).contains("repite «oro»"));
+        assert!(mal(json!({ "id": "X" }), ClaseDueno::Asentamiento).contains("fija «participacion»"));
+        assert!(mal(json!({ "id": "X", "participacion": 0 }), ClaseDueno::Asentamiento).contains("mayor que 0"));
+        assert!(mal(json!({ "id": "X", "xp": 0 }), ClaseDueno::Faccion).contains("mayor que 0"));
+        assert!(mal(json!({ "id": "X" }), ClaseDueno::Heroe).contains("necesita alguna"));
+        assert!(mal(plaza(json!({ "xp": 2 })), ClaseDueno::Asentamiento).contains("«xp» no es la recompensa fija"));
+        assert!(mal(plaza(json!({ "oro": 2 })), ClaseDueno::Asentamiento).contains("«oro» no es la recompensa fija"));
+        assert!(mal(json!({ "id": "X", "xp": 5, "recompensas": [{ "tipo": "xp", "cantidad": 1 }] }), ClaseDueno::Faccion).contains("ya es la recompensa fija"));
+        assert!(mal(con(json!([{ "tipo": "joya", "cantidad": 1 }])), ClaseDueno::Asentamiento).contains("«joya» no existe"));
+        assert!(mal(con(json!([{ "tipo": "oro", "cantidad": 0 }])), ClaseDueno::Asentamiento).contains("mayor que 0"));
+        assert!(mal(con(json!([{ "tipo": "oro", "cantidad": 1.5 }])), ClaseDueno::Asentamiento).contains("unidades enteras"));
+        assert!(mal(con(json!([{ "tipo": "recurso", "recurso": "madera", "cantidad": 0.5 }])), ClaseDueno::Asentamiento).contains("unidades enteras"));
+        assert!(mal(con(json!([{ "tipo": "recurso", "recurso": "nada", "cantidad": 1 }])), ClaseDueno::Asentamiento).contains("«nada» no existe"));
+        assert!(mal(con(json!([{ "tipo": "recurso", "recurso": "oro", "cantidad": 1 }])), ClaseDueno::Asentamiento).contains("«tipo»: «oro»"));
+        assert!(mal(con(json!([{ "tipo": "oro", "cantidad": 1 }, { "tipo": "oro", "cantidad": 2 }])), ClaseDueno::Asentamiento).contains("repite «oro»"));
         let madera = json!({ "tipo": "recurso", "recurso": "madera", "cantidad": 1 });
-        assert!(mal(con(json!([madera, madera])), ClaseDueno::Asentamiento, false).contains("repite recurso «madera»"));
+        assert!(mal(con(json!([madera, madera])), ClaseDueno::Asentamiento).contains("repite recurso «madera»"));
         let soldados = |n: i64| json!([{ "tipo": "tropa", "tropa": tropa.nombre(), "cantidad": n }]);
-        assert!(mal(con(soldados(1)), ClaseDueno::Asentamiento, false).contains("solo una misión personal"));
-        assert!(mal(con(soldados(tope + 1)), ClaseDueno::Asentamiento, true).contains(&format!("como mucho {tope}")));
-        assert!(mal(con(json!([{ "tipo": "tropa", "tropa": "dragones", "cantidad": 1 }])), ClaseDueno::Asentamiento, true).contains("«dragones» no existe"));
-        assert!(leer(con(soldados(tope)), ClaseDueno::Asentamiento, true).is_ok());
+        assert!(mal(con(soldados(1)), ClaseDueno::Asentamiento).contains("solo una misión de héroe"));
+        assert!(mal(heroe(soldados(tope + 1)), ClaseDueno::Heroe).contains(&format!("como mucho {tope}")));
+        assert!(mal(heroe(json!([{ "tipo": "tropa", "tropa": "dragones", "cantidad": 1 }])), ClaseDueno::Heroe).contains("«dragones» no existe"));
+        assert!(leer(heroe(soldados(tope)), ClaseDueno::Heroe).is_ok());
         let objeto = |o: &str, n: Value| json!([{ "tipo": "objeto", "objeto": o, "cantidad": n }]);
-        assert!(mal(con(objeto("dagas_cobre", json!(1))), ClaseDueno::Asentamiento, false).contains("solo una misión personal"));
-        assert!(mal(json!({ "id": "X", "xp": 5, "recompensas": objeto("dagas_cobre", json!(1)) }), ClaseDueno::Faccion, false).contains("da objetos"));
-        assert!(mal(con(objeto("crisol", json!(1))), ClaseDueno::Asentamiento, true).contains("ni crisoles ni planos"));
-        assert!(mal(con(objeto("plano_3", json!(1))), ClaseDueno::Asentamiento, true).contains("ni crisoles ni planos"));
-        assert!(mal(con(objeto("espada_de_madera", json!(1))), ClaseDueno::Asentamiento, true).contains("«espada_de_madera» no existe"));
-        assert!(mal(con(objeto("dagas_cobre", json!(0))), ClaseDueno::Asentamiento, true).contains("entero mayor que 0"));
-        assert!(mal(con(objeto("dagas_cobre", json!(1.5))), ClaseDueno::Asentamiento, true).contains("entero mayor que 0"));
+        assert!(mal(con(objeto("dagas_cobre", json!(1))), ClaseDueno::Asentamiento).contains("solo una misión de héroe"));
+        assert!(mal(json!({ "id": "X", "xp": 5, "recompensas": objeto("dagas_cobre", json!(1)) }), ClaseDueno::Faccion).contains("da objetos"));
+        assert!(mal(heroe(objeto("crisol", json!(1))), ClaseDueno::Heroe).contains("ni crisoles ni planos"));
+        assert!(mal(heroe(objeto("plano_3", json!(1))), ClaseDueno::Heroe).contains("ni crisoles ni planos"));
+        assert!(mal(heroe(objeto("espada_de_madera", json!(1))), ClaseDueno::Heroe).contains("«espada_de_madera» no existe"));
+        assert!(mal(heroe(objeto("dagas_cobre", json!(0))), ClaseDueno::Heroe).contains("entero mayor que 0"));
+        assert!(mal(heroe(objeto("dagas_cobre", json!(1.5))), ClaseDueno::Heroe).contains("entero mayor que 0"));
         let dagas = json!({ "tipo": "objeto", "objeto": "dagas_cobre", "cantidad": 1 });
-        assert!(mal(con(json!([dagas, dagas])), ClaseDueno::Asentamiento, true).contains("repite objeto «dagas_cobre»"));
-        assert!(leer(json!({ "id": "H", "recompensas": objeto("dagas_cobre", json!(2)) }), ClaseDueno::Heroe, true).is_ok());
+        assert!(mal(heroe(json!([dagas, dagas])), ClaseDueno::Heroe).contains("repite objeto «dagas_cobre»"));
+        assert!(leer(json!({ "id": "H", "recompensas": objeto("dagas_cobre", json!(2)) }), ClaseDueno::Heroe).is_ok());
     }
 }

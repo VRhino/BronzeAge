@@ -174,6 +174,7 @@ impl Nucleo {
         let rechazo = |c: &'static str, m: String| Respuesta::rechazo(c, m, v);
         let (madre, cid) = self.en_el_pueblo_o_a_su_puerta(t, p, heroe, pueblo)?;
         self.solo_el_lider_a_la_puerta(p, heroe, pueblo, cid)?;
+        self.exigir_miembro(heroe)?;
         if cantidad <= 0 {
             return Err(rechazo(rechazos::CANTIDAD_NO_POSITIVA, "hay que cargar una cantidad positiva".into()));
         }
@@ -190,6 +191,7 @@ impl Nucleo {
         }
         let n = self.almacen_de_pueblo(madre, pueblo).quitar(recurso, cantidad.min(hay).min(libre));
         *self.estado.ejercitos.get_mut(&cid).expect("existe").columna.carga.entry(recurso).or_insert(0) += n;
+        self.sacar_para_encargos(t, heroe, madre, recurso, n);
         self.tr.tocar(Clase::Ejercito, cid);
         self.tr.tocar(Clase::Pueblo, pueblo);
         self.tr.tocar(Clase::Asentamiento, madre);
@@ -225,6 +227,7 @@ impl Nucleo {
         let carga = &mut self.estado.ejercitos.get_mut(&cid).expect("existe").columna.carga;
         *carga.entry(recurso).or_insert(0) -= n;
         carga.retain(|_, x| *x > 0);
+        self.entregar_a_encargos(t, heroe, crate::memoria::Sitio::Pueblo(pueblo), recurso, n);
         self.tr.tocar(Clase::Ejercito, cid);
         self.tr.tocar(Clase::Pueblo, pueblo);
         self.tr.tocar(Clase::Asentamiento, madre);

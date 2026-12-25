@@ -54,7 +54,8 @@ impl VistaFaccion for VistaDeFaccion<'_> {
         let (mapa, catalogo) = (&g.mapa, &self.n.estado.reglas.economia.datos.catalogo);
         let de_ese_recurso = |&i: &u32| catalogo.tipo(mapa.nodos[i as usize].tipo).produccion.is_some_and(|(x, _)| x == r);
         self.n.plazas_de(self.faccion).any(|a| {
-            let cerca = [mapa.piedra_en(a.posicion, a.radio), mapa.minerales_en(a.posicion, a.radio)];
+            let radio = self.n.radio_que_cubre(a.id);
+            let cerca = [mapa.piedra_en(a.posicion, radio), mapa.minerales_en(a.posicion, radio)];
             cerca.iter().flatten().filter(|i| de_ese_recurso(i)).any(|&i| self.n.en_zona(a.id, mapa.nodos[i as usize].pos))
         })
     }
@@ -272,5 +273,19 @@ impl Nucleo {
     pub(super) fn tecnologias_de_los_campamentos(&self) -> Conjunto {
         let vivas: Vec<u32> = self.espacio.plazas_por_faccion.keys().copied().collect();
         self.estado.tecnologia.tecnologias_del_campamento(&self.estado.reglas.economia.tecnologia, &vivas, self.estado.ahora)
+    }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::super::tomada::pruebas::dos_plazas;
+    use super::*;
+
+    #[test]
+    fn el_yacimiento_se_busca_en_la_tierra_de_la_plaza_y_no_en_su_radio() {
+        let Some((mut n, ..)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.estado.asentamientos.values_mut().for_each(|a| a.radio = 1_000);
+        let vista = VistaDeFaccion { n: &n, faccion: 1, capital: OnceCell::new() };
+        assert!(vista.yacimiento_en_territorio(Recurso::Piedra));
     }
 }

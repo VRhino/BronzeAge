@@ -23,6 +23,7 @@ use std::thread::JoinHandle;
 
 mod a_mano;
 mod aedas;
+mod ausencia;
 mod alijos;
 mod andamiaje;
 mod armeria;
@@ -71,6 +72,7 @@ mod rebeldes;
 mod puerta;
 mod residentes;
 mod rios;
+mod tierra;
 mod salidas;
 mod sequito;
 mod taberna;
@@ -79,10 +81,13 @@ mod lugar;
 mod medidas;
 mod misiones;
 mod participacion;
+mod presencia;
+pub use construccion::MotivoRuina;
 pub use participacion::Miembro;
 
 mod recompensas;
-mod recurrentes;
+mod tablon;
+mod tablon_cerco;
 mod social;
 mod tecnologias;
 mod titulos;
@@ -230,6 +235,7 @@ pub struct Nucleo {
     semilla: u64,
     generadores: Vec<Box<dyn GeneradorDeEventos>>,
     geografia: Option<Arc<zonas::Geografia>>,
+    tierra: territorio::Tierra,
     reloj: Option<RelojCompartido>,
     nombres: Option<servidor::NombresHeroes>,
     tr: Transicion,
@@ -285,6 +291,7 @@ impl Nucleo {
             semilla: self.semilla,
             generadores: self.generadores.iter().map(|g| g.replica()).collect(),
             geografia: self.geografia.clone(),
+            tierra: self.tierra.clone(),
             reloj: None,
             nombres: None,
             tr: self.tr.clone(),
@@ -464,6 +471,8 @@ impl Nucleo {
         let base_registro = estado.version;
         let monedas_de_un_trigo = estado.reglas.economia.combate.alijo_de_un_trigo;
         let escritorio = Escritorio::nuevo(a.rutas.nodos());
+        let geografia = a.mundo.map(|m| Arc::new(zonas::Geografia::de(m, monedas_de_un_trigo, &tierra::reglas_de(&estado.reglas.territorio))));
+        let tierra = tierra::vacia(geografia.as_deref(), &estado.reglas.territorio);
         let mut n = Nucleo {
             estado,
             ajustes: a.ajustes,
@@ -472,7 +481,8 @@ impl Nucleo {
             mundo_hash: a.mundo_hash,
             semilla: a.semilla,
             generadores: Vec::new(),
-            geografia: a.mundo.map(|m| Arc::new(zonas::Geografia::de(m, monedas_de_un_trigo))),
+            geografia,
+            tierra,
             reloj: None,
             nombres: None,
             tr: Transicion::default(),
@@ -515,6 +525,7 @@ impl Nucleo {
             let (columnas, filas) = vision::rejilla(ancho, alto, t);
             n.estado.memoria.rejilla = Some((columnas, filas, t));
         }
+        n.rehacer_tierra();
         n.rehacer_ojos();
         n
     }
@@ -658,16 +669,15 @@ impl Nucleo {
         self.estado.ahora = t;
         self.metricas.eventos += 1;
         let id = ev.clave.entidad;
-        if !matches!(ev.carga, Carga::Titulos | Carga::Aeda | Carga::Precios | Carga::Tablon) {
+        if !matches!(ev.carga, Carga::Titulos | Carga::Aeda | Carga::Precios | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision | Carga::Participacion) {
             self.armar_titulos(t);
         }
-        if !matches!(ev.carga, Carga::Era | Carga::Aeda | Carga::Precios | Carga::Tablon) {
+        if !matches!(ev.carga, Carga::Era | Carga::Aeda | Carga::Precios | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision | Carga::Participacion) {
             self.armar_era(t);
         }
-        if !matches!(ev.carga, Carga::Precios | Carga::Titulos | Carga::Era | Carga::Aeda | Carga::Tablon) {
+        if !matches!(ev.carga, Carga::Precios | Carga::Titulos | Carga::Era | Carga::Aeda | Carga::Encargo | Carga::EncargoAutomatico | Carga::Revision | Carga::Participacion) {
             self.armar_precios(t);
         }
-        self.armar_tablon(t);
         if self.ajustes.auditar_cambios {
             self.causa_auditada = format!("el evento {:?} de la entidad {id}", ev.carga);
         }
@@ -676,7 +686,6 @@ impl Nucleo {
             Carga::Umbral(objetivo) => self.umbral(id, objetivo, t),
             Carga::Minuto => self.minuto_de_plaza(id, t),
             Carga::FinDeObras => self.fines_de_plaza(id, t),
-            Carga::CaducaPolitica => self.caduca_politica(id, t),
             Carga::Comercio { suceso, aplazos } => self.comercio_vence(ev.clave, suceso, aplazos, t),
             Carga::Reputacion(cita) => self.cita_de_reputacion(id, cita, t),
             Carga::SalidaDelMundo => self.salida_del_mundo(id, t),
@@ -686,18 +695,25 @@ impl Nucleo {
             Carga::Fundacion(suceso) => self.suceso_de_fundacion(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Titulos => self.recalcular_titulos(t),
             Carga::Precios => self.recalcular_precios(t),
-            Carga::Tablon => self.renovar_tablones(t),
+            Carga::Encargo => self.cita_de_encargo(crate::estado_comercio::id_de_entidad(id), t),
+            Carga::EncargoAutomatico => self.encargo_automatico(crate::estado_comercio::id_de_entidad(id), t),
+            Carga::Participacion => self.cita_de_participacion(t),
             Carga::Era => self.cita_de_era(t),
             Carga::Tecnologia(suceso) => self.cita_de_tecnologia(suceso, t),
             Carga::Aeda => self.aeda_vence(id, t),
             Carga::Residentes => self.cita_de_residentes(id, t),
+            Carga::Medalla => self.medalla_vence(crate::estado_comercio::id_de_entidad(id)),
+            Carga::Relevo => self.cita_de_relevo(crate::estado_comercio::id_de_entidad(id), t),
+            Carga::Abandono => self.cita_de_abandono(u32::try_from(crate::estado_comercio::id_de_entidad(id)).unwrap_or_default(), t),
+            Carga::Ruina => self.cita_de_ruina(id, t),
+            Carga::Revision => self.cita_de_revision(t),
             Carga::Contrato(suceso @ (crate::estado::SucesoContrato::VenceCesion | crate::estado::SucesoContrato::Seguir)) => self.suceso_de_sequito(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Contrato(suceso) => self.suceso_de_contrato(crate::estado_comercio::id_de_entidad(id), suceso, t),
             Carga::Encuentro { otra, otra_generacion } => self.encuentro_vence(id, otra, otra_generacion, t),
             Carga::Externa { generador, tipo, a, b } => {
                 let mut gens = std::mem::take(&mut self.generadores);
                 if let Some(g) = gens.get_mut(generador as usize) {
-                    let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador };
+                    let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador, nodos: self.geografia.as_ref().map_or(&[], |g| &g.mapa.nodos) };
                     g.al_vencer(&mut cx, id, tipo, a, b);
                 }
                 self.generadores = gens;
@@ -710,7 +726,7 @@ impl Nucleo {
         self.estado.ahora = t;
         let mut gens = std::mem::take(&mut self.generadores);
         for (i, g) in gens.iter_mut().enumerate() {
-            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16 };
+            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16, nodos: self.geografia.as_ref().map_or(&[], |g| &g.mapa.nodos) };
             g.muestrear(&mut cx);
         }
         self.generadores = gens;
@@ -724,6 +740,9 @@ impl Nucleo {
         self.vigilar_fundaciones(t);
         self.vigilar_contratos(t);
         self.vigilar_sequito(t);
+        self.vigilar_encargos(t);
+        self.vigilar_participacion(t);
+        self.actualizar_tierra(t);
         self.marcar_interiores();
         self.marcar_ligas();
         let escuadras: Vec<u64> = self.tr.tocados.de(Clase::Heroe).iter().filter_map(|h| self.estado.militar.heroes.get(h)).flat_map(|h| h.heroe.escuadras.iter().map(|e| e.id)).collect();
@@ -822,7 +841,7 @@ impl Nucleo {
         let plan = self.estado.ejercitos.get(&id).filter(|_| nuevo).map(|e| e.plan.clone());
         let mut gens = std::mem::take(&mut self.generadores);
         for (i, g) in gens.iter_mut().enumerate() {
-            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16 };
+            let mut cx = Cx { estado: &mut self.estado, tr: &mut self.tr, generador: i as u16, nodos: self.geografia.as_ref().map_or(&[], |g| &g.mapa.nodos) };
             match &plan {
                 Some(plan) => g.plan_cambiado(&mut cx, id, plan),
                 None => g.plan_retirado(&mut cx, id),
@@ -869,6 +888,10 @@ impl Nucleo {
         self.evento("ejercito.llega", t, id, Some(ultimo.p), vec![]);
         let heroes: Vec<u64> = self.estado.ejercitos.get(&id).map(|e| e.columna.participantes.iter().map(|p| p.heroe).collect()).unwrap_or_default();
         self.avance_de_heroes(t, &heroes, "llegadas", 1);
+        let a_la_puerta: Vec<u64> = self.estado.asentamientos.values().filter(|a| self.en_la_puerta_de_plaza(a, ultimo.p)).map(|a| a.id).collect();
+        for plaza in a_la_puerta {
+            self.conoce_la_ciudad(t, plaza, &heroes);
+        }
         self.columna_para(&heroes);
     }
 
@@ -981,7 +1004,6 @@ impl Nucleo {
                 self.armar_titulos(ahora);
                 self.armar_era(ahora);
                 self.armar_precios(ahora);
-                self.armar_tablon(ahora);
                 self.metricas.ordenes_aceptadas += 1;
                 self.estado.recordar(&p.actor, &p.peticion_id, r.version_tras, r.tipo_creadas, r.creadas.clone());
                 self.registrar(t, ENTRADA_PETICION, p.codificar());
@@ -1118,7 +1140,8 @@ impl Nucleo {
             | Comando::CelebrarFiesta { .. }
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
-            | Comando::ActivarPolitica { .. } => match self.ejecutar_economia(t, p) {
+            | Comando::ElegirDecision { .. }
+            | Comando::FijarViaRapida { .. } => match self.ejecutar_economia(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
                 Ok(None) => {}
                 Err(r) => return r,
@@ -1173,19 +1196,13 @@ impl Nucleo {
                     return r;
                 }
             }
-            Comando::AceptarMision { heroe, dueno, mision } => {
-                if let Err(r) = self.aceptar_mision(t, p, *heroe, *dueno, mision) {
+            Comando::ElegirRama { .. } | Comando::SaltarCapitulo { .. } => {
+                if let Err(r) = self.ejecutar_tutorial(t, p) {
                     return r;
                 }
             }
-            Comando::ElegirTablon { heroe, dueno, diarias, semanales } => match self.elegir_tablon(p, *heroe, *dueno, diarias, semanales) {
-                Ok(true) => {}
-                Ok(false) => return Respuesta::sin_cambios(self.estado.version),
-                Err(r) => return r,
-            },
-            Comando::FijarCatalogoMisiones { catalogo } => match self.fijar_catalogo_misiones(catalogo) {
-                Ok(true) => {}
-                Ok(false) => return Respuesta::sin_cambios(self.estado.version),
+            Comando::ColgarEncargo { .. } | Comando::AceptarEncargo { .. } | Comando::DejarEncargo { .. } | Comando::RetirarEncargo { .. } | Comando::CobrarEncargo { .. } | Comando::PremiarEncargo { .. } => match self.ejecutar_tablon(t, p) {
+                Ok(ids) => creadas.extend(ids),
                 Err(r) => return r,
             },
             Comando::FijarMisionesUnicas { catalogo } => match self.fijar_misiones_unicas(t, catalogo) {
@@ -1210,13 +1227,10 @@ impl Nucleo {
                 Ok(None) => {}
                 Err(r) => return r,
             },
-            Comando::ProponerTrueque { .. }
-            | Comando::AceptarTrueque { .. }
-            | Comando::RechazarTrueque { .. }
-            | Comando::RetirarTrueque { .. }
-            | Comando::ColocarOrdenMercado { .. }
+            Comando::ColocarOrdenMercado { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::ComerciarEnPlaza { .. }
+            | Comando::ComerciarACambio { .. }
             | Comando::DarRecursos { .. }
             | Comando::DarSuministro { .. } => match self.ejecutar_mercado(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
@@ -1233,13 +1247,11 @@ impl Nucleo {
             | Comando::DisolverCaravana { .. }
             | Comando::LlevarCaravanaAlTaller { .. }
             | Comando::TerminarCaravana { .. }
-            | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
             | Comando::CancelarCaravana { .. }
             | Comando::MoverCargaAparcada { .. }
             | Comando::EnviarCaravanaAlOrigen { .. }
-            | Comando::EntregarDeCaravana { .. }
             | Comando::AdjuntarCaravana { .. } => match self.ejecutar_flota(t, p) {
                 Ok(Some(creada)) => creadas.push(creada),
                 Ok(None) => {}
@@ -1375,6 +1387,10 @@ impl Nucleo {
             | Comando::CancelarSolicitud { .. }
             | Comando::ResponderSolicitud { .. }
             | Comando::DejarFaccion { .. }
+            | Comando::AscenderRecluta { .. }
+            | Comando::ExpulsarDeFaccion { .. }
+            | Comando::FijarPuertaDeFaccion { .. }
+            | Comando::FijarBuscaDeFaccion { .. }
             | Comando::AsignarRey { .. }
             | Comando::AsignarEmbajador { .. }
             | Comando::CambiarResidencia { .. }

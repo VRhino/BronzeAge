@@ -82,13 +82,12 @@ impl Nucleo {
         faccion == Some(a.faccion) || (a.permite_reabastecer_aliados && faccion.is_some_and(|f| matches!(self.estado.relacion(f, a.faccion), Some(Relacion::Alianza | Relacion::Vasallaje))))
     }
 
-    fn asegurar_facciones(&mut self, t: Instante, fs: &[u32]) {
+    fn asegurar_facciones(&mut self, fs: &[u32]) {
         let r = self.estado.reglas.economia.politica.clone();
         for &f in fs {
             if !self.estado.politica.facciones.existe(f) {
                 self.estado.politica.facciones.crear_vacia(&r, f);
                 self.tr.tocar(Clase::Faccion, u64::from(f));
-                self.asegurar_tablon(t, crate::misiones::Dueno::Faccion(f));
             }
         }
     }
@@ -237,7 +236,7 @@ impl Nucleo {
     }
 
     pub(super) fn declarar_guerra(&mut self, t: Instante, atacante: u32, contra: u32) {
-        self.asegurar_facciones(t, &[atacante, contra]);
+        self.asegurar_facciones(&[atacante, contra]);
         let rr = self.estado.reglas.economia.comercio.reputacion.clone();
         let mut ids = self.ids_desde();
         let Politica { facciones, relaciones, .. } = &mut self.estado.politica;
@@ -332,7 +331,7 @@ impl Nucleo {
             self.anotar_ruptura(t, id, None);
         }
         let Some(r) = relacion else { return Ok(vec![]) };
-        self.asegurar_facciones(t, &[a, b]);
+        self.asegurar_facciones(&[a, b]);
         let tipo = match r {
             Relacion::Alianza => TipoRelacion::Alianza,
             Relacion::Vasallaje => TipoRelacion::Vasallaje,
@@ -473,7 +472,6 @@ impl Nucleo {
                 self.tocar_relacion(t, *relacion);
                 let datos = vec![("relacion", *relacion as i64), ("faccionA", i64::from(reb.senora)), ("faccionB", i64::from(reb.vasalla))];
                 self.hecho_de_relacion(t, "diplomacia.rebelion_vasallo", vec![reb.senora, reb.vasalla], datos, vec![]);
-                self.expirar_trueques_entre(t, reb.senora, reb.vasalla);
                 self.aplicar_sucesos(t, &reb.sucesos);
                 self.anotar_guerra(t, &reb.guerra, false);
                 Ok(vec![])
@@ -526,28 +524,6 @@ impl Nucleo {
             ClaseDePropuesta::Relacion { pacto, a, b, .. } => Ok((a, b, Some(pacto))),
             ClaseDePropuesta::Comercio { a, b } => Ok((a, b, None)),
             _ => Err(Respuesta::rechazo(rechazos::DIPLOMACIA_PROPUESTA_DESCONOCIDA, "esa propuesta no es de relación", v)),
-        }
-    }
-
-    fn expirar_trueques_entre(&mut self, t: Instante, f: u32, g: u32) {
-        let faccion = |p: u32| self.estado.asentamientos.get(&u64::from(p)).map(|a| a.faccion);
-        let entre: Vec<(u64, u32)> = self
-            .estado
-            .comercio
-            .acuerdos
-            .iter()
-            .filter(|x| x.estado == comercio::trueque::EstadoTrueque::Activo)
-            .filter_map(|x| {
-                let (fa, fb) = (faccion(x.a)?, faccion(x.b)?);
-                ((fa, fb) == (f, g) || (fa, fb) == (g, f)).then_some((x.id, x.b))
-            })
-            .collect();
-        for (acuerdo, socia) in entre {
-            let x = self.estado.comercio.acuerdos.iter_mut().find(|x| x.id == acuerdo).expect("existe");
-            x.cancelar_por_plaza();
-            self.tr.tocar(Clase::Acuerdo, acuerdo);
-            self.invalidar_comercio(crate::estado_comercio::entidad_trueque(acuerdo));
-            self.emitir_comercio(t, comercio::evento::Evento::TruequeCancelado { acuerdo, socia }, vec![u64::from(socia)], &[]);
         }
     }
 }

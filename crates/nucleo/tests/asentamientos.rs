@@ -1,6 +1,6 @@
 mod comun;
 use asentamiento::catalogo::Tipo;
-use asentamiento::{Cargo, Recurso};
+use asentamiento::Recurso;
 use base::{Instante, Punto, MS_POR_MINUTO};
 use mundo::Mundo;
 use nucleo::{rechazos, Ajustes, Arranque, Comando, Estado, Nucleo, Peticion, Reglas, Resultado};
@@ -103,7 +103,7 @@ fn codigo(r: &nucleo::Respuesta) -> &'static str {
 type Hecho = (Instante, Vec<u64>, Vec<(&'static str, i64)>);
 
 fn eventos(n: &Nucleo, codigo: &str) -> Vec<Hecho> {
-    n.cambios_desde(0).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).map(|e| (e.en, e.asentamientos.clone(), e.datos.clone())).collect()
+    (0..=n.version()).find_map(|v| n.cambios_desde(v)).unwrap().flat_map(|c| c.eventos.iter()).filter(|e| e.codigo == codigo).map(|e| (e.en, e.asentamientos.clone(), e.datos.clone())).collect()
 }
 
 fn tipo_idx(t: Tipo) -> i64 {
@@ -225,7 +225,7 @@ fn correr_con(m: &M, semilla: u64, sesiones: bool, avanzar: &dyn Fn(&mut Nucleo,
         }
         if hora == 5 {
             n.aplicar_en(t, ana("viv", Comando::AnadirEdificio { asentamiento: a, tipo: Tipo::Vivienda }));
-            n.aplicar_en(t, ana("rac", Comando::ActivarPolitica { asentamiento: b, politica: "aranceles".into(), cargo: Cargo::Tesorero }));
+            n.aplicar_en(t, ana("rac", Comando::ElegirDecision { asentamiento: b, decision: "caminera".into() }));
         }
         if hora == 30 {
             n.aplicar_en(t, ana("res", Comando::CalibrarReserva { asentamiento: b, recurso: Recurso::Madera, valor: 20_000 }));
@@ -392,23 +392,18 @@ fn las_ordenes_de_economia_y_sus_rechazos() {
     assert!(mensaje.contains("faltan edificios") && mensaje.contains("faltan recursos"), "{mensaje}");
     assert!(!mensaje.contains("mantenimiento"), "{mensaje}");
 
-    let pol = |i: &str, pol: &str, cargo| ana(i, Comando::ActivarPolitica { asentamiento: id, politica: pol.into(), cargo });
-    assert_eq!(codigo(&n.aplicar_en(t, pol("p1", "no_existe", Cargo::Gobernador))), rechazos::POLITICA_DESCONOCIDA);
-    assert_eq!(codigo(&n.aplicar_en(t, pol("p2", "comercio_abierto", Cargo::MaestroObras))), rechazos::POLITICA_FUERA_DE_POOL);
-    assert!(n.aplicar_en(t, pol("p3", "via_rapida", Cargo::MaestroObras)).aceptada());
-    assert_eq!(codigo(&n.aplicar_en(t, pol("p4", "via_rapida", Cargo::MaestroObras))), rechazos::POLITICA_YA_ACTIVA);
-    assert_eq!(codigo(&n.aplicar_en(t, pol("p4b", "via_rapida", Cargo::Gobernador))), rechazos::POLITICA_YA_ACTIVA);
-    assert_eq!(codigo(&n.aplicar_en(t, pol("p5", "postura_defensiva", Cargo::MaestroObras))), rechazos::POLITICA_SIN_SLOT);
-    assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1);
-    n.avanzar_hasta(150 * MIN - 1);
-    assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1, "un milisegundo antes sigue activa");
+    let decidir = |i: &str, d: &str| ana(i, Comando::ElegirDecision { asentamiento: id, decision: d.into() });
+    assert_eq!(codigo(&n.aplicar_en(t, decidir("p1", "no_existe"))), rechazos::DECISION_DESCONOCIDA);
+    assert_eq!(codigo(&n.aplicar_en(t, decidir("p2", "cosecha"))), rechazos::DECISION_NIVEL_NO_ALCANZADO);
+    assert!(n.aplicar_en(t, decidir("p3", "compacta")).aceptada());
+    assert_eq!(codigo(&n.aplicar_en(t, decidir("p4", "gremial"))), rechazos::DECISION_YA_TOMADA);
     n.avanzar_hasta(150 * MIN);
-    assert!(n.economia(id).unwrap().politicas.activas().is_empty());
+    assert_eq!(n.economia(id).unwrap().decisiones.len(), 1, "no caduca");
     let interior = nucleo::proyeccion::interior::asentamiento(&n, id).expect("existe");
     let piedra = interior.insolvencia_ascenso.iter().find(|f| f.recurso == "piedra").expect("advierte de la piedra");
     assert!(piedra.llega == 0 && piedra.pide > 0, "{piedra:?}");
     assert_eq!(nucleo::proyeccion::propios::plaza_propia(&n, id, Default::default()).insolvencia_ascenso, interior.insolvencia_ascenso, "la plaza propia lo lleva igual");
-    assert_eq!(eventos(&n, "politica.expirada").iter().map(|(en, ..)| *en).collect::<Vec<_>>(), vec![150 * MIN]);
+    assert_eq!(eventos(&n, "decision.elegida").iter().map(|(en, _, d)| (*en, dato(d, "nivel"))).collect::<Vec<_>>(), vec![(t, Some(1))]);
 
     let v = n.version();
     let h = n.hash_estado();
@@ -490,6 +485,7 @@ fn una_plaza_que_se_arruina_libera_sus_parcelas_y_nodos_y_su_evento_de_minuto_se
     assert_eq!(n.faccion(1).unwrap().derrota, Some(politica::faccion::Derrota::Colapso), "derrotada sin que nadie la derrotara (5C)");
     let canto = de("cronica.entrada").into_iter().find(|e| e.valores.iter().any(|(_, d)| d == &nucleo::Dato::Texto("asentamiento.ruinas".into()))).expect("la crónica canta las ruinas");
     assert!(canto.publico && canto.facciones.is_empty());
+    assert!(canto.valores.iter().any(|(k, d)| *k == "motivo" && d == &nucleo::Dato::Texto("mantenimiento".into())), "la crónica dice por qué cayó: {:?}", canto.valores);
 
     assert!(!n.estado().asentamientos.contains_key(&id));
     assert!(n.estado().parcelas_ocupadas.values().all(|&d| d != id));
@@ -526,12 +522,11 @@ fn estado_con_una_plaza() -> Estado {
 fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
     use asentamiento::asentamiento::Ascenso;
     use asentamiento::edificio::{Edificio, Estado as EstadoEdificio, Fuente, Mejora};
-    use asentamiento::politicas::Activa;
     use asentamiento::recintos::{Mejora as MejoraDeRecinto, Recinto};
     use trazado::{Celda, CeldaMuro, ClaseCelda};
     fn anillo(f: fn(&mut Recinto)) -> Recinto {
         let celdas = [(ClaseCelda::Puerta, 0), (ClaseCelda::Muro, 1), (ClaseCelda::Torre, 2), (ClaseCelda::Muro, 3)].map(|(clase, col)| CeldaMuro { celda: Celda::new(col, -7), clase });
-        let mut r = Recinto { id: 1, nivel: 1, celdas: celdas.to_vec(), red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(3, -2), camino: true }], tras_pieza: 11, avance: 3, mejora: Some(MejoraDeRecinto { nivel: 2, avance: 0 }), siguiente_celda_en: Some(31), comprometido_en: 5, completado_en: Some(9) };
+        let mut r = Recinto { id: 1, nivel: 1, celdas: celdas.to_vec(), red_de_puertas: vec![trazado::CeldaDeRed { celda: Celda::new(3, -2), camino: true }], tras_pieza: 11, avance: 3, mejora: Some(MejoraDeRecinto { nivel: 2, avance: 0 }), siguiente_celda_en: Some(31), comprometido_en: 5, completado_en: Some(9), arrasado: false };
         f(&mut r);
         r
     }
@@ -551,7 +546,8 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
         ed.fuente = Some(Fuente::Parcela(8));
         ed.mejora = Some(Mejora { nivel_objetivo: 2, completa_en: 99 });
         e.edificios.push(ed);
-        e.politicas = asentamiento::Politicas::desde_activas(vec![Activa { id: "aranceles".into(), cargo: Cargo::Tesorero, expira_en: 777 }]);
+        e.decisiones = [(1, "compacta".to_string())].into();
+        e.via_rapida = true;
         e.ascenso = Some(Ascenso { nivel_objetivo: 2, iniciado_en: 5, completa_en: 6 });
         e.recetas_pausadas = vec![Recurso::Cuero, Recurso::ArmaBronce];
         e.consumo_pausado = vec![Recurso::Carne, Recurso::Vino];
@@ -589,7 +585,10 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
             e.almacen.producir(Recurso::Hierro, 1);
         })),
         ("almacen.capacidad", eco(|e| e.almacen.ampliar(Recurso::Hierro, 1))),
-        ("politicas", eco(|e| e.politicas = asentamiento::Politicas::desde_activas(vec![Activa { id: "x".into(), cargo: Cargo::General, expira_en: 1 }]))),
+        ("decisiones", eco(|e| {
+            e.decisiones.insert(2, "cosecha".into());
+        })),
+        ("via_rapida", eco(|e| e.via_rapida = true)),
         ("edificio.estado", eco(|e| e.edificios[1].estado = EstadoEdificio::EnCola)),
         ("edificio.completa_en", eco(|e| e.edificios[1].completa_en = Some(5))),
         ("edificio.prioridad", eco(|e| e.edificios[1].prioridad += 1)),
@@ -599,6 +598,7 @@ fn la_economia_se_serializa_de_ida_y_vuelta_y_cualquier_campo_cambia_el_hash() {
         ("edificio.danado", eco(|e| e.edificios[1].danado = true)),
         ("edificio.fuente", eco(|e| e.edificios[1].fuente = Some(Fuente::Parcela(2)))),
         ("edificio.pausado_por_almacen", eco(|e| e.edificios[1].pausado_por_almacen = true)),
+        ("edificio.por_pagar", eco(|e| e.edificios[1].por_pagar = true)),
         ("edificio.tipo", eco(|e| e.edificios[1].tipo = Tipo::Almacen)),
         ("edificio.nuevo", eco(|e| e.edificios.push(Edificio::nuevo(77, Tipo::Granja, EstadoEdificio::EnCola)))),
         ("siguiente_edificio", eco(|e| e.siguiente_edificio += 1)),
@@ -706,7 +706,7 @@ fn rendimiento_de_mil_plazas_tres_dias_con_sesiones() {
 }
 
 
-fn citas_de_la_plaza(n: &Nucleo, id: u64) -> (Vec<Instante>, Vec<Instante>) {
+fn citas_de_la_plaza(n: &Nucleo, id: u64) -> Vec<Instante> {
     let e = n.estado();
     let vigentes: Vec<_> = e.cola.volcar().into_iter().filter(|ev| ev.clave.entidad == id && e.generaciones.es_vigente(ev.clave)).collect();
     let de = |carga: nucleo::Carga| {
@@ -715,7 +715,7 @@ fn citas_de_la_plaza(n: &Nucleo, id: u64) -> (Vec<Instante>, Vec<Instante>) {
         v.dedup();
         v
     };
-    (de(nucleo::Carga::FinDeObras), de(nucleo::Carga::CaducaPolitica))
+    de(nucleo::Carga::FinDeObras)
 }
 
 fn las_citas_cuadran(n: &Nucleo, id: u64) {
@@ -727,10 +727,7 @@ fn las_citas_cuadran(n: &Nucleo, id: u64) {
     fines.retain(|&f| f > ahora);
     fines.sort_unstable();
     fines.dedup();
-    let mut caducan: Vec<Instante> = eco.politicas.activas().iter().map(|p| p.expira_en).filter(|&f| f > ahora).collect();
-    caducan.sort_unstable();
-    caducan.dedup();
-    assert_eq!(citas_de_la_plaza(n, id), (fines, caducan), "citas de la plaza en {ahora}");
+    assert_eq!(citas_de_la_plaza(n, id), fines, "citas de la plaza en {ahora}");
 }
 
 fn plaza_quieta(m: &M, fundada: Instante) -> (Nucleo, u64) {
@@ -768,7 +765,7 @@ fn una_obra_encargada_a_mano_arranca_al_clic_y_acaba_en_su_milisegundo_agrandand
     let iniciadas = eventos(&n, "construccion.obra_iniciada");
     assert_eq!(iniciadas.iter().map(|(en, _, d)| (*en, dato(d, "edificio"), dato(d, "completaEn"))).collect::<Vec<_>>(), vec![(clic, Some(v as i64), Some(fin))]);
     las_citas_cuadran(&n, id);
-    assert_eq!(citas_de_la_plaza(&n, id).0, vec![fin], "una cita de fin, a su instante");
+    assert_eq!(citas_de_la_plaza(&n, id), vec![fin], "una cita de fin, a su instante");
 
     let radio = n.radio_zona(id).unwrap();
     n.avanzar_hasta(fin - 1);
@@ -780,7 +777,7 @@ fn una_obra_encargada_a_mano_arranca_al_clic_y_acaba_en_su_milisegundo_agrandand
     assert_eq!(hechas.iter().map(|(en, _, d)| (*en, dato(d, "edificio"))).collect::<Vec<_>>(), vec![(fin, Some(v as i64))], "completado en su milisegundo");
     assert_eq!(n.radio_zona(id).unwrap(), radio + n.estado().reglas.territorio.crecimiento_por_edificio, "la zona crece en ese mismo instante");
     las_citas_cuadran(&n, id);
-    assert_eq!(citas_de_la_plaza(&n, id).0, Vec::<Instante>::new(), "la cita se cumplió y no queda ninguna recurrente");
+    assert_eq!(citas_de_la_plaza(&n, id), Vec::<Instante>::new(), "la cita se cumplió y no queda ninguna recurrente");
 }
 
 #[test]
@@ -805,7 +802,7 @@ fn la_cuadrilla_liberada_arranca_la_siguiente_obra_de_la_cola_en_ese_mismo_insta
     assert_eq!(iniciada.0, fin);
     las_citas_cuadran(&n, id);
     let fin3 = e3.completa_en.unwrap();
-    assert_eq!(citas_de_la_plaza(&n, id).0, vec![fin3], "y tiene su propia cita");
+    assert_eq!(citas_de_la_plaza(&n, id), vec![fin3], "y tiene su propia cita");
     n.avanzar_hasta(fin3);
     assert!(n.economia(id).unwrap().edificio(ids[2]).unwrap().activo());
 }
@@ -827,16 +824,11 @@ fn una_mejora_y_una_politica_acaban_en_su_milisegundo() {
     assert!(n.economia(id).unwrap().edificio(granja).unwrap().activo());
     let r = n.aplicar_en(clic, ana("mej", Comando::MejorarEdificio { asentamiento: id, edificio: granja }));
     assert!(r.aceptada(), "{r:?}");
-    let r = n.aplicar_en(clic + 7, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "aranceles".into(), cargo: Cargo::Tesorero }));
-    assert!(r.aceptada(), "{r:?}");
-    let eco = n.economia(id).unwrap();
-    let fin_mejora = eco.edificio(granja).unwrap().mejora.expect("mejorando").completa_en;
-    let expira = eco.politicas.activas()[0].expira_en;
-    assert_eq!(expira, clic + 7 + 150 * MIN);
+    let fin_mejora = n.economia(id).unwrap().edificio(granja).unwrap().mejora.expect("mejorando").completa_en;
     let promesa = eventos(&n, "construccion.mejora_iniciada");
     assert_eq!(promesa.iter().map(|(en, _, d)| (*en, dato(d, "completaEn"))).collect::<Vec<_>>(), vec![(clic, Some(fin_mejora))]);
     las_citas_cuadran(&n, id);
-    assert_eq!(citas_de_la_plaza(&n, id), (vec![fin_mejora], vec![expira]));
+    assert_eq!(citas_de_la_plaza(&n, id), vec![fin_mejora]);
 
     n.avanzar_hasta(fin_mejora - 1);
     assert_eq!(n.economia(id).unwrap().edificio(granja).unwrap().nivel_interno, 1);
@@ -846,12 +838,6 @@ fn una_mejora_y_una_politica_acaban_en_su_milisegundo() {
     assert_eq!(n.economia(id).unwrap().edificios.iter().filter(|e| e.ocupa_cuadrilla()).count(), 0, "la cuadrilla queda libre");
     las_citas_cuadran(&n, id);
 
-    n.avanzar_hasta(expira - 1);
-    assert_eq!(n.economia(id).unwrap().politicas.activas().len(), 1);
-    n.avanzar_hasta(expira);
-    assert!(n.economia(id).unwrap().politicas.activas().is_empty());
-    assert_eq!(eventos(&n, "politica.expirada").iter().map(|(en, ..)| *en).collect::<Vec<_>>(), vec![expira]);
-    las_citas_cuadran(&n, id);
 }
 
 #[test]
@@ -877,17 +863,25 @@ fn una_ruina_descarta_las_citas_de_la_plaza() {
     let clic = caida - 2 * MIN;
     n.avanzar_hasta(clic);
     assert!(n.economia(id).is_some(), "todavía en pie");
-    let r = n.aplicar_en(clic, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "aranceles".into(), cargo: Cargo::Tesorero }));
+    let madera = n.economia(id).unwrap().almacen.cantidad(Recurso::Madera);
+    assert!(n.aplicar_en(clic, admin("dar", Comando::DarRecursos { asentamiento: id, recurso: Recurso::Madera, cantidad: 100_000 })).aceptada());
+    let r = n.aplicar_en(clic, ana("viv", Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda }));
     assert!(r.aceptada(), "{r:?}");
-    let expira = clic + 150 * MIN;
+    let (mut n, _dir) = comun::mercenarios::retocado(m, &n, |s| {
+        let almacen = &mut s.asentamientos.get_mut(&id).unwrap().economia.almacen;
+        let sobra = almacen.cantidad(Recurso::Madera) - madera;
+        almacen.consumir(Recurso::Madera, sobra);
+    });
+    let fin = n.economia(id).unwrap().edificio(r.creadas[0] as u32).unwrap().completa_en.expect("en obra");
+    assert!(fin > caida, "la obra no llega a acabarse antes de la ruina");
     las_citas_cuadran(&n, id);
-    assert_eq!(citas_de_la_plaza(&n, id).1, vec![expira]);
+    assert_eq!(citas_de_la_plaza(&n, id), vec![fin]);
     let descartados = n.eventos_descartados();
-    n.avanzar_hasta(expira + 2 * MIN);
-    assert!(n.economia(id).is_none(), "la plaza cayó en ruinas con la política vigente");
-    assert!(eventos(&n, "politica.expirada").is_empty(), "la política de una plaza arruinada no caduca");
-    assert_eq!(citas_de_la_plaza(&n, id), (vec![], vec![]), "la generación nueva invalida las citas");
-    assert!(n.eventos_descartados() >= descartados + 2, "se descartaron el paso de minuto y la cita de caducidad");
+    n.avanzar_hasta(fin + 2 * MIN);
+    assert!(n.economia(id).is_none(), "la plaza cayó en ruinas con la obra en curso");
+    assert!(eventos(&n, "construccion.edificio_completado").is_empty(), "la obra de una plaza arruinada no acaba");
+    assert_eq!(citas_de_la_plaza(&n, id), Vec::<Instante>::new(), "la generación nueva invalida las citas");
+    assert!(n.eventos_descartados() >= descartados + 2, "se descartaron el paso de minuto y la cita de fin de obra");
 }
 
 #[test]
@@ -907,7 +901,6 @@ fn la_foto_a_mitad_de_obra_conserva_las_citas_y_recuperar_no_cambia_el_mundo() {
         for k in 0..3 {
             assert!(n.aplicar_en(4 * MIN + 55, ana(&format!("v{k}"), Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda })).aceptada());
         }
-        assert!(n.aplicar_en(4 * MIN + 56, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "aranceles".into(), cargo: Cargo::Tesorero })).aceptada());
         id
     };
     let sin_parar = {
@@ -922,7 +915,7 @@ fn la_foto_a_mitad_de_obra_conserva_las_citas_y_recuperar_no_cambia_el_mundo() {
         n.avanzar_hasta(20 * MIN + 17);
         las_citas_cuadran(&n, id);
         let citas = citas_de_la_plaza(&n, id);
-        assert!(!citas.0.is_empty() && !citas.1.is_empty(), "obras y política en curso: {citas:?}");
+        assert!(!citas.is_empty(), "obras en curso: {citas:?}");
         n.foto_ahora();
         n.apagar().unwrap();
         (id, n.hash_estado(), citas)
@@ -952,7 +945,7 @@ fn con_ordenes_fuera_de_minuto_el_modo_normal_el_acelerado_y_a_trozos_dan_el_mis
                 n.aplicar_en(t + 9, ana(&format!("viv-{hora}"), Comando::AnadirEdificio { asentamiento: id, tipo: Tipo::Vivienda }));
             }
             if hora == 5 {
-                n.aplicar_en(t + 11, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "aranceles".into(), cargo: Cargo::Tesorero }));
+                n.aplicar_en(t + 11, ana("pol", Comando::ElegirDecision { asentamiento: id, decision: "compacta".into() }));
             }
         }
         avanzar(&mut n, 2 * DIA + 2 * HORA);
@@ -985,14 +978,14 @@ fn las_citas_de_fin_viajan_en_la_foto_y_cambian_el_hash() {
         s.cola.programar(en, prioridad, clave, carga);
         s
     };
-    let (fin, caduca, fin2) = (con(Carga::FinDeObras, nucleo::PRIO_FIN_DE_OBRAS, 5_000), con(Carga::CaducaPolitica, nucleo::PRIO_CADUCA_POLITICA, 5_000), con(Carga::FinDeObras, nucleo::PRIO_FIN_DE_OBRAS, 5_001));
-    let hashes = [base.hash(), fin.hash(), caduca.hash(), fin2.hash()];
-    assert!(hashes.iter().collect::<std::collections::HashSet<_>>().len() == 4, "cada cita y cada instante cambian el hash");
-    for s in [&fin, &caduca] {
-        let b = s.serializar();
+    let (fin, fin2) = (con(Carga::FinDeObras, nucleo::PRIO_FIN_DE_OBRAS, 5_000), con(Carga::FinDeObras, nucleo::PRIO_FIN_DE_OBRAS, 5_001));
+    let hashes = [base.hash(), fin.hash(), fin2.hash()];
+    assert!(hashes.iter().collect::<std::collections::HashSet<_>>().len() == 3, "cada cita y cada instante cambian el hash");
+    {
+        let b = fin.serializar();
         let vuelta = Estado::deserializar(&b, &reglas, "h").unwrap();
         assert_eq!(vuelta.serializar(), b);
-        assert_eq!(vuelta.cola.volcar().iter().filter(|e| matches!(e.carga, Carga::FinDeObras | Carga::CaducaPolitica)).count(), 1);
+        assert_eq!(vuelta.cola.volcar().iter().filter(|e| e.carga == Carga::FinDeObras).count(), 1);
     }
 }
 
@@ -1159,14 +1152,14 @@ fn el_orden_publico_viaja_dentro_de_la_plaza_y_no_desde_fuera() {
     let m = con_mundo!();
     let (mut n, id) = plaza_quieta(m, 0);
     let gobernador = comun::gobernador_de_oficio(&mut n, "ana", id);
-    let r = n.aplicar_en(0, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "presion_fiscal".into(), cargo: Cargo::Tesorero }));
+    let r = n.aplicar_en(0, ana("pol", Comando::ElegirDecision { asentamiento: id, decision: "plazas_mayores".into() }));
     assert!(r.aceptada(), "{r:?}");
     n.avanzar_hasta(2 * MIN);
     let o = nucleo::proyeccion::interior::asentamiento(&n, id).expect("existe").orden_publico.expect("dentro, el orden viaja");
     let eco = n.economia(id).unwrap();
-    assert_eq!((o.efectivo, o.hacia, o.sin_tope_de_comida, o.estado.as_str()), (eco.orden.efectivo, 20_000, 20_000, "normalidad"));
-    assert_eq!(o.sin_incidentes, 20_000, "sin campamentos, igual que hacia");
-    assert_eq!(o.factores.iter().map(|f| (f.id.as_str(), f.puntos)).collect::<Vec<_>>(), vec![("politica:presion_fiscal", -20_000), ("capital", 10_000)]);
+    assert_eq!((o.efectivo, o.hacia, o.sin_tope_de_comida, o.estado.as_str()), (eco.orden.efectivo, 50_000, 50_000, "normalidad"));
+    assert_eq!(o.sin_incidentes, 50_000, "sin campamentos, igual que hacia");
+    assert_eq!(o.factores.iter().map(|f| (f.id.as_str(), f.puntos)).collect::<Vec<_>>(), vec![("decision:plazas_mayores", 10_000), ("capital", 10_000)]);
     assert_eq!((o.guarnicion, o.guarnicion_requerida, o.factor_produccion, o.factor_demografico), (eco.orden.calculo.guarnicion, eco.orden.calculo.requerida, 1_000_000, 1_000_000));
     for quien in [Espectador::Heroe(None), Espectador::Heroe(Some(gobernador))] {
         for (_, _, cuerpo) in proyectar(&n, quien, nucleo::Clase::Asentamiento, id).existen {
@@ -1181,9 +1174,9 @@ fn el_cambio_de_tramo_del_orden_se_avisa_una_sola_vez_a_quien_esta_dentro_y_a_lo
     let m = con_mundo!();
     let (mut n, id) = plaza_quieta(m, 0);
     let gobernador = comun::gobernador_de_oficio(&mut n, "ana", id);
-    let r = n.aplicar_en(0, ana("pol", Comando::ActivarPolitica { asentamiento: id, politica: "presion_fiscal".into(), cargo: Cargo::Tesorero }));
-    assert!(r.aceptada(), "{r:?}");
     assert!(n.aplicar_en(0, admin("nivel", Comando::FijarNivelAsentamiento { asentamiento: id, nivel: 2 })).aceptada());
+    let r = n.aplicar_en(0, ana("pol", Comando::ElegirDecision { asentamiento: id, decision: "recaudacion".into() }));
+    assert!(r.aceptada(), "{r:?}");
     n.avanzar_hasta(50 * MIN);
     assert_eq!(n.economia(id).unwrap().orden.efectivo, 20_000, "justo en el umbral sigue en normalidad");
     assert!(eventos(&n, "orden.tramo_cambio").is_empty(), "sin cruzar el umbral no se avisa");

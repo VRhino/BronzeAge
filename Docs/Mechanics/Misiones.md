@@ -2,15 +2,13 @@
 
 > **Implementado en Rust el 2026-10-27** (mecánica 49; diseño acordado con el autor el 2026-10-26 y catálogo aprobado el 2026-10-27). Las recompensas y los umbrales son provisionales: se calibran con los batches y los bots. Código: `crates/nucleo/src/misiones.rs` (catálogo y estado) y `crates/nucleo/src/nucleo/misiones.rs` (de dónde sale cada avance, reclamar y la proyección).
 
-> **Revisión del 2026-10-28 (mecánica 59).** Cada misión tiene además una **explicación** en texto libre ([`Misiones_Textos.md`](Misiones_Textos.md)). F1 se cumple con la capital **efectiva** (la primera plaza de la Facción), no con la designada, que pide Palacio (decisión del autor; ver `capital` en §3). `FijarNivelAsentamiento` (administración) también mira el contador `nivel`. Pruebas: `crates/nucleo/tests/misiones_una_a_una.rs` cumple cada misión del catálogo haciendo lo que dice su texto, con el catálogo sin previas (35 de 36; **H13 no tenía camino** porque el héroe no ganaba puntos de atributo; desde el 2026-11-12 los gana al subir de nivel ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §4.3), pero la prueba aún no lo recorre: apuntado en `Docs/Mecanicas a desarrollar.md`, 61), y una guarda exige una prueba por misión. H7 pide **20** de tiro (antes 25: la única tropa de tiro sin artesanos, los honderos, trae 20; decisión del autor del 2026-10-28; cambia la huella de las reglas); `tests/propios.rs` (`las_misiones_de_la_faccion_y_sus_cumplidas_llegan_a_cada_ciudadano…`) comprueba que las misiones de la Facción, cumplidas incluidas, llegan en `FACCION` a cada ciudadano, sea o no el Rey, y a ninguna otra Facción.
-
-> **Misiones recurrentes (mecánica 55, 2026-10-28).** Estas misiones son **únicas**: cada una se cumple una vez. Las que se repiten cada día o cada semana van aparte, en el tablón de cada plaza y cada Facción ([`Misiones_Recurrentes.md`](Misiones_Recurrentes.md)); comparten los contadores del héroe (§3), la orden `reclamarRecompensa` y las reglas de la recompensa (§4).
+> **Revisión del 2026-10-28 (mecánica 59).** Cada misión tiene además una **explicación** en texto libre ([`Misiones_Textos.md`](Misiones_Textos.md)). F1 se cumple con la capital **efectiva** (la primera plaza de la Facción), no con la designada, que pide Palacio (decisión del autor; ver `capital` en §3). `FijarNivelAsentamiento` (administración) también mira el contador `nivel`. Pruebas: `crates/nucleo/tests/misiones_una_a_una.rs` cumple cada misión del catálogo haciendo lo que dice su texto, con el catálogo sin previas, y una guarda exige una prueba por misión (`cada_mision_del_catalogo_tiene_su_prueba`). H7 pide **20** de tiro (antes 25: la única tropa de tiro sin artesanos, los honderos, trae 20; decisión del autor del 2026-10-28; cambia la huella de las reglas); `tests/propios.rs` (`las_misiones_de_la_faccion_y_sus_cumplidas_llegan_a_cada_ciudadano…`) comprueba que las misiones de la Facción, cumplidas incluidas, llegan en `FACCION` a cada ciudadano, sea o no el Rey, y a ninguna otra Facción.
 
 > **Recompensas flexibles (2026-11-01, en Rust; mecánica 66).** Cada misión da una **recompensa fija**, que marca su tipo (participación en una de plaza, experiencia de Facción en una de Facción, ninguna en una de héroe), y una **lista libre** de recursos, oro, experiencia y tropa (§4). Antes cada cadena daba una sola cosa: oro la de héroe, recursos la de plaza y experiencia la de Facción. Las cadenas de plaza A1-A11 dan ahora también 10 de participación. Cambia la huella de las reglas: una foto anterior no carga y hace falta partida nueva (§8). Código: `crates/nucleo/src/recompensas.rs` (leer y validar) y `crates/nucleo/src/nucleo/recompensas.rs` (el reparto al reclamar).
 
-> **Cadena «Tu primera plaza» (2026-11-22).** Tras el playtest del 22 (los jugadores nuevos no encontraban cómo fundar), H14 a H18 llevan al héroe por el camino de la refundación desde un campamento: Facción, bandidos, aportar 20 al Fondo, comprar la Caravana de Fundación y fundar. Las recompensas son medallas, tres de cada (decisión del autor del 22 a las 11:54), y 1 de trigo (5 hasta el 2026-12-05), a propósito pequeñas para no quitar la pelea con los bandidos (decisión del autor). Contadores nuevos del héroe: `aportes`, `caravanas` y `fundaciones` (antes solo de Facción). Quien entra en una Facción que ya tiene plaza recibe H16 a H18 por cumplidas (`conPlaza`, §2). Cambia la huella de las reglas: hace falta partida nueva.
+> **Tutorial «Elige casa» (2026-12-24, rediseño del 23-12).** Implementado en Rust: seis capítulos de héroe en dos ramas (C1-C6) y tres encargos del campamento (T1-T3), que sustituyen a la cadena «Tu primera plaza» (H14-H18) y a `conPlaza`, que ya no existen (§2 y §6.2). Las misiones recurrentes se quitaron ese mismo día ([`Misiones_Recurrentes.md`](Misiones_Recurrentes.md)).
 
-> **Misiones únicas editables desde el admin (2026-12-11, diseño del autor; contrato `fijar_misiones_unicas`, foto `BAN78`).** El catálogo de las únicas (H, A y F: el bloque `MISIONES` de §6) ya no se fija al compilar: **vive en la partida** (`EstadoMisiones::catalogo`, en la foto) y **empieza siendo el del bloque**. El admin lo **lee** con `GET /v1/admin/misiones/unicas` (el mismo JSON que el bloque: `{ heroe, asentamiento, faccion }`) y lo **fija** con la orden de administración `fijar_misiones_unicas` (comando extendido 206/40, orden 247), como `fijar_catalogo_misiones` hace con las recurrentes. Se puede **modificar** el contenido de una existente (condiciones, recompensas, previa, `conPlaza`, `habilitada`…) y **crear** nuevas; **no se puede borrar** ni cambiar de dueño una existente. Reglas en §6.1. **Desde el 2026-12-11 H1 da una milicia de lanceros completa** (`tropa` `milicia_lanceros`, 25 soldados) **en lugar de** sus 10 de oro; **desde el 2026-12-16 la misión H2 (pedir las tres levas prestadas) ya no existe**: el héroe nace con ellas (`Heroe_Y_Tropa.md` §3) y el préstamo se quitó. El contador `prestamos` se fue con ella.
+> **Misiones únicas editables desde el admin (2026-12-11, diseño del autor; contrato `fijar_misiones_unicas`, foto `BAN78`).** El catálogo de las únicas (H, A y F: el bloque `MISIONES` de §6) ya no se fija al compilar: **vive en la partida** (`EstadoMisiones::catalogo`, en la foto) y **empieza siendo el del bloque**. El admin lo **lee** con `GET /v1/admin/misiones/unicas` (el mismo JSON que el bloque: `{ heroe, asentamiento, faccion }`) y lo **fija** con la orden de administración `fijar_misiones_unicas` (comando extendido 206/40, orden 247). Se puede **modificar** el contenido de una existente (condiciones, recompensas, previa, `habilitada`…) y **crear** nuevas; **no se puede borrar** ni cambiar de dueño una existente. Reglas en §6.1. **Desde el 2026-12-11 H1 da una milicia de lanceros completa** (`tropa` `milicia_lanceros`, 25 soldados) **en lugar de** sus 10 de oro; **desde el 2026-12-16 la misión H2 (pedir las tres levas prestadas) ya no existe**: el héroe nace con ellas (`Heroe_Y_Tropa.md` §3) y el préstamo se quitó. El contador `prestamos` se fue con ella.
 
 ## 1. Alcance
 
@@ -22,7 +20,7 @@ Las misiones guían al jugador al principio del juego para que descubra las mec�
 - **Activa**: habilitada, no cumplida y con su previa cumplida (o sin previa). Todo dueño empieza con las primeras de cada cadena activas, también en una partida que ya estaba en marcha.
 - **Estado por dueño** (`Estado::misiones`): los contadores que necesita alguna misión **activa** (solo se cuenta mientras hay una activa que los use; un contador que ya no usa ninguna misión sin cumplir se borra), las cumplidas y las reclamadas. Un dueño sin entrada es un dueño nuevo: todo a 0 y nada cumplido.
 - **Cumplir** es fijo: una misión cumplida no se pierde aunque el estado cambie después. Al cumplirse sale el hecho `mision.cumplida` y se activan las que la tenían de previa; si ya cumplen, se cumplen en el mismo instante.
-- **Con plaza** (`"conPlaza": true`, solo en misiones de héroe; 2026-11-22): se da por **cumplida**, esté activa o no, en cuanto la Facción del héroe tiene alguna plaza: al entrar en una Facción que ya la tiene, cuando la suya funda o conquista la primera y, desde el 2026-11-29, cuando una anexión o una fusión le da plazas o le lleva a una Facción que las tiene. Son H16 a H18 de «Tu primera plaza»: quien entra en una Facción con plaza ya no puede aportar al Fondo de refundación, comprar la caravana ni fundar la primera, y sus compañeros ya pasaron por ahí para guiarle (decisión del autor). Se reclaman como cualquier otra.
+- **Capítulo y rama** (solo en misiones de héroe; §6.2): una misión con `capitulo` solo está activa mientras sea el capítulo por el que va el héroe, y una con `rama` (`unirse` o `fundar`) solo si esa es la carta elegida. Un capítulo queda pasado cuando se cumple cualquiera de sus misiones o se salta. Una con `"tablon": true` es un encargo del tablón del campamento.
 - **Reclamar** (`reclamarRecompensa`): la recompensa no se da sola; se pide con la orden, así un almacén lleno no se la come y el cliente tiene su momento. Se reclama una vez y se da entera o no se da (§4).
 
 ## 3. De dónde sale cada avance
@@ -34,6 +32,7 @@ Cada avance se suma **en origen**, en el sitio que produce el hecho y al ocurrir
 | `salidas` | héroe | sale al mundo (`salirAlMundo`, `movilizarEjercito`, `salirDelCampamento`, partir una convocatoria) |
 | `llegadas` | héroe | su columna llega al final de su plan (`ejercito.llega`): cada participante |
 | `repostajes` | héroe | reposta su columna en una plaza, una avanzada o un campamento (el Líder que la manda; la ración gratuita del campamento no cuenta) |
+| `ciudades_visitadas` | héroe | llega con su columna a la puerta (la misma distancia que pide entrar) de una ciudad de otra Facción de jugadores que admite gente: admisión que no sea cerrada y sitio para un ciudadano más (la misma regla con la que sale entre las Facciones que buscan); cada participante de la columna, al acabar la marcha o al entrar. La puerta física no cuenta |
 | `ciudadania` | héroe | entra como ciudadano en una Facción (`faccion.ciudadania_union`) |
 | `escuadrones` | héroe | recluta una escuadra **nueva** (en una plaza o en un campamento) |
 | `infanteria`, `tiro`, `caballeria` | héroe | soldados reclutados según el edificio de su tropa: Centro Urbano y Barracón; Galería de tiro; Caballerizas |
@@ -43,6 +42,16 @@ Cada avance se suma **en origen**, en el sitio que produce el hecho y al ocurrir
 | `alijos` | héroe | abre un alijo: cuenta para todos los héroes de la columna de quien lo abre (decisión del 2026-10-31) |
 | `entregas` | héroe | entrega materiales a la obra de un pueblo o de una avanzada |
 | `atributos` | héroe | reparte puntos de atributo |
+| `trigo_dejado` | héroe | unidades de trigo que deja en el almacén de una plaza de su Facción |
+| `bandidos_acompanado` | héroe | destruye un campamento de bandidos con un mercenario de su Séquito en la misma columna |
+| `gente` | héroe | una de estas tres: inspecciona una columna que no es de su Facción, escolta una caravana hasta su llegada o combate en una batalla con héroes en los dos bandos |
+| `encargos_cobrados` | héroe | cobra un encargo del tablón ([`Participacion.md`](Participacion.md) §5) |
+| `encargo_propio_cumplido` | héroe | cumple un encargo que él mismo colgó en el tablón de una ciudad |
+| `ciudades_visitadas` | héroe | entra de visita en una plaza ajena de jugadores con la puerta de Facción abierta |
+| `en_ciudad_propia` | héroe | **estado**: 1 si está dentro de una plaza de su Facción |
+| `caravana_de_fundacion` | héroe | **estado**: 1 si su Facción tiene plaza o ya ha fundado |
+| `ciudad_fundada`, `aldea_en_pie`, `cantera_en_pie`, `trazado_elegido` | héroe | **estado**: 1 si su Facción tiene una plaza, una aldea agrícola activa, una cantera activa o la decisión de nivel 1 tomada |
+| `caravana_reunida` | héroe | **estado**: 1 si entre su almacén personal, su carro, la carga de la columna que lidera y sus aportes al Fondo reúne el coste de la Caravana de Fundación |
 | `aportes` | héroe | unidades que aporta al Fondo de refundación de un campamento (`aportarARefundacion`); retirar no descuenta |
 | `contratos` | héroe | firma un contrato de mercenario (`contratarMercenario`, con cualquier forma de pago, vale incluido); prórrogas y juramentos no cuentan |
 | `caravanas` | héroe | se compra una Caravana de Fundación en un campamento (`comprarCaravanaDeRefundacion`): quien la compra y cada héroe que puso algo en ella |
@@ -58,8 +67,8 @@ Cada avance se suma **en origen**, en el sitio que produce el hecho y al ocurrir
 | `cargos` | Facción | asigna un Embajador o un cargo local en una de sus plazas |
 | `fundaciones` | héroe y Facción | funda una plaza: cada fundador (los de la columna que pasan a residir en ella, Fundacion_Y_Refundacion §5.2) y su Facción |
 | `tecnologias` | Facción | adopta una tecnología |
-| `politicas` | Facción | activa una política |
-| `trueques` | Facción | cumple un trueque con otra Facción (las dos) |
+| `decisiones` | Facción | un Gobernador suyo toma una decisión de ciudad |
+| `tratos` | Facción | cierra un trato con otra Facción, en persona o con caravana (las dos) |
 | `aliados` | Facción | acepta una alianza (las dos) |
 | `conquistas` | Facción | conquista una plaza (con números o en Unity) |
 | `epicas` | Facción | empieza una épica |
@@ -73,8 +82,7 @@ Cada avance se suma **en origen**, en el sitio que produce el hecho y al ocurrir
 
 ### 4.1 La recompensa
 
-Cada misión da una **recompensa fija**, que marca el tipo de su dueño, y una **lista libre**, `recompensas`. Es igual en estas misiones y en las recurrentes ([`Misiones_Recurrentes.md`](Misiones_Recurrentes.md) §5).
-
+Cada misión da una **recompensa fija**, que marca el tipo de su dueño, y una **lista libre**, `recompensas`. 
 | Dueño | Recompensa fija | Clave del catálogo |
 |---|---|---|
 | Héroe | Ninguna: tiene que llevar algo en la lista | |
@@ -88,20 +96,22 @@ La fija es obligatoria y mayor que 0. La lista tiene elementos con su `tipo`; no
 | `recurso` | `recurso`, `cantidad` | En todas (no vale `"oro"`: para eso está `oro`) |
 | `oro` | `cantidad` | En todas |
 | `xp` | `cantidad` | En todas salvo las de Facción, donde es la fija |
-| `tropa` | `tropa`, `cantidad` (soldados) | Solo en las misiones **personales**: las cadenas de héroe y las recurrentes individuales |
+| `tropa` | `tropa`, `cantidad` (soldados) | Solo en las misiones **personales**: las de héroe |
 | `objeto` | `objeto`, `cantidad` (piezas) | Solo en las misiones **personales**, como la tropa. Vale cualquier objeto del catálogo ([`Objetos_Del_Heroe.md`](Objetos_Del_Heroe.md)) salvo los materiales: ni crisoles ni planos (decisión del 2026-11-12, mecánica 70) |
+| `monedas` | `cantidad` (entero) | Solo en las de héroe (los encargos del campamento) |
 
 ### 4.2 Adónde va
 
-El destino lo decide quién cobra. Una misión **personal** (la cadena de héroe y la individual del tablón) paga al héroe; una **colectiva** (la cadena de plaza o de Facción y la grupal del tablón) paga a la plaza o a la Facción.
+El destino lo decide quién cobra. Una misión **personal** (la de héroe) paga al héroe; una **colectiva** (la de plaza o de Facción) paga a la plaza o a la Facción.
 
 | Qué | Personal | Colectiva de plaza | Colectiva de Facción |
 |---|---|---|---|
 | Recursos y oro | Almacén personal del héroe | Almacén de la plaza | Almacén de la capital efectiva de la Facción ([`Diplomacia_Facciones.md`](Diplomacia_Facciones.md) §3.7; una plaza tomada por los rebeldes no cuenta, [`Orden_Publico.md`](Orden_Publico.md) §10.2) |
 | Tropa | Campamento donde reside el héroe | No se da | No se da |
+| Monedas | A las monedas del héroe | No se da | No se da |
 | Objetos | Mochila del héroe; lo que no cabe, a su almacén de objetos, y si tampoco, se pierde | No se da | No se da |
-| Experiencia, la de la lista o la fija | Facción del héroe (también en una individual del tablón de una plaza); en una individual del tablón de una Facción, esa Facción | Facción de la plaza | Esa Facción (es la fija) |
-| Participación fija | Solo en la individual del tablón de una plaza: al héroe, en esa plaza | Cadena: al héroe que reclama, y a nadie si reclama la administración sin héroe. Grupal: a partes iguales entre los que aportaron, sin los mercenarios contratados (división entera: el resto se pierde) | No hay |
+| Experiencia | Facción del héroe | Facción de la plaza | Esa Facción (es la fija) |
+| Participación fija | No hay | Al héroe que reclama, y a nadie si reclama la administración sin héroe o es un mercenario contratado | No hay |
 
 - **Tropa.** La escuadra nace en el **campamento** donde reside el héroe, nunca en su columna, y no mira el Liderazgo: se mira cuando el héroe sale con ella. Si el héroe ya tiene una escuadra de esa tropa (una por tropa), los soldados se suman a ella, esté donde esté, hasta el tope de la tropa; lo que sobra se pierde y no impide reclamar.
 - **Objetos.** Se entregan como todo botín ([`Objetos_Del_Heroe.md`](Objetos_Del_Heroe.md) §3.7): mochila, almacén de objetos o perdido, y lo dice el hecho `heroe.botin` con `origen: "mision"`. No miran la residencia ni impiden reclamar.
@@ -127,6 +137,8 @@ Cada dueño lleva sus misiones en su ámbito, en el campo `misiones` (`Mision`):
 
 Una misión lleva además, si el admin se los puso, `titulo` y `texto` (`Mision.titulo` 9 y `Mision.texto` 10, opcionales): las del bloque no los llevan, y el cliente usa los suyos de [`Misiones_Textos.md`](Misiones_Textos.md) cuando faltan.
 
+Las Facciones que buscan gente (las que ve quien está en un campamento) van en tres grupos: primero las que tienen ciudad y a alguien conectado hoy, después las que tienen a alguien conectado hoy y no tienen ciudad, y al final las que hoy no tienen a nadie; en cada grupo, las pequeñas primero. No se esconde ninguna.
+
 Detalle en `Docs/Coordinacion/05_Contrato_de_Sesion.md`. Los títulos y textos de cada misión y el nombre de cada contador no viajan con el dueño: están en [`Misiones_Textos.md`](Misiones_Textos.md), que va en `GET /v1/datos` (fuera de la huella y de la foto).
 
 ### 5.1 Hechos
@@ -136,18 +148,18 @@ Detalle en `Docs/Coordinacion/05_Contrato_de_Sesion.md`. Los títulos y textos d
 
 <!-- eventos -->
 ```json
-["mision.cumplida", "mision.reclamada"]
+["mision.cumplida", "mision.reclamada", "mision.saltada"]
 ```
 <!-- /eventos -->
 
 ## 6. Parámetros
 
-Cada misión del bloque lleva su `id`, su `previa` (si es de una cadena), sus `condiciones`, `habilitada` (por defecto `true`), `conPlaza` (por defecto `false`; §2), su recompensa fija (`participacion` en `asentamiento`, `xp` en `faccion`, ninguna en `heroe`) y la lista `recompensas` con la forma de §4.1. Las cantidades van en unidades: enteras en los recursos y el oro; la experiencia admite decimales (`"cantidad": 2.5`). Un catálogo **se rechaza entero** (no carga) si:
+Cada misión del bloque lleva su `id`, su `previa` (si es de una cadena), sus `condiciones`, `habilitada` (por defecto `true`), `capitulo`, `rama` y `tablon` (solo en las de héroe; §6.2), su recompensa fija (`participacion` en `asentamiento`, `xp` en `faccion`, ninguna en `heroe`) y la lista `recompensas` con la forma de §4.1. Las cantidades van en unidades: enteras en los recursos y el oro; la experiencia admite decimales (`"cantidad": 2.5`). Un catálogo **se rechaza entero** (no carga) si:
 
 - falta la recompensa fija de su tipo o no es mayor que 0, o una misión de héroe no lleva nada en `recompensas`;
 - hay un `tipo` desconocido, una `cantidad` que no es mayor que 0 o un recurso u oro con decimales;
 - la lista repite un elemento (el mismo recurso, el oro, la experiencia, la misma tropa o el mismo objeto) o la recompensa fija, o lleva `"recurso": "oro"`;
-- una misión colectiva lleva `tropa` u `objeto`, o una que no es de héroe lleva `conPlaza`;
+- una misión colectiva lleva `tropa` u `objeto`, o una que no es de héroe lleva `monedas`, `capitulo` o `tablon`, o una lleva `rama` sin `capitulo`;
 - un recurso, una tropa o un objeto no existen, una tropa pide más soldados de los que lleva su escuadra, un objeto es un material (crisol o plano) o su cantidad no es un entero;
 - lleva una clave de antes (`oro` o `recursos`) o la fija de otro tipo (`xp` en una de plaza, `participacion` en una de Facción): se rechaza en vez de perder la recompensa en silencio.
 
@@ -157,7 +169,7 @@ Solo la administración (una sesión `CLIENTE_ADMIN_WEB`); la orden lleva el cat
 
 - **No se borra ninguna:** si al catálogo le falta algún id del vigente, `mision.unicas_falta`.
 - **No cambia de dueño:** un id que pasa de héroe a plaza o a Facción, `mision.unicas_cambia_de_dueno`.
-- **No choca con una recurrente:** un id que ya es de una misión recurrente (Misiones_Recurrentes §6), `mision.unicas_invalidas`; también el JSON mal formado, un id repetido, una previa que no es del mismo dueño o no está antes en la lista, una recompensa inválida o un `titulo` o `texto` que no es un texto.
+- También se rechaza (`mision.unicas_invalidas`) el JSON mal formado, un id repetido, una previa que no es del mismo dueño o no está antes en la lista, una recompensa inválida o un `titulo` o `texto` que no es un texto.
 - Un rechazo no cambia nada. Fijar el que ya está no hace nada.
 
 Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: el catálogo nuevo puede reordenarlas), **el avance de las activas se conserva** (los contadores son del dueño, no de la misión) y cada dueño (héroe, plaza y Facción) vuelve a mirar sus misiones: una nueva cuya previa ya está cumplida (o sin previa) se activa para quien toque y, si ya cumple, se cumple en el acto (también una existente cuyo umbral bajó). Una misión que ya se reclamó no se vuelve a pagar aunque cambie su recompensa. Pruebas: `crates/nucleo/tests/misiones_unicas.rs`.
@@ -178,12 +190,18 @@ Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: e
     { "id": "H11", "previa": "H3", "condiciones": { "alijos": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 20 }] },
     { "id": "H12", "previa": "H5", "condiciones": { "entregas": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 20 }] },
     { "id": "H13", "condiciones": { "atributos": 1 }, "recompensas": [{ "tipo": "oro", "cantidad": 10 }] },
-    { "id": "H14", "condiciones": { "ciudadania": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }] },
-    { "id": "H15", "previa": "H14", "condiciones": { "bandidos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }, { "tipo": "recurso", "recurso": "trigo", "cantidad": 1 }] },
-    { "id": "H16", "conPlaza": true, "previa": "H15", "condiciones": { "aportes": 20 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
-    { "id": "H17", "conPlaza": true, "previa": "H16", "condiciones": { "caravanas": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
-    { "id": "H18", "conPlaza": true, "previa": "H17", "condiciones": { "fundaciones": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_mediana", "cantidad": 3 }, { "tipo": "objeto", "objeto": "medalla_tropa_mediana", "cantidad": 3 }] },
-    { "id": "H19", "condiciones": { "contratos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "vale_contrato_7d", "cantidad": 1 }] }
+    { "id": "C1", "capitulo": 1, "condiciones": { "bandidos": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }, { "tipo": "recurso", "recurso": "trigo", "cantidad": 1 }] },
+    { "id": "C2", "capitulo": 2, "condiciones": { "bandidos_acompanado": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "vale_contrato_7d", "cantidad": 1 }] },
+    { "id": "C3U", "capitulo": 3, "rama": "unirse", "condiciones": { "en_ciudad_propia": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }] },
+    { "id": "C3F", "capitulo": 3, "rama": "fundar", "condiciones": { "caravana_de_fundacion": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_muy_pequena", "cantidad": 3 }] },
+    { "id": "C4U", "capitulo": 4, "rama": "unirse", "condiciones": { "trigo_dejado": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
+    { "id": "C4F", "capitulo": 4, "rama": "fundar", "condiciones": { "ciudad_fundada": 1, "aldea_en_pie": 1, "cantera_en_pie": 1, "trazado_elegido": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
+    { "id": "C5U", "capitulo": 5, "rama": "unirse", "condiciones": { "encargos_cobrados": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
+    { "id": "C5F", "capitulo": 5, "rama": "fundar", "condiciones": { "encargo_propio_cumplido": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_pequena", "cantidad": 3 }] },
+    { "id": "C6", "capitulo": 6, "condiciones": { "gente": 1 }, "recompensas": [{ "tipo": "objeto", "objeto": "medalla_heroe_mediana", "cantidad": 3 }, { "tipo": "objeto", "objeto": "medalla_tropa_mediana", "cantidad": 3 }] },
+    { "id": "T1", "tablon": true, "condiciones": { "bandidos_acompanado": 1 }, "recompensas": [{ "tipo": "monedas", "cantidad": 100 }] },
+    { "id": "T2", "tablon": true, "condiciones": { "ciudades_visitadas": 1 }, "recompensas": [{ "tipo": "monedas", "cantidad": 100 }] },
+    { "id": "T3", "tablon": true, "condiciones": { "caravana_reunida": 1 }, "recompensas": [{ "tipo": "monedas", "cantidad": 100 }] }
   ],
   "asentamiento": [
     { "id": "A1", "condiciones": { "aldeas": 1 }, "participacion": 10, "recompensas": [{ "tipo": "recurso", "recurso": "trigo", "cantidad": 30 }] },
@@ -204,9 +222,9 @@ Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: e
     { "id": "F3", "previa": "F1", "condiciones": { "fundaciones": 2 }, "xp": 20 },
     { "id": "F4", "previa": "F3", "condiciones": { "fundaciones": 5 }, "xp": 50 },
     { "id": "F5", "previa": "F1", "condiciones": { "tecnologias": 1 }, "xp": 15 },
-    { "id": "F6", "previa": "F2", "condiciones": { "politicas": 1 }, "xp": 15 },
-    { "id": "F7", "condiciones": { "trueques": 1 }, "xp": 15 },
-    { "id": "F8", "previa": "F7", "condiciones": { "trueques": 5 }, "xp": 40 },
+    { "id": "F6", "previa": "F2", "condiciones": { "decisiones": 1 }, "xp": 15 },
+    { "id": "F7", "condiciones": { "tratos": 1 }, "xp": 15 },
+    { "id": "F8", "previa": "F7", "condiciones": { "tratos": 5 }, "xp": 40 },
     { "id": "F9", "previa": "F7", "condiciones": { "aliados": 1 }, "xp": 30 },
     { "id": "F10", "condiciones": { "bandidos": 5 }, "xp": 30 },
     { "id": "F11", "previa": "F3", "condiciones": { "conquistas": 1 }, "xp": 40 },
@@ -215,6 +233,25 @@ Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: e
 }
 ```
 <!-- /parametros -->
+
+### 6.2 El tutorial «Elige casa» y el tablón del campamento
+
+> **Implementado en Rust (2026-12-24, rediseño del 23-12).** Sustituye a «Tu primera plaza».
+
+| Capítulo | Si te unes | Si fundas |
+|---|---|---|
+| 1 | C1: ganar a unos bandidos | C1 |
+| 2 | C2: ganar a unos bandidos con un mercenario contratado | C2 |
+| 3 | C3U: estar dentro de una plaza de tu Facción | C3F: tener la Caravana de Fundación |
+| 4 | C4U: dejar trigo en el almacén de tu ciudad | C4F: plaza fundada, aldea y cantera en pie y trazado elegido |
+| 5 | C5U: cobrar un encargo | C5F: cumplir un encargo que tú colgaste para tu ciudad |
+| 6 | C6: `gente` | C6 |
+
+- **La carta.** Se elige con `elegir_rama` (`unirse` o `fundar`) y se cambia hasta tener Facción; entrar en una o crearla la fija (Rey = `fundar`, el resto = `unirse`) si no lo estaba, y ya no se cambia, ni saliendo (`tutorial.rama_fijada`). Sin carta, los capítulos 3 a 5 no se activan. Pruebas: `la_carta_se_cambia_hasta_tener_faccion_y_despues_ya_no`.
+- **Saltar.** `saltar_capitulo` salta el capítulo por el que se va, sin cobrarlo (`tutorial.capitulo` si no es ese); sale `mision.saltada`. Cambiar de carta no reabre un capítulo pasado, así que ninguno se cobra dos veces (`saltar_pasa_de_capitulo_sin_cobrarlo_y_cambiar_de_carta_no_lo_reabre`).
+- **Proyección.** El héroe propio (y `ADMIN`) lleva `rama`, `rama_fija`, `capitulos_saltados` y `capitulo` (ausente = acabados).
+- **El tablón del campamento** (`CAMPAMENTO`): `facciones_que_buscan`, las Facciones con sitio, puerta no cerrada y sin bots, con su frase, cuántos de los suyos se conectaron en las últimas 24 h y el punto de su capital (público a propósito); y `encargos`, los T1-T3 del héroe que mira que aún no ha cobrado, que pagan monedas una sola vez (`cada_encargo_del_campamento_se_cobra_una_vez_y_deja_el_tablon`, `el_tablon_ensena_las_facciones_que_buscan_las_pequenas_primero_y_sin_inflar_los_de_hoy`).
+- **La espera para volver a entrar.** Quien dejó su Facción o fue expulsado lleva `Heroe.faccion_libre_en_ms` (solo el propio y `ADMIN`, ausente cuando ya pasó); la espera vale también para quien se quedó sin ciudad (`quien_sale_o_es_expulsado_sabe_hasta_cuando_espera_y_en_ese_instante_ya_puede`).
 
 ## 7. Invariantes
 
@@ -228,9 +265,9 @@ Al fijarlo: **lo ya cumplido o reclamado sigue cumplido o reclamado** (por id: e
 - **Contadores que empiezan al activarse.** Lo que pasó antes de que una misión estuviera activa no cuenta (H7 cuenta los reclutados desde que se cumple H6; desde el 2026-12-16 las levas con las que nace el héroe **no cuentan**, así que la infantería de H7 hay que reclutarla), salvo los contadores de estado, que se leen al activarse: una plaza que ya tenía Mercado cumple A2 en cuanto se mira.
 - **Partidas que ya estaban en marcha.** Al cargar una foto anterior a las misiones, todos los dueños empiezan con todo a 0; los contadores de estado se miran en ese momento, sin hecho.
 - **Conquista.** La plaza conserva sus misiones al cambiar de Facción: son de la plaza, no de su dueña. Lo que se cobre después va al almacén de la plaza, sea de quien sea, y la experiencia, a la Facción que sea su dueña al reclamar.
-- **La experiencia de un héroe va a su Facción, no a la de la plaza.** En una misión personal, incluida una individual del tablón de una plaza, la cobra la Facción del héroe (decisión del 2026-11-01); antes la de una individual de plaza iba a la Facción de la plaza.
+- **La experiencia de un héroe va a su Facción, no a la de la plaza.** En una misión personal, la cobra la Facción del héroe (decisión del 2026-11-01).
 - **Una Facción sin plazas no cobra recursos ni oro.** No tiene capital efectiva donde dejarlos: `mision.sin_capital`. Como reclamar es todo o nada, la misión entera, experiencia incluida, sigue por reclamar hasta que la Facción tenga una plaza (§4.3).
 - **La tropa no rechaza por estar completa.** Si el héroe ya tiene la escuadra al tope, los soldados se pierden y el resto de la recompensa se cobra (decisión del 2026-11-01).
 - **Los objetos tampoco.** Con la mochila y el almacén de objetos llenos, lo que no cabe se pierde y lo dice `heroe.botin` en `perdido` (mecánica 70).
 - **La administración reclama sin héroe.** Una cadena de plaza reclamada por la administración sin héroe da todo lo demás pero la participación fija no se apunta a nadie.
-- **Foto anterior.** Las recompensas flexibles cambian la huella de las reglas: una foto anterior no carga y hace falta partida nueva. La foto es hoy BAN83, que guarda además el catálogo vigente de las únicas (solo se lee el formato vigente).
+- **Foto anterior.** Las recompensas flexibles cambian la huella de las reglas: una foto anterior no carga y hace falta partida nueva. La foto es hoy BAN98, que guarda además el catálogo vigente de las únicas (solo se lee el formato vigente).

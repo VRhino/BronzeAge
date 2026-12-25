@@ -15,6 +15,24 @@ pub fn esta_protegida(protegida_hasta: Option<Instante>, ahora: Instante) -> boo
     protegida_hasta.is_some_and(|h| ahora < h)
 }
 
+pub fn aplicar_arrasado(r: &Reglas, economia: &asentamiento::Reglas, a: &mut Asentamiento, ahora: Instante) {
+    let mut sin_capacidad = vec![];
+    for e in a.edificios.iter_mut().filter(|e| !r.cerco.se_salvan.contains(&e.tipo) && (e.estado == Estado::Activo || e.danado)) {
+        if e.estado == Estado::Activo {
+            sin_capacidad.push((e.tipo, e.nivel_interno));
+        }
+        (e.estado, e.danado, e.arrasado, e.buey, e.completa_en) = (Estado::EnCola, true, true, false, None);
+        (e.mejora, e.mejora_en_cola) = (None, false);
+    }
+    for (tipo, nivel) in sin_capacidad {
+        a.aplicar_capacidad(economia, tipo, nivel, -1);
+    }
+    recintos::arrasar(&mut a.recintos);
+    a.medidor.valor = economia.mantenimiento.medidor_inicial;
+    a.medidor.racha = 0;
+    a.sin_cobro_hasta = ahora + r.cerco.sin_mantenimiento_arrasada;
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Conquistada {
     pub protegida_hasta: Instante,
@@ -55,7 +73,6 @@ pub fn aplicar_conquista(r: &Reglas, economia: &asentamiento::Reglas, a: &mut As
     let muralla_danada = recintos::danar_por_conquista(&mut a.recintos, r.ocupacion.dano_muralla);
 
     a.ascenso = None;
-    a.politicas = Default::default();
     a.reserva_manual = [0; N];
     a.auto_pausada = false;
     a.recetas_pausadas.clear();
@@ -273,7 +290,7 @@ mod pruebas {
     }
 
     #[test]
-    fn caen_el_ascenso_y_las_decisiones_del_gobierno_derrotado_y_empieza_la_ocupacion() {
+    fn cae_el_ascenso_las_decisiones_de_la_ciudad_siguen_y_empieza_la_ocupacion() {
         let r = r();
         let mut a = plaza(&[Tipo::CentroUrbano]);
         a.ascenso = Some(asentamiento::asentamiento::Ascenso { nivel_objetivo: 3, iniciado_en: 0, completa_en: 10 });
@@ -281,10 +298,11 @@ mod pruebas {
         a.auto_pausada = true;
         a.recetas_pausadas = vec![asentamiento::Recurso::LingoteCobre];
         a.medidor.valor = 12_000;
+        a.decisiones = [(1, "compacta".to_string()), (2, "cosecha".to_string())].into();
         let c = aplicar_conquista(r, economia(), &mut a, 3 * MS_POR_MINUTO);
         assert!(a.ascenso.is_none() && !a.auto_pausada && a.recetas_pausadas.is_empty());
         assert_eq!(a.reserva_manual, [0; N]);
-        assert_eq!(a.politicas, Default::default());
+        assert_eq!(a.decisiones.len(), 2, "la conquistada conserva sus decisiones");
         assert_eq!(a.medidor.valor, economia().mantenimiento.medidor_inicial, "medidor a 100");
         assert!(a.ocupado);
         assert_eq!(c.protegida_hasta, 3 * MS_POR_MINUTO + 1440 * MS_POR_MINUTO);
@@ -305,7 +323,7 @@ mod pruebas {
         use asentamiento::recintos::Recinto;
         use trazado::{Celda, CeldaMuro, ClaseCelda};
         let anillo = |n: i32| (0..n).map(|k| CeldaMuro { celda: Celda::new(k, 0), clase: ClaseCelda::Muro }).collect::<Vec<_>>();
-        let recinto = |id: u32, nivel: u8, n: i32, avance: i32, cerrado: bool| Recinto { id, nivel, celdas: anillo(n), red_de_puertas: vec![], tras_pieza: 0, avance, mejora: None, siguiente_celda_en: Some(99), comprometido_en: 0, completado_en: cerrado.then_some(1) };
+        let recinto = |id: u32, nivel: u8, n: i32, avance: i32, cerrado: bool| Recinto { id, nivel, celdas: anillo(n), red_de_puertas: vec![], tras_pieza: 0, avance, mejora: None, siguiente_celda_en: Some(99), comprometido_en: 0, completado_en: cerrado.then_some(1), arrasado: false };
         let r = r();
         let mut a = plaza(&[Tipo::CentroUrbano]);
         a.recintos = vec![recinto(1, 2, 40, 39, true), recinto(2, 3, 40, 39, true), recinto(3, 3, 40, 10, false)];
@@ -427,7 +445,7 @@ mod pruebas {
         aparcada.estado = EstadoCaravana::Aparcada;
         aparcada.anfitriona = Some(9);
         let flota = Caravana::nueva(2, 9, Punto::default());
-        let cierre = cerrar_dependientes(Motivo::Conquista, 9, &mut [], &[aparcada, flota], &|_| true, &|_| true);
+        let cierre = cerrar_dependientes(Motivo::Conquista, 9, &[aparcada, flota], &|_| true, &|_| true);
         assert_eq!(cierre.caravanas.iter().map(|c| (c.caravana, c.accion)).collect::<Vec<_>>(), vec![(1, Accion::Destruye)]);
         assert_eq!(cierre.flota_traspasada, vec![2]);
     }

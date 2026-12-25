@@ -5,11 +5,11 @@ use nucleo::Nucleo;
 use std::collections::BTreeMap;
 
 const MIN_MS: f64 = 60_000.0;
+const CELDA: i64 = 1_000;
 pub const PLAZAS_POR_FOCO: f64 = 45.0;
 
 pub struct Plaza {
     pub id: u64,
-    pub faccion: u32,
     pub pos: Punto,
     pub nivel: u32,
     pub radio: i64,
@@ -24,7 +24,7 @@ pub fn plazas_finales(n: &Nucleo, geo: &Geo) -> Vec<Plaza> {
         .values()
         .map(|a| {
             let (anillo, campamento) = geo.anillo(a.posicion);
-            Plaza { id: a.id, faccion: a.faccion, pos: a.posicion, nivel: a.nivel(), radio: a.radio, anillo, campamento, parcelas: a.parcelas.iter().copied().collect() }
+            Plaza { id: a.id, pos: a.posicion, nivel: a.nivel(), radio: a.radio, anillo, campamento, parcelas: a.parcelas.iter().copied().collect() }
         })
         .collect()
 }
@@ -33,21 +33,43 @@ pub fn pct(a: usize, b: usize) -> Option<f64> {
     (b > 0).then(|| 100.0 * a as f64 / b as f64)
 }
 
-pub fn separacion_y_zonas_ajenas(n: &Nucleo, plazas: &[Plaza]) -> (Option<f64>, usize) {
-    let (mut minima, mut dentro) = (i64::MAX, 0);
-    for (i, a) in plazas.iter().enumerate() {
-        let mut esta_dentro = false;
-        for (j, b) in plazas.iter().enumerate() {
-            if i < j {
-                minima = minima.min(a.pos.dist(b.pos));
-            }
-            if i != j && a.faccion != b.faccion && a.pos.dist2(b.pos) <= (b.radio as i128).pow(2) && n.en_zona(b.id, a.pos) {
-                esta_dentro = true;
-            }
-        }
-        dentro += esta_dentro as usize;
-    }
-    ((minima != i64::MAX).then(|| minima as f64 / 1000.0), dentro)
+pub fn separacion_minima(plazas: &[Plaza]) -> Option<f64> {
+    plazas.iter().enumerate().flat_map(|(i, a)| plazas[i + 1..].iter().map(move |b| a.pos.dist(b.pos))).min().map(|d| d as f64 / 1000.0)
+}
+
+pub fn obras_en_pie(n: &Nucleo) -> Vec<(u32, Punto)> {
+    n.estado()
+        .asentamientos
+        .values()
+        .flat_map(|a| {
+            let pueblos = a.economia.pueblos.iter().filter_map(|p| n.posicion_del_pueblo(p));
+            let avanzadas = a.economia.avanzadas.iter().map(|v| v.posicion);
+            std::iter::once(a.posicion).chain(pueblos).chain(avanzadas).map(move |p| (a.faccion, p))
+        })
+        .collect()
+}
+
+pub fn en_suelo_ajeno(n: &Nucleo) -> usize {
+    let (facciones, puntos): (Vec<u32>, Vec<Punto>) = obras_en_pie(n).into_iter().unzip();
+    ajenas(&facciones, &n.faccion_del_suelo(&puntos))
+}
+
+fn ajenas(facciones: &[u32], suelo: &[Option<u32>]) -> usize {
+    facciones.iter().zip(suelo).filter(|(f, s)| s.is_some_and(|s| s != **f)).count()
+}
+
+pub fn ciudades_sin_sus_quince(n: &Nucleo) -> usize {
+    let radio = n.estado().reglas.territorio.nucleo_ciudad;
+    n.estado().asentamientos.values().filter(|a| pierde_nucleo(a.posicion, radio, |p| n.es_agua(p) || n.en_zona(a.id, p))).count()
+}
+
+fn pierde_nucleo(ciudad: Punto, radio: i64, suya: impl Fn(Punto) -> bool) -> bool {
+    let (lado, centro) = (radio / CELDA, |v: i64| v.div_euclid(CELDA) * CELDA + CELDA / 2);
+    let (x, y) = (centro(ciudad.x), centro(ciudad.y));
+    (-lado..=lado)
+        .flat_map(|dx| (-lado..=lado).map(move |dy| (dx, dy)))
+        .filter(|(dx, dy)| dx * dx + dy * dy <= lado * lado)
+        .any(|(dx, dy)| !suya(Punto::new(x + dx * CELDA, y + dy * CELDA)))
 }
 
 pub fn cerca_de_campamento(plazas: &[Plaza], geo: &Geo, exclusion: i64) -> usize {
@@ -70,16 +92,8 @@ pub fn mayor_fraccion_y_masas_llenas(n: &Nucleo, plazas: &[Plaza], geo: &Geo) ->
     (mayor, llenas)
 }
 
-pub fn sin_recursos_en_zona_maxima(n: &Nucleo, plazas: &[Plaza], geo: &Geo) -> (usize, usize) {
-    let reglas = &n.estado().reglas.territorio;
-    let dentro = |p: &Plaza, c: Punto, r: i64| p.pos.dist2(c) <= (r as i128).pow(2);
-    let (mut sin_piedra, mut sin_bosque) = (0, 0);
-    for p in plazas {
-        let r = reglas.techo(p.nivel);
-        sin_piedra += !geo.piedra.iter().any(|&c| dentro(p, c, r)) as usize;
-        sin_bosque += !geo.parcelas.iter().any(|&(c, _)| dentro(p, c, r)) as usize;
-    }
-    (sin_piedra, sin_bosque)
+pub fn nodos_por_ciudad(n: &Nucleo, plazas: &[Plaza], nodos: &[Punto]) -> Vec<usize> {
+    plazas.iter().map(|p| nodos.iter().filter(|&&q| n.en_zona(p.id, q)).count()).collect()
 }
 
 pub fn contactos(n: &Nucleo, plazas: &[Plaza]) -> (Option<f64>, usize) {
@@ -97,16 +111,11 @@ fn area(lazos: &[Vec<Punto>]) -> f64 {
     lazos.iter().map(cordon).sum::<f64>().abs() / 2.0
 }
 
-pub fn area_perdida(n: &Nucleo, plazas: &[Plaza]) -> (Option<f64>, Option<f64>) {
-    let lados = asentamiento::datos::bloque("ZONA_INFLUENCIA")["segmentosPoligono"].as_f64().expect("ZONA_INFLUENCIA.segmentosPoligono");
-    let completo = |r: f64| 0.5 * lados * r * r * (std::f64::consts::TAU / lados).sin();
-    let perdidas: Vec<f64> = plazas
-        .iter()
-        .filter(|p| p.radio > 0)
-        .map(|p| (100.0 * (1.0 - area(&n.lazos_zona(p.id)) / completo(p.radio as f64))).max(0.0))
-        .collect();
-    let media = (!perdidas.is_empty()).then(|| perdidas.iter().sum::<f64>() / perdidas.len() as f64);
-    (media, perdidas.iter().copied().reduce(f64::max))
+pub fn tierra_frente_al_circulo(n: &Nucleo, plazas: &[Plaza]) -> (Option<f64>, Option<f64>, Option<f64>) {
+    let completo = |r: f64| std::f64::consts::PI * r * r;
+    let razones: Vec<f64> = plazas.iter().filter(|p| p.radio > 0).map(|p| 100.0 * area(&n.lazos_zona(p.id)) / completo(p.radio as f64)).collect();
+    let media = (!razones.is_empty()).then(|| razones.iter().sum::<f64>() / razones.len() as f64);
+    (media, razones.iter().copied().reduce(f64::min), razones.iter().copied().reduce(f64::max))
 }
 
 pub fn cobertura_de_metales(n: &Nucleo, plazas: &[Plaza], geo: &Geo) -> ([[Option<f64>; 3]; 2], [usize; 3]) {
@@ -114,7 +123,7 @@ pub fn cobertura_de_metales(n: &Nucleo, plazas: &[Plaza], geo: &Geo) -> ([[Optio
     for m in &geo.metales {
         total[m.tipo][m.anillo] += 1;
         por_anillo[m.anillo] += 1;
-        let cubierto = plazas.iter().any(|p| m.p.dist2(p.pos) <= (p.radio as i128).pow(2) && n.en_zona(p.id, m.p));
+        let cubierto = plazas.iter().any(|p| n.en_zona(p.id, m.p));
         cubiertos[m.tipo][m.anillo] += cubierto as usize;
     }
     let pc = |t: usize, a: usize| pct(cubiertos[t][a], total[t][a]);
@@ -154,4 +163,22 @@ pub fn sondear_malla(c: &Cargado, geo: &Geo, semilla: u64) -> Malla {
 pub fn tiempo_primera_plaza_min(c: &Corrida) -> Option<f64> {
     let t: Vec<f64> = c.reg.fundaciones.iter().filter(|f| f.primera).map(|f| f.tras_ms as f64 / MIN_MS).collect();
     (!t.is_empty()).then(|| t.iter().sum::<f64>() / t.len() as f64)
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+
+    #[test]
+    fn una_construccion_en_suelo_de_otra_faccion_se_cuenta_y_en_el_propio_o_de_nadie_no() {
+        assert_eq!(ajenas(&[1, 1, 1], &[Some(1), Some(2), None]), 1);
+    }
+
+    #[test]
+    fn una_ciudad_pierde_sus_quince_con_una_sola_celda_ajena_dentro() {
+        let ciudad = Punto::new(100_300, 100_900);
+        let (borde, fuera) = (Punto::new(115_500, 100_500), Punto::new(116_500, 100_500));
+        assert!(pierde_nucleo(ciudad, 15_000, |p| p != borde));
+        assert!(!pierde_nucleo(ciudad, 15_000, |p| p != fuera));
+    }
 }

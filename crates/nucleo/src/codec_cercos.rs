@@ -1,12 +1,12 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use crate::codec_economia::{recurso_a_u8, recurso_de_u8};
-use crate::estado_cercos::{Brecha, Cerco, Cita, Descanso, Eleccion, EstadoCercos, HoraDeAsalto, PlazaCercada};
+use crate::estado_cercos::{Brecha, Cerco, Cita, Descanso, Eleccion, EstadoCercos, HoraDeAsalto, PlazaCercada, Reconquista};
 
 pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCercos) {
     let EstadoCercos { cercos, plazas, vetos, horas, dias_cerrados } = c;
     w.u64(cercos.len() as u64);
     for x in cercos.values() {
-        let Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, ampliaciones, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion } = x;
+        let Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, ampliaciones, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion, reconquista } = x;
         [id, plaza].iter().for_each(|&&v| w.u64(v));
         w.u32(*atacante);
         w.u32(*defensor);
@@ -49,10 +49,11 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCercos) {
                 w.lista_u64(heroes);
             }
         }
+        w.bool(*reconquista);
     }
     w.u64(plazas.len() as u64);
     for (&plaza, p) in plazas {
-        let PlazaCercada { brechas, siguiente_brecha, ultima_brecha_en, descanso } = p;
+        let PlazaCercada { brechas, siguiente_brecha, ultima_brecha_en, descanso, arrasada_hasta, reconquista } = p;
         w.u64(plaza);
         w.u64(brechas.len() as u64);
         for &Brecha { id, recinto, desde, celdas, abierta_en, cierra_en } in brechas {
@@ -66,6 +67,12 @@ pub(crate) fn escribir(w: &mut Escritor, c: &EstadoCercos) {
         if let Some(Descanso { hasta, peso }) = *descanso {
             w.i64(hasta);
             w.i64(peso);
+        }
+        w.opt_i64(*arrasada_hasta);
+        w.bool(reconquista.is_some());
+        if let Some(Reconquista { faccion, hasta }) = *reconquista {
+            w.u32(faccion);
+            w.i64(hasta);
         }
     }
     w.u64(vetos.len() as u64);
@@ -118,7 +125,7 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoCercos, ErrorFormato> {
         } else {
             None
         };
-        c.cercos.insert(id, Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, ampliaciones, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion });
+        c.cercos.insert(id, Cerco { id, plaza, atacante, defensor, lider, posicion, plantado_en, desde, hora, primera_hora, pagado, dotacion, almacen, ampliaciones, sin_viveres_desde, ultima_salida_ganada, cita, batalla, eleccion, reconquista: r.bool()? });
     }
     for _ in 0..r.cuenta()? {
         let plaza = r.u64()?;
@@ -128,7 +135,9 @@ pub(crate) fn leer(r: &mut Lector) -> Result<EstadoCercos, ErrorFormato> {
         }
         let (siguiente_brecha, ultima_brecha_en) = (r.u32()?, r.opt_i64()?);
         let descanso = if r.bool()? { Some(Descanso { hasta: r.i64()?, peso: r.i64()? }) } else { None };
-        c.plazas.insert(plaza, PlazaCercada { brechas, siguiente_brecha, ultima_brecha_en, descanso });
+        let arrasada_hasta = r.opt_i64()?;
+        let reconquista = if r.bool()? { Some(Reconquista { faccion: r.u32()?, hasta: r.i64()? }) } else { None };
+        c.plazas.insert(plaza, PlazaCercada { brechas, siguiente_brecha, ultima_brecha_en, descanso, arrasada_hasta, reconquista });
     }
     for _ in 0..r.cuenta()? {
         c.vetos.insert((r.u32()?, r.u64()?), r.i64()?);

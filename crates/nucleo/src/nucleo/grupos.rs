@@ -117,7 +117,7 @@ impl Nucleo {
         if !self.es_de_jugador(id) {
             return Err(self.no(rechazos::GRUPO_ES_BOT, "los bots no entran en grupos"));
         }
-        if self.heroe(id).is_some_and(|h| h.heroe.presencia.fuera) {
+        if self.heroe(id).is_some_and(|h| h.heroe.presencia.fuera()) {
             return Err(no_conectado());
         }
         if self.bloquea(id, actor) {

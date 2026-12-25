@@ -7,8 +7,8 @@ const HORA = 60 * MIN;
 const DIA = 24 * HORA;
 const RECARGA = 5 * MIN;
 const SILENCIO = 2 * HORA;
-const FINALES = ['se retiran', 'se levanta sin castigo', 'hambre', 'asalto perdido', 'no se presentan', 'se la quedan', 'la saquean', 'la hacen vasalla'];
-const TUTORIAL = [['H14', 'unirse a una Facción'], ['H15', 'ganar a bandidos'], ['H16', 'aportar al Fondo'], ['H17', 'comprar la caravana'], ['H18', 'fundar']];
+const FINALES = ['se retiran', 'se levanta sin castigo', 'hambre', 'asalto perdido', 'no se presentan', 'se la quedan', 'la saquean', 'la hacen vasalla', 'la arrasan'];
+const CAPITULOS = ['primera batalla', 'no vayas solo', 'elige casa', 'tu ciudad come', 'primer encargo', 'hay gente'];
 
 const pct = (n, de) => `${n} de ${de} (${Math.round((100 * n) / de)} %)`;
 const media = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
@@ -89,7 +89,7 @@ export function medir(lineas) {
   function finales() {
     const n = FINALES.map((_, i) => de('cerco.acabado').filter((h) => h.datos.motivo === i).length);
     const texto = FINALES.map((f, i) => [f, n[i]]).filter(([, x]) => x).map(([f, x]) => `${f} ${x}`).join(', ');
-    return texto && { texto, alarma: n[5] > 0 && n[6] + n[7] === 0 };
+    return texto && { texto, alarma: n[5] > 0 && n[6] + n[7] + n[8] === 0 };
   }
 
   function derrotados() {
@@ -131,12 +131,15 @@ export function medir(lineas) {
   }
 
   function tutorial() {
-    const cumplidas = de('mision.cumplida');
+    const pasados = [
+      ...de('mision.cumplida').map((h) => [Number(/^C(\d)/.exec(h.datos.mision)?.[1] ?? 0), h.heroes]),
+      ...de('mision.saltada').map((h) => [h.datos.capitulo, h.heroes]),
+    ];
     const vistos = [...jugadores].filter(([, j]) => j.alta + DIA <= fin).map(([id, j]) => ({
-      paso: 1 + TUTORIAL.findLastIndex(([m]) => cumplidas.some((h) => h.datos.mision === m && h.heroes.includes(id))),
+      paso: Math.max(0, ...pasados.filter(([, heroes]) => heroes.includes(id)).map(([n]) => n)),
       seFue: !j.jugando(fin - DIA),
     }));
-    const pasos = TUTORIAL.map(([, nombre], i) => ({ nombre, llegan: vistos.filter((x) => x.paso >= i).length, seVan: vistos.filter((x) => x.paso === i && x.seFue).length }));
+    const pasos = CAPITULOS.map((nombre, i) => ({ nombre, llegan: vistos.filter((x) => x.paso >= i).length, seVan: vistos.filter((x) => x.paso === i && x.seFue).length }));
     return vistos.length && { texto: pasos.filter((p) => p.llegan).map((p) => `${p.nombre}: se van ${pct(p.seVan, p.llegan)}`).join('; '), alarma: pasos.some((p) => p.seVan > p.llegan / 4) };
   }
 

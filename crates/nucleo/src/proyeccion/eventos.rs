@@ -50,7 +50,7 @@ fn id_del_contrato(n: &Nucleo, ev: &EventoNucleo, clave: &str, v: i64) -> Option
     let (u, plaza) = (v as u64, ev.asentamientos.first().copied());
     let faccion = || id_de_faccion(v).unwrap_or_default();
     Some(match clave {
-        "heroe" | "lider" | "sucesor" | "solicitante" | "observador" | "iniciador" | "de" => ids::heroe(u),
+        "heroe" | "relevado" | "lider" | "sucesor" | "solicitante" | "observador" | "iniciador" | "de" => ids::heroe(u),
         "grupo" => ids::grupo(u),
         "ejercito" | "ejercitoA" | "ejercitoB" | "columna" | "presa" => ids::ejercito(u),
         "caravana" | "caravanaB" => ids::caravana(u),
@@ -233,7 +233,7 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
         ("asentamiento.ruinas", _) => {
             let faltantes = dato("faltantes").unwrap_or(0);
             let recursos_faltantes = RECURSOS.iter().filter(|r| faltantes & (1 << crate::codec_economia::recurso_a_u8(**r)) != 0).map(|r| r.nombre().to_owned()).collect();
-            Tipado::PlazaEnRuinas(pb::PlazaEnRuinas { asentamiento_id: plaza_id(), recursos_faltantes })
+            Tipado::PlazaEnRuinas(pb::PlazaEnRuinas { asentamiento_id: plaza_id(), recursos_faltantes, motivo: texto_de(ev, "motivo")?, ganador_faccion_id: faccion("por"), nombre: texto_de(ev, "nombre")?, faccion_id: faccion("faccion")? })
         }
         ("combate.asedio_resistido", _) => Tipado::AsedioResistido(pb::AsedioResistido { asentamiento_id: plaza_id(), atacante_faccion_id: faccion("faccionAtacante") }),
         ("columna.union_pedida", _) => Tipado::UnionPedida(pb::UnionPedida { destino_id: columna(), destino_es_convocatoria: false, solicitante_id: heroe("heroe"), expira_en_ms: dato("expiraEn")? }),
@@ -321,7 +321,7 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
                 nombre: texto_de(ev, "nombre"),
             })
         }
-        ("cargo.local_asignado" | "cargo.rey_asignado" | "cargo.embajador_asignado", _) => Tipado::CargoAsignado(pb::CargoAsignado {
+        ("cargo.local_asignado" | "cargo.rey_asignado" | "cargo.embajador_asignado" | "cargo.relevo", _) => Tipado::CargoAsignado(pb::CargoAsignado {
             heroe_id: heroe("heroe"),
             cargo: match codigo {
                 "cargo.rey_asignado" => "rey".to_owned(),
@@ -329,11 +329,12 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
                 _ => texto_de(ev, "cargo")?,
             },
             faccion_id: faccion("faccion")?,
-            asentamiento_id: (codigo == "cargo.local_asignado").then(plaza_id),
+            asentamiento_id: plaza.filter(|_| codigo == "cargo.local_asignado" || codigo == "cargo.relevo").map(ids::asentamiento),
+            relevado_id: id("relevado").map(ids::heroe),
         }),
         ("titulo.nace" | "titulo.cambia_manos", _) => Tipado::TituloCambiado(pb::TituloCambiado { titulo_id: texto_de(ev, "titulo")?, faccion_id: faccion("faccion")?, faccion_anterior_id: faccion("faccionAnterior") }),
         ("faccion.solicitud_ingreso", _) => Tipado::SolicitudDeIngreso(pb::SolicitudDeIngreso { heroe_id: heroe("heroe"), faccion_id: faccion("faccion")? }),
-        ("faccion.creada" | "faccion.ciudadania_union" | "faccion.solicitud_denegada" | "faccion.solicitud_cancelada" | "faccion.abandonada", _) => Tipado::CiudadaniaCambiada(pb::CiudadaniaCambiada {
+        ("faccion.creada" | "faccion.ciudadania_union" | "faccion.solicitud_denegada" | "faccion.solicitud_cancelada" | "faccion.abandonada" | "faccion.ascenso" | "faccion.expulsado", _) => Tipado::CiudadaniaCambiada(pb::CiudadaniaCambiada {
             heroe_id: heroe("heroe"),
             faccion_id: faccion("faccion")?,
             como: match codigo {
@@ -341,6 +342,8 @@ fn tipado(n: &Nucleo, ev: &EventoNucleo) -> Option<Tipado> {
                 "faccion.ciudadania_union" => "ingreso",
                 "faccion.solicitud_denegada" => "denegada",
                 "faccion.solicitud_cancelada" => "cancelada",
+                "faccion.ascenso" => "ascenso",
+                "faccion.expulsado" => "expulsion",
                 _ => "abandono",
             }
             .into(),

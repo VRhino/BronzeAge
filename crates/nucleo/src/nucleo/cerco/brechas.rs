@@ -22,7 +22,7 @@ impl Nucleo {
         let datos = self.estado.reglas.economia.datos.clone();
         let eco = &mut self.estado.asentamientos.get_mut(&plaza).expect("existe").economia;
         let rec = eco.recintos.iter().find(|r| r.id == b.recinto).ok_or_else(desconocida)?;
-        let coste = datos.muralla.coste_de_trazo(&rec.celdas[b.desde as usize..(b.desde + b.celdas) as usize], rec.nivel);
+        let coste = eco.coste_de_muralla(&datos, datos.muralla.coste_de_trazo(&rec.celdas[b.desde as usize..(b.desde + b.celdas) as usize], rec.nivel));
         let duracion = con_cerco.unwrap_or_else(|| eco.tiempo_de_celdas(&datos, rec.nivel, b.celdas));
         if !eco.almacen.pagar(&coste) {
             return Err(rechazo(rechazos::CERCO_SIN_MATERIALES, "el almacén no paga esas celdas"));
@@ -63,7 +63,9 @@ impl Nucleo {
         fila.siguiente_brecha += 1;
         fila.ultima_brecha_en = Some(t);
         fila.brechas.push(b);
-        self.hecho_de_brecha(t, "cerco.brecha_abierta", plaza, &b, vec![("cerco", cerco as i64)]);
+        let mut datos = vec![("cerco", cerco as i64)];
+        datos.extend(self.cerco(cerco).map(|c| [("faccionAtacante", i64::from(c.atacante)), ("faccionDefensora", i64::from(c.defensor))]).into_iter().flatten());
+        self.hecho_de_brecha(t, "cerco.brecha_abierta", plaza, &b, datos);
     }
 
     fn cerrar_brechas(&mut self, plaza: u64, t: Instante) {
@@ -71,7 +73,7 @@ impl Nucleo {
         let Some(fila) = self.estado.cercos.plazas.get_mut(&plaza) else { return };
         let (cerradas, abiertas): (Vec<Brecha>, Vec<Brecha>) = fila.brechas.iter().partition(|b| b.cierra_en.is_some_and(|en| t >= en));
         fila.brechas = abiertas;
-        if fila.brechas.is_empty() && fila.descanso.is_none() && fila.ultima_brecha_en.is_none_or(|u| t >= u + cada) {
+        if fila.brechas.is_empty() && fila.descanso.is_none() && fila.arrasada_hasta.is_none() && fila.reconquista.is_none() && fila.ultima_brecha_en.is_none_or(|u| t >= u + cada) {
             self.estado.cercos.plazas.remove(&plaza);
         }
         for b in cerradas {

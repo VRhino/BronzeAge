@@ -1,6 +1,7 @@
 use super::combates::{de_su_columna, loadout_en_el_campamento};
 use super::contratos::puerta::Desenlace;
 use super::*;
+use super::progresion::Rival;
 use super::botin_de_objetos::Fuente;
 use super::rebeldes::Ocupada;
 use crate::comando::Implicados;
@@ -325,12 +326,8 @@ impl Nucleo {
         }
         let Implicados { heroes, ejercitos, caravanas, mut asentamientos, mut pueblos, mut avanzadas, campamentos, mut cercos } = p.comando.implicados();
         let comercio = &self.estado.comercio;
-        match &p.comando {
-            Comando::AceptarTrueque { acuerdo } | Comando::RechazarTrueque { acuerdo } | Comando::RetirarTrueque { acuerdo } => {
-                asentamientos.extend(comercio.posicion_acuerdo(*acuerdo).map(|i| &comercio.acuerdos[i]).into_iter().flat_map(|a| [a.a as u64, a.b as u64]));
-            }
-            Comando::CancelarOrdenMercado { orden } => asentamientos.extend(comercio.libro.buscar(*orden).map(|o| o.asentamiento as u64)),
-            _ => {}
+        if let Comando::CancelarOrdenMercado { orden } = &p.comando {
+            asentamientos.extend(comercio.libro.buscar(*orden).map(|o| o.asentamiento as u64));
         }
         let salida = p.comando.es_salida_de_lugar();
         if salida {
@@ -613,7 +610,7 @@ impl Nucleo {
             let suyas = brechas.iter().filter(|b| b.recinto == r.id && (b.desde as usize) < r.celdas.len()).map(|b| (b.desde, b.celdas.min(u32::try_from(r.celdas.len()).expect("las celdas de un recinto caben en u32") - b.desde))).collect();
             RecintoCongelado { id: r.id, nivel: r.nivel, celdas: r.celdas, brechas: suyas }
         });
-        let ascenso = a.economia.ascenso.map(|x| AscensoCongelado { nivel_objetivo: x.nivel_objetivo, avance: ((t - x.iniciado_en) * 1_000 / (x.completa_en - x.iniciado_en).max(1)).clamp(0, 1_000) as u32 });
+        let ascenso = a.economia.ascenso.map(|x| AscensoCongelado { nivel_objetivo: x.nivel_objetivo, avance: u32::try_from(((t - x.iniciado_en) * 1_000 / (x.completa_en - x.iniciado_en).max(1)).clamp(0, 1_000)).unwrap_or(0) });
         PlazaCongelada {
             layout_version: trazado::LAYOUT_VERSION,
             unidades_por_celda: celda as u32,
@@ -945,7 +942,7 @@ impl Nucleo {
             self.reponer_caravana(t, k);
         }
         for h in heroes {
-            let pendiente = self.heroe(h).is_some_and(|x| x.heroe.presencia.desconecta_en.is_some() && !x.heroe.presencia.fuera && !matches!(x.heroe.presencia.ubicacion, Ubicacion::Columna(_)));
+            let pendiente = self.heroe(h).is_some_and(|x| x.heroe.presencia.desconecta_en.is_some() && !x.heroe.presencia.fuera() && !matches!(x.heroe.presencia.ubicacion, Ubicacion::Columna(_)));
             if pendiente && !self.heroe_en_batalla(h) {
                 let clave = self.estado.generaciones.clave(h);
                 self.estado.cola.programar(t, PRIO_SALIDA, clave, Carga::SalidaDelMundo);
@@ -982,6 +979,10 @@ impl Nucleo {
 
     fn fin_de_la_convocatoria_del_asalto(&mut self, t: Instante, id: u64) {
         let Some(b) = self.estado.batallas.batallas.get(&id).filter(|b| b.activa(t)) else { return };
+        if let Contexto::Asedio { cerco, .. } = b.ticket.contexto {
+            self.ayuda_de_asalto(t, cerco);
+        }
+        let Some(b) = self.estado.batallas.batallas.get(&id) else { return };
         if self.estado.reglas.batallas_en_unity && !b.ticket.atacante.participantes.is_empty() {
             self.sumar_sequitos_al_asalto(t, id);
             self.hecho_de_batalla(t, id, Hecho::ConvocatoriaCerrada, None);
@@ -1475,6 +1476,12 @@ impl Nucleo {
         let desde_evento = self.tr.eventos.len();
 
         let xp = |victoria: Option<bool>| victoria.map_or(0, |v| if v { mr.militar.experiencia_unity_victoria } else { mr.militar.experiencia_unity_derrota });
+        let rival = match b.ticket.contexto {
+            Contexto::CampamentoBandidos { campamento, .. } => Rival::Bandidos(self.estado.combate.bandidos.get(&u64::from(campamento)).map_or(1, |c| c.nivel)),
+            Contexto::SaqueoCaravana { nivel, .. } => Rival::Bandidos(nivel),
+            ref c if paga_solo_experiencia(c) => Rival::Rebeldes,
+            _ => Rival::Jugadores,
+        };
         let saqueo = matches!(b.ticket.contexto, Contexto::SaqueoCaravana { .. });
         let contra_bandidos = saqueo || matches!(b.ticket.contexto, Contexto::CampamentoBandidos { .. });
         let solo_xp = paga_solo_experiencia(&b.ticket.contexto);
@@ -1504,7 +1511,9 @@ impl Nucleo {
             }
         }
         for e in &efectos.heroes {
-            self.experiencia_de_heroe(t, e.heroe, self.con_bono_de_grupo(xp(e.victoria), e.heroe));
+            if let Some(gana) = e.victoria {
+                self.experiencia_de_batalla_del_heroe(t, e.heroe, rival, gana, false);
+            }
             if let Some(gana) = e.victoria.filter(|_| !contra_bandidos && !solo_xp) {
                 self.botin_de_objetos(t, e.heroe, Fuente::Unity { gana });
             }
@@ -1540,9 +1549,26 @@ impl Nucleo {
             _ => None,
         };
         let ganadores: Vec<u64> = if saqueo || res.empate { vec![] } else { self.participantes_del_lado(&b, res.ganador).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect() };
+        let tropa_defensora: Vec<u64> = b.ticket.defensor.sin_heroe.iter().filter_map(|e| e.dueno).collect();
+        let plaza_defendida = match b.ticket.contexto {
+            Contexto::Avanzada { avanzada, .. } => self.avanzada(avanzada).and_then(|(madre, _)| madre),
+            Contexto::Levantamiento { asentamiento, .. } => Some(u64::from(asentamiento)),
+            Contexto::IntentoOcupacion { estructura, .. } => self.madre_de_ocupable(estructura),
+            _ => defendidas.first().copied(),
+        };
+        let presas = if res.ganador == Lado::Atacante && !res.empate { self.presas_de_cerco(t, &atacados) } else { vec![] };
+        if let (&Contexto::Cerco { cerco, .. }, Some(rival), false) = (&b.ticket.contexto, b.ticket.atacante.participantes.first(), res.empate) {
+            self.ayuda_de_salida(t, cerco, res.ganador == Lado::Atacante, &ganadores, rival.heroe);
+        }
         self.consecuencias_de_batalla(t, &b, &res, &efectos.carros);
         if !solo_xp {
-            self.participacion_de_batalla(t, &defendidas, &defendieron, &ganadores);
+            self.participacion_de_batalla(&defendidas, &defendieron, &ganadores);
+        }
+        if let Some(plaza) = plaza_defendida {
+            self.participacion_sin_heroe(t, plaza, &tropa_defensora, &defendieron);
+        }
+        if matches!(b.ticket.contexto, Contexto::Cerco { .. }) {
+            self.participacion_sin_heroe_en_su_casa(t, &tropa_defensora, &defendieron);
         }
         let atacantes: Vec<u64> = self.participantes_del_lado(&b, Lado::Atacante).iter().map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
         let mut defensores = defendieron.clone();
@@ -1551,7 +1577,7 @@ impl Nucleo {
             defensores.sort_unstable();
             defensores.dedup();
         }
-        let tropa_defensora: Vec<u64> = b.ticket.defensor.sin_heroe.iter().filter_map(|e| e.dueno).collect();
+        self.cortar_convoyes(t, &presas, &atacantes);
         self.tras_batalla(t, &Desenlace { atacados: &atacados, atacantes: &atacantes, defensores: &defensores, tropa_defensora: &tropa_defensora, gana_atacante: res.ganador == Lado::Atacante && !res.empate, empate: res.empate, jugada: true, nivel_bandidos });
         self.contar(t, logros);
         let heroes: Vec<u64> = [Lado::Atacante, Lado::Defensor].into_iter().flat_map(|l| self.participantes_del_lado(&b, l)).map(|q| q.heroe).filter(|&h| res.por_heroe.iter().any(|x| x.heroe == h && x.participo)).collect();
@@ -1566,7 +1592,7 @@ impl Nucleo {
                         }
                     }
                 }
-                self.avance_de_heroes(t, &atacantes, "bandidos", 1);
+                self.avance_de_bandidos(t, &atacantes);
                 if let Some(f) = b.ticket.atacante.faccion {
                     self.avance(t, Dueno::Faccion(f), "bandidos", 1);
                 }
@@ -1777,6 +1803,7 @@ impl Nucleo {
                         self.estado.ejercitos.get_mut(&c).expect("existe").columna.carga = carro.carga;
                         self.tr.tocar(Clase::Ejercito, c);
                     }
+                    self.dejar_sin_sujetar(madre, pueblo, t);
                     self.agraviar(madre, asentamiento::orden::Agravio::Saqueo, t);
                     self.castigo_a_los_defensores(b);
                 }

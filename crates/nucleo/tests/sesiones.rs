@@ -342,3 +342,33 @@ async fn srv_01_la_cronica_con_cola_llena_debe_llegar_o_cerrar_la_sesion() {
     w.parar().await;
     assert!(matches!(salida, Ok(None) | Ok(Some(Difusion::Cronica(_))) | Ok(Some(Difusion::Cerrar(_)))), "canal abierto sin respuesta: {salida:?}");
 }
+
+#[tokio::test]
+async fn entre_dos_fronteras_previstas_hay_un_minimo_y_la_pendiente_nueva_sustituye_a_la_anterior() {
+    let w = arrancar().await;
+    let (mut ana, _) = w.entrar("ana", TipoCliente::ClienteUnity).await;
+    let [x20, x30, x40] = [0, 10, 20].map(|d| c(1, 1).x + d);
+    let pedir = |x: i64| mc::Cuerpo::PedirFrontera(pb::PedirFrontera { asentamiento_id: String::new(), punto: Some(pb::Punto { x, y: c(1, 1).y }), etapa: 0 });
+    async fn prevista(c: &mut ClientePrueba) -> i64 {
+        loop {
+            if let Some(ms::Cuerpo::FronteraPrevista(f)) = c.esperar().await.cuerpo {
+                assert!(!f.zona.is_empty());
+                return f.punto.expect("el punto pedido").x;
+            }
+        }
+    }
+    ana.enviar(pedir(x20)).await;
+    assert_eq!(prevista(&mut ana).await, x20);
+    let mut antes = std::time::Instant::now();
+    ana.enviar(pedir(x30)).await;
+    ana.enviar(pedir(x40)).await;
+    let mut llegadas = vec![];
+    while llegadas.last() != Some(&x40) {
+        llegadas.push(prevista(&mut ana).await);
+        assert!(antes.elapsed() >= std::time::Duration::from_millis(200), "no antes del mínimo");
+        antes = std::time::Instant::now();
+    }
+    assert!(llegadas == [x40] || llegadas == [x30, x40], "la de 30.000 se sustituyó o, si el mínimo ya había pasado al llegar, se contestó sola: {llegadas:?}");
+    silencio(&mut ana).await;
+    w.parar().await;
+}

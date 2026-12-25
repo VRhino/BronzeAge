@@ -1,4 +1,4 @@
-use crate::armar::{hex, hoy, max, metrica, parametro, r3, serie, INFO};
+use crate::armar::{hex, hoy, invariantes_de_suelo, max, metrica, parametro, r3, serie, INFO};
 use crate::armarpob::{mediana, pct, percentil};
 use crate::comida;
 use crate::fondo;
@@ -38,6 +38,7 @@ pub fn armar(x: &Entrada) -> Informe {
     metricas.extend(persecuciones(x));
     metricas.extend(economia(x));
     metricas.extend(invariantes(x));
+    metricas.extend(invariantes_de_suelo(&x.corrida.nucleo));
     metricas.extend(rendimiento(x));
     metricas.extend(determinismo(x));
     let anomalias = anomalias(&metricas);
@@ -295,15 +296,15 @@ fn invariantes(x: &Entrada) -> Vec<Metrica> {
         uno("inv_carros", "Caravanas atacadas cuyos carros o carga no siguen la regla", k.carros, "Combate §7.1", "Disputa: la mitad de los carros, hacia arriba, y sin carros desaparece; aguante: igual pero nunca el último, y de cada recurso se pierde el 70 % en unidades enteras hacia abajo y lo demás se salva; si resiste, no pierde nada."),
         uno("inv_botin", "Botín que no es lo que entró en el carro o que no cabe", k.botin, "Combate §5 (cargarBotin)", "El carro del atacante crece en el botín que dice el hecho y nunca pasa de su capacidad."),
         uno("inv_heroe_solo", "Campamentos destruidos por un héroe solo", k.heroe_solo, "Combate §7.2", "Decisión del autor (2026-10-23): un héroe sin soldados no destruye ningún campamento."),
-        uno("inv_cascada", "Conquistas que no siguen las cascadas", k.cascada, "Combate §8-§9, Comercio_Caravanas §10, Murallas §9.6", "La plaza pasa al vencedor, protegida y ocupada, sin nadie dentro ni residiendo, sin caravanas aparcadas ni trueques vivos, y la muralla completa pierde su fracción de celdas."),
+        uno("inv_cascada", "Conquistas que no siguen las cascadas", k.cascada, "Combate §8-§9, Comercio_Caravanas §10, Murallas §9.6", "La plaza pasa al vencedor, protegida y ocupada, sin nadie dentro ni residiendo, sin caravanas aparcadas, y la muralla completa pierde su fracción de celdas."),
         uno("inv_ruina", "Plazas en ruinas que dejan algo atrás", mv.ruina, "Comercio_Caravanas §10 y Combate §9", "Sin flota, sin residentes y sin nadie dentro."),
         uno("inv_reposicion", "Guarniciones de serie repuestas a deshora", mv.reposicion, "Combate §7.3 y §7.4", "El pueblo se completa a un minero cada 12 min desde la primera baja (con todas las bajas del episodio); la avanzada, a un soldado cada 6 h / soldados de su guarnición completa, también desde la primera baja."),
         uno("inv_batalla", "Batallas o cosas apartadas fuera de la convocatoria de un asedio o de un saqueo", mv.batalla, "Batalla_Unity_Ciclo §2 y §4", "Sin servidores de batalla todo se resuelve con números; solo el asalto de un cerco o el saqueo de una caravana abren una batalla, que dura su convocatoria: ninguna otra, ninguna activa pasada la convocatoria y nada apartado fuera de ellas."),
         uno("inv_foto", "Foto ida y vuelta a mitad de la corrida con otro hash", mv.foto, &format!("Reloj_Y_Eventos (foto `{}`)", nucleo::FORMATO), "A mitad de la corrida se serializa el núcleo, se reconstruye por la persistencia y se sigue con el reconstruido."),
         uno("inv_almacen", "Almacenes fuera de [0, capacidad]", v.almacen, "Economia_Construccion §15", "Cada 6 horas de mundo."),
         uno("inv_carga", "Carros y caravanas por encima de su capacidad", v.carga, "Comercio_Caravanas §5", "Cada 6 horas de mundo."),
-        uno("inv_fracciones", "Cantidades almacenadas que no son unidades enteras", v.fraccion, "Economia_Construccion §4 (economía entera, C3b)", "Almacenes, carros, caravanas, almacenes personales, existencias, trueques y órdenes: cada 6 horas de mundo."),
-        uno("inv_cola", "Eventos de comercio vigentes que no corresponden al estado", v.cola + v.sin_plan + v.ociosa, "Reloj_Y_Eventos §2", "Llegadas, peajes y preparaciones de caravanas, y caravanas en camino sin su llegada."),
+        uno("inv_fracciones", "Cantidades almacenadas que no son unidades enteras", v.fraccion, "Economia_Construccion §4 (economía entera, C3b)", "Almacenes, carros, caravanas, almacenes personales, existencias y órdenes: cada 6 horas de mundo."),
+        uno("inv_cola", "Eventos de comercio vigentes que no corresponden al estado", v.cola + v.sin_plan, "Reloj_Y_Eventos §2", "Llegadas, peajes y preparaciones de caravanas, y caravanas en camino sin su llegada."),
         uno("inv_rechazos", "Órdenes de los bots rechazadas que tenían que aceptarse", c.inesperadas.values().sum(), "Proyecciones_Y_Autorizacion §5", &format!("Las que el bot da tras comprobar lo que exigen (entrar en la plaza hermana de su Facción con la caravana, aparcarla dentro, mandarla a su origen y salir): un rechazo es un fallo del bot o del núcleo, no del juego. {}.", if c.inesperadas.is_empty() { "Ninguna".into() } else { c.inesperadas.iter().map(|((o, k), n)| format!("`{o}` {k}: {n}")).collect::<Vec<_>>().join(", ") })),
         uno("inv_minuto", "Plazas sin su minuto o con uno de más", v.minuto + v.fines, "Economia_Construccion §3", "Y obras en curso sin su cita de fin."),
         uno("inv_registro", "Versiones del registro perdidas antes de leerlas", v.registro, "Reloj_Y_Eventos", "El batch lee el registro cada media hora de mundo."),

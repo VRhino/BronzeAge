@@ -1,5 +1,5 @@
 use crate::asentamiento::{Asentamiento, Evento, Exterior};
-use crate::catalogo::Tipo;
+use crate::catalogo::{Tipo, TipoEdificio};
 use crate::datos::{Reglas, UNO};
 use crate::edificio::{Edificio, Edificios, Estado, Mejora};
 use crate::poblacion::PoliticaAlimentaria;
@@ -36,6 +36,41 @@ pub(crate) fn minutos(tiempo: i64, factor_ppm: i64) -> i64 {
     ((tiempo as i128 * factor_ppm as i128 + UNO as i128 / 2) / UNO as i128).max(1) as i64
 }
 
+fn base_de_mejora(r: &Reglas, tipo: Tipo, nivel: u8) -> i64 {
+    let def = r.catalogo.tipo(tipo);
+    def.nivel(nivel).and_then(|n| n.obra_minutos).unwrap_or_else(|| def.tiempo_minutos * r.construccion.multiplicador_mejora_por_nivel.pow(u32::from(nivel) - 1))
+}
+
+fn admite_interno(def: &TipoEdificio, nivel: u8, suyo: u32) -> bool {
+    def.nivel(nivel).is_none_or(|l| suyo >= l.requisito_nivel_asentamiento)
+}
+
+fn invertido(r: &Reglas, tipo: Tipo, nivel: u8) -> Costo {
+    let def = r.catalogo.tipo(tipo);
+    let mut total = def.costo.clone();
+    for n in 2..=nivel {
+        for &(rec, c) in def.nivel(n).map_or(&[][..], |l| &l.costo_mejora[..]) {
+            match total.iter_mut().find(|(x, _)| *x == rec) {
+                Some(f) => f.1 += c,
+                None => total.push((rec, c)),
+            }
+        }
+    }
+    total
+}
+
+fn reparacion(r: &Reglas, e: &Edificio) -> (Costo, i64, i64) {
+    let def = r.catalogo.tipo(e.tipo);
+    let (mut costo, base, fraccion) = if e.arrasado {
+        let mejoras: i64 = (2..=e.nivel_interno).map(|n| base_de_mejora(r, e.tipo, n)).sum();
+        (invertido(r, e.tipo, e.nivel_interno), def.tiempo_minutos + mejoras, r.fraccion_reconstruccion_arrasado)
+    } else {
+        (def.costo.clone(), def.tiempo_minutos, r.fraccion_reconstruccion)
+    };
+    costo.iter_mut().for_each(|(_, n)| *n = (*n * fraccion + UNO - 1) / UNO);
+    (costo, base, fraccion)
+}
+
 impl Asentamiento {
     pub fn puede_iniciar(&self, r: &Reglas, tipo: Tipo, costo: &Costo, reserva: &[Mil; N]) -> bool {
         let propio = r.construccion.recurso_propio.get(&tipo).copied();
@@ -65,10 +100,11 @@ impl Asentamiento {
             e.estado = Estado::Activo;
             e.completa_en = None;
             let reparado = std::mem::take(&mut e.danado);
+            let arrasado = std::mem::take(&mut e.arrasado);
             let (id, tipo, nivel) = (e.id, e.tipo, e.nivel_interno);
             self.aplicar_capacidad(r, tipo, nivel, 1);
-            self.completados_pendientes += 1;
-            ev.push(Evento::EdificioCompletado { id, tipo, nivel });
+            self.completados_pendientes += u32::from(!arrasado);
+            ev.push(Evento::EdificioCompletado { id, tipo, nivel, arrasado });
             if tipo == Tipo::Mercado && !reparado {
                 self.levantar_puestos(r, x, nivel, ev);
             }
@@ -85,13 +121,16 @@ impl Asentamiento {
         let mut cupo = r.construccion.necesidades.maximo_en_construccion_simultanea.saturating_sub(self.edificios.cuadrillas_ocupadas());
         let mut cola: Vec<usize> = (0..self.edificios.len()).filter(|&i| self.edificios[i].en_cola()).collect();
         cola.sort_by_key(|&i| std::cmp::Reverse(self.edificios[i].prioridad));
-        let factor_tiempo = self.politicas.factor(&r.politicas, "factorTiempoConstruccion");
+        let factor_tiempo = self.factor_de_obra(r);
         for i in cola {
             let (tipo, danado) = (self.edificios[i].tipo, self.edificios[i].danado);
             if cupo == 0 && !danado {
                 continue;
             }
             if self.edificios[i].mejora_en_cola {
+                if !admite_interno(r.catalogo.tipo(tipo), self.edificios[i].nivel_interno + 1, self.nivel) {
+                    continue;
+                }
                 // shortcut: el hueco de una huella que crece se mira al encolar y no al arrancar, mirarlo aquí (pasando `Exterior`) si una mejora se queda sin hueco en partida.
                 let completa_en = t + self.minutos_de_mejora(r, &self.edificios[i]) * MS_POR_MINUTO;
                 let e = &mut self.edificios[i];
@@ -101,22 +140,54 @@ impl Asentamiento {
                 cupo -= 1;
                 continue;
             }
-            let def = r.catalogo.tipo(tipo);
+            let mut base = r.catalogo.tipo(tipo).tiempo_minutos;
             let mut factor = factor_tiempo;
-            if danado {
-                let mitad: Costo = def.costo.iter().map(|&(rec, n)| (rec, (n * r.fraccion_reconstruccion + UNO - 1) / UNO)).collect();
-                if !self.almacen.pagar(&mitad) {
+            let suyo = if self.edificios[i].arrasado { self.nivel_actual() } else { self.nivel };
+            if !self.nivel_alcanza(r, &self.edificios[i], suyo) {
+                continue;
+            }
+            if self.edificios[i].por_pagar {
+                if !self.almacen.pagar(&r.catalogo.tipo(tipo).costo) {
                     continue;
                 }
-                factor = crate::datos::por(factor, r.fraccion_reconstruccion);
+                self.edificios[i].por_pagar = false;
+            }
+            if danado {
+                let (costo, suya, fraccion) = reparacion(r, &self.edificios[i]);
+                if !self.almacen.pagar(&costo) {
+                    continue;
+                }
+                base = suya;
+                factor = crate::datos::por(factor, fraccion);
             }
             let e = &mut self.edificios[i];
-            let completa_en = t + minutos(def.tiempo_minutos, factor) * MS_POR_MINUTO;
+            let completa_en = t + minutos(base, factor) * MS_POR_MINUTO;
             e.estado = Estado::EnConstruccion;
             e.completa_en = Some(completa_en);
             ev.push(Evento::ObraIniciada { id: e.id, tipo, completa_en });
             if !danado {
                 cupo -= 1;
+            }
+        }
+    }
+
+    pub fn coste_de_reparacion(r: &Reglas, e: &Edificio) -> Costo {
+        reparacion(r, e).0
+    }
+
+    fn nivel_alcanza(&self, r: &Reglas, e: &Edificio, suyo: u32) -> bool {
+        let def = r.catalogo.tipo(e.tipo);
+        suyo >= def.nivel_construccion && (2..=e.nivel_interno).all(|n| admite_interno(def, n, suyo))
+    }
+
+    pub(crate) fn parar_obras_sin_nivel(&mut self, r: &Reglas, suyo: u32) {
+        for i in 0..self.edificios.len() {
+            let e = &self.edificios[i];
+            if e.estado == Estado::EnConstruccion && !self.nivel_alcanza(r, e, suyo) {
+                let e = &mut self.edificios[i];
+                (e.estado, e.completa_en, e.por_pagar) = (Estado::EnCola, None, !e.danado);
+            } else if e.mejora.is_some_and(|m| !admite_interno(r.catalogo.tipo(e.tipo), m.nivel_objetivo, suyo)) {
+                self.edificios[i].mejora = None;
             }
         }
     }
@@ -132,14 +203,12 @@ impl Asentamiento {
     }
 
     pub fn minutos_de_obra(&self, r: &Reglas, base: i64) -> i64 {
-        minutos(base, self.politicas.factor(&r.politicas, "factorTiempoConstruccion"))
+        minutos(base, self.factor_de_obra(r))
     }
 
     pub fn minutos_de_mejora(&self, r: &Reglas, e: &Edificio) -> i64 {
-        let def = r.catalogo.tipo(e.tipo);
-        let siguiente = e.nivel_interno as u32 + 1;
-        let base = def.nivel(e.nivel_interno + 1).and_then(|n| n.obra_minutos).unwrap_or_else(|| def.tiempo_minutos * r.construccion.multiplicador_mejora_por_nivel.pow(siguiente - 1));
-        minutos(base, self.politicas.factor(&r.politicas, "factorTiempoConstruccion"))
+        let base = base_de_mejora(r, e.tipo, e.nivel_interno + 1);
+        minutos(base, self.factor_de_obra(r))
     }
 
     pub(crate) fn terminar_mejoras(&mut self, t: Instante, r: &Reglas, x: &mut Exterior, ev: &mut Vec<Evento>) {
@@ -292,16 +361,11 @@ impl Asentamiento {
             return Err(ErrorObra::NoEstaEnCola);
         }
         let (tipo, nivel, danado) = (self.edificios[i].tipo, self.edificios[i].nivel_interno, self.edificios[i].danado);
-        let def = r.catalogo.tipo(tipo);
-        let mut total = def.costo.clone();
-        for n in 2..=nivel {
-            for &(rec, c) in def.nivel(n).map_or(&[][..], |l| &l.costo_mejora[..]) {
-                match total.iter_mut().find(|(x, _)| *x == rec) {
-                    Some(f) => f.1 += c,
-                    None => total.push((rec, c)),
-                }
-            }
+        if self.edificios[i].arrasado || self.edificios[i].por_pagar {
+            self.edificios.remove(i);
+            return Ok(());
         }
+        let mut total = invertido(r, tipo, nivel);
         if danado {
             total.iter_mut().for_each(|(_, n)| *n = *n * r.fraccion_reconstruccion / UNO);
         }
@@ -419,4 +483,138 @@ impl Asentamiento {
     pub fn calibrar_reserva(&mut self, r: &Reglas, recurso: Recurso, valor: Mil) {
         self.reserva_manual[recurso.indice()] = valor.clamp(0, r.construccion.necesidades.reserva_manual_maxima);
     }
+}
+
+#[cfg(test)]
+mod pruebas {
+    use super::*;
+    use crate::recurso::TODOS;
+
+    fn palacio(r: &Reglas, nivel: u32, arrasado: bool) -> Asentamiento {
+        let mut a = Asentamiento::fundar(r, 0, &[], 0);
+        (a.nivel, a.medidor.nivel_actual) = (nivel, nivel);
+        for rec in TODOS {
+            a.almacen.ampliar(rec, 100_000_000);
+            a.almacen.poner(rec, 10_000_000);
+        }
+        a.edificios.retain(|e| e.tipo == Tipo::CentroUrbano);
+        a.edificios.push(Edificio { nivel_interno: 3, danado: true, arrasado, ..Edificio::nuevo(9, Tipo::Palacio, Estado::EnCola) });
+        a
+    }
+
+    fn pagado(a: &Asentamiento) -> Vec<(Recurso, Mil)> {
+        TODOS.into_iter().map(|r| (r, 10_000_000 - a.almacen.cantidad(r))).filter(|&(_, n)| n != 0).collect()
+    }
+
+    fn ordenado(mut c: Costo) -> Costo {
+        c.sort_by_key(|&(r, _)| r.indice());
+        c
+    }
+
+    fn mitad(c: &Costo) -> Costo {
+        ordenado(c.iter().map(|&(r, n)| (r, n / 2)).collect())
+    }
+
+    #[test]
+    fn reparar_un_palacio_de_nivel_3_arrasado_cobra_la_mitad_de_los_tres_niveles_y_uno_conquistado_la_del_basico() {
+        let r = Reglas::cargar();
+        let def = r.catalogo.tipo(Tipo::Palacio);
+        let mut todo = def.costo.clone();
+        for n in [2, 3] {
+            for &(rec, c) in &def.nivel(n).unwrap().costo_mejora {
+                match todo.iter_mut().find(|(x, _)| *x == rec) {
+                    Some(f) => f.1 += c,
+                    None => todo.push((rec, c)),
+                }
+            }
+        }
+        let minutos_todo = def.tiempo_minutos + base_de_mejora(&r, Tipo::Palacio, 2) + base_de_mejora(&r, Tipo::Palacio, 3);
+        for (arrasado, coste, minutos) in [(true, todo, minutos_todo), (false, def.costo.clone(), def.tiempo_minutos)] {
+            let mut a = palacio(&r, 5, arrasado);
+            a.arrancar_obras(0, &r, &mut vec![]);
+            assert_eq!(pagado(&a), mitad(&coste), "arrasado {arrasado}");
+            assert_eq!(a.edificios[1].completa_en, Some(minutos / 2 * MS_POR_MINUTO), "arrasado {arrasado}");
+        }
+    }
+
+    #[test]
+    fn lo_encolado_que_pide_un_nivel_perdido_espera_y_la_obra_parada_se_vuelve_a_pagar() {
+        let r = Reglas::cargar();
+        let costo = r.catalogo.tipo(Tipo::SalaConsejo).costo.clone();
+        let parada = |nivel: u32, por_pagar: bool| {
+            let mut a = palacio(&r, nivel, false);
+            a.edificios[1] = Edificio { por_pagar, ..Edificio::nuevo(9, Tipo::SalaConsejo, Estado::EnCola) };
+            a
+        };
+        for por_pagar in [false, true] {
+            let mut a = parada(2, por_pagar);
+            a.arrancar_obras(0, &r, &mut vec![]);
+            assert_eq!((pagado(&a), a.edificios[1].estado), (vec![], Estado::EnCola));
+        }
+        let mut a = parada(3, true);
+        a.arrancar_obras(0, &r, &mut vec![]);
+        assert_eq!((pagado(&a), a.edificios[1].estado, a.edificios[1].por_pagar), (ordenado(costo), Estado::EnConstruccion, false));
+
+        let mut a = parada(3, true);
+        for rec in TODOS {
+            a.almacen.poner(rec, 0);
+        }
+        a.arrancar_obras(0, &r, &mut vec![]);
+        assert_eq!(a.edificios[1].estado, Estado::EnCola, "sin con qué pagarla, espera");
+        assert_eq!(a.quitar_de_cola(&r, 9), Ok(()));
+        assert!(TODOS.into_iter().all(|rec| a.almacen.cantidad(rec) == 0), "quitarla no devuelve lo que se perdió");
+
+        for (nivel, arranca) in [(2, false), (3, true)] {
+            let mut a = parada(nivel, false);
+            a.edificios[1] = Edificio { nivel_interno: 2, mejora_en_cola: true, ..Edificio::nuevo(9, Tipo::Barracon, Estado::Activo) };
+            a.arrancar_obras(0, &r, &mut vec![]);
+            assert_eq!(a.edificios[1].mejora.is_some(), arranca, "nivel {nivel}");
+        }
+    }
+
+    #[test]
+    fn con_el_operativo_bajado_por_mantenimiento_la_cola_y_las_reparaciones_de_conquista_avanzan_y_lo_arrasado_espera() {
+        let r = Reglas::cargar();
+        let a_medias = |edificio: Edificio| {
+            let mut a = palacio(&r, 4, false);
+            a.medidor.nivel_actual = 2;
+            a.edificios[1] = edificio;
+            a.arrancar_obras(0, &r, &mut vec![]);
+            (a.edificios[1].estado, a.edificios[1].mejora.is_some())
+        };
+        let sala = Edificio::nuevo(9, Tipo::SalaConsejo, Estado::EnCola);
+        let barracon = Edificio { nivel_interno: 2, mejora_en_cola: true, ..Edificio::nuevo(9, Tipo::Barracon, Estado::Activo) };
+        let conquistado = Edificio { danado: true, ..Edificio::nuevo(9, Tipo::Palacio, Estado::EnCola) };
+        let arrasado = Edificio { arrasado: true, ..conquistado.clone() };
+        assert_eq!(a_medias(sala), (Estado::EnConstruccion, false), "obra encolada");
+        assert_eq!(a_medias(barracon), (Estado::Activo, true), "mejora encolada");
+        assert_eq!(a_medias(conquistado), (Estado::EnConstruccion, false), "reparación de conquista");
+        assert_eq!(a_medias(arrasado), (Estado::EnCola, false), "lo arrasado sigue mirando el operativo");
+    }
+
+    #[test]
+    fn lo_arrasado_que_pide_un_nivel_perdido_no_se_repara_ni_si_lo_pide_su_nivel_interno() {
+        let r = Reglas::cargar();
+        let def = r.catalogo.tipo(Tipo::Palacio);
+        let interno = (2..=3).map(|n| def.nivel(n).unwrap().requisito_nivel_asentamiento).max().unwrap();
+        assert!(interno > def.nivel_construccion);
+        for nivel in [def.nivel_construccion - 1, interno - 1] {
+            let mut a = palacio(&r, nivel, true);
+            a.arrancar_obras(0, &r, &mut vec![]);
+            assert_eq!((pagado(&a), a.edificios[1].estado), (vec![], Estado::EnCola), "nivel {nivel}");
+        }
+        let mut a = palacio(&r, interno, true);
+        a.arrancar_obras(0, &r, &mut vec![]);
+        assert_eq!(a.edificios[1].estado, Estado::EnConstruccion);
+    }
+
+    #[test]
+    fn quitar_de_la_cola_lo_arrasado_no_devuelve_nada_y_no_ocupa_hueco_en_ella() {
+        let r = Reglas::cargar();
+        let mut a = palacio(&r, 5, true);
+        assert_eq!(a.edificios.en_cola(), 0);
+        assert_eq!(a.quitar_de_cola(&r, 9), Ok(()));
+        assert_eq!((pagado(&a), a.edificios.len()), (vec![], 1));
+    }
+
 }

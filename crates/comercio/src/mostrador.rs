@@ -2,7 +2,7 @@ use crate::datos::Reglas;
 use crate::orden_mercado::{EstadoOrden, OrdenMercado, TipoOrden};
 use crate::precio::tasa;
 use crate::encargo::{LineaDejar, LineaRecoger};
-use crate::tipos::{de, total, AsentamientoId, Carga, OrdenId};
+use crate::tipos::{de, sumar, total, AsentamientoId, Carga, OrdenId};
 use asentamiento::datos::{por, UNO};
 use asentamiento::{Almacen, Recurso};
 use base::{entero, entero_arriba, Instante, Mil, UNIDAD};
@@ -36,6 +36,8 @@ pub enum ErrorMostrador {
     CantidadNoPositiva,
     PrecioNoPositivo,
     NadaQueServir,
+    SoloACambio,
+    OrdenesNoCasan,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -69,6 +71,11 @@ pub fn comerciar(
     if !c.es_lider {
         return Err(ErrorMostrador::NoEsLider);
     }
+    comprobar(orden, plaza_id, c)?;
+    servir(r, orden, plaza, carro, pedida, c.misma_faccion, c.factor_comision_externa)
+}
+
+fn comprobar(orden: &OrdenMercado, plaza_id: AsentamientoId, c: &ContextoMostrador) -> Result<(), ErrorMostrador> {
     if orden.asentamiento != plaza_id {
         return Err(ErrorMostrador::OrdenAjena);
     }
@@ -84,12 +91,128 @@ pub fn comerciar(
     if !c.mercado_activo {
         return Err(ErrorMostrador::SinMercado);
     }
-    servir(r, orden, plaza, carro, pedida, c.misma_faccion, c.factor_comision_externa)
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn comerciar_a_cambio(
+    r: &Reglas,
+    venta: &mut OrdenMercado,
+    compra: &mut OrdenMercado,
+    plaza_id: AsentamientoId,
+    plaza: &mut Almacen,
+    carro: &Carro,
+    pedida: Mil,
+    c: &ContextoMostrador,
+) -> Result<(Servido, Servido), ErrorMostrador> {
+    if !c.es_lider {
+        return Err(ErrorMostrador::NoEsLider);
+    }
+    comprobar(venta, plaza_id, c)?;
+    comprobar(compra, plaza_id, c)?;
+    servir_a_cambio(r, venta, compra, plaza, carro, pedida, c.misma_faccion, c.factor_comision_externa)
+}
+
+fn ultima(desde: Mil, hasta: Mil, vale: impl Fn(Mil) -> bool) -> Mil {
+    if hasta <= desde || vale(hasta) {
+        return hasta;
+    }
+    let (mut si, mut no) = (desde, hasta);
+    while no - si > 1 {
+        let medio = si + (no - si) / 2;
+        if vale(medio) {
+            si = medio;
+        } else {
+            no = medio;
+        }
+    }
+    si
+}
+
+#[allow(clippy::too_many_arguments)]
+fn servir_a_cambio(
+    r: &Reglas,
+    venta: &mut OrdenMercado,
+    compra: &mut OrdenMercado,
+    plaza: &mut Almacen,
+    carro: &Carro,
+    pedida: Mil,
+    misma_faccion: bool,
+    factor_comision_externa: i64,
+) -> Result<(Servido, Servido), ErrorMostrador> {
+    if pedida <= 0 {
+        return Err(ErrorMostrador::CantidadNoPositiva);
+    }
+    if venta.tipo != TipoOrden::Venta || compra.tipo != TipoOrden::Compra || venta.asentamiento != compra.asentamiento || venta.recurso == compra.recurso {
+        return Err(ErrorMostrador::OrdenesNoCasan);
+    }
+    let tasa = tasa(&r.comision, misma_faccion, factor_comision_externa);
+    let (pv, pc) = (venta.precio_unitario, compra.precio_unitario);
+    let (neto_venta, neto_compra) = (por(pv, UNO + tasa), por(pc, UNO - tasa));
+    if neto_venta <= 0 || neto_compra <= 0 {
+        return Err(ErrorMostrador::PrecioNoPositivo);
+    }
+    let cubre = |dado: Mil| entero(Mil::try_from(i128::from(dado) * i128::from(neto_compra) / i128::from(pv)).unwrap_or(Mil::MAX));
+    let oro_de = |q: Mil, dado: Mil| entero_arriba(por_arriba((q - cubre(dado)).max(0), neto_venta));
+    let tope_dado = entero(carro.recurso.min(compra.pendiente()).min(plaza.espacio(compra.recurso)).max(0));
+    let dado_para = |q: Mil| entero_arriba(Mil::try_from((i128::from(q) * i128::from(pv) + i128::from(neto_compra) - 1) / i128::from(neto_compra)).unwrap_or(Mil::MAX).min(Mil::MAX - UNIDAD)).min(tope_dado);
+    let limite_oro = carro.oro.min(plaza.espacio(Recurso::Oro));
+    let cabe = |q: Mil| {
+        let dado = dado_para(q);
+        let oro = oro_de(q, dado);
+        let pagado = if carro.oro_ocupa { oro } else { 0 };
+        dado > 0 && oro <= limite_oro && q - dado - pagado <= carro.espacio.max(0)
+    };
+    let pedibles = entero(pedida.min(venta.pendiente()).min(venta.apartado)).max(0) / UNIDAD;
+    let con_oro = ultima(0, pedibles, |n| oro_de(n * UNIDAD, dado_para(n * UNIDAD)) <= limite_oro);
+    let cubierta = cubre(tope_dado) / UNIDAD;
+    let mut n = ultima(cubierta, con_oro, |n| cabe(n * UNIDAD));
+    if n <= cubierta {
+        n = ultima(0, con_oro.min(cubierta), |n| cabe(n * UNIDAD));
+    }
+    let q = n * UNIDAD;
+    if q <= 0 || !cabe(q) {
+        return Err(ErrorMostrador::NadaQueServir);
+    }
+    let dado = dado_para(q);
+    let oro = oro_de(q, dado);
+    venta.apartado -= q;
+    venta.cantidad_cumplida += q;
+    plaza.agregar(Recurso::Oro, oro);
+    compra.cantidad_cumplida += dado;
+    plaza.agregar(compra.recurso, dado);
+    let valor_compra = por(dado, pc);
+    let suelta = compra.apartado.min(entero(valor_compra)).min(plaza.espacio(Recurso::Oro));
+    compra.apartado -= suelta;
+    plaza.agregar(Recurso::Oro, suelta);
+    let recargo = (oro - por((q - cubre(dado)).max(0), pv)).max(0);
+    let descuento = por(valor_compra, tasa);
+    for (orden, comision) in [(&mut *venta, recargo), (&mut *compra, descuento)] {
+        if misma_faccion {
+            orden.comision_propia += comision;
+        } else {
+            orden.comision_ajena += comision;
+        }
+    }
+    let venta_cumplida = venta.cantidad_cumplida >= venta.cantidad;
+    let compra_cumplida = compra.cantidad_cumplida >= compra.cantidad || (!compra.a_cambio && entero_arriba(por_arriba(UNIDAD, neto_compra)) > compra.apartado);
+    for (orden, cumplida) in [(venta, venta_cumplida), (compra, compra_cumplida)] {
+        if cumplida {
+            orden.estado = EstadoOrden::Cumplida;
+        }
+    }
+    Ok((
+        Servido { cantidad: q, valor: por(q, pv), comision: recargo, oro_movido: oro, delta_carro_recurso: q, delta_carro_oro: -oro, cumplida: venta_cumplida },
+        Servido { cantidad: dado, valor: valor_compra, comision: descuento, oro_movido: 0, delta_carro_recurso: -dado, delta_carro_oro: 0, cumplida: compra_cumplida },
+    ))
 }
 
 fn servir(r: &Reglas, orden: &mut OrdenMercado, plaza: &mut Almacen, carro: &Carro, pedida: Mil, misma_faccion: bool, factor_comision_externa: i64) -> Result<Servido, ErrorMostrador> {
     if pedida <= 0 {
         return Err(ErrorMostrador::CantidadNoPositiva);
+    }
+    if orden.a_cambio {
+        return Err(ErrorMostrador::SoloACambio);
     }
     let tasa = tasa(&r.comision, misma_faccion, factor_comision_externa);
     let vende = orden.tipo == TipoOrden::Venta;
@@ -180,22 +303,8 @@ fn aplicar(a_bordo: &mut Carga, recurso: Recurso, delta: Mil) {
 
 fn atender(r: &Reglas, ordenes: &mut [OrdenMercado], plaza: &mut Almacen, a_bordo: &mut Carga, bolsa: &mut Mil, c: &ContextoParada, p: Pedido) -> Vec<Trato> {
     let mut tratos = Vec::new();
-    let signo = match p.tipo {
-        TipoOrden::Compra => -1,
-        TipoOrden::Venta => 1,
-    };
-    let mut elegidas: Vec<usize> = (0..ordenes.len())
-        .filter(|&i| {
-            let o = &ordenes[i];
-            o.asentamiento == c.plaza_id
-                && o.estado == EstadoOrden::Activa
-                && c.ahora < o.expira_en
-                && o.tipo == p.tipo
-                && o.recurso == p.recurso
-                && signo * o.precio_unitario <= signo * p.limite
-        })
-        .collect();
-    elegidas.sort_by_key(|&i| (signo * ordenes[i].precio_unitario, ordenes[i].id));
+    let mut elegidas = elegibles(ordenes, c, p.tipo, p.recurso, p.limite);
+    elegidas.retain(|&i| !ordenes[i].a_cambio);
     let mut falta = p.falta;
     for i in elegidas {
         if falta <= 0 {
@@ -209,6 +318,55 @@ fn atender(r: &Reglas, ordenes: &mut [OrdenMercado], plaza: &mut Almacen, a_bord
         tratos.push(Trato { orden: ordenes[i].id, servido });
     }
     tratos
+}
+
+fn elegibles(ordenes: &[OrdenMercado], c: &ContextoParada, tipo: TipoOrden, recurso: Recurso, limite: i64) -> Vec<usize> {
+    let signo = if tipo == TipoOrden::Compra { -1 } else { 1 };
+    let mut v: Vec<usize> = (0..ordenes.len())
+        .filter(|&i| {
+            let o = &ordenes[i];
+            o.asentamiento == c.plaza_id && o.vigente(c.ahora) && o.tipo == tipo && o.recurso == recurso && signo * o.precio_unitario <= signo * limite
+        })
+        .collect();
+    v.sort_by_key(|&i| (signo * ordenes[i].precio_unitario, ordenes[i].id));
+    v
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Trueco {
+    pub tratos: Vec<Trato>,
+    pub dado: Carga,
+    pub traido: Carga,
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn trocar(r: &Reglas, dejar: &[LineaDejar], recoger: &[LineaRecoger], ordenes: &mut [OrdenMercado], plaza: &mut Almacen, a_bordo: &mut Carga, c: &ContextoParada) -> Trueco {
+    let mut t = Trueco::default();
+    for l in recoger {
+        let Some(maximo) = l.precio_max else { continue };
+        for d in dejar {
+            let Some(minimo) = d.precio_min else { continue };
+            for i in elegibles(ordenes, c, TipoOrden::Venta, l.recurso, maximo) {
+                for j in elegibles(ordenes, c, TipoOrden::Compra, d.recurso, minimo) {
+                    let falta = l.cantidad - de(&t.traido, l.recurso);
+                    let lleva = de(a_bordo, d.recurso);
+                    let ofrece = d.tope.map_or(lleva, |tope| (tope - de(&t.dado, d.recurso)).min(lleva));
+                    if falta <= 0 || ofrece <= 0 {
+                        continue;
+                    }
+                    let carro = Carro { oro: 0, oro_ocupa: false, recurso: ofrece, espacio: (c.capacidad - total(a_bordo)).max(0) };
+                    let Ok([venta, compra]) = ordenes.get_disjoint_mut([i, j]) else { continue };
+                    let Ok((v, p)) = servir_a_cambio(r, venta, compra, plaza, &carro, falta, false, c.factor_comision_externa) else { continue };
+                    aplicar(a_bordo, l.recurso, v.delta_carro_recurso);
+                    aplicar(a_bordo, d.recurso, p.delta_carro_recurso);
+                    sumar(&mut t.traido, l.recurso, v.cantidad);
+                    sumar(&mut t.dado, d.recurso, p.cantidad);
+                    t.tratos.extend([Trato { orden: compra.id, servido: p }, Trato { orden: venta.id, servido: v }]);
+                }
+            }
+        }
+    }
+    t
 }
 
 pub fn vender(r: &Reglas, lineas: &[LineaDejar], ordenes: &mut [OrdenMercado], plaza: &mut Almacen, a_bordo: &mut Carga, bolsa: &mut Mil, c: &ContextoParada) -> Vec<Trato> {
@@ -247,7 +405,7 @@ mod pruebas {
     }
 
     fn orden(tipo: TipoOrden, cantidad: Mil, precio: i64) -> OrdenMercado {
-        OrdenMercado::colocar(&reglas().mercado, 1, PLAZA, tipo, Recurso::Madera, cantidad, Some(precio), 0, 0, true, true, Mil::MAX, Mil::MAX).unwrap()
+        OrdenMercado::colocar(&reglas().mercado, 1, PLAZA, tipo, Recurso::Madera, cantidad, Some(precio), 0, 0, true, true, Mil::MAX, Mil::MAX, false, None).unwrap()
     }
 
     fn almacen(madera: Mil, oro: Mil) -> Almacen {
@@ -259,6 +417,60 @@ mod pruebas {
 
     fn carro(oro: Mil, recurso: Mil, espacio: Mil) -> Carro {
         Carro { oro, oro_ocupa: true, recurso, espacio }
+    }
+
+    fn de_uno_en_uno(r: &Reglas, venta: &OrdenMercado, compra: &OrdenMercado, plaza: &Almacen, carro: &Carro, pedida: Mil, misma: bool) -> Option<(Mil, Mil, Mil)> {
+        let tasa = tasa(&r.comision, misma, UNO);
+        let (pv, pc) = (venta.precio_unitario, compra.precio_unitario);
+        let (neto_venta, neto_compra) = (por(pv, UNO + tasa), por(pc, UNO - tasa));
+        let tope = entero(carro.recurso.min(compra.pendiente()).min(plaza.espacio(compra.recurso)).max(0));
+        let mut q = entero(pedida.min(venta.pendiente()).min(venta.apartado));
+        while q > 0 {
+            let dado = entero_arriba(((q as i128 * pv as i128 + neto_compra as i128 - 1) / neto_compra as i128) as Mil).min(tope);
+            let cubre = entero((dado as i128 * neto_compra as i128 / pv as i128) as Mil);
+            let oro = entero_arriba(por_arriba((q - cubre).max(0), neto_venta));
+            let pagado = if carro.oro_ocupa { oro } else { 0 };
+            if dado > 0 && oro <= carro.oro.min(plaza.espacio(Recurso::Oro)) && q - dado - pagado <= carro.espacio.max(0) {
+                return Some((q, dado, oro));
+            }
+            q -= UNIDAD;
+        }
+        None
+    }
+
+    #[test]
+    fn el_recorte_del_pago_con_ordenes_es_el_mismo_que_de_uno_en_uno() {
+        let r = reglas();
+        let mut azar = base::Rng::nuevo(7);
+        let mut hasta = |n: u64| azar.por_debajo(n) as i64;
+        let (mut servidos, mut sin_nada, mut recortados) = (0, 0, 0);
+        for caso in 0..5_000 {
+            let mut venta = OrdenMercado::colocar(&r.mercado, 1, PLAZA, TipoOrden::Venta, Recurso::Madera, 400 * UNIDAD, Some(1 + hasta(4_000_000)), 0, 0, true, true, Mil::MAX, Mil::MAX, false, None).unwrap();
+            let mut compra = OrdenMercado::colocar(&r.mercado, 2, PLAZA, TipoOrden::Compra, Recurso::Piedra, 400 * UNIDAD, Some(1 + hasta(4_000_000)), 0, 0, true, true, 0, Mil::MAX, true, None).unwrap();
+            venta.apartado = hasta(401) * UNIDAD;
+            compra.cantidad_cumplida = hasta(400) * UNIDAD;
+            let mut plaza = almacen(0, 10_000_000 - hasta(1_500) * UNIDAD);
+            plaza.poner(Recurso::Piedra, 10_000_000 - hasta(600) * UNIDAD);
+            let mut c = carro(hasta(1_200) * UNIDAD, hasta(600 * UNIDAD as u64), hasta(300 * UNIDAD as u64));
+            c.oro_ocupa = hasta(2) == 0;
+            let pedida = 1 + hasta(500 * UNIDAD as u64);
+            let misma = hasta(2) == 0;
+            let esperado = de_uno_en_uno(&r, &venta, &compra, &plaza, &c, pedida, misma);
+            let salido = servir_a_cambio(&r, &mut venta.clone(), &mut compra, &mut plaza, &c, pedida, misma, UNO);
+            match esperado {
+                Some((q, dado, oro)) => {
+                    let (v, p) = salido.unwrap_or_else(|e| panic!("caso {caso}: {e:?}, se esperaba {q}"));
+                    assert_eq!((v.cantidad, p.cantidad, v.oro_movido), (q, dado, oro), "caso {caso}");
+                    servidos += 1;
+                    recortados += i32::from(q < entero(pedida.min(venta.pendiente()).min(venta.apartado)));
+                }
+                None => {
+                    assert_eq!(salido.unwrap_err(), ErrorMostrador::NadaQueServir, "caso {caso}");
+                    sin_nada += 1;
+                }
+            }
+        }
+        assert!(servidos > 1_000 && sin_nada > 30 && recortados > 500, "{servidos} {sin_nada} {recortados}");
     }
 
     fn oro_total(plaza: &Almacen, carro_oro: Mil, s: Option<&Servido>) -> Mil {
@@ -426,6 +638,125 @@ mod pruebas {
         assert_eq!(vendido, 30_000);
         assert_eq!(o.estado, EstadoOrden::Cumplida);
         assert_eq!(o.apartado, 0, "se sirvió todo lo apartado");
+    }
+
+    fn pareja(madera_a: i64, cobre_a: i64, a_cambio: bool, externa: bool) -> (OrdenMercado, OrdenMercado, ContextoMostrador) {
+        let r = reglas().mercado;
+        let venta = OrdenMercado::colocar(&r, 1, PLAZA, TipoOrden::Venta, Recurso::Madera, 500_000, Some(madera_a), 0, 0, true, true, Mil::MAX, Mil::MAX, false, None).unwrap();
+        let compra = OrdenMercado::colocar(&r, 2, PLAZA, TipoOrden::Compra, Recurso::Cobre, 100_000, Some(cobre_a), 0, 0, true, true, Mil::MAX, Mil::MAX, a_cambio, None).unwrap();
+        (venta, compra, ContextoMostrador { misma_faccion: !externa, ..ctx() })
+    }
+
+    #[test]
+    fn el_ejemplo_del_diseno_40_de_cobre_dan_92_de_madera_y_micenas_conserva_su_oro() {
+        let r = reglas();
+        let (mut venta, mut compra, c) = pareja(2_000_000, 5_000_000, false, true);
+        let mut plaza = almacen(0, 7_000);
+        let apartado = compra.apartado;
+        let (v, p) = comerciar_a_cambio(&r, &mut venta, &mut compra, PLAZA, &mut plaza, &carro(0, 40_000, 1_000_000), 500_000, &c).unwrap();
+        assert_eq!((v.cantidad, v.oro_movido, p.cantidad), (92_000, 0, 40_000), "200 de valor, 16 de comisión, 184 en madera a 2");
+        assert_eq!((v.delta_carro_recurso, v.delta_carro_oro, p.delta_carro_recurso), (92_000, 0, -40_000));
+        assert_eq!((venta.cantidad_cumplida, venta.apartado, compra.cantidad_cumplida), (92_000, 408_000, 40_000), "las dos órdenes bajan lo servido");
+        assert_eq!(compra.apartado, apartado - 200_000);
+        assert_eq!((plaza.cantidad(Recurso::Oro), plaza.cantidad(Recurso::Cobre)), (7_000 + 200_000, 40_000), "el oro apartado para esos 40 vuelve; el suyo no se toca");
+        assert_eq!((v.comision, p.comision), (0, 16_000), "la comisión, una sola vez");
+    }
+
+    #[test]
+    fn con_20_de_cobre_y_ganas_de_92_de_madera_el_resto_se_paga_en_oro() {
+        let r = reglas();
+        let (mut venta, mut compra, c) = pareja(2_000_000, 5_000_000, false, true);
+        let mut plaza = almacen(0, 0);
+        let (v, p) = comerciar_a_cambio(&r, &mut venta, &mut compra, PLAZA, &mut plaza, &carro(500_000, 20_000, 1_000_000), 92_000, &c).unwrap();
+        assert_eq!((v.cantidad, p.cantidad, v.oro_movido), (92_000, 20_000, 100_000), "20 de cobre cubren 46; los otros 46 cuestan 46 × 2 × 1,08 = 99,36");
+        assert_eq!(v.delta_carro_oro, -100_000);
+        assert_eq!(plaza.cantidad(Recurso::Oro), 100_000 + 100_000, "el oro de la madera y el apartado que se suelta");
+    }
+
+    #[test]
+    fn el_trato_a_cambio_se_recorta_a_la_orden_al_carro_y_al_almacen() {
+        let r = reglas();
+        let (mut venta, mut compra, c) = pareja(2_000_000, 5_000_000, false, false);
+        let mut plaza = almacen(0, 1_000_000);
+        plaza.poner(Recurso::Cobre, plaza.capacidad(Recurso::Cobre) - 10_000);
+        let (v, p) = comerciar_a_cambio(&r, &mut venta, &mut compra, PLAZA, &mut plaza, &carro(0, 40_000, 1_000_000), 500_000, &c).unwrap();
+        assert_eq!((v.cantidad, p.cantidad), (24_000, 10_000), "solo caben 10 de cobre: 10 × 5 × 0,97 = 48,5 → 24 de madera (redondeo hacia abajo)");
+        let (mut venta, mut compra, c) = pareja(2_000_000, 5_000_000, false, false);
+        let (v, p) = comerciar_a_cambio(&r, &mut venta, &mut compra, PLAZA, &mut almacen(0, 1_000_000), &carro(0, 40_000, 30_000), 500_000, &c).unwrap();
+        assert!(v.cantidad - p.cantidad <= 30_000, "lo que crece el carro cabe: {v:?} {p:?}");
+    }
+
+    #[test]
+    fn la_orden_a_cambio_solo_se_sirve_con_el_trato_a_cambio_y_no_suelta_oro() {
+        let r = reglas();
+        let (mut venta, mut compra, c) = pareja(2_000_000, 5_000_000, true, true);
+        let mut plaza = almacen(0, 0);
+        assert_eq!(comerciar(&r, &mut compra, PLAZA, &mut plaza, &carro(0, 40_000, 1_000_000), 40_000, &c), Err(ErrorMostrador::SoloACambio));
+        let (v, p) = comerciar_a_cambio(&r, &mut venta, &mut compra, PLAZA, &mut plaza, &carro(0, 40_000, 1_000_000), 500_000, &c).unwrap();
+        assert_eq!((v.cantidad, p.cantidad), (92_000, 40_000));
+        assert_eq!((plaza.cantidad(Recurso::Oro), compra.apartado, compra.estado), (0, 0, EstadoOrden::Activa), "una ciudad con 0 de oro consigue cobre");
+    }
+
+    #[test]
+    fn el_trato_a_cambio_pide_una_venta_y_una_compra_de_la_misma_plaza_y_distinto_recurso() {
+        let r = reglas();
+        let (venta, compra, c) = pareja(2_000_000, 5_000_000, false, true);
+        let intento = |v: &mut OrdenMercado, p: &mut OrdenMercado| comerciar_a_cambio(&r, v, p, PLAZA, &mut almacen(0, 0), &carro(0, 40_000, 1_000_000), 10_000, &c);
+        assert_eq!(intento(&mut compra.clone(), &mut venta.clone()), Err(ErrorMostrador::OrdenesNoCasan));
+        let mut mismo = compra.clone();
+        mismo.recurso = venta.recurso;
+        assert_eq!(intento(&mut venta.clone(), &mut mismo), Err(ErrorMostrador::OrdenesNoCasan));
+    }
+
+    #[test]
+    fn la_caravana_hace_el_mismo_trato_sin_heroe() {
+        let r = reglas();
+        let (venta, compra, _) = pareja(2_000_000, 5_000_000, false, true);
+        let mut libro = vec![venta, compra];
+        let mut plaza = almacen(0, 0);
+        let mut bordo = a_bordo(&[(Recurso::Cobre, 40_000)]);
+        let t = trocar(&r, &[dejar(Recurso::Cobre, None, Some(1_000_000))], &[recoger(MADERA, 500_000, Some(5_000_000))], &mut libro, &mut plaza, &mut bordo, &ctx_parada());
+        assert_eq!((de(&bordo, MADERA), de(&bordo, Recurso::Cobre)), (92_000, 0));
+        assert_eq!((de(&t.traido, MADERA), de(&t.dado, Recurso::Cobre), t.tratos.len()), (92_000, 40_000, 2));
+    }
+
+    fn oferta(id: OrdenId, tipo: TipoOrden, recurso: Recurso, cantidad: Mil, precio: i64, a_cambio: bool) -> OrdenMercado {
+        OrdenMercado::colocar(&reglas().mercado, id, PLAZA, tipo, recurso, cantidad, Some(precio), 0, 0, true, true, Mil::MAX, Mil::MAX, a_cambio, None).unwrap()
+    }
+
+    fn parada_ajena(libro: &mut [OrdenMercado], bordo: &mut Carga, dejan: &[LineaDejar]) -> (Trueco, Mil) {
+        let r = reglas();
+        let mut plaza = Almacen::nuevo(10_000_000);
+        let (mut bolsa, c) = (1_000_000, ctx_parada());
+        let pide = 80_000;
+        let t = trocar(&r, dejan, &[recoger(Recurso::Estano, pide, Some(10_000_000))], libro, &mut plaza, bordo, &c);
+        vender(&r, dejan, libro, &mut plaza, bordo, &mut bolsa, &c);
+        let resto = pide - de(&t.traido, Recurso::Estano);
+        comprar(&r, &[recoger(Recurso::Estano, resto, Some(10_000_000))], libro, &mut plaza, bordo, &mut bolsa, &c);
+        (t, 1_000_000 - bolsa)
+    }
+
+    #[test]
+    fn la_carga_paga_primero_con_todo_lo_que_lleva_y_el_oro_solo_el_resto() {
+        let mut libro = vec![
+            oferta(1, TipoOrden::Venta, Recurso::Estano, 200_000, 6_200_000, false),
+            oferta(2, TipoOrden::Compra, Recurso::Vino, 89_000, 3_800_000, false),
+            oferta(3, TipoOrden::Compra, Recurso::Aceite, 100_000, 4_200_000, true),
+        ];
+        let mut bordo = a_bordo(&[(Recurso::Vino, 120_000), (Recurso::Aceite, 35_000)]);
+        let (t, oro) = parada_ajena(&mut libro, &mut bordo, &[dejar(Recurso::Vino, None, Some(1_000_000)), dejar(Recurso::Aceite, None, Some(1_000_000))]);
+        assert_eq!((de(&t.dado, Recurso::Vino), de(&t.dado, Recurso::Aceite)), (89_000, 34_000), "paga con las dos mercancías");
+        assert_eq!((de(&bordo, Recurso::Estano), de(&bordo, Recurso::Vino), de(&bordo, Recurso::Aceite)), (80_000, 31_000, 1_000), "el aceite que sobra, 3,9 de valor, no llega para otra unidad de estaño");
+        assert_eq!((de(&t.traido, Recurso::Estano), oro), (71_000, 61_000), "50 con vino y 21 con aceite; los 9 que faltan, 9 × 6,2 × 1,08 = 60,3 de oro");
+    }
+
+    #[test]
+    fn con_una_sola_mercancia_que_no_llega_el_resto_sale_en_oro() {
+        let mut libro = vec![oferta(1, TipoOrden::Venta, Recurso::Estano, 200_000, 6_200_000, false), oferta(2, TipoOrden::Compra, Recurso::Vino, 200_000, 3_800_000, false)];
+        let mut bordo = a_bordo(&[(Recurso::Vino, 40_000)]);
+        let (t, oro) = parada_ajena(&mut libro, &mut bordo, &[dejar(Recurso::Vino, None, Some(1_000_000))]);
+        assert_eq!((de(&t.dado, Recurso::Vino), de(&t.traido, Recurso::Estano)), (40_000, 22_000));
+        assert_eq!((de(&bordo, Recurso::Estano), de(&bordo, Recurso::Vino), oro), (80_000, 0, 389_000), "58 en oro a 6,2 × 1,08 = 388,4");
     }
 
     #[test]

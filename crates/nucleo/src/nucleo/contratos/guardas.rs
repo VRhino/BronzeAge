@@ -116,7 +116,12 @@ impl Nucleo {
             | Comando::AmpliarAlmacenDeCerco { .. }
             | Comando::FijarHoraDeAsalto { .. }
             | Comando::ElegirFinDeCerco { .. }
-            | Comando::AceptarMision { .. }
+            | Comando::ColgarEncargo { .. }
+            | Comando::AceptarEncargo { .. }
+            | Comando::DejarEncargo { .. }
+            | Comando::RetirarEncargo { .. }
+            | Comando::CobrarEncargo { .. }
+            | Comando::PremiarEncargo { .. }
             | Comando::EquiparObjeto { .. }
             | Comando::DesequiparObjeto { .. }
             | Comando::GuardarLoadout { .. }
@@ -147,14 +152,12 @@ impl Nucleo {
             | Comando::SofocarLevantamiento { .. }
             | Comando::CalibrarReserva { .. }
             | Comando::SolicitarAscenso { .. }
-            | Comando::ActivarPolitica { .. }
-            | Comando::ProponerTrueque { .. }
-            | Comando::AceptarTrueque { .. }
-            | Comando::RechazarTrueque { .. }
-            | Comando::RetirarTrueque { .. }
+            | Comando::ElegirDecision { .. }
+            | Comando::FijarViaRapida { .. }
             | Comando::ColocarOrdenMercado { .. }
             | Comando::CancelarOrdenMercado { .. }
             | Comando::ComerciarEnPlaza { .. }
+            | Comando::ComerciarACambio { .. }
             | Comando::CrearCaravana { .. }
             | Comando::AnadirCarro { .. }
             | Comando::AnadirAnimal { .. }
@@ -165,13 +168,11 @@ impl Nucleo {
             | Comando::DisolverCaravana { .. }
             | Comando::LlevarCaravanaAlTaller { .. }
             | Comando::TerminarCaravana { .. }
-            | Comando::ReservarCaravana { .. }
             | Comando::RenombrarCaravana { .. }
             | Comando::PrepararCaravana { .. }
             | Comando::CancelarCaravana { .. }
             | Comando::MoverCargaAparcada { .. }
             | Comando::EnviarCaravanaAlOrigen { .. }
-            | Comando::EntregarDeCaravana { .. }
             | Comando::DarRecursos { .. }
             | Comando::DarSuministro { .. }
             | Comando::ComprarEnCampamento { .. }
@@ -280,6 +281,10 @@ impl Nucleo {
             | Comando::LlamarCaravanaACasa { .. }
             | Comando::ResponderLlamadaDeCaravana { .. }
             | Comando::ResponderSolicitud { .. }
+            | Comando::AscenderRecluta { .. }
+            | Comando::ExpulsarDeFaccion { .. }
+            | Comando::FijarPuertaDeFaccion { .. }
+            | Comando::FijarBuscaDeFaccion { .. }
             | Comando::CancelarSolicitud { .. }
             | Comando::DejarFaccion { .. }
             | Comando::AsignarRey { .. }
@@ -319,8 +324,8 @@ impl Nucleo {
             | Comando::Bloquear { .. }
             | Comando::Desbloquear { .. }
             | Comando::ReclamarRecompensa { .. }
-            | Comando::ElegirTablon { .. }
-            | Comando::FijarCatalogoMisiones { .. }
+            | Comando::ElegirRama { .. }
+            | Comando::SaltarCapitulo { .. }
             | Comando::FijarMisionesUnicas { .. }
             | Comando::GuarnecerPueblo { .. }
             | Comando::RetirarDePueblo { .. }

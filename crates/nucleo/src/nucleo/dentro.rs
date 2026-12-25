@@ -122,7 +122,12 @@ impl Nucleo {
 
     pub(super) fn meter_en_cerco(&mut self, t: Instante, p: &Peticion, cerco: u64, heroe: u64) -> Result<Vec<u64>, Respuesta> {
         let sitio = self.sitio_de_cerco(cerco)?;
-        self.entrar_en_sitio(t, p, &sitio, heroe)
+        let llegada = self.llegada_a_cerco(cerco, heroe);
+        let creadas = self.entrar_en_sitio(t, p, &sitio, heroe)?;
+        if let Some(llegada) = llegada {
+            self.escolta_de_cerco(t, cerco, llegada);
+        }
+        Ok(creadas)
     }
 
     fn entrar_en_sitio(&mut self, t: Instante, p: &Peticion, sitio: &Sitio, heroe: u64) -> Result<Vec<u64>, Respuesta> {

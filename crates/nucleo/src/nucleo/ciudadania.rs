@@ -22,6 +22,9 @@ impl Vista for Nucleo {
     fn cargos(&self, a: u32) -> Cargos {
         self.estado.asentamientos.get(&u64::from(a)).map(|p| p.cargos).unwrap_or_default()
     }
+    fn gobierna(&self, h: u64, f: u32) -> bool {
+        self.plazas_de(f).any(|p| p.cargos.es_titular(politica::Cargo::Gobernador, h))
+    }
 }
 
 fn rechazo_de_faccion(e: ErrorFaccion) -> (&'static str, String) {
@@ -40,6 +43,8 @@ fn rechazo_de_faccion(e: ErrorFaccion) -> (&'static str, String) {
         ErrorFaccion::NoCiudadano => (FACCION_NO_CIUDADANO, "el designado no es ciudadano de la Facción".into()),
         ErrorFaccion::SinRey => (FACCION_SIN_REY, "la Facción no tiene Rey".into()),
         ErrorFaccion::Llena => (FACCION_LLENA, "la Facción tiene ya los miembros que caben en su nivel".into()),
+        ErrorFaccion::Recluta => (FACCION_RECLUTA, "es un Recluta: no recibe el trono ni la embajada".into()),
+        ErrorFaccion::PuertaCerrada => (FACCION_PUERTA_CERRADA, "la Facción tiene la puerta cerrada: no se puede pedir entrar".into()),
         ErrorFaccion::Marcado => (MERCENARIO_MARCADO, "es un mercenario con contrato: ni deja la Facción por su cuenta ni recibe el trono ni la embajada".into()),
     }
 }
@@ -74,7 +79,6 @@ impl Nucleo {
             return;
         }
         self.tr.tocar(Clase::Faccion, u64::from(f));
-        self.estado.recurrentes.tablones.remove(&Dueno::Faccion(f));
         if self.estado.comercio.reputacion.remove(&f).is_some() {
             self.estado.generaciones.subir(crate::estado_comercio::entidad_reputacion(f));
         }
@@ -112,6 +116,69 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Faccion, pidio.into_iter().chain([u64::from(faccion)]));
     }
 
+    pub(super) fn es_miembro(&self, heroe: u64) -> bool {
+        let fs = &self.estado.politica.facciones;
+        fs.faccion_de(heroe).and_then(|f| fs.get(f)).and_then(|f| f.rango(heroe)) != Some(politica::Rango::Recluta)
+    }
+
+    pub(super) fn exigir_miembro(&self, heroe: u64) -> Result<(), Respuesta> {
+        if self.es_miembro(heroe) {
+            return Ok(());
+        }
+        Err(Respuesta::rechazo(rechazos::FACCION_RECLUTA, "es un Recluta: ni saca del almacén ni funda para la Facción", self.estado.version))
+    }
+
+    pub(super) fn exigir_miembro_de_cuenta(&self, p: &Peticion, faccion: Option<u32>) -> Result<(), Respuesta> {
+        let heroes = self.estado.militar.heroes_de_cuenta(&p.actor).iter().copied();
+        let suyos: Vec<u64> = heroes.filter(|&h| self.heroe(h).is_some_and(|x| x.faccion == faccion)).collect();
+        match suyos.first() {
+            Some(&h) if !p.admin && !suyos.iter().any(|&h| self.es_miembro(h)) => self.exigir_miembro(h),
+            _ => Ok(()),
+        }
+    }
+
+    fn ingresar(&mut self, t: Instante, faccion: u32, heroe: u64) -> Result<(), ErrorFaccion> {
+        let r = self.estado.reglas.economia.politica.clone();
+        let (pidio, en_ejercito) = (self.pedidas_por(heroe), self.en_ejercito(heroe));
+        self.estado.politica.facciones.responder(&r, faccion, heroe, true, en_ejercito)?;
+        self.tr.tocar_todos(Clase::Faccion, pidio);
+        self.tras_cambiar_de_faccion(t, heroe, None);
+        self.emitir_propio(t, "faccion.ciudadania_union", vec![], vec![("faccion", i64::from(faccion)), ("heroe", heroe as i64)]);
+        self.avance(t, Dueno::Heroe(heroe), "ciudadania", 1);
+        Ok(())
+    }
+
+    fn salir_de_la_faccion(&mut self, t: Instante, heroe: u64, codigo: &'static str) -> Result<(), Respuesta> {
+        let en_ejercito = self.en_ejercito(heroe);
+        if self.estado.politica.facciones.faccion_de(heroe).is_some() && !en_ejercito {
+            self.sin_batalla_en_su_plaza(heroe)?;
+        }
+        let dejada = self.estado.politica.facciones.dejar(heroe, t, en_ejercito).map_err(|e| {
+            let (c, m) = rechazo_de_faccion(e);
+            Respuesta::rechazo(c, m, self.estado.version)
+        })?;
+        self.tras_cambiar_de_faccion(t, heroe, Some(dejada));
+        let mut datos = vec![("faccion", i64::from(dejada)), ("heroe", heroe as i64)];
+        if let Some(Residencia::Asentamiento(a)) = self.heroe(heroe).expect("existe").heroe.residencia {
+            let campamento = self.puerta_de(Lugar::Asentamiento(a)).and_then(|p| self.campamento_mas_cercano(p));
+            self.mudar_de_residencia(heroe, campamento.map(Residencia::Campamento));
+            datos.push(("asentamiento", i64::from(a)));
+            datos.extend(campamento.map(|c| ("campamento", i64::from(c))));
+        }
+        datos.extend(self.echar_si_ya_no_entra(t, heroe, super::dentro::MOTIVO_PUERTA_CERRADA).map(|c| ("ejercito", c as i64)));
+        self.emitir_propio(t, codigo, vec![], datos);
+        self.disolver_si_vacia(t, dejada);
+        Ok(())
+    }
+
+    fn manda_sobre(&self, yo: u64, faccion: u32, otro: u64) -> bool {
+        let residencia = match self.heroe(otro).and_then(|h| h.heroe.residencia) {
+            Some(Residencia::Asentamiento(a)) => Some(a),
+            _ => None,
+        };
+        (Actor { yo, politica: &self.estado.politica, vista: self }).manda_sobre_recluta(faccion, residencia)
+    }
+
     pub(super) fn tras_cambiar_de_faccion(&mut self, t: Instante, heroe: u64, antes: Option<u32>) {
         let ahora = self.estado.politica.facciones.faccion_de(heroe);
         self.tr.tocar_todos(Clase::Faccion, antes.into_iter().chain(ahora).map(u64::from));
@@ -134,6 +201,8 @@ impl Nucleo {
             Some(Residencia::Asentamiento(_)) | None => {}
         }
         self.sequito_sigue_a_su_comandante(t, heroe);
+        self.ausencia_al_cambiar_de_faccion(t, heroe, antes);
+        self.fijar_rama_al_entrar(t, heroe);
     }
 
     fn en_ejercito(&self, heroe: u64) -> bool {
@@ -169,7 +238,14 @@ impl Nucleo {
         self.estado.politica.facciones.get(f).and_then(|x| x.rey).is_some_and(|r| self.es_bot(r))
     }
 
-    pub(super) fn es_bot(&self, heroe: u64) -> bool {
+    pub(crate) fn admite_gente(&self, f: u32) -> bool {
+        let Some(x) = self.estado.politica.facciones.get(f) else { return false };
+        let ciudadanos = x.sin_marca().count();
+        let maximo = politica::nivel::maximo_miembros(&self.estado.reglas.economia.politica.nivel, self.nivel_de_faccion(f));
+        x.admision != politica::Admision::Cerrada && !self.es_faccion_de_bots(f) && ciudadanos > 0 && ciudadanos < maximo as usize
+    }
+
+    pub(crate) fn es_bot(&self, heroe: u64) -> bool {
         self.heroe(heroe).is_some_and(|h| h.heroe.controlador == Controlador::Bot && !h.sintetico)
     }
 
@@ -203,7 +279,6 @@ impl Nucleo {
                 self.exigir_nombre_de_jugador(nombre, "una Facción", rechazos::FACCION_NOMBRE_LARGO, rechazos::FACCION_NOMBRE_CONTROL)?;
                 let (id, pidio) = (self.siguiente_faccion(), self.pedidas_por(*heroe));
                 self.estado.politica.facciones.crear(&r, id, *heroe, nombre, sigilo.clone()).map_err(de_faccion)?;
-                self.asegurar_tablon(t, crate::misiones::Dueno::Faccion(id));
                 self.tr.tocar_todos(Clase::Faccion, pidio);
                 self.tras_cambiar_de_faccion(t, *heroe, None);
                 let nombre = self.estado.politica.facciones.get(id).expect("acaba de nacer").nombre.clone();
@@ -216,7 +291,12 @@ impl Nucleo {
                 existe(self, *faccion)?;
                 self.misma_clase_que_la_faccion(*heroe, *faccion)?;
                 let en_ejercito = self.en_ejercito(*heroe);
-                if !self.estado.politica.facciones.solicitar(&r, *faccion, *heroe, en_ejercito, t).map_err(de_faccion)? {
+                let nueva = self.estado.politica.facciones.solicitar(&r, *faccion, *heroe, en_ejercito, t).map_err(de_faccion)?;
+                if self.estado.politica.facciones.get(*faccion).is_some_and(|f| f.admision == politica::Admision::Abierta) {
+                    self.ingresar(t, *faccion, *heroe).map_err(de_faccion)?;
+                    return Ok(vec![]);
+                }
+                if !nueva {
                     return Err(sin_cambios());
                 }
                 self.tr.tocar(Clase::Faccion, u64::from(*faccion));
@@ -235,45 +315,84 @@ impl Nucleo {
                 self.autorizar_heroe(p, *heroe, false)?;
                 existe(self, *faccion)?;
                 if !(Actor { yo: *heroe, politica: &self.estado.politica, vista: self }).responde_solicitudes(*faccion) {
-                    return Err(rechazo(rechazos::NO_AUTORIZADO, "solo el Rey de la Facción responde a las solicitudes".into()));
+                    return Err(rechazo(rechazos::NO_AUTORIZADO, "a las solicitudes responden el Rey, el Embajador y los Gobernadores de la Facción".into()));
                 }
                 if *aceptar {
                     self.misma_clase_que_la_faccion(*solicitante, *faccion)?;
+                    self.ingresar(t, *faccion, *solicitante).map_err(de_faccion)?;
+                    return Ok(vec![]);
                 }
-                let (pidio, en_ejercito) = (self.pedidas_por(*solicitante), self.en_ejercito(*solicitante));
-                self.estado.politica.facciones.responder(&r, *faccion, *solicitante, *aceptar, en_ejercito).map_err(de_faccion)?;
+                let pidio = self.pedidas_por(*solicitante);
+                self.estado.politica.facciones.responder(&r, *faccion, *solicitante, false, false).map_err(de_faccion)?;
                 self.tr.tocar_todos(Clase::Faccion, pidio);
-                let codigo = if *aceptar {
-                    self.tras_cambiar_de_faccion(t, *solicitante, None);
-                    "faccion.ciudadania_union"
-                } else {
-                    "faccion.solicitud_denegada"
-                };
-                self.emitir_propio(t, codigo, vec![], vec![("faccion", i64::from(*faccion)), ("heroe", *solicitante as i64)]);
-                if *aceptar {
-                    self.avance(t, Dueno::Heroe(*solicitante), "ciudadania", 1);
-                    self.misiones_con_plaza(t, *solicitante);
-                }
+                self.emitir_propio(t, "faccion.solicitud_denegada", vec![], vec![("faccion", i64::from(*faccion)), ("heroe", *solicitante as i64)]);
                 Ok(vec![])
             }
             Comando::DejarFaccion { heroe } => {
                 self.autorizar_heroe(p, *heroe, false)?;
-                let en_ejercito = self.en_ejercito(*heroe);
-                if self.estado.politica.facciones.faccion_de(*heroe).is_some() && !en_ejercito {
-                    self.sin_batalla_en_su_plaza(*heroe)?;
+                self.salir_de_la_faccion(t, *heroe, "faccion.abandonada")?;
+                Ok(vec![])
+            }
+            Comando::AscenderRecluta { heroe, faccion, recluta } => {
+                self.autorizar_heroe(p, *heroe, false)?;
+                existe(self, *faccion)?;
+                if !self.manda_sobre(*heroe, *faccion, *recluta) {
+                    return Err(rechazo(rechazos::NO_AUTORIZADO, "ascienden el Rey, el Embajador y, a los que residen en su ciudad, su Gobernador".into()));
                 }
-                let dejada = self.estado.politica.facciones.dejar(*heroe, t, en_ejercito).map_err(de_faccion)?;
-                self.tras_cambiar_de_faccion(t, *heroe, Some(dejada));
-                let mut datos = vec![("faccion", i64::from(dejada)), ("heroe", *heroe as i64)];
-                if let Some(Residencia::Asentamiento(a)) = self.heroe(*heroe).expect("existe").heroe.residencia {
-                    let campamento = self.puerta_de(Lugar::Asentamiento(a)).and_then(|p| self.campamento_mas_cercano(p));
-                    self.mudar_de_residencia(*heroe, campamento.map(Residencia::Campamento));
-                    datos.push(("asentamiento", i64::from(a)));
-                    datos.extend(campamento.map(|c| ("campamento", i64::from(c))));
+                if !self.estado.politica.facciones.ascender(*faccion, *recluta).map_err(de_faccion)? {
+                    return Err(sin_cambios());
                 }
-                datos.extend(self.echar_si_ya_no_entra(t, *heroe, super::dentro::MOTIVO_PUERTA_CERRADA).map(|c| ("ejercito", c as i64)));
-                self.emitir_propio(t, "faccion.abandonada", vec![], datos);
-                self.disolver_si_vacia(t, dejada);
+                self.tr.tocar(Clase::Faccion, u64::from(*faccion));
+                self.emitir_propio(t, "faccion.ascenso", vec![], vec![("faccion", i64::from(*faccion)), ("heroe", *recluta as i64)]);
+                Ok(vec![])
+            }
+            Comando::ExpulsarDeFaccion { heroe, faccion, expulsado } => {
+                self.autorizar_heroe(p, *heroe, false)?;
+                existe(self, *faccion)?;
+                let f = self.estado.politica.facciones.get(*faccion).expect("existe");
+                if !f.es_ciudadano(*expulsado) {
+                    return Err(de_faccion(ErrorFaccion::NoCiudadano));
+                }
+                let es_rey = f.rey == Some(*heroe);
+                if heroe == expulsado || !(es_rey || f.rango(*expulsado) == Some(politica::Rango::Recluta) && self.manda_sobre(*heroe, *faccion, *expulsado)) {
+                    return Err(rechazo(rechazos::NO_AUTORIZADO, "el Rey echa a cualquiera menos a sí mismo; el Embajador, a Reclutas, y el Gobernador, a los Reclutas de su ciudad".into()));
+                }
+                if self.en_ejercito(*expulsado) && self.estado.politica.facciones.marca_de(*expulsado).is_none() {
+                    self.sin_batalla_en_su_plaza(*expulsado)?;
+                    self.sacar_de_su_columna(t, *expulsado);
+                    let solo = self.columna_a_bordo(*expulsado).ok().filter(|(id, e)| e.columna.participantes.len() == 1 && e.caravanas_adjuntas.is_empty() && self.estado.fundacion.de_columna(*id).is_none()).map(|(id, _)| id);
+                    if let Some(id) = solo {
+                        self.desarmar_columna(t, id);
+                    }
+                }
+                self.salir_de_la_faccion(t, *expulsado, "faccion.expulsado")?;
+                Ok(vec![])
+            }
+            Comando::FijarPuertaDeFaccion { heroe, faccion, puerta } => {
+                self.autorizar_heroe(p, *heroe, false)?;
+                existe(self, *faccion)?;
+                if !(Actor { yo: *heroe, politica: &self.estado.politica, vista: self }).rey_de_faccion(*faccion) {
+                    return Err(rechazo(rechazos::NO_AUTORIZADO, "la puerta de la Facción la fija su Rey".into()));
+                }
+                if !self.estado.politica.facciones.fijar_admision(*faccion, *puerta).map_err(de_faccion)? {
+                    return Err(sin_cambios());
+                }
+                self.tr.tocar(Clase::Faccion, u64::from(*faccion));
+                let valores = vec![("puerta", Dato::Texto(puerta.nombre().to_owned()))];
+                self.tr.emitir(&self.estado, EventoNucleo { valores, ..EventoNucleo::nuevo("faccion.puerta_cambiada", t, vec![("faccion", i64::from(*faccion))]) });
+                Ok(vec![])
+            }
+            Comando::FijarBuscaDeFaccion { heroe, faccion, texto } => {
+                self.autorizar_heroe(p, *heroe, false)?;
+                existe(self, *faccion)?;
+                if !(Actor { yo: *heroe, politica: &self.estado.politica, vista: self }).rey_de_faccion(*faccion) {
+                    return Err(rechazo(rechazos::NO_AUTORIZADO, "lo que busca la Facción lo escribe su Rey".into()));
+                }
+                self.exigir_texto_de_jugador(texto, "lo que busca una Facción", r.texto_jugador_maximo, rechazos::FACCION_BUSCA_LARGA, rechazos::FACCION_BUSCA_CONTROL)?;
+                if !self.estado.politica.facciones.fijar_busca(*faccion, texto.trim()).map_err(de_faccion)? {
+                    return Err(sin_cambios());
+                }
+                self.tr.tocar(Clase::Faccion, u64::from(*faccion));
                 Ok(vec![])
             }
             Comando::AsignarRey { heroe, faccion, designado } => {
@@ -288,6 +407,7 @@ impl Nucleo {
                 self.estado.politica.facciones.asignar_rey(*faccion, *designado).map_err(de_faccion)?;
                 self.tr.tocar(Clase::Faccion, u64::from(*faccion));
                 self.emitir_propio(t, "cargo.rey_asignado", vec![], vec![("faccion", i64::from(*faccion)), ("heroe", *designado as i64)]);
+                self.armar_relevo(t, *designado);
                 Ok(vec![])
             }
             Comando::AsignarEmbajador { heroe, faccion, designado } => {

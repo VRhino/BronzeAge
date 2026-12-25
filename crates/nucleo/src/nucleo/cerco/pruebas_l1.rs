@@ -49,7 +49,7 @@ fn plantar(e: &Esc, declara_guerra: bool) -> Comando {
     Comando::PlantarCerco { heroe: e.lider, asentamiento: e.plaza, declara_guerra }
 }
 
-fn codigo(r: &crate::Respuesta) -> &str {
+pub(super) fn codigo(r: &crate::Respuesta) -> &str {
     match &r.resultado {
         Resultado::Rechazada { codigo, .. } => codigo,
         _ => "aceptada",

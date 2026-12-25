@@ -146,6 +146,7 @@ pub struct Recinto {
     pub siguiente_celda_en: Option<Instante>,
     pub comprometido_en: Instante,
     pub completado_en: Option<Instante>,
+    pub arrasado: bool,
 }
 
 impl Recinto {
@@ -239,6 +240,12 @@ pub fn danar_por_conquista(recintos: &mut [Recinto], fraccion: i64) -> bool {
     cambio
 }
 
+pub fn arrasar(recintos: &mut [Recinto]) {
+    for rec in recintos {
+        (rec.avance, rec.mejora, rec.siguiente_celda_en, rec.arrasado) = (-1, None, None, true);
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ErrorRecinto {
     NivelInexistente,
@@ -271,7 +278,7 @@ impl Asentamiento {
     pub fn comprometer_recinto(&mut self, t: Instante, nivel: u8, celdas: Vec<CeldaMuro>, red_de_puertas: Vec<CeldaDeRed>, tras_pieza: u32, ev: &mut Vec<Evento>) -> u32 {
         let id = self.recintos.len() as u32 + 1;
         let (n, puertas) = (celdas.len(), trazado::aberturas(&celdas).len());
-        self.recintos.push(Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance: -1, mejora: None, siguiente_celda_en: None, comprometido_en: t, completado_en: None });
+        self.recintos.push(Recinto { id, nivel, celdas, red_de_puertas, tras_pieza, avance: -1, mejora: None, siguiente_celda_en: None, comprometido_en: t, completado_en: None, arrasado: false });
         ev.push(Evento::RecintoComprometido { recinto: id, nivel, celdas: n, puertas });
         id
     }
@@ -313,7 +320,7 @@ impl Asentamiento {
     }
 
     fn factor_de_muralla(&self, r: &crate::datos::Reglas) -> i64 {
-        por(self.politicas.factor(&r.politicas, "factorTiempoMuralla"), self.politicas.factor(&r.politicas, "factorTiempoConstruccion"))
+        por(self.factor(r, "factorTiempoMuralla"), self.factor_de_obra(r))
     }
 
     pub fn tiempo_de_celdas(&self, r: &crate::datos::Reglas, nivel: u8, celdas: u32) -> i64 {
@@ -337,7 +344,9 @@ impl Asentamiento {
         for i in 0..self.recintos.len() {
             let rec = &self.recintos[i];
             let Some((pagado, clase, mejorando)) = rec.siguiente().filter(|_| rec.vence(t)) else { continue };
-            let coste = if mejorando { r.muralla.coste_de_mejora_de_celda(clase, pagado) } else { r.muralla.coste_de_celda(clase, pagado) };
+            let fraccion = if rec.arrasado { r.fraccion_reconstruccion_arrasado } else { UNO };
+            let mut coste = self.coste_de_muralla(r, if mejorando { r.muralla.coste_de_mejora_de_celda(clase, pagado) } else { r.muralla.coste_de_celda(clase, pagado) });
+            coste.iter_mut().for_each(|(_, n)| *n = (*n * fraccion + UNO - 1) / UNO);
             let cabe = coste.iter().all(|&(rc, n)| reserva[rc.indice()] <= 0 || self.almacen.cantidad(rc) - n >= reserva[rc.indice()]);
             if !cabe || !self.almacen.pagar(&coste) {
                 continue;
@@ -355,12 +364,12 @@ impl Asentamiento {
                 }
             };
             if levantadas < ultima {
-                let siguiente = t + r.muralla.duracion_de_celda(pagado, factor);
+                let siguiente = t + r.muralla.duracion_de_celda(pagado, por(factor, fraccion));
                 rec.siguiente_celda_en = Some(siguiente);
                 ev.push(Evento::RecintoCelda { recinto: rec.id, levantadas: levantadas as usize + 1, siguiente_en: Some(siguiente) });
                 continue;
             }
-            rec.siguiente_celda_en = None;
+            (rec.siguiente_celda_en, rec.arrasado) = (None, false);
             ev.push(Evento::RecintoCelda { recinto: rec.id, levantadas: levantadas as usize + 1, siguiente_en: None });
             if let Some(m) = rec.mejora.take() {
                 rec.nivel = m.nivel;
@@ -380,7 +389,6 @@ mod pruebas {
     use crate::asentamiento::{Asentamiento, SitiosLibres};
     use crate::catalogo::Tipo;
     use crate::datos::Reglas;
-    use crate::politicas::{Activa, Politicas};
     use trazado::Celda;
 
     fn reglas() -> Reglas {
@@ -403,7 +411,7 @@ mod pruebas {
     }
 
     fn recinto(id: u32, nivel: u8, celdas: Vec<CeldaMuro>, avance: i32, cerrado: bool) -> Recinto {
-        Recinto { id, nivel, celdas, red_de_puertas: vec![], tras_pieza: 0, avance, mejora: None, siguiente_celda_en: None, comprometido_en: 0, completado_en: cerrado.then_some(1) }
+        Recinto { id, nivel, celdas, red_de_puertas: vec![], tras_pieza: 0, avance, mejora: None, siguiente_celda_en: None, comprometido_en: 0, completado_en: cerrado.then_some(1), arrasado: false }
     }
 
     fn plaza(r: &Reglas, nivel: u32) -> Asentamiento {
@@ -444,6 +452,7 @@ mod pruebas {
             valor_guarnicion: 0,
             campamentos: 0,
             cupo_para_recuperar: true,
+            batalla_abierta: false,
             importado_24h: &|_| 0,
         }
     }
@@ -606,31 +615,48 @@ mod pruebas {
     }
 
     #[test]
-    fn el_factor_de_tiempo_de_la_postura_defensiva_acorta_cada_celda() {
+    fn el_factor_de_tiempo_de_compacta_acorta_cada_celda() {
         let r = reglas();
         let mut a = plaza(&r, 2);
-        a.politicas = Politicas::desde_activas(vec![Activa { id: "postura_defensiva".into(), cargo: crate::politicas::Cargo::MaestroObras, expira_en: i64::MAX }]);
-        assert_eq!(a.politicas.factor(&r.politicas, "factorTiempoMuralla"), 750_000, "la política existe en el catálogo");
+        a.decisiones.insert(1, "compacta".into());
         a.comprometer_recinto(0, 1, anillo(3, &[], 0), vec![], 0, &mut vec![]);
         let ev = pasada(&r, &mut a, 0, &[0; N]);
-        assert_eq!(ev, vec![Evento::RecintoCelda { recinto: 1, levantadas: 1, siguiente_en: Some(675_000) }], "15 min × 0,75 = 11,25 min exactos");
+        assert_eq!(ev, vec![Evento::RecintoCelda { recinto: 1, levantadas: 1, siguiente_en: Some(630_000) }], "15 min × 0,7 = 10,5 min exactos");
     }
 
     #[test]
-    fn la_via_rapida_tambien_acorta_la_muralla_y_se_multiplica_con_la_postura_defensiva() {
+    fn la_muralla_cuesta_un_30_menos_con_compacta_y_un_30_mas_con_caminera() {
+        let r = reglas();
+        let pagado = |id: Option<&str>| {
+            let mut a = plaza(&r, 2);
+            if let Some(id) = id {
+                a.decisiones.insert(1, id.into());
+            }
+            a.comprometer_recinto(0, 1, anillo(3, &[], 0), vec![], 0, &mut vec![]);
+            let antes = a.almacen.cantidad(Recurso::Madera);
+            pasada(&r, &mut a, 0, &[0; N]);
+            antes - a.almacen.cantidad(Recurso::Madera)
+        };
+        let base = pagado(None);
+        assert!(base > 0);
+        assert_eq!((pagado(Some("compacta")), pagado(Some("caminera"))), (por(base, 700_000), por(base, 1_300_000)));
+    }
+
+    #[test]
+    fn la_via_rapida_tambien_acorta_la_muralla_y_se_multiplica_con_compacta() {
         let r = reglas();
         let mut a = plaza(&r, 2);
-        let activa = |id: &str, cargo| Activa { id: id.into(), cargo, expira_en: i64::MAX };
-        a.politicas = Politicas::desde_activas(vec![activa("via_rapida", crate::politicas::Cargo::MaestroObras)]);
-        let rapida = a.politicas.factor(&r.politicas, "factorTiempoConstruccion");
+        a.via_rapida = true;
+        let rapida = a.factor_de_obra(&r);
         a.comprometer_recinto(0, 1, anillo(3, &[], 0), vec![], 0, &mut vec![]);
         let ev = pasada(&r, &mut a, 0, &[0; N]);
         assert_eq!(ev, vec![Evento::RecintoCelda { recinto: 1, levantadas: 1, siguiente_en: Some(por(15 * MIN, rapida).max(1)) }], "solo la Vía Rápida");
         let mut b = plaza(&r, 2);
-        b.politicas = Politicas::desde_activas(vec![activa("via_rapida", crate::politicas::Cargo::MaestroObras), activa("postura_defensiva", crate::politicas::Cargo::MaestroObras)]);
+        b.via_rapida = true;
+        b.decisiones.insert(1, "compacta".into());
         b.comprometer_recinto(0, 1, anillo(3, &[], 0), vec![], 0, &mut vec![]);
         let ev = pasada(&r, &mut b, 0, &[0; N]);
-        assert_eq!(ev, vec![Evento::RecintoCelda { recinto: 1, levantadas: 1, siguiente_en: Some(por(15 * MIN, por(750_000, rapida)).max(1)) }], "las dos, multiplicadas");
+        assert_eq!(ev, vec![Evento::RecintoCelda { recinto: 1, levantadas: 1, siguiente_en: Some(por(15 * MIN, por(700_000, rapida)).max(1)) }], "las dos, multiplicadas");
     }
 
     #[test]
@@ -862,5 +888,43 @@ mod pruebas {
         assert_eq!(a[0].muros.len(), 5, "muro y torre ocupan suelo");
         assert_eq!((a[0].completo, a[1].completo), (true, false));
         assert_eq!(a[1].muros.len(), 5, "las celdas sin levantar también ocupan suelo");
+    }
+
+    #[test]
+    fn la_muralla_arrasada_se_vuelve_a_levantar_a_mitad_de_coste_y_de_tiempo_aunque_fuera_por_piezas() {
+        let r = reglas();
+        let mut a = plaza(&r, 5);
+        a.recintos = vec![recinto(1, 1, anillo(4, &[], 0), 3, true), recinto(2, 1, anillo(4, &[], 0), 1, false)];
+        arrasar(&mut a.recintos);
+        assert!(a.recintos.iter().all(|x| x.levantadas() == 0 && x.arrasado));
+        let entera = r.muralla.coste_de_celda(ClaseCelda::Muro, 1);
+        let antes: Vec<_> = entera.iter().map(|&(rc, _)| a.almacen.cantidad(rc)).collect();
+        pasada(&r, &mut a, 0, &[0; N]);
+        for (&(rc, n), antes) in entera.iter().zip(antes) {
+            assert_eq!(antes - a.almacen.cantidad(rc), 2 * ((n + 1) / 2), "una celda a la mitad en cada recinto");
+        }
+        let siguiente = a.recintos[0].siguiente_celda_en.unwrap();
+        assert_eq!(siguiente, a.tiempo_de_celdas(&r, 1, 1) / 2);
+        for k in 1..4 {
+            pasada(&r, &mut a, k * siguiente, &[0; N]);
+        }
+        assert!(a.recintos.iter().all(|x| x.completo() && !x.arrasado));
+    }
+
+    #[test]
+    fn arrasada_no_se_le_cobra_mantenimiento_durante_el_plazo() {
+        let r = reglas();
+        let mut a = Asentamiento::fundar(&r, 0, &[], 0);
+        for rc in crate::recurso::TODOS {
+            a.almacen.poner(rc, 0);
+        }
+        let t = r.mantenimiento.gracia_minutos * base::MS_POR_MINUTO;
+        let lleno = a.medidor.valor;
+        a.sin_cobro_hasta = t + 1;
+        let (mut f, mut s) = (SinMundo, SitiosLibres);
+        a.avanzar_minuto(t, &mut exterior(&r, &mut f, &mut s));
+        assert_eq!(a.medidor.valor, lleno);
+        a.avanzar_minuto(t + base::MS_POR_MINUTO, &mut exterior(&r, &mut f, &mut s));
+        assert!(a.medidor.valor < lleno);
     }
 }

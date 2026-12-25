@@ -5,11 +5,12 @@ use crate::codec_comercio::{animal_a_u8, animal_de_u8, mas_escribir, mas_leer, m
 use crate::codec_batallas::{asignacion_escribir, asignacion_leer, resultado_escribir, resultado_leer, salida_escribir, salida_leer, tokens_escribir, tokens_leer};
 use crate::codec_columna::{politica_a_u8, politica_de_u8};
 use crate::codec_contratos;
+use crate::codec_encargos::{escribir_dueno_de_encargo, escribir_objetivo_de_encargo, escribir_paga, leer_dueno_de_encargo, leer_objetivo_de_encargo, leer_paga};
 use crate::codec_politica::{sigilo_escribir, sigilo_leer};
 use crate::codec_militar::{controlador_a_u8, controlador_de_u8, hueco_a_u8, hueco_de_u8, objetivo_escribir, objetivo_leer, relacion_a_u8, relacion_de_u8, residencia_escribir, residencia_leer, tropa_a_u8, tropa_de_u8, ubicacion_escribir, ubicacion_leer};
 use crate::memoria::{tipo_informe_region_leer, tipo_rumor_leer};
 
-fn objetivo_de_ataque_escribir(w: &mut Escritor, o: &ObjetivoAtaque) {
+pub(crate) fn objetivo_de_ataque_escribir(w: &mut Escritor, o: &ObjetivoAtaque) {
     let (tag, id) = match *o {
         ObjetivoAtaque::Ejercito(x) => (0, x),
         ObjetivoAtaque::Caravana(x) => (1, x),
@@ -23,7 +24,7 @@ fn objetivo_de_ataque_escribir(w: &mut Escritor, o: &ObjetivoAtaque) {
     w.u64(id);
 }
 
-fn objetivo_de_ataque_leer(r: &mut Lector) -> Result<ObjetivoAtaque, ErrorFormato> {
+pub(crate) fn objetivo_de_ataque_leer(r: &mut Lector) -> Result<ObjetivoAtaque, ErrorFormato> {
     let (tag, id) = (r.u8()?, r.u64()?);
     Ok(match tag {
         0 => ObjetivoAtaque::Ejercito(id),
@@ -264,34 +265,27 @@ impl Peticion {
                 w.u8(19);
                 w.u64(*asentamiento);
             }
-            Comando::ActivarPolitica { asentamiento, politica, cargo } => {
-                w.u8(20);
+            Comando::ElegirDecision { asentamiento, decision } => {
+                w.u8(EXTENDIDO);
+                w.u8(195);
                 w.u64(*asentamiento);
-                w.texto(politica);
-                w.u8(cargo_a_u8(*cargo));
+                w.texto(decision);
             }
-            Comando::ProponerTrueque { a, b, lineas_a, lineas_b } => {
-                w.u8(21);
-                w.u64(*a);
-                w.u64(*b);
-                lineas(&mut w, lineas_a);
-                lineas(&mut w, lineas_b);
+            Comando::FijarViaRapida { asentamiento, activa } => {
+                w.u8(EXTENDIDO);
+                w.u8(196);
+                w.u64(*asentamiento);
+                w.bool(*activa);
             }
-            Comando::AceptarTrueque { acuerdo } => {
-                w.u8(22);
-                w.u64(*acuerdo);
-            }
-            Comando::RechazarTrueque { acuerdo } => {
-                w.u8(23);
-                w.u64(*acuerdo);
-            }
-            Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio } => {
+            Comando::ColocarOrdenMercado { asentamiento, venta, recurso, cantidad, precio, a_cambio, duracion } => {
                 w.u8(24);
                 w.u64(*asentamiento);
                 w.bool(*venta);
                 w.u8(recurso_a_u8(*recurso));
                 w.i64(*cantidad);
                 w.opt_i64(*precio);
+                w.bool(*a_cambio);
+                w.opt_i64(*duracion);
             }
             Comando::CancelarOrdenMercado { orden } => {
                 w.u8(25);
@@ -352,26 +346,24 @@ impl Peticion {
                 w.u8(61);
                 w.u64(*caravana);
             }
+            Comando::ComerciarACambio { ejercito, venta, compra, cantidad } => {
+                w.u8(EXTENDIDO);
+                w.u8(130);
+                w.u64(*ejercito);
+                w.u64(*venta);
+                w.u64(*compra);
+                w.i64(*cantidad);
+            }
             Comando::TerminarCaravana { caravana } => {
                 w.u8(EXTENDIDO);
                 w.u8(62);
                 w.u64(*caravana);
-            }
-            Comando::RetirarTrueque { acuerdo } => {
-                w.u8(EXTENDIDO);
-                w.u8(63);
-                w.u64(*acuerdo);
             }
             Comando::RecuperarEstructura { heroe, objetivo } => {
                 w.u8(EXTENDIDO);
                 w.u8(64);
                 w.u64(*heroe);
                 objetivo_de_ataque_escribir(&mut w, objetivo);
-            }
-            Comando::ReservarCaravana { caravana, reservada } => {
-                w.u8(31);
-                w.u64(*caravana);
-                w.bool(*reservada);
             }
             Comando::PrepararCaravana { caravana, destino, carga, salir_en, escolta } => {
                 w.u8(if escolta.is_some() { 179 } else { 32 });
@@ -398,12 +390,6 @@ impl Peticion {
             Comando::EnviarCaravanaAlOrigen { caravana } => {
                 w.u8(35);
                 w.u64(*caravana);
-            }
-            Comando::EntregarDeCaravana { ejercito, caravana, acuerdo } => {
-                w.u8(36);
-                w.u64(*ejercito);
-                w.u64(*caravana);
-                w.u64(*acuerdo);
             }
             Comando::DarRecursos { asentamiento, recurso, cantidad } => {
                 w.u8(37);
@@ -1076,7 +1062,7 @@ impl Peticion {
                 w.u64(*cerco);
                 w.u8(match fin {
                     FinDeAsalto::Quedarsela => 0,
-                    FinDeAsalto::Saquearla => 1,
+                    FinDeAsalto::Arrasarla => 1,
                     FinDeAsalto::Vasalla => 2,
                 });
                 w.bool(tributo.is_some());
@@ -1187,24 +1173,47 @@ impl Peticion {
                 crate::misiones::escribir_dueno(&mut w, *dueno);
                 w.texto(mision);
             }
-            Comando::AceptarMision { heroe, dueno, mision } => {
-                w.u8(185);
+            Comando::ColgarEncargo { heroe, dueno, objetivo, cantidad, puestos, plazo, paga, texto } => {
+                w.u8(EXTENDIDO);
+                w.u8(201);
                 w.u64(*heroe);
-                crate::misiones::escribir_dueno(&mut w, *dueno);
-                w.texto(mision);
+                escribir_dueno_de_encargo(&mut w, *dueno);
+                escribir_objetivo_de_encargo(&mut w, objetivo);
+                w.i64(*cantidad);
+                w.u32(*puestos);
+                w.i64(*plazo);
+                escribir_paga(&mut w, *paga);
+                w.texto(texto);
             }
-            Comando::ElegirTablon { heroe, dueno, diarias, semanales } => {
-                w.u8(186);
+            Comando::AceptarEncargo { heroe, encargo } | Comando::DejarEncargo { heroe, encargo } | Comando::RetirarEncargo { heroe, encargo } | Comando::CobrarEncargo { heroe, encargo } => {
+                w.u8(EXTENDIDO);
+                w.u8(match self.comando {
+                    Comando::AceptarEncargo { .. } => 202,
+                    Comando::DejarEncargo { .. } => 203,
+                    Comando::RetirarEncargo { .. } => 204,
+                    _ => 205,
+                });
                 w.u64(*heroe);
-                crate::misiones::escribir_dueno(&mut w, *dueno);
-                for l in [diarias, semanales] {
-                    w.u64(l.len() as u64);
-                    l.iter().for_each(|x| w.texto(x));
-                }
+                w.u64(*encargo);
             }
-            Comando::FijarCatalogoMisiones { catalogo } => {
-                w.u8(187);
-                w.texto(catalogo);
+            Comando::PremiarEncargo { heroe, encargo, premio } => {
+                w.u8(EXTENDIDO);
+                w.u8(206);
+                w.u64(*heroe);
+                w.u64(*encargo);
+                escribir_paga(&mut w, *premio);
+            }
+            Comando::ElegirRama { heroe, rama } => {
+                w.u8(EXTENDIDO);
+                w.u8(207);
+                w.u64(*heroe);
+                w.u8(*rama as u8);
+            }
+            Comando::SaltarCapitulo { heroe, capitulo } => {
+                w.u8(EXTENDIDO);
+                w.u8(208);
+                w.u64(*heroe);
+                w.u8(*capitulo);
             }
             Comando::GuarnecerPueblo { heroe, pueblo, escuadras } | Comando::RetirarDePueblo { heroe, pueblo, escuadras } => {
                 w.u8(if matches!(self.comando, Comando::GuarnecerPueblo { .. }) { 188 } else { 189 });
@@ -1291,6 +1300,34 @@ impl Peticion {
                 w.u64(*heroe);
                 w.u64(*solicitante);
                 w.bool(*si);
+            }
+            Comando::AscenderRecluta { heroe, faccion, recluta } => {
+                w.u8(EXTENDIDO);
+                w.u8(190);
+                w.u64(*heroe);
+                w.u32(*faccion);
+                w.u64(*recluta);
+            }
+            Comando::ExpulsarDeFaccion { heroe, faccion, expulsado } => {
+                w.u8(EXTENDIDO);
+                w.u8(191);
+                w.u64(*heroe);
+                w.u32(*faccion);
+                w.u64(*expulsado);
+            }
+            Comando::FijarPuertaDeFaccion { heroe, faccion, puerta } => {
+                w.u8(EXTENDIDO);
+                w.u8(192);
+                w.u64(*heroe);
+                w.u32(*faccion);
+                w.u8(crate::codec_politica::admision_a_u8(*puerta));
+            }
+            Comando::FijarBuscaDeFaccion { heroe, faccion, texto } => {
+                w.u8(EXTENDIDO);
+                w.u8(193);
+                w.u64(*heroe);
+                w.u32(*faccion);
+                w.texto(texto);
             }
             Comando::SalirDelGrupo { heroe } => {
                 w.u8(EXTENDIDO);
@@ -1852,23 +1889,17 @@ impl Peticion {
             17 => Comando::AlternarReceta { asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, pausada: r.bool()? },
             18 => Comando::CalibrarReserva { asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, valor: r.i64()? },
             19 => Comando::SolicitarAscenso { asentamiento: r.u64()? },
-            20 => Comando::ActivarPolitica { asentamiento: r.u64()?, politica: r.texto()?, cargo: cargo_de_u8(r.u8()?)? },
-            21 => Comando::ProponerTrueque { a: r.u64()?, b: r.u64()?, lineas_a: leer_lineas(&mut r)?, lineas_b: leer_lineas(&mut r)? },
-            22 => Comando::AceptarTrueque { acuerdo: r.u64()? },
-            23 => Comando::RechazarTrueque { acuerdo: r.u64()? },
-            24 => Comando::ColocarOrdenMercado { asentamiento: r.u64()?, venta: r.bool()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, precio: r.opt_i64()? },
+            24 => Comando::ColocarOrdenMercado { asentamiento: r.u64()?, venta: r.bool()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, precio: r.opt_i64()?, a_cambio: r.bool()?, duracion: r.opt_i64()? },
             25 => Comando::CancelarOrdenMercado { orden: r.u64()? },
             26 => Comando::ComerciarEnPlaza { ejercito: r.u64()?, orden: r.u64()?, cantidad: r.i64()? },
             27 => Comando::CrearCaravana { asentamiento: r.u64()? },
             28 => Comando::AnadirCarro { caravana: r.u64()?, tipo: tipo_carro_de_u8(r.u8()?)? },
             29 => Comando::AnadirAnimal { caravana: r.u64()?, carro: r.u32()?, animal: animal_de_u8(r.u8()?)? },
             30 => Comando::MoverCarro { de: r.u64()?, a: r.u64()?, carro: r.u32()? },
-            31 => Comando::ReservarCaravana { caravana: r.u64()?, reservada: r.bool()? },
             32 => Comando::PrepararCaravana { caravana: r.u64()?, destino: r.u64()?, carga: leer_lineas(&mut r)?, salir_en: r.opt_i64()?, escolta: None },
             33 => Comando::CancelarCaravana { caravana: r.u64()? },
             34 => Comando::MoverCargaAparcada { caravana: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()?, cargar: r.bool()? },
             35 => Comando::EnviarCaravanaAlOrigen { caravana: r.u64()? },
-            36 => Comando::EntregarDeCaravana { ejercito: r.u64()?, caravana: r.u64()?, acuerdo: r.u64()? },
             37 => Comando::DarRecursos { asentamiento: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             38 => Comando::DarSuministro { ejercito: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
             39 => Comando::AdjuntarCaravana { caravana: r.u64()?, ejercito: r.u64()? },
@@ -2057,14 +2088,6 @@ impl Peticion {
             182 => Comando::ReclamarRecompensa { heroe: r.u64()?, dueno: crate::misiones::leer_dueno(&mut r)?, mision: r.texto()? },
             183 => Comando::MarcarAldea { asentamiento: r.u64()?, punto: r.punto()?, cultivo: *Cultivo::TODOS.get(usize::from(r.u8()?)).ok_or(ErrorFormato("cultivo de aldea desconocido"))? },
             184 => Comando::MejorarAldea { pueblo: r.u64()? },
-            185 => Comando::AceptarMision { heroe: r.u64()?, dueno: crate::misiones::leer_dueno(&mut r)?, mision: r.texto()? },
-            186 => {
-                let (heroe, dueno) = (r.u64()?, crate::misiones::leer_dueno(&mut r)?);
-                let diarias = (0..r.cuenta()?).map(|_| r.texto()).collect::<Result<_, _>>()?;
-                let semanales = (0..r.cuenta()?).map(|_| r.texto()).collect::<Result<_, _>>()?;
-                Comando::ElegirTablon { heroe, dueno, diarias, semanales }
-            }
-            187 => Comando::FijarCatalogoMisiones { catalogo: r.texto()? },
             188 => Comando::GuarnecerPueblo { heroe: r.u64()?, pueblo: r.u64()?, escuadras: r.lista_u64()? },
             189 => Comando::RetirarDePueblo { heroe: r.u64()?, pueblo: r.u64()?, escuadras: r.lista_u64()? },
             190 => Comando::CargarDePueblo { heroe: r.u64()?, pueblo: r.u64()?, recurso: recurso_de_u8(r.u8()?)?, cantidad: r.i64()? },
@@ -2144,6 +2167,14 @@ impl Peticion {
                 10 => Comando::ProponerAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
                 11 => Comando::RomperAcuerdoComercial { heroe: r.u64()?, a: r.u32()?, b: r.u32()? },
                 20 => Comando::VolverABase { heroe: r.u64()? },
+                201 => Comando::ColgarEncargo { heroe: r.u64()?, dueno: leer_dueno_de_encargo(&mut r)?, objetivo: leer_objetivo_de_encargo(&mut r)?, cantidad: r.i64()?, puestos: r.u32()?, plazo: r.i64()?, paga: leer_paga(&mut r)?, texto: r.texto()? },
+                202 => Comando::AceptarEncargo { heroe: r.u64()?, encargo: r.u64()? },
+                203 => Comando::DejarEncargo { heroe: r.u64()?, encargo: r.u64()? },
+                204 => Comando::RetirarEncargo { heroe: r.u64()?, encargo: r.u64()? },
+                205 => Comando::CobrarEncargo { heroe: r.u64()?, encargo: r.u64()? },
+                206 => Comando::PremiarEncargo { heroe: r.u64()?, encargo: r.u64()?, premio: leer_paga(&mut r)? },
+                207 => Comando::ElegirRama { heroe: r.u64()?, rama: match r.u8()? { 0 => crate::misiones::Rama::Unirse, 1 => crate::misiones::Rama::Fundar, _ => return Err(ErrorFormato("rama de tutorial desconocida")) } },
+                208 => Comando::SaltarCapitulo { heroe: r.u64()?, capitulo: r.u8()? },
                 40 => Comando::FijarMisionesUnicas { catalogo: r.texto()? },
                 56 => Comando::LlamarCaravanaACasa { heroe: r.u64()?, caravana: r.u64()? },
                 57 => Comando::ResponderLlamadaDeCaravana { heroe: r.u64()?, caravana: r.u64()?, entregar: r.bool()? },
@@ -2152,7 +2183,6 @@ impl Peticion {
                 60 => Comando::TerminarOrdenMercenario { heroe: r.u64()?, mercenarios: r.lista_u64()? },
                 61 => Comando::LlevarCaravanaAlTaller { caravana: r.u64()? },
                 62 => Comando::TerminarCaravana { caravana: r.u64()? },
-                63 => Comando::RetirarTrueque { acuerdo: r.u64()? },
                 64 => Comando::RecuperarEstructura { heroe: r.u64()?, objetivo: objetivo_de_ataque_leer(&mut r)? },
                 73 => Comando::PedirAmistad { heroe: r.u64()?, nombre: r.texto()? },
                 74 => Comando::ResponderAmistad { heroe: r.u64()?, de: r.u64()?, si: r.bool()? },
@@ -2186,7 +2216,7 @@ impl Peticion {
                     cerco: r.u64()?,
                     fin: match r.u8()? {
                         0 => FinDeAsalto::Quedarsela,
-                        1 => FinDeAsalto::Saquearla,
+                        1 => FinDeAsalto::Arrasarla,
                         2 => FinDeAsalto::Vasalla,
                         _ => return Err(ErrorFormato("fin de asalto desconocido")),
                     },
@@ -2196,6 +2226,13 @@ impl Peticion {
                 101 => Comando::AbrirAsalto { heroe: r.u64()?, asentamiento: r.u64()? },
                 102 => Comando::AjustarHora { desfase: r.i64()? },
                 103 => Comando::AmpliarAlmacenDeCerco { heroe: r.u64()?, cerco: r.u64()? },
+                130 => Comando::ComerciarACambio { ejercito: r.u64()?, venta: r.u64()?, compra: r.u64()?, cantidad: r.i64()? },
+                190 => Comando::AscenderRecluta { heroe: r.u64()?, faccion: r.u32()?, recluta: r.u64()? },
+                191 => Comando::ExpulsarDeFaccion { heroe: r.u64()?, faccion: r.u32()?, expulsado: r.u64()? },
+                192 => Comando::FijarPuertaDeFaccion { heroe: r.u64()?, faccion: r.u32()?, puerta: crate::codec_politica::admision_de_u8(r.u8()?)? },
+                193 => Comando::FijarBuscaDeFaccion { heroe: r.u64()?, faccion: r.u32()?, texto: r.texto()? },
+                195 => Comando::ElegirDecision { asentamiento: r.u64()?, decision: r.texto()? },
+                196 => Comando::FijarViaRapida { asentamiento: r.u64()?, activa: r.bool()? },
                 _ => return Err(ErrorFormato("comando extendido desconocido")),
             },
             _ => return Err(ErrorFormato("comando desconocido")),

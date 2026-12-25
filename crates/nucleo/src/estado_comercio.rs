@@ -7,20 +7,15 @@ use comercio::mercenarios::{MercadoMercenario, StockCampamento};
 use comercio::orden_mercado::LibroOrdenes;
 use comercio::red_caminos::RedCaminos;
 use comercio::reputacion::Reputacion;
-use comercio::trueque::AcuerdoTrueque;
-use comercio::{AcuerdoId, CaravanaId, OrdenId};
+use comercio::{CaravanaId, OrdenId};
 use std::collections::BTreeMap;
 
 pub(crate) const ETIQUETA: u64 = 1 << 56;
-const ETIQUETA_TRUEQUE: u64 = ETIQUETA;
 const ETIQUETA_ORDEN: u64 = 2 * ETIQUETA;
 const ETIQUETA_CARAVANA: u64 = 3 * ETIQUETA;
 const ETIQUETA_REPUTACION: u64 = 4 * ETIQUETA;
 const ETIQUETA_MERCENARIOS: u64 = 5 * ETIQUETA;
 
-pub fn entidad_trueque(id: AcuerdoId) -> u64 {
-    ETIQUETA_TRUEQUE | id
-}
 pub fn entidad_orden(id: OrdenId) -> u64 {
     ETIQUETA_ORDEN | id
 }
@@ -99,13 +94,12 @@ pub const VIDA_PERDIDA: Instante = 24 * 60 * base::MS_POR_MINUTO;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct EstadoComercio {
-    pub acuerdos: Vec<AcuerdoTrueque>,
     pub libro: LibroOrdenes,
     pub flota: Vec<Caravana>,
     pub reputacion: BTreeMap<u32, Reputacion>,
     pub ultima_caravana: BTreeMap<u64, Instante>,
     pub red: RedCaminos,
-    pub reparto: BTreeMap<u64, Instante>,
+    pub primer_trato: BTreeMap<(u32, u32), i64>,
     pub mercenarios: EstadoMercenarios,
     pub rutas_acarreo: BTreeMap<u64, RutaAcarreo>,
     pub carros_libres: BTreeMap<u64, Vec<Carro>>,
@@ -113,7 +107,6 @@ pub struct EstadoComercio {
     pub perdidas: BTreeMap<u64, Vec<CaravanaPerdida>>,
     pub flujo: BTreeMap<(u32, u32, Recurso), Cuenta>,
     pub importado: BTreeMap<(u64, Recurso), Cuenta>,
-    pub siguiente_acuerdo: AcuerdoId,
     pub siguiente_orden: OrdenId,
     pub siguiente_caravana: CaravanaId,
 }
@@ -121,13 +114,12 @@ pub struct EstadoComercio {
 impl Default for EstadoComercio {
     fn default() -> Self {
         Self {
-            acuerdos: Vec::new(),
             libro: LibroOrdenes::default(),
             flota: Vec::new(),
             reputacion: BTreeMap::new(),
             ultima_caravana: BTreeMap::new(),
             red: RedCaminos::default(),
-            reparto: BTreeMap::new(),
+            primer_trato: BTreeMap::new(),
             mercenarios: EstadoMercenarios::default(),
             rutas_acarreo: BTreeMap::new(),
             carros_libres: BTreeMap::new(),
@@ -135,7 +127,6 @@ impl Default for EstadoComercio {
             perdidas: BTreeMap::new(),
             flujo: BTreeMap::new(),
             importado: BTreeMap::new(),
-            siguiente_acuerdo: 1,
             siguiente_orden: 1,
             siguiente_caravana: 1,
         }
@@ -143,14 +134,6 @@ impl Default for EstadoComercio {
 }
 
 impl EstadoComercio {
-    pub fn acuerdo(&self, id: AcuerdoId) -> Option<&AcuerdoTrueque> {
-        self.acuerdos.binary_search_by_key(&id, |a| a.id).ok().map(|i| &self.acuerdos[i])
-    }
-
-    pub(crate) fn posicion_acuerdo(&self, id: AcuerdoId) -> Option<usize> {
-        self.acuerdos.binary_search_by_key(&id, |a| a.id).ok()
-    }
-
     pub fn caravana(&self, id: CaravanaId) -> Option<&Caravana> {
         self.posicion_caravana(id).map(|i| &self.flota[i])
     }

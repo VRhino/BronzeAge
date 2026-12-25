@@ -39,7 +39,6 @@ pub const PRIO_LLEGADA: u8 = 8;
 pub const PRIO_REPUTACION: u8 = 9;
 pub const PRIO_FIN_DE_OBRAS: u8 = 1;
 pub const PRIO_ASENTAMIENTO: u8 = 2;
-pub const PRIO_CADUCA_POLITICA: u8 = 3;
 
 pub const PRIO_TITULOS: u8 = 10;
 
@@ -57,10 +56,20 @@ pub fn entidad_precios() -> u64 {
     22 * crate::estado_comercio::ETIQUETA
 }
 
-pub const PRIO_TABLON: u8 = 10;
+pub const DIA: Instante = 24 * 60 * 60 * 1_000;
 
-pub fn entidad_tablon() -> u64 {
-    23 * crate::estado_comercio::ETIQUETA
+pub const PRIO_ENCARGO: u8 = 10;
+
+pub fn entidad_encargo(id: u64) -> u64 {
+    (44 * crate::estado_comercio::ETIQUETA) | id
+}
+
+pub fn entidad_encargo_automatico(plaza: u64) -> u64 {
+    (45 * crate::estado_comercio::ETIQUETA) | plaza
+}
+
+pub fn entidad_participacion() -> u64 {
+    46 * crate::estado_comercio::ETIQUETA
 }
 
 pub const PRIO_ERA: u8 = 10;
@@ -95,7 +104,7 @@ pub fn entidad_contrato(mercenario: u64) -> u64 {
 
 macro_rules! formato {
     () => {
-        "BAN97"
+        "BAN98"
     };
 }
 
@@ -137,7 +146,7 @@ pub struct ReglasEconomia {
     pub misiones: Arc<crate::misiones::Reglas>,
     pub participacion: Arc<crate::participacion::Reglas>,
     pub grupos: Arc<crate::grupos::Reglas>,
-    pub recurrentes: Arc<crate::recurrentes::Catalogo>,
+    pub encargos: Arc<crate::estado_encargos::Reglas>,
     pub contratos: Arc<mercenarios::Datos>,
     pub social: Arc<crate::social::Reglas>,
     huella: String,
@@ -153,7 +162,6 @@ impl ReglasEconomia {
             + &politica::datos::texto_de_parametros()
             + &asentamiento::datos::texto_de_parametros_de(crate::misiones::DOC_MISIONES)
             + &asentamiento::datos::texto_de_parametros_de(crate::participacion::DOC_PARTICIPACION)
-            + &asentamiento::datos::texto_de_parametros_de(crate::recurrentes::DOC_RECURRENTES)
             + &mercenarios::datos::texto_de_parametros()
             + &asentamiento::datos::texto_de_parametros_de(crate::grupos::DOC_GRUPOS)
             + &asentamiento::datos::texto_de_parametros_de(crate::social::DOC_SOCIAL);
@@ -162,10 +170,7 @@ impl ReglasEconomia {
         let urbanismo = Arc::new(Urbanismo::cargar(&datos));
         let militar = militar::Reglas::cargar();
         let misiones = crate::misiones::Reglas::cargar(&militar);
-        let unicas: Vec<&str> = misiones.misiones.iter().map(|m| m.id.as_str()).collect();
-        let recurrentes = crate::recurrentes::Catalogo::desde(&crate::recurrentes::Catalogo::cargar(&militar).a_json(), &unicas, &militar)
-            .unwrap_or_else(|e| panic!("bloque MISIONES_RECURRENTES: {e}"));
-        Self { datos: Arc::new(datos), urbanismo, comercio: Arc::new(comercio::Reglas::cargar()), militar: Arc::new(militar), combate: Arc::new(combate::Reglas::cargar()), politica: Arc::new(politica::Reglas::cargar()), tecnologia: Arc::new(tecnologia::Reglas::cargar()), misiones: Arc::new(misiones), participacion: Arc::new(crate::participacion::Reglas::cargar()), grupos: Arc::new(crate::grupos::Reglas::cargar()), recurrentes: Arc::new(recurrentes), contratos: Arc::new(mercenarios::Datos::cargar()), social: Arc::new(crate::social::Reglas::cargar()), huella }
+        Self { datos: Arc::new(datos), urbanismo, comercio: Arc::new(comercio::Reglas::cargar()), militar: Arc::new(militar), combate: Arc::new(combate::Reglas::cargar()), politica: Arc::new(politica::Reglas::cargar()), tecnologia: Arc::new(tecnologia::Reglas::cargar()), misiones: Arc::new(misiones), participacion: Arc::new(crate::participacion::Reglas::cargar()), grupos: Arc::new(crate::grupos::Reglas::cargar()), encargos: Arc::new(crate::estado_encargos::Reglas::cargar()), contratos: Arc::new(mercenarios::Datos::cargar()), social: Arc::new(crate::social::Reglas::cargar()), huella }
     }
     pub fn huella(&self) -> &str {
         &self.huella
@@ -194,6 +199,16 @@ pub struct ReglasTerritorio {
     pub separacion_plazas: Mil,
     pub exclusion_campamento: Mil,
     pub distancia_nodo: Mil,
+    pub exponente_coste: u32,
+    pub friccion_bosque_centesimas: u32,
+    pub friccion_rio_centesimas: u32,
+    pub nucleo_ciudad: Mil,
+    pub sitio: Mil,
+    pub empuje_pueblo: Mil,
+    pub empuje_aldea: Mil,
+    pub empuje_avanzada: [Mil; 3],
+    pub bolsa_maxima: u32,
+    pub separacion_ajena: Mil,
 }
 
 impl Default for ReglasTerritorio {
@@ -210,6 +225,9 @@ impl Default for ReglasTerritorio {
             .collect();
         techos.sort();
         assert!(techos.iter().enumerate().all(|(i, &(n, _))| n == i as u32 + 1), "radioMaximoPorNivel va del nivel 1 en adelante, sin huecos");
+        let entero = |v: &serde_json::Value, k: &str| u32::try_from(v[k].as_u64().unwrap_or_else(|| panic!("falta el entero «{k}»"))).expect("cabe en u32");
+        let centesimas = |k: &str| u32::try_from(u(&zona["terreno"], k) / 10).expect("cabe en u32");
+        let empuje = |k: &str| u(&zona["empuje"], k);
         Self {
             radio_inicial: u(&zona, "radioInicial"),
             techos: techos.into_iter().map(|(_, r)| r).collect(),
@@ -217,6 +235,16 @@ impl Default for ReglasTerritorio {
             separacion_plazas: u(&fundacion, "separacionPlazas"),
             exclusion_campamento: u(&mercenarios, "radioExclusionFundar"),
             distancia_nodo: u(&fundacion, "distanciaMinimaANodo"),
+            exponente_coste: entero(&zona["terreno"], "exponenteCoste"),
+            friccion_bosque_centesimas: centesimas("bosque"),
+            friccion_rio_centesimas: centesimas("rio"),
+            nucleo_ciudad: u(&zona, "nucleoCiudad"),
+            sitio: u(&zona, "sitio"),
+            empuje_pueblo: empuje("pueblo"),
+            empuje_aldea: empuje("aldea"),
+            empuje_avanzada: [empuje("atalaya"), empuje("fuerte"), empuje("ciudadela")],
+            bolsa_maxima: entero(&zona, "bolsaMaxima"),
+            separacion_ajena: u(&zona, "separacionAjena"),
         }
     }
 }
@@ -345,7 +373,6 @@ pub enum Carga {
     Umbral(Mil),
     Minuto,
     FinDeObras,
-    CaducaPolitica,
     Externa { generador: u16, tipo: u16, a: u64, b: u64 },
     Comercio { suceso: SucesoComercio, aplazos: u8 },
     Reputacion(CitaReputacion),
@@ -357,12 +384,19 @@ pub enum Carga {
     Fundacion(SucesoFundacion),
     Titulos,
     Precios,
-    Tablon,
+    Encargo,
+    EncargoAutomatico,
+    Participacion,
     Era,
     Tecnologia(SucesoTecnologia),
     Aeda,
     Residentes,
     Contrato(SucesoContrato),
+    Medalla,
+    Relevo,
+    Abandono,
+    Ruina,
+    Revision,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -430,6 +464,7 @@ pub enum SucesoCombate {
     ResistenciaToca,
     OcupacionToca,
     LiberacionToca,
+    FinDeSaqueo,
 }
 
 impl SucesoCombate {
@@ -448,6 +483,7 @@ impl SucesoCombate {
             SucesoCombate::ResistenciaToca => 10,
             SucesoCombate::OcupacionToca => 11,
             SucesoCombate::LiberacionToca => 12,
+            SucesoCombate::FinDeSaqueo => 13,
         });
     }
     pub(crate) fn leer(r: &mut Lector) -> Result<Self, ErrorFormato> {
@@ -465,6 +501,7 @@ impl SucesoCombate {
             10 => SucesoCombate::ResistenciaToca,
             11 => SucesoCombate::OcupacionToca,
             12 => SucesoCombate::LiberacionToca,
+            13 => SucesoCombate::FinDeSaqueo,
             _ => return Err(ErrorFormato("suceso de combate desconocido")),
         })
     }
@@ -542,11 +579,9 @@ impl CitaReputacion {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SucesoComercio {
     FinPreparacion,
-    CaducaTrueque,
     CaducaOrden,
     LlegadaCaravana,
     PeajeCaravana,
-    PulsoReparto,
     ReponeMercenarios,
     FinPasoEncargo,
     PulsoEncargo,
@@ -559,18 +594,16 @@ impl SucesoComercio {
         match self {
             SucesoComercio::LlegadaCaravana | SucesoComercio::PeajeCaravana | SucesoComercio::EntradaEnPlaza => 0,
             SucesoComercio::FinPreparacion | SucesoComercio::FinPasoEncargo | SucesoComercio::SalidaDeLaPlaza => 1,
-            SucesoComercio::CaducaTrueque | SucesoComercio::CaducaOrden => 2,
-            SucesoComercio::PulsoReparto | SucesoComercio::ReponeMercenarios | SucesoComercio::PulsoEncargo => 3,
+            SucesoComercio::CaducaOrden => 2,
+            SucesoComercio::ReponeMercenarios | SucesoComercio::PulsoEncargo => 3,
         }
     }
     pub(crate) fn a_u8(self) -> u8 {
         match self {
             SucesoComercio::FinPreparacion => 0,
-            SucesoComercio::CaducaTrueque => 1,
             SucesoComercio::CaducaOrden => 2,
             SucesoComercio::LlegadaCaravana => 3,
             SucesoComercio::PeajeCaravana => 4,
-            SucesoComercio::PulsoReparto => 5,
             SucesoComercio::ReponeMercenarios => 6,
             SucesoComercio::FinPasoEncargo => 7,
             SucesoComercio::PulsoEncargo => 8,
@@ -581,11 +614,9 @@ impl SucesoComercio {
     pub(crate) fn de_u8(i: u8) -> Option<Self> {
         match i {
             0 => Some(SucesoComercio::FinPreparacion),
-            1 => Some(SucesoComercio::CaducaTrueque),
             2 => Some(SucesoComercio::CaducaOrden),
             3 => Some(SucesoComercio::LlegadaCaravana),
             4 => Some(SucesoComercio::PeajeCaravana),
-            5 => Some(SucesoComercio::PulsoReparto),
             6 => Some(SucesoComercio::ReponeMercenarios),
             7 => Some(SucesoComercio::FinPasoEncargo),
             8 => Some(SucesoComercio::PulsoEncargo),
@@ -657,7 +688,6 @@ pub enum Clase {
     Heroe,
     Escuadra,
     Caravana,
-    Acuerdo,
     OrdenMercado,
     Pueblo,
     Avanzada,
@@ -675,7 +705,7 @@ pub enum Clase {
 }
 
 impl Clase {
-    pub const TODAS: [Clase; 22] = [
+    pub const TODAS: [Clase; 21] = [
         Clase::Ejercito,
         Clase::Asentamiento,
         Clase::Interior,
@@ -683,7 +713,6 @@ impl Clase {
         Clase::Heroe,
         Clase::Escuadra,
         Clase::Caravana,
-        Clase::Acuerdo,
         Clase::OrdenMercado,
         Clase::Pueblo,
         Clase::Avanzada,
@@ -702,7 +731,7 @@ impl Clase {
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct Tocados([Vec<u64>; 22]);
+pub struct Tocados([Vec<u64>; 21]);
 
 impl Tocados {
     pub fn marcar(&mut self, clase: Clase, id: u64) {
@@ -770,6 +799,7 @@ pub struct Estado {
     pub residentes_citas: BTreeMap<u64, Instante>,
     pub combate: EstadoCombate,
     pub cercos: EstadoCercos,
+    pub(crate) niveles_cantados: BTreeSet<i64>,
     pub desfase_local: i64,
     pub batallas: EstadoBatallas,
     pub memoria: Memoria,
@@ -781,11 +811,13 @@ pub struct Estado {
     pub precios_rearmar: bool,
     pub misiones: crate::misiones::EstadoMisiones,
     pub participacion: crate::participacion::EstadoParticipacion,
-    pub recurrentes: crate::recurrentes::EstadoRecurrentes,
+    pub actividad: crate::participacion::Actividad,
+    pub encargos: crate::estado_encargos::EstadoEncargos,
     pub contratos: mercenarios::EstadoContratos,
     pub social: crate::social::EstadoSocial,
     pub contactos_vision: BTreeSet<(u32, u32)>,
     pub grupos: crate::grupos::EstadoGrupos,
+    pub ausencia: crate::estado_ausencia::EstadoAusencia,
     pub generaciones: Generaciones,
     pub cola: Cola<Carga>,
     vistos: BTreeMap<String, VecDeque<Recordada>>,
@@ -796,7 +828,6 @@ impl Estado {
         let mut comercio = EstadoComercio::default();
         comercio.mercenarios.mercado = comercio::mercenarios::MercadoMercenario::nuevo(&reglas.economia.comercio.mercenarios, ahora);
         let tecnologia = tecnologia::EstadoTecnologia::nuevo(&reglas.economia.tecnologia, ahora);
-        let recurrentes = crate::recurrentes::EstadoRecurrentes::nuevo(reglas.economia.recurrentes.clone(), ahora);
         let misiones = crate::misiones::EstadoMisiones { catalogo: reglas.economia.misiones.clone(), ..Default::default() };
         Self {
             reglas,
@@ -825,6 +856,7 @@ impl Estado {
             residentes_citas: BTreeMap::new(),
             combate: EstadoCombate::default(),
             cercos: EstadoCercos::default(),
+            niveles_cantados: BTreeSet::new(),
             desfase_local: 0,
             batallas: EstadoBatallas::default(),
             memoria: Memoria::default(),
@@ -836,11 +868,13 @@ impl Estado {
             precios_rearmar: false,
             misiones,
             participacion: Default::default(),
-            recurrentes,
+            actividad: Default::default(),
+            encargos: Default::default(),
             contratos: Default::default(),
             social: Default::default(),
             contactos_vision: BTreeSet::new(),
             grupos: Default::default(),
+            ausencia: Default::default(),
             generaciones: Generaciones::nuevas(),
             cola: Cola::nueva(),
             vistos: BTreeMap::new(),
@@ -928,6 +962,8 @@ impl Estado {
         w.i64(t.separacion_plazas);
         w.i64(t.exclusion_campamento);
         w.i64(t.distancia_nodo);
+        [t.exponente_coste, t.friccion_bosque_centesimas, t.friccion_rio_centesimas, t.bolsa_maxima].into_iter().for_each(|x| w.u32(x));
+        [t.nucleo_ciudad, t.sitio, t.empuje_pueblo, t.empuje_aldea, t.separacion_ajena].into_iter().chain(t.empuje_avanzada).for_each(|x| w.i64(x));
         w.texto(r.economia.huella());
         w.u64(self.semilla);
         w.texto(&self.id_partida);
@@ -1001,6 +1037,8 @@ impl Estado {
         codec_militar::escribir(&mut w, &self.militar);
         codec_combate::escribir(&mut w, &self.combate);
         codec_cercos::escribir(&mut w, &self.cercos);
+        w.u64(self.niveles_cantados.len() as u64);
+        self.niveles_cantados.iter().for_each(|&n| w.i64(n));
         w.i64(self.desfase_local);
         codec_batallas::escribir(&mut w, &self.batallas);
         memoria::escribir(&mut w, &self.memoria);
@@ -1032,7 +1070,8 @@ impl Estado {
         }
         crate::misiones::escribir(&mut w, &self.misiones);
         crate::participacion::escribir(&mut w, &self.participacion);
-        crate::recurrentes::escribir(&mut w, &self.recurrentes);
+        crate::participacion::escribir_actividad(&mut w, &self.actividad);
+        crate::codec_encargos::escribir(&mut w, &self.encargos);
         crate::codec_contratos::escribir(&mut w, &self.contratos);
         w.u64(self.contactos_vision.len() as u64);
         for &(a, b) in &self.contactos_vision {
@@ -1040,6 +1079,7 @@ impl Estado {
             w.u32(b);
         }
         crate::grupos::escribir(&mut w, &self.grupos);
+        self.ausencia.escribir(&mut w);
         crate::social::escribir(&mut w, &self.social);
 
         let gens = self.generaciones.volcar();
@@ -1066,7 +1106,6 @@ impl Estado {
                 }
                 Carga::Minuto => w.u8(3),
                 Carga::FinDeObras => w.u8(11),
-                Carga::CaducaPolitica => w.u8(12),
                 Carga::Comercio { suceso, aplazos } => {
                     w.u8(4);
                     w.u8(suceso.a_u8());
@@ -1100,12 +1139,19 @@ impl Estado {
                 }),
                 Carga::Titulos => w.u8(15),
                 Carga::Precios => w.u8(23),
-                Carga::Tablon => w.u8(24),
+                Carga::Encargo => w.u8(24),
+                Carga::EncargoAutomatico => w.u8(44),
+                Carga::Participacion => w.u8(46),
                 Carga::Era => w.u8(16),
                 Carga::Tecnologia(SucesoTecnologia::Conocimiento) => w.u8(17),
                 Carga::Tecnologia(SucesoTecnologia::Campamento) => w.u8(18),
                 Carga::Aeda => w.u8(19),
                 Carga::Residentes => w.u8(22),
+                Carga::Medalla => w.u8(43),
+                Carga::Relevo => w.u8(50),
+                Carga::Abandono => w.u8(51),
+                Carga::Ruina => w.u8(52),
+                Carga::Revision => w.u8(53),
                 Carga::Contrato(c) => {
                     w.u8(25);
                     w.u8(match c {
@@ -1162,7 +1208,10 @@ impl Estado {
                     techos.push(r.i64()?);
                 }
                 let (crecimiento_por_edificio, separacion_plazas, exclusion_campamento, distancia_nodo) = (r.i64()?, r.i64()?, r.i64()?, r.i64()?);
-                ReglasTerritorio { radio_inicial, techos, crecimiento_por_edificio, separacion_plazas, exclusion_campamento, distancia_nodo }
+                let (exponente_coste, friccion_bosque_centesimas, friccion_rio_centesimas, bolsa_maxima) = (r.u32()?, r.u32()?, r.u32()?, r.u32()?);
+                let (nucleo_ciudad, sitio, empuje_pueblo, empuje_aldea, separacion_ajena) = (r.i64()?, r.i64()?, r.i64()?, r.i64()?, r.i64()?);
+                let empuje_avanzada = [r.i64()?, r.i64()?, r.i64()?];
+                ReglasTerritorio { radio_inicial, techos, crecimiento_por_edificio, separacion_plazas, exclusion_campamento, distancia_nodo, exponente_coste, friccion_bosque_centesimas, friccion_rio_centesimas, nucleo_ciudad, sitio, empuje_pueblo, empuje_aldea, empuje_avanzada, bolsa_maxima, separacion_ajena }
             },
             economia: {
                 let huella = r.texto()?;
@@ -1266,6 +1315,9 @@ impl Estado {
         s.militar = codec_militar::leer(&mut r)?;
         s.combate = codec_combate::leer(&mut r)?;
         s.cercos = codec_cercos::leer(&mut r)?;
+        for _ in 0..r.cuenta()? {
+            s.niveles_cantados.insert(r.i64()?);
+        }
         s.desfase_local = r.i64()?;
         s.batallas = codec_batallas::leer(&mut r)?;
         s.memoria = memoria::leer(&mut r)?;
@@ -1295,12 +1347,14 @@ impl Estado {
         }
         s.misiones = crate::misiones::leer(&mut r, &s.reglas.economia.militar)?;
         s.participacion = crate::participacion::leer(&mut r)?;
-        s.recurrentes = crate::recurrentes::leer(&mut r, &s.reglas.economia.militar)?;
+        s.actividad = crate::participacion::leer_actividad(&mut r)?;
+        s.encargos = crate::codec_encargos::leer(&mut r)?;
         s.contratos = crate::codec_contratos::leer(&mut r)?;
         for _ in 0..r.cuenta()? {
             s.contactos_vision.insert((r.u32()?, r.u32()?));
         }
         s.grupos = crate::grupos::leer(&mut r)?;
+        s.ausencia = crate::estado_ausencia::EstadoAusencia::leer(&mut r)?;
         s.social = crate::social::leer(&mut r)?;
 
         let mut gens = Vec::new();
@@ -1319,7 +1373,6 @@ impl Estado {
                 1 => Carga::Umbral(r.i64()?),
                 3 => Carga::Minuto,
                 11 => Carga::FinDeObras,
-                12 => Carga::CaducaPolitica,
                 4 => Carga::Comercio { suceso: SucesoComercio::de_u8(r.u8()?).ok_or(ErrorFormato("suceso de comercio desconocido"))?, aplazos: r.u8()? },
                 5 => Carga::Reputacion(CitaReputacion::de_u8(r.u8()?).ok_or(ErrorFormato("cita de reputación desconocida"))?),
                 6 => Carga::SalidaDelMundo,
@@ -1331,12 +1384,19 @@ impl Estado {
                 14 => Carga::Fundacion(SucesoFundacion::Llega),
                 15 => Carga::Titulos,
                 23 => Carga::Precios,
-                24 => Carga::Tablon,
+                24 => Carga::Encargo,
+                44 => Carga::EncargoAutomatico,
+                46 => Carga::Participacion,
                 16 => Carga::Era,
                 17 => Carga::Tecnologia(SucesoTecnologia::Conocimiento),
                 18 => Carga::Tecnologia(SucesoTecnologia::Campamento),
                 19 => Carga::Aeda,
                 22 => Carga::Residentes,
+                43 => Carga::Medalla,
+                50 => Carga::Relevo,
+                51 => Carga::Abandono,
+                52 => Carga::Ruina,
+                53 => Carga::Revision,
                 25 => Carga::Contrato(match r.u8()? {
                     0 => SucesoContrato::Vence,
                     1 => SucesoContrato::VenceOrden,
@@ -1390,7 +1450,6 @@ impl Recordada {
             Some(Caravana) => w.u8(5),
             Some(Convocatoria) => w.u8(6),
             Some(CampamentoBandidos) => w.u8(7),
-            Some(Acuerdo) => w.u8(8),
             Some(OrdenMercado) => w.u8(9),
             Some(Pueblo) => w.u8(10),
             Some(Avanzada) => w.u8(11),
@@ -1404,6 +1463,7 @@ impl Recordada {
             Some(Propuesta) => w.u8(19),
             Some(Aeda) => w.u8(20),
             Some(Cerco) => w.u8(21),
+            Some(Encargo) => w.u8(22),
         }
         if self.tipo.is_some() {
             w.lista_u64(&self.creadas);
@@ -1422,7 +1482,6 @@ impl Recordada {
             5 => Some(Caravana),
             6 => Some(Convocatoria),
             7 => Some(CampamentoBandidos),
-            8 => Some(Acuerdo),
             9 => Some(OrdenMercado),
             10 => Some(Pueblo),
             11 => Some(Avanzada),
@@ -1436,6 +1495,7 @@ impl Recordada {
             19 => Some(Propuesta),
             20 => Some(Aeda),
             21 => Some(Cerco),
+            22 => Some(Encargo),
             _ => return Err(ErrorFormato("tipo de creación desconocido")),
         };
         let creadas = if tipo.is_some() { r.lista_u64()? } else { Vec::new() };

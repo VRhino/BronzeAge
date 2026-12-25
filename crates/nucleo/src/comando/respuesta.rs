@@ -24,7 +24,6 @@ pub enum TipoCreado {
     Caravana,
     Convocatoria,
     CampamentoBandidos,
-    Acuerdo,
     OrdenMercado,
     Pueblo,
     Avanzada,
@@ -38,6 +37,7 @@ pub enum TipoCreado {
     Faccion,
     Propuesta,
     Aeda,
+    Encargo,
 }
 
 impl TipoCreado {
@@ -51,7 +51,6 @@ impl TipoCreado {
             TipoCreado::Caravana => de(Clase::Caravana),
             TipoCreado::Convocatoria => de(Clase::Convocatoria),
             TipoCreado::CampamentoBandidos => de(Clase::Bandidos),
-            TipoCreado::Acuerdo => de(Clase::Acuerdo),
             TipoCreado::OrdenMercado => de(Clase::OrdenMercado),
             TipoCreado::Pueblo => de(Clase::Pueblo),
             TipoCreado::Avanzada => de(Clase::Avanzada),
@@ -60,7 +59,7 @@ impl TipoCreado {
 
             TipoCreado::Incorporacion { batalla } => vec![(Clase::Batalla, batalla)],
             TipoCreado::Edificio { plaza } | TipoCreado::Recinto { plaza } => vec![(Clase::Asentamiento, plaza)],
-            TipoCreado::Loadout | TipoCreado::Parcela | TipoCreado::Mirada | TipoCreado::Propuesta | TipoCreado::Aeda => vec![],
+            TipoCreado::Loadout | TipoCreado::Parcela | TipoCreado::Mirada | TipoCreado::Propuesta | TipoCreado::Aeda | TipoCreado::Encargo => vec![],
         }
     }
 }

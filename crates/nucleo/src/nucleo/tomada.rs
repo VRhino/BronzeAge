@@ -1,10 +1,8 @@
 use super::mercado::id32;
 use super::*;
-use crate::estado_comercio::entidad_trueque;
+use crate::estado::PRIO_CONTRATO;
 use asentamiento::edificio::Estado as EstadoEdificio;
-use comercio::evento::Evento as EventoComercio;
 use comercio::orden_mercado::EstadoOrden;
-use comercio::ruina::{cancelar_trueques, TruequeCancelado};
 
 impl Nucleo {
     pub(super) fn es_tomada(&self, plaza: u64) -> bool {
@@ -26,6 +24,8 @@ impl Nucleo {
         let datos = self.estado.reglas.economia.datos.clone();
         let Some(a) = self.estado.asentamientos.get_mut(&plaza) else { return };
         a.economia.quedar_tomada(&datos, t);
+        let clave = self.estado.generaciones.clave(plaza);
+        self.estado.cola.programar(t + datos.orden.tomada.ruina, PRIO_CONTRATO, clave, Carga::Ruina);
         let e = &mut a.economia;
         if let Some(asc) = e.ascenso.take() {
             e.almacen.devolver(&datos.nivel.ascenso[&asc.nivel_objetivo].costo);
@@ -39,8 +39,7 @@ impl Nucleo {
                 e.almacen.devolver(&costo);
             } else if x.estado == EstadoEdificio::EnConstruccion && x.danado {
                 (x.estado, x.completa_en) = (EstadoEdificio::EnCola, None);
-                let mitad: Vec<_> = def.costo.iter().map(|&(rec, n)| (rec, (n * datos.fraccion_reconstruccion + asentamiento::datos::UNO - 1) / asentamiento::datos::UNO)).collect();
-                e.almacen.devolver(&mitad);
+                e.almacen.devolver(&asentamiento::asentamiento::Asentamiento::coste_de_reparacion(&datos, x));
             } else if x.estado == EstadoEdificio::EnConstruccion {
                 e.almacen.devolver(&def.costo);
                 quitados.push((id, x.fuente));
@@ -53,7 +52,6 @@ impl Nucleo {
                 }
             }
         }
-        e.politicas = Default::default();
         e.restablecer_politica_alimentaria();
         e.consumo_pausado.clear();
         for (id, fuente) in quitados {
@@ -66,11 +64,6 @@ impl Nucleo {
         let activas: Vec<u64> = self.estado.comercio.libro.ordenes.iter().filter(|o| o.asentamiento == pid && o.estado == EstadoOrden::Activa).map(|o| o.id).collect();
         for orden in activas {
             self.cancelar_orden(t, orden);
-        }
-        for TruequeCancelado { acuerdo, socia } in cancelar_trueques(pid, &mut self.estado.comercio.acuerdos) {
-            self.tr.tocar(Clase::Acuerdo, acuerdo);
-            self.invalidar_comercio(entidad_trueque(acuerdo));
-            self.emitir_comercio(t, EventoComercio::TruequeCancelado { acuerdo, socia }, vec![socia as u64], &[]);
         }
         self.estado.combate.levantamientos.remove(&plaza);
         self.tr.tocar(Clase::Asentamiento, plaza);
@@ -99,7 +92,7 @@ impl Nucleo {
 }
 
 #[cfg(test)]
-mod pruebas {
+pub(super) mod pruebas {
     use super::*;
     use crate::estado_combate::{CampamentoBandidos, OrigenBandidos, PlazosDeDescontento, PlazosDeLevantamiento};
     use asentamiento::asentamiento::Ascenso;
@@ -115,7 +108,7 @@ mod pruebas {
 
     const MIN: Instante = base::MS_POR_MINUTO;
 
-    fn dos_plazas() -> Option<(Nucleo, u64, u64)> {
+    pub(in super::super) fn dos_plazas() -> Option<(Nucleo, u64, u64)> {
         let raiz = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../generador");
         let hash = mundo::hash_acordado(&raiz)?;
         let m = Mundo::cargar(&std::fs::read(raiz.join(format!("salida/mundo/mundo-{hash}.bin"))).ok()?, &OpcionesValidacion::default()).ok()?;
@@ -143,6 +136,110 @@ mod pruebas {
             plazas.push(r.creadas[0]);
         }
         Some((n, plazas[0], plazas[1]))
+    }
+
+    #[test]
+    fn bajar_de_nivel_en_el_nucleo_deja_al_dia_los_contadores_y_la_zona_no_se_encoge() {
+        let Some((mut n, plaza, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let admin = Peticion::nueva("admin", "n4", Comando::FijarNivelAsentamiento { asentamiento: plaza, nivel: 4 }).de_admin();
+        assert!(n.aplicar_en(0, admin).aceptada());
+        let radio = n.estado.asentamientos[&plaza].radio;
+        assert_eq!((n.plazas_en_nivel(4), n.plazas_con_alcanzado(4)), (1, 1));
+        assert!(n.bajar_nivel_de_plaza(0, plaza, 2));
+        assert_eq!((n.plazas_en_nivel(3), n.plazas_con_alcanzado(3), n.plazas_en_nivel(2)), (0, 0, 1));
+        let a = &n.estado.asentamientos[&plaza];
+        assert_eq!((a.nivel(), a.nivel_actual(), a.radio), (2, 2, radio));
+        assert!(!n.bajar_nivel_de_plaza(0, plaza, 2), "no hay nada que bajar");
+        assert!(!n.bajar_nivel_de_plaza(0, 999_999, 1));
+    }
+
+    #[test]
+    fn la_ruina_dice_su_motivo_y_quien_la_derribo_en_el_hecho_y_en_la_cronica() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        n.arruinar(0, a, MotivoRuina::Abandonada, None);
+        n.estado.asentamientos.get_mut(&b).unwrap().nombre = "Uruk".into();
+        n.arruinar(0, b, MotivoRuina::Arrasada, Some(2));
+        n.cerrar_version(0, true);
+        let texto = |e: &EventoNucleo| e.valores.iter().find_map(|(k, d)| match d {
+            crate::estado::Dato::Texto(s) if *k == "motivo" => Some(s.clone()),
+            _ => None,
+        });
+        let ruinas = hechos(&n, "asentamiento.ruinas");
+        assert_eq!(ruinas.iter().map(texto).collect::<Vec<_>>(), [Some("abandonada".into()), Some("arrasada".into())]);
+        assert_eq!((ruinas[0].dato("por"), &ruinas[0].facciones[..]), (None, &[1][..]));
+        assert_eq!((ruinas[1].dato("por"), &ruinas[1].facciones[..]), (Some(2), &[1, 2][..]));
+        assert_eq!(n.faccion(1).unwrap().derrota, Some(politica::faccion::Derrota::Por(2)));
+        assert_eq!(hechos(&n, "faccion.derrotada")[0].dato("por"), Some(2));
+        let cronica: Vec<_> = hechos(&n, "cronica.entrada").into_iter().filter(|e| texto(e).is_some()).collect();
+        assert_eq!((texto(&cronica[1]), cronica[1].dato("por")), (Some("arrasada".into()), Some(2)));
+        let nombre = crate::estado::Dato::Texto("Uruk".into());
+        assert!(cronica[1].valores.contains(&("nombre", nombre)) && cronica[1].dato("faccion") == Some(1), "{:?}", cronica[1]);
+        let tipado = crate::proyeccion::eventos::evento_dominio(&n, &ruinas[1], 1).tipado;
+        assert_eq!(tipado, Some(contrato::v1::evento_dominio::Tipado::PlazaEnRuinas(contrato::v1::PlazaEnRuinas { asentamiento_id: crate::proyeccion::ids::asentamiento(b), recursos_faltantes: vec![], motivo: "arrasada".into(), ganador_faccion_id: Some("f-2".into()), nombre: "Uruk".into(), faccion_id: "f-1".into() })));
+    }
+
+    #[test]
+    fn la_ruina_por_mantenimiento_espera_a_que_acabe_la_batalla_y_la_conquistada_no_cae() {
+        let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let ord = |n: &mut Nucleo, id: &str, c: Comando| {
+            let r = n.aplicar_en(n.ahora(), Peticion::nueva("admin", id, c).de_admin());
+            assert!(r.aceptada(), "{r:?}");
+        };
+        ord(&mut n, "g", Comando::FijarRelacion { a: 1, b: 2, relacion: Some(crate::Relacion::Guerra) });
+        let mut asaltos = vec![];
+        for plaza in [a, b] {
+            let p = n.estado.asentamientos[&plaza].posicion;
+            let ejercito = n.crear_ejercito(n.ahora(), &format!("rival{plaza}"), 2, Punto::new(p.x + 3_000, p.y), 500, 100_000).unwrap();
+            let heroe = n.estado.ejercitos[&ejercito].columna.lider;
+            n.estado.politica.facciones.asignar_rey(2, heroe).unwrap();
+            let tropa = militar::catalogo::Tropa::MiliciaLanceros;
+            let cantidad = militar::Reglas::cargar().tropas.tropa(tropa).unidades;
+            ord(&mut n, &format!("e{plaza}"), Comando::DarEscuadra { heroe, tropa, cantidad });
+            n.estado.asentamientos.get_mut(&plaza).unwrap().protegida_hasta = None;
+            ord(&mut n, &format!("s{plaza}"), Comando::AbrirAsalto { heroe, asentamiento: plaza });
+            let eco = &mut n.estado.asentamientos.get_mut(&plaza).unwrap().economia;
+            (eco.fundado_en, eco.medidor.valor) = (-100 * 24 * 60 * MIN, 1);
+            for recurso in asentamiento::recurso::TODOS {
+                eco.almacen.quitar(recurso, i64::MAX);
+            }
+            asaltos.push(heroe);
+        }
+        n.avanzar_hasta(n.ahora() + 2 * MIN);
+        assert_eq!(n.bloqueos().asentamientos.len(), 2, "las dos batallas siguen abiertas");
+        for plaza in [a, b] {
+            assert_eq!(n.estado.asentamientos.get(&plaza).map(|x| x.economia.medidor.valor), Some(0), "agotado, pero la batalla la sostiene");
+        }
+        let asalto = n.batallas().find(|x| x.bloqueo.asentamiento.map(u64::from) == Some(a)).unwrap().id;
+        n.estado.batallas.batallas.get_mut(&asalto).unwrap().iniciada_por = asaltos[0];
+        ord(&mut n, "x", Comando::CancelarBatalla { heroe: asaltos[0], batalla: asalto });
+        n.avanzar_hasta(n.ahora() + 2 * MIN);
+        assert!(!n.estado.asentamientos.contains_key(&a), "resistió, y cae al acabar");
+        while !n.bloqueos().asentamientos.is_empty() {
+            n.avanzar_hasta(n.ahora() + MIN);
+        }
+        n.avanzar_hasta(n.ahora() + 5 * MIN);
+        assert_eq!(n.estado.asentamientos.get(&b).map(|x| x.faccion), Some(2), "la conquistada no cae por lo que debía el anterior dueño");
+    }
+
+    #[test]
+    fn un_recluta_no_recibe_embajada_ni_cargo_y_su_rango_se_proyecta() {
+        let Some((mut n, plaza, _)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
+        let fundador = n.faccion(1).unwrap().ciudadanos.clone();
+        let (rey, otro) = (fundador[0], fundador[1]);
+        let mut f = n.faccion(1).unwrap().clone();
+        f.reclutas.insert(otro);
+        n.estado.politica.facciones.insertar(f);
+        let cuenta = n.heroe(rey).unwrap().cuenta.clone();
+        let codigo = |n: &mut Nucleo, id: &str, c: Comando| match n.aplicar_en(0, Peticion::nueva(&cuenta, id, c)).resultado {
+            crate::comando::Resultado::Rechazada { codigo, .. } => codigo,
+            otro => panic!("se esperaba un rechazo: {otro:?}"),
+        };
+        assert_eq!(codigo(&mut n, "e", Comando::AsignarEmbajador { heroe: rey, faccion: 1, designado: otro }), crate::comando::rechazos::FACCION_RECLUTA);
+        let cargo = Comando::AsignarCargoLocal { heroe: rey, asentamiento: plaza, cargo: politica::Cargo::Gobernador, designado: otro };
+        assert_eq!(codigo(&mut n, "c", cargo), crate::comando::rechazos::FACCION_RECLUTA);
+        let miembros = crate::proyeccion::propios::faccion(&n, 1).miembros;
+        let rango = |h: u64| miembros.iter().find(|m| m.heroe_id == crate::proyeccion::ids::heroe(h)).and_then(|m| m.rango.clone());
+        assert_eq!((rango(rey), rango(otro)), (Some("rey".into()), Some("recluta".into())));
     }
 
     fn hechos(n: &Nucleo, codigo: &str) -> Vec<EventoNucleo> {
@@ -198,7 +295,7 @@ mod pruebas {
     }
 
     #[test]
-    fn al_quedar_tomada_se_cancelan_ordenes_de_mercado_y_trueques_sin_tocar_la_flota_y_se_anulan_politicas_y_plazos() {
+    fn al_quedar_tomada_se_cancelan_ordenes_de_mercado_sin_tocar_la_flota_y_las_decisiones_quedan_sin_efecto() {
         let Some((mut n, a, b)) = dos_plazas() else { return eprintln!("sin artefacto de mundo real: se omite") };
         let admin = |id: &str, c: Comando| Peticion::nueva("admin", id, c).de_admin();
         for (i, plaza) in [a, b].into_iter().enumerate() {
@@ -206,17 +303,15 @@ mod pruebas {
             assert!(n.aplicar_en(0, admin(&format!("m{i}"), Comando::DarRecursos { asentamiento: plaza, recurso: Recurso::Madera, cantidad: 100_000 })).aceptada());
         }
         let madera = n.estado.asentamientos[&a].economia.almacen.cantidad(Recurso::Madera);
-        let orden = n.aplicar_en(0, admin("orden", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Recurso::Madera, cantidad: 40_000, precio: None }));
+        let orden = n.aplicar_en(0, admin("orden", Comando::ColocarOrdenMercado { asentamiento: a, venta: true, recurso: Recurso::Madera, cantidad: 40_000, precio: None, a_cambio: false, duracion: None }));
         assert!(orden.aceptada(), "{orden:?}");
         assert_eq!(n.estado.asentamientos[&a].economia.almacen.cantidad(Recurso::Madera), madera - 40_000, "lo apartado sale del almacén");
-        let trueque = n.aplicar_en(0, admin("trueque", Comando::ProponerTrueque { a, b, lineas_a: vec![(Recurso::Madera, 1_000)], lineas_b: vec![(Recurso::Piedra, 1_000)] }));
-        assert!(trueque.aceptada(), "{trueque:?}");
         let caravana = n.aplicar_en(0, admin("caravana", Comando::CrearCaravana { asentamiento: a })).creadas[0];
         let flota = |n: &Nucleo| n.estado.comercio.flota_de(a).map(|k| (k.id, k.origen, k.estado)).collect::<Vec<_>>();
         let (flota_antes, v0) = (flota(&n), n.estado.version);
         assert_eq!(flota_antes.len(), 1);
         let eco = &mut n.estado.asentamientos.get_mut(&a).unwrap().economia;
-        eco.politicas = asentamiento::politicas::Politicas::desde_activas(vec![asentamiento::politicas::Activa { id: "x".into(), cargo: asentamiento::Cargo::Gobernador, expira_en: 1_000 * MIN }]);
+        eco.decisiones = [(1, "compacta".to_string())].into();
         eco.politica_alimentaria = asentamiento::poblacion::PoliticaAlimentaria::Austeridad;
         eco.consumo_pausado.push(Recurso::Trigo);
         n.estado.combate.levantamientos.insert(a, PlazosDeLevantamiento { batalla_en: Some(5), ..Default::default() });
@@ -225,9 +320,9 @@ mod pruebas {
         let eco = &n.estado.asentamientos[&a].economia;
         assert_eq!(eco.almacen.cantidad(Recurso::Madera), madera, "lo apartado vuelve");
         assert!(n.estado.comercio.libro.ordenes.iter().all(|o| o.estado != comercio::orden_mercado::EstadoOrden::Activa), "sin órdenes activas");
-        assert!(n.estado.comercio.acuerdos.iter().all(|x| x.estado != comercio::trueque::EstadoTrueque::Propuesto && x.estado != comercio::trueque::EstadoTrueque::Activo), "trueques fuera");
         assert_eq!(flota(&n), flota_antes, "la flota ni se mueve ni se destruye ({caravana})");
-        assert!(eco.politicas.activas().is_empty() && eco.consumo_pausado.is_empty());
+        assert!(eco.consumo_pausado.is_empty());
+        assert_eq!((eco.decisiones.len(), eco.factor(&n.estado.reglas.economia.datos, "factorCosteMuralla")), (1, asentamiento::datos::UNO), "la tomada las conserva sin efecto");
         assert_eq!(eco.politica_alimentaria, asentamiento::poblacion::PoliticaAlimentaria::Normal);
         assert!(!n.estado.combate.levantamientos.contains_key(&a));
         assert_eq!(hechos(&n, "orden.plaza_tomada").len(), 1);
@@ -235,7 +330,7 @@ mod pruebas {
     }
 
     fn pueblo(id: u64, incidente: Option<Incidente>) -> Pueblo {
-        Pueblo { id, tipo: Tipo::Mina, sitio: Sitio::Nodo(0), nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente }
+        Pueblo { id, tipo: Tipo::Mina, sitio: Sitio::Nodo(0), nivel: 1, estado: EstadoPueblo::Activo, mejora: None, rebano: None, almacen: asentamiento::Almacen::nuevo(1_000_000), carro: None, lleno: false, nombre: String::new(), incidente, saqueado_hasta: None }
     }
 
     #[test]

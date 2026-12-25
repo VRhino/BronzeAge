@@ -311,20 +311,15 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         ),
         (orden!(CalibrarReservaManual, OrdenCalibrarReservaManual, asentamiento_id: s("as-3"), recurso: s("trigo"), valor: 50_000), Comando::CalibrarReserva { asentamiento: 3, recurso: Trigo, valor: 50_000 }),
         (orden!(SolicitarAscenso, OrdenSolicitarAscenso, asentamiento_id: s("as-3")), Comando::SolicitarAscenso { asentamiento: 3 }),
-        (orden!(ActivarPolitica, OrdenActivarPolitica, asentamiento_id: s("as-3"), cargo: s("general"), politica_id: s("leva_forzosa")), Comando::ActivarPolitica { asentamiento: 3, politica: "leva_forzosa".into(), cargo: Cargo::General }),
-        (
-            orden!(ProponerTrueque, OrdenProponerTrueque, asentamiento_a_id: s("as-3"), lineas_a: vec![pb::orden_proponer_trueque::LineasA { recurso: s("madera"), cantidad: 5_000 }], asentamiento_b_id: s("as-4"), lineas_b: vec![pb::orden_proponer_trueque::LineasB { recurso: s("trigo"), cantidad: 2_000 }]),
-            Comando::ProponerTrueque { a: 3, b: 4, lineas_a: vec![(Madera, 5_000)], lineas_b: vec![(Trigo, 2_000)] },
-        ),
-        (orden!(AceptarTrueque, OrdenAceptarTrueque, acuerdo_id: s("acu-8")), Comando::AceptarTrueque { acuerdo: 8 }),
-        (orden!(RechazarTrueque, OrdenRechazarTrueque, acuerdo_id: s("acu-8")), Comando::RechazarTrueque { acuerdo: 8 }),
-        (orden!(RetirarTrueque, OrdenRetirarTrueque, acuerdo_id: s("acu-8")), Comando::RetirarTrueque { acuerdo: 8 }),
+        (orden!(ElegirDecision, OrdenElegirDecision, asentamiento_id: s("as-3"), decision_id: s("leva")), Comando::ElegirDecision { asentamiento: 3, decision: "leva".into() }),
         (
             orden!(ColocarOrdenMercado, OrdenColocarOrdenMercado, asentamiento_id: s("as-3"), tipo: s("venta"), recurso: s("madera"), cantidad: 4_000, precio: Some(1_500)),
-            Comando::ColocarOrdenMercado { asentamiento: 3, venta: true, recurso: Madera, cantidad: 4_000, precio: Some(1_500) },
+            Comando::ColocarOrdenMercado { asentamiento: 3, venta: true, recurso: Madera, cantidad: 4_000, precio: Some(1_500), a_cambio: false, duracion: None },
         ),
         (orden!(CancelarOrdenMercado, OrdenCancelarOrdenMercado, orden_id: s("ord-2")), Comando::CancelarOrdenMercado { orden: 2 }),
         (orden!(ComerciarEnPlaza, OrdenComerciarEnPlaza, heroe_id: h.clone(), asentamiento_id: s("as-3"), orden_id: s("ord-2"), cantidad: 4_000), Comando::ComerciarEnPlaza { ejercito: 70, orden: 2, cantidad: 4_000 }),
+        (orden!(ColocarOrdenMercado, OrdenColocarOrdenMercado, asentamiento_id: s("as-3"), tipo: s("compra"), recurso: s("cobre"), cantidad: 4_000, a_cambio: true, duracion_ms: Some(86_400_000)), Comando::ColocarOrdenMercado { asentamiento: 3, venta: false, recurso: asentamiento::Recurso::Cobre, cantidad: 4_000, precio: None, a_cambio: true, duracion: Some(86_400_000) }),
+        (orden!(ComerciarACambio, OrdenComerciarACambio, heroe_id: h.clone(), asentamiento_id: s("as-3"), orden_venta_id: s("ord-2"), orden_compra_id: s("ord-3"), cantidad: 4_000), Comando::ComerciarACambio { ejercito: 70, venta: 2, compra: 3, cantidad: 4_000 }),
         (orden!(CrearCaravana, OrdenCrearCaravana, asentamiento_id: s("as-3")), Comando::CrearCaravana { asentamiento: 3 }),
         (orden!(AgregarCarroCaravana, OrdenAgregarCarroCaravana, caravana_id: s("car-2"), tipo_carro: s("reforzado")), Comando::AnadirCarro { caravana: 2, tipo: TipoCarro::Reforzado }),
         (orden!(ComprarAnimalCaravana, OrdenComprarAnimalCaravana, caravana_id: s("car-2"), carro_indice: 1, tipo_animal: s("camello")), Comando::AnadirAnimal { caravana: 2, carro: 1, animal: Animal::Camello }),
@@ -335,7 +330,6 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(DisolverCaravana, OrdenDisolverCaravana, caravana_id: s("car-2")), Comando::DisolverCaravana { caravana: 2 }),
         (orden!(LlevarCaravanaAlTaller, OrdenLlevarCaravanaAlTaller, caravana_id: s("car-2")), Comando::LlevarCaravanaAlTaller { caravana: 2 }),
         (orden!(TerminarCaravana, OrdenTerminarCaravana, caravana_id: s("car-2")), Comando::TerminarCaravana { caravana: 2 }),
-        (orden!(ReservarCaravana, OrdenReservarCaravana, caravana_id: s("car-2"), reservada: true), Comando::ReservarCaravana { caravana: 2, reservada: true }),
         (orden!(RenombrarCaravana, OrdenRenombrarCaravana, caravana_id: s("car-2"), nombre: s(" La de Tirinto ")), Comando::RenombrarCaravana { caravana: 2, nombre: " La de Tirinto ".into() }),
         (
             orden!(PrepararCaravana, OrdenPrepararCaravana, caravana_id: s("car-2"), heroe_id: h.clone(), destino_asentamiento_id: s("as-4"), carga: carga(&[("madera", 5_000)]), salir_en: Some(9_000)),
@@ -347,7 +341,6 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             Comando::MoverCargaAparcada { caravana: 2, recurso: Madera, cantidad: 1_000, cargar: false },
         ),
         (orden!(EnviarCaravanaAlOrigen, OrdenEnviarCaravanaAlOrigen, heroe_id: h.clone(), caravana_id: s("car-2"), asentamiento_id: s("as-3")), Comando::EnviarCaravanaAlOrigen { caravana: 2 }),
-        (orden!(EntregarDeCaravana, OrdenEntregarDeCaravana, ejercito_id: s("ej-3"), caravana_id: s("car-2"), acuerdo_id: s("acu-8")), Comando::EntregarDeCaravana { ejercito: 3, caravana: 2, acuerdo: 8 }),
         (orden!(AdjuntarCaravana, OrdenAdjuntarCaravana, ejercito_id: s("ej-3"), caravana_id: s("car-2"), heroe_id: h.clone()), Comando::AdjuntarCaravana { caravana: 2, ejercito: 3 }),
         (
             orden!(
@@ -455,6 +448,10 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
             },
         ),
         (orden!(SolicitarIngreso, OrdenSolicitarIngreso, faccion_id: s("f-2")), Comando::SolicitarIngreso { heroe: 7, faccion: 2 }),
+        (orden!(AscenderRecluta, OrdenAscenderRecluta, faccion_id: s("f-2"), heroe_id: s("heroe-9")), Comando::AscenderRecluta { heroe: 7, faccion: 2, recluta: 9 }),
+        (orden!(ExpulsarDeFaccion, OrdenExpulsarDeFaccion, faccion_id: s("f-2"), heroe_id: s("heroe-9")), Comando::ExpulsarDeFaccion { heroe: 7, faccion: 2, expulsado: 9 }),
+        (orden!(FijarPuertaDeFaccion, OrdenFijarPuertaDeFaccion, faccion_id: s("f-2"), puerta: pb::PuertaDeFaccion::Abierta as i32), Comando::FijarPuertaDeFaccion { heroe: 7, faccion: 2, puerta: politica::Admision::Abierta }),
+        (orden!(FijarBuscaDeFaccion, OrdenFijarBuscaDeFaccion, faccion_id: s("f-2"), texto: s("gente de armas")), Comando::FijarBuscaDeFaccion { heroe: 7, faccion: 2, texto: s("gente de armas") }),
         (orden!(CancelarSolicitud, OrdenCancelarSolicitud, faccion_id: s("f-2")), Comando::CancelarSolicitud { heroe: 7, faccion: 2 }),
         (orden!(ResponderSolicitud, OrdenResponderSolicitud, faccion_id: s("f-2"), heroe_id: s("heroe-9"), aceptar: true), Comando::ResponderSolicitud { heroe: 7, faccion: 2, solicitante: 9, aceptar: true }),
         (orden!(DejarFaccion, OrdenDejarFaccion), Comando::DejarFaccion { heroe: 7 }),
@@ -569,11 +566,17 @@ fn ordenes_traducidas() -> Vec<(Cuerpo, Comando)> {
         (orden!(RetirarFusion, OrdenRetirarFusion, propuesta_id: s("prop-41")), Comando::RetirarFusion { heroe: 7, propuesta: 41 }),
         (orden!(AbrirAlijo, OrdenAbrirAlijo, alijo_id: s("alijo-veta-2")), Comando::AbrirAlijo { heroe: 7, alijo: 12 }),
         (orden!(ReclamarRecompensa, OrdenReclamarRecompensa, dueno_id: s("as-4"), mision_id: s("A2")), Comando::ReclamarRecompensa { heroe: 7, dueno: crate::misiones::Dueno::Asentamiento(4), mision: "A2".into() }),
-        (orden!(AceptarMision, OrdenAceptarMision, dueno_id: s("as-4"), mision_id: s("PD1")), Comando::AceptarMision { heroe: 7, dueno: crate::misiones::Dueno::Asentamiento(4), mision: "PD1".into() }),
         (
-            orden!(ElegirTablon, OrdenElegirTablon, dueno_id: s("f-2"), diarias_ids: vec![s("FD2"), s("FD1")], semanales_ids: vec![]),
-            Comando::ElegirTablon { heroe: 7, dueno: crate::misiones::Dueno::Faccion(2), diarias: vec!["FD2".into(), "FD1".into()], semanales: vec![] },
+            orden!(ColgarEncargo, OrdenColgarEncargo, dueno_id: s("as-4"), objetivo: Some(pb::ObjetivoDeEncargo { tipo: s("porte"), objetivo_id: s("as-5"), recurso: Some(s("piedra")), origen_id: Some(s("as-4")) }), cantidad: 100_000, puestos: 3, plazo_ms: 60_000, paga: Some(pb::PagaDeEncargo { monedas: 100, medallas_heroe: 2, medallas_unidad: 1, planos_2: 1, planos_3: 0 }), texto: s("muralla")),
+            Comando::ColgarEncargo { heroe: 7, dueno: crate::estado_encargos::DuenoEncargo::Ciudad(4), objetivo: crate::estado_encargos::ObjetivoEncargo::Porte { recurso: Recurso::Piedra, destino: 5, origen: Some(4) }, cantidad: 100_000, puestos: 3, plazo: 60_000, paga: crate::estado_encargos::Paga { monedas: 100, medallas_heroe: 2, medallas_unidad: 1, planos_2: 1, planos_3: 0 }, texto: "muralla".into() },
         ),
+        (orden!(ElegirRama, OrdenElegirRama, rama: s("fundar")), Comando::ElegirRama { heroe: 7, rama: crate::misiones::Rama::Fundar }),
+        (orden!(SaltarCapitulo, OrdenSaltarCapitulo, capitulo: 3), Comando::SaltarCapitulo { heroe: 7, capitulo: 3 }),
+        (orden!(AceptarEncargo, OrdenAceptarEncargo, encargo_id: s("encargo-9")), Comando::AceptarEncargo { heroe: 7, encargo: 9 }),
+        (orden!(DejarEncargo, OrdenDejarEncargo, encargo_id: s("encargo-9")), Comando::DejarEncargo { heroe: 7, encargo: 9 }),
+        (orden!(RetirarEncargo, OrdenRetirarEncargo, encargo_id: s("encargo-9")), Comando::RetirarEncargo { heroe: 7, encargo: 9 }),
+        (orden!(CobrarEncargo, OrdenCobrarEncargo, encargo_id: s("encargo-9")), Comando::CobrarEncargo { heroe: 7, encargo: 9 }),
+        (orden!(PremiarEncargo, OrdenPremiarEncargo, encargo_id: s("encargo-9"), premio: Some(pb::PagaDeEncargo { medallas_heroe: 1, ..Default::default() })), Comando::PremiarEncargo { heroe: 7, encargo: 9, premio: crate::estado_encargos::Paga { medallas_heroe: 1, ..Default::default() } }),
         (orden!(AdoptarTecnologia, OrdenAdoptarTecnologia, faccion_id: s("f-1"), tecnologia_id: s("metalurgia_cobre")), Comando::AdoptarTecnologia { heroe: 7, faccion: 1, tecnologia: 2 }),
         (orden!(EmpezarEpica, OrdenEmpezarEpica, asentamiento_id: s("as-3"), aeda_id: s("aeda-r4"), tecnologia_id: s("metalurgia_cobre")), Comando::EmpezarEpica { heroe: 7, asentamiento: 3, aeda: 4, tecnologia: 2 }),
         (orden!(AbandonarEpica, OrdenAbandonarEpica, asentamiento_id: s("as-3"), aeda_id: s("aeda-r4")), Comando::AbandonarEpica { heroe: 7, asentamiento: 3, aeda: 4 }),
@@ -619,6 +622,7 @@ fn ordenes_de_administracion() -> Vec<(Cuerpo, Comando)> {
         (administracion("fijar_nivel_faccion", vec![("faccion_id", t("f-2")), ("nivel", n(3))]), Comando::FijarNivelFaccion { faccion: 2, nivel: 3 }),
         (administracion("dar_caravana_fundacion", vec![("ejercito_id", t("ej-3"))]), Comando::DarCaravanaFundacion { ejercito: 3 }),
         (administracion("fijar_nivel_asentamiento", vec![("asentamiento_id", t("as-3")), ("nivel", n(2))]), Comando::FijarNivelAsentamiento { asentamiento: 3, nivel: 2 }),
+        (administracion("fijar_via_rapida", vec![("asentamiento_id", t("as-3")), ("activa", Kind::BoolValue(true))]), Comando::FijarViaRapida { asentamiento: 3, activa: true }),
         (administracion("agrandar_zona", vec![("asentamiento_id", t("as-3"))]), Comando::AgrandarZona { asentamiento: 3 }),
         (administracion("reclamar_parcela", vec![("asentamiento_id", t("as-3"))]), Comando::ReclamarParcela { asentamiento: 3 }),
         (administracion("soltar_parcela", vec![("asentamiento_id", t("as-3")), ("parcela", n(4))]), Comando::SoltarParcela { asentamiento: 3, parcela: 4 }),
@@ -635,7 +639,6 @@ fn ordenes_de_administracion() -> Vec<(Cuerpo, Comando)> {
         (administracion("colocar_bandidos", vec![("posicion", punto_kind(1_000, 2_000)), ("nivel", n(2))]), Comando::ColocarBandidos { posicion: Punto::new(1_000, 2_000), nivel: 2 }),
         (administracion("dar_escuadra", vec![("heroe_id", t("heroe-7")), ("tropa_id", t("milicia_lanceros")), ("cantidad", n(25))]), Comando::DarEscuadra { heroe: 7, tropa: Tropa::MiliciaLanceros, cantidad: 25 }),
         (administracion("fijar_controlador", vec![("heroe_id", t("heroe-7")), ("controlador", t("bot"))]), Comando::FijarControlador { heroe: 7, controlador: Controlador::Bot }),
-        (administracion("fijar_catalogo_misiones", vec![("catalogo", t("{}"))]), Comando::FijarCatalogoMisiones { catalogo: "{}".into() }),
         (administracion("dar_monedas", vec![("heroe_id", t("heroe-7")), ("cantidad", n(250))]), Comando::DarMonedas { heroe: 7, cantidad: 250 }),
         (administracion("dar_fondo_monedas", vec![("asentamiento_id", t("as-3")), ("cantidad", n(1_000))]), Comando::DarFondoMonedas { asentamiento: 3, cantidad: 1_000 }),
         (administracion("colocar_aeda", vec![("asentamiento_id", t("as-3"))]), Comando::ColocarAeda { asentamiento: 3, residente: false }),
@@ -750,7 +753,6 @@ fn un_id_sin_la_forma_de_su_entidad_o_un_valor_fuera_de_su_catalogo_se_rechazan_
     let casos: Vec<(Cuerpo, &str)> = vec![
         (orden!(EstacionarEjercito, OrdenEstacionarEjercito, ejercito_id: s("heroe-3")), rechazos::EJERCITO_DESCONOCIDO),
         (orden!(Desconectarse, OrdenDesconectarse, heroe_id: s("ana")), rechazos::HEROE_DESCONOCIDO),
-        (orden!(AceptarTrueque, OrdenAceptarTrueque, acuerdo_id: s("ord-1")), rechazos::TRUEQUE_DESCONOCIDO),
         (orden!(CancelarOrdenMercado, OrdenCancelarOrdenMercado, orden_id: s("acu-1")), rechazos::ORDEN_DESCONOCIDA),
         (orden!(CrearCaravana, OrdenCrearCaravana, asentamiento_id: s("av-1")), rechazos::ASENTAMIENTO_DESCONOCIDO),
         (orden!(MarcarPueblo, OrdenMarcarPueblo, asentamiento_id: s("as-3"), heroe_id: h(), nodo_id: s("12")), rechazos::PUEBLO_NODO_DESCONOCIDO),
@@ -773,7 +775,6 @@ fn un_id_sin_la_forma_de_su_entidad_o_un_valor_fuera_de_su_catalogo_se_rechazan_
         (orden!(CelebrarFiesta, OrdenCelebrarFiesta, asentamiento_id: s("as-3"), fiesta: s("orgia")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ReclutarTropa, OrdenReclutarTropa, asentamiento_id: s("as-3"), heroe_id: h(), tropa_id: s("dragones")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(DesequiparObjeto, OrdenDesequiparObjeto, hueco: s("anillo")), rechazos::ORDEN_FORMA_INVALIDA),
-        (orden!(ActivarPolitica, OrdenActivarPolitica, asentamiento_id: s("as-3"), cargo: s("rey"), politica_id: s("x")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ComprometerRecinto, OrdenComprometerRecinto, asentamiento_id: s("as-3"), cargo: s("gobernador"), nivel: s("alto")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ConvocarEjercito, OrdenConvocarEjercito, heroe_id: h(), politica_de_union: s("siempre")), rechazos::ORDEN_FORMA_INVALIDA),
         (orden!(ColocarOrdenMercado, OrdenColocarOrdenMercado, asentamiento_id: s("as-3"), tipo: s("regalo"), recurso: s("madera")), rechazos::ORDEN_FORMA_INVALIDA),
@@ -847,7 +848,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let del_servidor_de_batalla: BTreeSet<String> = ["RegistrarAsignacion", "ConfirmarInicio", "RegistrarTokens", "RegistrarSalida", "AplicarResultado"].map(String::from).into();
     let del_servidor: BTreeSet<String> = ["AjustarHora"].map(String::from).into();
     let todos = variantes_de_comando();
-    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (291, 261, 24, 5));
+    assert_eq!((todos.len(), del_jugador.len(), de_administracion.len(), del_servidor_de_batalla.len()), (296, 266, 24, 5));
     let clasificados: Vec<&String> = del_jugador.iter().chain(&de_administracion).chain(&del_servidor_de_batalla).chain(&del_servidor).collect();
     assert_eq!(clasificados.len(), todos.len(), "una variante en dos orígenes");
     let sin_clasificar: Vec<&String> = todos.iter().filter(|v| !clasificados.contains(v)).collect();
@@ -858,7 +859,7 @@ fn todo_comando_esta_clasificado_y_toda_orden_del_contrato_esta_mapeada_o_es_no_
     let tabla: BTreeSet<String> = tabla.map(|c| nombre(&c)).collect();
     let proto = include_str!("../../../../../proto/bronzeage/v1/orders.proto");
     let en_el_contrato = proto.lines().skip_while(|l| !l.contains("oneof cuerpo {")).skip(1).take_while(|l| l.trim() != "}").map(str::trim).filter(|l| !l.starts_with("//") && l.ends_with(';')).count();
-    assert_eq!((tabla.len(), en_el_contrato), (258, 258), "una orden del contrato sin mapear ni clasificar como no disponible");
+    assert_eq!((tabla.len(), en_el_contrato), (263, 263), "una orden del contrato sin mapear ni clasificar como no disponible");
 }
 
 #[test]
@@ -889,6 +890,7 @@ fn quien(a: crate::comando::Autoriza) -> &'static str {
         CuentaDelHeroe => "la cuenta del héroe",
         CuentaDelHeroeAunqueFuera => "la cuenta del héroe, aunque esté fuera",
         ReyDeLaFaccion => "la cuenta del héroe, Rey de la Facción",
+        AcogeEnLaFaccion => "la cuenta del héroe, Rey, Embajador o Gobernador de la Facción",
         CiudadanoDeLaFaccion => "la cuenta del héroe, ciudadano de la Facción (con Rey, solo él)",
         GobernadorDeLaPlaza => "la cuenta del héroe, Gobernador de la plaza, residente",
         AutoridadDiplomatica => "la cuenta del héroe, Rey o Embajador de la Facción",
@@ -911,8 +913,6 @@ fn quien(a: crate::comando::Autoriza) -> &'static str {
         CompraTecnologiaAeda => "la cuenta del héroe, dentro de la plaza y Rey o Gobernador",
         LiderDeLaColumna => "el Líder de la columna",
         ReclamaMision => "la cuenta del héroe: la suya, de su plaza si es su Gobernador (o residente sin Gobernador), de su Facción si es su Rey",
-        AceptaMision => "la cuenta del héroe, residente de la plaza o ciudadano de la Facción del tablón",
-        EligeTablon => "la cuenta del héroe, Gobernador de la plaza o Rey de la Facción",
         ParticipanteDeLaColumna => "un participante de la columna",
     }
 }
@@ -944,5 +944,5 @@ fn la_matriz_de_autorizacion_del_documento_es_la_del_codigo() {
     let faltan: Vec<String> = codigo.difference(&documento).map(fila).collect();
     let sobran: Vec<String> = documento.difference(&codigo).map(fila).collect();
     assert!(faltan.is_empty() && sobran.is_empty(), "la matriz del documento no es la del código.\nFaltan o no coinciden (como las dice el código):\n{}\nSobran (como las dice el documento):\n{}", faltan.join("\n"), sobran.join("\n"));
-    assert_eq!(codigo.len(), 262 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
+    assert_eq!(codigo.len(), 267 + 24 + 5, "cada combinación de orden, comando y permiso, la administración, el servidor de batalla y las no disponibles");
 }

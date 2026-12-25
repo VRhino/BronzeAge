@@ -269,6 +269,7 @@ pub struct Pueblo {
     pub lleno: bool,
     pub nombre: String,
     pub incidente: Option<Incidente>,
+    pub saqueado_hasta: Option<Instante>,
 }
 
 impl Pueblo {
@@ -278,6 +279,10 @@ impl Pueblo {
 
     pub fn ocupado(&self) -> bool {
         matches!(self.incidente, Some(Incidente::Ocupacion { .. }))
+    }
+
+    pub fn funciona(&self) -> bool {
+        self.activo() && !self.ocupado() && self.saqueado_hasta.is_none()
     }
 
     pub fn produccion(&self, r: &Reglas, mano: i64, factor_trigo: i64, factor_orden: i64, factor_tecnologia: &dyn Fn(Recurso) -> i64) -> Vec<(Recurso, Mil)> {
@@ -485,7 +490,7 @@ impl Asentamiento {
     pub fn produccion_de_pueblo(&self, r: &Reglas, p: &Pueblo, factor_tecnologia: &dyn Fn(Recurso) -> i64) -> Vec<(Recurso, Mil)> {
         let (pesants, artesanos, _) = self.poblacion.enteros();
         let mano = crate::produccion::mano_de_obra(&r.catalogo, &self.edificios, pesants, artesanos, self.trabajadores_de_pueblos(r));
-        p.produccion(r, mano.pesants, self.politicas.factor(&r.politicas, "factorProduccionTrigo"), self.estado_orden(r).factor_produccion, factor_tecnologia)
+        p.produccion(r, mano.pesants, self.factor(r, "factorProduccionTrigo"), self.estado_orden(r).factor_produccion, factor_tecnologia)
     }
 
     pub fn aldeas_activas(&self) -> u32 {
@@ -548,7 +553,7 @@ impl Asentamiento {
         }
         self.admite_otro_pueblo(r, r.pueblos.nivel_madre_minimo)?;
         let estado = pendiente(Self::costo_de_pueblo(r, tipo, carro));
-        self.pueblos.push(Pueblo { id, tipo, sitio: Sitio::Nodo(nodo), nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false, nombre: String::new(), incidente: None });
+        self.pueblos.push(Pueblo { id, tipo, sitio: Sitio::Nodo(nodo), nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false, nombre: String::new(), incidente: None, saqueado_hasta: None });
         ev.push(Evento::PuebloMarcado { id, tipo, nodo });
         Ok(())
     }
@@ -564,7 +569,7 @@ impl Asentamiento {
         }
         let estado = pendiente(Self::costo_de_aldea(r, carro));
         let sitio = Sitio::Punto { pos, fertilidad, cultivo };
-        self.pueblos.push(Pueblo { id, tipo: Tipo::Granja, sitio, nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false, nombre: String::new(), incidente: None });
+        self.pueblos.push(Pueblo { id, tipo: Tipo::Granja, sitio, nivel: 1, estado, mejora: None, rebano: None, almacen: Almacen::nuevo(r.pueblos.capacidad_almacen), carro: None, lleno: false, nombre: String::new(), incidente: None, saqueado_hasta: None });
         ev.push(Evento::AldeaMarcada { id, pos });
         Ok(())
     }
@@ -849,12 +854,11 @@ mod pruebas {
 
     #[test]
     fn la_via_rapida_de_la_plaza_acorta_la_obra_del_pueblo_al_arrancar() {
-        use crate::politicas::Activador;
         let r = Reglas::cargar();
         let mut a = madre(&r);
         marcar(&mut a, &r, 1, Tipo::MinaCobre).unwrap();
-        a.politicas.activar(&r.politicas, "via_rapida", &Activador { cargo: crate::Cargo::Gobernador, cargo_ocupado: true, nivel_faccion: 1, sala_consejo: false }, 0).unwrap();
-        let factor = a.politicas.factor(&r.politicas, "factorTiempoConstruccion");
+        a.via_rapida = true;
+        let factor = a.factor_de_obra(&r);
         assert!(factor < crate::datos::UNO, "la Vía Rápida acorta");
         a.entregar_a_pueblo(1_000, &r, 1, &[(Recurso::Madera, 500_000), (Recurso::Oro, 12_000)], &mut vec![]).unwrap();
         let fin = 1_000 + crate::obras::minutos(20, factor) * MS_POR_MINUTO;

@@ -293,7 +293,7 @@ fn lo_ajeno_se_ve_redactado_y_el_tramo_ajeno_se_renueva_solo_cuando_le_quedan_me
     let mut e = Esc { n: nucleo(m), peticiones: 0 };
     let sitio = sitio_rico(&e.n, &m.0, 0, 1);
     let plaza = e.plaza("ana", 1, sitio);
-    let radio = e.n.estado().asentamientos[&plaza].radio;
+    let radio = e.n.estado().reglas.economia.militar.vision.ciudad;
     e.columna("ana", 1, sitio);
     let col = e.columna("gus", 2, en_tierra(&m.0, sitio, -radio + 2 * U, 0));
     let h_gus = e.n.ejercito(col).unwrap().columna.lider;
@@ -344,8 +344,8 @@ fn el_tramo_ajeno_se_recorta_al_alcance_de_los_ojos_y_no_al_rectangulo_de_la_vis
     let m = con_mundo!();
     let mut e = Esc { n: nucleo(m), peticiones: 0 };
     let sitio = sitio_rico(&e.n, &m.0, 0, 1);
-    let plaza = e.plaza("ana", 1, sitio);
-    let radio = e.n.estado().asentamientos[&plaza].radio;
+    e.plaza("ana", 1, sitio);
+    let radio = e.n.estado().reglas.economia.militar.vision.ciudad;
     let col = e.columna("gus", 2, en_tierra(&m.0, sitio, radio - 2 * U, 0));
     e.marchar("gus", col, en_tierra(&m.0, sitio, radio + 100 * U, 0));
     e.avanzar(500);
@@ -460,16 +460,16 @@ fn la_vista_lleva_la_zona_fundida_el_suelo_bajo_cada_columna_propia_y_el_almacen
     for x in [a, b] {
         e.ok("admin", Comando::FijarNivelAsentamiento { asentamiento: x, nivel: 4 });
     }
-    let solapan = |n: &Nucleo| n.estado().asentamientos[&a].radio + n.estado().asentamientos[&b].radio > sa.dist(sb) + 2 * U;
+    let juntas = |n: &Nucleo| (0..=200i64).map(|k| Punto::new(sa.x + (sb.x - sa.x) * k / 200, sa.y + (sb.y - sa.y) * k / 200)).all(|p| n.en_zona(a, p) || n.en_zona(b, p));
     for _ in 0..60 {
-        if solapan(&e.n) {
+        if juntas(&e.n) {
             break;
         }
         e.ok("admin", Comando::AgrandarZona { asentamiento: a });
         e.ok("admin", Comando::AgrandarZona { asentamiento: b });
     }
     let (ra, rb) = (e.n.estado().asentamientos[&a].radio, e.n.estado().asentamientos[&b].radio);
-    assert!(solapan(&e.n), "las dos zonas de F1 se solapan: {ra} + {rb} frente a {}", sa.dist(sb));
+    assert!(juntas(&e.n), "las dos provincias de F1 se tocan: radios {ra} + {rb} frente a {}", sa.dist(sb));
     let c = e.plaza("gus", 2, sitio_rico(&e.n, &m.0, 3, 2));
     let sc = e.n.estado().asentamientos[&c].posicion;
     let puerta = e.columna("ana", 1, en_tierra(&m.0, sa, U, 0));
@@ -484,7 +484,7 @@ fn la_vista_lleva_la_zona_fundida_el_suelo_bajo_cada_columna_propia_y_el_almacen
     let (area_a, area_b) = (area_de(a), area_de(b));
     assert_eq!(z.contornos.len(), 1, "un solo lazo");
     let union = area(&z.contornos[0].puntos);
-    assert!(union > area_a.max(area_b) && union < area_a + area_b, "la unión ({union}) es más que cada zona ({area_a}, {area_b}) y menos que su suma");
+    assert!((0..area_a.min(area_b) / 100).contains(&(union - area_a - area_b)), "las provincias no se pisan y al fundirlas no queda costura: {union} frente a {area_a} + {area_b}");
     let suelo = |col: u64| match de_vista(&v, TipoEntidad::Ejercito, &nucleo::proyeccion::ids::ejercito(col)) {
         Some(Cuerpo::Ejercito(x)) => x.territorio_faccion_id,
         otro => panic!("{otro:?}"),

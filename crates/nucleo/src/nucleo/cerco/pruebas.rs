@@ -1,5 +1,5 @@
 use super::*;
-use crate::estado_cercos::{Brecha, Cita, Descanso, Eleccion, HoraDeAsalto, PlazaCercada};
+use crate::estado_cercos::{Brecha, Cita, Descanso, Eleccion, HoraDeAsalto, PlazaCercada, Reconquista};
 use crate::{Ajustes, Arranque, Comando, Peticion, Reglas};
 use asentamiento::{Costo, Recurso};
 use base::{Instante, Punto, MS_POR_MINUTO};
@@ -66,7 +66,7 @@ fn fundar(n: &mut Nucleo, m: &Mundo, dueno: &str, faccion: u32) -> (u64, u64) {
     (r.creadas[0], lider)
 }
 
-fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut crate::Estado)) -> (Nucleo, tempfile::TempDir) {
+pub(super) fn retocado(m: &M, n: &Nucleo, retocar: impl FnOnce(&mut crate::Estado)) -> (Nucleo, tempfile::TempDir) {
     let reglas = n.estado().reglas.clone();
     let mut estado = crate::Estado::deserializar(&n.estado().serializar(), &reglas, n.mundo_hash()).expect("la foto del estado se lee");
     retocar(&mut estado);
@@ -137,6 +137,7 @@ impl Esc {
             cita: None,
             batalla: None,
             eleccion: None,
+            reconquista: false,
         };
         ajustar(&mut cerco);
         self.n.poner_cerco(t, cerco);
@@ -178,11 +179,12 @@ fn un_cerco_completo_sobrevive_a_la_foto() {
         c.cita = Some(Cita { en: 9, fase: 1, fases: 2, peso: 150 });
         c.batalla = Some(8);
         c.eleccion = Some(Eleccion { hasta: 11, columnas: vec![1, 2], lucharon: vec![(3, vec![4, 5])] });
+        c.reconquista = true;
     });
     let brecha = Brecha { id: 1, recinto: 2, desde: 3, celdas: 4, abierta_en: 5, cierra_en: Some(6) };
     let plaza = e.plaza;
     let s = &mut e.n.estado;
-    s.cercos.plazas.insert(plaza, PlazaCercada { brechas: vec![brecha], siguiente_brecha: 2, ultima_brecha_en: Some(5), descanso: Some(Descanso { hasta: 70, peso: 3 }) });
+    s.cercos.plazas.insert(plaza, PlazaCercada { brechas: vec![brecha], siguiente_brecha: 2, ultima_brecha_en: Some(5), descanso: Some(Descanso { hasta: 70, peso: 3 }), arrasada_hasta: Some(80), reconquista: Some(Reconquista { faccion: 2, hasta: 90 }) });
     s.cercos.vetos.insert((ATACANTE, plaza), 99);
     s.cercos.horas.insert(DEFENSOR, HoraDeAsalto { hora: 20, cambio: Some((22, 500)) });
     s.cercos.dias_cerrados.insert(DEFENSOR, 4);

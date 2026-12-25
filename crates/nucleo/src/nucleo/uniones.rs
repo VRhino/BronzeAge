@@ -374,15 +374,15 @@ impl Nucleo {
     }
 
     pub(super) fn repostar_en_la_zona(&mut self, plaza: u64, t: Instante) {
-        let Some((yo, vecinos)) = self.zona_real(plaza) else { return };
+        let Some(faccion) = self.estado.asentamientos.get(&plaza).map(|a| a.faccion) else { return };
         let factor = self.estado.reglas.economia.militar.logistica.factor_repostaje_en_zona;
         let candidatas: Vec<(u64, Mil)> = self
             .estado
             .ejercitos
             .values()
-            .filter(|e| e.columna.tipo == TipoColumna::Personal && e.columna.faccion == Some(yo.faccion) && !e.en_batalla && self.columna_en_el_mapa(e) && !self.es_personal(e.columna.lider))
+            .filter(|e| e.columna.tipo == TipoColumna::Personal && e.columna.faccion == Some(faccion) && !e.en_batalla && self.columna_en_el_mapa(e) && !self.es_personal(e.columna.lider))
             .filter(|e| e.columna.viveres.maximo.unwrap_or(0) - e.columna.viveres.valor_en(t) >= base::UNIDAD)
-            .filter(|e| territorio::en_zona(e.posicion_en(t), &yo, &vecinos))
+            .filter(|e| self.en_zona(plaza, e.posicion_en(t)))
             .map(|e| {
                 let por_minuto = asentamiento::datos::por((-e.columna.viveres.por_minuto).max(0), factor);
                 (e.id, ((por_minuto + base::UNIDAD - 1) / base::UNIDAD).max(1) * base::UNIDAD)

@@ -3,10 +3,11 @@ use crate::escuadra::Contenedor;
 use crate::heroe::{ErrorHeroe, Heroe, Residencia};
 use crate::liderazgo;
 use crate::tipos::{AsentamientoId, EscuadraId};
+use asentamiento::datos::por;
 use asentamiento::edificio::Edificio;
 use asentamiento::Tipo;
 
-pub fn cupo(r: &Reglas, edificios: &[Edificio], nivel_recinto: u32, extra: i64) -> i64 {
+pub fn cupo(r: &Reglas, edificios: &[Edificio], nivel_recinto: u32, factor: i64) -> i64 {
     let primero = |t: Tipo| edificios.iter().find(|e| e.tipo == t && e.activo());
     let tabla = |tabla: &[i64], e: Option<&Edificio>| e.map_or(0, |e| tabla.get(e.nivel_interno as usize - 1).copied().unwrap_or(0));
     let g = &r.guarnicion;
@@ -17,7 +18,7 @@ pub fn cupo(r: &Reglas, edificios: &[Edificio], nivel_recinto: u32, extra: i64) 
         return 0;
     }
     let muralla = if nivel_recinto > 0 { g.recinto_completo_por_nivel.get(nivel_recinto as usize - 1).copied().unwrap_or(0) } else { 0 };
-    por_edificios + muralla + extra
+    por(por_edificios + muralla, factor)
 }
 
 pub fn ocupada(r: &Reglas, heroe: &Heroe) -> i64 {
@@ -66,6 +67,7 @@ mod pruebas {
     use crate::catalogo::Tropa;
     use crate::escuadra::Escuadra;
     use crate::heroe::Controlador;
+    use asentamiento::datos::UNO;
     use asentamiento::edificio::Estado;
 
     fn r() -> Reglas {
@@ -91,28 +93,29 @@ mod pruebas {
     }
 
     #[test]
-    fn el_cupo_suma_edificios_recinto_y_politica() {
+    fn el_cupo_suma_edificios_y_recinto_y_la_decision_lo_multiplica() {
         let r = r();
         let e = [activo(1, Tipo::Barracon, 2), activo(2, Tipo::GaleriaDeTiro, 1), activo(3, Tipo::Caballerizas, 2)];
-        assert_eq!(cupo(&r, &e, 0, 0), 14 + 7 + 14);
-        assert_eq!(cupo(&r, &e, 3, 14), 14 + 7 + 14 + 20 + 14, "adarve (20) y Levas de guarnición (+14)");
-        assert_eq!(cupo(&r, &e, 1, 0), 35 + 10);
+        assert_eq!(cupo(&r, &e, 0, UNO), 14 + 7 + 14);
+        assert_eq!(cupo(&r, &e, 3, UNO), 14 + 7 + 14 + 20, "adarve (20)");
+        assert_eq!((cupo(&r, &e, 3, 1_300_000), cupo(&r, &e, 3, 800_000)), (72, 44), "Guarnición +30 %, Leva −20 %, sobre edificios y muralla");
+        assert_eq!(cupo(&r, &e, 1, UNO), 35 + 10);
     }
 
     #[test]
     fn las_caballerizas_de_nivel_uno_no_dan_nada_y_sin_barracon_ni_galeria_no_hay_guarnicion() {
         let r = r();
-        assert_eq!(cupo(&r, &[activo(1, Tipo::Caballerizas, 1)], 0, 0), 0);
-        assert_eq!(cupo(&r, &[activo(1, Tipo::Caballerizas, 3)], 0, 0), 32);
-        assert_eq!(cupo(&r, &[activo(1, Tipo::CentroUrbano, 1), activo(2, Tipo::Vivienda, 1)], 3, 14), 0);
-        assert_eq!(cupo(&r, &[activo(1, Tipo::Barracon, 1)], 2, 0), 7 + 15);
+        assert_eq!(cupo(&r, &[activo(1, Tipo::Caballerizas, 1)], 0, UNO), 0);
+        assert_eq!(cupo(&r, &[activo(1, Tipo::Caballerizas, 3)], 0, UNO), 32);
+        assert_eq!(cupo(&r, &[activo(1, Tipo::CentroUrbano, 1), activo(2, Tipo::Vivienda, 1)], 3, 1_300_000), 0);
+        assert_eq!(cupo(&r, &[activo(1, Tipo::Barracon, 1)], 2, UNO), 7 + 15);
     }
 
     #[test]
     fn solo_cuenta_el_primer_edificio_activo_de_cada_tipo() {
         let r = r();
         let e = [edificio(1, Tipo::Barracon, 3, Estado::EnConstruccion), activo(2, Tipo::Barracon, 1), activo(3, Tipo::Barracon, 3), edificio(4, Tipo::GaleriaDeTiro, 2, Estado::EnCola)];
-        assert_eq!(cupo(&r, &e, 0, 0), 7, "ni el que está en obra ni el segundo activo suman");
+        assert_eq!(cupo(&r, &e, 0, UNO), 7, "ni el que está en obra ni el segundo activo suman");
     }
 
     #[test]
