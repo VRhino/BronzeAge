@@ -8,7 +8,7 @@ use contrato::v1::ClaseTerreno;
 use mundo::TAMANO_CELDA;
 use politica::relaciones::Relaciones;
 use rutas::{Cabeza, Puente};
-use trazado::{celdas_de_la_ventana, Agua, AguaDelSitio, Celda};
+use trazado::{celdas_de_la_ventana, Agua, AguaDelSitio, Celda, Relieve};
 
 const LADO_CELDA: Mil = 182;
 const ALCANCE_DEL_AGUA: Mil = 70 * LADO_CELDA;
@@ -77,6 +77,15 @@ impl Geografia {
         let dentro = |v: i64, desde: i64| v + (v - desde) * MAR_ADENTRO / d;
         let mar = !self.cauces.moja(orilla, 0) && self.mundo().mar_en(dentro(orilla.x, plaza.x), dentro(orilla.y, plaza.y));
         (d <= ALCANCE_DEL_AGUA).then_some(AguaDelSitio { celdas, mar, puente_hecho: false })
+    }
+}
+
+impl Geografia {
+    pub(super) fn relieve_del_sitio(&self, plaza: Punto) -> Option<Relieve> {
+        let mut finas = Muestras::de(self.mundo().relieve()?);
+        let centro = finas.decimetros_en(plaza);
+        let cotas: Option<Vec<i16>> = celdas_de_la_ventana().map(|c| i16::try_from(finas.decimetros_en(centro_de_celda(plaza, c)) - centro).ok()).collect();
+        Relieve::nuevo(&cotas?)
     }
 }
 

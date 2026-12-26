@@ -1,6 +1,7 @@
 use crate::agua::{Agua, AguaDelSitio};
 use crate::ciudad::Ciudad;
 use crate::geom::{Celda, Huella, Rect, CELDA_UL};
+use crate::relieve::Relieve;
 use crate::tipos::*;
 use base::Punto;
 use std::collections::BTreeMap;
@@ -21,6 +22,7 @@ pub struct EntradaFundacion {
     pub vivienda: TipoPieza,
     pub granja: TipoPieza,
     pub agua: Option<AguaDelSitio>,
+    pub relieve: Option<Relieve>,
 }
 
 impl Ciudad {
@@ -40,6 +42,9 @@ impl Ciudad {
         };
         let rect = Rect::desde_centro(Punto::new(0, 0), e.centro.huella);
         c.colocar(&centro, Colocacion { rect, rotado: false }).expect("la ciudad vacía admite el Centro Urbano");
+        if let Some(r) = &e.relieve {
+            c.poner_relieve(r.clone());
+        }
         if let Some(a) = &e.agua {
             c.poner_agua(a.clone());
         }

@@ -61,6 +61,15 @@ impl<'a> Muestras<'a> {
         (tesela.altura(k), tesela.agua(k))
     }
 
+    pub(super) fn decimetros_en(&mut self, q: Punto) -> i64 {
+        const DECIMETROS_DE_BATALLA: i64 = 62_500;
+        let p = self.relieve.paso();
+        let (i, j, u, v) = (q.x.div_euclid(p), q.y.div_euclid(p), q.x.rem_euclid(p), q.y.rem_euclid(p));
+        let mut h = |a: i64, b: i64| i64::from(self.vertice(i + a, j + b).0);
+        let suma = (h(0, 0) * (p - u) + h(1, 0) * u) * (p - v) + (h(0, 1) * (p - u) + h(1, 1) * u) * v;
+        suma * DECIMETROS_DE_BATALLA / (65_535 * p * p)
+    }
+
     pub(super) fn agua_en(&mut self, x: i64, y: i64) -> bool {
         let p = self.relieve.paso();
         self.vertice((x + p / 2).div_euclid(p), (y + p / 2).div_euclid(p)).1

@@ -119,6 +119,9 @@ impl Ciudad {
             let (c0, r0) = (cu.col + cu.ancho / 2 - (d.0 <= 0) as i32, cu.row + cu.alto / 2 - (d.1 <= 0) as i32);
             let en = |k: i32, x: i32| Celda::new(c0 + d.0 * (k + 2) + l.0 * x, r0 + d.1 * (k + 2) + l.1 * x);
             let mut desvios = quiebros(self.semilla(), lado as usize, largo, |k, x| !moja(en(k, x)));
+            if let Some(r) = self.relieve().filter(|_| agua.is_none()) {
+                desvios = r.por_la_ladera(&desvios, en);
+            }
             if let Some(a) = por_la_orilla.filter(|_| lado == enfrente) {
                 if let Some(k) = (7..=40).find(|&k| (-3..=4).any(|x| moja(en(k, desvios[k.unsigned_abs() as usize] + x)))) {
                     let codo = (k - 4).clamp(8, 18);

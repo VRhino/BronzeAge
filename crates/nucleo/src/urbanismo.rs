@@ -5,7 +5,7 @@ use asentamiento::edificio::Fuente;
 use asentamiento::recintos::sin_repetir;
 use base::Punto;
 use std::collections::BTreeMap;
-use trazado::{fusionar_celdas, AguaDelSitio, Categoria, CeldaMuro, ClaseCelda, Ciudad, Colocacion, Eje, EntradaFundacion, Huella, Lado, OpcionAncla, Parametros, ParametrosMuralla, Pedido, Perfil, Recinto, Rect, RectLocal, Rol, TipoPieza, CELDA_UL};
+use trazado::{fusionar_celdas, AguaDelSitio, Categoria, CeldaMuro, ClaseCelda, Ciudad, Colocacion, Eje, EntradaFundacion, Huella, Lado, OpcionAncla, Parametros, ParametrosMuralla, Pedido, Perfil, Recinto, Rect, RectLocal, Relieve, Rol, TipoPieza, CELDA_UL};
 
 pub const DOC_TRAZADO: &str = include_str!("../../../Docs/Mechanics/Trazado_Urbano.md");
 
@@ -220,6 +220,10 @@ impl Eq for Urbe {}
 
 impl Urbe {
     pub fn fundar(reglas: &crate::ReglasEconomia, semilla_nucleo: u64, id_plaza: u64, agua: Option<AguaDelSitio>, calle: Option<Eje>) -> Self {
+        Self::fundar_en(reglas, semilla_nucleo, id_plaza, agua, None, calle)
+    }
+
+    pub fn fundar_en(reglas: &crate::ReglasEconomia, semilla_nucleo: u64, id_plaza: u64, agua: Option<AguaDelSitio>, relieve: Option<Relieve>, calle: Option<Eje>) -> Self {
         let (eco, urb) = (&reglas.datos, &reglas.urbanismo);
         let mut semilla = semilla_de_ciudad(semilla_nucleo, id_plaza);
         while agua.is_none() && calle.is_some_and(|c| c != Eje::de_secano(semilla)) {
@@ -235,6 +239,7 @@ impl Urbe {
             vivienda: pieza(Tipo::Vivienda),
             granja: pieza(Tipo::Granja),
             agua,
+            relieve,
         };
         Self::desde_ciudad(Ciudad::fundar(&entrada))
     }

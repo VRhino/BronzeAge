@@ -1,6 +1,6 @@
 use crate::codec::{ErrorFormato, Escritor, Lector};
 use asentamiento::catalogo::TIPOS;
-use trazado::{celdas_de_la_ventana, AguaDelSitio, Categoria, Ciudad, Lado, Parametros, Pieza, Recinto, Rect, Rol, LAYOUT_VERSION};
+use trazado::{celdas_de_la_ventana, AguaDelSitio, Categoria, Ciudad, Lado, Parametros, Pieza, Recinto, Rect, Relieve, Rol, LAYOUT_VERSION};
 
 fn categoria_a_u8(c: Categoria) -> u8 {
     match c {
@@ -116,6 +116,10 @@ pub(crate) fn escribir(w: &mut Escritor, c: &Ciudad) {
         let octetos: Vec<u8> = celdas.chunks(8).map(|k| k.iter().enumerate().fold(0, |b, (i, &x)| b | (x as u8) << i)).collect();
         w.bytes(&octetos);
     }
+    w.bool(c.relieve().is_some());
+    if let Some(r) = c.relieve() {
+        w.bytes(&r.decimetros().flat_map(i16::to_le_bytes).collect::<Vec<u8>>());
+    }
 }
 
 fn leer_agua(r: &mut Lector) -> Result<AguaDelSitio, ErrorFormato> {
@@ -172,5 +176,10 @@ pub(crate) fn leer(r: &mut Lector, recintos: Vec<Recinto>) -> Result<Ciudad, Err
         piezas.push(Pieza { id, tipo, categoria, rol, rect, rotado: r.bool()?, frente: frente_de_u8(r.u8()?)? });
     }
     let agua = if r.bool()? { Some(leer_agua(r)?) } else { None };
-    Ciudad::desde_partes(semilla, params, version, piezas, recintos, agua).map_err(|_| ErrorFormato("la ciudad guardada es incoherente (piezas repetidas, superpuestas o fuera de la ventana)"))
+    let mut ciudad = Ciudad::desde_partes(semilla, params, version, piezas, recintos, agua).map_err(|_| ErrorFormato("la ciudad guardada es incoherente (piezas repetidas, superpuestas o fuera de la ventana)"))?;
+    if r.bool()? {
+        let decimetros: Vec<i16> = r.bytes()?.chunks_exact(2).map(|d| i16::from_le_bytes([d[0], d[1]])).collect();
+        ciudad.poner_relieve(Relieve::nuevo(&decimetros).ok_or(ErrorFormato("el relieve de la ciudad no mide lo que su ventana"))?);
+    }
+    Ok(ciudad)
 }

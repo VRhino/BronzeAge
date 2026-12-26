@@ -1,8 +1,10 @@
 use crate::agua::{Agua, AguaDelSitio};
 use crate::azar::{hash, sorteo};
 use crate::geom::{es_borde_de_manzana, Celda, Lado, Rect};
+use crate::relieve::{pena, Relieve};
 use crate::tipos::*;
-use std::collections::{HashSet, VecDeque};
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashSet, VecDeque};
 use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
 
@@ -74,11 +76,12 @@ pub(crate) struct Suelo {
     pub reservado: Vec<bool>,
     pub red: Vec<u8>,
     pub red_celdas: Vec<u32>,
+    relieve: Option<Arc<Relieve>>,
 }
 
 impl Suelo {
     fn nuevo() -> Self {
-        Self { ocup: vec![false; CELDAS], reservado: vec![false; CELDAS], red: vec![0; CELDAS], red_celdas: Vec::new() }
+        Self { ocup: vec![false; CELDAS], reservado: vec![false; CELDAS], red: vec![0; CELDAS], red_celdas: Vec::new(), relieve: None }
     }
     pub fn libre_i(&self, i: usize) -> bool {
         !self.ocup[i] && self.red[i] == 0
@@ -107,7 +110,47 @@ impl Suelo {
         self.corredor_desde(r, r.fachadas(), cap)
     }
 
+    fn corredor_en_cuesta(&self, r: &Rect, salidas: &[Celda], cap: u16, relieve: &Relieve) -> Option<Vec<Celda>> {
+        let mut coste = vec![u32::MAX; CELDAS];
+        let mut desde: Vec<Option<usize>> = vec![None; CELDAS];
+        let mut pasos = vec![0u16; CELDAS];
+        let mut hecha = vec![false; CELDAS];
+        let mut cola = BinaryHeap::new();
+        let mut turno = 0u32;
+        for i in salidas.iter().filter_map(|&c| idx(c)).filter(|&i| self.libre_i(i)) {
+            if coste[i] == u32::MAX {
+                (coste[i], pasos[i]) = (10, 1);
+                cola.push(Reverse((10, turno, i)));
+                turno += 1;
+            }
+        }
+        while let Some(Reverse((c, _, i))) = cola.pop() {
+            if hecha[i] || c > coste[i] {
+                continue;
+            }
+            hecha[i] = true;
+            if self.vecina_red_i(i) {
+                return Some(std::iter::successors(Some(i), |&k| desde[k]).map(celda_de).collect());
+            }
+            if pasos[i] >= cap {
+                continue;
+            }
+            for v in vecinos_i(i).into_iter().flatten().filter(|&v| !hecha[v] && self.libre_i(v) && !r.contiene(celda_de(v))) {
+                let d = c + 10 + pena(relieve.cuesta(i, v)).unsigned_abs();
+                if d < coste[v] {
+                    (coste[v], desde[v], pasos[v]) = (d, Some(i), pasos[i] + 1);
+                    cola.push(Reverse((d, turno, v)));
+                    turno += 1;
+                }
+            }
+        }
+        None
+    }
+
     fn corredor_desde(&self, r: &Rect, salidas: Vec<Celda>, cap: u16) -> Option<Vec<Celda>> {
+        if let Some(c) = self.relieve.as_ref().and_then(|t| self.corredor_en_cuesta(r, &salidas, cap, t)) {
+            return Some(c);
+        }
         let mut prev = vec![-2i32; CELDAS];
         let mut dist = vec![0u16; CELDAS];
         let mut cola: Vec<usize> = Vec::new();
@@ -184,6 +227,7 @@ pub struct Ciudad {
     piezas: Vec<Pieza>,
     recintos: Vec<Recinto>,
     agua: Option<Arc<Agua>>,
+    relieve: Option<Arc<Relieve>>,
     pub(crate) suelo: Suelo,
     max_fila: i32,
     desfase: i32,
@@ -194,7 +238,7 @@ impl Ciudad {
         let rango = (params.largo_fila_max - params.largo_fila_min + 1) as u64;
         let max_fila = params.largo_fila_min + sorteo(semilla, "largo-fila", &[], rango) as i32;
         let desfase = sorteo(semilla, "desfase-manzana", &[], max_fila as u64) as i32;
-        Self { semilla, params, piezas: Vec::new(), recintos: Vec::new(), agua: None, suelo: Suelo::nuevo(), max_fila, desfase }
+        Self { semilla, params, piezas: Vec::new(), recintos: Vec::new(), agua: None, relieve: None, suelo: Suelo::nuevo(), max_fila, desfase }
     }
 
     pub fn desde_partes(
@@ -246,6 +290,13 @@ impl Ciudad {
     }
     pub fn agua(&self) -> Option<&Agua> {
         self.agua.as_deref()
+    }
+    pub fn relieve(&self) -> Option<&Relieve> {
+        self.relieve.as_deref()
+    }
+    pub fn poner_relieve(&mut self, r: Relieve) {
+        self.relieve = Some(Arc::new(r));
+        self.reconstruir();
     }
     pub(crate) fn poner_agua(&mut self, sitio: AguaDelSitio) {
         let mut agua = Agua::nueva(sitio);
@@ -374,6 +425,7 @@ impl Ciudad {
 
     fn reconstruir(&mut self) {
         self.suelo = Suelo::nuevo();
+        self.suelo.relieve = self.relieve.clone();
         if let Some(a) = &self.agua {
             for i in 0..CELDAS {
                 self.suelo.ocup[i] = a.moja(i);

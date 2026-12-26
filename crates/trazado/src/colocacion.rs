@@ -14,6 +14,7 @@ pub(crate) struct Cand {
     pub borde: i32,
     pub afin: i32,
     pub centro2: i64,
+    cuesta: i32,
 }
 
 impl Cand {
@@ -106,7 +107,7 @@ impl Ciudad {
                     3
                 };
                 let sem = hash(self.semilla(), "candidato", &[col as i64, row as i64, rotado as i64]);
-                v.push(Cand { rect, rotado, nivel, sem, hueco: 0, borde: 0, afin: 0, centro2: rect.dist2_centro_al_origen() });
+                v.push(Cand { rect, rotado, nivel, sem, hueco: 0, borde: 0, afin: 0, centro2: rect.dist2_centro_al_origen(), cuesta: self.relieve().map_or(0, |t| t.grados_de_cuesta(&rect)) });
             }
         }
         v
@@ -173,7 +174,13 @@ impl Ciudad {
             c.afin = c.rect.adyacentes().into_iter().filter_map(idx).filter(|&i| afines[i]).count() as i32;
         }
         let orden = p.perfil.orden();
-        cands.sort_by(|a, b| comparar(a, b, &orden));
+        let grande = p.huella.ancho * p.huella.alto > 2;
+        let por_la_cuesta = |a: &Cand, b: &Cand| match self.relieve() {
+            None => Ordering::Equal,
+            Some(_) if grande => a.cuesta.cmp(&b.cuesta),
+            Some(_) => (a.hueco.min(1), a.nivel > 1, a.cuesta).cmp(&(b.hueco.min(1), b.nivel > 1, b.cuesta)),
+        };
+        cands.sort_by(|a, b| por_la_cuesta(a, b).then_with(|| comparar(a, b, &orden)));
         cands
     }
 
@@ -271,6 +278,7 @@ mod pruebas {
             vivienda: tp(2, 1, 1),
             granja: tp(3, 2, 2),
             agua: None,
+            relieve: None,
         });
         let granja = c.piezas().iter().find(|p| p.categoria == Categoria::Afueras).map(|p| p.id).expect("la fundación pone la granja");
         for (k, (cat, h)) in [(Categoria::Afueras, (2, 2)), (Categoria::Residencial, (1, 1)), (Categoria::Afueras, (4, 3)), (Categoria::Generico, (2, 1))].into_iter().cycle().take(24).enumerate() {
@@ -306,6 +314,7 @@ mod pruebas {
                 vivienda: tp(2, 1, 1),
                 granja: tp(3, 2, 2),
                 agua: None,
+                relieve: None,
             });
             let granja = c.piezas().iter().find(|p| p.categoria == Categoria::Afueras).map(|p| p.id).expect("la fundación pone la granja");
             for (k, (cat, h)) in [(Categoria::Afueras, (2, 2)), (Categoria::Residencial, (1, 1)), (Categoria::Afueras, (4, 3)), (Categoria::Generico, (2, 1))].into_iter().cycle().take(24).enumerate() {

@@ -61,8 +61,16 @@ impl Sim {
         Self::junto_al_agua(semilla, perfil, nivel, None)
     }
 
+    pub fn en_ladera(semilla: u64, perfil: Perfil, nivel: u8, relieve: Relieve) -> Sim {
+        Self::en(semilla, perfil, nivel, None, Some(relieve))
+    }
+
     pub fn junto_al_agua(semilla: u64, perfil: Perfil, nivel: u8, agua: Option<AguaDelSitio>) -> Sim {
-        let e = EntradaFundacion { semilla, params: Parametros::default(), perfil, primer_id: 1, centro: CENTRO, vivienda: VIVIENDA, granja: GRANJA, agua };
+        Self::en(semilla, perfil, nivel, agua, None)
+    }
+
+    fn en(semilla: u64, perfil: Perfil, nivel: u8, agua: Option<AguaDelSitio>, relieve: Option<Relieve>) -> Sim {
+        let e = EntradaFundacion { semilla, params: Parametros::default(), perfil, primer_id: 1, centro: CENTRO, vivienda: VIVIENDA, granja: GRANJA, agua, relieve };
         let c = Ciudad::fundar(&e);
         let sig_id = 1 + c.piezas().len() as u32;
         Sim { c, sig_id, perfil, nivel, fallos: 0 }

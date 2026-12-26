@@ -1,8 +1,9 @@
 use crate::avenidas::BARRIO_CIVICO;
 use crate::azar::{cos_sen_1000, hash, sorteo, sorteo_corto};
-use crate::ciudad::{en_ventana, idx, Ciudad, CAMINO};
+use crate::ciudad::{en_ventana, idx, Ciudad, CAMINO, CELDAS};
 use crate::colocacion::Cand;
 use crate::geom::{Celda, Huella, Rect, HUELLA_POR_DEFECTO};
+use crate::relieve::{tope_de_distancia2, LLANO_DE_ANCLA_CM};
 use crate::tipos::*;
 use base::isqrt;
 
@@ -24,6 +25,16 @@ pub struct Propuesta {
 
 impl Ciudad {
     pub fn proponer(&self, p: &Pedido, id_ancla: u32, opciones: &[OpcionAncla]) -> Option<Propuesta> {
+        let relieve = self.relieve().filter(|_| p.categoria.tiene_barrio() && !p.rol.es_ancla());
+        let en_llano = relieve.and_then(|r| {
+            let mut c = self.clone();
+            (0..CELDAS).filter(|&i| r.empinada(i)).for_each(|i| c.suelo.reservado[i] = true);
+            c.proponer_en(p, id_ancla, opciones)
+        });
+        en_llano.or_else(|| self.proponer_en(p, id_ancla, opciones))
+    }
+
+    fn proponer_en(&self, p: &Pedido, id_ancla: u32, opciones: &[OpcionAncla]) -> Option<Propuesta> {
         let libre = self.sin_suelo_ajeno(p.categoria);
         let en_nucleo = |sitio| Propuesta { ancla: None, sitio };
         if p.rol.es_ancla() {
@@ -141,6 +152,24 @@ impl Ciudad {
     }
 
     fn rama(&self, p: &Pedido, opciones: &[OpcionAncla], fondo: i32, porcentaje_libre: i32, vale: Vale) -> Option<(OpcionAncla, Colocacion)> {
+        let en_llano = self.relieve().and_then(|r| {
+            let tope2 = tope_de_distancia2(self.piezas().len());
+            [LLANO_DE_ANCLA_CM, 2 * LLANO_DE_ANCLA_CM].into_iter().find_map(|cm| {
+                let llano = |q: &Rect| {
+                    let alrededor = q.ensanchado(2);
+                    q.ancho * q.alto == 1 || r.desnivel(&alrededor) <= cm * alrededor.ancho.max(alrededor.alto)
+                };
+                let cerca = |q: &Rect| {
+                    let (x, y) = (i64::from(q.col + q.ancho / 2), i64::from(q.row + q.alto / 2));
+                    x * x + y * y <= tope2
+                };
+                self.rama_en(p, opciones, fondo, porcentaje_libre, &|q: &Rect| vale(q) && cerca(q) && llano(q))
+            })
+        });
+        en_llano.or_else(|| self.rama_en(p, opciones, fondo, porcentaje_libre, vale))
+    }
+
+    fn rama_en(&self, p: &Pedido, opciones: &[OpcionAncla], fondo: i32, porcentaje_libre: i32, vale: Vale) -> Option<(OpcionAncla, Colocacion)> {
         let prm = self.params();
         let separacion = prm.separacion_seguridad_anclas + (p.perfil == Perfil::Nucleos) as i32;
         let mut semillas: Vec<&Pieza> = self.piezas().iter().filter(|a| a.rol.es_ancla()).collect();
