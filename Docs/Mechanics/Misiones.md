@@ -33,7 +33,7 @@ Cada avance se suma **en origen**, en el sitio que produce el hecho y al ocurrir
 | `llegadas` | héroe | su columna llega al final de su plan (`ejercito.llega`): cada participante |
 | `repostajes` | héroe | reposta su columna en una plaza, una avanzada o un campamento (el Líder que la manda; la ración gratuita del campamento no cuenta) |
 | `ciudades_visitadas` | héroe | llega con su columna a la puerta (la misma distancia que pide entrar) de una ciudad de otra Facción de jugadores que admite gente: admisión que no sea cerrada y sitio para un ciudadano más (la misma regla con la que sale entre las Facciones que buscan); cada participante de la columna, al acabar la marcha o al entrar. La puerta física no cuenta |
-| `ciudadania` | héroe | entra como ciudadano en una Facción (`faccion.ciudadania_union`) |
+| `ciudadania` | héroe | **estado**: 1 si es ciudadano de una Facción (desde el 2026-12-26; antes se sumaba al entrar y quien entraba con la misión aún cerrada no la cumplía nunca) |
 | `escuadrones` | héroe | recluta una escuadra **nueva** (en una plaza o en un campamento) |
 | `infanteria`, `tiro`, `caballeria` | héroe | soldados reclutados según el edificio de su tropa: Centro Urbano y Barracón; Galería de tiro; Caballerizas |
 | `uniones` | héroe | se une a una convocatoria o a un ejército en campo o desde la plaza |

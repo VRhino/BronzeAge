@@ -292,15 +292,18 @@ impl Nucleo {
             Comando::ElegirFormacion { heroe, escuadra, formacion } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 let f = mr.formaciones.por_id(formacion).ok_or_else(|| rechazo(rechazos::FORMACION_DESCONOCIDA, format!("no hay ninguna formación «{formacion}»")))?;
+                let (tropa, elegida) = self.heroe(*heroe).and_then(|h| h.heroe.escuadra(*escuadra)).map(|e| (e.tropa, e.formacion)).ok_or_else(|| rechazo(rechazos::ESCUADRA_AJENA, format!("la escuadra {escuadra} no es tuya")))?;
+                if !mr.formaciones.de_tropa(tropa).contains(&f) {
+                    return Err(rechazo(rechazos::FORMACION_DESCONOCIDA, format!("esa tropa no tiene la formación «{formacion}»")));
+                }
                 let faccion = self.heroe(*heroe).and_then(|h| h.faccion);
                 if !mr.formaciones.permitida(f, |tec| faccion.is_some_and(|x| self.estado.tiene_tecnologia(x, tec))) {
                     return Err(rechazo(rechazos::FORMACION_SIN_TECNOLOGIA, format!("tu Facción no tiene la tecnología de la formación «{formacion}»")));
                 }
-                let e = self.heroe_mut(*heroe).heroe.escuadra_mut(*escuadra).ok_or_else(|| rechazo(rechazos::ESCUADRA_AJENA, format!("la escuadra {escuadra} no es tuya")))?;
-                if e.formacion == f {
+                if mr.formaciones.vigente(tropa, elegida) == f {
                     return Err(sin_cambios());
                 }
-                e.formacion = f;
+                self.heroe_mut(*heroe).heroe.escuadra_mut(*escuadra).expect("existe").formacion = f;
                 self.tr.tocar(Clase::Escuadra, *escuadra);
                 Ok(vec![])
             }
@@ -613,18 +616,19 @@ impl Nucleo {
                     return Err((MERCENARIOS_SIN_RECLUTAS, format!("hacen falta {faltan} reclutas y el campamento tiene {}", hay / 1_000)));
                 }
                 let (factor, sin_asentamientos) = self.condiciones_de_recluta(heroe, t);
-                Ok((vec![(Recurso::Oro, militar::mercenarios::precio(mr, mr.tropas.tropa(tropa), faltan, factor, sin_asentamientos))], Gasto::Reclutas(c, hay - faltan * 1_000)))
+                let oro = militar::mercenarios::precio(mr, mr.tropas.tropa(tropa), faltan, factor, sin_asentamientos);
+                Ok((if oro > 0 { vec![(Recurso::Oro, oro)] } else { vec![] }, Gasto::Reclutas(c, hay - faltan * 1_000)))
             }
         }
     }
 
-    pub(crate) fn precio_de_reponer_cedida(&self, e: &militar::escuadra::Escuadra) -> asentamiento::Costo {
+    pub(crate) fn precio_de_reponer_cedida(&self, e: &militar::escuadra::Escuadra) -> Option<asentamiento::Costo> {
         let faltan = self.estado.reglas.economia.militar.tropas.tropa(e.tropa).unidades - e.cantidad;
         let cedida = matches!(e.contenedor, Contenedor::Plaza(_) | Contenedor::Pueblo(_) | Contenedor::Avanzada(_) | Contenedor::Escolta(_));
         if !cedida || e.reserva_batalla.is_some() || faltan <= 0 {
-            return Vec::new();
+            return None;
         }
-        self.reposicion_en_residencia(e.heroe, e.tropa, faltan, self.estado.ahora).map(|(c, _)| c).unwrap_or_default()
+        self.reposicion_en_residencia(e.heroe, e.tropa, faltan, self.estado.ahora).ok().map(|(c, _)| c)
     }
 
     pub(super) fn plaza_de_visita(&self, heroe: u64) -> Option<u64> {

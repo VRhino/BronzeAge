@@ -220,7 +220,7 @@ impl Reglas {
         Reglas {
             tropas: Catalogo::de(&bloque(HEROE_Y_TROPA, "TROPAS_RECLUTABLES")),
             version_catalogo_tropas: entero_como(&bloque(HEROE_Y_TROPA, "VERSION_CATALOGO_TROPAS"), "version"),
-            formaciones: crate::formaciones::ReglasFormaciones::de(&bloque(HEROE_Y_TROPA, "FORMACIONES")),
+            formaciones: crate::formaciones::ReglasFormaciones::de(&bloque(HEROE_Y_TROPA, "FORMACIONES"), &bloque(HEROE_Y_TROPA, "TROPAS_RECLUTABLES")),
             liderazgo: ReglasLiderazgo { base: entero(&l, "base"), nivel_del_tope: entero_como(&l, "nivelDelTope"), tope: entero(&l, "tope"), coste_por_escalon: por_escalon(&l["costePorEscalon"]).map(|x| x as i64) },
             heroe: ReglasHeroe { monedas_iniciales: entero(&h, "monedasIniciales"), tope_atributo: entero(&h, "topeAtributo"), herido: entero(&h, "heridoMinutos") * MS_POR_MINUTO, medalla: entero(&h, "medallaMinutos") * MS_POR_MINUTO },
             progresion: {
@@ -389,7 +389,7 @@ mod pruebas {
         assert_eq!((r.liderazgo.base, r.liderazgo.nivel_del_tope, r.liderazgo.tope, r.liderazgo.coste_por_escalon), (14, 25, 100, [7, 14, 22, 32, 45]));
         assert_eq!(r.progresion, ReglasProgresion { experiencia_base: 3_000, incrementos: vec![(2, 3_000), (10, 10_000), (20, 20_000)], nivel_de_tope: 50 });
         assert_eq!((r.heroe.monedas_iniciales, r.heroe.tope_atributo, r.heroe.herido), (1_500, 100, 2 * MS_POR_MINUTO));
-        assert_eq!(r.version_catalogo_tropas, 5, "la de las cifras de combate de las tropas (Heroe_Y_Tropa §12)");
+        assert_eq!(r.version_catalogo_tropas, 6, "la de las cifras de combate de las tropas (Heroe_Y_Tropa §12)");
         assert_eq!(r.guarnicion.por_nivel_edificio, vec![7, 14, 22]);
         assert_eq!(r.guarnicion.por_nivel_caballerizas, vec![0, 14, 32]);
         assert_eq!(r.guarnicion.recinto_completo_por_nivel, vec![10, 15, 20]);
@@ -424,7 +424,7 @@ mod pruebas {
     fn los_mercenarios_y_el_campamento() {
         let m = Reglas::cargar().mercenarios;
         assert_eq!((m.recargo, m.descuento_sin_asentamientos, m.nivel_edificios), (1_500_000, 600_000, 3));
-        assert_eq!((m.valor_equipo_en_oro, m.poblacion_por_vivienda, m.poblacion_por_hora, m.poblacion_por_heroe, m.oro_por_soldado_de_leva), (8_000, 10, 30, 30, 1_000));
+        assert_eq!((m.valor_equipo_en_oro, m.poblacion_por_vivienda, m.poblacion_por_hora, m.poblacion_por_heroe, m.oro_por_soldado_de_leva), (8_000, 10, 30, 30, 0));
         assert_eq!((m.edificios_militares, m.viviendas, m.porcentaje_facciones), (vec![Tipo::Barracon, Tipo::GaleriaDeTiro, Tipo::Caballerizas], 16, 500_000));
         assert_eq!(m.racion_cada, 30 * MS_POR_MINUTO, "la ración gratis del campamento, cada 30 minutos");
         assert_eq!(m.radio_proteccion, 10_000, "nadie inicia un combate a 10 unidades de un campamento");

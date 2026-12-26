@@ -450,6 +450,7 @@ fn interior_recordado(plaza: u64, x: &PlazaRecordada) -> pb::InteriorRecordado {
 }
 
 pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
+    let formaciones = &n.estado().reglas.economia.militar.formaciones;
     let contenedor = match e.contenedor {
         Contenedor::Campamento => pb::contenedor_escuadron::Donde::Campamento(true),
         Contenedor::Avanzada(a) => pb::contenedor_escuadron::Donde::AvanzadaId(ids::avanzada(a)),
@@ -477,12 +478,12 @@ pub fn escuadron(n: &Nucleo, e: &Escuadra) -> pb::Escuadron {
         nivel: u32::from(e.nivel),
         experiencia: e.experiencia,
         moral: Some(ritmo(e.moral)),
-        formacion: n.estado().reglas.economia.militar.formaciones.id(e.formacion).to_owned(),
+        formacion: formaciones.id(formaciones.vigente(e.tropa, e.formacion)).to_owned(),
         contenedor: Some(pb::ContenedorEscuadron { donde: Some(contenedor) }),
         en_guarnicion: e.en_guarnicion,
         reserva_batalla: e.reserva_batalla.map(|b| pb::ReservaBatalla { battle_id: n.uuid_de_batalla(b) }),
         // shortcut: el precio depende de la residencia y solo se vuelve a mandar cuando cambia la escuadra, tocar las cedidas del héroe al cambiar su residencia si el cliente lo pide.
-        precio_reponer: Some(n.precio_de_reponer_cedida(e)).filter(|c| !c.is_empty()).map(|c| pb::Cantidades { por_id: c.into_iter().map(|(r, x)| (r.nombre().to_owned(), x)).collect() }),
+        precio_reponer: n.precio_de_reponer_cedida(e).map(|c| pb::Cantidades { por_id: c.into_iter().map(|(r, x)| (r.nombre().to_owned(), x)).collect() }),
         ..Default::default()
     }
 }

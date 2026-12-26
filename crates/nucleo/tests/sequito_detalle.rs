@@ -78,7 +78,7 @@ impl E {
 }
 
 fn con_detalle(c: &pb::Contrato) -> bool {
-    !c.escuadras.is_empty() || c.liderazgo.is_some() || c.equipamiento.is_some()
+    !c.escuadras.is_empty() || c.liderazgo.is_some() || c.equipamiento.is_some() || c.ficha.is_some()
 }
 
 #[test]
@@ -89,6 +89,8 @@ fn el_comandante_ve_las_escuadras_el_liderazgo_y_donde_esta_cada_mercenario_de_s
         let c = e.del_sequito(mercenario).expect("va en su Séquito");
         let suyo = e.su_heroe(mercenario);
         assert_eq!((c.liderazgo, &c.ubicacion), (Some(suyo.liderazgo_base), &suyo.ubicacion));
+        assert!(c.ficha.is_some());
+        assert_eq!((c.ficha, c.nivel), (suyo.ficha_mercenario, suyo.nivel));
         assert_eq!(c.escuadras.iter().map(|s| s.id.clone()).collect::<Vec<_>>(), suyo.escuadrones_ids);
     }
     let c = e.del_sequito(e.personal).unwrap();

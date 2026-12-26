@@ -234,8 +234,8 @@ fn el_ticket_congela_la_formacion_elegida_y_las_que_permite_la_tecnologia_de_la_
         assert!(r.aceptada(), "{r:?}");
     };
     tecnologias(&mut x.n, "t1", vec!["disciplina_formacion".into()]);
-    elegir(&mut x.n, "f1", x.fuerte[0], "testudo");
-    elegir(&mut x.n, "f2", x.fuerte[1], "columna");
+    elegir(&mut x.n, "f1", x.fuerte[0], "muro_escudos");
+    elegir(&mut x.n, "f2", x.fuerte[1], "linea");
     assert!(atacar(&mut x.n, 10 * MIN, "ana", "a1", ana.1, ObjetivoAtaque::Ejercito(x.beto.0), false).aceptada());
     let id = *x.n.batallas().map(|b| &b.id).next().unwrap();
     let de = |n: &Nucleo, atacante: bool| {
@@ -243,27 +243,27 @@ fn el_ticket_congela_la_formacion_elegida_y_las_que_permite_la_tecnologia_de_la_
         let bando = if atacante { &t.atacante } else { &t.defensor };
         bando.participantes[0].escuadras.iter().map(|e| (e.formacion, e.formaciones)).collect::<Vec<_>>()
     };
-    let (testudo, columna) = (f.por_id("testudo").unwrap(), f.por_id("columna").unwrap());
-    assert_eq!(de(&x.n, true), vec![(testudo, 0xFF), (columna, 0xFF)], "con la tecnología, las ocho");
-    assert_eq!(de(&x.n, false), vec![(0, 0b1111)], "sin ella, la de reposo y las tres de siempre");
+    let (muro, linea) = (f.por_id("muro_escudos").unwrap(), f.por_id("linea").unwrap());
+    assert_eq!(de(&x.n, true), vec![(muro, 0b11011), (linea, 0b1011)], "con la tecnología, las de cada tropa");
+    assert_eq!(de(&x.n, false), vec![(0, 0b11)], "la milicia, en reposo y en línea");
     let t = nucleo::proyeccion::batalla::ticket(&x.n, x.n.batalla(id).unwrap());
     let a = &t.atacante.as_ref().unwrap().participantes[0].escuadras[0];
-    assert_eq!((a.formacion.as_str(), a.formaciones_permitidas.len(), a.formaciones_permitidas[0].as_str()), ("testudo", 8, "reposo"));
+    assert_eq!((a.formacion.as_str(), a.formaciones_permitidas.clone()), ("muro_escudos", ["reposo", "linea", "dispersa", "muro_escudos"].map(String::from).to_vec()));
     let d = &t.defensor.as_ref().unwrap().participantes[0].escuadras[0];
-    assert_eq!((d.formacion.as_str(), d.formaciones_permitidas.clone()), ("reposo", ["reposo", "linea", "columna", "dispersa"].map(String::from).to_vec()));
+    assert_eq!((d.formacion.as_str(), d.formaciones_permitidas.clone()), ("reposo", ["reposo", "linea"].map(String::from).to_vec()));
     tecnologias(&mut x.n, "t2", vec![]);
-    assert_eq!(de(&x.n, true), vec![(testudo, 0xFF), (columna, 0xFF)]);
-    let r = x.n.aplicar_en(x.n.ahora(), Peticion::nueva("ana", "f3", Comando::ElegirFormacion { heroe: ana.1, escuadra: x.fuerte[1], formacion: "linea".into() }));
+    assert_eq!(de(&x.n, true), vec![(muro, 0b11011), (linea, 0b1011)]);
+    let r = x.n.aplicar_en(x.n.ahora(), Peticion::nueva("ana", "f3", Comando::ElegirFormacion { heroe: ana.1, escuadra: x.fuerte[1], formacion: "dispersa".into() }));
     assert_eq!(codigo(&r), rechazos::BATALLA_BLOQUEADO);
 
     let mut y = choque();
     tecnologias(&mut y.n, "t1", vec!["disciplina_formacion".into()]);
-    elegir(&mut y.n, "f1", y.fuerte[0], "cuna");
+    elegir(&mut y.n, "f1", y.fuerte[0], "muro_escudos");
     tecnologias(&mut y.n, "t2", vec![]);
     assert!(atacar(&mut y.n, 10 * MIN, "ana", "a1", ana.1, ObjetivoAtaque::Ejercito(y.beto.0), false).aceptada());
     let b = y.n.batallas().next().unwrap();
-    assert_eq!(b.ticket.atacante.participantes[0].escuadras.iter().map(|e| (e.formacion, e.formaciones)).collect::<Vec<_>>(), vec![(0, 0b1111), (0, 0b1111)]);
-    assert_eq!(y.n.heroe(ana.1).unwrap().heroe.escuadra(y.fuerte[0]).unwrap().formacion, f.por_id("cuna").unwrap());
+    assert_eq!(b.ticket.atacante.participantes[0].escuadras.iter().map(|e| (e.formacion, e.formaciones)).collect::<Vec<_>>(), vec![(0, 0b1011), (0, 0b1011)]);
+    assert_eq!(y.n.heroe(ana.1).unwrap().heroe.escuadra(y.fuerte[0]).unwrap().formacion, f.por_id("muro_escudos").unwrap());
 }
 
 #[test]
@@ -880,7 +880,7 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     let carga = |col: u64, r| x.n.ejercito(col).unwrap().columna.carga.get(&r).copied().unwrap_or(0);
     let total = |r| [ana.0, otra.0].into_iter().chain(mas.iter().take(3).map(|m| m.0)).map(|col| carga(col, r)).sum::<i64>();
     let nivel = &combate::Reglas::cargar().bandidos.niveles[1];
-    assert_eq!([Madera, Piedra, Trigo].map(total), [5 * nivel.botin_por_heroe, 5 * nivel.botin_por_heroe, 5 * nivel.trigo_por_heroe], "madera, piedra y trigo del nivel 2 por héroe, repartidos por rondas entre las cinco columnas");
+    assert_eq!([Madera, Piedra, Trigo].map(total), [5 * nivel.madera_por_heroe, 5 * nivel.botin_por_heroe, 5 * nivel.trigo_por_heroe], "madera, piedra y trigo del nivel 2 por héroe, repartidos por rondas entre las cinco columnas");
     assert_eq!(total(Oro), 0, "los bandidos ya no dan oro");
     assert_eq!(hechos(&x.n, "evento_pve.aplicada").len(), 1);
     let botines = comun::botines(&x.n);
@@ -2226,7 +2226,7 @@ fn los_bandidos_que_acosan_una_caravana_adjunta_a_una_columna_con_heroes_la_jueg
         let ej = e.n.ejercito(col.0).unwrap();
         assert!(!ej.en_batalla && ej.marchando(), "la columna retoma su camino");
         assert_eq!(e.n.heroe(col.1).unwrap().heroe.experiencia, if gana_el_bandido { 1_000 } else { 6_000 }, "bandidos de nivel 3: 6 al ganar y 1 al perder");
-        let premio = combate::Reglas::cargar().bandidos.niveles[2].botin_por_heroe;
+        let premio = combate::Reglas::cargar().bandidos.niveles[2].madera_por_heroe;
         assert_eq!(e.carga(col.0, Madera), if gana_el_bandido { 41_000 } else { 41_000 + premio }, "el carro de la columna no se toca: los bandidos solo roban de la caravana");
         if gana_el_bandido {
             assert!(e.n.caravana(ca).is_none() && ej.caravanas_adjuntas.is_empty(), "la caravana se pierde con su carro");
@@ -2338,7 +2338,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
         assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
         let ej = e.n.ejercito(col.0).unwrap();
         assert!(!ej.en_batalla && ej.marchando(), "la columna retoma su camino");
-        let premio = combate::Reglas::cargar().bandidos.niveles[2].botin_por_heroe;
+        let premio = combate::Reglas::cargar().bandidos.niveles[2].madera_por_heroe;
         assert_eq!(e.carga(col.0, Madera), if gana_el_bandido { 41_000 } else { 41_000 + premio }, "el carro de la columna no se toca; si gana la columna, el botín del campamento nivel 3");
         let escuadra = |(h, s): (u64, u64)| e.n.heroe(h).unwrap().heroe.escuadra(s).map(|s| (s.cantidad, s.contenedor, s.reserva_batalla)).unwrap();
         if gana_el_bandido {

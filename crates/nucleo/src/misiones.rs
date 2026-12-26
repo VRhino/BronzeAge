@@ -8,7 +8,7 @@ pub const DOC_MISIONES: &str = include_str!("../../../Docs/Mechanics/Misiones.md
 
 pub const DE_ESTADO: &[&str] = &[
     "mercado", "barracon", "nivel", "artesanos", "nobles", "aldeas", "capital",
-    "en_ciudad_propia", "caravana_de_fundacion", "ciudad_fundada", "aldea_en_pie", "cantera_en_pie", "trazado_elegido", "caravana_reunida",
+    "ciudadania", "en_ciudad_propia", "caravana_de_fundacion", "ciudad_fundada", "aldea_en_pie", "cantera_en_pie", "trazado_elegido", "caravana_reunida",
 ];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]

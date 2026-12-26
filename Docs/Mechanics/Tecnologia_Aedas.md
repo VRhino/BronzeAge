@@ -514,7 +514,7 @@ Los bienes de la tarifa (no el oro) se multiplicaron por diez el 2026-12-12, par
   "poblacionPorVivienda": 10,
   "poblacionPorHora": 30,
   "poblacionPorHeroe": 30,
-  "oroPorSoldadoDeLeva": 1,
+  "oroPorSoldadoDeLeva": 0,
   "recargo": 1.5,
   "descuentoSinAsentamientos": 0.6,
   "nivelEdificios": 3,

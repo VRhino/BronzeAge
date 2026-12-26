@@ -338,9 +338,9 @@ fn atacar_un_campamento_de_bandidos_no_exige_guerra_gasta_una_tirada_y_su_oro_va
     let r = combate::Reglas::cargar();
     let nivel2 = &r.bandidos.niveles[1];
     let carga = &n.estado().ejercitos[&ana.0].columna.carga;
-    assert_eq!([Madera, Piedra, Trigo].map(|x| carga[&x]), [nivel2.botin_por_heroe, nivel2.botin_por_heroe, nivel2.trigo_por_heroe], "el botín por héroe del nivel 2");
+    assert_eq!([Madera, Piedra, Trigo].map(|x| carga[&x]), [nivel2.madera_por_heroe, nivel2.botin_por_heroe, nivel2.trigo_por_heroe], "el botín por héroe del nivel 2");
     assert!(!carga.contains_key(&Oro), "los bandidos ya no dan oro");
-    assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(h, k)), [nivel2.botin_por_heroe, nivel2.botin_por_heroe, nivel2.trigo_por_heroe]);
+    assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(h, k)), [nivel2.madera_por_heroe, nivel2.botin_por_heroe, nivel2.trigo_por_heroe]);
     assert_eq!((dato(h, "monedas"), n.heroe(ana.1).unwrap().heroe.monedas), (nivel2.monedas_por_heroe, militar::Reglas::cargar().heroe.monedas_iniciales + nivel2.monedas_por_heroe));
     assert_eq!(comun::logros_de_hechos(&n), vec![(Contador::BandidosCampamentosDestruidos, 1)], "el logro cuenta el campamento destruido (6B)");
     assert_eq!(n.cosas_en_el_espacio(), 1, "ya no está en el espacio");
@@ -381,12 +381,12 @@ fn el_botin_de_los_bandidos_da_todo_a_los_ocho_primeros_de_la_ventana_y_desde_el
         pagas.push(monedas(&n) - p0);
     }
     assert_eq!(completas, 8);
-    assert_eq!(maderas, (1..=15).map(|v| if v <= completas { nivel1.botin_por_heroe } else { 0 }).collect::<Vec<_>>(), "la madera, solo en las 8 primeras");
+    assert_eq!(maderas, (1..=15).map(|v| if v <= completas { nivel1.madera_por_heroe } else { 0 }).collect::<Vec<_>>(), "la madera, solo en las 8 primeras");
     assert_eq!(pagas, vec![nivel1.monedas_por_heroe; 15], "las monedas del nivel, siempre: ni caída del 9.º al 13.º ni «nada» desde el 14.º");
     let b = colocar(&mut n, "bz", Punto::new(c(10, 2).x + 1_000, c(10, 2).y), 1);
     let antes = madera(&n);
     assert!(atacar(&mut n, 25 * 60 * MIN, "ana", "az", ana.1, ObjetivoAtaque::Campamento(b), false).aceptada());
-    assert_eq!(madera(&n) - antes, nivel1.botin_por_heroe, "la ventana de 24 h se desliza");
+    assert_eq!(madera(&n) - antes, nivel1.madera_por_heroe, "la ventana de 24 h se desliza");
 }
 
 #[test]
@@ -436,7 +436,7 @@ fn el_estado_del_combate_va_en_la_foto_y_cualquier_campo_cambia_el_hash() {
     let reglas = Reglas::default();
     let mut base = nucleo::Estado::nuevo(reglas.clone(), "h".into(), 1, 0);
     base.combate.bandidos.insert(1, CampamentoBandidos { id: 1, posicion: Punto::new(10, 20), nivel: 2, origen: OrigenBandidos::Plaza(4), bosque: Some(3), ultimo_saqueo: Some(8_000) });
-    base.combate.bandidos.insert(2, CampamentoBandidos { id: 2, posicion: Punto::new(-10, 20), nivel: 3, origen: OrigenBandidos::Anillo(1), bosque: None, ultimo_saqueo: None });
+    base.combate.bandidos.insert(2, CampamentoBandidos { id: 2, posicion: Punto::new(-10, 20), nivel: 2, origen: OrigenBandidos::Anillo(1), bosque: None, ultimo_saqueo: None });
     base.combate.bandidos.insert(3, CampamentoBandidos { id: 3, posicion: Punto::new(0, 0), nivel: 1, origen: OrigenBandidos::Veta(5), bosque: None, ultimo_saqueo: None });
     base.combate.bandidos.insert(4, CampamentoBandidos { id: 4, posicion: Punto::new(1, 1), nivel: 1, origen: OrigenBandidos::Admin, bosque: None, ultimo_saqueo: None });
     base.combate.bandidos.insert(5, CampamentoBandidos { id: 5, posicion: Punto::new(2, 2), nivel: 1, origen: OrigenBandidos::Fundacional(4), bosque: None, ultimo_saqueo: None });
@@ -1351,11 +1351,12 @@ fn la_partida_nace_con_los_campamentos_de_las_vetas_y_cinco_en_el_anillo_de_cada
     for c in 0..m.0.campamentos().len() {
         assert_eq!(del_anillo(&n, c).len(), 5, "los cinco del mínimo, de golpe (campamento {c})");
     }
-    assert!(de_combate_pendientes(&n).iter().all(|&(t, s)| t == 10 * MIN && s == nucleo::SucesoCombate::BandidosDelAnillo));
+    assert!(de_combate_pendientes(&n).iter().all(|&(t, s)| t == 5 * MIN && s == nucleo::SucesoCombate::BandidosDelAnillo));
     n.avanzar_hasta(11 * MIN);
     for c in 0..m.0.campamentos().len() {
         let suyos = del_anillo(&n, c);
         assert_eq!(suyos.len(), 5, "sin residentes sin plaza, el mínimo es cinco (campamento {c})");
+        assert!(suyos.iter().all(|b| b.nivel <= 2) && suyos.iter().filter(|b| b.nivel == 1).count() >= 4, "cuatro de nivel 1 y ninguno de más de 2");
         for b in &suyos {
             let d = b.posicion.dist(campamento(&m.0, c));
             assert!((12_000..=25_000).contains(&d), "{d}");
@@ -1440,7 +1441,7 @@ fn toda_plaza_tiene_diez_campamentos_en_bosques_libres_y_su_oleada_a_las_2_horas
 }
 
 #[test]
-fn los_campamentos_de_una_plaza_pasan_del_3_desde_su_era_y_los_del_anillo_no() {
+fn los_campamentos_de_una_plaza_pasan_del_3_desde_su_era_y_los_del_anillo_no_pasan_del_2() {
     let m = con_mundo!();
     let niveles = |era: u8| {
         let (n, _dir) = comun::mercenarios::retocado(m, &Nucleo::nuevo(arranque(m, 7)), |s| s.tecnologia.era = era);
@@ -1449,9 +1450,9 @@ fn los_campamentos_de_una_plaza_pasan_del_3_desde_su_era_y_los_del_anillo_no() {
         let de = |plaza: bool| e.n.campamentos_de_bandidos().filter(|c| if plaza { matches!(c.origen, nucleo::OrigenBandidos::Plaza(_)) } else { matches!(c.origen, nucleo::OrigenBandidos::Anillo(_)) }).map(|c| c.nivel).max().unwrap();
         (de(true), de(false))
     };
-    assert_eq!(niveles(0), (3, 3));
+    assert_eq!(niveles(0), (3, 2));
     let (plaza, anillo) = niveles(2);
-    assert!(plaza > 3 && anillo == 3, "{plaza} {anillo}");
+    assert!(plaza > 3 && anillo == 2, "{plaza} {anillo}");
 }
 
 #[test]
@@ -1586,7 +1587,7 @@ fn la_cita_del_anillo_se_rehace_cuando_llega_o_se_va_un_residente() {
             r.creadas[0]
         })
         .collect();
-    assert_eq!(de_combate_pendientes(&n), vec![(t + 10 * MIN, nucleo::SucesoCombate::BandidosDelAnillo)], "una sola cita, aunque llegaran tres");
+    assert_eq!(de_combate_pendientes(&n), vec![(t + 5 * MIN, nucleo::SucesoCombate::BandidosDelAnillo)], "una sola cita, aunque llegaran tres");
     assert_eq!(del_anillo(&n), 6, "uno en el instante en que sube la demanda");
     for (i, &h) in heroes.iter().enumerate() {
         assert!(n.aplicar_en(t, admin(&format!("fuera{i}"), Comando::FijarResidencia { heroe: h, residencia: None })).aceptada());
@@ -1612,7 +1613,7 @@ fn el_botin_de_los_bandidos_del_anillo_solo_lo_cobra_un_heroe_sin_plaza() {
     let reglas = combate::Reglas::cargar();
     let del_nivel = |nivel: u8| {
         let n = &reglas.bandidos.niveles[nivel as usize - 1];
-        [n.botin_por_heroe, n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe]
+        [n.madera_por_heroe, n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe]
     };
     let con = e.ejercito("ana", 1, b1.posicion, &tropas);
     let plaza = e.a as u32;

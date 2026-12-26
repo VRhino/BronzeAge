@@ -469,6 +469,24 @@ fn el_maestro_de_caravanas_viaja_en_la_foto_y_solo_se_lee_el_formato_vigente() {
 }
 
 #[test]
+fn la_partida_del_nucleo_0_145_se_abre_con_las_reglas_de_hoy_y_ninguna_otra_ajena() {
+    let m = con_mundo!();
+    let e = E::nuevo(m);
+    let (reglas, hash) = (e.n.estado().reglas.clone(), e.n.estado().mundo_hash.clone());
+    let mut con_nivel_3 = e.n.estado().clone();
+    let suyo = *con_nivel_3.combate.bandidos.keys().next().unwrap();
+    let del_anillo = con_nivel_3.combate.bandidos.get_mut(&suyo).unwrap();
+    (del_anillo.origen, del_anillo.nivel) = (nucleo::OrigenBandidos::Anillo(0), 3);
+    assert_eq!(Estado::deserializar(&con_nivel_3.serializar(), &reglas, &hash).unwrap().combate.bandidos[&suyo].nivel, 1, "los de nivel 3 que ya rodeaban un campamento bajan al 1");
+    let (foto, vigente) = (e.n.estado().serializar(), reglas.economia.huella().as_bytes().to_vec());
+    let i = foto.windows(vigente.len()).position(|w| w == vigente).unwrap();
+    let con_huella = |h: &str| [&foto[..i], h.as_bytes(), &foto[i + vigente.len()..]].concat();
+    let abierta = Estado::deserializar(&con_huella("04bad5956abeb685e5434f53580bc3cd3e0cd9a364557319e3f8499944d9c7c6"), &reglas, &hash).unwrap();
+    assert_eq!(abierta.serializar(), foto, "la foto siguiente ya lleva las reglas de hoy");
+    assert!(Estado::deserializar(&con_huella(&"0".repeat(64)), &reglas, &hash).is_err());
+}
+
+#[test]
 fn sin_gobernador_nadie_decide_por_la_ciudad() {
     let m = con_mundo!();
     let mut e = E::nuevo(m);

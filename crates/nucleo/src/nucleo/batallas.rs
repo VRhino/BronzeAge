@@ -374,14 +374,10 @@ impl Nucleo {
         Participante { heroe: h.heroe.id, faccion: h.faccion, controlador: h.heroe.controlador, escuadras }
     }
 
-    pub(crate) fn formaciones_de_faccion(&self, faccion: Option<u32>) -> u32 {
-        self.estado.reglas.economia.militar.formaciones.mascara(|tec| faccion.is_some_and(|f| self.estado.tiene_tecnologia(f, tec)))
-    }
-
     fn con_formaciones(&self, e: EscuadraEnBatalla) -> EscuadraEnBatalla {
         let faccion = e.dueno.and_then(|h| self.estado.militar.heroes.get(&h)).and_then(|h| h.faccion);
-        let formaciones = self.formaciones_de_faccion(faccion);
-        e.con_formaciones(formaciones)
+        let r = &self.estado.reglas.economia.militar.formaciones;
+        e.con_formaciones(r.mascara(e.tropa, |tec| faccion.is_some_and(|f| self.estado.tiene_tecnologia(f, tec))), r.de_tropa(e.tropa)[0])
     }
 
     fn bando_de_columna(&self, columna: u64, t: Instante) -> BandoDeTicket {

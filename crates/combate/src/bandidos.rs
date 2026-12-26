@@ -49,12 +49,13 @@ pub fn toca_crear_en_el_anillo(r: &Reglas, existentes: i64, residentes_sin_plaza
     bandidos_en.is_none_or(|t| ahora >= t) && existentes < campamentos_que_tocan(r, residentes_sin_plaza)
 }
 
-pub fn cuantos_crear_en_el_anillo(r: &Reglas, existentes: i64, residentes_sin_plaza: i64) -> i64 {
-    if existentes < r.bandidos.anillo_minimo {
+pub fn cuantos_crear_en_el_anillo(r: &Reglas, existentes: i64, de_nivel_1: i64, residentes_sin_plaza: i64) -> i64 {
+    let por_demanda = if existentes < r.bandidos.anillo_minimo {
         r.bandidos.anillo_minimo - existentes
     } else {
         i64::from(existentes < campamentos_que_tocan(r, residentes_sin_plaza))
-    }
+    };
+    por_demanda.max(r.bandidos.anillo_nivel_1_minimo.min(r.bandidos.anillo_minimo) - de_nivel_1)
 }
 
 pub fn proxima_aparicion_en_el_anillo(r: &Reglas, ahora: Instante) -> Instante {
@@ -183,7 +184,7 @@ pub fn botin_de_bandidos(r: &Reglas, recientes: &mut Vec<Instante>, nivel: u8, a
     let n = nivel_de(r, nivel);
     let mut recursos = Carga::new();
     if recientes.len() as i64 <= r.bandidos.completas {
-        for (recurso, cantidad) in [(Recurso::Madera, n.botin_por_heroe), (Recurso::Piedra, n.botin_por_heroe), (Recurso::Trigo, n.trigo_por_heroe)] {
+        for (recurso, cantidad) in [(Recurso::Madera, n.madera_por_heroe), (Recurso::Piedra, n.botin_por_heroe), (Recurso::Trigo, n.trigo_por_heroe)] {
             sumar(&mut recursos, recurso, base::entero(cantidad));
         }
     }
@@ -254,17 +255,18 @@ mod pruebas {
         assert!(toca_crear_en_el_anillo(r, 5, 2, None, 0));
         assert!(!toca_crear_en_el_anillo(r, 0, 3, Some(50), 49), "espera su plazo");
         assert!(toca_crear_en_el_anillo(r, 0, 3, Some(50), 50));
-        assert_eq!(proxima_aparicion_en_el_anillo(r, 0), 10 * MS_POR_MINUTO);
+        assert_eq!(proxima_aparicion_en_el_anillo(r, 0), 5 * MS_POR_MINUTO);
     }
 
     #[test]
     fn por_debajo_del_minimo_llegan_de_golpe_y_por_encima_de_uno_en_uno() {
         let r = r();
-        assert_eq!(cuantos_crear_en_el_anillo(r, 0, 0), 5, "la partida nace con el mínimo");
-        assert_eq!(cuantos_crear_en_el_anillo(r, 3, 0), 2, "cayeron dos: vuelven a la vez");
-        assert_eq!(cuantos_crear_en_el_anillo(r, 5, 0), 0, "sin demanda, el mínimo basta");
-        assert_eq!(cuantos_crear_en_el_anillo(r, 5, 3), 1, "con demanda, uno cada vez hasta 10");
-        assert_eq!(cuantos_crear_en_el_anillo(r, 10, 40), 0, "nunca más de 10");
+        assert_eq!(cuantos_crear_en_el_anillo(r, 0, 0, 0), 5, "la partida nace con el mínimo");
+        assert_eq!(cuantos_crear_en_el_anillo(r, 3, 3, 0), 2, "cayeron dos: vuelven a la vez");
+        assert_eq!(cuantos_crear_en_el_anillo(r, 5, 4, 0), 0, "sin demanda, el mínimo basta");
+        assert_eq!(cuantos_crear_en_el_anillo(r, 5, 4, 3), 1, "con demanda, uno cada vez hasta 10");
+        assert_eq!(cuantos_crear_en_el_anillo(r, 10, 4, 40), 0, "la demanda no pasa de 10");
+        assert_eq!(cuantos_crear_en_el_anillo(r, 5, 1, 0), 3, "nunca faltan los de nivel 1, aunque el anillo esté lleno de otros");
     }
 
     #[test]
@@ -442,8 +444,9 @@ mod pruebas {
         let r = r();
         let mut hist = vec![];
         let botines: Vec<(Carga, i64)> = (0..15).map(|i| botin_de_bandidos(r, &mut hist, 3, i * 1000)).collect();
-        let (unidades, trigo, monedas) = (nivel_de(r, 3).botin_por_heroe, nivel_de(r, 3).trigo_por_heroe, nivel_de(r, 3).monedas_por_heroe);
-        let completo: Carga = [(Recurso::Madera, unidades), (Recurso::Piedra, unidades), (Recurso::Trigo, trigo)].into_iter().collect();
+        let n3 = nivel_de(r, 3);
+        let monedas = n3.monedas_por_heroe;
+        let completo: Carga = [(Recurso::Madera, n3.madera_por_heroe), (Recurso::Piedra, n3.botin_por_heroe), (Recurso::Trigo, n3.trigo_por_heroe)].into_iter().collect();
         for (i, (recursos, mon)) in botines.iter().enumerate() {
             let n = i as i64 + 1;
             assert_eq!((recursos, *mon), (&if n <= r.bandidos.completas { completo.clone() } else { Carga::new() }, monedas), "la vez {n}: las monedas siempre; los recursos, solo las 8 primeras");
@@ -470,9 +473,9 @@ mod pruebas {
     #[test]
     fn cada_nivel_da_madera_piedra_y_trigo_y_sus_monedas_pero_ningun_oro() {
         let r = r();
-        for (nivel, unidades, trigo, monedas) in [(1, 5_000, 1_000, 50), (2, 7_000, 1_000, 75), (3, 10_000, 1_000, 100), (4, 14_000, 10_000, 150), (5, 20_000, 10_000, 250)] {
+        for (nivel, madera, piedra, trigo, monedas) in [(1, 15_000, 5_000, 1_000, 50), (2, 20_000, 7_000, 1_000, 75), (3, 25_000, 10_000, 1_000, 100), (4, 30_000, 14_000, 10_000, 150), (5, 40_000, 20_000, 10_000, 250)] {
             let (recursos, mon) = botin_de_bandidos(r, &mut vec![], nivel, 0);
-            let quiero: Carga = [(Recurso::Madera, unidades), (Recurso::Piedra, unidades), (Recurso::Trigo, trigo)].into_iter().collect();
+            let quiero: Carga = [(Recurso::Madera, madera), (Recurso::Piedra, piedra), (Recurso::Trigo, trigo)].into_iter().collect();
             assert_eq!((recursos, mon), (quiero, monedas), "nivel {nivel}: madera y piedra, trigo y monedas (Generacion_Del_Mundo §13)");
         }
         assert!(!botin_de_bandidos(r, &mut vec![], 3, 0).0.contains_key(&Recurso::Oro));

@@ -8,7 +8,7 @@ use crate::estado_comercio::es_entidad_caravana;
 use crate::estado_fundacion::{es_entidad_fundacion, Origen as OrigenFundacion, Situacion as SituacionFundacion};
 use ::encuentros::{plan_quieto, Entradas};
 use ::mercenarios::Objetivo;
-use combate::bandidos::{campamentos_que_tocan, cuantos_crear_en_el_anillo, faltan_junto_a_plaza, nivel_al_azar, nivel_maximo, proxima_aparicion_en_el_anillo, punto_del_anillo, puede_acosar, reaparece_en, resolver_acoso, resolver_emboscada};
+use combate::bandidos::{cuantos_crear_en_el_anillo, faltan_junto_a_plaza, nivel_al_azar, nivel_maximo, proxima_aparicion_en_el_anillo, punto_del_anillo, puede_acosar, reaparece_en, resolver_acoso, resolver_emboscada};
 use combate::ciclo::{Batalla, ClaseCaravana, Contexto};
 use combate::resolucion::{Bando, Lado};
 use super::combates::caidos;
@@ -164,7 +164,7 @@ impl Nucleo {
 
     pub(super) fn reprogramar_anillo(&mut self, c: u32, t: Instante) {
         self.estado.generaciones.subir(entidad_anillo(c));
-        if self.faltan_en_el_anillo(c) {
+        if self.faltan_en_el_anillo(c) > 0 {
             let desde = self.estado.combate.anillos.get(&c).copied().unwrap_or(t).max(t);
             self.programar_anillo(c, desde);
         }
@@ -216,12 +216,13 @@ impl Nucleo {
         (recursos, monedas)
     }
 
-    fn en_el_anillo(&self, c: u32) -> i64 {
-        self.estado.combate.bandidos.values().filter(|b| b.origen == OrigenBandidos::Anillo(c)).count() as i64
+    fn de_nivel_1_en_el_anillo(&self, c: u32) -> i64 {
+        self.estado.combate.bandidos.values().filter(|b| b.origen == OrigenBandidos::Anillo(c) && b.nivel == 1).count() as i64
     }
 
-    fn faltan_en_el_anillo(&self, c: u32) -> bool {
-        self.en_el_anillo(c) < campamentos_que_tocan(&self.estado.reglas.economia.combate, self.residentes_sin_plaza(c))
+    fn faltan_en_el_anillo(&self, c: u32) -> i64 {
+        let existentes = self.estado.combate.bandidos.values().filter(|b| b.origen == OrigenBandidos::Anillo(c)).count() as i64;
+        cuantos_crear_en_el_anillo(&self.estado.reglas.economia.combate, existentes, self.de_nivel_1_en_el_anillo(c), self.residentes_sin_plaza(c))
     }
 
     fn bandidos_de(&self, plaza: u64) -> i64 {
@@ -441,7 +442,7 @@ impl Nucleo {
             return;
         }
         let cr = self.estado.reglas.economia.combate.clone();
-        let cuantos = cuantos_crear_en_el_anillo(&cr, self.en_el_anillo(c), self.residentes_sin_plaza(c));
+        let cuantos = self.faltan_en_el_anillo(c);
         if cuantos == 0 {
             return;
         }
@@ -455,7 +456,7 @@ impl Nucleo {
             let punto = punto_del_anillo(&cr, centro, &mut rng, |p| valido(self, p));
             self.estado.rng = rng;
             let Some(punto) = punto else { break };
-            let nivel = nivel_al_azar(&cr, cr.bandidos.anillo_nivel_maximo, &mut self.estado.rng);
+            let nivel = if self.de_nivel_1_en_el_anillo(c) < cr.bandidos.anillo_nivel_1_minimo { 1 } else { nivel_al_azar(&cr, cr.bandidos.anillo_nivel_maximo, &mut self.estado.rng) };
             creados.push(self.poner_bandidos(punto, nivel, OrigenBandidos::Anillo(c), None, t));
         }
         let siguiente = proxima_aparicion_en_el_anillo(&cr, t);

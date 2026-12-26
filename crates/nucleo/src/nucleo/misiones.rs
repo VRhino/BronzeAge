@@ -127,6 +127,7 @@ impl Nucleo {
                 let Some(f) = hn.faccion.filter(|_| e.politica.facciones.marca_de(h).is_none()) else { return 0 };
                 let mut plazas = self.plazas_de(f);
                 u64::from(match contador {
+                    "ciudadania" => true,
                     "en_ciudad_propia" => matches!(hn.heroe.presencia.ubicacion, Ubicacion::Asentamiento(a) if e.asentamientos.get(&u64::from(a)).is_some_and(|x| x.faccion == f)),
                     "caravana_de_fundacion" => plazas.next().is_some() || self.fundaciones_de(f) > 0,
                     "ciudad_fundada" => plazas.next().is_some(),

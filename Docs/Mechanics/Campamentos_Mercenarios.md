@@ -2,7 +2,7 @@
 
 > **Reescrito el 2026-10-13** para el mundo reactivo: sin tick, la retirada de la tropa prestada ocurría al cambiar la residencia (Doc 5.15.2b); desde el 2026-12-16 esa tropa ya no existe (§6). Los campamentos están a 600 unos de otros (Doc 1.9c). El «cómo funcionaba» está en `typescript-final:Docs/Mechanics/Campamentos_Mercenarios.md`.
 
-> **Equilibrio del arranque (2026-12-16, decisión del autor; equilibrio del arranque y la progresión).** Se quita el **préstamo de tropa** (órdenes `PedirPrestamo` 52 y `ReponerPrestamo` 53 retiradas, sin hechos `mercenarios.prestamo*` ni escuadra «prestada»): el héroe **nace con sus tres levas** y las repone aquí reclutando (§6). Los **reclutas** suben a **30 por hora** y el tope suma **30 por héroe residente** (§4). El campamento recluta ahora las tres **levas** (leñadores, granjeros y mineros) a **1 de oro por soldado**, sin recargo, reputación ni descuento (§5.2), y el precio del resto sale de la **banda** de la tropa (`RECLUTAMIENTO_ORO_POR_BANDA`). Vende además los **cinco materiales raros** a 50 de oro con cupo diario (`Comercio_Caravanas.md` §9). Pide **partida nueva**.
+> **Equilibrio del arranque (2026-12-16, decisión del autor; equilibrio del arranque y la progresión).** Se quita el **préstamo de tropa** (órdenes `PedirPrestamo` 52 y `ReponerPrestamo` 53 retiradas, sin hechos `mercenarios.prestamo*` ni escuadra «prestada»): el héroe **nace con sus tres levas** y las repone aquí reclutando (§6). Los **reclutas** suben a **30 por hora** y el tope suma **30 por héroe residente** (§4). El campamento recluta ahora las tres **levas** (leñadores, granjeros y mineros) a **1 de oro por soldado** (desde el 2026-12-26, sin oro), sin recargo, reputación ni descuento (§5.2), y el precio del resto sale de la **banda** de la tropa (`RECLUTAMIENTO_ORO_POR_BANDA`). Vende además los **cinco materiales raros** a 50 de oro con cupo diario (`Comercio_Caravanas.md` §9). Pide **partida nueva**.
 
 > **Mercenarios por contrato (2026-11-01, en Rust; [`Mercenarios_Por_Contrato.md`](Mercenarios_Por_Contrato.md) §3 y §8.3) y mercenarios del motor (2026-12-03, entrada 85).** El campamento es donde **nacen** los mercenarios: los crea el motor, sin cuenta (mínimo de tres ofrecidos por campamento, uno más por cada jugador humano que nace en él, máximo de cien) y esperan **ofrecidos en su tablón**, que va en el ámbito `CAMPAMENTO` con la ficha de cada ofrecido, su tropa y su tarifa; allí lo contrata en persona un cargo de una Facción humana (o un jugador para su Séquito), pagando con el carro, el almacén personal o las monedas **del firmante** (lo pagado desaparece: el mercenario no tiene almacén, §3.6 de ese documento). Ningún jugador se ofrece ni lleva a un mercenario, y un mercenario **no recluta** en el campamento: repone gratis su tropa propia (la leva propia: lanceros de milicia, granjeros, mineros y leñadores) al firmar o renovar y al volver a su campamento base. Ya no hay licencia de reclutar por rango ni orden de reclamar el premio de rango: los premios de tropa los gasta quien manda al mercenario, con las tropas que se entrenan en su plaza (`elegir_premio_de_tropa`). Los mercenarios del motor no cuentan entre los residentes del campamento que enseña la pantalla de elección.
 
@@ -98,7 +98,7 @@ precio   = conRecargo                                    si la Facción tiene as
 oro total = ceil(precio × cantidad)
 ```
 
-El campamento **cobra todo en oro** (no recibe equipo fabricado): cada unidad de equipo vale `valorEquipoEnOro`. Para el héroe sin Facción no hay recargo por reputación ni descuento. **Las levas** (escalón 1) cuestan `MERCENARIOS.oroPorSoldadoDeLeva` (**1**) por soldado, sin recargo, sin reputación y sin descuento (`militar::mercenarios::precio`); el resto de la banda 1 sigue a 4 de la banda.
+El campamento **cobra todo en oro** (no recibe equipo fabricado): cada unidad de equipo vale `valorEquipoEnOro`. Para el héroe sin Facción no hay recargo por reputación ni descuento. **Las levas** (escalón 1) cuestan `MERCENARIOS.oroPorSoldadoDeLeva` (**0** desde el 2026-12-26, decisión del autor; antes 1) por soldado: solo gastan reclutas, sin recargo, sin reputación y sin descuento (`militar::mercenarios::precio`); el resto de la banda 1 sigue a 4 de la banda.
 
 ### 5.3 Condiciones y efecto, en orden
 
@@ -121,7 +121,7 @@ Como en una plaza, **suma los contadores de tecnología** `reclutados.*` ([`Tecn
 Desde el 2026-12-16 (decisión del autor) **no hay tropa prestada**: se quitaron el préstamo, su reposición gratuita, la marca «prestada» de la escuadra (`Escuadron.prestada_por_campamento_id` 17 y `EscuadraDelSequito.prestada` 5, reservados en el proto), la retirada al dejar de residir, los hechos `mercenarios.{prestamo, prestamo_repuesto, prestamo_retirado}` y el contador de misión `prestamos` (con la misión H2). En su lugar:
 
 - **Nace con ellas.** `CrearHeroe` deja al héroe, dentro de su campamento, con las **tres levas de escalón 1** (leñadores, granjeros y mineros) **completas, suyas y gratis**, hasta donde llega su Liderazgo (con 14, dos de las tres: cada una gasta 7; `Heroe_Y_Tropa.md` §3). Los héroes creados con `CrearEjercito` no las llevan.
-- **Se reponen aquí, reclutando.** El campamento ofrece las tres levas (§5.1) con el `ReclutarEnCampamento` de siempre, a **1 de oro por soldado** (§5.2) y con sus reclutas (§4). Lo paga el héroe de su almacén personal o su carro, como cualquier recluta.
+- **Se reponen aquí, reclutando.** El campamento ofrece las tres levas (§5.1) con el `ReclutarEnCampamento` de siempre, **sin oro** (§5.2): solo gastan reclutas del campamento (§4).
 - **Son del héroe.** Ganan experiencia, cuentan para «una escuadra por tropa» y no se retiran al mudarse de residencia: como cualquier escuadra del héroe, una conquista de la plaza donde están las deja a 0, sin quitárselas.
 
 ## 7. La planta del campamento (`layoutCampamento`)
@@ -211,7 +211,7 @@ Con las cifras del TypeScript, un campamento típico (taberna, mercado, barracó
   "poblacionPorVivienda": 10,
   "poblacionPorHora": 30,
   "poblacionPorHeroe": 30,
-  "oroPorSoldadoDeLeva": 1,
+  "oroPorSoldadoDeLeva": 0,
   "recargo": 1.5,
   "descuentoSinAsentamientos": 0.6,
   "nivelEdificios": 3,

@@ -257,13 +257,12 @@ mod pruebas {
     }
 
     #[test]
-    fn una_leva_cuesta_un_oro_por_soldado_sin_recargo_ni_descuento() {
+    fn una_leva_no_cuesta_oro() {
         let r = r();
         for t in [Tropa::Lenadores, Tropa::Granjeros, Tropa::Mineros] {
             let d = r.tropas.tropa(t);
-            assert_eq!(precio(&r, d, 30, UNO, false), 30_000, "{t:?}");
-            assert_eq!(precio(&r, d, 30, 1_500_000, true), 30_000, "ni la reputación ni la Facción sin plazas la tocan");
-            assert_eq!(precio_por_soldado(&r, d, 1_500_000, true), 1_000);
+            assert_eq!(precio(&r, d, 30, UNO, false), 0, "{t:?}");
+            assert_eq!(precio_por_soldado(&r, d, 1_500_000, true), 0);
         }
     }
 
@@ -341,12 +340,12 @@ mod pruebas {
     }
 
     #[test]
-    fn reponer_una_leva_cuesta_un_oro_por_soldado_y_gasta_reclutas() {
+    fn reponer_una_leva_solo_gasta_reclutas() {
         let r = r();
         let mut m = mundo();
         m.h.escuadras.push(Escuadra::nueva(&r, 7, 1, Tropa::Mineros, 10, None, 0));
         let res = recluta(&mut m, Tropa::Mineros, 0).unwrap();
-        assert_eq!((res.escuadra, res.cantidad, res.oro), (7, 20, 20_000), "faltan 20 de 30: 20 de oro");
+        assert_eq!((res.escuadra, res.cantidad, res.oro), (7, 20, 0), "faltan 20 de 30");
         assert_eq!(m.reclutas.poblacion, 100_000 - 20_000);
         assert_eq!(m.h.escuadra(7).unwrap().cantidad, 30);
     }

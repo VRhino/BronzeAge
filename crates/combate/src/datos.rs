@@ -79,6 +79,7 @@ pub struct ReglasBatalla {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NivelBandidos {
     pub poder: Mil,
+    pub madera_por_heroe: Mil,
     pub botin_por_heroe: Mil,
     pub trigo_por_heroe: Mil,
     pub monedas_por_heroe: i64,
@@ -117,6 +118,7 @@ pub struct ReglasMonedas {
 pub struct ReglasBandidos {
     pub niveles: [NivelBandidos; 5],
     pub anillo_nivel_maximo: u8,
+    pub anillo_nivel_1_minimo: i64,
     pub ventana: i64,
     pub completas: i64,
     pub anillo_min: Mil,
@@ -225,6 +227,7 @@ fn nivel_de_bandidos(b: &Value, nivel: &str) -> NivelBandidos {
     let n = &b["niveles"][nivel];
     NivelBandidos {
         poder: mil(num(n, "poder")),
+        madera_por_heroe: mil(num(n, "maderaPorHeroe")),
         botin_por_heroe: mil(num(n, "botinPorHeroe")),
         trigo_por_heroe: mil(num(n, "trigoPorHeroe")),
         monedas_por_heroe: entero(n, "monedasPorHeroe"),
@@ -295,6 +298,7 @@ impl Reglas {
             bandidos: ReglasBandidos {
                 niveles: ["1", "2", "3", "4", "5"].map(|n| nivel_de_bandidos(&bd, n)),
                 anillo_nivel_maximo: u8::try_from(entero(&bd, "anillo.nivelMaximo")).expect("anillo.nivelMaximo"),
+                anillo_nivel_1_minimo: entero(&bd, "anillo.nivel1Minimo"),
                 ventana: entero(&bd, "rendimientos.ventanaHoras") * 60 * MS_POR_MINUTO,
                 completas: entero(&bd, "rendimientos.completas"),
                 anillo_min: mil(num(&bd, "anillo.radioMin")),
@@ -383,9 +387,10 @@ mod pruebas {
         let rend = Rendimientos { ventana: 24 * 60 * MS_POR_MINUTO, completas: 8, caida_por_cada: 150_000, solo_experiencia_desde: 14 };
         assert_eq!((b.ventana, b.completas), (rend.ventana, rend.completas), "los bandidos solo guardan la ventana y las completas: desde la 9.ª, solo monedas (2026-12-11)");
         assert_eq!(r().alijo_de_un_trigo, 100, "el alijo de 1 de trigo da 100 monedas (2026-12-11)");
-        assert_eq!(b.niveles.clone().map(|n| (n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe)), [(5_000, 1_000, 50), (7_000, 1_000, 75), (10_000, 1_000, 100), (14_000, 10_000, 150), (20_000, 10_000, 250)], "tanda 69; trigo ÷10 el 2026-12-05");
+        assert_eq!(b.niveles.clone().map(|n| (n.madera_por_heroe, n.botin_por_heroe, n.trigo_por_heroe, n.monedas_por_heroe)), [(15_000, 5_000, 1_000, 50), (20_000, 7_000, 1_000, 75), (25_000, 10_000, 1_000, 100), (30_000, 14_000, 10_000, 150), (40_000, 20_000, 10_000, 250)], "más madera desde el 2026-12-26");
         assert_eq!(r().monedas, ReglasMonedas { ganador: 500, perdedor: 150, rendimientos: rend }, "las monedas de combate decrecen como el botín (D8)");
-        assert_eq!((b.bandidos_por_residente, b.anillo_minimo, b.anillo_maximo, b.reaparicion_anillo), (4, 5, 10, 10 * MS_POR_MINUTO), "4 por residente, de 5 a 10 (2026-11-03)");
+        assert_eq!((b.bandidos_por_residente, b.anillo_minimo, b.anillo_maximo, b.reaparicion_anillo), (4, 5, 10, 5 * MS_POR_MINUTO), "4 por residente, de 5 a 10 (2026-11-03)");
+        assert_eq!((b.anillo_nivel_maximo, b.anillo_nivel_1_minimo), (2, 4), "2026-12-26");
         assert_eq!((b.por_plaza, b.respawn), (10, 120 * MS_POR_MINUTO), "10 por plaza, de golpe cada 2 h (2026-11-02)");
         assert_eq!(b.niveles.iter().map(|n| n.peso).sum::<i64>(), UNO, "los pesos suman 1");
     }

@@ -867,7 +867,7 @@ async fn el_campamento_desde_dentro_trae_reclutas_stock_y_gente_y_una_compra_y_u
     assert!(c.precios_mercado["madera"] > 0 && c.precios_mercado.len() == c.mercado.as_ref().unwrap().por_id.len(), "{:?}", c.precios_mercado);
     let desbloqueadas: Vec<String> = c.reclutables.iter().filter(|t| t.desbloqueada).map(|t| t.tropa_id.clone()).collect();
     assert_eq!(desbloqueadas, c.tropas_ofrecidas, "las desbloqueadas son las que ofrece");
-    assert!(c.reclutables.iter().all(|t| t.precio_por_soldado > 0 && t.unidades > 0 && t.precio_escuadra >= t.precio_por_soldado * i64::from(t.unidades)), "{:?}", c.reclutables);
+    assert!(c.reclutables.iter().all(|t| (t.precio_por_soldado > 0) != ["lenadores", "granjeros", "mineros"].contains(&t.tropa_id.as_str()) && t.unidades > 0 && t.precio_escuadra >= t.precio_por_soldado * i64::from(t.unidades)), "{:?}", c.reclutables);
 
     let antes = c.mercado.as_ref().unwrap().por_id["madera"];
     let (previos, r) = dar_todo(&mut beto, "c1", orden::Cuerpo::ComprarEnCampamento(pb::OrdenComprarEnCampamento { recurso: s("madera"), cantidad: 10_000, campamento_id: None, pagar_con: None })).await;

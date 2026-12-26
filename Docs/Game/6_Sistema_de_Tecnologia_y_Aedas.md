@@ -146,7 +146,7 @@ extractores): hoy solo `canteria`, que se pensó para la piedra del nivel 3 (Doc
 | `bronce_calidad_militar` | Arma de Bronce de Calidad y Armadura de Bronce (Armería 3); Shardana | 100 × N piezas de equipo de bronce fabricadas (Dendra) | `aleacion_bronce` + Armería 3 |
 | `forja_hierro_temprana` | Mina de hierro, Lingote de Hierro (Fundición 2), Arma de Hierro (Armería 2); guerreros filisteos | 2 × N caravanas destruidas o capturadas (colapso del estaño) | Fundición 2 + yacimiento de hierro en su territorio |
 | `panoplia_bronce` | lanceros pesados micénicos, Hequetai | 20 × N escuadrones reclutados (Vaso de los Guerreros) | `armamento_palacial` + `bronce_calidad_militar` + Barracón 3 |
-| `disciplina_formacion` | formaciones cerradas (táctico, en la batalla): muro de escudos, testudo, cuadro y cuña (desde el 2026-11-11, Doc 5.3) | 1 × N asedios resistidos en combate (Batalla del Delta); no cuentan las plazas sin defensores | Barracón 2 |
+| `disciplina_formacion` | el muro de escudos de las tropas de escudo mediano o grande (táctico, en la batalla; Doc 5.3) | 1 × N asedios resistidos en combate (Batalla del Delta); no cuentan las plazas sin defensores | Barracón 2 |
 | `arco_compuesto` | arqueros con arco compuesto | 20 × N arqueros reclutados | `arqueria_palacial` + `aleacion_bronce` + Carpintería 2 + Galería 3 |
 | `equitacion_militar` | jinetes asirios | 40 × N soldados de caballería reclutados, **cada soldado de carro de guerra vale por 5 de jinete** (Assurnasirpal) | `cria_caballar` + Caballerizas activas |
 | `carpinteria_militar` | armar escalas y arietes en un cerco | primera conquista de una plaza con muralla completa (Dapur) | Carpintería 2 |

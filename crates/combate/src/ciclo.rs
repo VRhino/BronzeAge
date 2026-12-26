@@ -103,10 +103,10 @@ impl EscuadraEnBatalla {
         Self { id, tropa, dueno: None, efectivos, nivel: 1, experiencia: 0, moral: MORAL_MAXIMA, formacion: 0, formaciones: 1 }
     }
 
-    pub fn con_formaciones(mut self, formaciones: u32) -> Self {
-        self.formaciones = formaciones | 1;
-        if self.formacion >= 32 || self.formaciones & (1 << self.formacion) == 0 {
-            self.formacion = 0;
+    pub fn con_formaciones(mut self, formaciones: u32, primera: u8) -> Self {
+        self.formaciones = formaciones;
+        if self.formacion >= 32 || formaciones & (1 << self.formacion) == 0 {
+            self.formacion = primera;
         }
         self
     }
