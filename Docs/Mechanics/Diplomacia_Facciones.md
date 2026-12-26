@@ -249,10 +249,12 @@ color de la orla.
 
 `reservados` son los sigilos del servidor, que ninguna Facción puede elegir (sus emblemas no están en `emblemas`): `neutro` (quien no tiene Facción), `bandidos` y `mercenarios`. En Rust (`politica::sigilo::Catalogo`, 2026-11-15) se leen del bloque y los usa el ticket de batalla: el estandarte de los bandidos de un campamento es `bandidos` y el de un bando o un participante sin Facción, `neutro` ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §3.2).
 
+Versión 5 (decisión del autor, 2026-12-26): de 56 a 82 emblemas y de 12 a 48 colores, en ocho familias de seis, de claro a oscuro. Ningún id anterior desaparece, así que los sigilos ya elegidos siguen valiendo; el ocre es algo más tostado para distinguirse del oro.
+
 <!-- parametros:CATALOGO_SIGILO -->
 ```json
 {
-  "version": 4,
+  "version": 5,
   "formas": [
     "clasico",
     "aspis",
@@ -345,43 +347,69 @@ color de la orla.
     "lanza",
     "espada",
     "arco",
-    "tridente"
+    "tridente",
+    "leon_mascara",
+    "puerta_leones",
+    "leon_ataque",
+    "leon_espirales",
+    "hidra",
+    "centauro",
+    "esfinge_griega",
+    "caballo_troya",
+    "toro_embiste",
+    "oso",
+    "elefante",
+    "camello",
+    "tortuga",
+    "cangrejo",
+    "abeja",
+    "cuervo",
+    "cisne",
+    "gallo",
+    "ciervo_entero",
+    "dragon_marino",
+    "lira",
+    "laberinto",
+    "vid",
+    "roble",
+    "llama",
+    "hachas_cruzadas"
   ],
   "colores": [
+    {
+      "id": "rosa",
+      "nombre": "Rosa",
+      "hex": "#f0a3b5"
+    },
+    {
+      "id": "coral",
+      "nombre": "Coral",
+      "hex": "#f07a63"
+    },
+    {
+      "id": "carmin",
+      "nombre": "Carmín",
+      "hex": "#dc3350"
+    },
     {
       "id": "rojo",
       "nombre": "Rojo",
       "hex": "#b3261e"
     },
     {
-      "id": "azul",
-      "nombre": "Azul lapislázuli",
-      "hex": "#1f4e9c"
+      "id": "granate",
+      "nombre": "Granate",
+      "hex": "#6e1423"
     },
     {
-      "id": "ocre",
-      "nombre": "Ocre",
-      "hex": "#d9a21b"
+      "id": "vino",
+      "nombre": "Vino",
+      "hex": "#460a20"
     },
     {
-      "id": "verde",
-      "nombre": "Verde",
-      "hex": "#2e7d32"
-    },
-    {
-      "id": "blanco",
-      "nombre": "Blanco",
-      "hex": "#f4efe4"
-    },
-    {
-      "id": "negro",
-      "nombre": "Negro",
-      "hex": "#1c1b1a"
-    },
-    {
-      "id": "purpura",
-      "nombre": "Púrpura de Tiro",
-      "hex": "#6a1b6e"
+      "id": "melocoton",
+      "nombre": "Melocotón",
+      "hex": "#f6ab7c"
     },
     {
       "id": "naranja",
@@ -389,9 +417,14 @@ color de la orla.
       "hex": "#e0661a"
     },
     {
-      "id": "turquesa",
-      "nombre": "Turquesa",
-      "hex": "#1b9aa6"
+      "id": "terracota",
+      "nombre": "Terracota",
+      "hex": "#b9593a"
+    },
+    {
+      "id": "bronce",
+      "nombre": "Bronce",
+      "hex": "#a06c3c"
     },
     {
       "id": "marron",
@@ -399,14 +432,189 @@ color de la orla.
       "hex": "#6d4426"
     },
     {
-      "id": "gris",
-      "nombre": "Gris",
-      "hex": "#7a7a78"
+      "id": "chocolate",
+      "nombre": "Chocolate",
+      "hex": "#402a10"
+    },
+    {
+      "id": "limon",
+      "nombre": "Limón",
+      "hex": "#f6ec7a"
+    },
+    {
+      "id": "arena",
+      "nombre": "Arena",
+      "hex": "#e2d08c"
+    },
+    {
+      "id": "azafran",
+      "nombre": "Azafrán",
+      "hex": "#f7c81e"
     },
     {
       "id": "oro",
       "nombre": "Oro",
       "hex": "#c9a227"
+    },
+    {
+      "id": "ocre",
+      "nombre": "Ocre",
+      "hex": "#cf8620"
+    },
+    {
+      "id": "mostaza",
+      "nombre": "Mostaza",
+      "hex": "#877300"
+    },
+    {
+      "id": "lima",
+      "nombre": "Lima",
+      "hex": "#a5cf3f"
+    },
+    {
+      "id": "salvia",
+      "nombre": "Salvia",
+      "hex": "#9db78a"
+    },
+    {
+      "id": "hierba",
+      "nombre": "Hierba",
+      "hex": "#55a83a"
+    },
+    {
+      "id": "verde",
+      "nombre": "Verde",
+      "hex": "#2e7d32"
+    },
+    {
+      "id": "oliva",
+      "nombre": "Oliva",
+      "hex": "#5f6f22"
+    },
+    {
+      "id": "bosque",
+      "nombre": "Bosque",
+      "hex": "#173f22"
+    },
+    {
+      "id": "aguamarina",
+      "nombre": "Aguamarina",
+      "hex": "#93e0d2"
+    },
+    {
+      "id": "cardenillo",
+      "nombre": "Cardenillo",
+      "hex": "#5fb795"
+    },
+    {
+      "id": "turquesa",
+      "nombre": "Turquesa",
+      "hex": "#1b9aa6"
+    },
+    {
+      "id": "jade",
+      "nombre": "Jade",
+      "hex": "#12a07a"
+    },
+    {
+      "id": "esmeralda",
+      "nombre": "Esmeralda",
+      "hex": "#0f5c4c"
+    },
+    {
+      "id": "petroleo",
+      "nombre": "Petróleo",
+      "hex": "#0d4152"
+    },
+    {
+      "id": "hielo",
+      "nombre": "Hielo",
+      "hex": "#c3def5"
+    },
+    {
+      "id": "celeste",
+      "nombre": "Celeste",
+      "hex": "#74b6e8"
+    },
+    {
+      "id": "cobalto",
+      "nombre": "Cobalto",
+      "hex": "#2f73e0"
+    },
+    {
+      "id": "acero",
+      "nombre": "Acero",
+      "hex": "#567a9e"
+    },
+    {
+      "id": "azul",
+      "nombre": "Azul lapislázuli",
+      "hex": "#1f4e9c"
+    },
+    {
+      "id": "azul_noche",
+      "nombre": "Azul noche",
+      "hex": "#14224a"
+    },
+    {
+      "id": "malva",
+      "nombre": "Malva",
+      "hex": "#d59fd8"
+    },
+    {
+      "id": "lila",
+      "nombre": "Lila",
+      "hex": "#a184d6"
+    },
+    {
+      "id": "magenta",
+      "nombre": "Magenta",
+      "hex": "#c0307f"
+    },
+    {
+      "id": "violeta",
+      "nombre": "Violeta",
+      "hex": "#6f42b8"
+    },
+    {
+      "id": "purpura",
+      "nombre": "Púrpura de Tiro",
+      "hex": "#6a1b6e"
+    },
+    {
+      "id": "ciruela",
+      "nombre": "Ciruela",
+      "hex": "#38123f"
+    },
+    {
+      "id": "blanco",
+      "nombre": "Blanco",
+      "hex": "#f4efe4"
+    },
+    {
+      "id": "hueso",
+      "nombre": "Hueso",
+      "hex": "#cdc2b6"
+    },
+    {
+      "id": "plata",
+      "nombre": "Plata",
+      "hex": "#aab4bd"
+    },
+    {
+      "id": "gris",
+      "nombre": "Gris",
+      "hex": "#7a7a78"
+    },
+    {
+      "id": "plomo",
+      "nombre": "Plomo",
+      "hex": "#464a50"
+    },
+    {
+      "id": "negro",
+      "nombre": "Negro",
+      "hex": "#1c1b1a"
     }
   ],
   "reservados": {

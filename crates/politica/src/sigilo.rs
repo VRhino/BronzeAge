@@ -165,7 +165,7 @@ mod pruebas {
     #[test]
     fn acepta_uno_del_catalogo_que_nadie_lleva() {
         assert_eq!(cat().motivo_rechazo(&valido(), [].iter()), None);
-        assert_eq!(cat().version, 4);
+        assert_eq!(cat().version, 5);
     }
 
     #[test]
@@ -255,12 +255,12 @@ mod pruebas {
         Sigilo {
             forma: "ocho".into(),
             campo: "bordura".into(),
-            emblema: "anfora".into(),
-            color_primario: "azul".into(),
-            color_secundario: "verde".into(),
-            color_emblema: "rojo".into(),
-            orla: "dentada".into(),
-            color_orla: "rojo".into(),
+            emblema: "sol".into(),
+            color_primario: "mostaza".into(),
+            color_secundario: "rosa".into(),
+            color_emblema: "rosa".into(),
+            orla: "puntos".into(),
+            color_orla: "rosa".into(),
         }
     }
 }
