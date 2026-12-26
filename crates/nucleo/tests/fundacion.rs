@@ -532,7 +532,7 @@ fn una_faccion_sin_plazas_refunda_con_la_madera_la_piedra_y_el_trigo_de_los_band
     let ganado: [i64; 3] = std::array::from_fn(|i| carro(&e, botin[i]) - antes[i]);
     let destruido = hechos(&e.n, "combate.campamento_destruido");
     let nivel = &combate::Reglas::cargar().bandidos.niveles[bandidos.nivel as usize - 1];
-    let del_nivel = [nivel.botin_por_heroe, nivel.botin_por_heroe, nivel.trigo_por_heroe];
+    let del_nivel = [nivel.madera_por_heroe, nivel.botin_por_heroe, nivel.trigo_por_heroe];
     assert_eq!(ganado, del_nivel, "sin plaza, el anillo paga madera, piedra y trigo del nivel (Cal-5)");
     assert_eq!(["madera", "piedra", "trigo"].map(|k| dato(destruido.last().unwrap(), k)), ganado);
     assert!(dato(destruido.last().unwrap(), "monedas") > 0 && e.n.heroe(ana).unwrap().heroe.monedas > militar::Reglas::cargar().heroe.monedas_iniciales);

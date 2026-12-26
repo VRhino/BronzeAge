@@ -2569,7 +2569,7 @@ Ninguna abierta (las encontradas al documentar se resolvieron el 2026-10-11; ver
 
 **Obras de mapa** (pueblos y avanzadas): no pasan por la cola de construcción. (1) Panel en la plaza madre (Gobernador o Maestro de Obras presentes): candidatos = nodos en la tierra de la plaza sin pueblo; una avanzada no tiene candidatos (la coloca el héroe en el sitio, §14.1). (2) La obra aparece en el mapa **«pendiente de materiales»** y ocupa cupo. (3) Los materiales se **llevan físicamente** en los carros de las columnas o en caravanas adjuntas a un ejército, y se entregan con la columna a `radioPuerta`. (4) Con todo entregado arranca la obra (corta; evento de fin). (5) Cancelar o destruir no recupera lo entregado. Pendiente, se ve pero no se puede atacar. Costes (placeholder): pueblo = su extractor + 50 madera + carro (20 madera) + buey (12 oro), obra de 4-8 h.
 
-**Mineros**: tropa nueva del Centro Urbano (leva, escalón 1, 30 unidades, velocidad 30, 1 de piedra por soldado, sin oro). Desde el 2026-12-16 no hay tropa prestada del campamento: son las levas con las que nace el héroe, junto a los leñadores y los granjeros ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §3).
+**Mineros**: tropa nueva del Centro Urbano (leva, escalón 1, 30 unidades, velocidad 30, solo cuesta población). Desde el 2026-12-16 no hay tropa prestada del campamento: son las levas con las que nace el héroe, junto a los leñadores y los granjeros ([`Heroe_Y_Tropa.md`](Heroe_Y_Tropa.md) §3).
 
 ### 14.0 La aldea agrícola y la cría (mecánicas 50 y 51)
 

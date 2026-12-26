@@ -616,18 +616,19 @@ impl Nucleo {
                     return Err((MERCENARIOS_SIN_RECLUTAS, format!("hacen falta {faltan} reclutas y el campamento tiene {}", hay / 1_000)));
                 }
                 let (factor, sin_asentamientos) = self.condiciones_de_recluta(heroe, t);
-                Ok((vec![(Recurso::Oro, militar::mercenarios::precio(mr, mr.tropas.tropa(tropa), faltan, factor, sin_asentamientos))], Gasto::Reclutas(c, hay - faltan * 1_000)))
+                let oro = militar::mercenarios::precio(mr, mr.tropas.tropa(tropa), faltan, factor, sin_asentamientos);
+                Ok((if oro > 0 { vec![(Recurso::Oro, oro)] } else { vec![] }, Gasto::Reclutas(c, hay - faltan * 1_000)))
             }
         }
     }
 
-    pub(crate) fn precio_de_reponer_cedida(&self, e: &militar::escuadra::Escuadra) -> asentamiento::Costo {
+    pub(crate) fn precio_de_reponer_cedida(&self, e: &militar::escuadra::Escuadra) -> Option<asentamiento::Costo> {
         let faltan = self.estado.reglas.economia.militar.tropas.tropa(e.tropa).unidades - e.cantidad;
         let cedida = matches!(e.contenedor, Contenedor::Plaza(_) | Contenedor::Pueblo(_) | Contenedor::Avanzada(_) | Contenedor::Escolta(_));
         if !cedida || e.reserva_batalla.is_some() || faltan <= 0 {
-            return Vec::new();
+            return None;
         }
-        self.reposicion_en_residencia(e.heroe, e.tropa, faltan, self.estado.ahora).map(|(c, _)| c).unwrap_or_default()
+        self.reposicion_en_residencia(e.heroe, e.tropa, faltan, self.estado.ahora).ok().map(|(c, _)| c)
     }
 
     pub(super) fn plaza_de_visita(&self, heroe: u64) -> Option<u64> {

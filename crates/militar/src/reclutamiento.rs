@@ -306,8 +306,7 @@ mod pruebas {
         let r = r();
         let c = costo(&r, r.tropas.tropa(Tropa::MiliciaLanceros), 25, UNO);
         assert_eq!(c, vec![(Recurso::Madera, 50_000)], "2 de madera × 25: 50 madera");
-        assert_eq!(costo(&r, r.tropas.tropa(Tropa::Mineros), 30, UNO), vec![(Recurso::Piedra, 30_000)], "los mineros: 1 de piedra por soldado, sin oro");
-        assert_eq!(costo(&r, r.tropas.tropa(Tropa::Granjeros), 30, UNO), Costo::new(), "los granjeros no cuestan nada");
+        assert!([Tropa::Lenadores, Tropa::Granjeros, Tropa::Mineros].iter().all(|&t| costo(&r, r.tropas.tropa(t), 30, UNO).is_empty()), "las levas, solo población");
     }
 
     #[test]

@@ -880,7 +880,7 @@ fn contra_un_campamento_de_bandidos_se_juega_un_evento_pve_cualquiera_se_une_com
     let carga = |col: u64, r| x.n.ejercito(col).unwrap().columna.carga.get(&r).copied().unwrap_or(0);
     let total = |r| [ana.0, otra.0].into_iter().chain(mas.iter().take(3).map(|m| m.0)).map(|col| carga(col, r)).sum::<i64>();
     let nivel = &combate::Reglas::cargar().bandidos.niveles[1];
-    assert_eq!([Madera, Piedra, Trigo].map(total), [5 * nivel.botin_por_heroe, 5 * nivel.botin_por_heroe, 5 * nivel.trigo_por_heroe], "madera, piedra y trigo del nivel 2 por héroe, repartidos por rondas entre las cinco columnas");
+    assert_eq!([Madera, Piedra, Trigo].map(total), [5 * nivel.madera_por_heroe, 5 * nivel.botin_por_heroe, 5 * nivel.trigo_por_heroe], "madera, piedra y trigo del nivel 2 por héroe, repartidos por rondas entre las cinco columnas");
     assert_eq!(total(Oro), 0, "los bandidos ya no dan oro");
     assert_eq!(hechos(&x.n, "evento_pve.aplicada").len(), 1);
     let botines = comun::botines(&x.n);
@@ -2226,7 +2226,7 @@ fn los_bandidos_que_acosan_una_caravana_adjunta_a_una_columna_con_heroes_la_jueg
         let ej = e.n.ejercito(col.0).unwrap();
         assert!(!ej.en_batalla && ej.marchando(), "la columna retoma su camino");
         assert_eq!(e.n.heroe(col.1).unwrap().heroe.experiencia, if gana_el_bandido { 1_000 } else { 6_000 }, "bandidos de nivel 3: 6 al ganar y 1 al perder");
-        let premio = combate::Reglas::cargar().bandidos.niveles[2].botin_por_heroe;
+        let premio = combate::Reglas::cargar().bandidos.niveles[2].madera_por_heroe;
         assert_eq!(e.carga(col.0, Madera), if gana_el_bandido { 41_000 } else { 41_000 + premio }, "el carro de la columna no se toca: los bandidos solo roban de la caravana");
         if gana_el_bandido {
             assert!(e.n.caravana(ca).is_none() && ej.caravanas_adjuntas.is_empty(), "la caravana se pierde con su carro");
@@ -2338,7 +2338,7 @@ fn los_bandidos_que_acosan_una_columna_con_dos_caravanas_juegan_las_dos_en_la_mi
         assert!(aplicar(&mut e.n, t + MIN, "res", id, res).aceptada());
         let ej = e.n.ejercito(col.0).unwrap();
         assert!(!ej.en_batalla && ej.marchando(), "la columna retoma su camino");
-        let premio = combate::Reglas::cargar().bandidos.niveles[2].botin_por_heroe;
+        let premio = combate::Reglas::cargar().bandidos.niveles[2].madera_por_heroe;
         assert_eq!(e.carga(col.0, Madera), if gana_el_bandido { 41_000 } else { 41_000 + premio }, "el carro de la columna no se toca; si gana la columna, el botín del campamento nivel 3");
         let escuadra = |(h, s): (u64, u64)| e.n.heroe(h).unwrap().heroe.escuadra(s).map(|s| (s.cantidad, s.contenedor, s.reserva_batalla)).unwrap();
         if gana_el_bandido {

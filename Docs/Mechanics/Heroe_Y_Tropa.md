@@ -144,7 +144,7 @@ Lo primero que hace un jugador. Validaciones, en este orden (cada una rechaza co
 Efecto: `heroe-{ids.siguiente()}`, `controlador = params.controlador ?? 'humano'`, `liderazgoBase = LIDERAZGO.base`, `ubicacion = mercenarios {campamento}`, `escuadrones = []` (en Rust, desde el 2026-12-16, **las tres levas**: abajo) y la progresión inicial (§4.1), con el equipo inicial de la clase; el campamento añade al héroe a `residentesIds` y suma 1 a `eligieronComoInicial`. Evento `heroe.creado`. **No tiene columna en el mapa**: sale cuando quiera, como de su casa.
 5. Desde el 2026-11-13, una pieza del `avatar` (`cabezaId`, `peloId`, `barbaId`, `cejasId`) que no tiene forma de id → `heroe.aspecto_invalido` (no gasta id). Sin catálogo de piezas de Conquest todavía, cada una vale vacía (la pieza por defecto) o con hasta 32 letras ASCII, cifras, `_` o `-` (`head_00`). Un `genero` que no sea `masculino`, `femenino` o vacío (= masculino) es una orden mal formada (`orden.forma_invalida`).
 
-**Nace con sus levas (2026-12-16, decisión del autor).** `CrearHeroe` deja al héroe, dentro de su campamento, con una escuadra **completa, suya y gratis** de cada una de las tres levas de escalón 1 (leñadores, granjeros y mineros: 30 soldados cada una), con experiencia como cualquier escuadra suya. Entran las que **caben en su Liderazgo** (cada una gasta 7 de los 14 de base: salen dos; `Nucleo::sumar_soldados`). La milicia de lanceros sigue siendo la recompensa de la misión H1. Cuando las pierde las repone **reclutando en su campamento** a 1 de oro por soldado (`Campamentos_Mercenarios.md` §6). Los héroes que crea `CrearEjercito` (andamiaje) no las llevan. En una plaza, estas levas son la tropa gratuita de siempre: no cuestan oro.
+**Nace con sus levas (2026-12-16, decisión del autor).** `CrearHeroe` deja al héroe, dentro de su campamento, con una escuadra **completa, suya y gratis** de cada una de las tres levas de escalón 1 (leñadores, granjeros y mineros: 30 soldados cada una), con experiencia como cualquier escuadra suya. Entran las que **caben en su Liderazgo** (cada una gasta 7 de los 14 de base: salen dos; `Nucleo::sumar_soldados`). La milicia de lanceros sigue siendo la recompensa de la misión H1. Cuando las pierde las repone **reclutando en su campamento**, sin oro (solo reclutas; `Campamentos_Mercenarios.md` §6). Los héroes que crea `CrearEjercito` (andamiaje) no las llevan. En una plaza, estas levas solo cuestan población: ni oro ni, desde el 2026-12-26 (decisión del autor), madera los leñadores y piedra los mineros.
 
 **El aspecto (2026-11-13, pedido del autor):** el género y las cuatro piezas se **guardan** (`EstadoMilitar::aspectos`, solo si no es el de por defecto; foto `BAN64`) y salen en `Heroe.femenino` y `Heroe.avatar` del héroe propio (`HEROE`), del héroe público de la `VISTA` y en `HeroSnapshot.femenino`/`avatar` del ticket de batalla. Sin elegir, masculino y piezas vacías. No cambia nada del juego. En Rust el comando `CrearHeroe` (49, o 180 con nombre) lleva la clase y el aspecto al final. El héroe que crea `CrearEjercito` (andamiaje) lleva la primera clase del catálogo por id (`arco_lanza`). Autorización: es el **único** comando de un actor sin héroe.
 
@@ -462,7 +462,7 @@ El oro y el equipo salen del **almacén de la plaza** (no del almacén personal 
 - **Lo que pide:** lo mismo que reclutar esa tropa en su **residencia**, salvo estar dentro y la columna a la puerta. Si su residencia es una plaza **tomada** por los rebeldes se rechaza con `orden.plaza_tomada` (de ella no sale nadie); reclutar en una tomada también ([`Orden_Publico.md`](Orden_Publico.md) §10.4). En una **plaza**: la tecnología de la Facción de la plaza (`reclutamiento.sin_tecnologia`), la población de su clase (`reclutamiento.sin_poblacion`, §11.2 punto 8) y el edificio activo de su nivel (`reclutamiento.sin_edificio`); la población sale de la plaza donde reside. En un **campamento**: que el campamento ofrezca la tropa (edificio y tecnología, `mercenarios.tropa_no_disponible`) y tenga los reclutas (`mercenarios.sin_reclutas`); los reclutas salen del campamento.
 - **Precio:** el de reclutar esos soldados allí (§11.3 en una plaza, con el factor de la decisión de la ciudad; el oro de Campamentos_Mercenarios §5.2 en un campamento). **Lo paga el héroe de su almacén personal** (`Heroe.almacen_personal`, el de su residencia), no del almacén de la plaza; sin lo necesario, `reclutamiento.sin_recursos` o `mercenarios.sin_oro`. Todo o nada.
 - **Efecto:** los soldados aparecen **al instante** donde está la escuadra (moral, nivel y experiencia no cambian); los logros `reclutados.*` y las misiones de reclutar cuentan la reposición como las demás. Hecho `escuadra.repuesta_a_distancia { heroe, escuadra, soldados; coste: [[recurso, cantidad]…] }`, al canal del héroe.
-- **Proyección:** `Escuadron.precio_reponer` (campo 19, `Cantidades`; en un campamento, el oro) va solo en las escuadras propias cedidas con soldados que faltan y cuya reposición pasaría hoy todo salvo el pago (tecnología, edificio, población o reclutas); si no se puede, vacío. Sale del mismo cálculo que la orden (`reposicion_en_residencia`).
+- **Proyección:** `Escuadron.precio_reponer` (campo 19, `Cantidades`; en un campamento, el oro) va solo en las escuadras propias cedidas con soldados que faltan y cuya reposición pasaría hoy todo salvo el pago (tecnología, edificio, población o reclutas); si no se puede, ausente, y si no cuesta nada (una leva), presente y vacío. Sale del mismo cálculo que la orden (`reposicion_en_residencia`).
 
 ## 12. Parámetros
 
@@ -650,9 +650,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "nombre": "Leñadores",
     "edificio": "centroUrbano",
     "nivelRequerido": 1,
-    "costoEquipo": {
-      "madera": 1
-    },
+    "costoEquipo": {},
     "poderBase": 1,
     "velocidad": 30,
     "escalon": 1,
@@ -702,9 +700,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "nombre": "Mineros",
     "edificio": "centroUrbano",
     "nivelRequerido": 1,
-    "costoEquipo": {
-      "piedra": 1
-    },
+    "costoEquipo": {},
     "poderBase": 1,
     "velocidad": 30,
     "escalon": 1,
@@ -1762,7 +1758,7 @@ Ninguna abierta.
 - **Tropa del héroe**: la que va en su columna (`contenedor: ejercito`), en su campamento o en su guarnición. **La tropa que va con su héroe se queda con su héroe**; nunca vuelve sola a ningún sitio. Si el héroe saca una escuadra de una guarnición y se une a un ejército, y el ejército se desarma, la escuadra sigue con él (`desgajar`).
 - **Tropa prestada** (en sentido de la regla; la que prestaba un campamento ya no existe): la que está **fuera de la columna de su héroe**: la guarnición de una plaza y la escolta cedida a una caravana. Cuando ya no puede estar donde está prestada (cae la plaza, se destruye la caravana, la caravana termina su viaje), **vuelve sin viaje al campamento de su héroe**: con 0 soldados si la causa es una derrota (Doc 5.15.5, 3.13.4), intacta si es un final normal.
 - Mientras la escuadra siga prestada y su sitio en pie, su héroe puede ir a la plaza y sacarla de la guarnición.
-- **Mineros** (Doc 5.8): tropa del Centro Urbano (leva, escalón 1, 30 unidades, velocidad 30, 1 de piedra por soldado, sin oro); ya están en `TROPAS_RECLUTABLES`. Son una de las tres levas con las que nace el héroe (§3) y la guarnición de serie de los pueblos extractores.
+- **Mineros** (Doc 5.8): tropa del Centro Urbano (leva, escalón 1, 30 unidades, velocidad 30, solo cuesta población); ya están en `TROPAS_RECLUTABLES`. Son una de las tres levas con las que nace el héroe (§3) y la guarnición de serie de los pueblos extractores.
 - **Asedio**: `BATALLA.capacidad.asedio` = **15**: 15 contra 15.
 
 

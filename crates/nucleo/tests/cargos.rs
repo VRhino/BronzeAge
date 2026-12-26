@@ -473,6 +473,11 @@ fn la_partida_del_nucleo_0_145_se_abre_con_las_reglas_de_hoy_y_ninguna_otra_ajen
     let m = con_mundo!();
     let e = E::nuevo(m);
     let (reglas, hash) = (e.n.estado().reglas.clone(), e.n.estado().mundo_hash.clone());
+    let mut con_nivel_3 = e.n.estado().clone();
+    let suyo = *con_nivel_3.combate.bandidos.keys().next().unwrap();
+    let del_anillo = con_nivel_3.combate.bandidos.get_mut(&suyo).unwrap();
+    (del_anillo.origen, del_anillo.nivel) = (nucleo::OrigenBandidos::Anillo(0), 3);
+    assert_eq!(Estado::deserializar(&con_nivel_3.serializar(), &reglas, &hash).unwrap().combate.bandidos[&suyo].nivel, 1, "los de nivel 3 que ya rodeaban un campamento bajan al 1");
     let (foto, vigente) = (e.n.estado().serializar(), reglas.economia.huella().as_bytes().to_vec());
     let i = foto.windows(vigente.len()).position(|w| w == vigente).unwrap();
     let con_huella = |h: &str| [&foto[..i], h.as_bytes(), &foto[i + vigente.len()..]].concat();

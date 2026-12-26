@@ -144,10 +144,10 @@ mod pruebas {
     }
 
     #[test]
-    fn los_mineros_son_leva_del_centro_urbano_sin_oro_y_con_piedra() {
+    fn las_levas_son_del_centro_urbano_y_no_cuestan_material() {
         let m = catalogo().tropa(Tropa::Mineros).clone();
         assert_eq!((m.edificio, m.escalon, m.unidades, m.velocidad, m.poder_base), (Tipo::CentroUrbano, 1, 30, 30_000, 1));
-        assert_eq!(m.costo_equipo, vec![(Recurso::Piedra, 1_000)]);
+        assert!([Tropa::Lenadores, Tropa::Granjeros, Tropa::Mineros].iter().all(|&t| catalogo().tropa(t).costo_equipo.is_empty()));
         assert_eq!((m.tecnologia.as_str(), m.nivel_requerido, m.caballos), ("leva_comunal", 1, 0));
     }
 

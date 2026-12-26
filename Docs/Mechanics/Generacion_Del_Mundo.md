@@ -942,7 +942,7 @@ Ningún campamento nace dentro del radio de una avanzada que funciona (`AVANZADA
 
 > **En Rust, desde el 2026-11-02 (decisión del autor: «10 de golpe cada 2 horas»): hasta `porPlaza` (10) por plaza, de golpe.** Al fundarse, la plaza recibe los diez a la vez (los tres fundacionales de dentro de su zona son aparte: [`Orden_Publico.md`](Orden_Publico.md) §6.1), cada uno en el bosque no reclamado más cercano que quede (con su tirada de nivel y su `bandidos.campamento_aparece`). Al destruirse uno, si la plaza no tiene ya una oleada pendiente, se programa a `respawnMinutos` (**120**, 2 h); al vencer, repone **de golpe** todos los que falten entonces, aunque hayan caído varios entretanto (los que caen con la oleada pendiente los repone la misma). Sin bosque que valga, la plaza se queda con los que tenga y espera, sin gastar tirada, a que uno quede libre o válido. Antes: uno por plaza, y a las 6 h. Prueba: `combate::bandidos::una_plaza_recibe_de_golpe_los_que_le_faltan_hasta_diez_cuando_vence_su_oleada`.
 
-**B. En el anillo de cada campamento de mercenarios, según la demanda.** Para cada uno en orden: salta si `instante < bandidosEn`. `tocan = clamp(ceil(residentesSinPlaza / residentesPorBandido), minimo, maximo)` en el TypeScript; **en Rust, desde el 2026-10-27 (decisión del autor: más bandidos y más cerca de los campamentos), `tocan = clamp(residentesSinPlaza × bandidosPorResidente, minimo, maximo)` = 4 por residente, **de 5 a 10** (desde el 2026-11-03; del 2026-10-28 al 2026-11-03, de 8 a 24; el 2026-10-27, 2 por residente, de 4 a 12), en un anillo de 12 a 25 u (antes 1 por cada 2 residentes, de 1 a 6, a 30-50 u)**. Desde el 2026-10-28 el generador ya no pone bandidos fijos alrededor de los campamentos de mercenarios (ponía 3 a 30-50 u): todos los del anillo los crea el motor; donde `residentesSinPlaza` cuenta a los residentes cuya Facción **no tiene asentamientos** o que no tienen Facción. **Mínimo de golpe (Rust, 2026-11-03, decisión del autor: «siempre haya como mínimo 5 bandidos en los anillos, hasta un máximo de 10»):** si el anillo tiene menos de `minimo`, la cita crea de una vez los que faltan hasta él (cada uno con su `puntoDelAnillo` y su tirada de nivel; si uno no encuentra sitio, se para ahí y se reintenta en la siguiente); con `minimo` o más, uno por cita, como antes (`combate::bandidos::cuantos_crear_en_el_anillo`). La primera cita de cada anillo vence al nacer el mundo, así que la partida empieza con 5 en cada uno.
+**B. En el anillo de cada campamento de mercenarios, según la demanda.** Para cada uno en orden: salta si `instante < bandidosEn`. `tocan = clamp(ceil(residentesSinPlaza / residentesPorBandido), minimo, maximo)` en el TypeScript; **en Rust, desde el 2026-10-27 (decisión del autor: más bandidos y más cerca de los campamentos), `tocan = clamp(residentesSinPlaza × bandidosPorResidente, minimo, maximo)` = 4 por residente, **de 5 a 10** (desde el 2026-11-03; del 2026-10-28 al 2026-11-03, de 8 a 24; el 2026-10-27, 2 por residente, de 4 a 12), en un anillo de 12 a 25 u (antes 1 por cada 2 residentes, de 1 a 6, a 30-50 u)**. Desde el 2026-10-28 el generador ya no pone bandidos fijos alrededor de los campamentos de mercenarios (ponía 3 a 30-50 u): todos los del anillo los crea el motor; donde `residentesSinPlaza` cuenta a los residentes cuya Facción **no tiene asentamientos** o que no tienen Facción. **Mínimo de golpe (Rust, 2026-11-03, decisión del autor: «siempre haya como mínimo 5 bandidos en los anillos, hasta un máximo de 10»):** si el anillo tiene menos de `minimo`, la cita crea de una vez los que faltan hasta él (cada uno con su `puntoDelAnillo` y su tirada de nivel; si uno no encuentra sitio, se para ahí y se reintenta en la siguiente); con `minimo` o más, uno por cita, como antes (`combate::bandidos::cuantos_crear_en_el_anillo`). La primera cita de cada anillo vence al nacer el mundo, así que la partida empieza con 5 en cada uno. **Desde el 2026-12-26 (decisión del autor):** el anillo no pasa del nivel **2** (`anillo.nivelMaximo`; antes 3), la cita es cada **5 minutos** (`anillo.reaparicionMinutos`; antes 10) y hay siempre al menos **4 de nivel 1** (`anillo.nivel1Minimo`): si faltan, la cita los crea de golpe aunque el anillo ya tenga los que le tocan.
 Si ya hay `≥ tocan` campamentos suyos (`campamentoMercenariosId`), nada. Si no, `puntoDelAnillo`: hasta 20 intentos con `angulo = r·2π` y `radio = radioMin + r·(radioMax − radioMin)` (dos tiradas por intento), válido si está dentro del mapa, es transitable, no es agua, **no** cae en ninguna zona de influencia y no está en la
 protección de ningún campamento de mercenarios. Sin punto: no se hace nada (ni se agenda), de modo que **se reintenta en el siguiente evento de aparición** y gasta tiradas cada vez. Con punto: `{ id: "bandidos-{merc.id}-{instante}", bosqueId: "", campamentoMercenariosId, nivel }` (una tirada de nivel) y
 `bandidosEn = instante + reaparicionMinutos`.
@@ -1238,6 +1238,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
     "1": {
       "poder": 20,
       "unidades": 10,
+      "maderaPorHeroe": 15,
       "botinPorHeroe": 5,
       "trigoPorHeroe": 1,
       "monedasPorHeroe": 50,
@@ -1248,6 +1249,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
     "2": {
       "poder": 60,
       "unidades": 30,
+      "maderaPorHeroe": 20,
       "botinPorHeroe": 7,
       "trigoPorHeroe": 1,
       "monedasPorHeroe": 75,
@@ -1258,6 +1260,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
     "3": {
       "poder": 120,
       "unidades": 60,
+      "maderaPorHeroe": 25,
       "botinPorHeroe": 10,
       "trigoPorHeroe": 1,
       "monedasPorHeroe": 100,
@@ -1268,6 +1271,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
     "4": {
       "poder": 240,
       "unidades": 68,
+      "maderaPorHeroe": 30,
       "botinPorHeroe": 14,
       "trigoPorHeroe": 10,
       "monedasPorHeroe": 150,
@@ -1278,6 +1282,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
     "5": {
       "poder": 450,
       "unidades": 71,
+      "maderaPorHeroe": 40,
       "botinPorHeroe": 20,
       "trigoPorHeroe": 10,
       "monedasPorHeroe": 250,
@@ -1296,8 +1301,9 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
     "bandidosPorResidente": 4,
     "minimo": 5,
     "maximo": 10,
-    "reaparicionMinutos": 10,
-    "nivelMaximo": 3
+    "reaparicionMinutos": 5,
+    "nivelMaximo": 2,
+    "nivel1Minimo": 4
   },
   "radioAtaqueCaravana": 7,
   "porPlaza": 10,
@@ -1316,7 +1322,7 @@ Todos los de `worldgen/config.ts` están **congelados** (no se editan en calient
 >
 > **2026-11-02 (decisión del autor):** `porPlaza` **10** (antes uno por plaza, sin parámetro) y `respawnMinutos` de 360 a **120** (2 h): la oleada repone de golpe los que falten a la plaza (§13 A).
 >
-> **Implementado en Rust (2026-11-08, tanda 69, T1):** el campamento destruido **ya no da oro**. `niveles.N.oroPorHeroe` (30 / 33 / 36) desaparece y lo sustituyen `botinPorHeroe` (5 / 7 / 10 / 14 / 20 **de cada uno** de madera y piedra), `trigoPorHeroe` (1 / 1 / 1 / 10 / 10 de trigo) y `monedasPorHeroe` (50 / 75 / 100 / 150 / 250 monedas del héroe); los `rendimientos` (24 h, 8 completas, −15 % cada una, solo experiencia desde la 14.ª) se aplicaban a los dos. **Desde el 2026-12-11** `rendimientos` solo lleva `ventanaHoras` y `completas`: las **monedas** se cobran siempre y los **recursos** solo en las 8 primeras destrucciones de la ventana de 24 h del héroe, desde la 9.ª solo monedas (sin caída del 15 % ni «nada desde la 14.ª»). Detalle del cobro y de los hechos en [`Combate.md`](Combate.md) §7.2 (`combate::bandidos::botin_de_bandidos`). Los alijos (`ALIJOS`) siguen dando oro.
+> **Implementado en Rust (2026-11-08, tanda 69, T1):** el campamento destruido **ya no da oro**. `niveles.N.oroPorHeroe` (30 / 33 / 36) desaparece y lo sustituyen `botinPorHeroe` (5 / 7 / 10 / 14 / 20 **de cada uno** de madera y piedra; desde el 2026-12-26 solo de piedra, y la madera va en `maderaPorHeroe`, 15 / 20 / 25 / 30 / 40), `trigoPorHeroe` (1 / 1 / 1 / 10 / 10 de trigo) y `monedasPorHeroe` (50 / 75 / 100 / 150 / 250 monedas del héroe); los `rendimientos` (24 h, 8 completas, −15 % cada una, solo experiencia desde la 14.ª) se aplicaban a los dos. **Desde el 2026-12-11** `rendimientos` solo lleva `ventanaHoras` y `completas`: las **monedas** se cobran siempre y los **recursos** solo en las 8 primeras destrucciones de la ventana de 24 h del héroe, desde la 9.ª solo monedas (sin caída del 15 % ni «nada desde la 14.ª»). Detalle del cobro y de los hechos en [`Combate.md`](Combate.md) §7.2 (`combate::bandidos::botin_de_bandidos`). Los alijos (`ALIJOS`) siguen dando oro.
 
 ## 15. Invariantes
 

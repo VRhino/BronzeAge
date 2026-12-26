@@ -1355,7 +1355,7 @@ message Escuadron {
   string formacion = 18;
   // 2026-12-07 (playtest, §4): lo que cuesta reponer a distancia esta escuadra (`reponer_cedida`; en un campamento, el oro). Solo en las escuadras propias cedidas (guarnición de una plaza, un
   // pueblo, una aldea o una avanzada, o escolta de una caravana) con soldados que faltan y cuya reposición pasaría hoy las comprobaciones salvo el pago (tecnología, edificio, población o reclutas);
-  // si no se puede, vacío.
+  // si no se puede, ausente; presente y vacío, no cuesta nada.
   optional Cantidades precio_reponer = 19;
 }
 
