@@ -144,7 +144,6 @@ impl Nucleo {
         self.tr.tocar_todos(Clase::Faccion, pidio);
         self.tras_cambiar_de_faccion(t, heroe, None);
         self.emitir_propio(t, "faccion.ciudadania_union", vec![], vec![("faccion", i64::from(faccion)), ("heroe", heroe as i64)]);
-        self.avance(t, Dueno::Heroe(heroe), "ciudadania", 1);
         Ok(())
     }
 
@@ -283,7 +282,6 @@ impl Nucleo {
                 self.tras_cambiar_de_faccion(t, *heroe, None);
                 let nombre = self.estado.politica.facciones.get(id).expect("acaba de nacer").nombre.clone();
                 self.tr.emitir(&self.estado, EventoNucleo { valores: vec![("nombre", Dato::Texto(nombre))], ..EventoNucleo::nuevo("faccion.creada", t, vec![("faccion", i64::from(id)), ("heroe", *heroe as i64)]) });
-                self.avance(t, Dueno::Heroe(*heroe), "ciudadania", 1);
                 Ok(vec![u64::from(id)])
             }
             Comando::SolicitarIngreso { heroe, faccion } => {

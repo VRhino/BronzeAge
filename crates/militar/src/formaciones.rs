@@ -1,5 +1,7 @@
 use serde_json::Value;
 
+use crate::catalogo::{Tropa, TROPAS};
+
 pub const REPOSO: u8 = 0;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -13,10 +15,11 @@ pub struct FamiliaFormacion {
 pub struct ReglasFormaciones {
     // La foto guarda la posición: una familia nueva se añade siempre al final.
     pub familias: Vec<FamiliaFormacion>,
+    por_tropa: Vec<Vec<u8>>,
 }
 
 impl ReglasFormaciones {
-    pub fn de(v: &Value) -> Self {
+    pub fn de(v: &Value, tropas: &Value) -> Self {
         let familias: Vec<FamiliaFormacion> = v["familias"]
             .as_array()
             .expect("FORMACIONES.familias")
@@ -27,9 +30,17 @@ impl ReglasFormaciones {
                 tecnologia: f["tecnologia"].as_str().map(str::to_owned),
             })
             .collect();
-        assert!(familias.first().is_some_and(|f| f.tecnologia.is_none()), "la primera formación es la de reposo y no pide tecnología");
         assert!(familias.len() <= 32, "caben en una máscara de 32 bits");
-        Self { familias }
+        let mut r = Self { familias, por_tropa: vec![vec![]; TROPAS.len()] };
+        for x in tropas.as_array().expect("TROPAS_RECLUTABLES es una lista") {
+            let tropa = x["id"].as_str().and_then(Tropa::desde_nombre).expect("id de tropa");
+            r.por_tropa[tropa as usize] =
+                x["formaciones"].as_array().expect("formaciones").iter().map(|f| f.as_str().and_then(|f| r.por_id(f)).unwrap_or_else(|| panic!("{}: formación {f} desconocida", tropa.nombre()))).collect();
+        }
+        for (t, suyas) in TROPAS.iter().zip(&r.por_tropa) {
+            assert!(suyas.first().is_some_and(|&f| r.familias[f as usize].tecnologia.is_none()), "{}: la primera formación no pide tecnología", t.nombre());
+        }
+        r
     }
 
     pub fn por_id(&self, id: &str) -> Option<u8> {
@@ -40,16 +51,21 @@ impl ReglasFormaciones {
         &self.familias.get(i as usize).unwrap_or(&self.familias[REPOSO as usize]).id
     }
 
+    pub fn de_tropa(&self, tropa: Tropa) -> &[u8] {
+        &self.por_tropa[tropa as usize]
+    }
+
+    pub fn vigente(&self, tropa: Tropa, elegida: u8) -> u8 {
+        let suyas = self.de_tropa(tropa);
+        if suyas.contains(&elegida) { elegida } else { suyas[0] }
+    }
+
     pub fn permitida(&self, i: u8, tiene: impl Fn(&str) -> bool) -> bool {
         self.familias.get(i as usize).is_some_and(|f| f.tecnologia.as_deref().is_none_or(&tiene))
     }
 
-    pub fn permitidas(&self, tiene: impl Fn(&str) -> bool) -> Vec<u8> {
-        (0..self.familias.len() as u8).filter(|&i| self.permitida(i, &tiene)).collect()
-    }
-
-    pub fn mascara(&self, tiene: impl Fn(&str) -> bool) -> u32 {
-        self.permitidas(tiene).into_iter().fold(0, |m, i| m | 1 << i)
+    pub fn mascara(&self, tropa: Tropa, tiene: impl Fn(&str) -> bool) -> u32 {
+        self.de_tropa(tropa).iter().filter(|&&i| self.permitida(i, &tiene)).fold(0, |m, i| m | 1 << i)
     }
 
     pub fn de_mascara(&self, mascara: u32) -> Vec<u8> {
@@ -63,18 +79,26 @@ mod pruebas {
     use crate::Reglas;
 
     #[test]
-    fn la_de_reposo_va_primero_y_las_cerradas_piden_disciplina_de_formacion() {
+    fn cada_tropa_tiene_sus_formaciones_y_solo_el_muro_de_escudos_pide_disciplina_de_formacion() {
         let f = Reglas::cargar().formaciones;
         let ids: Vec<&str> = f.familias.iter().map(|x| x.id.as_str()).collect();
-        assert_eq!(ids, ["reposo", "linea", "columna", "dispersa", "muro_escudos", "testudo", "cuadro", "cuna"]);
-        assert_eq!(f.por_id("reposo"), Some(REPOSO));
-        assert_eq!(f.por_id("falange"), None);
-        assert_eq!(f.permitidas(|_| false), vec![0, 1, 2, 3], "sin tecnologías: reposo, línea, columna y dispersa");
-        assert_eq!(f.permitidas(|t| t == "disciplina_formacion"), (0..8).collect::<Vec<u8>>());
-        assert!(!f.permitida(f.por_id("testudo").unwrap(), |_| false));
+        assert_eq!(ids, ["reposo", "linea", "columna", "dispersa", "muro_escudos", "testudo", "cuadro", "cuna", "compacta"]);
+        assert_eq!((f.por_id("reposo"), f.por_id("falange"), f.id(99)), (Some(REPOSO), None, "reposo"));
         assert!(!f.permitida(99, |_| true), "una posición que no existe no se permite");
-        assert_eq!(f.id(99), "reposo");
-        assert_eq!(f.mascara(|_| false), 0b1111);
-        assert_eq!(f.de_mascara(f.mascara(|t| t == "disciplina_formacion")), (0..8).collect::<Vec<u8>>());
+        let suyas = |t, disciplina: bool| f.de_mascara(f.mascara(t, |x| disciplina && x == "disciplina_formacion")).into_iter().map(|i| f.id(i)).collect::<Vec<_>>();
+        for (tropa, sin, con_muro, primera) in [
+            (Tropa::Granjeros, &["reposo"][..], false, "reposo"),
+            (Tropa::MiliciaLanceros, &["reposo", "linea"], false, "reposo"),
+            (Tropa::Honderos, &["reposo", "linea", "dispersa"], false, "reposo"),
+            (Tropa::HoplitasCiudadanos, &["reposo", "linea", "dispersa"], true, "reposo"),
+            (Tropa::Falangitas, &["linea", "dispersa", "cuadro"], false, "linea"),
+            (Tropa::Companeros, &["dispersa", "cuna", "compacta"], false, "compacta"),
+            (Tropa::CarrosGuerra, &["dispersa", "cuna", "compacta"], false, "compacta"),
+        ] {
+            assert_eq!(suyas(tropa, false), sin, "{}", tropa.nombre());
+            assert_eq!(suyas(tropa, true), [sin, if con_muro { &["muro_escudos"] } else { &[] }].concat(), "{}", tropa.nombre());
+            assert_eq!(f.id(f.vigente(tropa, f.por_id("testudo").unwrap())), primera, "{}", tropa.nombre());
+        }
+        assert!(TROPAS.iter().all(|&t| ["columna", "testudo"].iter().all(|x| !f.de_tropa(t).contains(&f.por_id(x).unwrap()))), "ya no son de ninguna");
     }
 }

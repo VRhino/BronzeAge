@@ -644,12 +644,12 @@ fn los_loadouts_el_orden_de_las_escuadras_y_el_reparto_de_puntos_validan_cada_un
 }
 
 #[test]
-fn la_formacion_de_una_escuadra_empieza_en_reposo_y_las_cerradas_piden_disciplina_de_formacion() {
+fn la_formacion_de_una_escuadra_empieza_en_reposo_y_el_muro_de_escudos_pide_disciplina_de_formacion() {
     let m = con_mundo!();
     let mut e = escenario(m, 7);
     let h = e.heroe("ana", 0);
     let beto = e.heroe("beto", 0);
-    let s = e.ok("admin", Comando::DarEscuadra { heroe: h, tropa: Tropa::MiliciaLanceros, cantidad: 25 }).creadas[0];
+    let s = e.ok("admin", Comando::DarEscuadra { heroe: h, tropa: Tropa::HoplitasCiudadanos, cantidad: 18 }).creadas[0];
     let formacion = |e: &Escenario| e.n.escuadra(s).unwrap().1.formacion;
     let elegir = |heroe, formacion: &str| Comando::ElegirFormacion { heroe, escuadra: s, formacion: formacion.into() };
     let reglas = e.n.estado().reglas.economia.militar.formaciones.clone();
@@ -660,21 +660,37 @@ fn la_formacion_de_una_escuadra_empieza_en_reposo_y_las_cerradas_piden_disciplin
     assert_eq!(formacion(&e), reglas.por_id("linea").unwrap());
     assert_eq!(e.ord("ana", elegir(h, "linea")).resultado, Resultado::SinCambios);
     assert_eq!(e.rechazada("ana", elegir(h, "falange")), rechazos::FORMACION_DESCONOCIDA);
-    assert_eq!(e.rechazada("ana", elegir(h, "testudo")), rechazos::FORMACION_SIN_TECNOLOGIA);
-    assert_eq!(e.rechazada("beto", elegir(h, "columna")), rechazos::NO_AUTORIZADO, "solo la cuenta del héroe");
-    assert_eq!(e.rechazada("beto", elegir(beto, "columna")), rechazos::ESCUADRA_AJENA);
+    assert_eq!(e.rechazada("ana", elegir(h, "cuna")), rechazos::FORMACION_DESCONOCIDA, "no es de su tropa");
+    assert_eq!(e.rechazada("ana", elegir(h, "muro_escudos")), rechazos::FORMACION_SIN_TECNOLOGIA);
+    assert_eq!(e.rechazada("beto", elegir(h, "dispersa")), rechazos::NO_AUTORIZADO, "solo la cuenta del héroe");
+    assert_eq!(e.rechazada("beto", elegir(beto, "dispersa")), rechazos::ESCUADRA_AJENA);
     assert_eq!(formacion(&e), reglas.por_id("linea").unwrap(), "los rechazos no dejan rastro");
 
     e.ok("admin", Comando::FijarFaccionDeHeroe { heroe: h, faccion: Some(1) });
-    assert_eq!(e.rechazada("ana", elegir(h, "testudo")), rechazos::FORMACION_SIN_TECNOLOGIA);
+    assert_eq!(e.rechazada("ana", elegir(h, "muro_escudos")), rechazos::FORMACION_SIN_TECNOLOGIA);
     e.ok("admin", Comando::FijarTecnologias { faccion: 1, tecnologias: vec!["disciplina_formacion".into()] });
-    e.ok("ana", elegir(h, "testudo"));
-    assert_eq!(nucleo::proyeccion::propios::escuadron(&e.n, e.n.escuadra(s).unwrap().1).formacion, "testudo");
+    e.ok("ana", elegir(h, "muro_escudos"));
+    assert_eq!(nucleo::proyeccion::propios::escuadron(&e.n, e.n.escuadra(s).unwrap().1).formacion, "muro_escudos");
     e.ok("admin", Comando::FijarTecnologias { faccion: 1, tecnologias: vec![] });
-    assert_eq!(formacion(&e), reglas.por_id("testudo").unwrap());
+    assert_eq!(formacion(&e), reglas.por_id("muro_escudos").unwrap());
     let vuelta = nucleo::Estado::deserializar(&e.n.estado().serializar(), &Reglas::default(), &e.n.estado().mundo_hash).unwrap();
     let guardada = vuelta.militar.heroes[&h].heroe.escuadras.iter().find(|x| x.id == s).unwrap().formacion;
-    assert_eq!(guardada, reglas.por_id("testudo").unwrap());
+    assert_eq!(guardada, reglas.por_id("muro_escudos").unwrap());
+}
+
+#[test]
+fn la_caballeria_nace_en_compacta_y_no_puede_formar_en_linea() {
+    let m = con_mundo!();
+    let mut e = escenario(m, 7);
+    let h = e.heroe("ana", 0);
+    let s = e.ok("admin", Comando::DarEscuadra { heroe: h, tropa: Tropa::ExploradoresCaballo, cantidad: 5 }).creadas[0];
+    let formacion = |e: &Escenario| nucleo::proyeccion::propios::escuadron(&e.n, e.n.escuadra(s).unwrap().1).formacion;
+    let elegir = |formacion: &str| Comando::ElegirFormacion { heroe: h, escuadra: s, formacion: formacion.into() };
+    assert_eq!(formacion(&e), "compacta");
+    assert_eq!(e.ord("ana", elegir("compacta")).resultado, Resultado::SinCambios);
+    assert_eq!(e.rechazada("ana", elegir("linea")), rechazos::FORMACION_DESCONOCIDA);
+    e.ok("ana", elegir("cuna"));
+    assert_eq!(formacion(&e), "cuna", "sin tecnología");
 }
 
 #[test]

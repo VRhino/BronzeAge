@@ -134,6 +134,9 @@ impl Default for Reglas {
     }
 }
 
+// shortcut: solo la partida del núcleo 0.145.0 sobrevive al cambio de reglas de las formaciones, quitarlo al subir `MAGIA`.
+const HUELLA_DEL_NUCLEO_0_145: &str = "04bad5956abeb685e5434f53580bc3cd3e0cd9a364557319e3f8499944d9c7c6";
+
 #[derive(Clone, Debug)]
 pub struct ReglasEconomia {
     pub datos: Arc<asentamiento::Reglas>,
@@ -1215,7 +1218,7 @@ impl Estado {
             },
             economia: {
                 let huella = r.texto()?;
-                if huella != reglas.economia.huella() {
+                if huella != reglas.economia.huella() && huella != HUELLA_DEL_NUCLEO_0_145 {
                     return Err(ErrorFormato("las reglas de economía de la partida no son las del documento incrustado (huella distinta)"));
                 }
                 reglas.economia.clone()

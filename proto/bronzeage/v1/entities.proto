@@ -186,6 +186,9 @@ message Contrato {
   // lealtad de la pareja. Es la cifra de la última vez que cambió el Séquito: lo que se cobra lo calcula el motor al renovar.
   repeated TarifaMercenario tarifas = 35;
   optional sint64 precio_reponer_todo = 36;  // solo en el `Heroe.sequito`: las monedas que cuesta completar todas las escuadras reponibles ahora; ausente si no hay ninguna
+  // La ficha entera del mercenario (rango, renombre, medallas) y su nivel: solo en el `Heroe.sequito`, para su comandante, que no siempre lo tiene a la vista (2026-12-26).
+  optional FichaMercenario ficha = 37;
+  uint32 nivel = 38;
   reserved 24;                               // antes `mochila`: desde el 2026-12-03 el mercenario no tiene mochila
 }
 

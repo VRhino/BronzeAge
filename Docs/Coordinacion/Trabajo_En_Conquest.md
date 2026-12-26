@@ -80,8 +80,8 @@ Conquest tiene dos papeles:
 7. **Las habilidades de escuadra** se abren en los niveles 4, 7 y 10 (D8): `abilityUnlockLevels` pasa de 10/20/30 a los de `MILITAR.nivelesHabilidadEscuadra`, que el motor publica en `GET /v1/datos`. Qué habilidad abre cada uno es de Conquest. **Listo en el motor** (commit `c38ec28`).
 8. **Las formaciones** ([`Heroe_Y_Tropa.md`](../Mechanics/Heroe_Y_Tropa.md) §10.4):
    - Cada tropa tiene su formación de reposo, la de seguir al héroe o pararse, con forma propia: unos granjeros van dispersos y unos hoplitas, juntos.
-   - Conquest decide qué familias tiene cada tropa. Las familias son `reposo`, `linea`, `columna`, `dispersa`, `muro_escudos`, `testudo`, `cuadro` y `cuna`.
-   - Solo se usan las de `formacionesPermitidas` del ticket. Se empieza en la de `formacion` si la tropa la tiene y, si no, en la de reposo.
+   - Desde el 2026-12-26 el motor dice qué formaciones tiene cada tropa (`formaciones` de `TROPAS_RECLUTABLES`): `reposo`, `linea`, `dispersa`, `muro_escudos`, `cuadro`, `cuna` y `compacta` (nueva, de la caballería y los carros). `columna` y `testudo` ya no son de ninguna.
+   - Solo se usan las de `formacionesPermitidas` del ticket, que ya son las de esa tropa. Se empieza en la de `formacion`.
 9. **La experiencia de escuadra la pone el motor** (D7): 4 por victoria y 2 por derrota a cada escuadra que entró y desplegó al menos un soldado (`desplegados` ≥ 1) (`MILITAR.experienciaUnityPorVictoria` y `experienciaUnityPorDerrota`). Conquest no la calcula ni la manda (`xp_ganada` es `reserved`). **Listo en el motor** (commit `c38ec28`).
 10. **El estandarte y el aspecto de cada escuadra** (`SquadSnapshot.estandarte`, 13, y `aspecto`, 14): viajan vacíos (D20). El motor no los guarda ni tiene orden para elegirlos hasta que haya un estandarte en el catálogo y arte (pendiente en `Docs/Mecanicas a desarrollar.md`). Conquest solo tiene que leerlos cuando lleguen.
 

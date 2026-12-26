@@ -139,6 +139,19 @@ fn el_heroe_cumple_su_cadena_en_origen_y_reclama_su_recompensa_una_vez() {
 }
 
 #[test]
+fn quien_entra_en_una_faccion_antes_de_salir_al_mundo_cumple_ciudadano_en_cuanto_se_abre() {
+    let m = con_mundo!();
+    let mut x = X { n: nucleo(m), cuenta: 0 };
+    let h = x.ok("ana", Comando::CrearHeroe { cuenta: "ana".into(), campamento: 0, controlador: Controlador::Humano, nombre: None, clase: "espada_escudo_mediano".into(), aspecto: Default::default() }).creadas[0];
+    let d = Dueno::Heroe(h);
+    x.ok("ana", Comando::CrearFaccion { heroe: h, nombre: "Micenas".into(), sigilo: None });
+    assert!(x.cumplidas(d).is_empty(), "H5 espera a H1");
+    let escuadras = vec![x.n.heroe(h).unwrap().heroe.escuadra_de(Tropa::Granjeros).expect("nace con sus levas").id];
+    x.ok("ana", Comando::SalirDelCampamento { campamento: 0, heroe: h, escuadras, carga: vec![], politica: Politica::Rechazar, caravana_fundacion: None });
+    assert_eq!(x.cumplidas(d), ["H1", "H5"]);
+}
+
+#[test]
 fn la_plaza_cumple_por_estado_al_completar_el_edificio_y_la_cadena_sigue_en_el_mismo_instante() {
     let m = con_mundo!();
     let mut n = nucleo(m);

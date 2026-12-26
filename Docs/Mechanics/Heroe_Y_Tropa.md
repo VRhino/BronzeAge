@@ -377,15 +377,24 @@ Sin equipo de metal (madera, cuero) no deja nada. `chatarraDeMuertos(tropaId, n)
 
 ### 10.4 Formación de la escuadra (Rust, 2026-11-11)
 
-Decisión del autor del 2026-11-11. **Cómo es cada formación lo decide Conquest** (su forma, lo apretada que va, dónde va cada soldado y qué formaciones tiene cada tropa): el motor solo sabe **qué familias de formación permite la tecnología de la Facción** y **cuál ha elegido el héroe** para cada escuadra.
+Decisión del autor del 2026-11-11, cambiada el 2026-12-26: **el motor dice qué formaciones tiene cada tropa** (antes lo decidía la batalla), cuáles permite la tecnología de la Facción y cuál ha elegido el héroe para cada escuadra. **Cómo es cada formación lo decide la batalla**: su forma, lo apretada que va y dónde va cada soldado.
 
-- **Formación de reposo** (`reposo`, «En reposo»): la que adopta toda tropa al seguir a su héroe o al pararse. Es **de la tropa** (unos granjeros se colocan dispersos y desordenados; unos hoplitas, juntos y en orden) y está **siempre disponible**. Es la primera del bloque `FORMACIONES` y con la que nace toda escuadra.
-- **Desde el principio**, sin tecnología: línea, columna y dispersa.
-- **Con Disciplina de formación** (`disciplina_formacion`, Tecnologia_Aedas): las cerradas, muro de escudos, testudo, cuadro y cuña.
+| Tropas | Formaciones (la primera, la que toman si no se elige otra) |
+|---|---|
+| Granjeros, leñadores y mineros | en reposo |
+| Milicia de lanceros | en reposo, línea |
+| Infantería con escudo mediano o grande: lanceros de mimbre y pesados, espadachines de bronce, guerreros filisteos, shardana, hequetai, hoplitas, epilektoi, espartiatas, hipaspistas e inmortales | en reposo, línea, dispersa, muro de escudos |
+| El resto de la infantería y las de tiro | en reposo, línea, dispersa |
+| Falangitas | línea, dispersa, cuadro |
+| Caballería y carros | compacta, dispersa, cuña |
 
-**Elegir la formación** (`elegirFormacion { escuadra, formacion }`, orden `elegir_formacion`; `ElegirFormacion` en el núcleo): la cuenta del héroe, esté donde esté, salvo mientras combate (`batalla.bloqueado`, el candado de Batalla_Unity_Ciclo §5: el ticket ya congeló la suya). Rechaza: una escuadra que no es suya (`escuadra.ajena`), una familia que no existe (`formacion.desconocida`) y una que la tecnología de su Facción no permite (`formacion.sin_tecnologia`; un héroe sin Facción solo tiene las que no piden tecnología). La misma que ya tiene: `sin_cambios`. No emite hechos (como `ordenarEscuadras`); la escuadra viaja con su `formacion` en `HEROE`.
+- **Formación de reposo** (`reposo`, «En reposo»): la que adopta la tropa al seguir a su héroe o al pararse, según su disciplina (unos granjeros, dispersos y desordenados; unos hoplitas, juntos y en orden).
+- **Con Disciplina de formación** (`disciplina_formacion`, Tecnologia_Aedas) se abre el **muro de escudos**. Las demás no piden tecnología.
+- **La que vale** (`ReglasFormaciones::vigente`): la elegida, si es de esa tropa; si no, la primera de las suyas. La escuadra nace con la posición 0 guardada, así que una caballería recién reclutada va en compacta.
 
-**En el ticket** (`SquadSnapshot.formacion` y `formaciones_permitidas`, Batalla_Unity_Ciclo §4): se congelan al abrir la batalla las familias que permite **en ese instante** la Facción del dueño (la de reposo, la primera; una escuadra sin dueño, las que no piden tecnología) y la elegida, o la de reposo si la elegida ya no está permitida. Unity la usa si esa tropa la tiene y, si no, la de reposo; qué familias tiene cada tropa es suyo.
+**Elegir la formación** (`elegirFormacion { escuadra, formacion }`, orden `elegir_formacion`; `ElegirFormacion` en el núcleo): la cuenta del héroe, esté donde esté, salvo mientras combate (`batalla.bloqueado`, el candado de Batalla_Unity_Ciclo §5: el ticket ya congeló la suya). Rechaza: una escuadra que no es suya (`escuadra.ajena`), una familia que no existe o que no es de esa tropa (`formacion.desconocida`) y una que la tecnología de su Facción no permite (`formacion.sin_tecnologia`; un héroe sin Facción solo tiene las que no piden tecnología). La misma que ya tiene: `sin_cambios`. No emite hechos (como `ordenarEscuadras`); la escuadra viaja con su `formacion` vigente en `HEROE`.
+
+**En el ticket** (`SquadSnapshot.formacion` y `formaciones_permitidas`, Batalla_Unity_Ciclo §4): se congelan al abrir la batalla las formaciones de la tropa que permite **en ese instante** la Facción del dueño (una escuadra sin dueño, las que no piden tecnología) y la elegida, o la primera de la tropa si la elegida no está entre ellas.
 
 ## 11. Reclutar tropa en una plaza (`reclutarTropa`)
 
@@ -623,6 +632,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 2,
     "banda": 1,
     "unidadesPorDefecto": 25,
+    "formaciones": ["reposo", "linea"],
     "combate": {
       "vida": 800,
       "dano": { "perforante": 64, "cortante": 0, "contundente": 0 },
@@ -649,6 +659,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 1,
     "banda": 1,
     "unidadesPorDefecto": 30,
+    "formaciones": ["reposo"],
     "combate": {
       "vida": 450,
       "dano": { "perforante": 0, "cortante": 41, "contundente": 18 },
@@ -673,6 +684,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 1,
     "banda": 1,
     "unidadesPorDefecto": 30,
+    "formaciones": ["reposo"],
     "combate": {
       "vida": 450,
       "dano": { "perforante": 29, "cortante": 0, "contundente": 29 },
@@ -699,6 +711,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 1,
     "banda": 1,
     "unidadesPorDefecto": 30,
+    "formaciones": ["reposo"],
     "combate": {
       "vida": 450,
       "dano": { "perforante": 35, "cortante": 0, "contundente": 23 },
@@ -726,6 +739,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 1,
     "unidadesPorDefecto": 25,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 1200,
       "dano": { "perforante": 85, "cortante": 0, "contundente": 0 },
@@ -753,6 +767,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 1,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 1000,
       "dano": { "perforante": 28, "cortante": 65, "contundente": 0 },
@@ -779,6 +794,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 2,
     "banda": 1,
     "unidadesPorDefecto": 18,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 800,
       "dano": { "perforante": 0, "cortante": 45, "contundente": 19 },
@@ -806,6 +822,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 2,
     "unidadesPorDefecto": 18,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 1000,
       "dano": { "perforante": 28, "cortante": 65, "contundente": 0 },
@@ -833,6 +850,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 3,
     "unidadesPorDefecto": 15,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 1800,
       "dano": { "perforante": 98, "cortante": 17, "contundente": 0 },
@@ -860,6 +878,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 2,
     "unidadesPorDefecto": 15,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 850,
       "dano": { "perforante": 0, "cortante": 94, "contundente": 50 },
@@ -886,6 +905,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 2,
     "banda": 1,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 470,
       "dano": { "perforante": 0, "cortante": 0, "contundente": 76 },
@@ -915,6 +935,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 1,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 800,
       "dano": { "perforante": 125, "cortante": 0, "contundente": 0 },
@@ -944,6 +965,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 2,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 700,
       "dano": { "perforante": 116, "cortante": 0, "contundente": 0 },
@@ -973,6 +995,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 3,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 1050,
       "dano": { "perforante": 157, "cortante": 0, "contundente": 0 },
@@ -1002,6 +1025,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 2,
     "banda": 1,
     "unidadesPorDefecto": 20,
+    "formaciones": ["compacta", "dispersa", "cuna"],
     "combate": {
       "vida": 540,
       "dano": { "perforante": 48, "cortante": 20, "contundente": 0 },
@@ -1031,6 +1055,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 3,
     "unidadesPorDefecto": 15,
+    "formaciones": ["compacta", "dispersa", "cuna"],
     "combate": {
       "vida": 1650,
       "dano": { "perforante": 132, "cortante": 0, "contundente": 56 },
@@ -1058,6 +1083,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 1,
     "unidadesPorDefecto": 20,
+    "formaciones": ["compacta", "dispersa", "cuna"],
     "combate": {
       "vida": 900,
       "dano": { "perforante": 94, "cortante": 23, "contundente": 0 },
@@ -1085,6 +1111,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 2,
     "unidadesPorDefecto": 18,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 1000,
       "dano": { "perforante": 28, "cortante": 65, "contundente": 0 },
@@ -1112,6 +1139,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 4,
     "unidadesPorDefecto": 15,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 1500,
       "dano": { "perforante": 32, "cortante": 94, "contundente": 0 },
@@ -1139,6 +1167,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 5,
     "banda": 5,
     "unidadesPorDefecto": 18,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 2480,
       "dano": { "perforante": 86, "cortante": 86, "contundente": 0 },
@@ -1166,6 +1195,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 1,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 700,
       "dano": { "perforante": 0, "cortante": 0, "contundente": 101 },
@@ -1195,6 +1225,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 3,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 1200,
       "dano": { "perforante": 169, "cortante": 0, "contundente": 0 },
@@ -1225,6 +1256,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 1,
     "unidadesPorDefecto": 20,
+    "formaciones": ["compacta", "dispersa", "cuna"],
     "combate": {
       "vida": 700,
       "dano": { "perforante": 116, "cortante": 0, "contundente": 0 },
@@ -1254,6 +1286,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 3,
     "unidadesPorDefecto": 18,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 1800,
       "dano": { "perforante": 103, "cortante": 0, "contundente": 11 },
@@ -1282,6 +1315,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 3,
     "unidadesPorDefecto": 18,
+    "formaciones": ["compacta", "dispersa", "cuna"],
     "combate": {
       "vida": 1500,
       "dano": { "perforante": 113, "cortante": 49, "contundente": 0 },
@@ -1309,6 +1343,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 5,
     "banda": 5,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 1580,
       "dano": { "perforante": 209, "cortante": 0, "contundente": 0 },
@@ -1338,6 +1373,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 5,
     "banda": 5,
     "unidadesPorDefecto": 16,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 2700,
       "dano": { "perforante": 130, "cortante": 23, "contundente": 0 },
@@ -1365,6 +1401,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 4,
     "unidadesPorDefecto": 18,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 1800,
       "dano": { "perforante": 98, "cortante": 17, "contundente": 0 },
@@ -1393,6 +1430,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 4,
     "unidadesPorDefecto": 15,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 1420,
       "dano": { "perforante": 95, "cortante": 0, "contundente": 0 },
@@ -1423,6 +1461,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 4,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 1200,
       "dano": { "perforante": 169, "cortante": 0, "contundente": 0 },
@@ -1453,6 +1492,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 4,
     "unidadesPorDefecto": 15,
+    "formaciones": ["compacta", "dispersa", "cuna"],
     "combate": {
       "vida": 1500,
       "dano": { "perforante": 138, "cortante": 24, "contundente": 0 },
@@ -1482,6 +1522,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 5,
     "banda": 5,
     "unidadesPorDefecto": 16,
+    "formaciones": ["compacta", "dispersa", "cuna"],
     "combate": {
       "vida": 2250,
       "dano": { "perforante": 216, "cortante": 0, "contundente": 0 },
@@ -1509,6 +1550,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 3,
     "banda": 1,
     "unidadesPorDefecto": 18,
+    "formaciones": ["compacta", "dispersa", "cuna"],
     "combate": {
       "vida": 900,
       "dano": { "perforante": 106, "cortante": 12, "contundente": 0 },
@@ -1536,6 +1578,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 4,
     "banda": 4,
     "unidadesPorDefecto": 32,
+    "formaciones": ["linea", "dispersa", "cuadro"],
     "poblacion": "artesanos",
     "combate": {
       "vida": 1800,
@@ -1564,6 +1607,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 5,
     "banda": 5,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa", "muro_escudos"],
     "combate": {
       "vida": 2480,
       "dano": { "perforante": 103, "cortante": 68, "contundente": 0 },
@@ -1592,6 +1636,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 5,
     "banda": 5,
     "unidadesPorDefecto": 16,
+    "formaciones": ["compacta", "dispersa", "cuna"],
     "combate": {
       "vida": 2250,
       "dano": { "perforante": 173, "cortante": 43, "contundente": 0 },
@@ -1619,6 +1664,7 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     "tier": 5,
     "banda": 5,
     "unidadesPorDefecto": 20,
+    "formaciones": ["reposo", "linea", "dispersa"],
     "combate": {
       "vida": 1800,
       "dano": { "perforante": 225, "cortante": 0, "contundente": 0 },
@@ -1643,11 +1689,11 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
 
 <!-- parametros:VERSION_CATALOGO_TROPAS -->
 ```json
-{ "version": 5 }
+{ "version": 6 }
 ```
 <!-- /parametros -->
 
-`VERSION_CATALOGO_TROPAS`: la versión de `TROPAS_RECLUTABLES`, que el ticket de una batalla de Unity manda en `BattleRules.version_catalogo_tropas` ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §3.2) para que Conquest sepa qué cifras leer. Se sube a mano al cambiar cualquier tropa. La 2 es la de las cifras de combate (2026-11-12), la 3, la del equilibrio del arranque (2026-12-16), y la 4 (2026-12-16) baja un 40 % el `dano` de todas las tropas de distancia (las que llevan `municion`): con todos sus hombres tirando a la vez, los honderos de tier 2 hacían casi tanto como una milicia trabada y los arqueros más que cualquier cuerpo a cuerpo de su tier. La 5 equipa a los honderos con 1 cuero en vez de 1 arma de madera y pone la velocidad de los hacheros ligeros en 30. El 1 fijo era el de antes.
+`VERSION_CATALOGO_TROPAS`: la versión de `TROPAS_RECLUTABLES`, que el ticket de una batalla de Unity manda en `BattleRules.version_catalogo_tropas` ([`Batalla_Unity_Ciclo.md`](Batalla_Unity_Ciclo.md) §3.2) para que Conquest sepa qué cifras leer. Se sube a mano al cambiar cualquier tropa. La 2 es la de las cifras de combate (2026-11-12), la 3, la del equilibrio del arranque (2026-12-16), y la 4 (2026-12-16) baja un 40 % el `dano` de todas las tropas de distancia (las que llevan `municion`): con todos sus hombres tirando a la vez, los honderos de tier 2 hacían casi tanto como una milicia trabada y los arqueros más que cualquier cuerpo a cuerpo de su tier. La 5 equipa a los honderos con 1 cuero en vez de 1 arma de madera y pone la velocidad de los hacheros ligeros en 30. La 6 (2026-12-26) añade a cada tropa sus `formaciones`. El 1 fijo era el de antes.
 
 <!-- parametros:FORMACIONES -->
 ```json
@@ -1659,14 +1705,15 @@ Las 14 y 16 h son con una sola fuente de raro; con todas en paralelo quedan en u
     { "id": "dispersa", "nombre": "Dispersa", "tecnologia": null },
     { "id": "muro_escudos", "nombre": "Muro de escudos", "tecnologia": "disciplina_formacion" },
     { "id": "testudo", "nombre": "Testudo", "tecnologia": "disciplina_formacion" },
-    { "id": "cuadro", "nombre": "Cuadro", "tecnologia": "disciplina_formacion" },
-    { "id": "cuna", "nombre": "Cuña", "tecnologia": "disciplina_formacion" }
+    { "id": "cuadro", "nombre": "Cuadro", "tecnologia": null },
+    { "id": "cuna", "nombre": "Cuña", "tecnologia": null },
+    { "id": "compacta", "nombre": "Compacta", "tecnologia": null }
   ]
 }
 ```
 <!-- /parametros -->
 
-`FORMACIONES` (§10.4): las familias de formación de una escuadra, **en orden fijo** (el estado guarda la posición: solo se añaden al final); la primera es la de reposo y no pide tecnología.
+`FORMACIONES` (§10.4): las familias de formación de una escuadra, **en orden fijo** (el estado guarda la posición: solo se añaden al final); la primera es la de reposo y no pide tecnología. `columna` y `testudo` ya no son de ninguna tropa: se quedan por su posición. Cuáles tiene cada tropa, en `formaciones` de `TROPAS_RECLUTABLES`; la primera de la lista es la que toma si no se le ha elegido otra suya, y no puede pedir tecnología.
 
 ## 13. Invariantes
 

@@ -292,15 +292,18 @@ impl Nucleo {
             Comando::ElegirFormacion { heroe, escuadra, formacion } => {
                 self.autorizar_heroe(p, *heroe, false)?;
                 let f = mr.formaciones.por_id(formacion).ok_or_else(|| rechazo(rechazos::FORMACION_DESCONOCIDA, format!("no hay ninguna formación «{formacion}»")))?;
+                let (tropa, elegida) = self.heroe(*heroe).and_then(|h| h.heroe.escuadra(*escuadra)).map(|e| (e.tropa, e.formacion)).ok_or_else(|| rechazo(rechazos::ESCUADRA_AJENA, format!("la escuadra {escuadra} no es tuya")))?;
+                if !mr.formaciones.de_tropa(tropa).contains(&f) {
+                    return Err(rechazo(rechazos::FORMACION_DESCONOCIDA, format!("esa tropa no tiene la formación «{formacion}»")));
+                }
                 let faccion = self.heroe(*heroe).and_then(|h| h.faccion);
                 if !mr.formaciones.permitida(f, |tec| faccion.is_some_and(|x| self.estado.tiene_tecnologia(x, tec))) {
                     return Err(rechazo(rechazos::FORMACION_SIN_TECNOLOGIA, format!("tu Facción no tiene la tecnología de la formación «{formacion}»")));
                 }
-                let e = self.heroe_mut(*heroe).heroe.escuadra_mut(*escuadra).ok_or_else(|| rechazo(rechazos::ESCUADRA_AJENA, format!("la escuadra {escuadra} no es tuya")))?;
-                if e.formacion == f {
+                if mr.formaciones.vigente(tropa, elegida) == f {
                     return Err(sin_cambios());
                 }
-                e.formacion = f;
+                self.heroe_mut(*heroe).heroe.escuadra_mut(*escuadra).expect("existe").formacion = f;
                 self.tr.tocar(Clase::Escuadra, *escuadra);
                 Ok(vec![])
             }

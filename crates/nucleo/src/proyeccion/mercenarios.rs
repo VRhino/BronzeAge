@@ -115,6 +115,8 @@ fn contrato(e: &Estado, c: &::mercenarios::Contrato) -> pb::Contrato {
         equipo_fijado: e.contratos.fijado.get(&c.mercenario).map(|f| f.prestadas.keys().map(|h| pb::EquipoFijado { hueco: h.id().to_owned() }).collect()).unwrap_or_default(),
         loadout_fijado_id: e.contratos.fijado.get(&c.mercenario).and_then(|f| f.loadout).map(ids::loadout),
         puntos_por_repartir: e.militar.heroes.get(&c.mercenario).map_or(0, |h| sin_signo(h.heroe.puntos_de_atributo)),
+        ficha: None,
+        nivel: 0,
     }
 }
 
@@ -157,6 +159,8 @@ fn del_sequito(n: &Nucleo, m: u64) -> pb::Contrato {
         equipamiento: Some(super::propios::equipamiento(&r.objetos, &h.equipo)),
         escuadras: h.escuadras.iter().map(escuadra).collect(),
         liderazgo: Some(sin_signo(h.liderazgo_base)),
+        ficha: e.contratos.fichas.get(&m).map(|f| ficha(&e.reglas.economia.contratos, f, true)),
+        nivel: h.nivel,
         ubicacion: Some(super::propios::ubicacion(h.presencia.ubicacion)),
         convocatoria_id: va_en.map(|c| ids::convocatoria(c.id)),
         disponible_para_ejercito: va_en.is_none() && prepara.is_some_and(|c| lugar_de(h.presencia.ubicacion) == Some(c.lugar)),
